@@ -148,6 +148,43 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe('_ a *b* and **c d**')
   })
 
+  it('writes the spaces and breaks at the edge of marked text outside its delimiters', () => {
+    // CommonMark leaves `**hello **world` unclosed, so desktop and GitHub would show the asterisks.
+    const { scope, editor } = surface('')
+    for (const [typed, markdown] of [
+      ['<p><b>hello </b>world and<i> more</i></p>', '**hello** world and *more*'],
+      ['<p>a<b> </b>b<s>c<br></s>d</p>', 'a b~~c~~\nd'],
+      ['<ul><li><p><b>do <br></b>it</p></li></ul>', '- **do** <br />it']
+    ]) {
+      editor.innerHTML = typed
+      expect(currentMarkdown(scope), typed).toBe(markdown)
+    }
+  })
+
+  it('keeps asterisks and tildes with a space inside their edge as text', () => {
+    for (const markdown of ['area = 2 * 3 * 4', '**hello **world', '~~ a ~~']) {
+      const { scope, html } = surface(markdown)
+      expect(html, markdown).toBe(`<p>${markdown}</p>`)
+      expect(currentMarkdown(scope), markdown).toBe(markdown)
+    }
+    // Only the rejected delimiter stays text; a later one that hugs its text still marks.
+    const markdown = 'x * a *b* and **c **d** and 2 * `n` * 4'
+    const { scope, html } = surface(markdown)
+    expect(html).toBe(
+      '<p>x * a <em>b</em> and **c <strong>d</strong> and 2 * <code>n</code> * 4</p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown)
+    // Only the character just inside a delimiter counts, so text may start or end with `*` or `~`.
+    for (const [marked, html] of [
+      ['**~ 5 min** left', '<p><strong>~ 5 min</strong> left</p>'],
+      ['~~* x~~ and *x ~*', '<p><s>* x</s> and <em>x ~</em></p>']
+    ]) {
+      const read = surface(marked)
+      expect(read.html, marked).toBe(html)
+      expect(currentMarkdown(read.scope), marked).toBe(marked)
+    }
+  })
+
   it('reads a fence whose info string has spaces as one code block and saves it unchanged', () => {
     const markdown = [
       'Before',
@@ -277,6 +314,269 @@ describe('the editor document, from markdown and back', () => {
     // The control, so the guard is not swallowing the readers it falls back from.
     expect(render('# ok')).toBe('<h1>ok</h1>')
     expect(render('- ok')).toBe('<ul><li><p>ok</p></li></ul>')
+  })
+
+  it('keeps a backslash-escaped * or _ as text rather than opening emphasis', () => {
+    const markdown = 'Multiply 5 \\* 3 \\* 2, then \\_hidden\\_ and \\\\*real*'
+    const { scope, html } = surface(markdown)
+
+    expect(html).toBe('<p>Multiply 5 \\* 3 \\* 2, then \\_hidden\\_ and \\\\<em>real</em></p>')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps emphasis typed right after a backslash through save and reopen', () => {
+    const typed = surface('')
+    typed.editor.innerHTML =
+      '<p>C:\\<em>foo</em> a\\<strong>b</strong> <em>C:\\Users\\</em> \\\\<em>c</em></p>'
+    const saved = currentMarkdown(typed.scope)
+
+    expect(saved).toBe('C:\\\\*foo* a\\\\**b** *C:\\Users&#92;* \\\\*c*')
+    const reopened = surface(saved)
+    expect(reopened.html).toBe(
+      '<p>C:\\\\<em>foo</em> a\\\\<strong>b</strong> <em>C:\\Users\\</em> \\\\<em>c</em></p>'
+    )
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  it('escapes a backslash that a WebKit span ends before emphasis, but not before a typed *', () => {
+    const span = '<span style="font-family: x;">C:\\</span>'
+    const typed = surface('')
+    typed.editor.innerHTML = `<p>${span}<em>foo</em></p><ul><li>${span}<em>bar</em><br></li></ul><p>C:\\<span>*star</span></p>`
+    const saved = currentMarkdown(typed.scope)
+
+    expect(saved).toBe(['C:\\\\*foo*', '', '- C:\\\\*bar*', '', 'C:\\*star'].join('\n'))
+    const reopened = surface(saved)
+    expect(reopened.editor.querySelectorAll('em')).toHaveLength(2)
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  it.each([
+    ['<p>C:\\<span>\\</span><em>foo</em></p>', 'C:\\\\*foo*'],
+    ['<p><span>a\\</span><span>\\</span><em>foo</em></p>', 'a\\\\*foo*'],
+    ['<p>C:\\<span><!-- c --><em>foo</em></span></p>', 'C:\\\\*foo*'],
+    ['<p>C:\\<span><span></span><em>foo</em></span></p>', 'C:\\\\*foo*']
+  ])('keeps the italics after %s is saved and reopened', (html, expected) => {
+    const typed = surface('')
+    typed.editor.innerHTML = html
+    const saved = currentMarkdown(typed.scope)
+
+    expect(saved).toBe(expected)
+    const reopened = surface(saved)
+    expect(reopened.editor.querySelectorAll('em')).toHaveLength(1)
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  it('renders an image inside a link as a linked image, like a README badge', () => {
+    const markdown =
+      '[![CI](https://example.com/ci.svg)](https://example.com/actions) [![docs](docs/logo.png)](docs/README.md)'
+    const { scope, editor } = surface(markdown)
+
+    const links = editor.querySelectorAll('a')
+    expect(links).toHaveLength(2)
+    expect(links[0]!.getAttribute('href')).toBe('https://example.com/actions')
+    expect(links[0]!.innerHTML).toBe('<img src="https://example.com/ci.svg" alt="CI">')
+    expect(links[1]!.getAttribute('href')).toBe('docs/README.md')
+    expect(links[1]!.querySelector('img')?.getAttribute('alt')).toBe('docs')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('renders link text without reading another link in it, so stacked link openers stay shallow', () => {
+    const scope = createRichMarkdownEditorScope(quietRichMarkdownEditorHost())
+    const unclosed = markdownToHtml(scope, '[![a](b)'.repeat(10_000))
+    expect(unclosed.match(/<a /g)).toBeNull()
+    expect(unclosed.match(/<img /g)).toHaveLength(10_000)
+
+    const closed = markdownToHtml(scope, `${'[![a](b)'.repeat(10_000)}](c)`)
+    expect(closed.match(/<a /g)).toHaveLength(1)
+    expect(closed.match(/<img /g)).toHaveLength(10_000)
+  })
+
+  it('reads italic inside bold, and bold inside italic, as both marks', () => {
+    const markdown =
+      '**a *b* c**, *d **e** f*, ***g***, ***bold** and italic* and ***h** and **i***'
+    const { scope, html } = surface(markdown)
+
+    expect(html).toBe(
+      '<p><strong>a <em>b</em> c</strong>, <em>d <strong>e</strong> f</em>, <em><strong>g</strong></em>, <em><strong>bold</strong> and italic</em> and <em><strong>h</strong> and <strong>i</strong></em></p>'
+    )
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it.each([
+    'x *_**a**_* y',
+    '*_**a_***',
+    '*__**b** *c_',
+    'x *\\__**b** *c\\_ y',
+    '*a **b** `**` c*',
+    '***bold***_x*_',
+    '***Usage***: _file*name_',
+    '***Usage***: [link](_)_(file*name)_',
+    '***a***__*b*__',
+    'foo*https://example.com/a**b**c*bar',
+    'See **https://site.test/page**.',
+    '**https://site.test**(`&amp;`).',
+    '(*https://example.com*)',
+    '*https://**',
+    '**name _draft** then `&lt;_`',
+    'Use **[** then `[x](&amp;)`',
+    '- **a *b*<br />**',
+    '- *first<br />second*',
+    '- ***[b((*<br />***',
+    '***a*** *~b~*',
+    '__red___(!)_',
+    '__a\\_b_ c__',
+    '[a [b]](doc "C:\\Docs")',
+    '[https://x](doc)',
+    '![https://x](icon.png)',
+    '![a \\[b](img)',
+    '*https://x*bar',
+    '**a _b** https://x/foo_',
+    '(**a*)',
+    '*.ts (*optional*)',
+    '*a****b*',
+    '**a **b**** c****'
+  ])(
+    'saves %s back unchanged when underscores, links, breaks or code sit around nested marks',
+    (markdown) => {
+      expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
+    }
+  )
+
+  it('keeps long star runs shallow and round-trips typed edits around preserved underscore marks', () => {
+    const longStars = `${'*'.repeat(1_200)}a${'*'.repeat(1_200)}`
+    const rendered = surface(longStars)
+    expect(rendered.editor.querySelectorAll('strong')).toHaveLength(1)
+    expect(currentMarkdown(rendered.scope)).toBe(longStars)
+
+    const typed = surface('**x**_label_')
+    const em = typed.editor.querySelector('em')!
+    const bareUrl = typed.editor.ownerDocument.createElement('a')
+    bareUrl.setAttribute('href', 'https://example.test')
+    bareUrl.setAttribute('data-bare-url', 'https://example.test')
+    bareUrl.textContent = 'https://example.test'
+    em.after(bareUrl)
+    const saved = currentMarkdown(typed.scope)
+    expect(saved).toBe('**x***label*https://example.test')
+    expect(surface(saved).editor.querySelectorAll('em')).toHaveLength(1)
+
+    // Adjacent identical marks coalesce and literal `*` inside a fallback `_` mark is encoded cleanly.
+    const edited = surface('')
+    edited.editor.innerHTML =
+      '<p><b>a</b><b>b</b> <em>c</em><em>d</em> <s>e</s><s>f</s> version<b>.1</b> <em data-emphasis-delimiter="_">a*b</em>c</p>'
+    const editedSaved = currentMarkdown(edited.scope)
+    expect(editedSaved).toBe('**ab** *cd* ~~ef~~ versio&#110;**.1** *a&#42;b*c')
+    expect(surface(editedSaved).html).toBe(
+      '<p><strong>ab</strong> <em>cd</em> <s>ef</s> version<strong>.1</strong> <em>a*b</em>c</p>'
+    )
+
+    edited.editor.innerHTML =
+      '<p><b>See!</b><b><a href="notes.md">Docs</a></b> <b><s>old</s></b>s</p>'
+    const linkBoundarySaved = currentMarkdown(edited.scope)
+    expect(surface(linkBoundarySaved).html).toBe(
+      '<p><strong>See!<a href="notes.md">Docs</a></strong> <strong><s>old</s></strong>s</p>'
+    )
+    expect(surface('x *_**a**_* y').html).toBe(
+      '<p>x <em><em data-emphasis-delimiter="_"><strong>a</strong></em></em> y</p>'
+    )
+
+    const listBreak = surface('- _first<br />second_')
+    expect(listBreak.editor.querySelector('em')?.innerHTML).toBe('first<br>second')
+    expect(currentMarkdown(listBreak.scope)).toBe('- *first<br />second*')
+
+    // Emphasized bare URL stops before trailing word text; entity/control-obfuscated javascript: stays literal,
+    // while workspace filenames containing ordinary spaces stay valid links.
+    expect(surface('*https://x*bar').html).toBe(
+      '<p><em><a href="https://x" data-bare-url="https://x">https://x</a></em>bar</p>'
+    )
+    expect(surface('[click](javascript&#58;alert(1))').editor.querySelector('a')).toBeNull()
+    expect(
+      surface(`[click](${'&#9;'.repeat(32)}javascript:alert(1))`).editor.querySelector('a')
+    ).toBeNull()
+    expect(surface('[![x](badge.svg)](javascript:)').editor.querySelector('img')).toBeNull()
+    expect(surface('[note](Java Script: notes.md)').editor.querySelector('a')?.textContent).toBe(
+      'note'
+    )
+
+    // Verify rendered marks (not just byte preservation), astral boundary encoding, wrappers, and strikethrough runs.
+    expect(surface('***Usage***: _file*name_').html).toBe(
+      '<p><em><strong>Usage</strong></em>: <em data-emphasis-delimiter="_">file*name</em></p>'
+    )
+    expect(surface('*.ts (*optional*)').html).toBe('<p>*.ts (<em>optional</em>)</p>')
+    expect(surface('~~a~~~~b~~').html).toBe('<p><s>a</s><s>b</s></p>')
+    expect(surface('_ab _ca_.__!').html).toBe('<p>_ab <em>ca</em>.__!</p>')
+    expect(surface('a***b****').html).toBe('<p>a<em><strong>b</strong></em>*</p>')
+    expect(surface('**a***b**c***').html).toBe('<p><strong>a</strong><em>b</em><em>c</em>**</p>')
+    expect(surface('***one****two*').html).toBe('<p><em><strong>one</strong></em><em>two</em></p>')
+    expect(surface('*width***height*').html).toBe('<p><em>width</em>*<em>height</em></p>')
+    const longCompacted = `**hello ${'_word_ '.repeat(600)}world**`
+    const compactedSurface = surface(longCompacted)
+    expect(compactedSurface.editor.querySelectorAll('em')).toHaveLength(600)
+    expect(compactedSurface.html.endsWith('world</strong></p>')).toBe(true)
+    expect(currentMarkdown(compactedSurface.scope)).toBe(longCompacted)
+    expect(surface(`_open ${'_a_ '.repeat(600)}`).editor.querySelectorAll('em')).toHaveLength(600)
+    expect(surface('**a **b**** c*').html).toBe('<p>*<em>a <strong>b</strong>** c</em></p>')
+    expect(surface('[![a \\[b](img)](doc)').editor.querySelector('a img')).not.toBeNull()
+    const nestedCompact = `_open **outer _inner_ *mid* tail** ${'*x* '.repeat(160)}${'`a` '.repeat(900)}`
+    const nestedCompactSurface = surface(nestedCompact)
+    expect(nestedCompactSurface.editor.querySelector('strong')?.textContent).toBe(
+      'outer inner mid tail'
+    )
+    expect(nestedCompactSurface.editor.querySelectorAll('em')).toHaveLength(162)
+    expect(surface('***a **b**** c** **d****').html).toBe(
+      '<p><em><strong>a <strong>b</strong>** c</strong> <strong>d</strong></em>*</p>'
+    )
+    const starCursorSplit = `_a*b_ ~~hold ${'_w_ '.repeat(160)}${'`a` '.repeat(900)}`
+    expect(
+      surface(starCursorSplit).editor.querySelector('em')?.getAttribute('data-emphasis-delimiter')
+    ).toBe('_')
+    const retainedPairCompact = `~~hold _a\\*b ${'`a` '.repeat(2100)}z_ ${'*x* '.repeat(130)}${'`a` '.repeat(900)}`
+    expect(
+      surface(retainedPairCompact)
+        .editor.querySelector('em')
+        ?.getAttribute('data-emphasis-delimiter')
+    ).toBe('_')
+    edited.editor.innerHTML =
+      '<p><em><em></em></em>\\<strong>y</strong> <b>.</b>x__y__ <em><code>x</code></em><em><code>y</code>z_</em> <em><code>x</code></em><em><code>y</code></em>z \\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p><ul><li><a href="https://example.test/" data-bare-url="https://example.test/">https://example.test/&lt;br&gt;</a></li></ul>'
+    const edgeEncoded = currentMarkdown(edited.scope)
+    expect(edgeEncoded).toContain('[https://example.test/&lt;br>](https://example.test/)')
+    expect(surface(edgeEncoded).html).toBe(
+      '<p>\\\\<strong>y</strong> <strong>.</strong>x__y__ <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code>z_</em> <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code></em>z \\\\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p>\n<ul><li><p><a href="https://example.test/">https://example.test/&lt;br&gt;</a></p></li></ul>'
+    )
+    expect(surface('[![a](b.png) ![c](d.png)').editor.querySelectorAll('img')).toHaveLength(2)
+    expect(surface('- *a<br />`b`*').editor.querySelector('em')?.innerHTML).toBe(
+      'a<br><code>b</code>'
+    )
+    expect(surface('*a\nhttps://x*file').editor.querySelector('a')?.getAttribute('href')).toBe(
+      'https://x*file'
+    )
+    expect(surface('[x](\u00a0javascript:)').editor.querySelector('a')).toBeNull()
+
+    const complex = surface('')
+    complex.editor.innerHTML =
+      '<p><b>x.</b>\u{10400} <b>x</b><i>(y)</i> <i>a</i><span><i>b</i></span> <i>c</i><i><br>d</i> <b>2*x + 3*y</b></p><ul><li><div>one</div><b></b><div>two</div></li></ul>'
+    const complexSaved = currentMarkdown(complex.scope)
+    expect(complexSaved).not.toContain('\udc00')
+    expect(complexSaved).toContain('- one<br />two')
+    const complexReopened = surface(complexSaved)
+    expect(complexReopened.html).toContain('<strong>x.</strong>\u{10400}')
+    expect(complexReopened.html).toContain('<strong>x</strong><em>(y)</em>')
+    expect(complexReopened.html).toContain('<em>ab</em>')
+    expect(complexReopened.html).toContain('<em>c</em><br><em>d</em>')
+    expect(complexReopened.html).toContain('<strong>2*x + 3*y</strong>')
+    expect(currentMarkdown(complexReopened.scope)).toBe(complexSaved)
+  })
+
+  it('keeps inner marks, links, code spans and escaped closers intact around nested delimiters', () => {
+    expect(surface('***a** b *').html).toBe('<p>*<strong>a</strong> b *</p>')
+    expect(surface('*a **b** `**` c*').html).toBe(
+      '<p><em>a <strong>b</strong> <code>**</code> c</em></p>'
+    )
+    expect(surface('*a **b** c\\*').html).toBe('<p>*a <strong>b</strong> c\\*</p>')
+    expect(surface('**a \\*b\\* c**').html).toBe('<p><strong>a \\*b\\* c</strong></p>')
+    expect(surface('*a \\` **b** c* d`').html).toBe('<p>*a \\<code> **b** c* d</code></p>')
+    expect(surface('**a *b* [![icon](icon.png)Label**bold**](url) c**').html).toBe(
+      '<p><strong>a <em>b</em> <a href="url"><img data-workspace-path="icon.png" alt="icon">Label<strong>bold</strong></a> c</strong></p>'
+    )
   })
 
   it('round-trips a table cell that holds a pipe, and the backslash that hid it', () => {

@@ -3,11 +3,30 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
 
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
-import type { AgentLaunchSurfaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
+import { randomUUID } from 'node:crypto'
+import {
+  narrowStructuredLaunchSeedOptions,
+  structuredLaunchModelSeedOptions
+} from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  AgentLaunchStructuredSessionRefusedError,
+  type AgentLaunchSurfaceFactory
+} from '../../../../agent-launch/agent-launch-surface-factories'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
 import type { HostLaunchContext } from './agent-launch-host-context'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../../shared/shell/launch/startup-cwd-fallback'
+import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
+import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
+import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
-import { agentLaunchStructuredSurface } from './agent-launch-structured-surface'
+import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
+import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { paneIdentity } from '../../../terminal/identity/runtime-terminal-pane-identity'
 import {
@@ -36,17 +55,97 @@ export function agentLaunchSurfaceFactory(
   const { early: earlyTab, presentation } = view
   const assertActive = context.agentLaunchPolicy?.assertActive
   return {
-    createStructuredSession: agentLaunchStructuredSurface(
-      context,
-      !callerPresentsSurface &&
-        (presentation === undefined || (presentation === 'focused' && movesHostWindow)),
-      attachOperationId,
-      operationCallerKey
-    ),
+    createStructuredSession: async ({
+      worktreeId,
+      agent,
+      options,
+      chatOptions,
+      sessionId: requested,
+      tabId,
+      withoutPrompt,
+      firstMessage,
+      signal
+    }) => {
+      const sessionId = requested ?? createOrcaSessionId(randomUUID)
+      const supported = supportedStructuredSeedOptions(
+        agent,
+        narrowStructuredLaunchSeedOptions(options)
+      )
+      const seeded =
+        chatOptions ??
+        (supported.model
+          ? supportedStructuredSeedOptions(
+              agent,
+              structuredLaunchModelSeedOptions(
+                context.runtime.requireStore().getSettings(),
+                agent,
+                { ...supported, model: supported.model }
+              )
+            )
+          : Object.keys(supported).length > 0
+            ? supported
+            : undefined)
+      // A client that creates chats without starting them starts this one on its first message.
+      const atRest =
+        firstMessage !== undefined ||
+        (withoutPrompt === true &&
+          context.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) ===
+            true)
+      const created = await createStructuredAgentSessionForWorktree({
+        runtime: context.runtime,
+        ensureHost: async () => {
+          await context.runtime.ensureStructuredAgentSessionHost()
+          return requireInstalledHost()
+        },
+        caller: operationCallerKey
+          ? { callerKey: operationCallerKey }
+          : structuredCallerFor(context),
+        envelope: {
+          sessionId,
+          clientOperationId:
+            attachOperationId ?? createStructuredAgentSessionOperationId(randomUUID),
+          expectedRuntimeFence: null,
+          // prepare supplies the host fingerprint; this id was host-minted, so no client create-intent conflict needs checking.
+          payloadFingerprint: ''
+        },
+        worktree: `id:${worktreeId}`,
+        agent,
+        person: callerTabPerson(context.callerScope),
+        stampsActsFor: true,
+        author: chatAuthorOf(context.callerScope),
+        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+        ...(seeded ? { options: seeded } : {}),
+        ...(tabId ? { tabId } : {}),
+        ...(atRest ? { atRest: true as const } : {}),
+        ...(firstMessage ? { firstMessage } : {}),
+        ...(signal ? { signal } : {}),
+        activate:
+          !callerPresentsSurface &&
+          (presentation === undefined || (presentation === 'focused' && movesHostWindow))
+      })
+      if (!created.ok) {
+        // A caller-named session conflict must surface to that caller, never downgrade to terminal.
+        if (requested && created.refusal.code === 'agent_session_conflict') {
+          throw new AgentLaunchSessionAlreadyExistsError()
+        }
+        throw new AgentLaunchStructuredSessionRefusedError(
+          created.refusal.code,
+          created.refusal.message
+        )
+      }
+      return {
+        sessionId: created.value.sessionId,
+        handle: structuredAgentSessionTabId(created.value.sessionId),
+        fence: created.value.fence,
+        ...(created.value.firstMessage ? { firstMessage: created.value.firstMessage } : {}),
+        ...(created.value.tabId ? { tabId: created.value.tabId } : {})
+      }
+    },
     createTerminalAgent: async ({
       worktreeId,
       agent,
       startupPrompt,
+      startupDraft,
       agentArgs,
       cwd,
       launchSource,
@@ -69,7 +168,9 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
+      const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
+        ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,
         ...(signal ? { signal } : {}),
@@ -113,6 +214,9 @@ export function agentLaunchSurfaceFactory(
         // Close a terminal created after its tab was closed before pasting; command-line prompts may already have reached it.
         await context.runtime.closeTerminal(terminal.handle).catch(() => {})
         throw new AgentLaunchTabClosedError()
+      }
+      if (startupDraft && typeof context.runtime.deliverStartupDraft === 'function') {
+        context.runtime.deliverStartupDraft(terminal.handle, { agent, content: startupDraft })
       }
       return {
         handle: terminal.handle,
@@ -168,4 +272,12 @@ export function agentLaunchSurfaceFactory(
 function launchWarning(...parts: (string | undefined)[]): { warning?: string } {
   const warning = parts.filter(Boolean).join(' ')
   return warning ? { warning } : {}
+}
+
+function requireInstalledHost(): StructuredAgentSessionHost {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    throw new Error('structured_agent_session_unsupported')
+  }
+  return host
 }

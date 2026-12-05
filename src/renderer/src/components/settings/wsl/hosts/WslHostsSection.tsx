@@ -4,7 +4,7 @@ import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
   type WslHostConnectIntent,
-  type WslHostPastUncountedTerminals,
+  type WslHostPastLiveTerminals,
   type WslHostStatus
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { toast } from 'sonner'
@@ -23,6 +23,8 @@ import {
 } from '../../../sidebar/host-admission/ssh/AddRemoteHostDialog'
 import { HostRemoveDialog } from '../../../sidebar/host-lifecycle/HostRemoveDialog'
 import { WslHostRestartAsWslHostDialog } from './WslHostRestartAsWslHostDialog'
+import { wslHostDeferredUpdateAction } from './wsl-host-deferred-update-action'
+import { WslHostDeferredUpdateButton } from './WslHostDeferredUpdateButton'
 import {
   openWslHostsExperimentalSetting,
   useWslHostsAcceptNewWork,
@@ -126,7 +128,7 @@ export function WslHostsSection({
   const connect = async (
     environmentId: string,
     intent?: WslHostConnectIntent,
-    pastUncountedTerminals?: WslHostPastUncountedTerminals
+    pastLiveTerminals?: WslHostPastLiveTerminals
   ): Promise<void> => {
     const api = window.api.runtimeEnvironments?.wslHosts
     if (!api || connectingId) {
@@ -138,7 +140,7 @@ export function WslHostsSection({
       await api.connect({
         environmentId,
         ...(intent ? { intent } : {}),
-        ...(pastUncountedTerminals ? { pastUncountedTerminals } : {})
+        ...(pastLiveTerminals ? { pastLiveTerminals } : {})
       })
       onChanged()
     } catch (error) {
@@ -199,6 +201,7 @@ export function WslHostsSection({
             const deferred = unavailableLabel ? null : status?.deferredUpdate
             // Started by an SSH host, not as a WSL host: a restart, not an update, fixes it.
             const notWslHost = deferred?.code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
+            const updateAction = wslHostDeferredUpdateAction(deferred)
             const connectDisabled =
               unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
             const distro = environment.orcadDeployment.distro
@@ -253,7 +256,8 @@ export function WslHostsSection({
                         setConfirmingForceId(null)
                         // Update's admission, pinned to the build this deferral was decided over.
                         void connect(environment.id, 'update', {
-                          incumbentVersion: deferred.incumbentVersion ?? null
+                          incumbentVersion: deferred.incumbentVersion ?? null,
+                          uncounted: true
                         })
                       }}
                       onKeep={() => setConfirmingForceId(null)}
@@ -277,17 +281,12 @@ export function WslHostsSection({
                         'Restart as WSL host'
                       )}
                     </Button>
-                  ) : // A newer Orca's host refuses Update; Force stays in the menu.
-                  deferred && deferred.code !== ORCAD_HOST_NEWER_DEFERRAL_CODE ? (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
+                  ) : updateAction ? (
+                    <WslHostDeferredUpdateButton
+                      deferred={deferred}
                       disabled={connectingId !== null}
-                      onClick={() => void connect(environment.id, 'update')}
-                    >
-                      {t('auto.components.settings.managedServers.row.update', 'Update')}
-                    </Button>
+                      onUpdate={(r) => void connect(environment.id, r.intent, r.pastLiveTerminals)}
+                    />
                   ) : ready && !unavailableLabel ? null : (
                     <Button
                       type="button"
@@ -306,6 +305,7 @@ export function WslHostsSection({
                 menuItems={
                   <>
                     {deferred?.forceable &&
+                    updateAction !== 'update-keeping-terminals' &&
                     (!isOrcadUncountedTerminalsDeferral(deferred.code) ||
                       deferred.incumbentVersion !== undefined) ? (
                       <DropdownMenuItem

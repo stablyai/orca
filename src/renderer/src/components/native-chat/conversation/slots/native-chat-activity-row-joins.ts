@@ -30,7 +30,7 @@ function activityEdges(slot: NativeChatTranscriptSlot | undefined): NativeChatAc
   ) {
     return NO_EDGES
   }
-  const members = slot.itemNotes ?? [slot.message]
+  const members = slot.itemNotes ?? slot.updates ?? [slot.message]
   const edges = {
     top: nativeChatActivityEdges(members[0]!).top,
     bottom: nativeChatActivityEdges(members.at(-1)!).bottom
@@ -112,7 +112,7 @@ export function nativeChatSlotJoinsActivityAbove({
   if (markerKey === slot.message.id) {
     return false
   }
-  return !(previous.itemNotes ?? [previous.message]).some(
+  return !(previous.itemNotes ?? previous.updates ?? [previous.message]).some(
     (member) => (timedRowsAfter?.get(member.id)?.length ?? 0) > 0
   )
 }

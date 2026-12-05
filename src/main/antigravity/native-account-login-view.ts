@@ -5,6 +5,7 @@ import {
 } from './native-credential-codec'
 import { keychainAccessIsBrief, type AntigravityKeychainRevision } from './native-macos-credentials'
 import { takeOverReplacedSelection } from './native-account-rewritten-login'
+import { antigravityOAuthGrant } from './native-account-usage-schema'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
@@ -118,7 +119,8 @@ export class AntigravityLoginReader {
     private readonly matches: (
       account: StoredAntigravityAccount,
       current: AntigravityNativeCredential
-    ) => boolean
+    ) => boolean,
+    private readonly accountSwitchingEnabled = () => false
   ) {}
 
   /** `quiet`: what the caller already read without a prompt. `fingerprint`: the keychain item's,
@@ -247,6 +249,7 @@ export class AntigravityLoginReader {
       cached.subject !== next.subject ||
       cached.authMethod !== next.authMethod ||
       cached.accountId !== next.accountId ||
+      cached.oauthGrant !== next.oauthGrant ||
       cached.expiresAt !== next.expiresAt ||
       cached.cannotRefresh !== next.cannotRefresh ||
       cached.expiryRead !== next.expiryRead
@@ -289,6 +292,7 @@ export class AntigravityLoginReader {
       subject: current.identity?.subject ?? active?.subject ?? null,
       authMethod: current.authMethod,
       accountId: active?.id ?? null,
+      oauthGrant: this.accountSwitchingEnabled() ? antigravityOAuthGrant(current) : undefined,
       ...(current.accessTokenExpiresAt === null ? {} : { expiresAt: current.accessTokenExpiresAt }),
       ...(current.refreshToken ? {} : { cannotRefresh: true as const }),
       expiryRead: true

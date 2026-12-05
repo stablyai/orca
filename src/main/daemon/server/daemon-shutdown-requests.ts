@@ -35,38 +35,6 @@ export function answerShutdownIfIdle(
   return { retiring }
 }
 
-export async function answerExportSessions(
-  options: ShutdownOptions,
-  clientId: string,
-  requestId: string,
-  payload: {
-    targetSocketPath: string
-    targetToken: string
-    senderBinPath?: string
-    retire?: boolean
-  },
-  exportSessions: (
-    targetSocketPath: string,
-    targetToken: string,
-    senderBinPath?: string
-  ) => Promise<{ exported: number; sessionIds: string[] }>
-): Promise<{ exported: number; sessionIds: string[]; retiring?: boolean }> {
-  if (payload.retire === true && !daemonIdleExceptSessions(options, clientId)) {
-    throw new Error(
-      'Daemon owns live relays, other clients, or in-flight spawns; refusing handover export'
-    )
-  }
-  const exported = await exportSessions(
-    payload.targetSocketPath,
-    payload.targetToken,
-    payload.senderBinPath
-  )
-  if (payload.retire !== true) {
-    return exported
-  }
-  return { ...exported, ...answerShutdownIfIdle(options, clientId, requestId) }
-}
-
 export async function answerShutdown(
   options: ShutdownOptions,
   clientId: string,

@@ -13,6 +13,8 @@ import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
+export { cancelsCut }
+
 /** Whether the connector requests a usage-limit cut owes still wait for its automatic continue
  *  (Phase 1 §1.5). */
 export type UsageLimitCutDisposition = 'pending' | 'ended' | 'ambiguous'

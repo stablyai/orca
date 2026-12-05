@@ -2,6 +2,7 @@
 // stdin, so they need no folder trust or config file, and a session started anywhere else never sees them.
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import { acpMcpServer } from '../acp/launch/acp-mcp-server'
+import { wrapAntigravityAcpMcpServers } from '../antigravity/antigravity-acp-mcp-servers'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { mcpServerSetKey } from '../mcp-servers/mcp-server-set-key'
 
@@ -16,9 +17,21 @@ export async function acpLaunchServers(
   tools: SessionMcpTools,
   own: readonly McpServer[],
   toolsOff: unknown,
-  ownRead: boolean
+  ownRead: boolean,
+  launchContext?: { agent: string; dataDirectory: string }
 ): Promise<{ mcpServers: McpServer[]; toolsKey?: string }> {
-  const orca = toolsOff ? [] : acpBotMcpServers(tools)
-  const mcpServers = [...orca, ...own.filter((one) => !orca.some((bot) => bot.name === one.name))]
+  const rawOrca = toolsOff ? [] : acpBotMcpServers(tools)
+  const orca = launchContext
+    ? await wrapAntigravityAcpMcpServers(
+        launchContext.agent,
+        rawOrca,
+        launchContext.dataDirectory,
+        {
+          botId: tools.botId
+        }
+      )
+    : rawOrca
+  const orcaNames = new Set(rawOrca.map((bot) => bot.name))
+  const mcpServers = [...orca, ...own.filter((one) => !orcaNames.has(one.name))]
   return { mcpServers, ...(ownRead ? { toolsKey: await mcpServerSetKey(orca) } : {}) }
 }

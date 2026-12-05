@@ -192,11 +192,6 @@ export function formatActiveFilterLabel(count: number): string {
   return `${count} ${count === 1 ? 'filter' : 'filters'}`
 }
 
-/** The active-filter count as an options trigger's corner badge shows it. */
-export function formatActiveFilterBadge(count: number): string {
-  return count > 9 ? '9+' : String(count)
-}
-
 /** An effective restriction without a listed project still needs a way to clear it. */
 export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,

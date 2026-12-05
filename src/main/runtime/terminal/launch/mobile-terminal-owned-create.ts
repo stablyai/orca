@@ -9,6 +9,7 @@ import type {
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create'
 import { randomUUID } from 'node:crypto'
+import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
 import { copySleepingAgentLaunchConfig } from './runtime-agent-launch-resolution'
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -22,13 +23,14 @@ import {
   findTerminalParentLayout,
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
+import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
 
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
 export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends OrcaRuntimeWithResolveMobileSessionTerminalCommand {
-  protected abstract createMobileSessionTabsDelivery(): ReturnType<
-    SessionTabsPublication['createMobileSessionTabsDelivery']
-  >
+  protected abstract createMobileSessionTabsDelivery(
+    ...args: Parameters<SessionTabsPublication['createMobileSessionTabsDelivery']>
+  ): ReturnType<SessionTabsPublication['createMobileSessionTabsDelivery']>
 
   protected abstract getPtyManualTitle(
     ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
@@ -53,6 +55,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     }
   }
 
+  /** `worktreeId` is the tab list it joins; a teammate's (`person:`) runs in their agent's Home. */
   protected async createRuntimeOwnedMobileSessionTerminal(
     worktreeId: string,
     activate: boolean,
@@ -60,30 +63,32 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     opts: OwnedMobileTerminalCreateOptions = {}
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     this.pruneOwnedMobileDispatchRecipes()
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(
-      `id:${worktreeId}`,
-      undefined,
-      {
-        wslUserAct: opts.wslUserAct === true
-      }
-    )
+    const { home, holder } = holderOfTabList(worktreeId)
+    const workspace = await this.resolveTerminalWorkspaceLaunchScope(`id:${home}`, undefined, {
+      wslUserAct: opts.wslUserAct === true
+    })
     const cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, opts.cwd)
-    // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals still call pty.spawn.
+    // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals
+    // still call pty.spawn. A teammate's id names their own workspace on any host (a new session).
     const stableSessionId =
       opts.identity?.sessionId ??
-      (workspace.connectionId ? undefined : mintServePtySessionId(workspace.id, randomUUID()))
+      (holder
+        ? teammateTerminalStart(worktreeId).sessionId
+        : workspace.connectionId
+          ? undefined
+          : mintServePtySessionId(workspace.id, randomUUID()))
     const isNewSession = stableSessionId !== undefined && opts.identity?.sessionId === undefined
-    const mutationHandle = opts.createMutation
-      ? deriveRemoteRuntimeTerminalCreateHandle(
-          opts.createMutation.clientIdentity,
-          worktreeId,
-          opts.createMutation.id
-        )
-      : undefined
+    const mutation = opts.createMutation
+    const mutationHandle =
+      mutation &&
+      deriveRemoteRuntimeTerminalCreateHandle(mutation.clientIdentity, worktreeId, mutation.id)
     const create = (preAllocatedHandle?: string) =>
-      this.createTerminal(`id:${worktreeId}`, {
+      this.createTerminal(`id:${home}`, {
         focus: false,
-        ...(opts.presentation ? { presentation: opts.presentation } : {}),
+        // A teammate's terminal is never revealed: no window shows their workspace.
+        ...(holder ? { presentation: 'background' as const, holder } : {}),
+        ...(opts.presentation && !holder ? { presentation: opts.presentation } : {}),
+        ...(opts.surfaceOwner === false ? { surfaceOwner: false as const } : {}),
         ...(opts.afterDesktopTabId ? { afterTabId: opts.afterDesktopTabId } : {}),
         onPtySpawnDispatched: (launch) => {
           if (mutationHandle && launch) {
@@ -113,6 +118,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         env: opts.env,
         envToDelete: opts.envToDelete,
         ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
+        ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
         ...(opts.resumeProviderSession
           ? { resumeProviderSession: opts.resumeProviderSession }
           : {}),
@@ -143,16 +149,16 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.resumesSleepingRecord ? { resumesSleepingRecord: true } : {}),
         ...(opts.reopensPane ? { reopensPane: true } : {})
       })
-    const terminal = opts.createMutation
-      ? await this.dedupeTerminalCreate(
+    const terminal = await (opts.createMutation
+      ? this.dedupeTerminalCreate(
           opts.createMutation.clientIdentity,
-          `id:${worktreeId}`,
+          `id:${home}`,
           opts.createMutation.id,
           true,
           (_selector, handle) => create(handle),
           { wslUserAct: opts.wslUserAct === true }
         )
-      : await create()
+      : create())
     if (terminal.ptyId) {
       opts.onPtyCreated?.(terminal.ptyId, terminal)
     }
@@ -224,7 +230,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     const customTitle =
       existingSurface?.customTitle !== undefined
         ? existingSurface.customTitle
-        : this.getPtyManualTitle(livePty.pty, false) || undefined
+        : this.getPtyManualTitle(livePty.pty) || undefined
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${parentTabId}::${leafId}`,
