@@ -20,6 +20,7 @@ export type ComposerModalData = {
     draft?: AgentPickerDraft
     entry?: AgentPickerEntry
     contextKey?: string
+    surfaceScopeKey?: string
   }
   directSetup?: DirectWorkItemSetupRequest
   prefilledName?: string

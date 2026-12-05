@@ -260,7 +260,7 @@ export const AgentLaunchPicker = memo(
     const tabbed =
       model.state === 'settled' &&
       !setupDisabled &&
-      (entries.length > 0 || Boolean(selectAgentOnTab))
+      (entries.length > 0 || Boolean(selectAgentOnTab) || !onSelectBlankTerminal)
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
