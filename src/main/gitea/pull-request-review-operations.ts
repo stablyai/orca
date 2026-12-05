@@ -193,6 +193,9 @@ export async function mergeGiteaPullRequest(
   return result.ok ? { ok: true } : { ok: false, error: result.error }
 }
 
+const REVIEW_PAGE_LIMIT = 50
+const MAX_REVIEW_PAGES = 10
+
 type RawGiteaReview = { id?: number; comments_count?: number }
 
 type RawGiteaReviewComment = {
@@ -214,16 +217,27 @@ export async function listGiteaPullRequestReviewComments(
     return []
   }
   const base = `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}/reviews`
-  const reviews = await giteaRepoGet<RawGiteaReview[]>(repo, base, {}, true)
-  if (!Array.isArray(reviews)) {
-    return []
+  // Gitea pages the review list (50 by default), so a single read drops later reviews.
+  const reviews: RawGiteaReview[] = []
+  for (let page = 1; page <= MAX_REVIEW_PAGES; page += 1) {
+    const batch = await giteaRepoGet<RawGiteaReview[]>(
+      repo,
+      base,
+      { searchParams: { limit: REVIEW_PAGE_LIMIT, page } },
+      true
+    )
+    if (!Array.isArray(batch) || batch.length === 0) {
+      break
+    }
+    reviews.push(...batch)
   }
   const withComments = reviews.filter(
     (review) => typeof review.id === 'number' && (review.comments_count ?? 0) > 0
   )
+  // A failed read of one review's comments must fail the load, not hide that review's comments.
   const groups = await Promise.all(
     withComments.map((review) =>
-      giteaRepoGet<RawGiteaReviewComment[]>(repo, `${base}/${review.id}/comments`)
+      giteaRepoGet<RawGiteaReviewComment[]>(repo, `${base}/${review.id}/comments`, {}, true)
     )
   )
   return groups.flat().flatMap((comment) => {
