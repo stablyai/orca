@@ -112,6 +112,11 @@ export function renderSettingsPage(
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
+          groupTitle={
+            model.activeSectionId.startsWith('repo-') || model.activeSectionId.startsWith('group-')
+              ? t('settings.breadcrumb.projectSettings', 'Project Settings')
+              : undefined
+          }
           title={
             // A bot's page is under Bots; its view draws its own crumb below.
             (botIdFromSettingsSectionId(model.activeSectionId) !== null

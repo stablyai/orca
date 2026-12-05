@@ -5,6 +5,7 @@ import { BreadcrumbButton } from '../../ui/breadcrumb-button'
 import { Button } from '../../ui/button'
 
 type SettingsHeaderProps = {
+  groupTitle?: string
   title: string
   subPageTitle?: string
   hostPicker?: ReactNode
@@ -16,6 +17,7 @@ type SettingsHeaderProps = {
 }
 
 export function SettingsHeader({
+  groupTitle,
   title,
   subPageTitle,
   hostPicker,
@@ -42,6 +44,14 @@ export function SettingsHeader({
         <span aria-hidden="true" className="text-muted-foreground">
           /
         </span>
+        {groupTitle ? (
+          <>
+            <span className="shrink-0 text-muted-foreground">{groupTitle}</span>
+            <span aria-hidden="true" className="text-muted-foreground">
+              /
+            </span>
+          </>
+        ) : null}
         {subPageTitle ? (
           <>
             <BreadcrumbButton onClick={onParent}>{title}</BreadcrumbButton>

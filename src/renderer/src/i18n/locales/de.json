@@ -1705,7 +1705,6 @@
       }
     },
     "groupHooks": {
-      "title": "Projekteinstellungen > {{name}}",
       "example": "Beispiel: in jedem Repo einen Worktree erstellen (nur auf diesem Computer)",
       "useExample": "Dieses Beispiel verwenden",
       "description": "Skripte, die in diesem Ordner ausgeführt werden, wenn ein Arbeitsbereich erstellt wird. Alle Arbeitsbereiche teilen sich den Ordner. Lokale Skripte werden auf diesem Computer gespeichert; `orca.yaml`-Skripte werden mit deinem Team geteilt.",
@@ -10549,7 +10548,6 @@
           "unusedLinkExpires": "Unbenutzter Link läuft um {{time}} ab"
         },
         "Settings": {
-          "3bf149e873": "Projekteinstellungen > {{value0}}",
           "075341c763": "Neue Funktionen, die noch in Entwicklung sind. Einfach ausprobieren.",
           "8b017f2506": "Experimentell",
           "499c1cd7f9": "Systemnahe Kompatibilitätseinstellungen zur Fehlerbehebung.",

@@ -1234,7 +1234,6 @@
       }
     },
     "groupHooks": {
-      "title": "Paramètres du projet > {{name}}",
       "example": "Exemple : créer un worktree dans chaque dépôt (cette machine uniquement)",
       "useExample": "Utiliser cet exemple",
       "description": "Scripts exécutés dans ce dossier à la création d'un espace de travail. Tous les espaces de travail partagent le dossier. Les scripts locaux sont stockés sur cette machine ; les scripts `orca.yaml` sont partagés avec votre équipe.",
@@ -10347,7 +10346,6 @@
           "unusedLinkExpires": "Le lien inutilisé expire à {{time}}"
         },
         "Settings": {
-          "3bf149e873": "Paramètres du projet > {{value0}}",
           "075341c763": "Nouvelles fonctionnalités encore en cours de construction. Essayez-les.",
           "8b017f2506": "Expérimental",
           "499c1cd7f9": "Paramètres de compatibilité bas niveau pour le dépannage.",

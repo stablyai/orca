@@ -2134,7 +2134,8 @@
     "breadcrumb": {
       "settings": "Settings",
       "label": "Settings breadcrumb",
-      "close": "Close settings"
+      "close": "Close settings",
+      "projectSettings": "Project Settings"
     },
     "search": {
       "clear": "Clear search",
@@ -2148,7 +2149,6 @@
       }
     },
     "groupHooks": {
-      "title": "Project Settings > {{name}}",
       "example": "Example: create a worktree in each repo (this machine only)",
       "useExample": "Use this example",
       "description": "Scripts that run in this folder when a workspace is created. Every workspace shares the folder. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.",
@@ -11001,7 +11001,6 @@
           "unusedLinkExpires": "Unused link expires at {{time}}"
         },
         "Settings": {
-          "3bf149e873": "Project Settings > {{value0}}",
           "075341c763": "New features that are still taking shape. Give them a try.",
           "8b017f2506": "Experimental",
           "499c1cd7f9": "Low-level compatibility settings for troubleshooting.",

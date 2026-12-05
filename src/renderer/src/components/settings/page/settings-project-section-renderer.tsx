@@ -1,4 +1,5 @@
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
+import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
@@ -73,9 +74,7 @@ export function renderProjectSettingsSections(
           <SettingsSection
             key={id}
             id={id}
-            title={t('settings.groupHooks.title', 'Project Settings > {{name}}', {
-              name: group.settingsLabel ?? group.name
-            })}
+            title={group.settingsLabel ?? group.name}
             description={owner.path}
             searchEntries={navigation.getSectionSearchEntries(id)}
           >
@@ -110,17 +109,23 @@ export function renderProjectSettingsSections(
         const repoHooksState = model.repoHooksMap[repoHostIdentity]
         const project = navigation.projectByRepoId.get(repo.id) ?? settingsProject.project
 
+        const projectTitle = settingsProject.checkoutLabel ?? project.displayName
+
         return (
           <SettingsSection
             key={repoSectionId}
             id={repoSectionId}
-            title={t(
-              'auto.components.settings.Settings.3bf149e873',
-              'Project Settings > {{value0}}',
-              {
-                value0: settingsProject.project.displayName
-              }
-            )}
+            title={
+              <>
+                <RepoIconGlyph
+                  repoIcon={repo.repoIcon}
+                  color={repo.badgeColor}
+                  className="size-6 shrink-0 text-muted-foreground"
+                  iconClassName="size-5"
+                />
+                <span>{projectTitle}</span>
+              </>
+            }
             description={formatProjectHeaderSummary(project, repo, t)}
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
