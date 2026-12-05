@@ -5,6 +5,11 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { translate } from '../../../i18n/mobile-i18n'
+import {
+  createNativeChatVisualShownPages,
+  type NativeChatVisualImageCall
+} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-image-loading'
 
 export type MobileNativeChatVisualSource = {
   client: RpcClient
@@ -49,14 +54,48 @@ const nativeChatVisualRead = bindDeferredRpcOperation(
   })
 )
 
+const visualImageReplySchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    revision: Revision,
+    mimeType: z.string(),
+    sizeBytes: z.number().int().nonnegative(),
+    offset: z.number().int().nonnegative(),
+    base64: z.string()
+  }),
+  z.object({ ok: z.literal(true), revision: Revision, unchanged: z.literal(true) }),
+  z.object({ ok: z.literal(false), error: z.string() })
+])
+
+const nativeChatVisualImageRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'agentSession.read-visual-image',
+    method: 'agentSession.readVisualImage',
+    acceptance: 'object-result-or-null',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('native-chat-visual-image', visualImageReplySchema)
+  })
+)
+
 const READ_TIMEOUT_MS = 15_000
 // Each entry is at most 512 KiB of UTF-8; the character bound is what caps memory.
 const MAX_CACHE_ENTRIES = 16
 const MAX_CACHE_CHARS = 4 * 1024 * 1024
 
-type CachedVisual = { html: string; revision: string }
+// A phone holds each image as a data URI string; room for one full page of images.
+const MAX_SHOWN_CHARS = 24 * 1024 * 1024
 
+type CachedVisual = { html: string; revision: string }
+type ReadyVisual = Extract<MobileNativeChatVisualRead, { kind: 'ready' }>
+
+// Raw pages as the host sent them, for revalidation; `shown` adds the image reads each last showed.
 const cache = new Map<string, CachedVisual>()
+const shown = createNativeChatVisualShownPages<ReadyVisual>(MAX_SHOWN_CHARS, () => ({
+  not_found: translate('chat.nativeChatVisual.imageNotFound', 'Image not found'),
+  not_an_image: translate('chat.nativeChatVisual.imageNotAnImage', 'Not an image file'),
+  too_large: translate('chat.nativeChatVisual.imageTooLarge', 'Image too large'),
+  unavailable: translate('chat.nativeChatVisual.imageUnavailable', 'Image unavailable')
+}))
 const inFlight = new Map<string, Promise<MobileNativeChatVisualRead>>()
 
 // Key by paired client so colliding session ids on different hosts cannot share visuals.
@@ -96,7 +135,44 @@ export function cachedMobileNativeChatVisual(
   source: MobileNativeChatVisualSource,
   file: string
 ): CachedVisual | null {
-  return cache.get(cacheKey(source, file)) ?? null
+  return shown.peek(cacheKey(source, file))
+}
+
+function imageCall(source: MobileNativeChatVisualSource): NativeChatVisualImageCall {
+  return async (params) => {
+    let response
+    try {
+      response = await nativeChatVisualImageRead.request(
+        source.client,
+        { sessionId: source.sessionId, ...params },
+        { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
+      )
+    } catch {
+      return 'unreachable'
+    }
+    if (
+      !response.ok &&
+      isMobileMethodUnavailableError(response.error.code, response.error.message)
+    ) {
+      return 'unsupported'
+    }
+    return nativeChatVisualImageRead.interpret(response) ?? 'unreachable'
+  }
+}
+
+async function inlineImages(
+  source: MobileNativeChatVisualSource,
+  key: string,
+  read: MobileNativeChatVisualRead
+): Promise<MobileNativeChatVisualRead> {
+  if (read.kind !== 'ready') {
+    if (read.kind === 'refused') {
+      shown.forget(key)
+    }
+    return read
+  }
+  const shownPage = await shown.inline(key, cacheKey(source, ''), read, imageCall(source))
+  return shownPage === 'abandoned' ? { kind: 'unreachable' } : shownPage
 }
 
 async function readOnce(
@@ -148,16 +224,27 @@ async function readOnce(
 
 export function readMobileNativeChatVisual(
   source: MobileNativeChatVisualSource,
-  file: string
+  file: string,
+  signal?: AbortSignal
 ): Promise<MobileNativeChatVisualRead> {
   const key = cacheKey(source, file)
+  return shown.join(key, signal, () => joinRead(source, file, key))
+}
+
+function joinRead(
+  source: MobileNativeChatVisualSource,
+  file: string,
+  key: string
+): Promise<MobileNativeChatVisualRead> {
   const pending = inFlight.get(key)
   if (pending) {
     return pending
   }
-  const read = readOnce(source, file, key).finally(() => {
-    inFlight.delete(key)
-  })
+  const read = readOnce(source, file, key)
+    .then((visual) => inlineImages(source, key, visual))
+    .finally(() => {
+      inFlight.delete(key)
+    })
   inFlight.set(key, read)
   return read
 }

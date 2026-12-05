@@ -21152,6 +21152,7 @@
           "openSettings": "Открыть настройки артефактов",
           "sharing": "Публикация…",
           "sharePublicLink": "Создать ссылку",
+          "shareAnyway": "Всё равно поделиться",
           "publishedDescription": "Любой, у кого есть эта ссылка, сможет просмотреть опубликованный файл.",
           "checkingLink": "Поиск существующей ссылки…",
           "checkFailed": "Не удалось проверить, существует ли ссылка.",
@@ -22954,6 +22955,11 @@
         "showLess": "Свернуть"
       },
       "visualUnavailable": "Визуализация недоступна",
+      "visualImageNotFound": "Изображение не найдено",
+      "visualImageNotAnImage": "Это не файл изображения",
+      "visualImageTooLarge": "Изображение слишком большое",
+      "visualImageUnavailable": "Изображение недоступно",
+      "visualShareImagesLeftOut": "Некоторые изображения не войдут в общую копию и будут показаны заглушками: {{names}}",
       "visualLoading": "Загрузка визуализации",
       "visualOpenInNewTab": "Открыть в новой вкладке",
       "queuedMessages": {
@@ -24523,7 +24529,7 @@
         "composerSpellcheckSearchSpelling": "проверка орфографии",
         "composerSpellcheckSearchAutocorrect": "автозамена",
         "usageLimitContinueTitle": "Автоматически продолжать чаты, когда лимит использования сбрасывается",
-        "usageLimitContinueCopy": "Orca отправляет \"Continue where you left off.\", когда лимит сбрасывается. Применяется ко всем чатам с известным временем сброса.",
+        "usageLimitContinueCopy": "Orca отправляет \"Continue where you left off. Retry with the same models you were using, including for subagents.\", когда лимит сбрасывается. Применяется ко всем чатам с известным временем сброса.",
         "usageLimitContinueSearchLimit": "лимит использования",
         "usageLimitContinueSearchReset": "сброс",
         "usageLimitContinueToggleLabel": "Переключить продолжение чатов при сбросе лимита использования",

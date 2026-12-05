@@ -20309,6 +20309,7 @@
           "openSettings": "開啟成品設定",
           "sharing": "正在分享…",
           "sharePublicLink": "產生連結",
+          "shareAnyway": "仍要分享",
           "publishedDescription": "任何取得此連結的人都能檢視分享的檔案。",
           "checkingLink": "正在檢查是否已有連結…",
           "checkFailed": "無法檢查是否已有連結。",
@@ -21922,6 +21923,11 @@
         "showLess": "收合"
       },
       "visualUnavailable": "視覺化不可用",
+      "visualImageNotFound": "找不到圖片",
+      "visualImageNotAnImage": "不是圖片檔案",
+      "visualImageTooLarge": "圖片太大",
+      "visualImageUnavailable": "圖片無法使用",
+      "visualShareImagesLeftOut": "部分圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
       "visualLoading": "正在載入視覺化",
       "visualOpenInNewTab": "在新分頁中開啟",
       "queuedMessages": {
@@ -23402,7 +23408,7 @@
         "composerSpellcheckSearchSpelling": "拼字檢查",
         "composerSpellcheckSearchAutocorrect": "自動修正",
         "usageLimitContinueTitle": "用量上限重設時自動繼續聊天",
-        "usageLimitContinueCopy": "上限重設時，Orca 會傳送「Continue where you left off.」。適用於所有已知重設時間的聊天。",
+        "usageLimitContinueCopy": "上限重設時，Orca 會傳送「Continue where you left off. Retry with the same models you were using, including for subagents.」。適用於所有已知重設時間的聊天。",
         "usageLimitContinueSearchLimit": "用量上限",
         "usageLimitContinueSearchReset": "重設",
         "usageLimitContinueToggleLabel": "切換用量上限重設時自動繼續聊天",
