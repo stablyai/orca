@@ -92,17 +92,19 @@ export function WslAgentSkillSetupPanel({
     () => (runtime ? getSkillDiscoveryTargetForRuntime(runtime) : undefined),
     [runtime]
   )
-  const recheckAfterRemove = useCallback(
-    () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
-    [freshnessSkillName, onRecheck]
-  )
+  const handleRemoved = useCallback(() => {
+    if (mountedRef.current) {
+      setSetupCommandFailedCode(null)
+    }
+    recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName)
+  }, [freshnessSkillName, mountedRef, onRecheck])
   const skillRemove = useBundledSkillRemove({
     title,
     skillNames: skillNames ?? [],
     enabled: Boolean(showRemoveWhenInstalled && installed && skillNames?.length),
     discoveryTarget: wslDiscoveryTarget,
     removeDescription,
-    onRemoved: recheckAfterRemove
+    onRemoved: handleRemoved
   })
   const removing = skillRemove.removing
   const showRemove =

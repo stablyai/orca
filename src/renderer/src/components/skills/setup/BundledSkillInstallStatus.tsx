@@ -19,6 +19,7 @@ export function BundledSkillInstallStatus(props: {
   className?: string
   attention?: { retry: () => void; message?: string }
   unsupported?: BundledSkillUnsupportedReason
+  retryDisabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const previewAttention =
@@ -71,7 +72,13 @@ export function BundledSkillInstallStatus(props: {
         {message}
       </p>
       {problem ? (
-        <Button type="button" variant="ghost" size={props.buttonSize ?? 'sm'} onClick={retry}>
+        <Button
+          type="button"
+          variant="ghost"
+          size={props.buttonSize ?? 'sm'}
+          onClick={retry}
+          disabled={props.retryDisabled}
+        >
           <RefreshCw className="size-3.5" />
           {t('auto.components.settings.AgentSkillSetupPanel.retrySetup', 'Retry')}
         </Button>

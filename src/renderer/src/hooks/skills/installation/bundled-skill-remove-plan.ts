@@ -12,24 +12,47 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   SkillDeletePlan,
+  SkillDeletePlanEntry,
   SkillDeleteRequest,
-  SkillDeleteResult
+  SkillDeleteResult,
+  SkillDeleteResultEntry
 } from '../../../../../shared/skills/deletion/skill-delete-contract'
 import type {
   DiscoveredSkill,
   SkillDiscoveryTarget
 } from '../../../../../shared/skills/discovery/skills'
 
+function toSkippedPlanEntry(skill: SkillDeletePlanEntry): SkillDeleteResultEntry {
+  return {
+    id: skill.id,
+    name: skill.name,
+    status: 'skipped',
+    ...(skill.blocked ? { blocked: skill.blocked } : {}),
+    removedPaths: []
+  }
+}
+
 export function blockedOnlyRemoveResult(plan: SkillDeletePlan): SkillDeleteResult {
   return {
     operationId: plan.operationId,
-    skills: plan.skills.map((skill) => ({
-      id: skill.id,
-      name: skill.name,
-      status: 'skipped' as const,
-      ...(skill.blocked ? { blocked: skill.blocked } : {}),
-      removedPaths: []
-    }))
+    skills: plan.skills.map(toSkippedPlanEntry)
+  }
+}
+
+export function mergeDeleteOutcomeWithBlockedPlan(
+  plan: SkillDeletePlan,
+  outcome: SkillDeleteResult
+): SkillDeleteResult {
+  const outcomeIds = new Set(outcome.skills.map((skill) => skill.id))
+  const blockedSkills = plan.skills
+    .filter((skill) => skill.blocked && !outcomeIds.has(skill.id))
+    .map(toSkippedPlanEntry)
+  if (blockedSkills.length === 0) {
+    return outcome
+  }
+  return {
+    ...outcome,
+    skills: [...outcome.skills, ...blockedSkills]
   }
 }
 

@@ -28,7 +28,8 @@ import {
   blockedOnlyRemoveResult,
   buildBundledSkillDeleteRequest,
   buildBundledSkillRemoveConfirmationOptions,
-  filterActionableDeleteRequest
+  filterActionableDeleteRequest,
+  mergeDeleteOutcomeWithBlockedPlan
 } from './bundled-skill-remove-plan'
 
 export type BundledSkillRemove = {
@@ -221,10 +222,13 @@ export function useBundledSkillRemove({
             runtimeTarget,
             filterActionableDeleteRequest(request, plan)
           )
-          const deletedCount = outcome.skills.filter((skill) => skill.status === 'deleted').length
-          const hasIncomplete = outcome.skills.some((skill) => skill.status !== 'deleted')
+          const mergedOutcome = mergeDeleteOutcomeWithBlockedPlan(plan, outcome)
+          const deletedCount = mergedOutcome.skills.filter(
+            (skill) => skill.status === 'deleted'
+          ).length
+          const hasIncomplete = mergedOutcome.skills.some((skill) => skill.status !== 'deleted')
           if (mountedRef.current) {
-            setScopeResult(scopeKey, hasIncomplete ? outcome : null)
+            setScopeResult(scopeKey, hasIncomplete ? mergedOutcome : null)
           }
           if (deletedCount > 0) {
             toast.success(

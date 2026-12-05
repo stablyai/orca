@@ -84,10 +84,7 @@ function BundledAgentSkillSetupPanel({
     () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
     [freshnessSkillName, onRecheck]
   )
-  const skillInstall = useBundledSkillInstall({
-    onFinished: recheckAfterInstall,
-    target
-  })
+  const skillInstall = useBundledSkillInstall({ onFinished: recheckAfterInstall, target })
   const { state, ready, install, reset: resetInstallState } = skillInstall
   const mountedRef = useMountedRef()
   const [preparingInstall, setPreparingInstall] = useState(false)
@@ -143,8 +140,9 @@ function BundledAgentSkillSetupPanel({
     />
   )
 
+  const installBlocked = installDisabled || installing || removing || !ready
   const startInstall = (): void => {
-    if (preparingInstallRef.current || installing || removing) {
+    if (installBlocked || preparingInstallRef.current) {
       return
     }
     preparingInstallRef.current = true
@@ -180,9 +178,7 @@ function BundledAgentSkillSetupPanel({
             variant={installVariant}
             size="sm"
             onClick={startInstall}
-            disabled={
-              installDisabled || installing || removing || !ready || action.kind === 'loading'
-            }
+            disabled={installBlocked || action.kind === 'loading'}
           >
             {installing ? (
               <Loader2 className="size-3.5 animate-spin" />
@@ -249,7 +245,8 @@ function BundledAgentSkillSetupPanel({
   const statusBlocks = (
     <>
       <BundledSkillInstallStatus
-        install={skillInstall}
+        install={{ state, retry: startInstall }}
+        retryDisabled={installBlocked}
         unsupported={unsupported}
         attention={
           action.kind === 'attention'
