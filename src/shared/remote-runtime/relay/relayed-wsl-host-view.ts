@@ -1,0 +1,23 @@
+import type { MobileRelayHostRelay } from './mobile-relay-hosts-contract'
+
+/** A paired machine's own WSL host as this client lists it (relayed-wsl-host-id.ts). */
+export type RelayedWslHostView = {
+  /** Its environment id on this client: relayed through `pairedEnvironmentId`. */
+  environmentId: string
+  pairedEnvironmentId: string
+  pairedName: string
+  /** The label the paired machine gives it. */
+  label: string
+  distro: string
+  /** Whether the paired machine can relay to it now. */
+  relay: MobileRelayHostRelay
+  /** Stopped on the paired machine: only that machine starts it, never this client. */
+  stopped?: true
+}
+
+/** One paired machine that vouched for the relay, and its WSL hosts; null when its list failed,
+ *  so the window keeps what it last read there rather than dropping it. */
+export type RelayedWslHostMachine = {
+  pairedEnvironmentId: string
+  hosts: RelayedWslHostView[] | null
+}

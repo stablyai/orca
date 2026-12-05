@@ -190,9 +190,7 @@ describe('provider account order', () => {
     )
     expect('experimentalAccountSwitching' in optedIn.getSettings()).toBe(false)
     expect(optedIn.getSettings().automaticAccountSwitching).toBe(false)
-    expect(optedIn.getSettings().automaticAccountSwitchHistory?.claude?.through).toEqual(
-      expect.any(Number)
-    )
+    expect(optedIn.getSettings().automaticAccountSwitchHistory).toBeUndefined()
     const afterOptOut = projectHostOwnedSettings(optedIn.getSettings())
     expect(afterOptOut.experimentalAccountSwitching).toBe(false)
     expect(afterOptOut.hostSettingWrites).not.toContain('experimentalAccountSwitching')

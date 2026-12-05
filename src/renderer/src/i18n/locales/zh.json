@@ -289,6 +289,10 @@
       "uiZoom": {
         "zoomOut": "缩小",
         "zoomIn": "放大"
+      },
+      "worktreeCardStyle": {
+        "prFocused": "PR 优先",
+        "minimal": "极简"
       }
     },
     "browser": {
@@ -24280,10 +24284,38 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
+      "classicTitle": "试用极简卡片",
+      "v1Title": "了解极简卡片",
+      "minimalTitle": "自定义工作区卡片",
       "dismiss": "暂不",
+      "classicBody": "侧边栏正在预览极简卡片。你可以与经典样式对比，也可以选择每张卡片显示哪些信息。",
+      "v1Body": "侧边栏正在预览比 PR 优先样式更简洁的布局。你可以对比两种样式，也可以调整卡片显示的内容。",
+      "minimalBodyGit": "选择要在工作区卡片上显示的信息，例如代理状态、PR 或分支名称。",
+      "minimalBodyFolder": "选择要在工作区卡片上显示的信息，例如代理状态、文件夹路径、端口或笔记。",
+      "minimalBodyMixed": "选择要在工作区卡片上显示的信息，例如代理状态、PR 或路径。",
+      "showOnCards": "卡片上显示",
+      "elements": {
+        "agents": "代理状态",
+        "pr": "PR / MR",
+        "branch": "分支",
+        "folderPath": "文件夹路径",
+        "branchOrPath": "分支 / 路径",
+        "issues": "议题",
+        "ports": "端口",
+        "notes": "笔记"
+      },
       "switchLabel": "卡片样式",
-      "laterToast": "可随时在 工作区选项 › 卡片样式 中试用 Minimal 卡片",
-      "saveFailedToast": "无法保存卡片样式。请重试"
+      "keepMinimal": "保留极简样式",
+      "keepClassic": "保留经典样式",
+      "keepPrFocused": "保留 PR 优先样式",
+      "gotIt": "知道了",
+      "laterToast": "你可以随时在“工作区选项 › 卡片样式”中试用极简卡片",
+      "minimalLaterToast": "你可以随时在“工作区选项 › 卡片显示”中自定义卡片",
+      "saveFailedToast": "无法保存卡片样式。请重试",
+      "keptTitleMinimal": "已启用极简卡片",
+      "keptTitleDisplay": "随时自定义卡片",
+      "keptBodyWithStyle": "你可以随时在这里更改卡片样式或显示内容。",
+      "keptBodyDisplayOnly": "在这里打开“卡片显示”，选择要显示的内容。"
     },
     "botsSplit": {
       "resize": "调整 bots 和项目区域的大小"

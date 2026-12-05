@@ -22,7 +22,10 @@ import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-tu
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
-import { resolveLocalDispatchSendTarget } from './send-dispatch-target'
+import {
+  resolveDeliverableLocalDispatch,
+  resolveLocalDispatchSendTarget
+} from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
@@ -198,7 +201,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const resolved = await resolveLocalDispatchSendTarget({
+          const target = resolveLocalDispatchSendTarget({
             ctx: context,
             runtime,
             db,
@@ -208,16 +211,21 @@ export const ORCHESTRATION_SEND_METHODS = [
             forItem,
             planFollowUp
           })
+          const resolved = target instanceof Promise ? await target : target
           if (resolved.kind === 'started') {
             return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)
           }
+          const deliverable = resolveDeliverableLocalDispatch(
+            runtime,
+            db,
+            resolved.dispatchId,
+            params.run
+          )
           addressedDispatchId = resolved.dispatchId
-          to = resolved.to
-          if (resolved.runId !== undefined) {
-            messageRunId = resolved.runId
-          }
-          if (resolved.warning) {
-            sendWarnings.push(resolved.warning)
+          to = deliverable.to
+          messageRunId = deliverable.runId ?? messageRunId
+          if (deliverable.warning) {
+            sendWarnings.push(deliverable.warning)
           }
         }
         if (federatedTarget) {
