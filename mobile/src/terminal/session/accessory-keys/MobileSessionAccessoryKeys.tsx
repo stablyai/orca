@@ -107,8 +107,14 @@ export function MobileSessionAccessoryKeys({
   const smartKeys = touch.shown
   const keyboardHold = useKeyboardHoldRelease(keyboardPresses, touch.disarm)
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
-  useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
+  // The row and the toolbar still end the session's repeat and pending sends as they unmount.
+  // The ⋯ sheet's keys retire their own presses, so its hide keeps other keys' holds and the sends
+  // it already accepted.
+  const sheetInstance = variant === 'sheet'
+  useEffect(
+    () => (sheetInstance ? undefined : cancelAccessoryRepeat),
+    [sheetInstance, cancelAccessoryRepeat]
+  )
   const keyStyle = ({ pressed }: { pressed: boolean }) => [
     styles.key,
     pressed && styles.keyPressed,
