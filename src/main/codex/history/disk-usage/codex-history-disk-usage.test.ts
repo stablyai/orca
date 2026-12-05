@@ -12,7 +12,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { BigIntStats } from 'node:fs'
 import { measureCodexHistoryDiskUsage } from './codex-history-disk-usage-worker-entry'
+import { createCodexHistoryCwdTally, type FolderTallyEntry } from './codex-history-cwd-tally'
 import { createCodexHistoryDiskUsageReader } from './codex-history-disk-usage-reader'
 import {
   forgetCodexHistoryDiskUsage,
@@ -228,6 +230,46 @@ describe('codex history disk usage cwd tally invariants', () => {
 
     // Budget stop returns complete:false with partial lower bound.
     mkdirSync(join(homeA, 'thread-writer-locks'), { recursive: true })
+    // Unreadable writer-locks path in any owned home disables tally (matches sweep fail-safe).
+    writeFileSync(join(homeB, 'thread-writer-locks'), 'not-a-dir')
+    const unreadableLocks = await measureCodexHistoryDiskUsage(
+      [homeA, homeB],
+      { maxEntries: 100_000, timeMs: 30_000 },
+      process.platform,
+      {
+        sweepHomes: [homeA, homeB],
+        protectedRoots: [importHome],
+        graceCutoffMs: GRACE_CUTOFF_MS
+      }
+    )
+    expect(unreadableLocks.bytesByCwd).toEqual([])
+    rmSync(join(homeB, 'thread-writer-locks'), { force: true })
+
+    // Hard-linked rollouts on inode-0 filesystems cannot prove link ownership and are skipped.
+    const inodelessTally = createCodexHistoryCwdTally(
+      { sweepHomes: [homeA], protectedRoots: [], graceCutoffMs: GRACE_CUTOFF_MS },
+      () => false,
+      () => undefined
+    )
+    const pendingInodeless: FolderTallyEntry[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal BigIntStats for inode-0 hard-link case
+    const inodelessStats = {
+      nlink: 2n,
+      ino: 0n,
+      size: 128n,
+      mtimeNs: BigInt(OLD_MS) * 1_000_000n
+    } as unknown as BigIntStats
+    await inodelessTally.observe(
+      pendingInodeless,
+      'sessions',
+      join(homeA, 'sessions', '2025', '11', '01', rolloutName('01', 1)),
+      rolloutName('01', 1),
+      null,
+      inodelessStats,
+      plainBytes
+    )
+    expect(pendingInodeless).toEqual([])
+
     const budgeted = await measureCodexHistoryDiskUsage(
       [homeA],
       { maxEntries: 12, timeMs: 30_000 },

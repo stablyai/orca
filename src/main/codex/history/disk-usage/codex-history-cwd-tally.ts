@@ -4,6 +4,7 @@ import {
   openSync,
   readSync,
   realpathSync,
+  statSync,
   type BigIntStats
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -116,29 +117,42 @@ function listHomeWriterLocks(
 ) {
   const lockedIds = new Set<string>()
   let hasLocksDir = false
+  let unreadable = false
+  const noteFail = (error: unknown): void => {
+    unreadable = true
+    onError(error)
+  }
   for (const home of homes) {
-    const realDir = realpathIfPresent(join(home, WRITER_LOCKS), onError)
+    const realDir = realpathIfPresent(join(home, WRITER_LOCKS), noteFail)
     if (!realDir || isProtected(realDir)) {
       continue
     }
     let handle
     try {
+      if (!statSync(realDir).isDirectory()) {
+        unreadable = true
+        continue
+      }
       handle = openDirectorySync(realDir)
       hasLocksDir = true
-      for (let e = handle.readSync(); e && !overBudget(); e = handle.readSync()) {
+      for (let e = handle.readSync(); e; e = handle.readSync()) {
+        if (overBudget()) {
+          unreadable = true
+          break
+        }
         if (e.name.toLowerCase().endsWith('.lock')) {
           extractCodexLockIds(e.name).forEach((id) => lockedIds.add(id))
         }
       }
     } catch (error) {
       if (!isDefinitiveAbsence(error)) {
-        onError(error)
+        noteFail(error)
       }
     } finally {
       handle?.closeSync()
     }
   }
-  return { hasLocksDir, lockedIds }
+  return { hasLocksDir: hasLocksDir && !unreadable, lockedIds }
 }
 
 /**
@@ -151,10 +165,17 @@ export function createCodexHistoryCwdTally(
   overBudget: () => boolean,
   onError: (error: unknown) => void
 ) {
-  const resolveAll = (paths: readonly string[]) =>
-    paths.map((p) => realpathIfPresent(p, onError)).filter((p): p is string => p !== null)
-  const sweepHomes = new Set(resolveAll(request.sweepHomes))
-  const protectedRoots = resolveAll(request.protectedRoots).filter((r) => !sweepHomes.has(r))
+  let unreadableHome = false
+  const onSweepErr = (error: unknown): void => {
+    unreadableHome = true
+    onError(error)
+  }
+  const sweepHomes = new Set(
+    request.sweepHomes.map((p) => realpathIfPresent(p, onSweepErr)).filter((p) => p !== null)
+  )
+  const protectedRoots = request.protectedRoots
+    .map((p) => realpathIfPresent(p, onError))
+    .filter((r): r is string => r !== null && !sweepHomes.has(r))
   const isProtected = (dir: string) => protectedRoots.some((r) => isPathInsideOrEqual(r, dir))
   const { hasLocksDir, lockedIds } = listHomeWriterLocks(
     sweepHomes,
@@ -162,6 +183,7 @@ export function createCodexHistoryCwdTally(
     overBudget,
     onError
   )
+  const enabled = hasLocksDir && !unreadableHome
   const headerBuf = Buffer.allocUnsafe(HEADER_BYTES)
   const bytesByCwd = new Map<string, number>()
   const linkedInodes = new Map<string, LinkedInode>()
@@ -184,7 +206,7 @@ export function createCodexHistoryCwdTally(
   }
 
   return {
-    enabled: hasLocksDir,
+    enabled,
     roleForFolder: (folder: string, real: string): 'archived' | 'sessions' | 'total' => {
       if (!sweepHomes.has(dirname(folder)) || isProtected(real)) {
         return 'total'
@@ -201,7 +223,7 @@ export function createCodexHistoryCwdTally(
       stats: BigIntStats,
       bytes: number
     ): void | Promise<void> => {
-      if (!hasLocksDir || !codexPhysicalRolloutId(fileName)) {
+      if (!enabled || !codexPhysicalRolloutId(fileName)) {
         return
       }
       const compressed = fileName.endsWith('.zst')
@@ -210,6 +232,7 @@ export function createCodexHistoryCwdTally(
       const discovered = role === 'sessions'
       const ineligible =
         Number(stats.mtimeNs / 1_000_000n) >= request.graceCutoffMs ||
+        (stats.nlink > 1n && !linked) ||
         (compressed && stats.size > MAX_ZST_BYTES) ||
         (discovered &&
           (extractCodexLockIds(fileName).some((id) => lockedIds.has(id)) ||
@@ -234,10 +257,7 @@ export function createCodexHistoryCwdTally(
         }
       }
       const cwd = needHeader ? readHeaderCwd(path, compressed, headerBuf) : null
-      if (cwd instanceof Promise) {
-        return cwd.then(finish)
-      }
-      finish(cwd)
+      return cwd instanceof Promise ? cwd.then(finish) : finish(cwd)
     },
     commitFolder: (pending: FolderTallyEntry[]): boolean => {
       for (const e of pending) {
@@ -275,14 +295,10 @@ export function createCodexHistoryCwdTally(
     },
     finalize: () => {
       for (const e of linkedInodes.values()) {
-        if (
-          e.discovered &&
-          !e.ineligible &&
-          e.cwd &&
-          BigInt(e.hits) >= e.nlink &&
-          !addWithArchived(e.cwd, e.bytes, e.baseName)
-        ) {
-          break
+        if (e.discovered && !e.ineligible && e.cwd && BigInt(e.hits) >= e.nlink) {
+          if (!addWithArchived(e.cwd, e.bytes, e.baseName)) {
+            break
+          }
         }
       }
       return { bytesByCwd: [...bytesByCwd.entries()], capped }
