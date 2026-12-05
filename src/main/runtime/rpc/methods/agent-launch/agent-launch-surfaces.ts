@@ -135,6 +135,7 @@ export function agentLaunchSurfaceFactory(
               beforeCommit: createRefusedBeforeCommit(created),
               worktreeId,
               agent,
+              providerSessionId: resumeFrom.providerSessionId,
               activate
             })
           : null
