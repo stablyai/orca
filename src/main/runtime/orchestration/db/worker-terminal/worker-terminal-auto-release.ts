@@ -122,9 +122,6 @@ export function hasArmedWorkerTerminalAutoReleaseForPane(
 
 /** The agent works again: its countdown waits until it next rests. A claimed close is final. */
 export function suspendWorkerTerminalAutoRelease(this: OrchestrationDb, paneKey: string): void {
-  if (!getArmedAutoReleasePaneKeys(this).has(paneKey)) {
-    return
-  }
   const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources SET auto_release_at = NULL, updated_at = datetime('now')
@@ -142,9 +139,6 @@ export function restartWorkerTerminalAutoRelease(
   paneKey: string,
   nowMs = Date.now()
 ): void {
-  if (!getArmedAutoReleasePaneKeys(this).has(paneKey)) {
-    return
-  }
   const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources SET auto_release_at = ?, updated_at = datetime('now')

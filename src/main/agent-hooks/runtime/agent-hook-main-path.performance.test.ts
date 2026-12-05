@@ -177,7 +177,7 @@ describe('agent hook main-path perf contracts', () => {
     }
   })
 
-  it('does not rebuild the armed-pane cache during deadline suspension loops or unrelated dispatch writes', () => {
+  it('does not rebuild the armed-pane cache during mixed claim/suspend deadline batches or unrelated dispatch writes', () => {
     const db = new OrchestrationDb(':memory:')
     try {
       const count = 20
@@ -185,11 +185,8 @@ describe('agent hook main-path perf contracts', () => {
         const dispatchId = `ctx-batch-${i}`
         const paneKey = `tab-b-${i}:11111111-1111-4111-8111-${String(i).padStart(12, '0')}`
         db.db
-          .prepare(
-            `INSERT INTO worker_dispatches (dispatch_id, run_id, task_id, state)
-             VALUES (?, 'run-batch', ?, 'completed')`
-          )
-          .run(dispatchId, `task-batch-${i}`)
+          .prepare(`INSERT INTO worker_dispatches (dispatch_id, state) VALUES (?, 'succeeded')`)
+          .run(dispatchId)
         db.createWorkerTerminalResourceStatement({
           dispatchId,
           worktreeId: 'wt-1',
@@ -210,18 +207,28 @@ describe('agent hook main-path perf contracts', () => {
         return origPrepare(sql)
       })
       try {
-        // Suspending all 20 due workers in turn populates the cache once and never rebuilds inside the loop.
-        const claimed = db.claimDueWorkerTerminalAutoReleases(1_000_000_000, () => true)
-        expect(claimed).toBe(0)
-        expect(armedQueryCount).toBe(1)
+        // Mixed batch: alternating idle (claimed) and in-turn (suspended) due workers never rebuild the armed-pane cache.
+        const claimed = db.claimDueWorkerTerminalAutoReleases(
+          1_000_000_000,
+          (resource) => Number(resource.owner_dispatch_id.split('-').at(-1)) % 2 === 1
+        )
+        expect(claimed).toBe(10)
+        expect(armedQueryCount).toBe(0)
 
-        // Unrelated worker_dispatches writes do not invalidate the armed-pane cache.
-        db.db
-          .prepare("UPDATE worker_dispatches SET state = 'completed' WHERE dispatch_id = ?")
-          .run('ctx-batch-0')
+        // First activity check populates once; unrelated worker_dispatches writes do not invalidate it.
         expect(
           db.hasArmedWorkerTerminalAutoReleaseForPane(
-            'tab-b-0:11111111-1111-4111-8111-000000000000'
+            'tab-b-1:11111111-1111-4111-8111-000000000001'
+          )
+        ).toBe(true)
+        expect(armedQueryCount).toBe(1)
+
+        db.db
+          .prepare("UPDATE worker_dispatches SET state = 'succeeded' WHERE dispatch_id = ?")
+          .run('ctx-batch-1')
+        expect(
+          db.hasArmedWorkerTerminalAutoReleaseForPane(
+            'tab-b-1:11111111-1111-4111-8111-000000000001'
           )
         ).toBe(true)
         expect(armedQueryCount).toBe(1)
