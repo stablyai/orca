@@ -190,4 +190,18 @@ describe('worktree metadata saved under a backslash drive path', () => {
     const rows = listUnavailableLocalWorktrees(store, repo, {})
     expect(rows.map((r) => r.id)).toContain('repo-1::C:/Users/dev/repo')
   })
+
+  // An upgraded folder's listing keeps repo.path's spelling (preserveFolderUpgradeWorktreePath).
+  it('keeps the repo.path main checkout id of an upgraded folder while unavailable', async () => {
+    const { store: written } = setup()
+    const store = await reload(written)
+    const upgraded = makeRepo({
+      id: 'repo-1',
+      path: 'C:\\Users\\dev\\repo',
+      folderUpgradeGitRootPath: 'C:/Users/dev/repo'
+    })
+
+    const rows = listUnavailableLocalWorktrees(store, upgraded, {})
+    expect(rows.map((r) => r.id)).toContain('repo-1::C:\\Users\\dev\\repo')
+  })
 })

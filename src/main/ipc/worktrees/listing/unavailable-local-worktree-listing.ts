@@ -30,8 +30,10 @@ export function listUnavailableLocalWorktrees(
         mergeWorktree(
           repo.id,
           {
-            // Spelled as a Git listing would, so an unavailable scan keeps the main checkout's id.
-            path: gitListingDrivePathSpelling(repo.path),
+            // Spelled as a listing would: Git's `C:/`, or repo.path for an upgraded folder.
+            path: repo.folderUpgradeGitRootPath
+              ? repo.path
+              : gitListingDrivePathSpelling(repo.path),
             head: '',
             branch: '',
             isBare: false,
