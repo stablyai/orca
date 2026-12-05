@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
-import { FileText, GitCompare, GitGraph, Globe2, TerminalSquare } from 'lucide-react'
+import { FileText, GitCompare, GitGraph, Globe2, MessageSquare, TerminalSquare } from 'lucide-react'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { RecentTabSwitcherItem } from './recent-tab-switching'
@@ -11,6 +12,9 @@ function TabIcon({ item }: { item: RecentTabSwitcherItem }): React.JSX.Element {
   }
   if (item.type === 'browser') {
     return <Globe2 className={className} />
+  }
+  if (item.contentType === 'agent-session') {
+    return <MessageSquare className={className} />
   }
   if (item.contentType === 'git-graph') {
     return <GitGraph className={className} />
@@ -58,6 +62,7 @@ export function RecentTabSwitcherOverlay({
               >
                 <TabIcon item={item} />
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                {item.ownerWindowKey ? <WindowMarkerBadge windowKey={item.ownerWindowKey} /> : null}
                 {item.isDirty ? (
                   <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
                 ) : null}

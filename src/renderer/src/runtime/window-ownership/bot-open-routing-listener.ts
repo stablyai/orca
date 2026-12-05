@@ -1,0 +1,145 @@
+import { toast } from 'sonner'
+import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
+import type { WindowWorkspaceRef } from '../../../../shared/window-ownership/window-claims'
+import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/bot-session-open'
+import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
+import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import { sayBotItemNotOpened } from '@/lib/bot-link-open'
+import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
+import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
+import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
+import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { claimWindowItem } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStore } from '@/store/index'
+
+async function resolveTargetBot(request: BotOpenRequest) {
+  const find = () => readHostBots(request.hostId).find((entry) => entry.id === request.botId)
+  const existing = find()
+  if (existing) {
+    return existing
+  }
+  await refreshBotHost(request.hostId).catch(() => {})
+  return find() ?? null
+}
+
+/** Apply an owner-routed bot open locally without bouncing it back to main. */
+export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+  const bot = await resolveTargetBot(request)
+  if (!bot) {
+    return
+  }
+  const { target } = request
+  switch (target.kind) {
+    case 'chat': {
+      if (target.itemId) {
+        targetBotLinkItem(target.sessionId, target.itemId)
+      }
+      await runFromOwnerRouting(() => openBotChatTab(bot, target.sessionId))
+      if (target.draft) {
+        appendNativeChatDraftCache(
+          structuredAgentSessionDraftScopeKey(target.sessionId),
+          target.draft
+        )
+        requestNativeChatComposerFocus(structuredAgentSessionTabId(target.sessionId), {
+          revealDraft: true
+        })
+      }
+      return
+    }
+    case 'newChat':
+      runFromOwnerRouting(() =>
+        startAndOpenBotChat(
+          bot,
+          () => startBotSession(bot, { agent: bot.agent }),
+          (error) => toast.error(botErrorMessage(error))
+        )
+      )
+      return
+    case 'item':
+      runFromOwnerRouting(() => {
+        openBotHome(bot)
+        openBotItem(bot, target.uid)
+      })
+      return
+    case 'itemNumber': {
+      const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
+        always: bot,
+        fromOwnerRouting: true
+      })
+      if (outcome !== 'opened' && outcome !== 'cancelled') {
+        sayBotItemNotOpened(outcome, bot.hostId)
+      }
+      return
+    }
+    case 'settings':
+      runFromOwnerRouting(() => openBotSettings(bot.id, target.place))
+      return
+    case 'connectors':
+      runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))
+      return
+    case 'people': {
+      runFromOwnerRouting(() => {
+        if (openBotHome(bot)) {
+          const store = useAppStore.getState()
+          store.setRightSidebarTab('bot-people')
+          store.setRightSidebarOpen(true)
+        }
+      })
+    }
+  }
+}
+
+async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promise<void> {
+  const bot = findBotByWorkspace(readHostBots(ref.hostId), ref.workspaceKey, ref.hostId)
+  const claim = bot
+    ? ({
+        kind: 'bot',
+        hostId: ref.hostId,
+        homeWorkspaceKey: ref.workspaceKey,
+        botId: bot.id
+      } as const)
+    : ({
+        kind: 'workspace',
+        hostId: ref.hostId,
+        workspaceKey: ref.workspaceKey
+      } as const)
+  await claimWindowItem(claim, 'new-window', { select: true }).catch(() => {})
+}
+
+/** Listen in any full window for cross-window bot open requests routed by main. */
+export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  const onBotOpen = window.api?.ownership?.onBotOpen
+  if (onBotOpen) {
+    unsubs.push(
+      onBotOpen((request) => {
+        void applyBotOpenRequest(request)
+      })
+    )
+  }
+  const onMoveRemoteFolder = window.api?.ownership?.onMoveRemoteFolderToNewWindow
+  if (onMoveRemoteFolder) {
+    unsubs.push(
+      onMoveRemoteFolder((ref) => {
+        void handleMoveRemoteFolderToNewWindow(ref)
+      })
+    )
+  }
+  const consumePending = window.api?.ownership?.consumePendingBotOpen
+  if (consumePending) {
+    void consumePending()
+      .then((pending) => {
+        if (pending) {
+          void applyBotOpenRequest(pending)
+        }
+      })
+      .catch(() => {})
+  }
+}

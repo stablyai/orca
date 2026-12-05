@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  AppWindow,
   Bell,
   BellMinus,
   BellOff,
@@ -10,6 +11,7 @@ import {
   Play,
   Settings,
   Trash2,
+  Undo2,
   UserPlus
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,14 +23,130 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import {
+  claimWindowItem,
+  focusWindowByKey,
+  isMainWindow,
+  releaseWindowItem
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  getWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
+import type { ClaimRefusalCode } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
+
+function formatBotClaimRefusal(code: ClaimRefusalCode, t: ReturnType<typeof useTranslate>): string {
+  switch (code) {
+    case 'busy':
+      return t('bots.windowMenu.busy', 'Bot is already moving between windows.')
+    case 'item_not_found':
+      return t('bots.windowMenu.notFound', 'Bot is no longer available.')
+    case 'workspace_archived':
+    case 'group_unsupported':
+    case 'folder_project_unsupported':
+    case 'invalid_target':
+    case 'target_failed':
+    case 'commit_failed':
+      return t('bots.windowMenu.failed', 'Could not open bot in a new window.')
+  }
+}
+
+export function BotRowWindowMenuItems({
+  bot,
+  home,
+  windowKey,
+  offline
+}: {
+  bot: Bot
+  home: FolderWorkspace
+  windowKey: string | null
+  offline: boolean
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const supportsWindows =
+    typeof window !== 'undefined' &&
+    Boolean(window.api?.ownership) &&
+    typeof window.api?.runtime?.call === 'function'
+  if (!supportsWindows) {
+    return null
+  }
+  const homeWorkspaceKey = folderWorkspaceKey(home.id)
+
+  if (windowKey) {
+    const handleShowWindow = (): void => {
+      void focusWindowByKey(windowKey).catch((error: unknown) => {
+        console.warn('[ownership] Focus bot window failed:', error)
+      })
+    }
+    const handleMoveBack = (): void => {
+      void releaseWindowItem(windowKey).catch((error: unknown) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('bots.windowMenu.moveBackFailed', 'Could not move bot back to main window.')
+        )
+      })
+    }
+    return (
+      <>
+        <ContextMenuItem onSelect={handleShowWindow}>
+          <AppWindow className="size-3.5" />
+          {t('sidebar.windowMenu.showWindow', 'Show Window')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={handleMoveBack}>
+          <Undo2 className="size-3.5" />
+          {t('bots.windowMenu.moveBackToMainWindow', 'Move back to main window')}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+      </>
+    )
+  }
+
+  if (!isMainWindow()) {
+    return null
+  }
+
+  const handleOpenInNewWindow = (): void => {
+    const claim: BotWindowClaim = {
+      kind: 'bot',
+      hostId: bot.hostId,
+      homeWorkspaceKey,
+      botId: bot.id
+    }
+    void claimWindowItem(claim, 'new-window')
+      .then((result) => {
+        if (!result.ok) {
+          toast.error(formatBotClaimRefusal(result.code, t))
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('bots.windowMenu.failed', 'Could not open bot in a new window.')
+        )
+      })
+  }
+
+  return (
+    <>
+      <ContextMenuItem disabled={offline} onSelect={handleOpenInNewWindow}>
+        <AppWindow className="size-3.5" />
+        {t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+    </>
+  )
+}
 
 export function BotSidebarRowMenuContent({
   workspaceId,
@@ -36,22 +154,27 @@ export function BotSidebarRowMenuContent({
   isUnread,
   actionsDisabled = false,
   onRename,
+  menuHeader = null,
   menuItems,
-  menuFooter
+  menuFooter,
+  menuClassName = 'w-52'
 }: {
   workspaceId: string
   hostId: ExecutionHostId
   isUnread: boolean
   actionsDisabled?: boolean
   onRename: () => void
+  menuHeader?: React.ReactNode
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
+  menuClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
   return (
-    <ContextMenuContent className="w-52">
+    <ContextMenuContent className={menuClassName}>
+      {menuHeader}
       <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
@@ -147,6 +270,8 @@ export function BotRowContextMenuContent({
   const offline = useBotHostOffline(bot.hostId)
   const workspaceId = folderWorkspaceKey(home.id)
   const isUnread = home.isUnread && !offline
+  const ownershipIndex = useWindowOwnershipIndex()
+  const windowKey = getWorkspaceMarkerWindowKey(workspaceId, bot.hostId, ownershipIndex)
   return (
     <BotSidebarRowMenuContent
       workspaceId={workspaceId}
@@ -154,6 +279,10 @@ export function BotRowContextMenuContent({
       isUnread={isUnread}
       actionsDisabled={offline}
       onRename={onRename}
+      menuHeader={
+        <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
+      }
+      menuClassName={windowKey ? 'w-56' : 'w-52'}
       menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
       menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
     />

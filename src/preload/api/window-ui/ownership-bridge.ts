@@ -1,5 +1,9 @@
 import { ipcRenderer } from 'electron'
-import type { WindowOwnershipSnapshot } from '../../../shared/window-ownership/window-claims'
+import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
+import type {
+  WindowOwnershipSnapshot,
+  WindowWorkspaceRef
+} from '../../../shared/window-ownership/window-claims'
 import {
   readWindowKeyArgument,
   readWindowKindArgument
@@ -48,6 +52,20 @@ export const ownershipApi: WindowOwnershipApi = {
     return () => ipcRenderer.removeListener(OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, listener)
   },
   select: (workspace, options) => ipcRenderer.invoke('ownership:select', workspace, options),
+  openBot: (request) => ipcRenderer.invoke('ownership:botOpen', request),
+  onBotOpen: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: BotOpenRequest): void =>
+      callback(request)
+    ipcRenderer.on('ownership:botOpen', listener)
+    return () => ipcRenderer.removeListener('ownership:botOpen', listener)
+  },
+  consumePendingBotOpen: () => ipcRenderer.invoke('ownership:consumePendingBotOpen'),
+  onMoveRemoteFolderToNewWindow: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, ref: WindowWorkspaceRef): void =>
+      callback(ref)
+    ipcRenderer.on('ownership:moveRemoteFolderToNewWindow', listener)
+    return () => ipcRenderer.removeListener('ownership:moveRemoteFolderToNewWindow', listener)
+  },
   launchAgent: (request) => ipcRenderer.invoke(OWNERSHIP_LAUNCH_AGENT_CHANNEL, request),
   onLaunchAgent: (callback) => {
     const listener = (

@@ -1,4 +1,5 @@
 import type { OpenInMainWindowRequest } from '../../../../shared/window-ownership/main-window-view-request'
+import { openBotAutomation, openBotAutomations } from '@/components/bots/bot-automation-open'
 import { isSettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
@@ -19,7 +20,17 @@ function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
       store.openTaskPage()
       return
     case 'automations':
-      store.openAutomationsPage()
+      if (request.automationRunNavigation) {
+        openBotAutomation(
+          request.automationRunNavigation.hostId,
+          request.automationRunNavigation.automationId,
+          request.automationRunNavigation.runId
+        )
+      } else if (request.automationBotFilter) {
+        openBotAutomations(request.automationBotFilter)
+      } else {
+        store.openAutomationsPage()
+      }
       return
     case 'skills':
       store.openSkillsPage()

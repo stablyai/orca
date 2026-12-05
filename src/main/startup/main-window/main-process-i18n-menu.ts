@@ -1,5 +1,7 @@
 import { app, BrowserWindow } from 'electron'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
 import {
   registerAppMenu,
@@ -10,6 +12,7 @@ import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import {
   canMoveWorkspaceToNewWindowFromFocused,
   executeMoveWorkspaceToNewWindowFromMenu,
+  resolveLocalBotForWorkspaceRef,
   syncAppWindowMenuFocusState,
   type AppWindowMenuItemState,
   type AppWindowMenuState
@@ -26,7 +29,8 @@ import {
 } from '../../window/app-window-registry'
 import {
   routeMenuZoomToFocusedWindow,
-  sendToFocusedFullWindow
+  sendToFocusedFullWindow,
+  sendToSenderWindow
 } from '../../window/app-window-routing'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { mainProcessState as state } from '../main-process-state'
@@ -174,19 +178,22 @@ function buildWindowMenuState(): AppWindowMenuState {
     onMoveWorkspaceToNewWindow: () => {
       // Resolve focused window and active workspace at click time so sidebar switches never act on a stale target.
       const currentFocused = focusedFullWindow()
+      const sendToFocused = (channel: string, payload: unknown): void => {
+        if (currentFocused && !currentFocused.window.isDestroyed()) {
+          sendToSenderWindow(currentFocused.window.webContents, channel, payload)
+        }
+      }
       void executeMoveWorkspaceToNewWindowFromMenu({
         ownership: state.core.runtime?.windowOwnership,
         focusedWindowKey: currentFocused?.windowKey ?? null,
         focusedWindowKind: currentFocused?.kind ?? null,
-        sendMoveFailed: (notice) => {
-          if (
-            currentFocused &&
-            !currentFocused.window.isDestroyed() &&
-            !currentFocused.window.webContents.isDestroyed()
-          ) {
-            currentFocused.window.webContents.send('ownership:moveFailed', notice)
-          }
-        }
+        resolveBotForWorkspace: (ref) =>
+          ref.hostId === LOCAL_EXECUTION_HOST_ID
+            ? resolveLocalBotForWorkspaceRef(state.store?.getBots(), ref, folderWorkspaceKey)
+            : null,
+        onRemoteFolderWorkspace: (ref) =>
+          sendToFocused('ownership:moveRemoteFolderToNewWindow', ref),
+        sendMoveFailed: (notice) => sendToFocused('ownership:moveFailed', notice)
       })
     },
     canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
