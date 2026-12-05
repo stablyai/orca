@@ -21,10 +21,11 @@ import {
   type BotResultsToChoice
 } from '../../../../../shared/automations/bot-automation-target-edit'
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'
+import { AutomationDiscordChannelField } from './AutomationDiscordChannelField'
 
 type AutomationBotTargetFieldsProps = {
   target: AutomationBotTarget
-  bot: Pick<Bot, 'name' | 'slack' | 'linear'> | null
+  bot: Pick<Bot, 'id' | 'hostId' | 'name' | 'slack' | 'linear' | 'discord'> | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
   /** This computer's Orca Cloud binds an event's run to its thread. */
@@ -52,6 +53,7 @@ export function AutomationBotTargetFields({
   const choice = botResultsToChoice(target.resultsTo)
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const reactId = useId()
+  const discordReady = Boolean(bot?.discord?.guilds.length)
   return (
     <div className="flex flex-col gap-4">
       <Field
@@ -139,12 +141,27 @@ export function AutomationBotTargetFields({
                     'A Linear issue (connect Linear first)'
                   )}
             </SelectItem>
+            {/* A Discord post goes through the bot's own Discord bot, in a server it is in. */}
+            <SelectItem value="discord" disabled={!discordReady && choice !== 'discord'}>
+              {discordReady
+                ? t('automations.botTarget.resultsToDiscord', 'A Discord channel')
+                : t(
+                    'automations.botTarget.resultsToDiscordNeedsDiscord',
+                    'A Discord channel (add the bot to a server first)'
+                  )}
+            </SelectItem>
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>
           </SelectContent>
         </Select>
-        {posted ? (
+        {posted && 'discordChannel' in posted && bot ? (
+          <AutomationDiscordChannelField
+            bot={bot}
+            place={posted}
+            onChange={(resultsTo) => onChange({ ...target, resultsTo })}
+          />
+        ) : posted ? (
           <Input
             value={botResultsPlace(posted)}
             placeholder={

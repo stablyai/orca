@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBotPackage } from './bot-package'
+import { botPackageResults, parseBotPackage } from './bot-package'
 
 function sharedAvatar(avatar: Record<string, unknown>) {
   const { bot, droppedKeys } = parseBotPackage({
@@ -38,5 +38,13 @@ describe('a shared mascot look', () => {
       avatar: { mascot: 'H1' },
       droppedKeys: ['avatar.sparkle']
     })
+  })
+})
+
+describe('a Discord results place in a copy', () => {
+  it('reports to Chat, which every importer reads', () => {
+    expect(
+      botPackageResults({ discordChannel: '222', ref: 'discord:111:222', label: 'Team › #reports' })
+    ).toBe('chat')
   })
 })

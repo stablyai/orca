@@ -177,10 +177,15 @@ export function BotAutomationEditor(props: {
       setError(
         missing === 'channel'
           ? t('automations.botTarget.channelMissing', 'Enter the channel to send results to.')
-          : t(
-              'automations.botTarget.linearIssueInvalid',
-              'Enter the Linear issue to send results to, like ENG-123.'
-            )
+          : missing === 'discord'
+            ? t(
+                'automations.botTarget.discordChannelLinkMissing',
+                'Paste the link of the Discord channel to send results to.'
+              )
+            : t(
+                'automations.botTarget.linearIssueInvalid',
+                'Enter the Linear issue to send results to, like ENG-123.'
+              )
       )
       return
     }

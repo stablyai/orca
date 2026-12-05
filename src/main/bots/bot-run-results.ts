@@ -1,4 +1,5 @@
-// A bot automation run's result: when its turn ends, its last message goes to the bot's Chat, a channel, a Linear issue, or nowhere.
+// A bot automation run's result: when its turn ends, its last message goes to the bot's Chat, a
+// Slack or Discord channel, a Linear issue, or nowhere.
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type {
   Automation,
@@ -42,6 +43,7 @@ import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
+import { discordNotPosted, discordPostRef, takesDiscord } from './bot-run-discord-results'
 import { watchBotTurnEnds, type BotRunUnavailable, type BotTurnEnd } from './bot-run-turn-watch'
 import { orcaSignInServer } from './orca-sign-in-server'
 import {
@@ -63,6 +65,8 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     ): Promise<ConnectorResult<ConnectorBotPostAnswer>> | null
     /** This host is signed out of Orca, so nothing posts through Orca Cloud. */
     cloudSignedOut(): boolean
+    /** This host's Orca Cloud posts in Discord (it lists the `discord` feature). */
+    cloudTakesDiscord(): boolean
     /** This host's name when it is a headless server, whose signed-out note says how it signs in. */
     signInServer?(): OrcaSignInServer
     /** An Orca note in the run's own conversation, where its result shows. */
@@ -225,25 +229,28 @@ export async function deliverBotRunResult(
   const postId = result.run.id
   // The ref where the host saved one; the id or key where it saved only that.
   const place = resultPlaceValue(resultsTo)
+  const discord = 'discordChannel' in resultsTo
+  const source = discord ? 'Discord' : 'channel' in resultsTo ? 'Slack' : 'Linear'
+  const unposted = deps.cloudSignedOut()
+    ? COPY.signedOut(source, deps.signInServer?.(), bot.name)
+    : discord && discordNotPosted(deps.cloudTakesDiscord(), bot, resultsTo)
   // Said where the result shows, not only in run history afterwards.
-  if (deps.cloudSignedOut()) {
-    const error = COPY.signedOut(
-      'channel' in resultsTo ? 'Slack' : 'Linear',
-      deps.signInServer?.(),
-      bot.name
-    )
+  if (unposted) {
     await deps
-      .noteToRun(result.sessionId, `result-not-posted:${result.run.id}`, error)
+      .noteToRun(result.sessionId, `result-not-posted:${result.run.id}`, unposted)
       .catch((noteError: unknown) =>
         console.warn('[bots] could not note an unposted result in its run', noteError)
       )
-    return { ...completed, error }
+    return { ...completed, error: unposted }
   }
-  const turnFor = 'channel' in resultsTo ? await deps.turnForOf(result.sessionId) : undefined
+  const turnFor =
+    'channel' in resultsTo || discord ? await deps.turnForOf(result.sessionId) : undefined
+  // A Discord place always posts by the ref its channel makes.
+  const ref = discord ? discordPostRef(resultsTo) : resultsTo.ref
   const posted = await deps.postAsBot(
     bot,
-    resultsTo.ref
-      ? { postId, ref: resultsTo.ref, text, ...(turnFor ? { turnFor } : {}) }
+    ref
+      ? { postId, ref, text, ...(turnFor ? { turnFor } : {}) }
       : 'channel' in resultsTo
         ? { postId, channelId: place, text, ...(turnFor ? { turnFor } : {}) }
         : { postId, issue: place, text }
@@ -296,6 +303,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
           homeOf: (bot, target) => automationHome(runtime, bot, target),
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
           cloudSignedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
+          cloudTakesDiscord: () => takesDiscord(runtime),
           signInServer: () => orcaSignInServer(runtime),
           noteToRun: async (sessionId, noteId, text) =>
             writeStructuredAgentSessionOrcaNote(
