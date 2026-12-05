@@ -2,6 +2,7 @@ import type { ConnectorTurnEvents } from './connector-turn-events'
 import type {
   ConnectorBot,
   ConnectorDelivery,
+  ConnectorDeliveryResult,
   ConnectorTrigger
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
@@ -11,6 +12,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorAccountTransport } from './connector-transport'
 import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { RequestDelivery } from './connector-deliveries'
 
 export type ConnectorRuntimeKind = 'desktop' | 'serve'
 
@@ -21,6 +23,8 @@ export type ConnectorMachine = {
   orcaVersion: string
   /** Read per hello: the computer's display name (Settings, else macOS ComputerName), never the raw hostname. */
   hostName: () => string
+  /** Read per hello: the signed-in Orca account's display name, cut to the contract's length. */
+  ownerName?: () => string
   seam: () => ExternalConversationSeam | null
   conversationHost: () => ExternalConversationHost
   bots: () => ConnectorBot[]
@@ -31,10 +35,10 @@ export type ConnectorMachine = {
   runTrigger: (delivery: Extract<ConnectorDelivery, { kind: 'trigger' }>) => Promise<boolean>
   /** The automations a bot's start or send also carries, run in that turn; null for none. */
   turnAutomations?: (entries: readonly ConnectorTurnAutomation[]) => TurnAutomations | null
-  /** A send a bot thread's mute handles before the agent (accepted, no turn); null when it goes on
-   *  now, 'send' when it goes on once its thread is linked. */
+  /** A request a bot thread's mute handles before the agent (accepted, no turn); null when it goes
+   *  on now, 'send' when it goes on once its thread is linked. */
   threadMute?: (
-    delivery: Extract<ConnectorDelivery, { kind: 'send' }>,
+    delivery: RequestDelivery,
     record: RecordHandled,
     carriedBefore?: Promise<boolean>
   ) => ThreadMuteOutcome | null
@@ -44,6 +48,24 @@ export type ConnectorMachine = {
   ) => Promise<boolean>
   /** Holds the event for the wake of the bot whose worker owns the pull request, if one here does. */
   prEvent?: (delivery: Extract<ConnectorDelivery, { kind: 'pr_event' }>) => Promise<void>
+  /** An invite on a bot's share list signed in as an Orca account; false once the share isn't that email's. */
+  shareResolved?: (
+    delivery: Extract<ConnectorDelivery, { kind: 'share_resolved' }>
+  ) => Promise<boolean>
+  /** A teammate's device asked to reach a bot shared with them; false once the share isn't theirs. */
+  shareAccept?: (delivery: Extract<ConnectorDelivery, { kind: 'share_accept' }>) => Promise<boolean>
+  /** A teammate declined a bot shared with them; false once the share isn't theirs. */
+  shareDeclined?: (
+    delivery: Extract<ConnectorDelivery, { kind: 'share_declined' }>
+  ) => Promise<boolean>
+  /** Teammates' messages held while this machine was away. `hostKey`, read per hello, is the key they
+   *  are sealed to; null (no pairing identity) holds nothing. `deliver` settles once it is written. */
+  shareSend?: {
+    hostKey: () => string | null
+    deliver: (
+      delivery: Extract<ConnectorDelivery, { kind: 'share_send' }>
+    ) => Promise<ConnectorDeliveryResult>
+  }
   /** The cloud took a hello: what it takes now, and the hooks deleted while this machine was away. */
   helloAnswered?: (answer: { webhookTombstones?: string[] }) => void
   /** Signed out or switched account: drop what the linked conversations' cloud was last shown. */
@@ -67,6 +89,8 @@ export type ConnectorPollClientOptions = {
   random?: () => number
   /** Opens wake sockets; tests pass a fake. */
   wakeSocketFactory?: ConnectorWakeSocketFactory
+  /** The wake socket said the account's shares changed. */
+  onSharesChanged?: () => void
   /** The cloud stopped this client, for good. */
   onHalt?: (reason: string) => void
 }

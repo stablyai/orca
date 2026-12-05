@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { getPairedDeviceIdsByEnvironment } from '../../../shared/workspace-view/workspace-creator-visibility'
 import { stampDesktopSidebarView, stampRecipeEnvironment } from './mobile-relay-row-stamping'
+import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/worktree-ps-coarse-activity'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
@@ -209,7 +210,9 @@ export class MobileRelayHostCatalog {
           stoppedOnDesktop,
           unavailableOnDesktop,
           installationId,
-          rowChanges
+          rowChanges,
+          managedOverSsh,
+          wsl
         }) => ({
           hostId,
           label,
@@ -218,7 +221,9 @@ export class MobileRelayHostCatalog {
           ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
           ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
           ...(installationId ? { installationId } : {}),
-          ...(rowChanges ? { rowChanges } : {})
+          ...(rowChanges ? { rowChanges } : {}),
+          ...(managedOverSsh ? { managedOverSsh } : {}),
+          ...(wsl ? { wsl } : {})
         })
       )
     }
@@ -239,7 +244,11 @@ export class MobileRelayHostCatalog {
   }
 
   /** `by` is the phone connection reading, so the server stays watched for it. */
-  async worktrees(hostId: string, by?: RelayPhoneReader): Promise<MobileRelayHostWorktreesResult> {
+  async worktrees(
+    hostId: string,
+    by?: RelayPhoneReader,
+    options?: { coarseActivity: true }
+  ): Promise<MobileRelayHostWorktreesResult> {
     const parsed = parseExecutionHostId(hostId)
     if (parsed?.kind !== 'runtime') {
       return { worktrees: null }
@@ -290,15 +299,18 @@ export class MobileRelayHostCatalog {
     }
     const pending = this.options.pendingVmCheckouts?.()
     // Only desktop reads request background-removal support.
+    const listed = rows.filter(
+      (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
+    )
     return {
-      worktrees: rows
-        .filter((row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row)))
-        .map((row) =>
+      // Why: coarsened before the desktop's stamps so the order is the server's own snapshot order; cached rows stay exact.
+      worktrees: (options?.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
+        (row) =>
           stampRecipeEnvironment(
             stampDesktopSidebarView(row, host.environmentId, desktopDeviceIds, sessionActivity),
             recipeEnvironments
           )
-        )
+      )
     }
   }
 }

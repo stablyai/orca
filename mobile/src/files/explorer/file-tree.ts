@@ -1,5 +1,7 @@
 import { MEDIA_FILE_MIME_TYPES } from '../../../../src/shared/file-preview/media-mime-types'
+import { OFFICE_DOCUMENT_MIME_TYPES } from '../media/mobile-file-media'
 import { compareFileNames } from '../../../../src/shared/file-listing/file-name-sort'
+import type { UploadNode } from './mobile-file-explorer-upload-rows'
 
 export type MobileDirEntry = {
   name: string
@@ -76,6 +78,7 @@ export type FileExplorerRow =
   | FolderPagingNode
   | SectionNode
   | ContentHitNode
+  | UploadNode
 
 /** Rows per "Show more"; a folder bigger than this shows its entry count. */
 export const DIRECTORY_PAGE_SIZE = 500
@@ -83,6 +86,7 @@ export const DIRECTORY_PAGE_SIZE = 500
 const DESKTOP_EXCLUDED_NAMES = new Set(['.git', 'node_modules'])
 const BINARY_EXTENSIONS = new Set([
   ...Object.keys(MEDIA_FILE_MIME_TYPES),
+  ...Object.keys(OFFICE_DOCUMENT_MIME_TYPES),
   '.avif',
   '.bmp',
   '.gif',

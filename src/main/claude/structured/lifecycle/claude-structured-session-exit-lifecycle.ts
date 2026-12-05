@@ -12,7 +12,9 @@ import {
 import { providerSpawnAbsent } from '../../../provider-process/provider-executable-missing'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import {
+  claudeHandleMatchesPersisted,
   claudeSessionHasTurnWork,
+  notePersistedClaudeHandle,
   settledClaudeTurnEndLeaf
 } from '../turns/claude-structured-resume-point'
 import { claudeHeldSends } from '../turns/claude-command-lifecycle'
@@ -44,7 +46,8 @@ export type ClaudeExitLifecycle = {
   settledExitErrors: Map<string, Error>
   /** Taken when the exit is first seen, so a start settling meanwhile cannot miss it. */
   endings: AgentSessionStartEndings
-  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'persistHandle' | 'now'>
+  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'persistHandle' | 'now' | 'onEvent' | 'logger'>
+  trackBackgroundWrite?: (write: Promise<void>) => void
   emit: (session: ClaudeSession, event: ClaudeStructuredSessionEvent) => void
 }
 
@@ -213,44 +216,76 @@ export async function drainClaudeObservedExits(
   }
 }
 
+export function trackClaudeBackgroundWrite(
+  pending: Set<Promise<void>>,
+  write: Promise<void>
+): void {
+  const tracked: Promise<void> = write
+    .catch(() => undefined)
+    .finally(() => void pending.delete(tracked))
+  pending.add(tracked)
+}
+
+export async function drainClaudePendingWrites(
+  pending: ReadonlySet<Promise<void>>,
+  exits: Map<string, ClaudeSessionExit>
+): Promise<void> {
+  await drainClaudeObservedExits(exits)
+  while (pending.size > 0) {
+    await Promise.all(pending)
+    await drainClaudeObservedExits(exits)
+  }
+}
+
 export async function persistClaudeSessionHandle(
   sessionId: string,
   session: ClaudeSession,
   deps: Pick<ClaudeStructuredSessionAdapterDeps, 'persistHandle'>
 ): Promise<void> {
   const leafUuid = await settledClaudeTurnEndLeaf(session)
-  await deps.persistHandle?.({
+  if (claudeHandleMatchesPersisted(session, leafUuid) || !deps.persistHandle) {
+    return
+  }
+  await deps.persistHandle({
     sessionId,
     providerSessionId: session.providerSessionId,
     leafUuid,
     fence: session.fence
   })
+  notePersistedClaudeHandle(session, leafUuid)
 }
 
 /** Complete the pending close for this exact connection after observing its root exit. */
-export function finishClaudeCloseAfterExit(input: {
-  sessions: Map<string, ClaudeSession>
-  exits: Map<string, ClaudeSessionExit>
-  closeExit: (sessionId: string) => Promise<boolean>
-  sessionId: string
-  connection: ClaudeStreamJsonConnection | null
-  deps: Parameters<typeof closeClaudePublishedSessionForDeps>[2]
-  afterClose: (close: () => Promise<boolean>) => Promise<boolean>
-}): void {
-  const { sessions, sessionId, deps } = input
-  const exit = input.exits.get(sessionId)
+export function finishClaudeCloseAfterExit(
+  lifecycle: ClaudeExitLifecycle,
+  input: {
+    closeExit: (sessionId: string) => Promise<boolean>
+    sessionId: string
+    connection: ClaudeStreamJsonConnection | null
+    afterClose: (close: () => Promise<boolean>) => Promise<boolean>
+  }
+): void {
+  const { sessions, exits, settledExitErrors, deps, trackBackgroundWrite } = lifecycle
+  const { sessionId } = input
+  const exit = exits.get(sessionId)
   if (
     sessions.get(sessionId)?.connection !== input.connection &&
     exit?.connection !== input.connection
   ) {
     return
   }
-  void input
+  const closeDeps = {
+    ...deps,
+    settledExitErrors,
+    ...(trackBackgroundWrite ? { trackBackgroundWrite } : {})
+  }
+  const pending = input
     .afterClose(() =>
       exit
         ? input.closeExit(sessionId)
-        : closeClaudePublishedSessionForDeps(sessions, sessionId, deps)
+        : closeClaudePublishedSessionForDeps(sessions, sessionId, closeDeps)
     )
+    .then(() => undefined)
     .catch((error: unknown) =>
       deps.logger?.warn('finishing a Claude close after its process exited reported', {
         scope: 'claude-close-after-exit',
@@ -258,6 +293,7 @@ export function finishClaudeCloseAfterExit(input: {
         error
       })
     )
+  trackBackgroundWrite?.(pending)
 }
 
 export function liveClaudeSession(

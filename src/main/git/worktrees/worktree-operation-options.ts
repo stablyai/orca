@@ -69,13 +69,14 @@ export const WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS = 30_000
 export const WORKTREE_LIST_TIMEOUT_MS = 30_000
 
 export const WORKTREE_CREATE_PREPARATION_TTL_MS = 5 * 60_000
+const WORKTREE_PREPARATION_OVERHEAD_BUDGET_MS = 5 * 60_000
 
 export function preparationWorkBudget(options: GitWorktreeExecOptions, refresh: boolean): number {
   const checkout = resolveWorktreeAddTimeoutMs()
   const read = options.timeout ?? GIT_READ_TIMEOUT_MS
   // Include old-Git registration and direct-WSL read fallbacks, each with its own child budget.
   return (
-    WORKTREE_CREATE_PREPARATION_TTL_MS +
+    WORKTREE_PREPARATION_OVERHEAD_BUDGET_MS +
     (refresh ? 9 * (options.timeout ?? checkout) : 6 * read + 7 * checkout)
   )
 }

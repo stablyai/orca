@@ -29,31 +29,38 @@ export function PiIcon({
 
 export function OmpIcon({
   size = 14,
-  className
+  className,
+  monochrome = false
 }: {
   size?: number
   className?: string
+  monochrome?: boolean
 }): React.JSX.Element {
   const gradientId = `${React.useId().replace(/:/g, '')}-omp-gradient`
 
   // SVG from omp.sh’s transparent homepage mark; its favicon includes a dark square.
   return (
     <svg
-      className={className}
+      className={cn(monochrome && 'text-current', className)}
       width={size}
       height={size}
       viewBox="0 0 64 64"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden
     >
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="oklch(0.7 0.24 340)" />
-          <stop offset=".5" stopColor="oklch(0.62 0.21 295)" />
-          <stop offset="1" stopColor="oklch(0.81 0.14 200)" />
-        </linearGradient>
-      </defs>
-      <path fill={`url(#${gradientId})`} d="M10 14h44v9H43v33h-9V23h-9v22h-9V23H10z" />
+      {monochrome ? null : (
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="oklch(0.7 0.24 340)" />
+            <stop offset=".5" stopColor="oklch(0.62 0.21 295)" />
+            <stop offset="1" stopColor="oklch(0.81 0.14 200)" />
+          </linearGradient>
+        </defs>
+      )}
+      <path
+        fill={monochrome ? 'currentColor' : `url(#${gradientId})`}
+        d="M10 14h44v9H43v33h-9V23h-9v22h-9V23H10z"
+      />
     </svg>
   )
 }

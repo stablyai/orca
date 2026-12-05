@@ -23,6 +23,9 @@ type FileExplorerToolbarProps = {
   runtimeEnvironmentId?: string | null
   ownerUnresolved?: boolean
   workspaceId?: string | null
+  /** An agent's folder shared with this account: it lives on its host, so nothing opens or copies a
+   *  path on this computer for it. */
+  hostOnly?: boolean
   refresh: {
     isRefreshing: boolean
     showRefreshSpinner: boolean
@@ -51,6 +54,7 @@ function formatOpenInAppLabel(appName: string): string {
 export function FileExplorerToolbar({
   repoName,
   worktreePath,
+  hostOnly = false,
   connectionId,
   runtimeEnvironmentId,
   ownerUnresolved,
@@ -68,7 +72,7 @@ export function FileExplorerToolbar({
   const t = useTranslate()
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
   return (
-    <div className="flex h-8 min-h-8 items-center gap-2 border-b border-border px-2">
+    <div className="flex h-7 min-h-7 items-center gap-1.5 px-2">
       <span
         className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
         title={repoName}
@@ -184,15 +188,19 @@ export function FileExplorerToolbar({
               )}
             </DropdownMenuCheckboxItem>
           ) : null}
-          <DropdownMenuSeparator />
-          <WorktreeOpenInMenuItems
-            worktreePath={worktreePath}
-            connectionId={connectionId}
-            runtimeEnvironmentId={runtimeEnvironmentId}
-            ownerUnresolved={ownerUnresolved}
-            workspace={workspaceId ? { workspaceId } : null}
-            formatLabel={formatOpenInAppLabel}
-          />
+          {hostOnly ? null : (
+            <>
+              <DropdownMenuSeparator />
+              <WorktreeOpenInMenuItems
+                worktreePath={worktreePath}
+                connectionId={connectionId}
+                runtimeEnvironmentId={runtimeEnvironmentId}
+                ownerUnresolved={ownerUnresolved}
+                workspace={workspaceId ? { workspaceId } : null}
+                formatLabel={formatOpenInAppLabel}
+              />
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

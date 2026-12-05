@@ -8,6 +8,7 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitReportedPath } from '../git-pathspec'
 
 /** Image/PDF diffs preview the stored bytes, so a diff driver must not replace them. */
 export function isImageOrPdfPreviewPath(filePath: string): boolean {
@@ -23,7 +24,7 @@ export async function hasTextconvDriver(
   if (isImageOrPdfPreviewPath(filePath)) {
     return false
   }
-  const gitPath = filePath.replace(/\\/g, '/')
+  const gitPath = gitReportedPath(filePath, worktreePath, options)
   const readOptions = gitReadOptionsForWorktree(worktreePath, options)
   try {
     const { stdout } = await gitExecFileAsync(

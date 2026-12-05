@@ -3,10 +3,10 @@
 Default to free GitHub-hosted standard runners: the repository is public and the
 Enterprise plan allows 1,000 concurrent jobs (50 macOS). Use Blacksmith only for:
 
-- macOS packaging: adhoc, hourly, daily and `release-mac-build.yml`. Hosted
+- macOS packaging: adhoc, hourly and `release-mac-build.yml`. Hosted
   `macos-15` cannot boot the packaged x64 terminal host that `afterPack` verifies.
 
-PR checks, Linux and Windows builds (including adhoc, hourly, and daily Windows),
+PR checks, Linux and Windows builds (including adhoc and hourly Windows),
 template qualification, node-server lanes, and benchmarks run entirely on
 GitHub-hosted `ubuntu-*`, `macos-15`, and `windows-2022` runners. Unit tests
 run as 12 shards on `ubuntu-24.04-arm`, which match the old five 8-vCPU
