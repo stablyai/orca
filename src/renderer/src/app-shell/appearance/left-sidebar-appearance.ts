@@ -5,7 +5,13 @@ import {
   normalizeLeftSidebarTintOpacity
 } from '../../../../shared/sidebar-list/appearance/left-sidebar-appearance'
 import { pluginAppThemeCssFallback } from '../../../../shared/plugins/artifacts/plugin-theme-css-fallbacks'
-import { hostPillOutlineMixOver, type ColorProbe } from './plugin-theme-tokens'
+import {
+  hostPillOutlineMixOver,
+  paintedThemeColors,
+  isHostPillBorderVisible,
+  v2SelectionWash,
+  type ColorProbe
+} from './plugin-theme-tokens'
 import { mix, type Rgba } from '../../../../shared/color/rgba-contrast'
 
 type LeftSidebarAppearanceSettings = Pick<
@@ -18,6 +24,8 @@ export type LeftSidebarStyleVariables = CSSProperties & Record<`--${string}`, st
 
 /** Root variable holding the host pill outline mix measured for the tinted sidebar's colors. */
 export const TINTED_HOST_PILL_OUTLINE_MIX_TOKEN = '--worktree-tinted-host-pill-outline-mix'
+
+export const TINTED_HOST_PILL_BORDER_TOKEN = '--worktree-tinted-host-pill-border'
 
 function buildTintedSurfaceVariables(background: string): LeftSidebarStyleVariables {
   const foreground = 'var(--foreground)'
@@ -43,6 +51,7 @@ function buildTintedSurfaceVariables(background: string): LeftSidebarStyleVariab
     // to each consumer's built-in fallback derived from the tokens above.
     '--worktree-sidebar-active': 'initial',
     '--worktree-sidebar-active-border': 'initial',
+    '--host-badge-border': `var(${TINTED_HOST_PILL_BORDER_TOKEN}, initial)`,
     // Why not the theme's mix: it was measured on the theme's sidebar, not this tint.
     '--worktree-host-pill-outline-mix': `var(${TINTED_HOST_PILL_OUTLINE_MIX_TOKEN}, 40%)`
   }
@@ -64,20 +73,21 @@ export function resolveLeftSidebarStyleVariables(
 }
 
 /**
- * The host pill outline mix for the tinted sidebar, measured on the colors it paints: the app's
+ * The host pill outline for the tinted sidebar, measured on the colors it paints: the app's
  * text on the tint mixed into the app background, under the built-in selected wash. Null in every
  * other mode, or when a color can't be resolved.
  */
-export function tintedSidebarHostPillOutlineMix(
+export function tintedSidebarHostPillOutline(
   settings: LeftSidebarAppearanceSettings | null | undefined,
-  app: { foreground: string; background: string; base: 'light' | 'dark' },
+  app: { tokens: Readonly<Record<string, string>>; base: 'light' | 'dark' },
   probe: ColorProbe
-): number | null {
+): { mix: number; border: string | null } | null {
   if (settings?.leftSidebarAppearanceMode !== 'tinted') {
     return null
   }
-  const foreground = probe(app.foreground)
-  const background = probe(app.background)
+  const effective = paintedThemeColors(app.tokens, app.base, {}, probe)
+  const foreground = effective('--foreground')
+  const background = effective('--background')
   const tint = probe(normalizeLeftSidebarTintColor(settings.leftSidebarTintColor))
   const washRule = pluginAppThemeCssFallback('--worktree-sidebar-active', app.base)
   if (!foreground || !background || !tint || !washRule || !('tint' in washRule)) {
@@ -86,5 +96,19 @@ export function tintedSidebarHostPillOutlineMix(
   const opacity = normalizeLeftSidebarTintOpacity(settings.leftSidebarTintOpacity)
   const sidebar = mix(tint, background, opacity * 100)
   const wash: Rgba = [foreground[0], foreground[1], foreground[2], washRule.percent / 100]
-  return hostPillOutlineMixOver(foreground, sidebar, wash)
+  const border = effective('--host-badge-border')
+  return {
+    mix: hostPillOutlineMixOver(foreground, sidebar, wash),
+    border:
+      border &&
+      isHostPillBorderVisible(
+        border,
+        sidebar,
+        effective('--host-badge'),
+        wash,
+        v2SelectionWash(foreground, app.base)
+      )
+        ? app.tokens['--host-badge-border']
+        : null
+  }
 }
