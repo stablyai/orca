@@ -12,7 +12,8 @@ import {
 } from '../bot-types'
 import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
 import { BotTakeOverSchema } from '../bots/bot-take-over'
-import { botLookAround, patchLookAround } from '../bots/bot-look-around'
+import { botLookAround } from '../bots/bot-look-around'
+import { patchBotLookAround } from './bots-look-around-params'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
@@ -192,8 +193,14 @@ export function applyBotMemberUpdates(
   return plan.members
 }
 
-/** A null permission mode clears the override, so the bot's chats follow the native chat default. */
-export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
+/** `applyBotUpdates` on the bot's own host, which knows its zone. */
+export function applyHostBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
+  return applyBotUpdates(bot, updates, Intl.DateTimeFormat().resolvedOptions().timeZone)
+}
+
+/** A null permission mode clears the override, so the bot's chats follow the native chat default.
+ *  `hostTimeZone` is the bot's host's own zone, given on the host (see `patchBotLookAround`). */
+export function applyBotUpdates(bot: Bot, updates: BotHostUpdates, hostTimeZone?: string): Bot {
   const {
     permissionMode,
     launch,
@@ -226,7 +233,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.cancelledWaits = withBotCancelledWait(bot.cancelledWaits, cancelledWait)
   }
   if (lookAround) {
-    next.lookAround = patchLookAround(botLookAround(bot), lookAround, Date.now())
+    next.lookAround = patchBotLookAround(botLookAround(bot), lookAround, Date.now(), hostTimeZone)
   }
   if (tidyUp) {
     next.tidyUp = patchTidyUp(botTidyUp(bot), tidyUp, Date.now())

@@ -5,7 +5,8 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import {
   LOOK_AROUND_EVERY,
   lookedDay,
-  type BotLookAround
+  type BotLookAround,
+  type LookAroundPreset
 } from '../../../../shared/bots/bot-look-around'
 import { formatWaitTime } from './bot-wait-copy'
 
@@ -72,8 +73,10 @@ function hourText(hour: number): string {
   return uiDateTimeFormat(HOUR).format(at)
 }
 
-/** The setting's real schedule: "weekdays, 8 AM to 8 PM, every 4 hours", "each morning at 8 AM". */
-export function everyText(setting: Pick<BotLookAround, 'every' | 'weekdaysOnly'>): string {
+/** A preset's real schedule: "weekdays, 8 AM to 8 PM, every 4 hours", "each morning at 8 AM". */
+export function everyText(
+  setting: Pick<BotLookAround, 'weekdaysOnly'> & { every: LookAroundPreset }
+): string {
   const hours = LOOK_AROUND_EVERY[setting.every]
   const first = hourText(hours[0] ?? 0)
   const last = hourText(hours.at(-1) ?? 0)

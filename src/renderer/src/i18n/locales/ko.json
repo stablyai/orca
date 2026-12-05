@@ -1057,8 +1057,6 @@
       "soulEmpty": "아직 지침이 없습니다. 더블클릭하거나 편집을 선택해 작성하세요.",
       "teamDisabled": "팀에서 Bots를 꺼 두었습니다.",
       "lookAround": {
-        "firstLook": "첫 둘러보기: {{time}}",
-        "notArmed": "첫 둘러보기는 첫 대화 후 몇 시간 뒤에 진행됩니다.",
         "took": "{{value}}분 소요",
         "suggestions_other": "제안 {{count}}개",
         "title": "둘러보기",
@@ -1069,8 +1067,6 @@
         "focus": "찾을 내용",
         "focusPlaceholder": "나를 기다리는 PR, #eng의 질문, 이번 주 마감 이슈",
         "focusDescription": "선택 사항입니다. 비워 두면 나를 기다리는 모든 것을 찾습니다.",
-        "lastLooked": "마지막 둘러보기",
-        "whileRunning": "이 컴퓨터에서 Orca가 실행 중이어야 합니다.",
         "looking": "찾는 중…"
       },
       "tools": {

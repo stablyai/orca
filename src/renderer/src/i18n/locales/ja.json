@@ -1228,8 +1228,6 @@
       "soulEmpty": "指示はまだありません。ダブルクリックするか [編集] を選択して書き始めてください。",
       "teamDisabled": "Bots はチームによってオフにされています。",
       "lookAround": {
-        "firstLook": "最初の見回り: {{time}}",
-        "notArmed": "最初の見回りは、最初の会話の数時間後に行われます。",
         "took": "{{value}} 分かかりました",
         "suggestions_other": "提案 {{count}} 件",
         "title": "見回り",
@@ -1240,8 +1238,6 @@
         "focus": "確認する内容",
         "focusPlaceholder": "自分の対応待ちの PR、#eng での質問、今週が期限の Issue",
         "focusDescription": "任意です。空にすると、対応待ちのものすべてを確認します。",
-        "lastLooked": "前回の見回り",
-        "whileRunning": "このコンピュータで Orca が起動している必要があります。",
         "looking": "見回り中…"
       },
       "tools": {

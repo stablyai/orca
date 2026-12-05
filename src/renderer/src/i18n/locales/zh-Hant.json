@@ -1646,8 +1646,6 @@
       "soulEmpty": "還沒有任何指示。按兩下或選取「編輯」即可撰寫。",
       "teamDisabled": "你的團隊已關閉機器人功能。",
       "lookAround": {
-        "firstLook": "首次檢視：{{time}}",
-        "notArmed": "首次檢視會在你第一次對話後幾小時進行。",
         "took": "耗時 {{value}} 分鐘",
         "suggestions_other": "{{count}} 項建議",
         "title": "四處檢視",
@@ -1658,8 +1656,6 @@
         "focus": "檢視重點",
         "focusPlaceholder": "等我處理的 PR、#eng 中的問題、本週到期的議題",
         "focusDescription": "選填。留空則會檢視所有等你處理的事項。",
-        "lastLooked": "上次檢視",
-        "whileRunning": "Orca 必須在這台電腦上執行。",
         "looking": "檢視中…"
       },
       "tools": {

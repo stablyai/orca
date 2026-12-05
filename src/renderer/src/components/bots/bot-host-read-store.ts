@@ -16,6 +16,8 @@ import {
 import {
   botReadPendingApi,
   isBotReadPending,
+  keepLastValue,
+  noteReadError,
   tellBotReadPending,
   type BotReadEntry
 } from './bot-host-read-entry'
@@ -56,6 +58,8 @@ export type BotHostRead<T> = {
   subscribePending: (listener: () => void) => () => void
   /** A notice the window deferred while hidden; pending until the next read starts. */
   noteMissed: (bot: BotRef) => void
+  /** The latest whole read's error (an older host's method_not_found, say); null once one lands. */
+  errorSnapshot: (key: string) => unknown
 }
 
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
@@ -89,6 +93,7 @@ export function createBotHostRead<T>(
         bot: ref,
         value: lastValues.get(key) ?? null,
         failure: null,
+        error: null,
         listeners: new Set(),
         latest: 0,
         scheduled: false,
@@ -141,19 +146,11 @@ export function createBotHostRead<T>(
       const first = !entry.landed
       entry.landed = true
       // Kept on every landing: a value `show` already put up lands unchanged, and is still the newest.
-      if (keepLast && value) {
-        // Newest last, the oldest dropped past a bound: however many bots a session opens or deletes.
-        lastValues.delete(key)
-        lastValues.set(key, value)
-        const bound = typeof keepLast === 'number' ? keepLast : Infinity
-        const oldest = lastValues.size > bound ? lastValues.keys().next().value : undefined
-        if (oldest !== undefined) {
-          lastValues.delete(oldest)
-        }
-      }
+      keepLastValue(lastValues, key, value, keepLast)
       if (value !== entry.value || entry.failure || first) {
         entry.value = value
         entry.failure = null
+        entry.error = null
         return true
       }
       return false
@@ -188,7 +185,6 @@ export function createBotHostRead<T>(
         }
       }
     } catch (error) {
-      console.error(failure, error)
       let changed = false
       // What a read with a failed Show more read stands; that ask fails (its caller says so).
       if (error instanceof BotReadMoreFailed && live()) {
@@ -196,6 +192,8 @@ export function createBotHostRead<T>(
       }
       // A failed read of only more fails just that ask (its caller says so); the list stands.
       const onlyMore = (!ask.whole && ask.parts.length === 0) || error instanceof BotReadMoreFailed
+      const forget = (): boolean => lastValues.delete(key)
+      changed = noteReadError(error, failure, entry, !onlyMore && live(), forget) || changed
       if (!onlyMore && live() && entry.failure !== 'failed') {
         entry.failure = 'failed'
         changed = true
@@ -341,6 +339,7 @@ export function createBotHostRead<T>(
     landed: (key) => entries.get(key)?.landed ?? false,
     reading: (key) => Boolean(entries.get(key)?.inFlight || entries.get(key)?.scheduled),
     ...botReadPendingApi(entries, pendingListeners),
+    errorSnapshot: (key) => entries.get(key)?.error ?? null,
     refreshFailed: (key) => {
       const entry = entries.get(key)
       return Boolean(entry?.value) && entry?.failure === 'failed'

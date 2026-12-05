@@ -1820,8 +1820,6 @@
       },
       "lookAround": {
         "title": "Etrafa göz at",
-        "firstLook": "İlk inceleme: {{time}}",
-        "notArmed": "İlk inceleme, ilk konuşmanızdan birkaç saat sonra yapılır.",
         "took": "{{value}} dk sürdü",
         "suggestions_one": "{{count}} öneri",
         "suggestions_other": "{{count}} öneri",
@@ -1832,8 +1830,6 @@
         "focus": "Aranacak konular",
         "focusPlaceholder": "Beni bekleyen PR’lar, #eng kanalındaki sorular, bu hafta son tarihi dolacak kayıtlar",
         "focusDescription": "İsteğe bağlı. Sizi bekleyen her şeyi aramak için boş bırakın.",
-        "lastLooked": "Son inceleme",
-        "whileRunning": "Orca bu bilgisayarda çalışıyor olmalı.",
         "looking": "Bakılıyor…"
       },
       "skills": {

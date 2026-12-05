@@ -9,7 +9,7 @@ import {
   readBotFailure,
   type BotFailureCode
 } from '../../shared/bots/bot-failure-copy'
-import { LOOK_FAILURES, LOOK_FAILURE_CODES } from './bot-look-around-runner'
+import { LOOK_FAILURES, LOOK_FAILURE_CODES } from './bot-look-around-run-outcome'
 import { TIDY_UP_FAILURES, TIDY_UP_FAILURE_CODES } from './bot-memory-tidy-up'
 import { botRunFailure } from './bot-run-failure-code'
 import { BOT_OWNER_NOTICE_COPY, botOwnerNoticeText } from './bot-owner-notice-copy'

@@ -452,5 +452,29 @@
   {
     "filePath": "src/shared/bots/bot-item-ask-advice.ts",
     "reason": "Agent mail for item asks."
+  },
+  {
+    "filePath": "src/shared/bots/bot-look-around-times.ts",
+    "kind": "object-property:message",
+    "text": "Unknown time zone \"",
+    "dynamic": true,
+    "count": 1,
+    "reason": "CLI and agent text: the bad-argument error orca bot look-around set reports; Settings validates times and zones in its own localized words first."
+  },
+  {
+    "filePath": "src/shared/bots/bot-look-around-times.ts",
+    "kind": "object-property:message",
+    "text": "\"; use an IANA name like America/Los_Angeles.",
+    "dynamic": true,
+    "count": 1,
+    "reason": "CLI and agent text: the bad-argument error orca bot look-around set reports; Settings validates times and zones in its own localized words first."
+  },
+  {
+    "filePath": "src/shared/bots/bot-look-around-times.ts",
+    "kind": "object-property:error",
+    "text": "Custom Look around needs times:",
+    "dynamic": true,
+    "count": 1,
+    "reason": "CLI and agent text: the bad-argument error orca bot look-around set reports; Settings validates times and zones in its own localized words first."
   }
 ]

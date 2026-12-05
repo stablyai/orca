@@ -32,6 +32,7 @@ export function stubBots(
     'bots.list': { bots },
     'bots.groups.list': { groups: [] },
     'bots.upNext.unseen': { unseen: {} },
+    'bots.lookAround.failing': { unseen: {} },
     'bots.chatTree': { chats: [], workspaceChats: {} },
     ...calls.results
   }
@@ -85,6 +86,7 @@ export function stubServerBots(
         'bots.list': { bots },
         'bots.groups.list': { groups: [] },
         'bots.upNext.unseen': { unseen: {} },
+        'bots.lookAround.failing': { unseen: {} },
         'bots.chatTree': { chats: [], workspaceChats: {} }
       }
       return method in results

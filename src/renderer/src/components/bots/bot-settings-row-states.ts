@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/bots/bot-settings-row-lines'
 import type { BotTidyUp } from '../../../../shared/bots/bot-tidy-up'
 import { botToolsLine } from '../../../../shared/bots/bot-tool-labels'
+import { lookAroundScheduleLine } from './bot-look-around-copy'
 
 const none = (): string => translate('bots.settingsPage.none', 'None')
 
@@ -24,9 +25,21 @@ const LINE_WORDS: BotSettingsLineWords = {
   format: (at, options) => uiDateTimeFormat(options).format(at)
 }
 
-/** "Every 4 hours, 8 AM to 8 PM · last looked 12:04 PM". */
-export function lookAroundLine(setting: BotLookAround, lastLookedAt: number | undefined): string {
-  return botLookAroundLine(setting, lastLookedAt, LINE_WORDS)
+/** "Every 4 hours on weekdays, 8 AM to 8 PM · last looked 12:04 PM"; `zone` names the schedule's
+ *  zone when it isn't the viewer's. */
+export function lookAroundLine(
+  setting: BotLookAround,
+  lastLookedAt: number | undefined,
+  zone?: string,
+  now = Date.now()
+): string {
+  return botLookAroundLine(
+    setting,
+    lastLookedAt,
+    LINE_WORDS,
+    now,
+    lookAroundScheduleLine(setting, zone)
+  )
 }
 
 /** "Each night after 3 AM, or once this computer is awake · last tidied today". */
@@ -60,7 +73,8 @@ const LOOK_AROUND_SHORT: Record<LookAroundEvery, () => string> = {
   'every-4h': () => translate('bots.settingsView.lookAroundShort.every4h', '4h'),
   'every-2h': () => translate('bots.settingsView.lookAroundShort.every2h', '2h'),
   'twice-daily': () => translate('bots.settingsView.lookAroundShort.twiceDaily', 'Twice a day'),
-  mornings: () => translate('bots.settingsView.lookAroundShort.mornings', 'Mornings')
+  mornings: () => translate('bots.settingsView.lookAroundShort.mornings', 'Mornings'),
+  custom: () => translate('bots.settingsView.lookAroundShort.custom', 'Custom')
 }
 
 /** "4h"; null while it is off, as its switch says. */

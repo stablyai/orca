@@ -1952,8 +1952,6 @@
       "soulEmpty": "Noch keine Anweisungen. Klicke doppelt oder wähle „Bearbeiten“, um Anweisungen zu schreiben.",
       "teamDisabled": "Bots wurden von deinem Team deaktiviert.",
       "lookAround": {
-        "firstLook": "Erstes Umsehen: {{time}}",
-        "notArmed": "Der Bot sieht sich einige Stunden nach deiner ersten Unterhaltung zum ersten Mal um.",
         "took": "dauerte {{value}} min",
         "suggestions_one": "{{count}} Vorschlag",
         "suggestions_other": "{{count}} Vorschläge",
@@ -1965,8 +1963,6 @@
         "focus": "Suchen nach",
         "focusPlaceholder": "PRs, die auf mich warten, Fragen in #eng, diese Woche fällige Issues",
         "focusDescription": "Optional. Leer lassen, um nach allem zu suchen, was auf dich wartet.",
-        "lastLooked": "Zuletzt umgesehen",
-        "whileRunning": "Orca muss auf diesem Computer laufen.",
         "looking": "Sieht sich um…"
       },
       "tools": {

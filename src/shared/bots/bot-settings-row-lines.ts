@@ -1,6 +1,7 @@
 // The line under a bot's Look around and Memory upkeep settings, for the desktop and the phone.
 import { lookedDay, type BotLookAround } from './bot-look-around'
 import { lookAroundEveryLabel } from './bot-look-around-every-label'
+import { lookAroundScheduleText } from './bot-look-around-times'
 import type { BotTidyUp } from './bot-tidy-up'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
@@ -34,18 +35,24 @@ function tidiedWhen(at: number, now: number, { t, format }: BotSettingsLineWords
       : format(at, DATE)
 }
 
-/** "Every 4 hours, 8 AM to 8 PM · last looked 12:04 PM". */
+/** "Every 4 hours, 8 AM to 8 PM · last looked 12:04 PM". `schedule`: the platform's own words for
+ *  the schedule; absent, a preset's label, or custom times as the host writes them. */
 export function botLookAroundLine(
   setting: BotLookAround,
   lastLookedAt: number | undefined,
   words: BotSettingsLineWords,
-  now = Date.now()
+  now = Date.now(),
+  schedule?: string
 ): string {
   const { t } = words
   if (!setting.on) {
     return t('bots.settingsPage.off', 'Off')
   }
-  const every = lookAroundEveryLabel(setting.every, t)
+  const every =
+    schedule ??
+    (setting.every === 'custom'
+      ? lookAroundScheduleText(setting)
+      : lookAroundEveryLabel(setting.every, t))
   return lastLookedAt
     ? `${every} · ${t('bots.settingsPage.lastLooked', 'last looked {{when}}', {
         when: lookedWhen(lastLookedAt, now, words)

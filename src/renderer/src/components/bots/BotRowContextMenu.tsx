@@ -5,6 +5,7 @@ import {
   BellOff,
   BellRing,
   Copy,
+  Eye,
   Pause,
   Pencil,
   Play,
@@ -23,6 +24,7 @@ import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
+import { lookAroundSupported } from '../../../../shared/bots/bot-look-around'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -92,6 +94,13 @@ export function BotRowMenuItems({
         <ContextMenuItem disabled={offline} onSelect={onShare}>
           <UserPlus className="size-3.5" />
           {t('bots.row.share', 'Share…')}
+        </ContextMenuItem>
+      ) : null}
+      {/* The keyboard's way to what the hover card's Look around line opens. */}
+      {lookAroundSupported(bot.agent) ? (
+        <ContextMenuItem onSelect={() => openBotSettings(bot.id, 'look-around')}>
+          <Eye className="size-3.5" />
+          {t('bots.row.lookAround', 'Look around settings…')}
         </ContextMenuItem>
       ) : null}
       <ContextMenuItem

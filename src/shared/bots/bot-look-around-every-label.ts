@@ -1,9 +1,9 @@
 // A look-around schedule as people read it; the desktop and the phone both say it here.
-import type { LookAroundEvery } from './bot-look-around'
+import type { LookAroundPreset } from './bot-look-around'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
-export function lookAroundEveryLabel(every: LookAroundEvery, t: Translate): string {
+export function lookAroundEveryLabel(every: LookAroundPreset, t: Translate): string {
   switch (every) {
     case 'every-4h':
       return t('bots.lookAroundEvery.every4h', 'Every 4 hours, 8 AM to 8 PM')

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
+import { Text } from 'react-native'
 import {
   botLookAround,
-  LOOK_AROUND_EVERY_CHOICES,
+  LOOK_AROUND_PRESETS,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   type BotLookAround,
   type BotUpNext
@@ -20,7 +21,10 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { SheetBot } from './bot-sheet-operations'
 import { lookedWhen } from './bot-up-next-copy'
+import { lookAroundScheduleText } from '../../../src/shared/bots/bot-look-around-times'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { optionStylesSheet } from './mobile-bot-option-styles'
+import { useThemedStyles } from '../theme/themed-styles'
 
 export type LookAroundPage = 'every' | 'focus'
 
@@ -38,6 +42,7 @@ export function MobileLookAroundSection(props: {
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const optionStyles = useThemedStyles(optionStylesSheet)
   const setting = botLookAround(props.bot)
   const state = props.upNext?.state
   const lastLookedAt = state?.lastLookedAt
@@ -54,14 +59,28 @@ export function MobileLookAroundSection(props: {
       />
       {setting.on
         ? [
-            <DrillRow
-              key="every"
-              label={t('bots.lookAround.every', 'How often')}
-              value={lookAroundEveryLabel(setting.every, t)}
-              detail
-              disabled={props.disabled}
-              onPress={() => props.onOpen('every')}
-            />,
+            setting.every === 'custom' ? (
+              // Custom times are edited on desktop; the phone shows them and keeps them as they are.
+              <ListRow
+                key="every"
+                title={t('bots.lookAround.every', 'How often')}
+                subtitle={lookAroundScheduleText(setting)}
+                detail={
+                  <Text style={optionStyles.optionRowDetail}>
+                    {t('bots.lookAround.customOnDesktop', 'Custom times. Edit them on desktop.')}
+                  </Text>
+                }
+              />
+            ) : (
+              <DrillRow
+                key="every"
+                label={t('bots.lookAround.every', 'How often')}
+                value={lookAroundEveryLabel(setting.every, t)}
+                detail
+                disabled={props.disabled}
+                onPress={() => props.onOpen('every')}
+              />
+            ),
             <SwitchRow
               key="weekdays"
               label={t('bots.lookAround.weekdaysOnly', 'Weekdays only')}
@@ -188,7 +207,7 @@ export function MobileLookAroundPage(props: {
       {props.banner}
       {props.page === 'every' ? (
         <ChoiceRows
-          choices={LOOK_AROUND_EVERY_CHOICES.map((id) => ({
+          choices={LOOK_AROUND_PRESETS.map((id) => ({
             id,
             label: lookAroundEveryLabel(id, t)
           }))}

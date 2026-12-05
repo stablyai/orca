@@ -40,7 +40,9 @@ const RunSchema = lazyZodSchema(() =>
     asleep: z.literal(true).optional(),
     usageLimited: z
       .object({ resetsAt: z.number().optional(), accountId: z.string().max(200).optional() })
-      .optional()
+      .optional(),
+    scheduledFor: z.number().optional().catch(undefined),
+    late: z.literal(true).optional().catch(undefined)
   })
 )
 
@@ -61,6 +63,7 @@ const BotLookSchema = lazyZodSchema(() =>
       )
       .default([]),
     seenAt: z.number().optional(),
+    missedSlots: z.array(z.number()).optional().catch(undefined),
     tidyUp: z
       .object({
         runs: z.array(RunSchema),

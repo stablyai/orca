@@ -2769,8 +2769,6 @@
       "teamDisabled": "Os bots foram desativados pela sua equipe.",
       "lookAround": {
         "title": "Dar uma olhada",
-        "firstLook": "Primeira olhada: {{time}}",
-        "notArmed": "A primeira olhada vem algumas horas após sua primeira conversa.",
         "took": "levou {{value}} min",
         "suggestions_one": "{{count}} sugestão",
         "suggestions_many": "{{count}} sugestões",
@@ -2782,8 +2780,6 @@
         "focus": "Procurar por",
         "focusPlaceholder": "PRs esperando por mim, perguntas no #eng, issues vencendo esta semana",
         "focusDescription": "Opcional. Deixe vazio para procurar qualquer coisa esperando por você.",
-        "lastLooked": "Última olhada",
-        "whileRunning": "O Orca precisa estar em execução neste computador.",
         "looking": "Olhando…"
       },
       "tools": {

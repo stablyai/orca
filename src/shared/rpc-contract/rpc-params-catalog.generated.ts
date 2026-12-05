@@ -247,6 +247,7 @@ import {
 import {
   BotConnectorOffer,
   BotConnectors,
+  BotLookAroundGet,
   BotLookAroundSet,
   BotLookNow,
   BotRequestOutcomeParams,
@@ -1475,6 +1476,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.links.list': null,
   'bots.links.unlink': BotLinkedAccount,
   'bots.list': null,
+  'bots.lookAround.failing': null,
+  'bots.lookAround.get': BotLookAroundGet,
   'bots.lookAround.lookNow': BotLookNow,
   'bots.lookAround.set': BotLookAroundSet,
   'bots.memory.edit': BotMemoryEdit,

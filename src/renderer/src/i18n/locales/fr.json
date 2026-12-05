@@ -1433,8 +1433,6 @@
       "soulDoubleClickHint": "Double-cliquez pour modifier",
       "soulEmpty": "Pas encore d’instructions. Double-cliquez ou sélectionnez Modifier pour écrire.",
       "lookAround": {
-        "firstLook": "Premier tour : {{time}}",
-        "notArmed": "Le premier tour d'horizon a lieu quelques heures après votre première conversation.",
         "took": "{{value}} min",
         "suggestions_one": "{{count}} suggestion",
         "suggestions_many": "{{count}} suggestions",
@@ -1447,8 +1445,6 @@
         "focus": "Rechercher",
         "focusPlaceholder": "PR qui m'attendent, questions dans #eng, issues à échéance cette semaine",
         "focusDescription": "Facultatif. Laissez vide pour rechercher tout ce qui vous attend.",
-        "lastLooked": "Dernier tour",
-        "whileRunning": "Orca doit être en cours d’exécution sur cet ordinateur.",
         "looking": "Recherche…"
       },
       "skills": {

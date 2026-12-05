@@ -25,6 +25,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from './BotAvatar'
 import { BotHoverNeedsYou } from './BotHoverNeedsYou'
+import { BotHoverLookLine } from './BotHoverLookLine'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
 import { useBotHostLabel } from './use-bot-host-label'
@@ -158,6 +159,7 @@ export function BotHoverDetails({
         <BotHoverLatestLine line={line} now={now} belowShareLine={shareLine !== null} />
       )}
       {down || bot.paused ? null : <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />}
+      {down ? null : <BotHoverLookLine bot={bot} />}
     </div>
   )
 }
