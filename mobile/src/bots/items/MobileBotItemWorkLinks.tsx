@@ -1,16 +1,16 @@
-// An item's PRs and issues as the phone shows them where its question is read: chips under its Needs you
-// row and on its question card, and the refs in Activity's linked lines. A tap opens the browser.
-import { Text, View, type StyleProp, type ViewStyle } from 'react-native'
+// An item's PRs and issues as the phone shows them where its question is read: a line of links under its
+// Needs you row's question and on its question card, and the refs in Activity's linked lines. Underlined
+// text, never a pill, so none reads as an answer. A tap opens the browser.
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
 import {
   BOT_ITEM_WORK_LINKS_SHOWN,
   botItemLinkedRef,
   botItemWorkLinks
 } from '../../../../src/shared/bots/bot-item-work-links'
-import { FilterChip } from '../../components/nav-bar/FilterChip'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { spacing, type } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { gitHubStateLine, gitHubStateWord, MobileBotItemGitHubIcon } from './MobileBotItemLinkRow'
 import { styles as activityStyles } from './mobile-bot-item-activity-styles'
@@ -30,24 +30,30 @@ export function MobileBotItemWorkLinks({
   }
   const rest = rows.length - BOT_ITEM_WORK_LINKS_SHOWN
   return (
-    <View style={[styles.chips, style]}>
-      {rows.slice(0, BOT_ITEM_WORK_LINKS_SHOWN).map((row) => {
-        return (
-          <FilterChip
-            key={row.key}
-            variant="answer"
-            leading={<MobileBotItemGitHubIcon row={row} />}
-            // A long repo name gives way, never its number or state.
-            label={row.repo}
-            labelEnd={`#${row.number}${row.state ? ` · ${gitHubStateWord(row, t)}` : ''}`}
-            accessibilityRole="link"
-            accessibilityLabel={[row.title, gitHubStateLine(row, t)].filter(Boolean).join(', ')}
-            onPress={() => openExternalLink(row.url)}
-          />
-        )
-      })}
+    <View style={[styles.links, style]}>
+      {rows.slice(0, BOT_ITEM_WORK_LINKS_SHOWN).map((row) => (
+        <Pressable
+          key={row.key}
+          accessibilityRole="link"
+          accessibilityLabel={[row.title, gitHubStateLine(row, t)].filter(Boolean).join(', ')}
+          onPress={() => openExternalLink(row.url)}
+          style={({ pressed }) => [styles.link, pressed && pressedStyle]}
+        >
+          <View style={styles.icon}>
+            <MobileBotItemGitHubIcon row={row} />
+          </View>
+          <View style={styles.ref}>
+            {/* A long repo name gives way, never its number or state. */}
+            <Text style={[styles.name, styles.repo]} numberOfLines={1}>
+              {row.repo}
+            </Text>
+            <Text style={styles.name}>#{row.number}</Text>
+          </View>
+          {row.state ? <Text style={styles.state}>{gitHubStateWord(row, t)}</Text> : null}
+        </Pressable>
+      ))}
       {/* The item page's Links section lists them all. */}
-      {rest > 0 ? <Text style={styles.rest}>+{rest}</Text> : null}
+      {rest > 0 ? <Text style={styles.state}>+{rest}</Text> : null}
     </View>
   )
 }
@@ -102,6 +108,24 @@ export function MobileBotItemLinkedLine({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm },
-  rest: { ...type.meta, color: colors.textMuted }
+  links: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.lg },
+  // A tall touch box around small text: the web build has no hitSlop.
+  link: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minHeight: 32,
+    maxWidth: '100%'
+  },
+  icon: { flexShrink: 0 },
+  ref: { flexDirection: 'row', flexShrink: 1 },
+  // As Markdown draws a link on the phone: the text's colour over a muted underline.
+  name: {
+    ...type.footnote,
+    color: colors.textPrimary,
+    textDecorationLine: 'underline',
+    textDecorationColor: colors.textMuted
+  },
+  repo: { flexShrink: 1 },
+  state: { ...type.footnote, color: colors.textMuted }
 }))

@@ -145,7 +145,6 @@ export function MobileBotItemCommentCard({
         {replyTo ? (
           <MobileBotItemReplyQuote text={replyTo.text} onShowQuestion={onShowQuestion ?? null} />
         ) : null}
-        {waiting ? <MobileBotItemWorkLinks links={item.links} /> : null}
         <MobileBotItemCommentAttachments data={event.data} {...attachments}>
           {text.trim() ? (
             <MobileNativeChatMarkdown
@@ -169,6 +168,7 @@ export function MobileBotItemCommentCard({
             asking={asking}
           />
         ) : null}
+        {waiting ? <MobileBotItemWorkLinks links={item.links} /> : null}
         {failed ? (
           <View style={styles.failed}>
             <CircleAlert size={ICON} color={colors.statusRed} />

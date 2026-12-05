@@ -210,12 +210,12 @@ export function MobileBotItemSelectionBar({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  // As the answer chips sit under the row, from the title's start.
+  // Tucked under the question, from the title's start, apart from the answers below.
   workLinks: {
     marginTop: -spacing.sm,
     paddingLeft: LIST_LEADING_INSET,
     paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.xs
+    paddingBottom: spacing.sm
   },
   owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },

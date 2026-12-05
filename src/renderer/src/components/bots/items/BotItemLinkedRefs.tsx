@@ -4,6 +4,7 @@
 // long ref wraps between its parts rather than mid-word.
 import { Fragment } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { getTaskPageGitHubWorkItemStateLabel } from '@/components/task-page/github/listing/task-page-github-work-item-status'
 import type { BotItemGitHubRow } from '../../../../../shared/bots/bot-item-link-rows'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
@@ -57,16 +58,23 @@ function StateMark({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
 
 function RefLink({ target, url }: { target: BotItemLinkedRef; url: string }): React.JSX.Element {
   const openWeb = useOpenWeb()
+  const onLinkClick = useNativeChatLinkClick()
   return (
     <a
       href={url}
       target="_blank"
       rel="noreferrer"
-      className="text-foreground/80 underline underline-offset-2 hover:text-foreground"
+      className="rounded-sm text-foreground/80 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={(event) => {
         openWeb(url, event)
         // After the opener, which reads this to tell a click it handled: the window never navigates.
         event.preventDefault()
+      }}
+      // A middle click goes where a Markdown link's does.
+      onAuxClick={(event) => {
+        if (event.button === 1) {
+          onLinkClick?.(event, url)
+        }
       }}
     >
       {target.row ? <StateMark row={target.row} /> : null}

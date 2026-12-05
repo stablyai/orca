@@ -57,6 +57,7 @@ export function BotItemGitHubChip({
       suffix={byRef ? state : row.title ? `#${row.number}` : null}
       tip={tip}
       tooltip={!card}
+      tooltipSide={byRef ? 'left' : 'bottom'}
       onClick={(event) => openWeb(row.url, event)}
     />
   )

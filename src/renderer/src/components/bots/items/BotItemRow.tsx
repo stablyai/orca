@@ -56,7 +56,8 @@ const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
  *  so its long texts (which the row never shows) skip; its question by its event; joined parts (names,
- *  chat, and the links a Needs you or Waiting row's card shows) compare by value. Typed per field, so a new field needs a rule. */
+ *  chat, and the links a Needs you or Waiting row's card shows) compare by value. Typed per field, so a
+ *  new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,

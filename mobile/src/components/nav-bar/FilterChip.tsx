@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
@@ -13,12 +13,6 @@ type FilterChipProps = {
   /** A filter is applied, or the chip is the picked option. */
   active?: boolean
   icon?: ComponentType<IconProps>
-  /** A glyph already drawn in its own colour, such as a PR's state. */
-  leading?: ReactNode
-  /** The label's end, which a long label never cuts. */
-  labelEnd?: string
-  /** 'link' where the chip leaves the app. */
-  accessibilityRole?: 'button' | 'link'
   /** Draws a chevron: the chip opens a menu or sheet. */
   menu?: boolean
   disabled?: boolean
@@ -34,9 +28,6 @@ export function FilterChip({
   onPress,
   active = false,
   icon: Icon,
-  leading,
-  labelEnd,
-  accessibilityRole = 'button',
   menu = false,
   disabled = false,
   accessibilityLabel,
@@ -49,7 +40,7 @@ export function FilterChip({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole={accessibilityRole}
+      accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected: active }}
       style={[styles.touch, variant !== 'filter' && styles.fit, disabled && styles.disabled]}
@@ -58,7 +49,7 @@ export function FilterChip({
         <View
           style={[
             styles.chip,
-            Boolean(Icon || leading) && styles.withIcon,
+            Icon && styles.withIcon,
             menu && styles.withMenu,
             active && styles.active,
             variant === 'answer' && styles.answer,
@@ -67,15 +58,9 @@ export function FilterChip({
           ]}
         >
           {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
-          {leading ? <View style={styles.leading}>{leading}</View> : null}
           <Text style={[styles.label, { color }]} numberOfLines={1}>
             {label}
           </Text>
-          {labelEnd ? (
-            <Text style={[styles.labelEnd, { color }]} numberOfLines={1}>
-              {labelEnd}
-            </Text>
-          ) : null}
           {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
         </View>
       )}
@@ -90,8 +75,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   fit: {
-    flexGrow: 0,
-    maxWidth: '100%'
+    flexGrow: 0
   },
   disabled: {
     opacity: feedback.disabledOpacity
@@ -128,18 +112,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pressed: {
     opacity: feedback.pressedOpacity
   },
-  leading: {
-    flexShrink: 0
-  },
   label: {
-    flexShrink: 1,
-    fontSize: 14,
-    fontWeight: '500'
-  },
-  // Against the label: the two read as one word.
-  labelEnd: {
-    flexShrink: 0,
-    marginLeft: -spacing.xs,
     fontSize: 14,
     fontWeight: '500'
   }

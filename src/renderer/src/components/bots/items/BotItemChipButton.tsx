@@ -10,6 +10,7 @@ export function BotItemChipButton({
   suffix,
   tip,
   tooltip = true,
+  tooltipSide = 'bottom',
   className,
   ...buttonProps
 }: Omit<ComponentProps<'button'>, 'children'> & {
@@ -22,6 +23,8 @@ export function BotItemChipButton({
   /** False when a hover card on the chip already shows what the tooltip would; screen readers still
    *  hear the tip as the chip's description. */
   tooltip?: boolean
+  /** Stacked chips open it to the side, so it never covers the next one. */
+  tooltipSide?: 'bottom' | 'left'
 }): React.JSX.Element {
   const descriptionId = useId()
   const described = !tooltip && Boolean(tip)
@@ -61,7 +64,7 @@ export function BotItemChipButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{chip}</TooltipTrigger>
-      <TooltipContent side="bottom" align="start" className="max-w-80">
+      <TooltipContent side={tooltipSide} align="start" className="max-w-80">
         {tip ? `${label}${labelEnd ?? ''} · ${tip}` : `${label}${labelEnd ?? ''}`}
       </TooltipContent>
     </Tooltip>
