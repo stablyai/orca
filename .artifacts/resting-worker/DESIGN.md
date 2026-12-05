@@ -194,11 +194,14 @@ custody term. It holds when all of these do:
   A Run mailbox (`run:`) or a session address is never eligible. The marker is written for every chat stopped for
   inactivity (`conversation-lifetime.ts:198`), but recovery still starts no coordinator, no bot Home chat and no
   person's own chat. Main's rule that recovery starts no agent holds for them unchanged.
-- **Worker custody.** `structuredMailboxCustody(mailboxHandle, db)`, which goes through `workerMailCustody` for these
-  two kinds (`structured-session-mail-target.ts:99-125`), names this `sessionId`.
+- **Worker custody.** `structuredWorkerMailboxCustody(mailboxHandle, db)` names this `sessionId`. It resolves a worker
+  handle, and a `dispatch:` mailbox only when its open Dispatch's assignee is a structured worker, through
+  `workerMailCustody`. A Dispatch handed to a chat (a bot Home chat or a person's chat), a Run and a session address
+  are never worker custody. (D3.1 named `structuredMailboxCustody`, which routes a chat-assigned Dispatch to the chat:
+  C1-1.)
 
-  The classifier reuses its `resolveTarget` result for the same handle. `beforeRun` and the escalation retry re-read
-  it at their instant.
+  All three sites read this worker-only custody at their own instant; the classifier does not reuse its
+  `resolveTarget` result, which may name a chat.
 - The host is installed and not shutting down.
 - The record is on this host's store.
 - `observeStructuredSession(sessionId).status === 'exited'`.
@@ -223,7 +226,7 @@ Bounds:
 
 Test W4 enters through the real database access, redrive and coordinator chain, and asserts exactly one attempt per
 eligible session. It also asserts zero attempts for marked non-worker chats: a coordinator's `run:` mailbox, a session
-address, and a bot Home chat.
+address, and a Dispatch handed to the chat (a bot Home chat or a person's chat).
 
 ### 2.2 Stuck-Dispatch rest (PR 2)
 
@@ -615,7 +618,7 @@ for the links.
 
 | Condition | Gates | Disposition |
 | --- | --- | --- |
-| K1 | PR 1 | Restricted to worker custody: `dispatch:` and worker-handle mailboxes, through `workerMailCustody`. Run and session-address mailboxes are never eligible, so recovery starts no non-worker chat (§2.1(g)). W4 has zero-attempt cases. No widening, so nothing for Jinjing |
+| K1 | PR 1 | Restricted to structured-worker custody: worker-handle mailboxes, and `dispatch:` mailboxes whose open Dispatch's assignee is a structured worker, through `workerMailCustody`. Run, session-address and chat-assigned `dispatch:` mailboxes are never eligible, so recovery starts no non-worker chat (§2.1(g); corrected after C1-1). W4 has zero-attempt cases, the chat-assigned Dispatch included. No widening, so nothing for Jinjing |
 | K2 | PR 1 | Rows 11 and 12 keep main's process-valued fields and add `agentAsleep` beside them. `:235` is a process read and is unchanged (C15) |
 | K3 | PR 1 | The read is named (`getWorkerTerminalResourceByHandle`) and ordered last. A missing database or row is not asleep. The overlay sits before `canResume`. `restValid` is specified on the conversation view, with a raw-record adapter. The point read is counted in §8 (row 13; C18) |
 | K5 | PR 1 | `sessionActivityEvidence` gets the `asleep` arm with the same exclusion. C1 and C6 assert the final objects (§2.1(d)) |
