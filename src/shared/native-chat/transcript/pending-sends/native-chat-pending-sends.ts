@@ -1,20 +1,5 @@
-import { nativeChatContinuationSendText } from './native-chat-continuation-send'
-import { isImageRefBlock, type NativeChatMessage } from '../../native-chat-types'
-import { normalizedNativeChatUserMessageText } from '../images/native-chat-image-transcript-markers'
-import {
-  advancedNativeChatUserContentCounts,
-  advancedNativeChatUserRows,
-  matchingNativeChatUserContentCounts,
-  matchingNativeChatUserRows,
-  nativeChatPendingContentKey,
-  nativeChatPendingMatchKey,
-  nativeChatPendingMatchingAfter,
-  nativeChatPendingOccurrence,
-  normalizeNativeChatPendingText,
-  selectPendingIndicesRepresentedByUserRows,
-  type NativeChatGluedUserRow,
-  type NativeChatUserRow
-} from './native-chat-pending-occurrence'
+import type { NativeChatMessage } from '../../native-chat-types'
+import { reconcilePendingSends } from './native-chat-pending-reconciliation'
 
 // Bounds reconciliation cost; each open send rescans the transcript.
 export const NATIVE_CHAT_PENDING_SEND_LIMIT = 8
@@ -44,27 +29,8 @@ export type NativeChatPendingSend = {
   matchingAfterTimestamp?: number
   /** Pathless image rows already claimed by pruned sends, so this send cannot reclaim them. */
   claimedImageRowIds?: readonly string[]
-}
-
-function messagesAfterPendingBoundary(
-  messages: readonly NativeChatMessage[],
-  pending: NativeChatPendingSend
-): readonly NativeChatMessage[] {
-  if (pending.afterMessageId === undefined) {
-    return messages
-  }
-  if (pending.afterMessageId === null) {
-    // Why: the send time is this client's clock and row timestamps are the host's (#11519).
-    return pending.afterEmptyTranscriptSessionId
-      ? messages
-      : messages.filter((message) => messageIsAfterPendingTimestamp(message, pending))
-  }
-  const boundaryIndex = messages.findIndex((message) => message.id === pending.afterMessageId)
-  if (boundaryIndex !== -1) {
-    return messages.slice(boundaryIndex + 1)
-  }
-  // If paging drops the boundary, use send time rather than binding arbitrary older identical prompts.
-  return messages.filter((message) => messageIsAfterPendingTimestamp(message, pending))
+  /** User rows already claimed by pruned sends, so remaining sends cannot reuse them for glued matches. */
+  claimedUserRowIds?: readonly string[]
 }
 
 /** Release claims from other provider sessions so resumed history cannot retire a newer identical send. */
@@ -93,93 +59,11 @@ export function releaseEmptyTranscriptClaims(
   })
 }
 
-function messageIsAfterPendingTimestamp(
-  message: NativeChatMessage,
-  pending: NativeChatPendingSend
-): boolean {
-  // Timestampless transcripts must still retire echoes or queued bubbles remain pinned forever.
-  if (message.timestamp === null) {
-    return true
-  }
-  const boundary = nativeChatPendingMatchingAfter(pending)
-  // Exclude ties to existing transcript-clock boundaries; local send-time boundaries stay inclusive.
-  return pending.afterMessageTimestamp == null
-    ? message.timestamp >= boundary
-    : message.timestamp > boundary
-}
-
-/** Require each glued send’s own boundary; missing row boundaries fall back to send time, as exact matching does (#14663). */
-function gluedCandidateRows(
-  messages: readonly NativeChatMessage[],
-  open: readonly NativeChatPendingSend[],
-  rowsOf: (messages: readonly NativeChatMessage[]) => readonly NativeChatUserRow[]
-): readonly NativeChatGluedUserRow[] {
-  const [oldest, ...newer] = open.map((entry) =>
-    entry.afterMessageId === undefined ? { ...entry, afterMessageId: null } : entry
-  )
-  // Ordinary lone sends need no glue scan; continuations may finish outside this queue.
-  if (!oldest || (newer.length === 0 && nativeChatContinuationSendText(oldest.text) === null)) {
-    return []
-  }
-  const newerRowIds = newer.map(
-    (entry) => new Set(rowsOf(messagesAfterPendingBoundary(messages, entry)).map((row) => row.id))
-  )
-  // Candidates follow the oldest send's boundary; each send's own boundary still gates it.
-  return rowsOf(messagesAfterPendingBoundary(messages, oldest)).map((row) => {
-    const representablePendingIndices = new Set([0])
-    newerRowIds.forEach((ids, index) => {
-      if (ids.has(row.id)) {
-        representablePendingIndices.add(index + 1)
-      }
-    })
-    return { text: row.text, representablePendingIndices }
-  })
-}
-
-// Pathless image rows (Claude queued prompts) cannot name their send, so each is claimed once, oldest send first.
-// Failed or uncertain writes never claim one, so another send's image cannot hide them.
-function claimPathlessImageRow(
-  entry: NativeChatPendingSend,
-  allMessages: readonly NativeChatMessage[],
-  claimed: Set<string>,
-  advancedOnly: boolean
-): boolean {
-  const count = entry.imagePaths?.filter(Boolean).length ?? 0
-  if (
-    count === 0 ||
-    // Only a real row boundary or a proven-empty session; client-clock boundaries could bind old images.
-    (typeof entry.afterMessageId !== 'string' && !entry.afterEmptyTranscriptSessionId) ||
-    entry.delivery !== undefined ||
-    entry.writeUnconfirmedAt !== undefined ||
-    normalizeNativeChatPendingText(entry.text)
-  ) {
-    return false
-  }
-  const messages = messagesAfterPendingBoundary(allMessages, entry)
-  const lastNonUser = messages.findLastIndex((message) => message.role !== 'user')
-  const row = messages.find((message, index) => {
-    if (
-      message.role !== 'user' ||
-      claimed.has(message.id) ||
-      (advancedOnly && index > lastNonUser)
-    ) {
-      return false
-    }
-    const images = message.blocks.filter(isImageRefBlock)
-    return (
-      images.length === count &&
-      images.every((image) => !image.path) &&
-      !normalizedNativeChatUserMessageText(message)
-    )
-  })
-  if (row) {
-    claimed.add(row.id)
-  }
-  return Boolean(row)
-}
-
-function carriedImageRowClaims(pending: readonly NativeChatPendingSend[]): Set<string> {
-  return new Set(pending.flatMap((entry) => entry.claimedImageRowIds ?? []))
+function carriedRowClaims(
+  pending: readonly NativeChatPendingSend[],
+  field: 'claimedImageRowIds' | 'claimedUserRowIds'
+): Set<string> {
+  return new Set(pending.flatMap((entry) => entry[field] ?? []))
 }
 
 /** Keep echoes until a later non-user turn to avoid first-turn flashes during transient empty reads. */
@@ -190,44 +74,36 @@ export function prunePendingSends<T extends NativeChatPendingSend>(
   if (pending.length === 0) {
     return pending
   }
-  const consumed = new Map<string, number>()
-  const claimedImageRows = carriedImageRowClaims(pending)
-  const carriedClaimCount = claimedImageRows.size
-  const exactKeep = pending.map((entry) => {
-    const contentKey = nativeChatPendingContentKey(entry)
-    const key = nativeChatPendingMatchKey(entry)
-    const available =
-      advancedNativeChatUserContentCounts(
-        messagesAfterPendingBoundary(messages, entry),
-        entry.imagePaths
-      ).get(contentKey) ?? 0
-    const used = consumed.get(key) ?? 0
-    const occurrence = nativeChatPendingOccurrence(entry, used)
-    consumed.set(key, Math.max(used, occurrence))
-    return occurrence > available && !claimPathlessImageRow(entry, messages, claimedImageRows, true)
-  })
+  const claimedImageRows = carriedRowClaims(pending, 'claimedImageRowIds')
+  const claimedUserRows = carriedRowClaims(pending, 'claimedUserRowIds')
+  const carriedImageCount = claimedImageRows.size
+  const carriedUserCount = claimedUserRows.size
   // Lost Enter can glue sends into one transcript row; retire them after the assistant advances.
-  const stillOpen = pending.filter((_, index) => exactKeep[index])
-  const gluedRepresented = selectPendingIndicesRepresentedByUserRows(
-    stillOpen,
-    gluedCandidateRows(messages, stillOpen, advancedNativeChatUserRows)
-  )
-  const next = pending.filter((entry, index) => {
-    if (!exactKeep[index]) {
-      return false
-    }
-    const openIndex = stillOpen.indexOf(entry)
-    return openIndex === -1 || !gluedRepresented.has(openIndex)
-  })
-  if (next.length === pending.length) {
+  const entries = reconcilePendingSends(pending, messages, claimedImageRows, claimedUserRows, true)
+  const kept = entries.filter((state) => !state.retired)
+  if (kept.length === pending.length) {
     return pending
   }
-  // Claims here retire their sends; hand them to the remaining image sends so none reuses the row.
-  return claimedImageRows.size === carriedClaimCount
-    ? next
-    : next.map((entry) =>
-        entry.imagePaths?.length ? { ...entry, claimedImageRowIds: [...claimedImageRows] } : entry
-      )
+  const carryImages = claimedImageRows.size !== carriedImageCount ? [...claimedImageRows] : null
+  const carryUsers = claimedUserRows.size !== carriedUserCount ? [...claimedUserRows] : null
+  return kept.map((state) => {
+    const entry = pending[state.index]!
+    const nextOccurrence =
+      state.gluedReduced > 0 && entry.matchingOccurrence !== undefined
+        ? Math.max(1, entry.matchingOccurrence - state.gluedReduced)
+        : undefined
+    const withImageClaims = carryImages !== null && Boolean(entry.imagePaths?.length)
+    const withUserClaims = carryUsers !== null
+    if (!withImageClaims && !withUserClaims && nextOccurrence === undefined) {
+      return entry
+    }
+    return {
+      ...entry,
+      ...(withImageClaims ? { claimedImageRowIds: carryImages } : {}),
+      ...(withUserClaims ? { claimedUserRowIds: carryUsers } : {}),
+      ...(nextOccurrence !== undefined ? { matchingOccurrence: nextOccurrence } : {})
+    }
+  })
 }
 
 /** Sends whose transcript row has not landed yet; exact and glued matches both hide an echo. */
@@ -238,37 +114,15 @@ export function visibleNativeChatPendingSends<T extends NativeChatPendingSend>(
   if (pending.length === 0) {
     return pending
   }
-  const consumed = new Map<string, number>()
-  const claimedImageRows = carriedImageRowClaims(pending)
-  const exactVisible = pending.map((entry) => {
-    const contentKey = nativeChatPendingContentKey(entry)
-    const key = nativeChatPendingMatchKey(entry)
-    const represented =
-      matchingNativeChatUserContentCounts(
-        messagesAfterPendingBoundary(existingMessages, entry),
-        entry.imagePaths
-      ).get(contentKey) ?? 0
-    const used = consumed.get(key) ?? 0
-    const occurrence = nativeChatPendingOccurrence(entry, used)
-    consumed.set(key, Math.max(used, occurrence))
-    return (
-      occurrence > represented &&
-      !claimPathlessImageRow(entry, existingMessages, claimedImageRows, false)
-    )
-  })
   // Hide glued echoes once their user row exists, before assistant advancement permits pruning.
-  const stillVisible = pending.filter((_, index) => exactVisible[index])
-  const gluedRepresented = selectPendingIndicesRepresentedByUserRows(
-    stillVisible,
-    gluedCandidateRows(existingMessages, stillVisible, matchingNativeChatUserRows)
+  const entries = reconcilePendingSends(
+    pending,
+    existingMessages,
+    carriedRowClaims(pending, 'claimedImageRowIds'),
+    carriedRowClaims(pending, 'claimedUserRowIds'),
+    false
   )
-  return pending.filter((entry, index) => {
-    if (!exactVisible[index]) {
-      return false
-    }
-    const openIndex = stillVisible.indexOf(entry)
-    return openIndex === -1 || !gluedRepresented.has(openIndex)
-  })
+  return entries.flatMap((state) => (state.retired ? [] : [pending[state.index]!]))
 }
 
 export function nativeChatPendingSendPlacement(
