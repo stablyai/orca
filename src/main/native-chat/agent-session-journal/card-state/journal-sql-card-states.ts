@@ -1,5 +1,9 @@
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
-import type { JournalCardStateRow, JournalCardStateWrite } from './journal-card-state'
+import type {
+  JournalCardStateRefusal,
+  JournalCardStateRow,
+  JournalCardStateWrite
+} from './journal-card-state'
 
 // Writes share one lane of their own on the writer worker; reads use the reader pool.
 const LANE = 'journal.card-state'
@@ -18,13 +22,14 @@ export class JournalSqlCardStates {
     return result.rows
   }
 
-  async write(write: Omit<JournalCardStateWrite, 'now'>): Promise<boolean> {
+  /** Null when saved; otherwise why nothing was stored. */
+  async write(write: Omit<JournalCardStateWrite, 'now'>): Promise<JournalCardStateRefusal | null> {
     if (this.db.readOnly) {
-      return false
+      return 'gone'
     }
-    const saved = await this.db.serialize(LANE, (writer) =>
+    const refused = await this.db.serialize(LANE, (writer) =>
       writer.maintain({ kind: 'card-state-write', write: { ...write, now: Date.now() } })
     )
-    return saved === true
+    return refused === 'stale' || refused === 'too-large' || refused === 'gone' ? refused : null
   }
 }
