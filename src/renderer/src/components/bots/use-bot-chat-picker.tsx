@@ -60,8 +60,13 @@ export function useBotChatPicker(
   const t = useTranslate()
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
   const [viewing, setViewing] = useState<string | null>(null)
-  // The `@` list looks for a chat by its name: every bot that offers chats is read.
-  const [searching, setSearching] = useState(false)
+  // How many composers look for a chat by its name; while any does, every bot that offers chats is read.
+  const [searchers, setSearchers] = useState(0)
+  const searching = searchers > 0
+  const search = useCallback(
+    (on: boolean) => setSearchers((count) => Math.max(0, count + (on ? 1 : -1))),
+    []
+  )
   // Bots the draft's chat pills name: read and kept current for Send's check.
   const [pilled, setPilled] = useState<readonly string[]>([])
   const watch = useCallback((botIds: readonly string[]) => {
@@ -219,7 +224,7 @@ export function useBotChatPicker(
         }
       },
       view: setViewing,
-      search: setSearching,
+      search,
       named,
       shown,
       retry: () => {
@@ -231,7 +236,21 @@ export function useBotChatPicker(
       pick,
       title
     }
-  }, [capable, hostId, botOf, selfId, watch, reads, caller, shown, named, viewed, pick, title])
+  }, [
+    capable,
+    hostId,
+    botOf,
+    selfId,
+    watch,
+    reads,
+    caller,
+    shown,
+    named,
+    search,
+    viewed,
+    pick,
+    title
+  ])
 }
 
 function tokenOf(bot: Bot | undefined, chat: NativeChatMentionChat | null, self: boolean): string {

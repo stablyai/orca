@@ -16,13 +16,15 @@ export type NativeChatChatNameMatch<Chat extends { id: string; title: string }> 
 // The `@` list holds strings (bots, files); a chat row's string starts with a character no name has.
 const CHAT_VALUE_PREFIX = '\u0000bot-chat:'
 const CHAT_NAME_MATCH_LIMIT = 8
+const WORD = /[\p{L}\p{N}\p{M}]+/gu
 
 /** The `@` list's string for a bot's chat. */
 export function nativeChatNamedChatValue(botId: string, chatId: string): string {
   return `${CHAT_VALUE_PREFIX}${botId}:${chatId}`
 }
 
-/** The chats whose name matches `query` the way bot names match: by the start of a word, best first.
+/** The chats whose name matches `query` by word starts, best first: each typed word starts a name
+ *  word. A run-together query (`rj` for "Routine Jobs") finds no chat, as it would list too many.
  *  An empty query lists none, so bare `@` still shows only the bots. */
 export function nativeChatChatNameMatches<Chat extends { id: string; title: string }>(
   chats: readonly NativeChatNamedChat<Chat>[],
@@ -35,9 +37,12 @@ export function nativeChatChatNameMatches<Chat extends { id: string; title: stri
     chats.map((named) => [nativeChatNamedChatValue(named.botId, named.chat.id), named])
   )
   const members = [...byValue].map(([key, named]) => ({ key, name: named.chat.title }))
-  // Chats have no detail line, so only name matches come back.
+  const typedWords = query.match(WORD)?.length ?? 1
+  // Chats have no detail line, so only name matches come back. A run-together match has more hits
+  // than typed words.
   return rankNativeChatRoomMembers(members, query)
-    .matches.slice(0, CHAT_NAME_MATCH_LIMIT)
+    .matches.filter((match) => match.nameHits.length <= typedWords)
+    .slice(0, CHAT_NAME_MATCH_LIMIT)
     .flatMap((match) => {
       const named = byValue.get(match.value)
       return named ? [{ ...named, value: match.value, hits: match.nameHits }] : []

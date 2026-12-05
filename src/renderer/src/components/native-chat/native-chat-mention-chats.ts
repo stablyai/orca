@@ -46,7 +46,8 @@ export type NativeChatBotChatPicker = {
     chats: NativeChatMentionChatsView
   } | null
   retry: () => void
-  /** While on, the chats of every bot that offers them are read, for `named`. */
+  /** While on, the chats of every bot that offers them are read, for `named`. Each composer that
+   *  turns it on turns it off again; it stays on while one has it on. */
   search?: (on: boolean) => void
   /** Each read bot's chats that a pick names by id (no Home Chats), to find one by its name. */
   named?: readonly NativeChatNamedChat<NativeChatMentionChat>[]

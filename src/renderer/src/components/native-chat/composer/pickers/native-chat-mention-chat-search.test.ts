@@ -35,6 +35,11 @@ describe('nativeChatChatNameMatches', () => {
     expect(titles('outine')).toEqual([])
   })
 
+  it('does not match a query run together across words', () => {
+    expect(titles('rj')).toEqual([])
+    expect(titles('r j')).toEqual(['Support › Routine Jobs (Sonnet)'])
+  })
+
   it('bolds the matched run of the chat name', () => {
     const [match] = nativeChatChatNameMatches(CHATS, 'rou')
     expect(match.hits).toEqual([{ start: 0, length: 3 }])

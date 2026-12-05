@@ -44,16 +44,24 @@ const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
 const NO_MATCHES: NativeChatMentionFiles = { files: [], loading: false, failed: false }
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []
 
-/** While a pickable member's name matches, an `@` query may hold spaces (`@eng n`). */
+/** While a pickable member's name, or a bot's chat name, matches, an `@` query may hold spaces
+ *  (`@eng n`, `@routine j`). */
 export function useNativeChatMentionNameMatches(
   ownRoom: NativeChatComposerRoom | undefined
 ): ((query: string) => boolean) | undefined {
   const botChatRoom = useContext(NativeChatBotChatRoomContext)
+  const chatPicker = useContext(NativeChatBotChatPickerContext)
   const mentions = (ownRoom ?? botChatRoom)?.mentions
-  return useMemo(
-    () => (mentions ? (query: string) => nativeChatRoomNameMatches(mentions, query) : undefined),
-    [mentions]
-  )
+  // A group room lists no chats by name.
+  const named = ownRoom ? undefined : chatPicker?.named
+  return useMemo(() => {
+    if (!mentions) {
+      return undefined
+    }
+    const chats = named?.map((entry) => ({ name: entry.chat.title })) ?? []
+    return (query: string) =>
+      nativeChatRoomNameMatches(mentions, query) || nativeChatRoomNameMatches(chats, query)
+  }, [mentions, named])
 }
 
 /** `@` names workspace files, or in a room its members (the owner's bots above the files in any other
