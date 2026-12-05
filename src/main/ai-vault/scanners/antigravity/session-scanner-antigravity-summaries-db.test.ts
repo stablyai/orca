@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { scanAiVaultSessions } from '../../session-scanner'
@@ -130,6 +131,39 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
     expect(byId.get(childId)).toBe('d:\\桌面')
     expect(byId.get(posixId)).toBe('/Users/ada/work')
     expect(byId.get(uncId)).toBe('\\\\wsl.localhost\\Ubuntu\\home\\ada\\repo')
+  })
+
+  it('keeps the folder a session ran in when a scratch or home folder is recorded beside it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-summaries-multi-'))
+    tempRoots.push(root)
+    const project = join(homedir(), 'antigravity-project')
+    const second = join(homedir(), 'antigravity-second')
+    const dbPath = join(root, 'conversation_summaries.db')
+    const uri = (path: string): string => pathToFileURL(path).href
+    writeSummariesDb(dbPath, [
+      {
+        conversation_id: 'bridge-first',
+        workspace_uris: JSON.stringify([uri(join(tmpdir(), 'agy-bridge-scratch')), uri(project)])
+      },
+      {
+        conversation_id: 'home-first',
+        workspace_uris: JSON.stringify([uri(homedir()), uri(project)])
+      },
+      {
+        conversation_id: 'two-projects',
+        workspace_uris: JSON.stringify([uri(project), uri(second)])
+      }
+    ])
+
+    const resolved = await readLocalAntigravitySummaryWorkspaces(dbPath, [
+      'bridge-first',
+      'home-first',
+      'two-projects'
+    ])
+
+    expect(resolved?.get('bridge-first')).toBe(project)
+    expect(resolved?.get('home-first')).toBe(project)
+    expect(resolved?.get('two-projects')).toBe(project)
   })
 
   it('prefers history.jsonl, skips DB when resolved, and preserves sessions on fallback failures', async () => {
@@ -278,7 +312,7 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
       'cycle-b'
     ])
     expect(resolved?.get('newest-child')).toBe('/oldest-parent')
-    expect(resolved?.has('child-multi')).toBe(false)
+    expect(resolved?.get('child-multi')).toBe('/child-a')
     expect(resolved?.has('child-oversized')).toBe(false)
     expect(resolved?.has('child-nul-oversized')).toBe(false)
     expect(resolved?.has('cycle-a')).toBe(false)

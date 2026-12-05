@@ -1,4 +1,6 @@
+import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
@@ -86,7 +88,7 @@ export function antigravityMetadataWorkspaces(contents: {
     }
     // `agy acp` chats keep no history.jsonl and share the CLI's default project, so only this
     // names their folder.
-    const uriPath = soleWorkspacePath(summary?.WorkspaceURIs)
+    const uriPath = antigravityWorkspacePath(summary?.WorkspaceURIs)
     if (uriPath !== undefined) {
       unique(workspaceUriPathById, id, uriPath)
     }
@@ -94,12 +96,14 @@ export function antigravityMetadataWorkspaces(contents: {
   return { paths, workspaceUriPathById }
 }
 
-export function soleWorkspacePath(uris: unknown): string | undefined {
-  if (!Array.isArray(uris) || uris.length !== 1 || typeof uris[0] !== 'string') {
+const MAX_WORKSPACE_URI_ENTRIES = 16
+
+function workspaceUriPath(uri: unknown): string | undefined {
+  if (typeof uri !== 'string') {
     return undefined
   }
   try {
-    const url = new URL(uris[0])
+    const url = new URL(uri)
     if (url.protocol !== 'file:') {
       return undefined
     }
@@ -109,6 +113,30 @@ export function soleWorkspacePath(uris: unknown): string | undefined {
   } catch {
     return undefined
   }
+}
+
+/** A launcher that ran from its own scratch dir records that dir beside the folders it was given. */
+const SCRATCH_DIR_RE = /[\\/](?:tmp|temp)[\\/]/i
+
+function isScratchOrHomePath(path: string): boolean {
+  const normalized = normalizeRuntimePathForComparison(path)
+  if (normalized === normalizeRuntimePathForComparison(homedir())) {
+    return true
+  }
+  const scratch = normalizeRuntimePathForComparison(tmpdir())
+  return SCRATCH_DIR_RE.test(path) || normalized === scratch || normalized.startsWith(`${scratch}/`)
+}
+
+/** `agy` records the launcher's cwd first and adds extras (a scratch bridge dir, the home folder) beside it. */
+export function antigravityWorkspacePath(uris: unknown): string | undefined {
+  if (!Array.isArray(uris)) {
+    return undefined
+  }
+  const paths = uris
+    .slice(0, MAX_WORKSPACE_URI_ENTRIES)
+    .map(workspaceUriPath)
+    .filter((path) => path !== undefined)
+  return paths.find((path) => !isScratchOrHomePath(path)) ?? paths[0]
 }
 
 export function antigravityMetadataTitles(metadata: string | null): Map<string, string> {

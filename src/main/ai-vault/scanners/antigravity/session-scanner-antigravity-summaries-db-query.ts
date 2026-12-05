@@ -6,7 +6,7 @@ import {
   openOpenCodeDatabaseReadonly,
   readOpenCodeDatabase
 } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
-import { soleWorkspacePath } from './session-scanner-antigravity-metadata'
+import { antigravityWorkspacePath } from './session-scanner-antigravity-metadata'
 
 const SUMMARY_TABLE = 'conversation_summaries'
 const MAX_ID_LENGTH = 512
@@ -230,7 +230,7 @@ function parseWorkspaceUrisColumn(raw: unknown): ParsedWorkspaceUris {
   if (Array.isArray(parsed) && parsed.length === 0) {
     return { kind: 'empty' }
   }
-  const uriPath = soleWorkspacePath(parsed)
+  const uriPath = antigravityWorkspacePath(parsed)
   return uriPath ? { kind: 'resolved', path: uriPath } : { kind: 'explicit-unresolved' }
 }
 
