@@ -334,13 +334,14 @@ describe('a bot work row for a worker a paired server runs', () => {
           : null
       }
     }
-    const worker = {
+    const fields = {
       dispatchId: 'ctx_runa00000001',
       host: 'env_server',
       worktreeId: 'repo::/shared',
       state: 'working'
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reads use only these fields.
-    } as BotWorkWorker
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reads use only these fields.
+    const worker = fields as BotWorkWorker
     const read = await readWorkerOnOwningServer(owner, worker)
     expect(read).toMatchObject({ dispatchId: 'ctx_followup0001' })
     expect(await readRemoteWorkspace(owner, read!, new Map())).toMatchObject({
