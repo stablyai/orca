@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { ProjectHostSetup } from '../../../../shared/project/project-types'
 import {
+  visibleFolderWorkspace,
   visibleFolderWorkspaces,
   visibleProjectGroups,
   visibleProjectHostSetups,
@@ -24,7 +25,13 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type CatalogSource = Pick<
   RuntimeStore,
-  'getRepos' | 'getProjectGroups' | 'getFolderWorkspaces' | 'getSshTargets' | 'getProjectHostSetups'
+  | 'getRepos'
+  | 'getProjectGroups'
+  | 'getProjectGroup'
+  | 'getFolderWorkspace'
+  | 'getFolderWorkspaces'
+  | 'getSshTargets'
+  | 'getProjectHostSetups'
 >
 
 // Headless orcad has no SSH targets, so nothing of its own is ever a retained source.
@@ -32,6 +39,11 @@ function catalogStore(store: CatalogSource) {
   return {
     getRepos: () => store.getRepos(),
     getProjectGroups: () => store.getProjectGroups?.() ?? [],
+    getFolderWorkspace: (id: string) => store.getFolderWorkspace?.(id),
+    getProjectGroup: (id: string) =>
+      store.getProjectGroup
+        ? store.getProjectGroup(id)
+        : store.getProjectGroups?.().findLast((group) => group.id === id),
     getFolderWorkspaces: () => store.getFolderWorkspaces?.() ?? [],
     getSshTargets: () => store.getSshTargets?.() ?? [],
     getProjectHostSetups: () => store.getProjectHostSetups?.() ?? []
@@ -54,6 +66,13 @@ export function runtimeVisibleProjectHostSetups(store: CatalogSource | null): Pr
 
 export function runtimeVisibleFolderWorkspaces(store: CatalogSource | null): FolderWorkspace[] {
   return store ? visibleFolderWorkspaces(catalogStore(store)) : []
+}
+
+export function runtimeVisibleFolderWorkspace(
+  store: CatalogSource | null,
+  folderWorkspaceId: string
+): FolderWorkspace | null {
+  return store ? visibleFolderWorkspace(catalogStore(store), folderWorkspaceId) : null
 }
 
 export type RuntimeHiddenRepos = {

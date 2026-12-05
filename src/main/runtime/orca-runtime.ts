@@ -1,24 +1,20 @@
+import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
 import * as botGroups from '../bots/bot-group-runtime'
+import * as botGroupRemote from '../bots/bot-group-remote-answers'
 import { chatReplyFollowUp } from './rpc/methods/orchestration/messaging/reply-follow-up'
 import type { SessionOptionValue } from '../../shared/native-chat/input/native-chat-session-options'
-import { conversationRecordReader } from './orchestration/addressing/session-lineage/structured-session-lineage'
 import { botSessionHooks } from '../bots/bot-turn-ended'
 import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { publishNativeChatPreferenceChanges } from './agent-session/launch/runtime-native-chat-preference-events'
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
-import {
-  publishBotSidebarViewChanges,
-  publishWorkspaceViewChanges
-} from './client/settings/runtime-workspace-view-change-events'
+import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
+import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-import {
-  OrcaRuntimeWithSidebarTemporal,
-  sidebarFactsRuntime
-} from './sidebar-inputs/orca-runtime-sidebar-temporal'
-import { OrcaRuntimeWithAgentTransitions } from './construction/orca-runtime-agent-transitions'
+import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
+import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
@@ -31,31 +27,26 @@ import type {
   AgentLaunchPaneVerdict
 } from '../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { registerWorktreeChangeInvalidator } from '../ipc/worktrees/listing/worktree-change-invalidators'
+import { onWorktreeCatalogHeadsPatched } from '../workspaces/catalog/repo-worktree-catalog-owner'
 import type { AgentSessionRecordStore } from './agent-session/records/agent-session-record-store'
 import { peekOpenedAgentSessionRecordStore } from './agent-session/records/agent-session-record-store-slot'
 import { createAgentLaunchRecordWarmupGate } from './construction/agent-launch-record-warmup-gate'
 import * as WorkspaceLayouts from './terminal/surface/workspace-layout-stream'
 import type { RemoteLayoutSnapshot } from '../../shared/remote-runtime/session-graph/remote-layout-snapshot'
 import { registerDetectedWorktreeScanInvalidation } from '../ipc/worktrees/listing/register-detected-worktree-scan-invalidation'
-import { WorkspaceReferenceQueries } from './runtime-workspace-reference-queries'
+import { createLazyWorkspaceReferenceQueries } from './workspaces/references/lazy-workspace-reference-queries'
 import { registerWorktreeCatalogRoutes } from './workspaces/catalog/worktree-catalog-live-route'
-import {
-  createReferenceAgentIndex,
-  referenceConnectionHosts
-} from './workspaces/references/runtime-reference-agents'
 import type { RuntimeReferenceFindParams } from '../../shared/workspace-attachments/runtime-reference-contracts'
 import type { LayoutApplyReply } from '../../shared/workspace-layout/workspace-layout-command-types'
 import { rekeyMovedPaneOwners } from './terminal/identity/moved-pane-owner-rekey'
 import * as Layout from './terminal/layout/runtime-layout-apply'
 import type { TerminalCreateOptions } from './terminal/launch/terminal-create-options'
-import {
-  installStructuredAgentAvailability as installAvailability,
-  type StructuredAgentAvailabilityReader as AvailabilityReader
-} from './agent-session/launch/structured-agent-availability'
+import type { StructuredAgentAvailabilityReader as AvailabilityReader } from './agent-session/launch/structured-agent-availability'
+import { LazyStructuredAgentAvailability } from './agent-session/launch/lazy-structured-agent-availability'
 import { PairedServerRowsProducer } from './sidebar-inputs/workspace-rows/paired-server-rows-producer'
 import { RepoIconDataUrls } from './sidebar-inputs/repo-icons/repo-icon-data-urls'
+import { runtimeIconFetch } from './sidebar-inputs/repo-icons/repo-icon-remote-fetch'
 import { WorkspaceRowsProducer } from './sidebar-inputs/workspace-rows/workspace-rows-producer'
-import { getMainHttpClient } from '../network/http-client'
 import { getRuntimeDesktopSurface } from './construction/runtime-desktop-surface'
 import { CollapseWriteOrder } from './client/settings/workspace-view-collapse-writes'
 import { SidebarInputsFeed } from './sidebar-inputs/feed/sidebar-inputs-feed'
@@ -64,21 +55,20 @@ import { requireSwitchedOn } from './construction/require-sidebar-inputs-enabled
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getHostDisplayLabelOverrides } from '../../shared/execution-host/host-setting-overrides'
 import type { OrchestrationDb } from './orchestration/db/orchestration-db'
-import { continueRestoredWorkerMailSoon } from './rpc/methods/orchestration/messaging/settled-worker-follow-through'
-import { scrubBotToolSecrets } from './rpc/methods/bots-tools'
 import {
-  PeerMailRelay,
-  type PeerServerAnswerStatus
-} from './orchestration/federation/peer-mail/peer-mail-relay'
+  notifyAgentQuestionLazy,
+  startRestoredWorkerMailLazy
+} from './orchestration/restored-worker-mail-startup'
+import type { scrubBotToolSecrets } from './rpc/methods/bots-tools'
+import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mail/peer-mail-relay'
+import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
-
-const OrcaRuntimeSidebarBase: typeof OrcaRuntimeWithAgentTransitions = ORCA_SIDEBAR_INPUTS_IS_MAIN
-  ? OrcaRuntimeWithSidebarTemporal
-  : OrcaRuntimeWithAgentTransitions
+import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
+import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
+class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -94,26 +84,41 @@ class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
     return this.store ? chatMailPlace(this.store, sessionId, from) : null
   }
 
-  protected override leaveBotGroups(botId: string): Promise<void> {
+  protected override botGroupRoomMailArrived(groupId: string): void {
+    botGroupRemote.remoteRoomMailArrived(botGroups.runtimeBotGroups(this), groupId)
+  }
+
+  // Runs only when a bot is deleted, before its workspace goes.
+  protected override async leaveBotGroups(botId: string): Promise<void> {
+    const { forgetPairedServerAsksOf } =
+      await import('./orchestration/federation/paired-server-asks/paired-server-ask-removal')
+    forgetPairedServerAsksOf(this, botId)
     return botGroups.runtimeBotGroups(this).removeBot(botId)
   }
 
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */
-  protected override scrubBotToolSecrets(bot: Parameters<typeof scrubBotToolSecrets>[1]) {
-    return scrubBotToolSecrets(this, bot)
+  protected override async scrubBotToolSecrets(bot: Parameters<typeof scrubBotToolSecrets>[1]) {
+    const { scrubBotToolSecrets: scrub } = await import('./rpc/methods/bots-tools')
+    return scrub(this, bot)
   }
 
   // Lazy: the database can open, and arm relays, while the runtime is still constructing.
-  declare private peerMailRelay: PeerMailRelay | undefined
+  declare private peerMailRelay: LazyPeerMailRelay | undefined
 
   override ensureOrchestrationFederationRelay(runId?: string, opt?: { keepAwake?: boolean }): void {
     super.ensureOrchestrationFederationRelay(runId, opt)
     this.ensureOrchestrationPeerMailRelay()
   }
 
-  ensureOrchestrationPeerMailRelay(environmentId?: string): void {
-    this.peerMailRelay ??= new PeerMailRelay(this, () => this.orchestrationEnvironmentTransport)
-    this.peerMailRelay.ensure(environmentId)
+  /** `listen` looks at every paired server again, for asks an agent here can now take. */
+  ensureOrchestrationPeerMailRelay(environmentId?: string, options?: { listen: true }): void {
+    this.peerMailRelay ??= new LazyPeerMailRelay(this, () => this.orchestrationEnvironmentTransport)
+    this.peerMailRelay.ensure(environmentId, options)
+  }
+
+  /** Whether the pairing store still holds this server; true when there is no store to ask. */
+  async isOrchestrationEnvironmentPaired(environmentId: string): Promise<boolean> {
+    return (await this.orchestrationEnvironmentTransport?.hasEnvironment?.(environmentId)) !== false
   }
 
   /** What the pull loop last heard from a paired server, without asking it. */
@@ -141,19 +146,12 @@ class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
         hostLabelOverrides: () => getHostDisplayLabelOverrides(this.requireStore().getSettings())
       })
     : null
-  readonly repoIconDataUrls = ORCA_SIDEBAR_INPUTS_IS_MAIN
-    ? new RepoIconDataUrls({
-        repos: () => this.store?.getRepos() ?? [],
-        // The desktop net.fetch wrapper rejects manual redirects.
-        fetch: (url, init) => {
-          const manualRedirectFetch = getRuntimeDesktopSurface().fetchRepoIcon
-          return manualRedirectFetch
-            ? manualRedirectFetch(url, init)
-            : getMainHttpClient().fetch(url, init)
-        },
-        encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
-      })
-    : null
+  // The phone's page shell loads no https image, so it draws repo icons from these.
+  readonly repoIconDataUrls = new RepoIconDataUrls({
+    repos: () => this.store?.getRepos() ?? [],
+    fetch: runtimeIconFetch,
+    encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
+  })
   readonly collapseWriteOrder = ORCA_SIDEBAR_INPUTS_IS_MAIN ? new CollapseWriteOrder() : null
   readonly workspaceRows = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? new WorkspaceRowsProducer({
@@ -174,7 +172,7 @@ class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
             pairedServerRows: requireSwitchedOn(this.pairedServerRows),
             workspaceLifecycle: requireSwitchedOn(this.workspaceLifecycle),
             workspaceRows: requireSwitchedOn(this.workspaceRows),
-            repoIcons: requireSwitchedOn(this.repoIconDataUrls),
+            repoIcons: this.repoIconDataUrls,
             store: () => this.store,
             onClientEvent: (listener, options) => this.onClientEvent(listener, options)
           }),
@@ -182,19 +180,15 @@ class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
       )
     : null
 
-  private readonly references = new WorkspaceReferenceQueries({
+  private readonly references = createLazyWorkspaceReferenceQueries({
+    runtime: this,
     store: () => this.requireStore(),
     cachedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
     scanWorktrees: () => this.listResolvedWorktrees(),
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    agents: async (workspaceKeys) =>
-      createReferenceAgentIndex(
-        this,
-        this.getOrchestrationDbIfAvailable(),
-        conversationRecordReader(await this.openAgentSessionRecordStore()),
-        workspaceKeys,
-        referenceConnectionHosts(this.listRepos())
-      )
+    getOrchestrationDbIfAvailable: () => this.getOrchestrationDbIfAvailable(),
+    openAgentSessionRecordStore: () => this.openAgentSessionRecordStore(),
+    listRepos: () => this.listRepos()
   })
 
   listWorkspaceReferences(selector: string, cwd?: string) {
@@ -205,54 +199,55 @@ class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
     return this.references.find(params)
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithAgentTransitions>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithClosedTabReopen>) {
     super(...args)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))
+    onWorktreeCatalogHeadsPatched(() => this.invalidateResolvedWorktreeCache())
     registerWorktreeCatalogRoutes(this.store)
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
-    publishBotSidebarViewChanges(this.store, () => this.notifyBotsChanged({ kinds: ['bot'] }))
+    publishBotViewChanges(this.store, this)
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
+    publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
+    announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     this.botSessions = botSessionHooks(this)
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
+    watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
+    this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
   }
 
-  /** What mobileRelay.hosts.list answers changed. */
-  notifyRelayHostsChanged(): void {
-    this.emitClientEvent({ type: 'relayHostsChanged' })
-  }
-
-  private structuredAgentAvailability?: ReturnType<typeof installAvailability>
+  private readonly structuredAgentAvailability = new LazyStructuredAgentAvailability(
+    () => this.store,
+    this
+  )
 
   /** Subscribe from first use; returns the release function. */
   subscribeStructuredAgentAvailability(read: AvailabilityReader): () => void {
-    this.structuredAgentAvailability ??= installAvailability(this.store, this)
     return this.structuredAgentAvailability.subscribe(read)
   }
 
   /** Whether a layout-owning window can show a tab before process creation. */
   canPublishAgentLaunchTab(): boolean {
-    return Boolean(this.notifier?.publishAgentLaunchTab && this.getAvailableAuthoritativeWindow())
+    return Boolean(this.notifier?.publishAgentLaunchTab && this.hasAuthoritativeWindow())
   }
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
   publishAgentLaunchTab(
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null {
-    if (!this.notifier?.publishAgentLaunchTab || !this.getAvailableAuthoritativeWindow()) {
-      return null
-    }
-    return this.notifier.publishAgentLaunchTab(request)
+    const notifier = this.windowNotifierFor(request.worktreeId)
+    return this.hasAuthoritativeWindow()
+      ? (notifier?.publishAgentLaunchTab?.(request) ?? null)
+      : null
   }
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it. */
   focusLaunchedChatInHostWindow(worktreeId: string, sessionId: string): void {
-    this.notifier?.focusEditorTab?.(structuredAgentSessionHostTabId(sessionId), worktreeId, {
-      userInitiated: true
-    })
+    const tabId = structuredAgentSessionHostTabId(sessionId)
+    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, { userInitiated: true })
   }
 
   /** Retain final verdicts, clear settled ones, and remove withdrawn panes without removing split siblings. */
@@ -294,6 +289,7 @@ class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
     store: () => this.store,
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
+    routeListingToken: () => this.resolvedWorktrees.peek(),
     ...this.paneFactSources()
   })
 
@@ -302,16 +298,17 @@ class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
   }
 
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
-    continueRestoredWorkerMailSoon(this, db, () => this._orchestrationDb === db)
-    botGroups.startBotGroupsSoon(this, () => this._orchestrationDb === db)
+    const isCurrent = () => this._orchestrationDb === db
+    startRestoredWorkerMailLazy(this, db, isCurrent)
+    botGroups.startBotGroupsSoon(this, isCurrent)
+    this.startQuestionReconciler(db, (taker, ids, chat) =>
+      notifyAgentQuestionLazy(this, taker, ids, chat)
+    )
   }
 
   /** Read-only layout stream; layout.subscribe is not advertised yet. */
-  subscribeWorkspaceLayouts(
-    listener: Parameters<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']>[0]
-  ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']> {
-    return this.workspaceLayoutStream.subscribe(listener)
-  }
+  subscribeWorkspaceLayouts: WorkspaceLayouts.WorkspaceLayoutStream['subscribe'] = (listener) =>
+    this.workspaceLayoutStream.subscribe(listener)
 
   /** Current main-owned layout projection, independent of window availability. */
   get workspaceLayoutReads(): WorkspaceLayouts.WorkspaceLayoutReads {
@@ -337,22 +334,26 @@ class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
         { ...this.layoutCommandRun(command), ...run }
       )
     // Order sleep/wake after previously accepted hook statuses.
-    const reply = await (ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
-      ? this.inResumeRecordOrder(apply)
-      : (placing?.then(apply) ?? apply()))
-    // The frame precedes the reply so the window can wait for its visible change.
-    return { ...reply, frameSeq: this.workspaceLayoutStream.settledSeq() }
+    return this.answerLayoutWrite(() =>
+      ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
+        ? this.inResumeRecordOrder(apply)
+        : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply())
+    )
   }
+
+  /** Answers a layout-changing request once the writes it queued commit, naming the frame that shows them. */
+  answerLayoutWrite = <T extends object>(request: () => Promise<T>) =>
+    this.workspaceLayoutStream.replyAfterCommit(request)
 
   /** Display-only copies of paired-server layouts. */
-  getRemoteLayoutSnapshots(): Record<string, RemoteLayoutSnapshot> {
-    return this.store?.getRemoteLayoutSnapshots?.() ?? {}
-  }
+  getRemoteLayoutSnapshots = (
+    environmentIds?: ReadonlySet<string>
+  ): Record<string, RemoteLayoutSnapshot> =>
+    this.store?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
 
   /** Return the already-open record store without waiting. */
-  openedAgentSessionRecordStore(): AgentSessionRecordStore | null {
-    return peekOpenedAgentSessionRecordStore()
-  }
+  openedAgentSessionRecordStore = (): AgentSessionRecordStore | null =>
+    peekOpenedAgentSessionRecordStore()
 }
 // Linear installs these methods on the final runtime prototype below.
 // oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the installed Linear API.

@@ -1,8 +1,8 @@
 import * as path from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
 import { readWorktreeDiffStamp } from '../input-stamps/worktree-diff-stamp'
@@ -10,6 +10,7 @@ import { buildDiffResult } from './diff-result'
 import {
   blobConversion,
   type GitBlobReadResult,
+  type GitDiffReadOptions,
   readGitBlobAtIndexPath,
   readGitBlobAtOidPath,
   readUnstagedLeftBlob,
@@ -30,7 +31,7 @@ import {
   buildSubmodulePointerDiff
 } from '../submodules/submodule-diff'
 
-type FileDiffOptions = GitRuntimeOptions & { oldPath?: string }
+type FileDiffOptions = GitDiffReadOptions & { oldPath?: string }
 
 export async function getDiff(
   worktreePath: string,
@@ -46,6 +47,7 @@ export async function getDiff(
     staged,
     compareAgainstHead,
     staged ? (options.oldPath ?? null) : null,
+    gitDiffEncodingKey(options),
     ...gitRuntimeOptionsKey(options)
   ])
   // Register before any await so concurrent reads also coalesce settled-cache lookup I/O.
@@ -154,6 +156,7 @@ async function loadDiff(
   let modifiedDeleted = false
   let readFailed = false
   let tooLarge = false
+  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -195,7 +198,7 @@ async function loadDiff(
           ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
           : readUnstagedLeftBlob(worktreePath, filePath, options, conversion),
         hostWorktreePath
-          ? readWorkingTreeFile(path.join(hostWorktreePath, filePath))
+          ? readWorkingTreeFile(path.join(hostWorktreePath, filePath), options)
           : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
       ])
       originalContent = leftBlob.content
@@ -205,6 +208,7 @@ async function loadDiff(
       modifiedDeleted = !workingTreeBlob.exists
       readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
       tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
+      modifiedUtf8DiskSignature = workingTreeBlob.utf8DiskSignature
     }
   } catch {
     readFailed = true
@@ -223,6 +227,9 @@ async function loadDiff(
   // Mark proven deletions so previewers can distinguish them from failed empty reads.
   if (result.kind === 'binary' && modifiedDeleted) {
     return { result: { ...result, modifiedDeleted: true }, reusable }
+  }
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
   }
   return { result, reusable }
 }

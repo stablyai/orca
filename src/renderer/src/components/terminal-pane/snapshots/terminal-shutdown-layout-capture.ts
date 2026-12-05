@@ -1,5 +1,4 @@
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { mergeCapturedLeafState } from './merge-captured-leaf-state'
@@ -13,8 +12,21 @@ import {
 } from '../../../../../shared/text/utf8-byte-limits'
 
 const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
+// Saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells.
+const SAVED_LAYOUT_CURSOR_OPTIONS = { repaintPendingWrap: false }
 
-type ShutdownPane = Pick<ManagedPane, 'id' | 'leafId' | 'terminal' | 'serializeAddon'>
+type ShutdownTerminal = Parameters<typeof flushTerminalOutput>[0] &
+  Parameters<typeof serializeWithAbsoluteCursor>[1] & {
+    options: { scrollback?: number }
+    buffer: { normal: { length: number } }
+  }
+
+type ShutdownPane = {
+  id: number
+  leafId: string
+  terminal: ShutdownTerminal
+  serializeAddon: Parameters<typeof serializeWithAbsoluteCursor>[0]
+}
 
 type ShutdownPaneManager = {
   getPanes(): ShutdownPane[]
@@ -50,39 +62,126 @@ function fitsSessionScrollbackByteLimit(serialized: string): boolean {
 
 // Bound full-serialize probes because force-park pays their scrollback-sized cost synchronously per pane.
 const MAX_SCROLLBACK_FIT_PROBES = 4
+// Aim under the cap so mode and cursor bytes outside the row estimate still fit on the first probe.
+const SCROLLBACK_FIT_TARGET_BYTES = Math.floor(MAX_BUFFER_BYTES * 0.97)
+// A tail this close to the cap is kept; more probes would cost whole serializes for a few rows.
+const SCROLLBACK_TIGHT_FIT_BYTES = Math.floor(MAX_BUFFER_BYTES * 0.9)
+// Deep buffers start from a tail of this size, because a first pass over all rows usually exceeds the cap.
+const SCROLLBACK_SEED_ROWS = 4096
+const SCROLLBACK_SEED_MIN_ROWS = SCROLLBACK_SEED_ROWS * 4
 
-/** Largest tail of `pane` that fits the session byte cap, found in a few interpolation probes. */
-function serializeWithinSessionScrollbackByteLimit(
-  pane: ShutdownPane,
-  oversized: string,
-  scrollback: number
-): string {
-  let overRows = scrollback
-  let overBytes = getUtf8ByteLength(oversized)
+/** The whole buffer when it fits the session byte cap, else the largest tail found in a few probes. */
+function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollback: number): string {
+  const terminal = pane.terminal
+  const viewportRows = terminal.rows
+  // The addon clamps to the rows present, so asking for more only repeats the same full serialize.
+  const maxRows = Math.min(scrollback, Math.max(0, terminal.buffer.normal.length - viewportRows))
+  // Absolute cursor restore avoids SerializeAddon’s one-column-short relative restore after wrap-pending rows.
+  const serializeTail = (rows: number): string =>
+    serializeWithAbsoluteCursor(
+      pane.serializeAddon,
+      terminal,
+      { scrollback: rows },
+      null,
+      SAVED_LAYOUT_CURSOR_OPTIONS
+    )
+  const estimateRows = (rows: number, bytes: number, targetBytes: number): number =>
+    Math.floor(((rows + viewportRows) * targetBytes) / Math.max(bytes, 1)) - viewportRows
+
+  const seeded = maxRows > SCROLLBACK_SEED_MIN_ROWS
+  const first = serializeTail(seeded ? SCROLLBACK_SEED_ROWS : scrollback)
+  const firstFits = fitsSessionScrollbackByteLimit(first)
+  if (!seeded && firstFits) {
+    return first
+  }
+  let best: string | null = null
   let fitRows = 0
   let fitBytes = 0
-  let best: string | null = null
-  // Geometrically shrinking pre-fit probes avoid dropping all history without bisection’s repeated large serializes.
-  for (let probe = 0; probe < MAX_SCROLLBACK_FIT_PROBES || best === null; probe += 1) {
-    const anchorRows = best === null ? overRows : fitRows
-    const anchorBytes = best === null ? overBytes : fitBytes
-    // Secant fits uniform density quickly; midpoint floor prevents creeping on dense tails above sparse history.
-    const estimate = Math.floor((anchorRows * MAX_BUFFER_BYTES) / Math.max(anchorBytes, 1))
-    const midpoint = Math.floor((fitRows + overRows) / 2)
-    const rows = Math.min(Math.max(Math.min(estimate, midpoint), fitRows + 1), overRows - 1)
-    if (rows <= fitRows || rows >= overRows) {
-      break
+  // No over anchor means a fitting seed is still growing toward the whole buffer.
+  let overRows: number | null = null
+  let overBytes = 0
+  let consecutiveOvers = 0
+  if (firstFits) {
+    best = first
+    fitRows = SCROLLBACK_SEED_ROWS
+    fitBytes = getUtf8ByteLength(first)
+  } else {
+    overRows = seeded ? SCROLLBACK_SEED_ROWS : maxRows
+    overBytes = getUtf8ByteLength(first)
+    consecutiveOvers = 1
+  }
+  let probes = 0
+  let postFitProbes = 0
+  for (;;) {
+    let rows: number
+    if (overRows === null) {
+      if (fitBytes >= SCROLLBACK_TIGHT_FIT_BYTES) {
+        // Older rows cost a byte or more each, so stop unless the rest could still fit whole.
+        if (fitBytes + (maxRows - fitRows) > MAX_BUFFER_BYTES) {
+          break
+        }
+        rows = maxRows
+      } else if (estimateRows(fitRows, fitBytes, MAX_BUFFER_BYTES) >= maxRows) {
+        rows = maxRows
+      } else {
+        const projected = estimateRows(fitRows, fitBytes, SCROLLBACK_FIT_TARGET_BYTES)
+        // Doubling after the first step keeps sparse history above a dense tail from creeping.
+        const grown =
+          fitRows === SCROLLBACK_SEED_ROWS ? projected : Math.max(projected, fitRows * 2)
+        rows = Math.min(Math.max(grown, fitRows + 1), maxRows)
+      }
+    } else {
+      if (
+        best !== null &&
+        (fitBytes >= SCROLLBACK_TIGHT_FIT_BYTES ||
+          (probes >= MAX_SCROLLBACK_FIT_PROBES && postFitProbes >= 1))
+      ) {
+        break
+      }
+      const midpoint = Math.floor((fitRows + overRows) / 2)
+      const fromOver = estimateRows(overRows, overBytes, SCROLLBACK_FIT_TARGET_BYTES)
+      let target: number
+      if (best === null) {
+        // Secant fits uniform density in one probe; the midpoint floor stops creeping on dense tails above sparse history.
+        target = consecutiveOvers === 1 ? fromOver : Math.min(fromOver, midpoint)
+      } else if (postFitProbes === 0 && probes >= MAX_SCROLLBACK_FIT_PROBES) {
+        // One refinement from the dense-tail fit recovers retention after pre-fit halving undershot the cap.
+        target = estimateRows(fitRows, fitBytes, SCROLLBACK_FIT_TARGET_BYTES)
+      } else if (consecutiveOvers === 1 && fromOver > midpoint) {
+        // A barely-over attempt is a closer anchor than a fit far below the cap.
+        target = fromOver
+      } else {
+        target = Math.min(estimateRows(fitRows, fitBytes, SCROLLBACK_FIT_TARGET_BYTES), midpoint)
+      }
+      rows = Math.min(Math.max(target, fitRows + 1), overRows - 1)
+      if (rows <= fitRows || rows >= overRows) {
+        break
+      }
+      probes += 1
+      if (best !== null) {
+        postFitProbes += 1
+      }
     }
-    const attempt = serializeWithAbsoluteCursor(pane.serializeAddon, pane.terminal, {
-      scrollback: rows
-    })
+    const attempt = serializeTail(rows)
     if (fitsSessionScrollbackByteLimit(attempt)) {
       best = attempt
       fitRows = rows
       fitBytes = getUtf8ByteLength(attempt)
+      consecutiveOvers = 0
+      if (rows >= maxRows) {
+        break
+      }
     } else {
       overRows = rows
       overBytes = getUtf8ByteLength(attempt)
+      consecutiveOvers += 1
+    }
+  }
+  if (best === null && maxRows > 0) {
+    // Keep a fitting viewport when even one scrollback row exceeds the cap (including scrollback <= 1).
+    const viewportOnly = serializeTail(0)
+    if (fitsSessionScrollbackByteLimit(viewportOnly)) {
+      return viewportOnly
     }
   }
   return best ?? ''
@@ -105,15 +204,11 @@ export function captureTerminalShutdownLayout({
         // Drain throttled output before capture so hidden/nonfocused panes retain queued bytes.
         flushTerminalOutput(pane.terminal)
         const leafId = pane.leafId
-        let scrollback = pane.terminal.options.scrollback ?? 10_000
-        // Absolute cursor restore avoids SerializeAddon’s one-column-short relative restore after wrap-pending rows.
-        let serialized = serializeWithAbsoluteCursor(pane.serializeAddon, pane.terminal, {
-          scrollback
-        })
         // Cap persisted SSH sleep history by UTF-8 bytes so non-ASCII cannot bypass the limit.
-        if (!fitsSessionScrollbackByteLimit(serialized) && scrollback > 1) {
-          serialized = serializeWithinSessionScrollbackByteLimit(pane, serialized, scrollback)
-        }
+        const serialized = serializeWithinSessionScrollbackByteLimit(
+          pane,
+          pane.terminal.options.scrollback ?? 10_000
+        )
         if (serialized.length > 0) {
           buffers[leafId] = serialized
         }

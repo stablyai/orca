@@ -37,6 +37,7 @@ export const WORKSPACE_SESSION_FIELD_OWNERSHIP = {
   tabGroupLayouts: 'worktreeKeyed',
   activeGroupIdByWorktree: 'worktreeKeyed',
   lastVisitedAtByWorktreeId: 'worktreeKeyed',
+  tabListChangedAtByWorktree: 'worktreeKeyed',
   defaultTerminalTabsAppliedByWorktreeId: 'worktreeKeyed',
   activeWorkspaceKey: 'global',
   activeWorktreeIdsOnShutdown: 'worktreeArray',
@@ -44,6 +45,8 @@ export const WORKSPACE_SESSION_FIELD_OWNERSHIP = {
   // Local-only scrollback never uploads but follows its tab’s host partition; do not merge it across hosts like sleeping-agent rows.
   localOnlyScrollbackByTabId: 'tabKeyed',
   remoteSessionIdsByTabId: 'tabKeyed',
+  desktopRelayOwnerByTabId: 'hostPrivate',
+  desktopRelayAdoptionVersion: 'hostPrivate',
   browserPagesByWorkspace: 'browserWorkspaceKeyed',
   markdownFrontmatterVisible: 'fileKeyed',
   sleepingAgentSessionsByPaneKey: 'sleepingAgentKeyed',

@@ -1,10 +1,3 @@
-import 'zod'
-import '../../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import '../../transport/connection/mobile-runtime-host-platform'
-import '../../../../src/shared/validation/zod-salvage'
-import '../../transport/hosts/host-status-reply-schema'
-
 export type ConnectionLogLevel = 'info' | 'success' | 'warn' | 'error'
 
 export type MobileConnectionDiagnosticPath = 'lan' | 'tailscale' | 'relay'
@@ -43,6 +36,10 @@ export type ConnectionLogEntry = {
   path?: MobileConnectionDiagnosticPath
   // Carry the relay close code separately so diagnostics need not parse detail.
   relayCloseCode?: number
+  relayCredentialRejected?: boolean
+  // Identical repeats fold into one entry: ts is the last sighting, firstTs the first.
+  repeatCount?: number
+  firstTs?: number
 }
 
 export type ConnectionLogSink = (entry: ConnectionLogEntry) => void

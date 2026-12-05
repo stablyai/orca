@@ -5,6 +5,7 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-statu
 import { structuredAgentSessionAgentStatus } from '../../../../shared/agent-session/view/structured-agent-session-agent-status'
 import { structuredStatusChildrenEqual } from './structured-agent-session-status-child-work'
 import { agentSessionForkNamingEqual } from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
+import { agentSessionPendingProviderSwitchEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
@@ -16,7 +17,9 @@ export function structuredStatusSummariesEqual(
     a.usageLimitContinue?.resetsAt === b.usageLimitContinue?.resetsAt &&
     a.usageLimitContinue?.state === b.usageLimitContinue?.state &&
     a.usageLimitContinue?.continueAt === b.usageLimitContinue?.continueAt &&
+    a.usageLimitContinue?.limitedAccount === b.usageLimitContinue?.limitedAccount &&
     a.agent === b.agent &&
+    agentSessionPendingProviderSwitchEqual(a.pendingProviderSwitch, b.pendingProviderSwitch) &&
     a.status === b.status &&
     a.hostExecutionOwned === b.hostExecutionOwned &&
     a.hostExecutionPhase === b.hostExecutionPhase &&
@@ -29,6 +32,7 @@ export function structuredStatusSummariesEqual(
       (a.statusStartedAt !== undefined && !isIdleHeldOpenByChildWork(b))) &&
     a.latestPrompt === b.latestPrompt &&
     a.model === b.model &&
+    a.fallbackModel === b.fallbackModel &&
     a.permissionMode === b.permissionMode &&
     a.launchPermissionMode === b.launchPermissionMode &&
     a.runningPermissionMode === b.runningPermissionMode &&
@@ -44,6 +48,7 @@ export function structuredStatusSummariesEqual(
     a.lastAssistantMessage === b.lastAssistantMessage &&
     a.launchDirectory === b.launchDirectory &&
     a.hostProgram === b.hostProgram &&
+    a.ownLogin === b.ownLogin &&
     a.conversationName === b.conversationName &&
     a.conversationNameSource === b.conversationNameSource &&
     agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom) &&
@@ -56,6 +61,10 @@ export function structuredStatusSummariesEqual(
     a.awaitsQuestion?.itemId === b.awaitsQuestion?.itemId &&
     a.awaitsQuestion?.text === b.awaitsQuestion?.text &&
     a.asyncQuestionsSkippedThrough === b.asyncQuestionsSkippedThrough &&
+    a.awaitsApproval?.tool === b.awaitsApproval?.tool &&
+    a.awaitsApproval?.input === b.awaitsApproval?.input &&
+    a.awaitsBlockingQuestion?.text === b.awaitsBlockingQuestion?.text &&
+    a.attentionAsksOnlyQuestions === b.attentionAsksOnlyQuestions &&
     agentSessionBackgroundTasksEqual(a.backgroundTasks, b.backgroundTasks) &&
     structuredStatusChildrenEqual(a.children, b.children) &&
     agentProviderSessionsEqual(undefined, a.providerSession, b.providerSession)

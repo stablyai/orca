@@ -1,155 +1,75 @@
 import { describe, expect, it } from 'vitest'
-import type { NativeChatMessage } from '../../native-chat-types'
-import {
-  pendingSendsAsMessages,
-  prunePendingSends,
-  type NativeChatPendingSend
-} from './native-chat-pending-sends'
+import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
+import { prunePendingSends, type NativeChatPendingSend } from './native-chat-pending-sends'
 
-function userMessage(id: string, text: string, timestamp = 1): NativeChatMessage {
-  return {
-    id,
-    role: 'user',
-    blocks: [{ type: 'text', text }],
-    timestamp,
-    source: 'transcript'
-  }
-}
-
-function assistantMessage(id: string, text: string, timestamp = 2): NativeChatMessage {
-  return {
-    id,
-    role: 'assistant',
-    blocks: [{ type: 'text', text }],
-    timestamp,
-    source: 'transcript'
-  }
-}
-
-const pendingOf = (id: string, text: string): NativeChatPendingSend => ({ id, text, sentAt: 100 })
-
-// Glue fixtures place rows after sentAt; older matching rows must never retire newer sends.
-const GLUE_BOUNDARY = assistantMessage('glue-boundary', 'ready', 1000)
-const GLUE_SENT_AT = 5000
-
-function gluePending(id: string, text: string): NativeChatPendingSend {
-  return {
-    id,
-    text,
-    sentAt: GLUE_SENT_AT,
-    afterMessageId: GLUE_BOUNDARY.id,
-    afterMessageTimestamp: GLUE_BOUNDARY.timestamp
-  }
-}
-
-describe('glued rapid sends', () => {
-  // Every send carries its own boundary, including later sends in a glued row.
-  const mixedAgeGlue = (): { messages: NativeChatMessage[]; pending: NativeChatPendingSend[] } => {
-    const gluedRow = userMessage('glue-row', 'fix the bug', 6000)
-    return {
-      messages: [
-        GLUE_BOUNDARY,
-        gluedRow,
-        assistantMessage('glue-answer', 'fixed', 6100),
-        userMessage('later-history', 'anything', 6200)
-      ],
-      pending: [
-        gluePending('p1', 'fix the'),
-        {
-          id: 'p2',
-          text: 'bug',
-          sentAt: 7000,
-          afterMessageId: 'glue-answer',
-          afterMessageTimestamp: 6100
-        }
-      ]
-    }
-  }
-
-  it('keeps a queued send whose own boundary is newer than the glued row (STA-4477)', () => {
-    const { messages, pending } = mixedAgeGlue()
-
-    expect(prunePendingSends(pending, messages)).toEqual(pending)
-  })
-
-  // Keep prune and render assertions separate so one failure cannot mask the other regression.
-  it('still renders a queued send whose own boundary is newer than the row (STA-4477)', () => {
-    const { messages, pending } = mixedAgeGlue()
-
-    expect(pendingSendsAsMessages(pending, messages)).toHaveLength(2)
-  })
-
-  it('never glues across a send the row cannot represent (STA-4477)', () => {
-    const gluedRow = userMessage('glue-row', 'alpha gamma', 6000)
-    const messages = [GLUE_BOUNDARY, gluedRow, assistantMessage('glue-answer', 'ok', 6100)]
-    const pending = [
-      gluePending('p1', 'alpha'),
-      {
-        id: 'p2',
-        text: 'beta',
-        sentAt: 7000,
-        afterMessageId: 'glue-row',
-        afterMessageTimestamp: 6000
-      },
-      gluePending('p3', 'gamma')
-    ]
-
-    expect(prunePendingSends(pending, messages)).toEqual(pending)
-    expect(pendingSendsAsMessages(pending, messages)).toHaveLength(3)
-  })
-
-  it('still retires the leading run the glued row did land after (STA-4477)', () => {
-    const gluedRow = userMessage('glue-row', 'first second', 6000)
-    const messages = [GLUE_BOUNDARY, gluedRow, assistantMessage('glue-answer', 'done', 6100)]
-    const third = {
-      id: 'p3',
-      text: 'third',
-      sentAt: 7000,
-      afterMessageId: 'glue-row',
-      afterMessageTimestamp: gluedRow.timestamp
-    }
-    const pending = [gluePending('p1', 'first'), gluePending('p2', 'second'), third]
-
-    expect(prunePendingSends(pending, messages)).toEqual([third])
-  })
+const row = (
+  id: string,
+  role: NativeChatMessage['role'],
+  text: string,
+  extra: NativeChatBlock[] = []
+): NativeChatMessage => ({
+  id,
+  role,
+  source: 'transcript',
+  timestamp: null,
+  blocks: [{ type: 'text', text }, ...extra]
 })
+const prompt = row('prompt', 'user', 'start a long task')
+const busy = row('busy', 'assistant', 'working on it')
+const send = (id: string, text: string, imagePaths?: string[]): NativeChatPendingSend => ({
+  id,
+  text,
+  sentAt: 0,
+  queuedDuringWorkingEpoch: 1,
+  afterMessageId: busy.id,
+  afterMessageTimestamp: null,
+  ...(imagePaths ? { imagePaths } : {})
+})
+const remaining = (pending: NativeChatPendingSend[], merged: NativeChatMessage) =>
+  prunePendingSends(pending, [prompt, busy, merged, row('reply', 'assistant', 'done')]).map(
+    (entry) => entry.text
+  )
 
-describe('pendingSendsAsMessages', () => {
-  // Empty-transcript sends cannot compare row boundaries or assume host/client clock alignment (#11519).
-  it('retires a send into a settled empty transcript whatever the host clock says', () => {
-    const fiveMinutes = 5 * 60_000
-    const pending = [
-      {
-        ...pendingOf('first-send', 'run tests'),
-        sentAt: 1_000_000,
-        afterMessageId: null,
-        afterEmptyTranscriptSessionId: 'session-1'
-      }
-    ]
-    const hostBehind = [
-      { ...userMessage('u1', 'run tests'), timestamp: 1_000_000 - fiveMinutes },
-      { ...assistantMessage('a1', 'passed'), timestamp: 1_000_000 - fiveMinutes + 10 }
-    ]
+// Claude Code delivers prompts typed during a turn as one user record joined by newlines.
+describe('merged prompt', () => {
+  const merged = row('merged', 'user', 'first ask\nsecond ask\nthird ask')
+  const asks = [send('1', 'first ask'), send('2', 'second ask'), send('3', 'third ask')]
+  const withLost = [asks[0]!, send('lost', 'never delivered'), asks[1]!, asks[2]!]
+  const later = send('4', 'later ask')
+  const image = [send('1', 'look at this', ['/tmp/shot.png']), ...asks.slice(1)]
 
-    expect(pendingSendsAsMessages(pending, hostBehind)).toEqual([])
-    expect(prunePendingSends(pending, hostBehind)).toEqual([])
+  it('retires each send it carries', () => {
+    expect(remaining(asks, merged)).toEqual([])
   })
 
-  it('uses the transcript boundary clock after pagination, not the renderer send clock', () => {
-    const pending = [
-      {
-        ...pendingOf('new-send', 'run tests'),
-        sentAt: 100_000,
-        afterMessageId: 'paged-out-answer',
-        afterMessageTimestamp: 20
-      }
-    ]
-    const remoteTranscript = [
-      { ...userMessage('new-user', 'run tests'), timestamp: 30 },
-      { ...assistantMessage('new-answer', 'passed'), timestamp: 40 }
-    ]
+  it('keeps an older send it does not carry', () => {
+    expect(remaining([send('0', 'never delivered'), ...asks], merged)).toEqual(['never delivered'])
+  })
 
-    expect(pendingSendsAsMessages(pending, remoteTranscript)).toEqual([])
-    expect(prunePendingSends(pending, remoteTranscript)).toEqual([])
+  it('keeps a send inside the run it does not carry', () => {
+    expect(remaining(withLost, merged)).toEqual(['never delivered'])
+  })
+
+  it('keeps a send after the run', () => {
+    expect(remaining([...asks, later], merged)).toEqual(['later ask'])
+    expect(remaining([...withLost, later], merged)).toEqual(['never delivered', 'later ask'])
+  })
+
+  it('retires an image send shown with its image marker', () => {
+    const marked = row('merged', 'user', '[Image #1] look at this\nsecond ask\nthird ask', [
+      { type: 'image-ref', path: '/tmp/shot.png' }
+    ])
+    expect(remaining(image, marked)).toEqual([])
+  })
+
+  it('retires an image send whose pasted path stays ahead of its text', () => {
+    const pathText = row('merged', 'user', '/tmp/shot.png look at this\nsecond ask\nthird ask')
+    expect(remaining(image, pathText)).toEqual([])
+  })
+
+  it('retires an image send whose own text starts with its path', () => {
+    const blurry = [send('1', '/tmp/shot.png is blurry', ['/tmp/shot.png']), asks[1]!]
+    const pathText = row('merged', 'user', '/tmp/shot.png is blurry\nsecond ask')
+    expect(remaining(blurry, pathText)).toEqual([])
   })
 })

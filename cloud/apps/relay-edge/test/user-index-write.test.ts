@@ -1,6 +1,7 @@
 // The host object's erasure index writes (dark): queued by the edge-native director's assign,
 // sent from the object's alarm, retried until the index acknowledges. Off without the director.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { TAKE_BACK_AFTER_MS } from '../src/director-assign'
 import { USER_INDEX_PENDING_KEY, USER_INDEX_RETRY_MIN_MS } from '../src/user-index'
 import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, baseEnv, hostNamespace, relaySigner, stubObjectGlobals, type RelaySigner } from './director-fixture'
 
@@ -84,6 +85,17 @@ describe('erasure index writes from the director assign', () => {
     expect(e.hostState().kv.get(USER_INDEX_PENDING_KEY)).toMatchObject({ ops: { 'user-1': 'remove', 'user-2': 'add' } })
     await e.fire()
     expect(await e.listed('user-1')).toEqual([])
+    expect(await e.listed('user-2')).toEqual([HOST])
+  })
+
+  it('a take-back through /v1/assign indexes the account now holding the host', async () => {
+    const e = edge({ ...DIRECTOR_VARS, DIRECTOR_TAKE_BACK: '1' })
+    await e.assign('user-1')
+    await e.fire()
+    // The legacy director moved the host away, and it changed hands there.
+    await e.host()['store'].applyAssignment({ userId: 'user-2', relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 2 }, Date.now() - TAKE_BACK_AFTER_MS)
+    await e.assign('user-2')
+    await e.fire()
     expect(await e.listed('user-2')).toEqual([HOST])
   })
 

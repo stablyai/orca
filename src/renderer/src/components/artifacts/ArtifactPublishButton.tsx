@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ArrowRight, Loader2, Share2 } from 'lucide-react'
-import type { ArtifactWriteRequest } from '../../../../shared/artifacts/artifacts'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { ArtifactPublishedLinkPanel } from './ArtifactPublishedLinkPanel'
 import { getPublishedArtifactLink } from './artifact-published-link-client'
-import { publishArtifactFromSurface } from './artifact-publish-flow'
+import {
+  publishArtifactFromSurface,
+  type ArtifactRequestSource,
+  type PreparedArtifactRequest
+} from './artifact-publish-flow'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 
 type PublishedLinkLookup = {
@@ -30,7 +35,7 @@ export function ArtifactPublishButton({
   onOpenChange
 }: {
   sourceKey: string
-  createRequest: () => Promise<ArtifactWriteRequest>
+  createRequest: ArtifactRequestSource
   className?: string
   /** For a toolbar whose other buttons use a different style. */
   variant?: React.ComponentProps<typeof Button>['variant']
@@ -49,16 +54,27 @@ export function ArtifactPublishButton({
   const open = controlledOpen ?? ownOpen
   const setOpen = onOpenChange ?? setOwnOpen
   const [publishing, setPublishing] = useState(false)
+  // A read whose notice the sharer has to see before it goes out.
+  const [heldFor, setHeldFor] = useState<{
+    sourceKey: string
+    prepared: PreparedArtifactRequest
+  } | null>(null)
+  // Only for the source it was read from: a surface that moved on to another file drops it.
+  const held = heldFor?.sourceKey === sourceKey && open ? heldFor.prepared : null
+  const setHeld = (prepared: PreparedArtifactRequest | null): void =>
+    setHeldFor(prepared ? { sourceKey, prepared } : null)
   const [lookupRevision, setLookupRevision] = useState(0)
   const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
   const lookupSequence = useRef(0)
   const popoverContentRef = useRef<HTMLDivElement>(null)
+  const dismissedByExternalFocusRef = useRef(false)
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const settings = useAppStore((state) => state.settings)
   const signedIn = authStatus?.state === 'connected'
-  const sharingEnabled = settings?.artifactSharingEnabled === true
+  const teamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
+  const sharingEnabled = !teamBlocked && settings?.artifactSharingEnabled === true
   const accountKey =
     authStatus?.state === 'connected'
       ? JSON.stringify([
@@ -100,13 +116,47 @@ export function ArtifactPublishButton({
     }
   }, [lookupKey, lookupRevision, open, sourceKey])
 
+  // Why: out-of-process <webview> and <iframe> clicks bypass Radix's document pointerdown outside-dismiss.
+  useEffect(() => {
+    if (!open || busy) {
+      return
+    }
+    dismissedByExternalFocusRef.current = false
+    const isEmbeddedPageElement = (target: EventTarget | null): boolean =>
+      target instanceof HTMLElement && (target.tagName === 'WEBVIEW' || target.tagName === 'IFRAME')
+    const dismiss = (): void => {
+      dismissedByExternalFocusRef.current = true
+      setOpen(false)
+    }
+    const handleWindowBlur = (): void => {
+      if (isEmbeddedPageElement(document.activeElement)) {
+        dismiss()
+      }
+    }
+    const handleFocusIn = (event: FocusEvent): void => {
+      if (isEmbeddedPageElement(event.target)) {
+        dismiss()
+      }
+    }
+    window.addEventListener('blur', handleWindowBlur)
+    document.addEventListener('focusin', handleFocusIn, true)
+    return () => {
+      window.removeEventListener('blur', handleWindowBlur)
+      document.removeEventListener('focusin', handleFocusIn, true)
+    }
+  }, [busy, open, setOpen])
+
   const publish = async (): Promise<void> => {
     if (blocked || !signedIn || !sharingEnabled) {
       return
     }
     setPublishing(true)
     try {
-      const result = await publishArtifactFromSurface(createRequest)
+      const confirmed = held
+      setHeld(null)
+      const result = confirmed
+        ? await publishArtifactFromSurface(async () => confirmed.request)
+        : await publishArtifactFromSurface(createRequest, setHeld)
       if (result) {
         if (lookupKey) {
           setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl: result.item.shareUrl })
@@ -125,7 +175,15 @@ export function ArtifactPublishButton({
 
   const label = t('auto.components.artifacts.ArtifactPublishButton.a4a49da6af', 'Share as artifact')
   return (
-    <Popover open={open} onOpenChange={(nextOpen) => !busy && setOpen(nextOpen)}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!busy) {
+          setHeld(null)
+          setOpen(nextOpen)
+        }
+      }}
+    >
       {anchorRef ? (
         <PopoverAnchor
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DOM refs are transiently null before mount, though Radix's virtualRef type omits that lifecycle state.
@@ -164,6 +222,11 @@ export function ArtifactPublishButton({
           popoverContentRef.current?.focus({ preventScroll: true })
         }}
         onCloseAutoFocus={(event) => {
+          if (dismissedByExternalFocusRef.current) {
+            dismissedByExternalFocusRef.current = false
+            event.preventDefault()
+            return
+          }
           if (!anchorRef) {
             return
           }
@@ -225,17 +288,24 @@ export function ArtifactPublishButton({
             <div className={cn('space-y-2', !signedIn && 'border-t border-border/60 pt-3')}>
               <div className="space-y-0.5">
                 <p className="text-xs font-medium">
-                  {t(
-                    'auto.components.artifacts.ArtifactPublishButton.publishingOffTitle',
-                    'Artifact sharing is off'
-                  )}
+                  {teamBlocked
+                    ? t(
+                        'settings.artifacts.teamDisabled',
+                        'Artifact sharing is turned off by your team.'
+                      )
+                    : t(
+                        'auto.components.artifacts.ArtifactPublishButton.publishingOffTitle',
+                        'Artifact sharing is off'
+                      )}
                 </p>
-                <p className="text-[11px] leading-4 text-muted-foreground">
-                  {t(
-                    'auto.components.artifacts.ArtifactPublishButton.publishingOffDescription',
-                    'Learn about public links and enable sharing in Settings.'
-                  )}
-                </p>
+                {!teamBlocked && (
+                  <p className="text-[11px] leading-4 text-muted-foreground">
+                    {t(
+                      'auto.components.artifacts.ArtifactPublishButton.publishingOffDescription',
+                      'Learn about public links and enable sharing in Settings.'
+                    )}
+                  </p>
+                )}
               </div>
               <Button
                 type="button"
@@ -277,6 +347,20 @@ export function ArtifactPublishButton({
                 onClick={() => setLookupRevision((current) => current + 1)}
               >
                 {t('auto.components.artifacts.ArtifactPublishButton.tryAgain', 'Try again')}
+              </Button>
+            </div>
+          ) : held ? (
+            <div className="space-y-2">
+              <p className="text-xs leading-5 text-muted-foreground">{held.notice}</p>
+              <Button
+                type="button"
+                size="sm"
+                className="w-full"
+                disabled={!signedIn || !sharingEnabled || busy}
+                onClick={() => void publish()}
+              >
+                {publishing ? <Loader2 className="animate-spin" /> : <Share2 />}
+                {t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
               </Button>
             </div>
           ) : publishedLink ? (

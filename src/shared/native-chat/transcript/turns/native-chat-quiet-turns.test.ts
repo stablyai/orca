@@ -1,187 +1,170 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
-import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
-import type { AutomationRunMessage } from '../../../automations/automation-run-message'
-import { nativeChatQuietTurns } from './native-chat-quiet-turns'
+import { nativeChatActingTurnKeys } from './native-chat-acting-turns'
+import { nativeChatAutomationTurnKeys } from './native-chat-automation-turns'
+import { nativeChatQuietTurns, nativeChatUndrawnQuietAnswers } from './native-chat-quiet-turns'
+import { foldToolMessages } from '../../tools/native-chat-tool-fold'
+import { nativeChatTurnAnswerRows, nativeChatTurnFoldRow } from '../folding/native-chat-turn-fold'
 
-function row(
-  id: string,
-  role: NativeChatMessage['role'],
-  text: string,
-  extra: Partial<NativeChatMessage> = {}
-): NativeChatMessage {
-  return {
-    id,
-    role,
-    timestamp: 1,
-    source: 'transcript',
-    blocks: [{ type: 'text', text }],
-    ...extra
-  }
-}
-
-const WORKER: NativeChatMessage['from'] = { kind: 'agent', senders: [], orchestration: null }
-const ITEM = { uid: 'item-11', number: 11, title: 'Export timeout', status: 'working' as const }
-const commented = (id: string): NativeChatMessage => ({
-  ...row(id, 'system', ''),
-  blocks: [],
-  botItemNote: { noteId: id, by: 'bot', entries: [{ ...ITEM, event: 'commented', text: 'Yes.' }] }
+let clock = 0
+const say = (id: string, text: string): NativeChatMessage => ({
+  id,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: (clock += 1),
+  blocks: [{ type: 'text', text }]
 })
-const tool = (id: string): NativeChatMessage => ({
-  ...row(id, 'assistant', ''),
-  blocks: [
-    {
-      type: 'tool-call',
-      name: 'Bash',
-      input: { command: 'orca bot item comment 11 --text "Yes."' },
-      state: 'completed'
-    }
-  ]
+const run = (id: string, command: string, name = 'Bash'): NativeChatMessage => ({
+  id,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: (clock += 1),
+  blocks: [{ type: 'tool-call', name, input: { command }, callId: id, state: 'completed' }]
 })
-const RUN: AutomationRunMessage = {
-  runId: 'run-1',
-  automation: {
-    id: 'auto-1',
-    name: 'Morning triage',
-    enabled: true,
-    nextRunAt: 0,
-    updatedAt: 0,
-    dtstart: 0,
-    rrule: 'FREQ=DAILY',
-    workspaceId: 'folder:w',
-    bot: { botId: 'b' }
-  },
-  trigger: 'scheduled',
-  instructionsLength: 0
-}
+const image = (id: string, path: string): NativeChatMessage => ({
+  id,
+  role: 'assistant',
+  source: 'transcript',
+  timestamp: (clock += 1),
+  blocks: [{ type: 'image-ref', path }]
+})
 
-function settled(keys: string[], verdict?: AgentTurnOutcome) {
-  return Object.fromEntries(
-    keys.map((key) => [
-      key,
-      { startedAt: 0, thinking: false, workedSeconds: 9, ...(verdict ? { verdict } : {}) }
-    ])
-  )
-}
-
-function quietOf(
+// One turn's agent rows, as a group room's member turn reads them.
+function undrawn(
   rows: NativeChatMessage[],
-  turn: string,
-  status = settled([turn]),
-  keepsTurn = false
-) {
-  const quiet = nativeChatQuietTurns(
-    rows,
-    rows.map(() => turn),
-    status,
-    () => keepsTurn
-  )
-  return { hidden: [...quiet.rows].map((index) => rows[index]!.id), turns: [...quiet.turns] }
+  working: boolean,
+  turnKeys: string[] = rows.map(() => 'turn')
+): number[] {
+  return [
+    ...nativeChatUndrawnQuietAnswers(rows, turnKeys, {
+      automationTurns: nativeChatAutomationTurnKeys(rows, turnKeys),
+      actingTurns: nativeChatActingTurnKeys(rows, turnKeys),
+      working: () => working
+    })
+  ]
 }
 
-describe('nativeChatQuietTurns', () => {
-  it('hides the bar and answer of item mail that only commented, keeping the mail and its note', () => {
-    const rows = [
-      row('m1', 'user', 'item mail', { from: WORKER }),
-      tool('t1'),
-      commented('n1'),
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    expect(quietOf(rows, 'm1')).toEqual({ hidden: ['t1', 'a1'], turns: ['m1'] })
-  })
+it('keeps the last marker of a settled turn that did nothing, to read "Nothing to report"', () => {
+  expect(
+    undrawn([say('wait', 'NO_REPLY'), run('ls', 'ls'), say('done', '\n\nNO_REPLY')], false)
+  ).toEqual([0])
+})
 
-  it("keeps a worker update's mail and the cards Orca drew while it updated an item and started a worker", () => {
-    const rows = [
-      row('w1', 'user', 'repro found', { from: WORKER }),
-      commented('n1'),
-      { ...row('s1', 'assistant', ''), blocks: [], agentStart: true as const },
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    expect(quietOf(rows, 'w1')).toEqual({ hidden: ['a1'], turns: ['w1'] })
-  })
+it('leaves out the marker of a settled turn that acted', () => {
+  expect(undrawn([run('post', 'gh pr comment 1 -b hi'), say('done', 'NO_REPLY')], false)).toEqual([
+    1
+  ])
+})
 
-  it('keeps the run row of an automation that found nothing', () => {
-    const rows = [
-      row('r1', 'user', 'Triage new issues.', { automationRun: RUN }),
-      tool('t1'),
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    expect(quietOf(rows, 'r1')).toEqual({ hidden: ['t1', 'a1'], turns: ['r1'] })
-  })
+it('leaves out every marker while the turn works', () => {
+  expect(undrawn([run('build', 'pnpm build'), say('wait', 'NO_REPLY')], true)).toEqual([1])
+})
 
-  it('keeps a turn that said something', () => {
-    const rows = [
-      row('w1', 'user', 'repro found', { from: WORKER }),
-      row('a1', 'assistant', 'Filed it.\n\nNO_REPLY')
-    ]
-    expect(quietOf(rows, 'w1')).toEqual({ hidden: [], turns: [] })
-  })
+it('draws answers that say something before the marker', () => {
+  expect(undrawn([say('done', 'Done. NO_REPLY')], false)).toEqual([])
+})
 
-  it('keeps a quiet turn that is still running', () => {
-    const rows = [
-      row('w1', 'user', 'repro found', { from: WORKER }),
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    expect(quietOf(rows, 'w1', {})).toEqual({ hidden: [], turns: [] })
-  })
-
-  it('keeps a quiet turn that left a diff or opened a PR', () => {
-    const rows = [
-      row('w1', 'user', 'repro found', { from: WORKER }),
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    expect(quietOf(rows, 'w1', settled(['w1']), true)).toEqual({ hidden: [], turns: [] })
-  })
-
-  it.each(['gh pr create --fill', 'git push && glab mr create --fill'])(
-    'keeps a quiet turn that ran `%s`',
-    (command) => {
-      const rows = [
-        row('w1', 'user', 'repro found', { from: WORKER }),
-        {
-          ...row('t1', 'assistant', ''),
-          blocks: [
-            {
-              type: 'tool-call' as const,
-              name: 'Bash',
-              input: { command },
-              state: 'failed' as const
-            }
-          ]
-        },
-        row('a1', 'assistant', 'NO_REPLY')
-      ]
-      expect(quietOf(rows, 'w1')).toEqual({ hidden: [], turns: [] })
-    }
+it('keeps a report followed by a marker in its own row', () => {
+  const report = say('report', 'The job finished.')
+  const marker = say('end', 'NO_REPLY')
+  const completed = { turn: { startedAt: 0, workedSeconds: 1, thinking: false } }
+  expect(
+    nativeChatQuietTurns([report, marker], ['turn', 'turn'], completed, () => false).turns.size
+  ).toBe(0)
+  const commentary = nativeChatQuietTurns(
+    foldToolMessages([report, run('tool', 'ls'), marker]),
+    ['turn', 'turn'],
+    completed,
+    () => false
   )
+  expect([...commentary.turns]).toEqual(['turn'])
 
-  it.each(['failure', 'unconfirmed'] as const)('keeps a quiet turn that ended in %s', (verdict) => {
-    const rows = [
-      row('w1', 'user', 'repro found', { from: WORKER }),
-      row('a1', 'assistant', 'NO_REPLY')
+  const afterCleanup = foldToolMessages([report, run('tool', '', 'TaskStop'), marker])
+  expect(
+    nativeChatQuietTurns(afterCleanup, ['turn', 'turn'], completed, () => false).turns.size
+  ).toBe(0)
+  expect([
+    ...nativeChatTurnAnswerRows(
+      afterCleanup.map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
+    )
+  ]).toContain(0)
+})
+
+it('recovers prose before cleanup only when the final answer is a standalone marker', () => {
+  const answerRows = (...final: string[]) =>
+    nativeChatTurnAnswerRows(
+      foldToolMessages([
+        say('earlier', 'Earlier prose.'),
+        run('stop', '', 'TaskStop'),
+        ...final.map((text, index) => say(`final-${index}`, text))
+      ]).map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
+    )
+  expect(answerRows('Final answer.')).toEqual(new Set([1]))
+  expect(answerRows('Final answer.\nNO_REPLY')).toEqual(new Set([1]))
+  expect(answerRows('Final answer.', 'NO_REPLY')).toEqual(new Set([1, 2]))
+  expect(answerRows('NO_REPLY', 'NO_REPLY')).toContain(0)
+})
+
+it('keeps the report when cleanup pairs across standalone marker rows', () => {
+  const manage = (id: string, action: 'status' | 'kill', taskId: string): NativeChatMessage => ({
+    ...run(id, '', 'manage_task'),
+    blocks: [
+      {
+        type: 'tool-call',
+        callId: id,
+        name: 'manage_task',
+        state: 'completed',
+        input: { Action: action, TaskId: taskId }
+      }
     ]
-    expect(quietOf(rows, 'w1', settled(['w1'], verdict))).toEqual({ hidden: [], turns: [] })
   })
+  const answers = (taskId: string) =>
+    nativeChatTurnAnswerRows(
+      foldToolMessages([
+        say('report', 'The job finished.'),
+        run('stop', '', 'TaskStop'),
+        say('marker-before-lookup', 'NO_REPLY'),
+        manage('lookup', 'status', 'a'),
+        say('marker-before-kill', 'NO_REPLY'),
+        manage('kill', 'kill', taskId)
+      ]).map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
+    )
+  expect(answers('a')).toContain(0)
+  expect(answers('b')).not.toContain(0)
+})
 
-  it('keeps a quiet answer to a message the owner typed', () => {
-    const rows = [row('u1', 'user', 'Anything new?'), row('a1', 'assistant', 'NO_REPLY')]
-    expect(quietOf(rows, 'u1')).toEqual({ hidden: [], turns: [] })
-  })
+it('retains a report closed by a Stop-hook send-back before a later answer', () => {
+  const report = say('report', 'The job finished.')
+  const hook: NativeChatMessage = {
+    ...say('hook', ''),
+    role: 'system',
+    blocks: [{ type: 'text', text: 'Try again.', presentation: 'hook-sent-back' }]
+  }
+  const messages = foldToolMessages([
+    report,
+    run('stop', '', 'TaskStop'),
+    say('marker', 'NO_REPLY'),
+    hook,
+    say('answer', 'Follow-up.')
+  ])
+  const answers = nativeChatTurnAnswerRows(
+    messages.map((row) => nativeChatTurnFoldRow(row, 'turn', undefined, true))
+  )
+  expect([...answers].map((index) => messages[index]?.id)).toContain('report')
+})
 
-  it('keeps a quiet card-answer turn that a person steered a message into', () => {
-    const rows = [
-      row('c1', 'user', 'Card google-setup/step answered: done', { orcaNotice: 'card-answer' }),
-      row('s1', 'user', 'also check my calendar'),
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    expect(quietOf(rows, 'c1')).toEqual({ hidden: [], turns: [] })
-  })
+it('reads no "Nothing to report" in a settled turn that drew an image', () => {
+  const shot = image('shot', '/tmp/a.png')
+  expect(undrawn([say('wait', 'NO_REPLY'), shot], false)).toEqual([0])
+  expect(undrawn([shot, say('done', 'NO_REPLY')], false)).toEqual([1])
+  const together: NativeChatMessage = {
+    ...shot,
+    blocks: [...shot.blocks, { type: 'text', text: 'NO_REPLY' }]
+  }
+  expect([...nativeChatActingTurnKeys([together], ['turn'])]).toEqual(['turn'])
+})
 
-  it('hides a quiet card-answer turn whole, its hidden answer row included', () => {
-    const rows = [
-      row('c1', 'user', 'Card google-setup/step answered: done', { orcaNotice: 'card-answer' }),
-      row('a1', 'assistant', 'NO_REPLY')
-    ]
-    expect(quietOf(rows, 'c1')).toEqual({ hidden: ['c1', 'a1'], turns: ['c1'] })
-  })
+it("keeps a turn's marker when only a later turn draws an image", () => {
+  const rows = [say('wait', 'NO_REPLY'), say('later', 'NO_REPLY'), image('shot', '/tmp/a.png')]
+  expect(undrawn(rows, false, ['first', 'second', 'second'])).toEqual([1])
 })

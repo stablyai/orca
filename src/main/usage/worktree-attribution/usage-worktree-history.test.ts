@@ -1,84 +1,105 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
 import { UsageWorktreeHistory } from './usage-worktree-history'
-import { loadKnownUsageWorktreesByRepo, type UsageWorktreeSource } from './usage-worktree-metadata'
 
-const repo: Repo = {
-  id: 'repo-1',
-  path: '/src/app',
-  displayName: 'app',
-  badgeColor: '#000000',
-  addedAt: 0
-}
+type MetaRecord = Record<string, { displayName: string }>
 
-function createStore(meta: Record<string, { displayName: string }>) {
-  let listener: ((write: { worktreeId: string; next: { displayName: string } }) => void) | null =
-    null
+function createMockStore(initialMeta: MetaRecord = {}) {
+  const meta: MetaRecord = { ...initialMeta }
+  const listeners = new Set<(write: { worktreeId: string }) => void>()
   return {
-    getRepos: () => [repo],
+    getRepos: () => [],
     getAllWorktreeMeta: () => meta,
-    onWorktreeMetaWritten: (next: NonNullable<typeof listener>) => {
-      listener = next
-      return () => {}
+    onWorktreeMetaWritten: (listener: (write: { worktreeId: string }) => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
     },
-    write(worktreeId: string, displayName: string) {
+    emitWrite(worktreeId: string, displayName: string) {
       meta[worktreeId] = { displayName }
-      listener?.({ worktreeId, next: meta[worktreeId] })
+      for (const listener of listeners) {
+        listener({ worktreeId })
+      }
     },
-    remove(worktreeId: string) {
-      delete meta[worktreeId]
-    }
+    listenerCount: () => listeners.size
   }
 }
 
-function knownWorktrees(source: UsageWorktreeSource) {
-  return loadKnownUsageWorktreesByRepo(source, [repo])
-    .get('repo-1')
-    ?.map(({ path, displayName }) => [path, displayName])
+const roots: string[] = []
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+function makeHistoryFile(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-worktree-history-'))
+  roots.push(dir)
+  return join(dir, 'orca-usage-worktree-history.json')
 }
 
 describe('UsageWorktreeHistory', () => {
-  let dir: string | null = null
-  afterEach(() => {
-    if (dir) {
-      rmSync(dir, { recursive: true, force: true })
-    }
+  it('coalesces bursty onWorktreeMetaWritten updates into a single write', async () => {
+    vi.useFakeTimers()
+    const file = makeHistoryFile()
+    const store = createMockStore()
+    const writeSpy = vi.spyOn(UsageCacheSnapshotWriter.prototype, 'write')
+    const history = new UsageWorktreeHistory(store, file)
+    await history.whenLoaded()
+
+    store.emitWrite('repo::/wt-1', 'wt-1')
+    store.emitWrite('repo::/wt-2', 'wt-2')
+    store.emitWrite('repo::/wt-3', 'wt-3')
+    store.emitWrite('repo::/wt-2', 'wt-2-renamed')
+
+    expect(writeSpy).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(250)
+    await history.flush()
+
+    expect(writeSpy).toHaveBeenCalledTimes(1)
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    expect(saved).toEqual({
+      schemaVersion: 1,
+      worktrees: [
+        ['repo::/wt-1', 'wt-1'],
+        ['repo::/wt-2', 'wt-2-renamed'],
+        ['repo::/wt-3', 'wt-3']
+      ]
+    })
+    history.dispose()
   })
 
-  it('keeps removed worktrees attributed, across restarts', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'usage-worktree-history-'))
-    const file = join(dir, 'history.json')
-    const store = createStore({ 'repo-1::/ws/existing': { displayName: 'existing' } })
+  it('flushes pending writes immediately on shutdown and unsubscribes on dispose', async () => {
+    vi.useFakeTimers()
+    const file = makeHistoryFile()
+    const store = createMockStore()
+    const writeSpy = vi.spyOn(UsageCacheSnapshotWriter.prototype, 'write')
     const history = new UsageWorktreeHistory(store, file)
-    store.write('repo-1::/ws/short-lived', 'short-lived')
-    store.remove('repo-1::/ws/existing')
-    store.remove('repo-1::/ws/short-lived')
+    await history.whenLoaded()
 
-    const expected = [
-      ['/src/app', 'app'],
-      ['/ws/existing', 'existing'],
-      ['/ws/short-lived', 'short-lived']
-    ]
-    expect(knownWorktrees(history)).toEqual(expected)
+    store.emitWrite('repo::/wt-1', 'flushed-early')
+    expect(writeSpy).not.toHaveBeenCalled()
 
     await history.flush()
-    const restarted = new UsageWorktreeHistory(createStore({}), file)
-    await restarted.whenLoaded()
-    expect(knownWorktrees(restarted)).toEqual(expected)
-  })
+    expect(writeSpy).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      schemaVersion: 1,
+      worktrees: [['repo::/wt-1', 'flushed-early']]
+    })
 
-  it('leaves a history file from a newer build untouched', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'usage-worktree-history-'))
-    const file = join(dir, 'history.json')
-    const newer = '{"schemaVersion":2,"worktrees":[]}'
-    writeFileSync(file, newer)
-    const store = createStore({ 'repo-1::/ws/live': { displayName: 'live' } })
-    const history = new UsageWorktreeHistory(store, file)
-    store.write('repo-1::/ws/new', 'new')
+    history.dispose()
+    expect(store.listenerCount()).toBe(0)
+    store.emitWrite('repo::/wt-2', 'after-dispose')
+    await vi.advanceTimersByTimeAsync(250)
     await history.flush()
-    expect(readFileSync(file, 'utf8')).toBe(newer)
+    expect(writeSpy).toHaveBeenCalledTimes(1)
   })
 })

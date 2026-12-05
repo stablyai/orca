@@ -1,7 +1,7 @@
 import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { nativeChatDraftPositions } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredLaunchSlotTabId } from './launch/structured-agent-session-launch-slot'
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { NativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import type {
@@ -77,6 +77,8 @@ export type ProvisionalLaunchArgs = {
   deferPublication?: true
   /** Allow workspace reveal before host acquisition, when the launch has no session ID or owned chat tab yet. */
   beforeOpen?: (sessionId?: string) => boolean | void
+  /** Pure predicate rechecked after async host admission; false skips publishing the provisional tab. */
+  canOpenAdmitted?: () => boolean
   /** The published tab, or null when the layout owner refuses or the launch ends without a chat. */
   onTabOpenSettled?: (tabId: string | null, reason?: 'layout-refused') => void
   /** The terminal the host's "no" opens; a caller without one gets a new agent tab's. */
@@ -165,18 +167,20 @@ export function beginStructuredAgentSessionProvisionalLaunch(
       executionHostId: owner.executionHostId,
       target: owner.target,
       openAdmitted: (seedOptions) =>
-        open(
-          beginLocalProvisionalLaunch({
-            ...args,
-            target: {
-              ...args.target,
-              worktreeId,
-              executionHostId: owner.executionHostId,
-              ...(seedOptions ? { seedOptions } : {})
-            },
-            beforeOpen: undefined
-          })
-        ),
+        args.canOpenAdmitted?.() === false
+          ? open(null)
+          : open(
+              beginLocalProvisionalLaunch({
+                ...args,
+                target: {
+                  ...args.target,
+                  worktreeId,
+                  executionHostId: owner.executionHostId,
+                  ...(seedOptions ? { seedOptions } : {})
+                },
+                beforeOpen: undefined
+              })
+            ),
       onHostDeclined: (target) => openDeclinedTerminal(args, worktreeId, target),
       ...(args.declinedOpensCallerSurface ? { declinedOpensCallerSurface: true as const } : {}),
       ...(args.resumeWritersChecked ? { resumeWritersChecked: true as const } : {})
@@ -205,7 +209,7 @@ function beginLocalProvisionalLaunch(
   }
   const draft = readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(handle.sessionId))
   const position = nativeChatDraftPositions.get(draft)
-  const retirePosition = (target = structuredAgentSessionTabId(handle.sessionId)) => {
+  const retirePosition = (target = structuredLaunchSlotTabId(handle.sessionId)) => {
     if (position?.at === 'end' && position.target === target) {
       position.pending = false
     }

@@ -27,6 +27,7 @@ const RUN_CHILD_DELETES: readonly { table: string; where: string; pageRows?: num
   { table: 'federated_dispatches', where: `dispatch_id IN (${DISPATCH_IDS})` },
   { table: 'worker_terminal_resources', where: `owner_dispatch_id IN (${DISPATCH_IDS})` },
   { table: 'worker_dispatches', where: `dispatch_id IN (${DISPATCH_IDS})` },
+  { table: 'worker_presence', where: `dispatch_id IN (${DISPATCH_IDS})` },
   { table: 'message_dispatch_provenance', where: `dispatch_id IN (${DISPATCH_IDS})` },
   { table: 'message_dispatch_provenance', where: `message_id IN (${MESSAGE_IDS})` },
   { table: 'structured_mail_sends', where: `message_id IN (${MESSAGE_IDS})` },
@@ -49,6 +50,7 @@ const RUN_CHILD_DELETES: readonly { table: string; where: string; pageRows?: num
 const RUN_CHILD_PAGE_ROWS = 128
 
 const RUN_CHILD_PAGES = RUN_CHILD_DELETES.map(({ table, where, pageRows }) => ({
+  table,
   rows: pageRows ?? RUN_CHILD_PAGE_ROWS,
   sql: `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ?2)`
 }))
@@ -179,8 +181,18 @@ export function* retireSettledRun(
         const watermark = readRemovedWorkWatermark(db)
         // Tables with nothing left cost one indexed lookup, so a step moves on until one deletes.
         let index = from
+        let deletedDispatchIds: string[] = []
         for (; index < RUN_CHILD_PAGES.length; index++) {
           const page = RUN_CHILD_PAGES[index]!
+          if (page.table === 'dispatch_contexts') {
+            const rows = db.prepare(`${page.sql} RETURNING id`).all(runId, page.rows)
+            if (rows.length > 0) {
+              deletedDispatchIds = rows.map((row) => String(row.id))
+              index = rows.length < page.rows ? index + 1 : index
+              break
+            }
+            continue
+          }
           const deleted = db.prepare(page.sql).run(runId, page.rows).changes
           if (deleted > 0) {
             index = deleted < page.rows ? index + 1 : index
@@ -190,37 +202,50 @@ export function* retireSettledRun(
         // A deleted row whose Run is gone, such as a remote attachment, leaves a record nothing reads.
         forgetUnownedRemovedWork(orchestrationDb, watermark)
         forgetRetiringRunWrites(orchestrationDb)
-        return { next: index }
+        return { next: index, deletedDispatchIds }
       })
       if (!step) {
         return false
       }
       orchestrationDb.hasAnyDispatchContextsCache = undefined
+      if (step.deletedDispatchIds.length > 0) {
+        orchestrationDb.workerDockSources.forgetDispatches(runId, step.deletedDispatchIds)
+      }
       next = step.next
     }
     yield
-    const deleted = runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
-      // Liveness was read before the lock; a party added since keeps the Run.
-      if (
-        anyPartyLive() ||
-        anyPartySeenLive() ||
-        isRetiringRunWritten(orchestrationDb) ||
-        !isRetiredRun(db, runId) ||
-        runParties(orchestrationDb, runId).some((party) => !parties.has(party))
-      ) {
-        return false
+    const remainingDispatchIds = runLifecycleWriteTransaction(
+      db,
+      'orchestration_run_retention',
+      () => {
+        // Liveness was read before the lock; a party added since keeps the Run.
+        if (
+          anyPartyLive() ||
+          anyPartySeenLive() ||
+          isRetiringRunWritten(orchestrationDb) ||
+          !isRetiredRun(db, runId) ||
+          runParties(orchestrationDb, runId).some((party) => !parties.has(party))
+        ) {
+          return undefined
+        }
+        const watermark = readRemovedWorkWatermark(db)
+        const dispatchIds = db
+          .prepare(DISPATCH_IDS)
+          .all(runId)
+          .map((row) => String(row.id))
+        for (const statement of RUN_DELETES) {
+          db.prepare(statement).run(runId)
+        }
+        forgetUnownedRemovedWork(orchestrationDb, watermark)
+        return dispatchIds
       }
-      const watermark = readRemovedWorkWatermark(db)
-      for (const statement of RUN_DELETES) {
-        db.prepare(statement).run(runId)
-      }
-      forgetUnownedRemovedWork(orchestrationDb, watermark)
-      return true
-    })
-    if (deleted) {
+    )
+    if (remainingDispatchIds) {
       orchestrationDb.hasAnyDispatchContextsCache = undefined
+      orchestrationDb.workerDockSources.forgetRun(runId, remainingDispatchIds)
+      return true
     }
-    return deleted
+    return false
   } finally {
     unwatchRetiringRun(orchestrationDb)
   }

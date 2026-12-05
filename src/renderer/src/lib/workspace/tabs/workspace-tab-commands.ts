@@ -203,7 +203,7 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     if (command.context === 'terminal' && tab.contentType === 'terminal') {
       return false
     }
-    if (isBotChatTab(tab)) {
+    if (isBotChatTab(tab, state)) {
       return true
     }
     const commands = createWorkspaceTabCloseCommands({

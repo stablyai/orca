@@ -6,8 +6,13 @@ import {
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
-import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
+import {
+  launchedAgentSessionAccount,
+  withMovedAccountHome,
+  type createAgentSessionOwnerProof
+} from '../ownership/agent-session-owner-proof'
 import { recordAgentSessionAcquisitionExit } from '../ownership/agent-session-acquisition-exit-transition'
 import {
   commitAgentSessionProcessIdentity,
@@ -38,6 +43,14 @@ import {
   setAgentSessionRecordUserName,
   type AgentSessionUserNameWrite
 } from './agent-session-record-conversation-name'
+import {
+  clearAgentSessionPendingProviderSwitch,
+  clearAgentSessionProviderHandoff,
+  commitAgentSessionProviderSwitch,
+  stageAgentSessionPendingProviderSwitch,
+  type AgentSessionProviderSwitchCommit
+} from './agent-session-record-provider-switch'
+import type { AgentSessionPendingProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
@@ -88,6 +101,11 @@ export type AgentSessionRecordCommand =
       deathEvidenceKind?: 'kill-delivered'
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
+  | { kind: 'pooled-run-part-ended'; workload: string }
+  | { kind: 'stage-provider-switch'; pending: AgentSessionPendingProviderSwitch; now: number }
+  | { kind: 'clear-pending-provider-switch'; now: number }
+  | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
+  | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
   kind: 'user-name'
@@ -147,15 +165,12 @@ export function applyAgentSessionRecordCommand(
         }),
         command.args.accountAcquisition
       )
-      next = command.args.launchedAccountHome
-        ? {
-            ...proved,
-            launchedAccount: {
-              fence: command.args.fence,
-              accountHome: command.args.launchedAccountHome
-            }
-          }
-        : proved
+      const launchedAccount = launchedAgentSessionAccount(record, command.args)
+      next = withMovedAccountHome(
+        launchedAccount ? { ...proved, launchedAccount } : proved,
+        record,
+        command.args.movedAccountHome
+      )
       break
     }
     case 'evict':
@@ -211,6 +226,25 @@ export function applyAgentSessionRecordCommand(
         command.now,
         command.deathEvidenceKind
       )
+      break
+    case 'pooled-run-part-ended':
+      next = withEndedPooledRunPart(record, command.workload)
+      break
+    case 'stage-provider-switch':
+      next = stageAgentSessionPendingProviderSwitch(record, command.pending, command.now)
+      break
+    case 'clear-pending-provider-switch':
+      next = clearAgentSessionPendingProviderSwitch(record, command.now)
+      break
+    case 'commit-provider-switch':
+      next = commitAgentSessionProviderSwitch(record, command.commit)
+      break
+    case 'clear-provider-handoff':
+      next =
+        command.expectedSwitchFence === undefined ||
+        command.expectedSwitchFence === (record.providerSwitchedAtFence ?? null)
+          ? clearAgentSessionProviderHandoff(record, command.now)
+          : record
       break
     case 'exit-observed':
       next =

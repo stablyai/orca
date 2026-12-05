@@ -1,10 +1,18 @@
-import { constants } from 'node:fs'
-import { lstat, mkdir, open, readdir, rm, unlink } from 'node:fs/promises'
+import { constants, type Stats } from 'node:fs'
+import { mkdir, type FileHandle } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import {
+  lstat,
+  open,
+  readdirWithFileTypes,
+  rm,
+  unlink
+} from '../../../filesystem/asar-transparent-fs'
+import { assertWindowsUsableEntryName } from '../../../filesystem/windows-entry-name'
 
 export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
-  const entries = await readdir(dirPath, { withFileTypes: true })
+  const entries = await readdirWithFileTypes(dirPath)
   for (const entry of entries) {
     if (entry.isSymbolicLink()) {
       return true
@@ -20,6 +28,7 @@ export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
 }
 
 export async function recursiveCopyDir(srcDir: string, destDir: string): Promise<void> {
+  assertWindowsUsableEntryName(destDir)
   // A failed exclusive mkdir gives us no ownership to roll back.
   await mkdir(destDir, { recursive: false })
   try {
@@ -31,7 +40,7 @@ export async function recursiveCopyDir(srcDir: string, destDir: string): Promise
 }
 
 async function copyDirectoryContents(srcDir: string, destDir: string): Promise<void> {
-  const entries = await readdir(srcDir, { withFileTypes: true })
+  const entries = await readdirWithFileTypes(srcDir)
   for (const entry of entries) {
     const srcPath = join(srcDir, entry.name)
     const dstPath = join(destDir, entry.name)
@@ -40,6 +49,7 @@ async function copyDirectoryContents(srcDir: string, destDir: string): Promise<v
       throw new Error(`Symlink not allowed in '${entry.name}'`)
     }
     if (statResult.isDirectory()) {
+      assertWindowsUsableEntryName(dstPath)
       await mkdir(dstPath, { recursive: false })
       await copyDirectoryContents(srcPath, dstPath)
       continue
@@ -54,8 +64,9 @@ async function copyDirectoryContents(srcDir: string, destDir: string): Promise<v
 export async function copyLocalFileNoFollow(
   srcPath: string,
   dstPath: string,
-  statResult?: Awaited<ReturnType<typeof lstat>>
+  statResult?: Stats
 ): Promise<void> {
+  assertWindowsUsableEntryName(dstPath)
   const beforeOpenStat = statResult ?? (await lstat(srcPath))
   if (beforeOpenStat.isSymbolicLink()) {
     throw new Error(`Symlink not allowed in '${basename(srcPath)}'`)
@@ -66,7 +77,7 @@ export async function copyLocalFileNoFollow(
 
   let destinationCreated = false
   const sourceHandle = await open(srcPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
-  let destinationHandle: Awaited<ReturnType<typeof open>> | null = null
+  let destinationHandle: FileHandle | null = null
   try {
     const openedStat = await sourceHandle.stat()
     if (

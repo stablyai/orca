@@ -1,9 +1,12 @@
+import { providerRelayRunOutlivesQuit } from '../../../provider-relay/app-provider-relays'
 import { settleCodexRequestEndWaiters } from '../turns/codex-request-end-wait'
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
+import { stopCodexDedicatedSubtree } from '../../app-server/shared-servers/codex-thread-subtree-stop'
 import { closeProcessRegistry } from '@orca/process-host/close-process-registry'
 import {
   cancelCodexAcquisitionAttempt,
@@ -65,7 +68,11 @@ export function handleCodexSessionExit(input: {
   session.events?.observeExit?.(session.dispatchEchoes.heldSends(), session.exitObservedAt, event)
   // Refused terminal rows use host settlement fallback; the observed child exit remains proven.
   const admission = session.translator?.handle(event) ?? { accepted: true }
-  if (!admission.accepted) {
+  // A quit's hand-off ends the session after its sink closed; the agent runs on, nothing was lost.
+  if (
+    !admission.accepted &&
+    !providerRelayRunOutlivesQuit(input.connection?.relay ? 'relayed' : 'direct')
+  ) {
     input.logger?.warn("Codex's final rows were refused; the host settles the turn instead", {
       scope: 'codex-exit-rows',
       sessionId: input.sessionId,
@@ -170,6 +177,32 @@ export async function closeCodexSession(
   return closeCodexPublishedSession(sessions, sessionId, onEvent, {
     requestedClose,
     ...(logger ? { logger } : {})
+  })
+}
+
+export async function prepareCodexSessionDelete(
+  session: CodexSession | undefined,
+  rootThreadIds: readonly string[] | undefined,
+  requestTimeoutMs: number | undefined
+): Promise<void> {
+  if (!session || session.ended || session.connection.closed) {
+    return
+  }
+  const roots = [
+    ...new Set([session.threadId, ...(rootThreadIds ?? [])].filter((id) => id.length > 0))
+  ]
+  if (session.connection instanceof CodexSharedServerLease) {
+    for (const threadId of roots) {
+      if (!session.connection.threads.has(threadId) && !session.connection.heldByOther(threadId)) {
+        session.connection.claim(threadId, false, true)
+      }
+    }
+    return
+  }
+  await stopCodexDedicatedSubtree({
+    connection: session.connection,
+    rootThreadIds: roots,
+    timeoutMs: Math.min(requestTimeoutMs ?? 5_000, 5_000)
   })
 }
 

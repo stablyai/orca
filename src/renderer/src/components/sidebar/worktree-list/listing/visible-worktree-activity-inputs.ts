@@ -1,9 +1,13 @@
 import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { getStructuredAgentSessionTabs } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import {
+  getStructuredAgentSessionTabs,
+  structuredTabPaneKey,
+  type StructuredTab
+} from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
+import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
 import type { StructuredChatSleptAtByPaneKey } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 
 export type TerminalActivityTab = Pick<TerminalTab, 'id'>
@@ -41,9 +45,10 @@ export function getVisibleWorktreeBrowserActivityTabs(
 export const EMPTY_STRUCTURED_CHAT_WORKTREE_IDS: ReadonlySet<string> = new Set()
 const EMPTY_SLEPT_CHATS: StructuredChatSleptAtByPaneKey = {}
 const structuredChatWorktreeIds = new WeakMap<
-  Record<string, Tab[]>,
+  readonly StructuredTab[],
   WeakMap<StructuredChatSleptAtByPaneKey, ReadonlySet<string>>
 >()
+let lastStructuredChatWorktreeIds: ReadonlySet<string> = EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
 
 /** Only explicit Sleep marks rest a structured chat; idle child teardown or restart must not hide its workspace. */
 export function getWorktreeIdsWithStructuredChat(
@@ -53,25 +58,28 @@ export function getWorktreeIdsWithStructuredChat(
   if (!unifiedTabsByWorktree) {
     return EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
   }
-  // Cache whole-store scans by snapshot because every card selector runs on each store write.
-  const cached = structuredChatWorktreeIds
-    .get(unifiedTabsByWorktree)
-    ?.get(structuredChatSleptAtByPaneKey)
+  // Keyed by the chat list, which keeps its identity across terminal title and focus writes.
+  const chats = getStructuredAgentSessionTabs(unifiedTabsByWorktree)
+  const cached = structuredChatWorktreeIds.get(chats)?.get(structuredChatSleptAtByPaneKey)
   if (cached) {
     return cached
   }
-  const worktreeIds = new Set(
-    getStructuredAgentSessionTabs(unifiedTabsByWorktree)
-      .filter(
-        (tab) =>
-          structuredChatSleptAtByPaneKey[structuredAgentSessionPaneKey(tab.id, tab.entityId)] ===
-          null
-      )
-      .map((tab) => tab.worktreeId)
-  )
-  const bySleptAt = structuredChatWorktreeIds.get(unifiedTabsByWorktree) ?? new WeakMap()
+  const computed = new Set<string>()
+  for (const tab of chats) {
+    if (structuredChatSleptAtByPaneKey[structuredTabPaneKey(tab)] === null) {
+      computed.add(tab.worktreeId)
+    }
+  }
+  const worktreeIds =
+    computed.size === 0
+      ? EMPTY_STRUCTURED_CHAT_WORKTREE_IDS
+      : sameWorktreeIdSet(lastStructuredChatWorktreeIds, computed)
+        ? lastStructuredChatWorktreeIds
+        : computed
+  lastStructuredChatWorktreeIds = worktreeIds
+  const bySleptAt = structuredChatWorktreeIds.get(chats) ?? new WeakMap()
   bySleptAt.set(structuredChatSleptAtByPaneKey, worktreeIds)
-  structuredChatWorktreeIds.set(unifiedTabsByWorktree, bySleptAt)
+  structuredChatWorktreeIds.set(chats, bySleptAt)
   return worktreeIds
 }
 

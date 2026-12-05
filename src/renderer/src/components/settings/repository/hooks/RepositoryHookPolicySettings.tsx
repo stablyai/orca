@@ -239,23 +239,25 @@ export function RepositoryHookCommandSourceSetting({
           }
         }}
       >
-        <div className="flex items-center gap-2">
-          <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
-          <h5 className="text-sm font-semibold">
-            {t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced')}
-          </h5>
-          <span className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryHooksSection.bbbd6e0bc4',
-              'Command source & orca.yaml'
-            )}
+        <h5 className="flex min-w-0 flex-1 items-center justify-between gap-3 text-sm font-semibold">
+          <span className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              {t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced')}
+              <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
+            </span>
+            <span className="text-xs font-normal text-muted-foreground">
+              {t(
+                'auto.components.settings.RepositoryHooksSection.bbbd6e0bc4',
+                'Command source & orca.yaml'
+              )}
+            </span>
           </span>
-        </div>
-        <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
-          {getCommandSourceLabel(selectedPolicy, t)}
-        </span>
+          <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
+            {getCommandSourceLabel(selectedPolicy, t)}
+          </span>
+        </h5>
       </summary>
-      <div className="space-y-5 pt-4 pl-5.5">
+      <div className="space-y-5 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-sm font-medium">

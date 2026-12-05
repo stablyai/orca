@@ -1,5 +1,5 @@
-// One section of a bot's right panel: the left sidebar's header anatomy (chevron left, the whole header
-// folds it) over flush rows. Idle header actions show on hover or keyboard focus; live ones always show.
+// One section of a bot's right panel: the left sidebar's header anatomy (inline chevron after title,
+// the whole header folds it) over flush rows. Idle header actions show on hover or keyboard focus; live ones always show.
 import { useId } from 'react'
 import { cn } from '@/lib/class-names'
 import { SidebarSectionFoldChevron } from '../sidebar/sidebar-section-fold'
@@ -11,6 +11,7 @@ export function BotPanelSectionHeader({
   bodyId,
   summary,
   actions,
+  actionsShown = false,
   live
 }: {
   title: string
@@ -20,13 +21,15 @@ export function BotPanelSectionHeader({
   summary?: React.ReactNode
   /** Idle controls at the end, shown on hover or focus. */
   actions?: React.ReactNode
+  /** Shows the idle controls anyway, so focus can move to one. */
+  actionsShown?: boolean
   /** Controls at the end that always show, such as a live spinner. */
   live?: React.ReactNode
 }): React.JSX.Element {
   const titleId = useId()
   const summaryId = useId()
   return (
-    <div className="group/section relative flex h-7 min-w-0 items-center gap-1 pr-1 pl-1">
+    <div className="group/section relative flex h-7 min-w-0 items-center gap-1 pr-2 pl-2">
       {fold ? (
         <button
           type="button"
@@ -44,13 +47,9 @@ export function BotPanelSectionHeader({
           }}
         />
       ) : null}
-      {fold ? <SidebarSectionFoldChevron collapsed={!fold.open} /> : null}
       <h3
         id={titleId}
-        className={cn(
-          'pointer-events-none min-w-0 truncate text-xs font-semibold text-muted-foreground/80 select-none',
-          !fold && 'pl-[22px]'
-        )}
+        className="pointer-events-none min-w-0 truncate text-xs font-semibold text-muted-foreground/80 select-none"
       >
         {title}
       </h3>
@@ -62,10 +61,16 @@ export function BotPanelSectionHeader({
           {summary}
         </span>
       ) : null}
+      {fold ? <SidebarSectionFoldChevron collapsed={!fold.open} /> : null}
       {actions || live ? (
         <span className="relative ml-auto flex shrink-0 items-center gap-0.5">
           {actions ? (
-            <span className="invisible flex items-center gap-0.5 group-hover/section:visible group-focus-within/section:visible">
+            <span
+              className={cn(
+                'flex items-center gap-0.5 group-hover/section:visible group-focus-within/section:visible',
+                actionsShown ? 'visible' : 'invisible'
+              )}
+            >
               {actions}
             </span>
           ) : null}
@@ -81,6 +86,7 @@ export function BotPanelSection({
   fold,
   summary,
   actions,
+  actionsShown,
   live,
   folded,
   className,
@@ -91,6 +97,7 @@ export function BotPanelSection({
   fold?: BotPanelFold
   summary?: React.ReactNode
   actions?: React.ReactNode
+  actionsShown?: boolean
   live?: React.ReactNode
   /** What stays listed under the header while folded. */
   folded?: React.ReactNode
@@ -108,6 +115,7 @@ export function BotPanelSection({
         bodyId={bodyId}
         summary={summary}
         actions={actions}
+        actionsShown={actionsShown}
         live={live}
       />
       {open ? (

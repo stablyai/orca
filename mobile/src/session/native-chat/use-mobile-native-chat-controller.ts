@@ -229,8 +229,7 @@ export function useMobileNativeChatController(args: {
       hostId,
       isTabChatView,
       isWorking: activeTurn.isWorking,
-      reportedModel: activeSessionTab?.agentStatus?.model ?? null,
-      modelSwitchCommand: activeSessionTab?.agentStatus?.modelSwitchCommand,
+      reportedStatus: activeSessionTab?.agentStatus,
       structured: {
         optionPickerRequest: structuredNativeChat.optionPickerRequest,
         optionSurface: structuredNativeChat.optionSurface,
@@ -312,6 +311,8 @@ export function useMobileNativeChatController(args: {
     nativeChatSessionOptions,
     ...nativeChatLane.controllerFields,
     nativeChatAcceptsImages: !activeChatStructured || structuredNativeChat.acceptsImages,
+    // Unknown (an older host, or not yet read) keeps Steer.
+    nativeChatSteerInterrupts: activeChatStructured && structuredNativeChat.steering === 'queue',
     nativeChatForkSupport: activeChatStructured ? structuredNativeChat.forkSupport : undefined,
     nativeChatUsageLimit: activeChatStructured ? structuredNativeChat.usageLimit : null,
     nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows

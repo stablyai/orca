@@ -2,15 +2,13 @@ import { RuntimeWorkspaceCatalog } from './workspace-catalog'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import {
+  adaptiveWorktreeScanTtlMs,
+  MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS,
   resolveWorktreeScanCacheTtlMs,
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
-import {
-  WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
-  WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
-} from './worktree-scan-admin-budget'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { readRepoWorktreeAdminFingerprint } from './repo-worktree-admin-fingerprint'
+import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-scan'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -33,25 +31,6 @@ import {
 } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
 import type { Store } from '../../../persistence/loading-store/store'
 import { SUPERSEDED_SCAN_RESCANS } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
-
-const lastFingerprintUnknownWarnAt = new Map<string, number>()
-
-// Why once per reconcile window: a wedged mount answers "unknown" on every poll.
-function warnFingerprintUnknownOnce(repoId: string, reason: string): void {
-  const now = Date.now()
-  const last = lastFingerprintUnknownWarnAt.get(repoId)
-  if (last !== undefined && now - last < WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS) {
-    return
-  }
-  lastFingerprintUnknownWarnAt.set(repoId, now)
-  console.warn(
-    '[worktree-scan] admin fingerprint unknown; reusing cached rows until the reconcile ceiling',
-    {
-      repoId,
-      reason
-    }
-  )
-}
 
 export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCatalog {
   /** Runtime readers accept the owner's observation for the scan TTL, then its admin-fingerprint verifier. */
@@ -84,17 +63,18 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     ) {
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
     }
-    const ttlMs = resolveWorktreeScanCacheTtlMs(repo)
+    const known = peekWorktreeCatalog(repo, runtimeKey)
+    // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
+    const ttlMs = adaptiveWorktreeScanTtlMs(
+      resolveWorktreeScanCacheTtlMs(repo),
+      known?.observation,
+      MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
+    )
     // WSL execution cannot be described by local admin reads; a TTL at the ceiling could never reuse a probe.
-    const verifier =
-      ttlMs < WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS && !gitOptions.wslDistro
-        ? {
-            ceilingMs: WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS,
-            timeoutMs: WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
-            probe: () => this.startRepoWorktreeAdminFingerprintProbe(repo),
-            onUnknown: (reason: string) => warnFingerprintUnknownOnce(repo.id, reason)
-          }
-        : undefined
+    const adminVerifier = gitOptions.wslDistro
+      ? undefined
+      : createLocalAdminFingerprintVerifier(repo)
+    const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
       repo,
@@ -119,9 +99,13 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
           if (scan.ok) {
             return { kind: 'rows', worktrees: scan.worktrees }
           }
+          // Publish Git's own error, as a desktop-started flight does; joined readers classify it.
           return scan.trueEmpty
             ? { kind: 'true-empty' }
-            : { kind: 'failed', error: new Error(`worktree list failed for ${repo.path}`) }
+            : {
+                kind: 'failed',
+                error: scan.error ?? new Error(`worktree list failed for ${repo.path}`)
+              }
         },
         ...(store
           ? worktreeCatalogHygienePlan(store as unknown as Store, repo, gitOptions, claimsHygiene)
@@ -131,24 +115,18 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     if (!observation) {
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
     }
+    if (observation.outcome.kind === 'failed') {
+      // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
+      const fallback = peekWorktreeCatalog(repo, runtimeKey)
+      if (fallback?.current) {
+        const lastGood = runtimeResultForObservation(fallback.observation)
+        return lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood
+      }
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+    }
     const result = runtimeResultForObservation(observation)
     // Mutations kept overtaking scans: publish the rows as non-authoritative, never as current truth.
     return superseded && result.ok ? { ok: false, worktrees: result.worktrees } : result
-  }
-
-  /** Allow one outstanding filesystem probe per repo: timeouts do not cancel readdir/stat, so repeated probes could exhaust libuv on wedged mounts. */
-  protected startRepoWorktreeAdminFingerprintProbe(
-    repo: Repo
-  ): Promise<string | null> | 'in-flight' {
-    if (this.worktreeAdminFingerprintProbes.has(repo.id)) {
-      return 'in-flight'
-    }
-    this.worktreeAdminFingerprintProbes.add(repo.id)
-    return readRepoWorktreeAdminFingerprint(repo.path)
-      .catch(() => null)
-      .finally(() => {
-        this.worktreeAdminFingerprintProbes.delete(repo.id)
-      })
   }
 
   protected listStoredWorktreesForResolution(repo: Repo): GitWorktreeInfo[] {

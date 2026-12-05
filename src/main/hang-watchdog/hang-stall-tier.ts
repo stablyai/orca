@@ -6,14 +6,8 @@ import {
 } from './hang-observation-schema'
 import type { HangWatchdogToMainMessage } from './hang-watchdog-worker-protocol'
 
-/** A stall profiles JS only; the native sample waits until the same episode reaches the hang timeout. */
-export const JS_ONLY = { js: true, native: false }
-const NATIVE_ONLY = { js: false, native: true }
-const BOTH = { js: true, native: true }
-
 export type ObserveOptions = {
   tier?: HangObservation['tier']
-  capture?: { js: boolean; native: boolean }
   /** Heartbeats already resumed; no resolution snapshot, since detection is the recovery. */
   recovered?: boolean
 }
@@ -47,11 +41,6 @@ export function escalationFields(
   }
 }
 
-/** A stall profile that never captured stacks gets the hang's fresh JS attempt. */
-export function escalationCaptureParts(stall: HangObservation): { js: boolean; native: boolean } {
-  return stall.mainJs?.stacks.length ? NATIVE_ONLY : BOTH
-}
-
 /** A suspend inside the silence means the machine slept, not that main stalled. */
 export function suspendedSince(power: readonly HangPowerReceipt[], startedAt: number): boolean {
   return power.some((item) => item.event === 'suspend' && item.observedAt >= startedAt)
@@ -66,6 +55,7 @@ export function stallRecoveredMessage(
     type: 'stall-recovered',
     tier: record && isHangTierObservation(record) ? 'hang' : 'stall',
     unresponsiveMs,
-    endedAt
+    endedAt,
+    ...(record?.blockingCall ? { blockingCall: record.blockingCall.call } : {})
   }
 }

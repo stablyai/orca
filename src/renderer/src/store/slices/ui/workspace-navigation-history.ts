@@ -10,6 +10,7 @@ import {
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   automationsPageLocationKey,
   isAutomationsHistoryEntry,
@@ -153,7 +154,7 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
 
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
-function isLiveEntry(entry: WorktreeNavHistoryEntry, state: WorkspaceCatalog): boolean {
+export function isLiveEntry(entry: WorktreeNavHistoryEntry, state: WorkspaceCatalog): boolean {
   if (isViewEntry(entry)) {
     return true
   }
@@ -170,6 +171,9 @@ export function appendHistoryEntry(
   s: { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number },
   entry: WorktreeNavHistoryEntry
 ): { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number } {
+  if (typeof entry === 'string' && isPersonWorkspaceKey(entry)) {
+    return s
+  }
   // Why: de-dup only against the current entry so A -> B -> A stays a valid stack.
   const current = s.worktreeNavHistory[s.worktreeNavHistoryIndex]
   if (current !== undefined && getHistoryEntryKey(current) === getHistoryEntryKey(entry)) {
@@ -275,21 +279,10 @@ export const createWorktreeNavHistorySlice: StateCreator<
   worktreeNavHistoryIndex: -1,
   isNavigatingHistory: false,
 
-  recordWorktreeVisit: (worktreeId) => {
-    set((s) => appendHistoryEntry(s, worktreeId))
-  },
-
-  recordViewVisit: (entry) => {
-    set((s) => appendHistoryEntry(s, entry))
-  },
-
-  goBackWorktree: () => {
-    navigateToIndex(get, set, 'back')
-  },
-
-  goForwardWorktree: () => {
-    navigateToIndex(get, set, 'forward')
-  }
+  recordWorktreeVisit: (worktreeId) => set((s) => appendHistoryEntry(s, worktreeId)),
+  recordViewVisit: (entry) => set((s) => appendHistoryEntry(s, entry)),
+  goBackWorktree: () => navigateToIndex(get, set, 'back'),
+  goForwardWorktree: () => navigateToIndex(get, set, 'forward')
 })
 
 function navigateToIndex(
@@ -298,14 +291,12 @@ function navigateToIndex(
   direction: 'back' | 'forward'
 ): void {
   const state = get()
-  if (direction === 'back') {
-    if (state.worktreeNavHistoryIndex <= 0) {
-      return
-    }
-  } else {
-    if (state.worktreeNavHistoryIndex >= state.worktreeNavHistory.length - 1) {
-      return
-    }
+  const atBound =
+    direction === 'back'
+      ? state.worktreeNavHistoryIndex <= 0
+      : state.worktreeNavHistoryIndex >= state.worktreeNavHistory.length - 1
+  if (atBound) {
+    return
   }
   const targetIndex =
     direction === 'back'

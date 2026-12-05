@@ -1,24 +1,29 @@
 import { app, Notification } from 'electron'
-import type {
-  NotificationDispatchRequest,
-  NotificationDispatchResult,
-  NotificationSettings
+import {
+  getEffectiveNotificationSoundId,
+  type NotificationDispatchRequest,
+  type NotificationDispatchResult,
+  type NotificationSettings
 } from '../../../shared/notifications/notification-settings-types'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { buildNotificationOptions } from './notification-options'
-import { getEffectiveNotificationSoundId } from './notification-sound-selection'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,
   logNativeNotificationFailure,
   retainNotificationUntilRelease,
-  waitForNotificationDisplay
+  trackNotificationDisplay
 } from './native-notification-lifecycle'
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
 import { getTrustedUIRendererWindow } from '../ui'
+import {
+  cancelPendingDesktopNotification,
+  closeDesktopNotification,
+  showDesktopNotification
+} from '../../notifications/desktop-notification'
 
 export function deliverNativeNotification(
   args: NotificationDispatchRequest,
@@ -35,7 +40,7 @@ export function deliverNativeNotification(
   if (args.notificationId) {
     const previous = activeNotificationsById.get(args.notificationId)
     if (previous) {
-      previous.notification.close()
+      closeDesktopNotification(previous.notification)
       previous.release()
     }
   }
@@ -43,10 +48,15 @@ export function deliverNativeNotification(
   // Retain the notification and click handler through display lifetime.
   let clickHandler: (() => void) | null = null
   let failedHandler: ((_event: unknown, error?: string) => void) | null = null
+  const displayConfirmation = args.requireDisplayConfirmation
+    ? trackNotificationDisplay(notification)
+    : undefined
   const entryForId: { notification: Notification; release: () => void } | null = args.notificationId
     ? { notification, release: () => {} }
     : null
   const release = retainNotificationUntilRelease(notification, () => {
+    cancelPendingDesktopNotification(notification)
+    displayConfirmation?.cancel()
     if (clickHandler) {
       notification.removeListener('click', clickHandler)
       clickHandler = null
@@ -97,6 +107,7 @@ export function deliverNativeNotification(
         win.webContents.send('ui:focusEditorTab', {
           tabId: chatTarget.tabId,
           worktreeId,
+          paneKey: args.paneKey,
           userInitiated: true
         })
         return
@@ -117,13 +128,10 @@ export function deliverNativeNotification(
     notification.on('click', clickHandler)
   }
 
-  const displayConfirmation = args.requireDisplayConfirmation
-    ? waitForNotificationDisplay(notification)
-    : null
-  notification.show()
+  const submitted = showDesktopNotification(notification, displayConfirmation?.start)
 
   if (displayConfirmation) {
-    return displayConfirmation.then((displayed) => {
+    return displayConfirmation.result.then((displayed) => {
       if (!displayed) {
         release()
         return { delivered: false, reason: 'not-displayed' }
@@ -133,5 +141,11 @@ export function deliverNativeNotification(
     })
   }
 
+  if (submitted instanceof Promise) {
+    // Why: a stalled Linux service never receives the banner, so it is not announced.
+    return submitted.then((shown) =>
+      shown ? { delivered: true } : { delivered: false, reason: 'not-displayed' }
+    )
+  }
   return { delivered: true }
 }

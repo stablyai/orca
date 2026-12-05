@@ -12,16 +12,18 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
-  getAgentAwakeLidNote,
   getAgentAwakeModeLabel,
   getAgentAwakeTitle
 } from '../settings/agents/behavior/agent-awake-copy'
 import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode,
+  type ComputerAwakeMode,
   type ComputerAwakeStatus
 } from '../../../../shared/app-lifecycle/computer-awake-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
@@ -37,12 +39,33 @@ function activityLabel(active: boolean, t: Translate = translate): string {
     : t('auto.components.status.bar.CaffeinateStatusSegment.inactive', 'Inactive')
 }
 
-export function CaffeinateStatusSegment({
-  iconOnly
-}: {
-  iconOnly: boolean
-}): React.JSX.Element | null {
+function tooltipLabel(mode: ComputerAwakeMode, active: boolean, t: Translate = translate): string {
+  if (mode === 'on') {
+    return t(
+      'auto.components.status.bar.CaffeinateStatusSegment.tooltipOn',
+      'Keep computer awake: On'
+    )
+  }
+  if (mode === 'auto') {
+    return active
+      ? t(
+          'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoActive',
+          'Keep computer awake: Active'
+        )
+      : t(
+          'auto.components.status.bar.CaffeinateStatusSegment.tooltipAutoIdle',
+          'Keep computer awake: Idle'
+        )
+  }
+  return t(
+    'auto.components.status.bar.CaffeinateStatusSegment.tooltipOff',
+    'Keep computer awake: Off'
+  )
+}
+
+export function CaffeinateStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake)
   const settings = useAppStore((state) => state.settings)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const configuredMode = normalizeComputerAwakeMode(
@@ -72,7 +95,7 @@ export function CaffeinateStatusSegment({
     }
   }, [])
 
-  if (isPairedWebClientWindow()) {
+  if (isPairedWebClientWindow() || blocked) {
     return null
   }
 
@@ -99,24 +122,16 @@ export function CaffeinateStatusSegment({
             <button
               type="button"
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
+              className="inline-flex cursor-pointer items-center rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
               aria-label={ariaLabel}
             >
+              {/* Icon only: the mode and whether it is keeping awake are in the tooltip and menu. */}
               <Coffee className={`size-3 ${active ? 'text-foreground' : ''}`} />
-              {!iconOnly ? (
-                <span className="text-[11px] font-medium">{getAgentAwakeModeLabel(mode, t)}</span>
-              ) : null}
-              <span
-                aria-hidden
-                className={`size-1.5 rounded-full ${
-                  active ? 'bg-foreground' : 'bg-muted-foreground/40'
-                }`}
-              />
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {ariaLabel}. {getAgentAwakeLidNote(undefined, t)}
+          {tooltipLabel(mode, active, t)}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent

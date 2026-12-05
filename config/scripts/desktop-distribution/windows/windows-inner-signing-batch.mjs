@@ -1,0 +1,326 @@
+#!/usr/bin/env node
+
+import { createHash } from 'node:crypto'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { dirname, extname, join, resolve } from 'node:path'
+
+const UNINSTALLER_REL_PATH = 'uninstaller/orca-uninstaller.exe'
+const ALWAYS_STAGE_PER_ARCH = new Set(['Orca.exe', UNINSTALLER_REL_PATH])
+const PE32_MAGIC = 0x10b
+const PE32PLUS_MAGIC = 0x20b
+
+function toPosixPath(path) {
+  return path.replaceAll('\\', '/')
+}
+
+function assertSafeRelativePosixPath(relPath) {
+  if (!relPath || relPath.startsWith('/') || relPath.includes(':')) {
+    throw new Error(`Unsafe signing list path: ${relPath}`)
+  }
+  for (const segment of relPath.split('/')) {
+    if (!segment || segment === '.' || segment === '..') {
+      throw new Error(`Unsafe signing list path: ${relPath}`)
+    }
+  }
+}
+
+function fromPosixPath(baseDir, posixRelPath) {
+  return join(baseDir, ...posixRelPath.split('/'))
+}
+
+function sha256Buffer(buffer) {
+  return createHash('sha256').update(buffer).digest('hex')
+}
+
+function readSigningList(listPath) {
+  return readFileSync(listPath, 'utf8')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+}
+
+function parsePeSecurityLayout(buf) {
+  if (buf.length < 0x40 || buf[0] !== 0x4d || buf[1] !== 0x5a) {
+    return null
+  }
+  const peOffset = buf.readUInt32LE(0x3c)
+  if (peOffset + 24 > buf.length) {
+    return null
+  }
+  if (
+    buf[peOffset] !== 0x50 ||
+    buf[peOffset + 1] !== 0x45 ||
+    buf[peOffset + 2] !== 0x00 ||
+    buf[peOffset + 3] !== 0x00
+  ) {
+    return null
+  }
+  const optOffset = peOffset + 24
+  if (optOffset + 2 > buf.length) {
+    return null
+  }
+  const magic = buf.readUInt16LE(optOffset)
+  const isPe32Plus = magic === PE32PLUS_MAGIC
+  if (magic !== PE32_MAGIC && !isPe32Plus) {
+    return null
+  }
+  const rvaCountOffset = optOffset + (isPe32Plus ? 108 : 92)
+  const certDirOffset = optOffset + (isPe32Plus ? 144 : 128)
+  const checksumOffset = optOffset + 64
+  if (certDirOffset + 8 > buf.length || rvaCountOffset + 4 > buf.length) {
+    return null
+  }
+  const numberOfRvaAndSizes = buf.readUInt32LE(rvaCountOffset)
+  if (numberOfRvaAndSizes <= 4) {
+    return null
+  }
+  const certOffset = buf.readUInt32LE(certDirOffset)
+  const certSize = buf.readUInt32LE(certDirOffset + 4)
+  return { peOffset, magic, checksumOffset, certDirOffset, certOffset, certSize }
+}
+
+function zeroPeSignatureFields(buf, layout) {
+  const copy = Buffer.from(buf)
+  copy.fill(0, layout.checksumOffset, layout.checksumOffset + 4)
+  copy.fill(0, layout.certDirOffset, layout.certDirOffset + 8)
+  return copy
+}
+
+/**
+ * Proves that `signedBuf` is byte-for-byte identical to `unsignedBuf` except for the PE CheckSum,
+ * Certificate Table directory entry, optional 0-7 zero-byte alignment padding, and appended WIN_CERTIFICATE table.
+ */
+export function peMatchesUnsignedSource(unsignedBuf, signedBuf) {
+  const uLayout = parsePeSecurityLayout(unsignedBuf)
+  const sLayout = parsePeSecurityLayout(signedBuf)
+  if (!uLayout || !sLayout) {
+    return false
+  }
+  if (uLayout.peOffset !== sLayout.peOffset || uLayout.magic !== sLayout.magic) {
+    return false
+  }
+  if (uLayout.certOffset !== 0 || uLayout.certSize !== 0) {
+    return false
+  }
+  if (
+    sLayout.certOffset < unsignedBuf.length ||
+    sLayout.certOffset > unsignedBuf.length + 7 ||
+    sLayout.certSize === 0 ||
+    sLayout.certOffset + sLayout.certSize !== signedBuf.length
+  ) {
+    return false
+  }
+  for (let i = unsignedBuf.length; i < sLayout.certOffset; i += 1) {
+    if (signedBuf[i] !== 0) {
+      return false
+    }
+  }
+  const normalizedUnsigned = zeroPeSignatureFields(unsignedBuf, uLayout)
+  const normalizedSigned = zeroPeSignatureFields(signedBuf.subarray(0, unsignedBuf.length), sLayout)
+  return Buffer.compare(normalizedUnsigned, normalizedSigned) === 0
+}
+
+/**
+ * Combines per-architecture unsigned Windows inner PE stages into one SignPath batch,
+ * reusing verified SignPath-signed cached binaries for unchanged PEs and staging remaining
+ * byte-identical binaries once by SHA-256.
+ */
+export function combineInnerSigningBatch({
+  inputDir,
+  outputDir,
+  manifestPath,
+  listOutputDir,
+  cacheDir,
+  arches = ['x64', 'arm64']
+}) {
+  mkdirSync(outputDir, { recursive: true })
+  const seenByHash = new Map()
+  const entries = {}
+  let uniqueFiles = 0
+  let dedupedFiles = 0
+  let dedupedBytes = 0
+  let cachedFiles = 0
+  let cachedBytes = 0
+  let stagedNodeFiles = 0
+  let smallestCachedNode = null
+
+  for (const arch of arches) {
+    const listPath = join(inputDir, arch, 'inner-signing-list.txt')
+    const stageDir = join(inputDir, arch, 'signing-stage')
+    if (!existsSync(listPath)) {
+      throw new Error(`Missing staged inner signing list for ${arch} at ${listPath}`)
+    }
+    if (!existsSync(stageDir)) {
+      throw new Error(`Missing staged inner binaries directory for ${arch} at ${stageDir}`)
+    }
+    if (listOutputDir) {
+      mkdirSync(listOutputDir, { recursive: true })
+      copyFileSync(listPath, join(listOutputDir, `inner-signing-list-${arch}.txt`))
+    }
+
+    const listedRelPaths = readSigningList(listPath).map(toPosixPath)
+    if (!listedRelPaths.includes('Orca.exe')) {
+      throw new Error(`Missing Orca.exe in ${arch} inner signing list`)
+    }
+    const allRelPaths = [...listedRelPaths, UNINSTALLER_REL_PATH]
+    const archEntries = {}
+
+    for (const relPath of allRelPaths) {
+      assertSafeRelativePosixPath(relPath)
+      const sourcePath = fromPosixPath(stageDir, relPath)
+      if (!existsSync(sourcePath)) {
+        throw new Error(`Missing staged PE file for ${arch}: ${sourcePath}`)
+      }
+      const sourceBuf = readFileSync(sourcePath)
+      const digest = sha256Buffer(sourceBuf)
+      const keepPerArch = ALWAYS_STAGE_PER_ARCH.has(relPath)
+      const ext = extname(relPath).toLowerCase()
+      const cacheFile = keepPerArch ? null : `${digest}${ext}`
+
+      if (cacheDir && cacheFile) {
+        const cachedPath = join(cacheDir, cacheFile)
+        if (existsSync(cachedPath)) {
+          const cachedBuf = readFileSync(cachedPath)
+          if (peMatchesUnsignedSource(sourceBuf, cachedBuf)) {
+            archEntries[relPath] = { source: 'cache', cacheFile }
+            cachedFiles += 1
+            cachedBytes += sourceBuf.length
+            if (
+              ext === '.node' &&
+              (smallestCachedNode === null || sourceBuf.length < smallestCachedNode.size)
+            ) {
+              smallestCachedNode = { arch, relPath, sourcePath, cacheFile, size: sourceBuf.length }
+            }
+            continue
+          }
+          // Cached binary does not match this unsigned PE; drop it and re-sign cleanly.
+          rmSync(cachedPath, { force: true })
+        }
+      }
+
+      const existingStaged = keepPerArch ? null : seenByHash.get(digest)
+      if (existingStaged) {
+        archEntries[relPath] = { source: 'signed', stagedPath: existingStaged, cacheFile }
+        dedupedFiles += 1
+        dedupedBytes += sourceBuf.length
+        continue
+      }
+      const stagedPath = `${arch}/${relPath}`
+      const destPath = fromPosixPath(outputDir, stagedPath)
+      mkdirSync(dirname(destPath), { recursive: true })
+      copyFileSync(sourcePath, destPath)
+      if (!keepPerArch) {
+        seenByHash.set(digest, stagedPath)
+      }
+      archEntries[relPath] = { source: 'signed', stagedPath, cacheFile }
+      uniqueFiles += 1
+      if (ext === '.node') {
+        stagedNodeFiles += 1
+      }
+    }
+
+    entries[arch] = archEntries
+  }
+
+  // SignPath's windows-inner-binaries-zip requires at least one **/*.node match (min-matches="1").
+  // When every .node addon hits the signed PE cache, stage the smallest one so the batch stays valid.
+  if (stagedNodeFiles === 0 && smallestCachedNode !== null) {
+    const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedNode
+    const stagedPath = `${arch}/${relPath}`
+    const destPath = fromPosixPath(outputDir, stagedPath)
+    mkdirSync(dirname(destPath), { recursive: true })
+    copyFileSync(sourcePath, destPath)
+    entries[arch][relPath] = { source: 'signed', stagedPath, cacheFile }
+    uniqueFiles += 1
+    cachedFiles -= 1
+    cachedBytes -= size
+  }
+
+  writeFileSync(manifestPath, `${JSON.stringify({ version: 2, entries }, null, 2)}\n`)
+  return { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes }
+}
+
+/** Deletes cache entries not referenced by the current release manifest so the cache stays bounded. */
+export function pruneSignedPeCache({ manifestPath, cacheDir }) {
+  if (!existsSync(cacheDir)) {
+    return { removedFiles: 0, keptFiles: 0 }
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  const activeCacheFiles = new Set()
+  for (const archEntries of Object.values(manifest.entries ?? {})) {
+    for (const entry of Object.values(archEntries ?? {})) {
+      if (entry?.cacheFile) {
+        activeCacheFiles.add(entry.cacheFile)
+      }
+    }
+  }
+  let removedFiles = 0
+  let keptFiles = 0
+  for (const entry of readdirSync(cacheDir, { withFileTypes: true })) {
+    const fullPath = join(cacheDir, entry.name)
+    if (!entry.isFile() || !activeCacheFiles.has(entry.name)) {
+      rmSync(fullPath, { recursive: true, force: true })
+      removedFiles += 1
+    } else {
+      keptFiles += 1
+    }
+  }
+  return { removedFiles, keptFiles }
+}
+
+const isCliInvocation =
+  Boolean(process.argv[1]) &&
+  realpathSync(import.meta.filename) === realpathSync(resolve(process.argv[1]))
+
+if (isCliInvocation) {
+  const [command, ...args] = process.argv.slice(2)
+  if (command === 'combine') {
+    const [inputDir, outputDir, manifestPath, listOutputDir, cacheDir] = args
+    if (!inputDir || !outputDir || !manifestPath) {
+      process.stderr.write(
+        'Usage: windows-inner-signing-batch.mjs combine <inputDir> <outputDir> <manifestPath> [listOutputDir] [cacheDir]\n'
+      )
+      process.exit(2)
+    }
+    const { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes } =
+      combineInnerSigningBatch({
+        inputDir: resolve(inputDir),
+        outputDir: resolve(outputDir),
+        manifestPath: resolve(manifestPath),
+        listOutputDir: listOutputDir ? resolve(listOutputDir) : undefined,
+        cacheDir: cacheDir ? resolve(cacheDir) : undefined
+      })
+    console.log(
+      `[windows-inner-signing-batch] staged ${uniqueFiles} unique PE file(s) across x64+arm64 ` +
+        `(reused ${cachedFiles} cached signed file(s), -${(cachedBytes / (1024 * 1024)).toFixed(2)} MiB; ` +
+        `deduplicated ${dedupedFiles} identical file(s), -${(dedupedBytes / (1024 * 1024)).toFixed(2)} MiB)`
+    )
+  } else if (command === 'prune-cache') {
+    const [manifestPath, cacheDir] = args
+    if (!manifestPath || !cacheDir) {
+      process.stderr.write(
+        'Usage: windows-inner-signing-batch.mjs prune-cache <manifestPath> <cacheDir>\n'
+      )
+      process.exit(2)
+    }
+    const { removedFiles, keptFiles } = pruneSignedPeCache({
+      manifestPath: resolve(manifestPath),
+      cacheDir: resolve(cacheDir)
+    })
+    console.log(
+      `[windows-inner-signing-batch] pruned ${removedFiles} stale cached PE file(s); kept ${keptFiles} active file(s)`
+    )
+  } else {
+    process.stderr.write('Usage: windows-inner-signing-batch.mjs <combine|prune-cache> ...\n')
+    process.exit(2)
+  }
+}

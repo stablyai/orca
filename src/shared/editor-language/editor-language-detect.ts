@@ -58,6 +58,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.xib': 'xml',
   '.xcscheme': 'xml',
   '.py': 'python',
+  '.pyi': 'python',
   '.rs': 'rust',
   '.zig': 'zig',
   '.go': 'go',
@@ -101,10 +102,12 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.graphql': 'graphql',
   '.gql': 'graphql',
   '.dockerfile': 'dockerfile',
+  '.containerfile': 'dockerfile',
   '.proto': 'proto',
   '.lua': 'lua',
   '.r': 'r',
   '.make': 'makefile',
+  '.cmake': 'cmake',
   '.scala': 'scala',
   '.groovy': 'groovy',
   '.gvy': 'groovy',
@@ -145,6 +148,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
 
 const FILENAME_TO_LANGUAGE: Record<string, string> = {
   Dockerfile: 'dockerfile',
+  Containerfile: 'dockerfile',
   Jenkinsfile: 'groovy',
   Makefile: 'makefile',
   Justfile: 'shell',
@@ -237,6 +241,12 @@ export function detectLanguage(filePath: string, content?: string): string {
     detectMonacoFilenameLanguage(filename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
     (lowerName.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
+    // Build variants like Dockerfile.dev; *.dockerignore/*.containerignore are ignore files.
+    (/^(docker|container)file\./.test(lowerName) &&
+    ext !== '.dockerignore' &&
+    ext !== '.containerignore'
+      ? 'dockerfile'
+      : undefined) ??
     (lowerName === '.env' || lowerName.startsWith('.env.') ? 'dotenv' : 'plaintext')
   // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
   if (language === 'plaintext' && ext === '' && content !== undefined) {

@@ -58,6 +58,8 @@ export type StructuredWorkerStopOutcome = {
   /** Whether a close was actually issued; the receipt's `processAction` may claim nothing more. */
   closeAttempted: boolean
   reason?: string
+  /** Its agent was still starting: settles when that start ends (see closeStructuredAgentSessionChild). */
+  whenStartEnds?: Promise<boolean>
 }
 
 /** Prove stop by observing no host-held session and no live lease after close; void close alone proves nothing.
@@ -71,6 +73,8 @@ export async function stopStructuredWorker(
   const closed = new Set<string>()
   // Any close this stop issued, so a later session's failure cannot erase an earlier close.
   let closeAttempted = false
+  // Why a stop settled without a proven exit, such as a start it cancelled.
+  let stoppedReason: string | undefined
   for (;;) {
     let sessionId: string
     try {
@@ -81,7 +85,7 @@ export async function stopStructuredWorker(
       return { stopped: false, closeAttempted, reason }
     }
     if (closed.has(sessionId)) {
-      return { stopped: true, closeAttempted }
+      return { stopped: true, closeAttempted, ...(stoppedReason ? { reason: stoppedReason } : {}) }
     }
     closed.add(sessionId)
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
@@ -94,6 +98,7 @@ export async function stopStructuredWorker(
     if (!outcome.stopped) {
       return { ...outcome, closeAttempted }
     }
+    stoppedReason ??= outcome.reason
   }
 }
 
@@ -153,21 +158,41 @@ export async function readStructuredWorkerJournal(args: {
       `The transcript for Dispatch ${args.dispatchId} could not be read; its session is not attached.`
     )
   }
-  // Identity of the PREFIX the caller already holds — see `structuredJournalPrefixIdentity`.
-  const identityAt = (position: number): string =>
-    structuredJournalPrefixIdentity({ identity: args.identity, page, position })
   const cursor = decodeWorkerOutputCursor(args.cursor, args.dispatchId)
-  if (
-    cursor &&
-    (cursor.source !== 'transcript' || cursor.sourceIdentity !== identityAt(cursor.position))
-  ) {
+  if (cursor && cursor.source !== 'transcript') {
     throw new OrchestrationError(
       'source_changed',
       'The worker output source changed. Start a fresh worker-read without the old cursor.'
     )
   }
+  const messages = projectStructuredItemsToNativeChat(page.items)
+  // Identity of the PREFIX the caller already holds — see `structuredJournalPrefixIdentity`.
+  const identityAt = (position: number): string =>
+    structuredJournalPrefixIdentity({ identity: args.identity, page, position })
+  if (cursor) {
+    // An initial read of an empty journal stamps `''` as its oldest item; accept it at p=0 before the window slides.
+    const matchesEmptyStart =
+      cursor.position === 0 &&
+      !page.hasOlder &&
+      cursor.sourceIdentity ===
+        createWorkerOutputSourceIdentity([
+          'structured-journal',
+          args.identity.processIncarnation,
+          args.identity.paneKey,
+          ''
+        ])
+    if (
+      cursor.position > messages.length ||
+      (!matchesEmptyStart && cursor.sourceIdentity !== identityAt(cursor.position))
+    ) {
+      throw new OrchestrationError(
+        'source_changed',
+        'The worker output source changed. Start a fresh worker-read without the old cursor.'
+      )
+    }
+  }
   return pageMessages({
-    messages: projectStructuredItemsToNativeChat(page.items),
+    messages,
     alreadyBounded: false,
     warnings: page.hasOlder ? ['Older journal items were omitted from this page.'] : [],
     limited: page.hasOlder,
@@ -175,7 +200,7 @@ export async function readStructuredWorkerJournal(args: {
     workerState: args.workerState,
     agent: args.agent,
     identityAt,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
     archived: args.archived ?? false,
     liveness: args.liveness
@@ -231,7 +256,12 @@ export function readArchivedStructuredJournal(args: {
     args.createdAt
   ])
   const cursor = decodeWorkerOutputCursor(args.cursor, args.dispatchId)
-  if (cursor && (cursor.source !== 'transcript' || cursor.sourceIdentity !== sourceIdentity)) {
+  if (
+    cursor &&
+    (cursor.source !== 'transcript' ||
+      cursor.position > args.archive.messages.length ||
+      cursor.sourceIdentity !== sourceIdentity)
+  ) {
     throw new OrchestrationError(
       'source_changed',
       'The worker output source changed. Start a fresh worker-read without the old cursor.'
@@ -247,7 +277,7 @@ export function readArchivedStructuredJournal(args: {
     agent: args.archive.agent,
     // Frozen archives cannot revise under a cursor, so their identity is constant.
     identityAt: () => sourceIdentity,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
     archived: true,
     // Archives precede close and prove no exit; only settled release can certify death (docs/reference/ssh-execution-boundary.md).
@@ -266,7 +296,7 @@ function pageMessages(input: {
   agent: AgentType
   /** Identity of the prefix below a position; the returned cursor is stamped with its own end. */
   identityAt: (position: number) => string
-  start: number
+  start: number | undefined
   limit: number | undefined
   archived: boolean
   liveness: StructuredWorkerObservation['status']

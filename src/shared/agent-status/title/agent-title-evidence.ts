@@ -123,7 +123,9 @@ function collectVendorMarkers(segments: readonly string[]): TerminalAgent[] {
   const markers = new Set<TerminalAgent>()
   for (const segment of segments) {
     // Only a leading identity-position sigil counts; the same glyph inside task text is decoration.
-    if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
+    const geminiSigil = GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))
+    // Qoder and DSH titles share the glyphs.
+    if (geminiSigil && !isQoderTerminalTitle(segment) && !isDshTerminalTitle(segment)) {
       markers.add('gemini')
     }
     if (

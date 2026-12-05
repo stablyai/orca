@@ -4,6 +4,7 @@ import type {
 } from '../../shared/workspace/ports/workspace-ports'
 import { isPortScanWorkerUnavailableError } from './port-scan-command-client'
 import { PortScanCommandTimeoutError } from './port-scan-command-protocol'
+import type { WorkspacePortProbeSnapshot } from './workspace-port-probe-cache'
 import {
   WorkspacePortScanTimeoutBackoff,
   type WorkspacePortScanTimeoutBackoffSnapshot
@@ -21,6 +22,7 @@ let reusedListenerKeys = new Set<string>()
 
 export type WorkspacePortScanOptions = {
   requireMetadata?: boolean
+  probeCache?: WorkspacePortProbeSnapshot
 }
 
 export type RawListeningPort = {
@@ -65,15 +67,6 @@ export function recordWorkspacePortScanSuccess(): void {
 
 export function recordWorkspacePortScanTimeout(): void {
   commandTimeoutBackoff.recordTimeout()
-}
-
-export function resetWorkspacePortScanTimeoutBackoffForTests(): void {
-  commandTimeoutBackoff.reset()
-  loggedWorkerUnavailable = false
-  skippedMetadataOnLastScan = false
-  lastListenerMetadata = new Map()
-  metadataScanSequence = 0
-  reusedListenerKeys = new Set()
 }
 
 export function shouldSkipMetadataCommands(
