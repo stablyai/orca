@@ -265,16 +265,39 @@ describe('the open keys and the pad', () => {
 })
 
 describe('deliveries and scope', () => {
-  it('G9b: a pending toolbar Esc is still delivered after a pad ⌫ hold starts', async () => {
+  // The Esc's own post-await recheck decides it, after the session repeat started over it. Its
+  // preconditions don't depend on that repeat's sends, which G9b-live proves apart.
+  it('G9b: a toolbar Esc parked before a pad ⌫ hold starts is still delivered', async () => {
     const s = session(ITEMS)
     const dock = mountDock(s, { variant: 'phoneBar' })
     openPad(dock.container)
     s.defer('\x1b')
     click(key('Escape', dock.container), 0)
+    expect([s.parked(), s.delivered.length]).toEqual([1, 0])
+    const starts = s.repeatStarts()
     mouseDown(padKey('Backspace', dock.container))
-    expect(await sendsOver(s, 600)).toBeGreaterThan(3)
+    await holdFor(500)
+    // The pad's long press started the session repeat exactly once, with the Esc still parked.
+    expect([s.repeatStarts() - starts, s.parked()]).toEqual([1, 1])
     await s.resolve()
-    expect(s.delivered.filter((entry) => entry.bytes === '\x1b')).toHaveLength(1)
+    expect(s.rechecked).toEqual([{ press: 1, bytes: '\x1b', current: expect.any(Boolean) }])
+    expect(s.delivered.filter((entry) => entry.bytes === '\x1b')).toEqual([
+      { press: 1, bytes: '\x1b' }
+    ])
+  })
+
+  it('G9b-live: a pad ⌫ hold over a parked toolbar Esc repeats and stops on release', async () => {
+    const s = session(ITEMS)
+    const dock = mountDock(s, { variant: 'phoneBar' })
+    openPad(dock.container)
+    s.defer('\x1b')
+    click(key('Escape', dock.container), 0)
+    const pad = padKey('Backspace', dock.container)
+    mouseDown(pad)
+    expect(await sendsOver(s, 600, 2)).toBeGreaterThan(3)
+    mouseUp(pad)
+    expect(await sendsOver(s, 1000)).toBe(0)
+    await s.resolve()
   })
 
   it('G10a: unmounting the row drops its pending Esc, through one global cancel', async () => {

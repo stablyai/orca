@@ -361,12 +361,15 @@ describe('removal, flip and phase', () => {
   it('G18a: a toolbar ↓ pointer hold survives a reorder and stops on its release', async () => {
     const s = session(ITEMS)
     const dock = mountDock(s, { variant: 'phoneBar' })
-    mouseDown(key('Arrow Down', dock.container))
+    const down = key('Arrow Down', dock.container)
+    mouseDown(down)
     expect(await sendsOver(s, 600)).toBeGreaterThan(3)
     s.fields.toolbarItemIds = ['arrowDown', ...without('arrowDown')]
     dock.rerender({})
+    // The keyed control moves with its host: the pointer is still on the same <button>.
+    expect(key('Arrow Down', dock.container)).toBe(down)
     expect(await sendsOver(s, 300)).toBeGreaterThan(3)
-    mouseUp(key('Arrow Down', dock.container))
+    mouseUp(down)
     expect(await sendsOver(s, 1000)).toBe(0)
   })
 

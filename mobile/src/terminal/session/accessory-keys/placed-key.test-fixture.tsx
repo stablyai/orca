@@ -47,6 +47,8 @@ type DockKeys = MobileSessionController['dockKeys']
 type Input = { bytes: string }
 /** One delivery: `press` is the prepared press (H-ID `#n`) that sent it. */
 export type Delivery = { press: number; bytes: string }
+/** A parked send's recheck after the live input's await, whatever it decided. */
+export type Recheck = Delivery & { current: boolean }
 
 /** Every phase event a gate orders: sends, probes, passive markers and global cancels. */
 export const phases: string[] = []
@@ -59,6 +61,7 @@ export const phases: string[] = []
  */
 export function session(items: string[] = ['ctrl', 'escape', 'tab', 'backspace', 'dpad']) {
   const delivered: Delivery[] = []
+  const rechecked: Recheck[] = []
   const real = createTerminalAccessoryRepeatController<Input>()
   // Mirrors the controller's generation: a start makes its press live; a stop or cancel, or the
   // stop of the live start only, ends it.
@@ -100,6 +103,8 @@ export function session(items: string[] = ['ctrl', 'escape', 'tab', 'backspace',
       }
       if (deferredBytes === input.bytes) {
         await new Promise<void>((resolve) => deferred.push(resolve))
+        // The gate is pure, so recording its answer here leaves the decision below unchanged.
+        rechecked.push({ press, bytes: input.bytes, current: isDeliveryTargetCurrent() })
       }
       if (!isDeliveryTargetCurrent()) {
         return false
@@ -167,6 +172,8 @@ export function session(items: string[] = ['ctrl', 'escape', 'tab', 'backspace',
   const controller = fields as MobileSessionController
   return {
     delivered,
+    /** Each parked send's post-await recheck, in order. */
+    rechecked,
     fields,
     /** The controller's global cancel: every call bumps the revision. */
     cancels: cancelAccessoryRepeat,
@@ -174,6 +181,10 @@ export function session(items: string[] = ['ctrl', 'escape', 'tab', 'backspace',
     /** Whether the hold that started last is still repeating. */
     repeating: () => liveStart !== null,
     preparedCount: () => prepared,
+    /** Calls to the session repeat's real `start`, however their sends fare. */
+    repeatStarts: () => starts,
+    /** Sends parked at the live input's await, not yet resolved. */
+    parked: () => deferred.length,
     /** Holds later deliveries of `bytes` at the live input's await until `resolve`. */
     defer: (bytes: string) => {
       deferredBytes = bytes
@@ -247,9 +258,7 @@ export function mountDock(s: Session, initial: DockProps, { strict = false } = {
           onCollapseDock: () => {}
         })
     const placed =
-      drawerShown === undefined
-        ? dock
-        : createElement(DrawerStub, { shown: drawerShown, children: dock })
+      drawerShown === undefined ? dock : <DrawerStub shown={drawerShown}>{dock}</DrawerStub>
     const tree = createElement(Fragment, null, placed, extra)
     return strict ? createElement(StrictMode, null, tree) : tree
   }
@@ -455,7 +464,8 @@ export function unmountAll() {
   }
   phases.length = 0
   if (restoreSizes.length > 0) {
-    for (const restore of restoreSizes.splice(0).reverse()) {
+    // Last in, first out: each descriptor goes back over the override recorded after it.
+    for (let restore = restoreSizes.pop(); restore; restore = restoreSizes.pop()) {
       restore()
     }
     window.dispatchEvent(new Event('resize'))
