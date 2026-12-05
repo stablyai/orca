@@ -128,6 +128,29 @@ describe('the creator of a worker a paired server runs', () => {
     expect(stamp(helper)).toEqual({ creator: CHAT, worktree: 'repo::/helper' })
   })
 
+  it('keeps an earlier dispatch creator when the placement only supplies bot lineage', () => {
+    const first = startOnServer(TASK, 'repo::/first')
+    importQueue()
+    reserveRemotePlacement(home, {
+      link,
+      taskId: 'task_system_placement',
+      requestKey: 'system-placement',
+      create: { spec: 'work' },
+      creator: { kind: 'system' },
+      botLineage: true
+    })
+    const next = 'ctx_system_placement'
+    adoptRemoteAttempt(home, link, {
+      taskId: 'task_system_placement',
+      dispatchId: next,
+      earlierDispatchId: first
+    })
+    expect(getRemoteDispatch(home, next)).toMatchObject({
+      creator_orca_session_id: CHAT,
+      bot_lineage: 1
+    })
+  })
+
   it('an open worker stops running here once its server can no longer report it', () => {
     const first = startOnServer(TASK, 'repo::/first')
     importQueue()
