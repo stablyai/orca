@@ -20550,6 +20550,7 @@
         "skillsLoadFailed": "无法加载技能",
         "retrySkills": "重试",
         "skillCommandCollision": "也是技能名称 - 由代理决定",
+        "commandRequiresTerminal": "需在 Codex 终端运行",
         "skillMultipleSources": "{{sourceCount}} 个来源 - 由代理解析",
         "skillScopeProject": "项目",
         "skillScopePersonal": "个人",
@@ -21367,6 +21368,7 @@
       "composerErrors": {
         "goalObjectiveMissing": "请在 /goal 后描述目标",
         "commandUnavailable": "/{{name}} 在聊天会话中不可用。请使用斜杠菜单查看可用命令",
+        "commandRequiresTerminal": "/{{name}} 需在 Codex 终端运行。请在桌面端选择“在终端中继续”，然后在那里运行此命令。",
         "commandTakesNoArguments": "请使用 /{{name}}，不要附带参数",
         "commandUnsupportedByHost": "此聊天主机不支持 /{{name}}",
         "modelPickerFailed": "无法打开模型选择器",

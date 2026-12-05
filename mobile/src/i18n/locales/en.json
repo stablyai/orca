@@ -3441,7 +3441,9 @@
       "workspaceDefault": "Workspace default"
     },
     "orcaCommands": {
-      "desktopOnly": "Available in the desktop app"
+      "desktopOnly": "Available in the desktop app",
+      "terminalOnly": "Requires Codex terminal",
+      "commandRequiresTerminal": "/{{name}} runs in the Codex terminal. Use Continue in terminal in the desktop app, then run the command there."
     },
     "terminalInputActions": {
       "attach": "Attach a photo or file"

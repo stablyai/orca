@@ -4121,7 +4121,9 @@
       "workspaceDefault": "工作区默认"
     },
     "orcaCommands": {
-      "desktopOnly": "可在桌面端使用"
+      "desktopOnly": "可在桌面端使用",
+      "terminalOnly": "需在 Codex 终端运行",
+      "commandRequiresTerminal": "/{{name}} 需在 Codex 终端运行。请在桌面端选择“在终端中继续”，然后在那里运行此命令。"
     },
     "terminalInputActions": {
       "attach": "附加照片或文件"

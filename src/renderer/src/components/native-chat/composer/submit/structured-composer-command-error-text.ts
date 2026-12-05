@@ -15,6 +15,12 @@ const COPY: Record<StructuredComposerFailureCode, (name: string, value: string) 
     translate('components.native-chat.composerErrors.commandUnavailable', EN.commandUnavailable, {
       name
     }),
+  commandRequiresTerminal: (name) =>
+    translate(
+      'components.native-chat.composerErrors.commandRequiresTerminal',
+      EN.commandRequiresTerminal,
+      { name }
+    ),
   commandTakesNoArguments: (name) =>
     translate(
       'components.native-chat.composerErrors.commandTakesNoArguments',

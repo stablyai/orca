@@ -91,7 +91,19 @@ export function mobileComposerCatalog({
     : getAgentAnsweredNativeChatCommands(agent)
   return {
     profile: getNativeChatAgentProfile(agent),
-    commands: nativeChatPickerCommands(agent, commands, discovery.skills),
+    commands: nativeChatPickerCommands(agent, commands, discovery.skills).map((command) =>
+      command.terminalOnly
+        ? {
+            ...command,
+            description: [
+              command.description,
+              t('session.orcaCommands.terminalOnly', 'Requires Codex terminal')
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }
+        : command
+    ),
     discovery,
     sessionSkills: nativeChatSessionSkills(agent, reported)
   }

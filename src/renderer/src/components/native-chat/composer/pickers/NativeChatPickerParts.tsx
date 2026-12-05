@@ -171,6 +171,9 @@ export function getPickerAnnotation(
   item: NativeChatPickerItem,
   t: Translate = translate
 ): string | null {
+  if (item.kind === 'command' && item.terminalOnly) {
+    return t('components.native-chat.composer.commandRequiresTerminal', 'Requires Codex terminal')
+  }
   if (item.kind === 'skill' && item.location) {
     return item.location
   }

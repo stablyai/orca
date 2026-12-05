@@ -165,7 +165,13 @@ export async function dispatchMobileStructuredCommand(input: {
   })
   if (outcome.error) {
     input.onError(
-      outcome.error,
+      outcome.errorCode === 'commandRequiresTerminal'
+        ? translate(
+            'session.orcaCommands.commandRequiresTerminal',
+            '/{{name}} runs in the Codex terminal. Use Continue in terminal in the desktop app, then run the command there.',
+            outcome.errorParams
+          )
+        : outcome.error,
       outcome.refusedWhile ? { refusedWhile: outcome.refusedWhile } : undefined
     )
   }
