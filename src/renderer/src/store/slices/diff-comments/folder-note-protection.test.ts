@@ -6,7 +6,8 @@ import {
   note,
   resetFolderNoteTestState,
   runtimeEnvironmentCall,
-  setupFolderNotes
+  setupFolderNotes,
+  WORKSPACE_KEY
 } from './folder-note-test-harness'
 import { FOLDER_NOTE_MERGE_MAX_PARAMS_BYTES } from './folder-note-merge-call'
 
@@ -25,6 +26,38 @@ afterEach(() => {
 })
 
 describe('folder notes after a failed save', () => {
+  it.each(['refused', 'landed', 'peer wins'] as const)(
+    'keeps the right version when an edit queues behind a failed add (%s)',
+    async (result) => {
+      const { host, store, add, edit, shown } = setupFolderNotes('local')
+      let release: () => void = () => {}
+      host.ordinaryGate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      host.nextOrdinary = result === 'landed' ? 'drop-ack' : 'refuse'
+      const added = add('draft')
+      await vi.waitFor(() => expect(folderWorkspacesApi.update).toHaveBeenCalledTimes(1))
+      const [draft] = store.getState().getDiffComments(WORKSPACE_KEY)
+      const edited = edit(draft.id, 'revised')
+      const editedAgain = edit(draft.id, 'final')
+      if (result === 'peer wins') {
+        host.peer(() => [{ ...draft, body: 'peer' }])
+      }
+      release()
+
+      expect(await added).toBeNull()
+      const saved = result !== 'peer wins'
+      expect(await Promise.all([edited, editedAgain])).toEqual([saved, saved])
+      const body = saved ? 'final' : 'peer'
+      expect(host.notes()).toEqual([`${draft.id}=${body}`])
+      await vi.waitFor(() => expect(shown()).toEqual([`${draft.id}=${body}`]))
+      const writes = host.requests.filter((request) => request.mode === 'merge')
+      expect(writes.map((request) => request.diffCommentsBase.map((entry) => entry.body))).toEqual(
+        saved ? [[], ['draft'], ['revised']] : [[]]
+      )
+    }
+  )
+
   it.each(['local', 'paired'] as const)(
     "keeps the other device's note and the landed one: the ticket sequence (%s)",
     async (kind) => {
@@ -91,6 +124,27 @@ describe('folder notes after a failed save', () => {
     expect(results).toEqual([false, false, false])
     expect(host.notes()).toEqual(['X=v0'])
     expect(shown()).toEqual(['X=v0'])
+  })
+
+  it('keeps an already-saved note in the base of a protected edit', async () => {
+    const { host, edit } = setupFolderNotes('local', [note('X', 'saved')])
+    let release: () => void = () => {}
+    host.ordinaryGate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    host.nextOrdinary = 'refuse'
+    const first = edit('X', 'first edit')
+    await vi.waitFor(() => expect(folderWorkspacesApi.update).toHaveBeenCalledTimes(1))
+    const second = edit('X', 'edited')
+    release()
+
+    expect(await Promise.all([first, second])).toEqual([false, true])
+    const writes = host.requests.filter((request) => request.mode === 'merge')
+    expect(writes).toHaveLength(1)
+    expect(writes[0].diffCommentsBase).toEqual([
+      expect.objectContaining({ id: 'X', body: 'first edit' })
+    ])
+    expect(host.notes()).toEqual(['X=edited'])
   })
 
   it('applies a reverted edit even when the first edit landed with its reply lost', async () => {

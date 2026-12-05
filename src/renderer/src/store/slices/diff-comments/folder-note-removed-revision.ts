@@ -3,7 +3,10 @@ import {
   matchesDeliveredDiffComment,
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
-import { diffCommentVersion } from '../../../../../shared/file-review/folder-diff-comment-merge'
+import {
+  diffCommentVersion,
+  type FolderDiffCommentVerdict
+} from '../../../../../shared/file-review/folder-diff-comment-merge'
 import { NOTHING_SATISFIED, type FolderNoteAction } from './folder-note-actions'
 import { sentActions, settle, type ProtectedCopy } from './folder-note-protected-copy'
 
@@ -54,10 +57,10 @@ export function borrowPromotedEditVersions(
   for (let index = pending.length - 1; index >= 0 && remaining.size > 0; index -= 1) {
     const earlier = pending[index]
     for (const [id, after] of earlier.delta) {
-      // Promotion is the only path that removes a changed id from before or adds it to borrowed.
+      // Only the latest guarded write can supply the version this edit rests on.
       if (
         remaining.delete(id) &&
-        (!earlier.before.has(id) || earlier.borrowed.has(id)) &&
+        (!earlier.before.has(id) || earlier.borrowed.has(id) || earlier.replayAdds?.has(id)) &&
         sameVersion(action.before.get(id), after)
       ) {
         action.borrowed.set(id, earlier)
@@ -88,6 +91,17 @@ function editChain(
     left = action.delta.get(id)
   }
   return chain
+}
+
+function borrowQueuedEditChain(
+  pending: readonly FolderNoteAction[],
+  first: FolderNoteAction,
+  id: string
+): void {
+  const chain = editChain(pending, first, id)
+  for (let index = 1; index < chain.length; index += 1) {
+    chain[index].borrowed.set(id, chain[index - 1])
+  }
 }
 
 function madeFromDelivered(
@@ -147,9 +161,44 @@ export function promoteFirstEdits(
       continue
     }
     first.before.delete(id)
-    const chain = editChain(copy.pending, first, id)
-    for (let index = 1; index < chain.length; index += 1) {
-      chain[index].borrowed.set(id, chain[index - 1])
-    }
+    borrowQueuedEditChain(copy.pending, first, id)
   }
+}
+
+/**
+ * A failed add can have been dropped by the host; the first queued edit of that note rests on it, so
+ * that edit replays it as an add-if-absent first, and the later edits take effect only if it did.
+ */
+export function replayAddsBeforeQueuedEdits(
+  failed: FolderNoteAction,
+  pending: readonly FolderNoteAction[]
+): void {
+  for (const [id, added] of failed.delta) {
+    if (!added || failed.before.get(id)) {
+      continue
+    }
+    const first = pending.find((action) => action.delta.has(id))
+    if (
+      !first?.delta.get(id) ||
+      diffCommentVersion(first.before.get(id)) !== diffCommentVersion(added)
+    ) {
+      continue
+    }
+    first.replayAdds ??= new Map()
+    first.replayAdds.set(id, added)
+    borrowQueuedEditChain(pending, first, id)
+  }
+}
+
+/** Whether the host kept a version of a replayed id other than the replayed add or this edit. */
+export function replayLost(
+  verdict: FolderDiffCommentVerdict,
+  replayed: ReadonlyMap<string, DiffComment>,
+  action: FolderNoteAction
+): boolean {
+  return verdict.some(
+    ({ id, version }) =>
+      version !== diffCommentVersion(replayed.get(id)) &&
+      version !== diffCommentVersion(action.delta.get(id))
+  )
 }

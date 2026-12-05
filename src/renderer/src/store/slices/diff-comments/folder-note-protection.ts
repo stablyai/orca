@@ -9,6 +9,7 @@ import {
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   createFolderNoteAction,
+  nextFolderNoteSeq,
   NOTHING_SATISFIED,
   ownedFolderRow,
   pendingFolderNoteCleanupCount,
@@ -43,7 +44,11 @@ import {
 } from './folder-note-protected-copy'
 import { afterSettle } from './folder-note-reconcile'
 import { unmetDependencies } from './folder-note-dependencies'
-import { borrowPromotedEditVersions } from './folder-note-removed-revision'
+import {
+  borrowPromotedEditVersions,
+  replayAddsBeforeQueuedEdits,
+  replayLost
+} from './folder-note-removed-revision'
 
 export { awaitProtectedFolderNoteDependency } from './folder-note-dependencies'
 
@@ -185,6 +190,7 @@ export function enterFolderNoteProtection(args: {
   if (!args.queueArrays.includes(copy.shown)) {
     observe(copy, copy.shown)
   }
+  replayAddsBeforeQueuedEdits(failed, copy.pending)
   protectedCopies.set(copyKey, copy)
   publish(copy, get, set)
   // Nothing queued behind the failure: reconcile the display now (whether the failed write landed).
@@ -249,8 +255,7 @@ export async function runProtectedFolderNoteAction(args: {
   ) {
     return fail('host changed', false)
   }
-  const request = folderNoteRequest(copy.owner, action, 'merge', action.expectedCreatedAt)
-  const generationAtSend = copy.observationGeneration
+  const expectedCreatedAt = action.expectedCreatedAt
   // Why at the handoff: a paired call first awaits compatibility, and the copy can retire meanwhile.
   const markSentIfStillLive = (): void => {
     if (
@@ -265,20 +270,39 @@ export async function runProtectedFolderNoteAction(args: {
     }
     sentActions.add(action)
   }
-  let reply: unknown
-  try {
-    reply = await mergeFolderDiffComments(copy.owner, request, markSentIfStillLive)
-  } catch (err) {
-    return fail(
-      err instanceof FolderNoteWriteNotSentError ? err.message : 'no answer',
-      !isDefinitiveFolderNoteRefusal(err)
-    )
+  const write = async (request: ReturnType<typeof folderNoteRequest>) => {
+    let reply: unknown
+    try {
+      reply = await mergeFolderDiffComments(copy.owner, request, markSentIfStillLive)
+    } catch (err) {
+      return fail(
+        err instanceof FolderNoteWriteNotSentError ? err.message : 'no answer',
+        !isDefinitiveFolderNoteRefusal(err)
+      )
+    }
+    const receipt = checkFolderNoteReceipt(reply, request)
+    if (!receipt) {
+      const refusal = isDefinitiveRefusalReply(reply, request)
+      return fail(refusal ?? 'unverifiable reply', refusal === null)
+    }
+    return receipt
   }
-  const receipt = checkFolderNoteReceipt(reply, request)
-  if (!receipt) {
-    const refusal = isDefinitiveRefusalReply(reply, request)
-    return fail(refusal ?? 'unverifiable reply', refusal === null)
+  if (action.replayAdds) {
+    // Cleanup can already have made the edit an add-if-absent, so it needs no replay for that id.
+    const delta = new Map([...action.replayAdds].filter(([id]) => action.before.has(id)))
+    if (delta.size > 0) {
+      const replay = { seq: nextFolderNoteSeq(), before: new Map(), delta }
+      const { verdict } = await write(
+        folderNoteRequest(copy.owner, replay, 'merge', expectedCreatedAt)
+      )
+      if (replayLost(verdict, delta, action)) {
+        return fail('another change won', true)
+      }
+      copy.dirty = true
+    }
   }
+  const generationAtSend = copy.observationGeneration
+  const receipt = await write(folderNoteRequest(copy.owner, action, 'merge', expectedCreatedAt))
   // A row replaced while this was out shows nothing more, but the caller still learns what the host did.
   const showing = isCurrentCopy(copy) && noticeOutsideReplacement(copy, get)
   const satisfied = recordConfirmed(copy, get, action, receipt)

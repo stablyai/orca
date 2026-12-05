@@ -31,6 +31,7 @@ export type FolderNoteAction = {
   // Ids in the action's scope that look done only because an earlier queued action changed them:
   // id → that latest earlier action. The action took effect only if those did too.
   borrowed: Map<string, FolderNoteAction>
+  replayAdds?: Map<string, DiffComment>
   // What it needs of each borrowed id.
   scope: FolderNoteScope | undefined
   /** Resolves once with the ids whose intended version the host holds (empty: unconfirmed). */
