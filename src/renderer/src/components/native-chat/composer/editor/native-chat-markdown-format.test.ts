@@ -295,6 +295,30 @@ describe('markdown formatting keeps what the message says', () => {
     expect(run('## > quoted', 'bold')).toBe('## **> quoted**')
   })
 
+  it('leaves HTML in a container and the inside of a code span alone', () => {
+    const html = '> <div>\n> ## literal\n> </div>'
+    expect(run(html, 'paragraph', 12, 12)).toBe(html)
+    expect(run('`alpha\nbeta`', 'heading1', 8, 8)).toBe('`alpha\nbeta`')
+    expect(run('`alpha\nbeta`', 'bulletList', 8, 8)).toBe('`alpha\nbeta`')
+  })
+
+  it('toggles off markers written with a tab or without a space', () => {
+    expect(run('-\titem', 'bulletList')).toBe('item')
+    expect(run('1.\titem', 'numberedList')).toBe('item')
+    expect(run('>note', 'quote')).toBe('note')
+    expect(run('- [x]\titem', 'taskList')).toBe('item')
+  })
+
+  it('moves what an item holds out with its marker', () => {
+    const nested = '10. parent\n\n    | a |\n    | --- |\n    | x |'
+    expect(run(nested, 'numberedList', 0, 10)).toBe('parent\n\n| a |\n| --- |\n| x |')
+    expect(run('- [ ] task\n  more', 'taskList', 0, 10)).toBe('task\nmore')
+  })
+
+  it('starts a list again from 1 after the largest number a marker may have', () => {
+    expect(run('999999999. a\nb', 'numberedList', 13, 14)).toBe('999999999. a\n1. b')
+  })
+
   it('reads the table around a bare carriage return', () => {
     const text = 'intro\rtext\n\n| a |\n| --- |'
     const delimiter = text.length - 2

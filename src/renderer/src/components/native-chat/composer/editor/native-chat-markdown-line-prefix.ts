@@ -19,17 +19,19 @@ export type MarkdownFormatEdit = {
 
 export type LinePrefixCommand = 'bulletList' | 'numberedList' | 'taskList' | 'quote'
 
+// A space or a tab ends a list marker; a quote's `>` needs neither.
 const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
-  bulletList: /^(\s*)[-*+] (?!\[[ xX]\] )/,
-  numberedList: /^(\s*)\d{1,9}[.)] /,
-  taskList: /^(\s*)[-*+] \[[ xX]\] /,
-  quote: /^(\s*)> /
+  bulletList: /^(\s*)[-*+][ \t]+(?![ \t]|\[[ xX]\][ \t])/,
+  numberedList: /^(\s*)\d{1,9}[.)][ \t]+/,
+  taskList: /^(\s*)[-*+][ \t]+\[[ xX]\][ \t]+/,
+  quote: /^(\s*)>[ \t]?/
 }
 
 // A tenth digit makes a number text, not a list marker.
-const ANY_LINE_PREFIX = /^(\s*)(?:[-*+] (?:\[[ xX]\] )?|\d{1,9}[.)] |> )/
-const NUMBERED_ITEM = /^[ \t]*(\d{1,9})[.)] /
-const NEST_MARKER = /^(?:[-*+]|\d{1,9}[.)]) +/
+const ANY_LINE_PREFIX = /^(\s*)(?:[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d{1,9}[.)][ \t]+|>[ \t]?)/
+const NUMBERED_ITEM = /^[ \t]*(\d{1,9})[.)][ \t]/
+const NEST_MARKER = /^(?:[-*+]|\d{1,9}[.)])[ \t]+/
+const MAX_ITEM_NUMBER = 999_999_999
 
 const LINE_MARKERS: Record<Exclude<LinePrefixCommand, 'numberedList'>, string> = {
   bulletList: '- ',
@@ -58,26 +60,44 @@ export function linesOf(nodes: readonly Nodes[]): Set<number> {
   return lines
 }
 
-/** Lines no style or marker may touch: code, rules, definitions and HTML. */
-export function literalLines(nodes: readonly Nodes[]): Set<number> {
-  return linesOf(
-    nodes.filter(
-      ({ type, position }) =>
-        type === 'code' ||
-        type === 'thematicBreak' ||
-        type === 'definition' ||
-        (type === 'html' && position!.start.column === 1)
-    )
+/** HTML that stands as a block, in a quote or list item too, rather than a tag inside a line. */
+function htmlBlocks(nodes: readonly Nodes[]): Nodes[] {
+  return nodes.flatMap((node) =>
+    node.type === 'root' || node.type === 'blockquote' || node.type === 'listItem'
+      ? node.children.filter(({ type, position }) => type === 'html' && position)
+      : []
   )
 }
 
-/** Lines a list or heading marker would break: the literal ones, tables and underlined headings. */
+/** Lines no style or marker may touch: code, rules, definitions and HTML. */
+export function literalLines(nodes: readonly Nodes[]): Set<number> {
+  return linesOf([
+    ...nodes.filter(
+      ({ type }) => type === 'code' || type === 'thematicBreak' || type === 'definition'
+    ),
+    ...htmlBlocks(nodes)
+  ])
+}
+
+/** Lines a list or heading marker would break: the literal ones, tables, underlined headings, and
+ *  the lines a code span runs on to, where the marker would land inside the span. */
 export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
   const setext = nodes.filter(
     ({ type, position }) => type === 'heading' && position!.end.line > position!.start.line
   )
-  const whole = linesOf([...nodes.filter(({ type }) => type === 'table'), ...setext])
-  return new Set([...literalLines(nodes), ...whole])
+  const lines = new Set([
+    ...literalLines(nodes),
+    ...linesOf([...nodes.filter(({ type }) => type === 'table'), ...setext])
+  ])
+  for (const { type, position } of nodes) {
+    if (type === 'inlineCode') {
+      // Lines count from 1 here and from 0 in the set, so this is the span's second line on.
+      for (let line = position!.start.line; line < position!.end.line; line++) {
+        lines.add(line)
+      }
+    }
+  }
+  return lines
 }
 
 type LineBlock = { start: number; end: number; lines: string[] }
@@ -111,7 +131,8 @@ function nextNumber(above: readonly string[], indent: number): number {
       continue
     }
     const item = width === indent ? NUMBERED_ITEM.exec(line) : null
-    return item ? Number(item[1]) + 1 : 1
+    // Past the largest marker, a valid `1.` goes on with the list as well.
+    return item && Number(item[1]) < MAX_ITEM_NUMBER ? Number(item[1]) + 1 : 1
   }
   return 1
 }
@@ -126,7 +147,9 @@ function numberer(above: readonly string[]): (indent: number) => string {
     if (levels.at(-1)?.indent !== indent) {
       levels.push({ indent, next: levels.length > 0 ? 1 : nextNumber(above, indent) })
     }
-    return `${levels.at(-1)!.next++}. `
+    const level = levels.at(-1)!
+    level.next = level.next > MAX_ITEM_NUMBER ? 1 : level.next
+    return `${level.next++}. `
   }
 }
 
@@ -158,7 +181,7 @@ function nester() {
 function contentColumn(line: string): number | null {
   const space = leadingSpace(line)
   const marker = NEST_MARKER.exec(line.slice(space.length))
-  return marker ? columns(space) + marker[0].length : null
+  return marker ? columns(space + marker[0]) : null
 }
 
 /** The new lines for the selection, then for the unselected lines nested under it that must move. */
@@ -215,6 +238,52 @@ function addLinePrefix(
   return { selected, moved: moved.slice(0, changed) }
 }
 
+/** The selected lines without their markers, then the unselected lines nested under them, moved
+ *  out by as much as a list marker took, so a table or code in an item does not become code. */
+function removeLinePrefix(
+  lines: readonly string[],
+  below: readonly string[],
+  pattern: RegExp,
+  marked: (line: string, index: number) => boolean,
+  list: boolean
+): { selected: string[]; moved: string[] } {
+  let parent: { content: number; shift: number } | null = null
+  // The line moved out of the item, the line itself when blank, or null when not in the item.
+  const outdent = (line: string): string | null => {
+    if (!parent || line.trim() === '') {
+      return parent ? line : null
+    }
+    const space = leadingSpace(line)
+    const width = columns(space)
+    return width >= parent.content
+      ? `${' '.repeat(width - parent.shift)}${line.slice(space.length)}`
+      : null
+  }
+  const selected = lines.map((line, index) => {
+    if (!marked(line, index)) {
+      const out = outdent(line)
+      parent = out === null ? null : parent
+      return out ?? line
+    }
+    const indent = columns(pattern.exec(line)![1])
+    // A task's checkbox is its text: what it holds lines up after the bullet.
+    const content = contentColumn(line)
+    parent = list && content !== null ? { content, shift: content - indent } : null
+    return line.replace(pattern, '$1')
+  })
+  const moved: string[] = []
+  let changed = 0
+  for (const line of below) {
+    const out = outdent(line)
+    if (out === null) {
+      break
+    }
+    moved.push(out)
+    changed = out === line ? changed : moved.length
+  }
+  return { selected, moved: moved.slice(0, changed) }
+}
+
 /** Adds the list or quote marker to the selected lines, or removes it when all of them have it. */
 export function linePrefixEdit(
   text: string,
@@ -236,14 +305,14 @@ export function linePrefixEdit(
   if (!quote && block.lines.every((_, index) => literal(index))) {
     return edit(start, start, '', start, end)
   }
-  if (block.lines.every((line, index) => marked(line, index) || (!quote && literal(index)))) {
-    return transformLines(text, start, end, (lines) =>
-      lines.map((line, index) => (marked(line, index) ? line.replace(pattern, '$1') : line))
-    )
-  }
   const above = text.slice(0, block.start).split('\n').slice(0, -1)
   const below = block.end < text.length ? text.slice(block.end + 1).split('\n') : []
-  const { selected, moved } = addLinePrefix(command, block.lines, above, below, literal)
+  const removing = block.lines.every(
+    (line, index) => marked(line, index) || (!quote && literal(index))
+  )
+  const { selected, moved } = removing
+    ? removeLinePrefix(block.lines, below, pattern, marked, !quote)
+    : addLinePrefix(command, block.lines, above, below, literal)
   const replaced = below.slice(0, moved.length).reduce((sum, line) => sum + line.length + 1, 0)
   return edit(
     block.start,

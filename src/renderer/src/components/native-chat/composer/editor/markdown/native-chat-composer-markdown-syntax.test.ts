@@ -63,6 +63,25 @@ describe('composer Markdown syntax', () => {
     expect(styled('go to https://z.dev now').marks).toEqual(['link:https://z.dev'])
   })
 
+  it('links a reference only to a definition the parser reads as one', () => {
+    // Inside HTML, the definition is HTML text.
+    expect(styled('[r]\n\n<!--\n[r]: https://example.com\n-->').marks).toEqual([])
+    // A definition may put its address on the next line.
+    expect(styled('[label][r]\n\n[r]:\n  https://example.com').marks).toEqual(['link:[label][r]'])
+    // A line that only looks like a definition styles nothing else in the message.
+    const prose =
+      '[r]\n\nother user prose here must stay plain\n\n[r]: https://example.com invalid title'
+    expect(styled(prose).marks).toEqual(['link:https://example.com'])
+  })
+
+  it('reads an HTML block across blank lines as one block', () => {
+    expect(styled('<!--\n\n| a |\n| --- |\n| x |\n-->').lines).toEqual([])
+    expect(styled('<!--\n\n| a |\n-->\n\n| b |\n| --- |').lines).toEqual([
+      '5:table-header',
+      '6:table-separator'
+    ])
+  })
+
   it('leaves delimiters inside paths and filenames as text', () => {
     expect(
       styled(

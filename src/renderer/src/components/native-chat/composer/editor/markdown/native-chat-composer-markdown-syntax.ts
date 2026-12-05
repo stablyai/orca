@@ -4,11 +4,13 @@ import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import {
-  closesFence,
-  fencedLines,
-  openingFence,
-  type FencedBlock
-} from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+  codeBlock,
+  markdownChunks,
+  type CodeBlock,
+  type MarkdownChunk
+} from './native-chat-composer-markdown-chunks'
+
+export type { CodeBlock, MarkdownChunk } from './native-chat-composer-markdown-chunks'
 
 export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code' | 'link'
 
@@ -37,22 +39,7 @@ export type MarkdownSyntax = {
 
 type Range = { from: number; to: number }
 
-/** A fenced block by line: the opening fence, its body, and the closing fence when there is one. */
-export type CodeBlock = {
-  open: number
-  close: number | null
-  /** The line's info string, which the language picker rewrites. */
-  info: Range
-  language: string
-  body: Range
-}
-
-/** A blank-line separated block of the text, or one fenced code block. */
-export type MarkdownChunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
-
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
-
-const DEFINITION_LINE = /^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm
 
 /** Every node of the text that has a place in it, as the preview reads it, parents first. */
 export function markdownNodes(text: string): Nodes[] {
@@ -89,37 +76,59 @@ function delimiterCount(text: string): number {
   return count
 }
 
+/** A block's styling, and the reference definitions the parser found in it. */
+type ParsedBlock = Omit<MarkdownSyntax, 'code'> & { definitions: string[] }
+
 /** One parsed block, by its text, so the next read reparses only the blocks that changed. */
-export type MarkdownBlocks = ReadonlyMap<string, Omit<MarkdownSyntax, 'code'>>
+export type MarkdownBlocks = ReadonlyMap<string, ParsedBlock>
 
 /** The styling the text calls for. Blocks found in `previous` are reused; the returned blocks are
- *  this text's, to pass back on the next read. */
+ *  this text's, to pass back on the next read. `definitions` changes when the text of any
+ *  reference definition does, which can restyle blocks that did not change. */
 export function readMarkdownSyntax(
   input: string,
   previous: MarkdownBlocks = new Map()
-): { syntax: MarkdownSyntax; blocks: MarkdownBlocks; chunks: MarkdownChunk[] } {
+): {
+  syntax: MarkdownSyntax
+  blocks: MarkdownBlocks
+  chunks: MarkdownChunk[]
+  definitions: string
+} {
   // A bare CR is a line break to the parser but not to the editor; same length keeps offsets.
   const text = input.replaceAll('\r', ' ')
   const syntax: MarkdownSyntax = { marks: [], lines: [], bullets: [], tasks: [], code: [] }
-  const blocks = new Map<string, Omit<MarkdownSyntax, 'code'>>()
+  const blocks = new Map<string, ParsedBlock>()
   const chunks = [...markdownChunks(text)]
+  const parsed = (source: string, definitions = ''): ParsedBlock => {
+    const key = definitions ? `${source}\n\n${definitions}` : source
+    // The length tells a block's own text from one with definitions after it.
+    const id = `${source.length}:${key}`
+    const block = blocks.get(id) ?? previous.get(id) ?? parseBlock(key, source.length)
+    blocks.set(id, block)
+    return block
+  }
+  const sources = chunks.map((chunk) => {
+    const source = text.slice(chunk.from, chunk.to)
+    const parsable =
+      chunk.kind === 'markdown' &&
+      source.length <= MAX_PARSED_BLOCK &&
+      delimiterCount(source) <= MAX_DELIMITERS
+    return parsable ? source : null
+  })
   // A `[label][ref]` link needs its definition, which usually sits in another block.
-  const definitions = chunks
-    .filter(({ kind }) => kind === 'markdown')
-    .flatMap(({ from, to }) => text.slice(from, to).match(DEFINITION_LINE) ?? [])
-    .join('\n')
-  for (const chunk of chunks) {
+  const definitions = sources
+    .flatMap((source) => (source === null ? [] : parsed(source).definitions))
+    .join('\n\n')
+  for (const [ordinal, chunk] of chunks.entries()) {
     if (chunk.kind === 'code') {
       syntax.code.push(codeBlock(text, chunk))
       continue
     }
-    const source = text.slice(chunk.from, chunk.to)
-    if (source.length > MAX_PARSED_BLOCK || delimiterCount(source) > MAX_DELIMITERS) {
+    const source = sources[ordinal]
+    if (source === null) {
       continue
     }
-    const key = definitions && source.includes('[') ? `${source}\n\n${definitions}` : source
-    const block = blocks.get(key) ?? previous.get(key) ?? parseBlock(key)
-    blocks.set(key, block)
+    const block = definitions && source.includes('[') ? parsed(source, definitions) : parsed(source)
     const at = <T extends Range>(range: T): T => ({
       ...range,
       from: range.from + chunk.from,
@@ -136,72 +145,12 @@ export function readMarkdownSyntax(
       }))
     )
   }
-  return { syntax, blocks, chunks }
+  return { syntax, blocks, chunks, definitions }
 }
 
-/** Blank-line separated blocks, with every fenced code block as its own chunk. */
-function* markdownChunks(text: string): Generator<MarkdownChunk> {
-  let open: MarkdownChunk | null = null
-  let code: FencedBlock | null = null
-  for (const { line, index, block, closes } of fencedLines(text)) {
-    // A list item's code block ends with the item, closed or not.
-    if (code && block !== code) {
-      yield open!
-      open = null
-      code = null
-    }
-    if (block) {
-      if (block !== code) {
-        if (open) {
-          yield open
-        }
-        open = { kind: 'code', line: index, from: line.start, to: line.end }
-        code = block
-      }
-      open!.to = line.end
-      if (closes) {
-        yield open!
-        open = null
-        code = null
-      }
-    } else if (line.text.trim() === '') {
-      if (open) {
-        yield open
-      }
-      open = null
-    } else if (open) {
-      open.to = line.end
-    } else {
-      open = { kind: 'markdown', line: index, from: line.start, to: line.end }
-    }
-  }
-  if (open) {
-    yield open
-  }
-}
-
-function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
-  const lines = text.slice(chunk.from, chunk.to).split('\n')
-  const first = lines[0]
-  const fence = openingFence(first)!
-  const infoStart = first.indexOf(fence.marker) + fence.marker.length
-  const info = first.slice(infoStart)
-  const closed = lines.length > 1 && closesFence(lines.at(-1)!, fence)
-  const bodyFrom = chunk.from + first.length + 1
-  return {
-    open: chunk.line,
-    close: closed ? chunk.line + lines.length - 1 : null,
-    info: { from: chunk.from + infoStart, to: chunk.from + first.length },
-    language: info.trim().split(/\s/)[0]?.toLowerCase() ?? '',
-    body: {
-      from: Math.min(bodyFrom, chunk.to),
-      to: closed ? Math.max(bodyFrom, chunk.to - lines.at(-1)!.length - 1) : chunk.to
-    }
-  }
-}
-
-function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
-  const block: Omit<MarkdownSyntax, 'code'> = { marks: [], lines: [], bullets: [], tasks: [] }
+/** The styling of `source` up to `limit`; what follows is context, such as definitions. */
+function parseBlock(source: string, limit: number): ParsedBlock {
+  const block: ParsedBlock = { marks: [], lines: [], bullets: [], tasks: [], definitions: [] }
   const lineStarts = [0]
   for (let index = source.indexOf('\n'); index !== -1; index = source.indexOf('\n', index + 1)) {
     lineStarts.push(index + 1)
@@ -211,12 +160,16 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
   const visit = (node: Nodes): void => {
     const from = node.position?.start.offset
     const to = node.position?.end.offset
-    if (from === undefined || to === undefined) {
+    if (from === undefined || to === undefined || from >= limit) {
       return
     }
     const firstLine = node.position!.start.line - 1
     const lastLine = node.position!.end.line - 1
     if (node.type === 'code' || node.type === 'html') {
+      return
+    }
+    if (node.type === 'definition') {
+      block.definitions.push(source.slice(from, to))
       return
     }
     if (node.type === 'inlineCode') {
@@ -288,7 +241,16 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
   }
   const tree: Root = parser.parse(source)
   visit(tree)
-  return block
+  // Only what lies in the block's own text is drawn.
+  const inside = (range: Range): boolean => range.to <= limit
+  const lines = source.slice(0, limit).split('\n').length
+  return {
+    marks: block.marks.filter(inside),
+    lines: block.lines.filter((line) => line.line < lines),
+    bullets: block.bullets.filter(inside),
+    tasks: block.tasks.filter(inside),
+    definitions: block.definitions
+  }
 }
 
 function runLength(text: string, from: number): number {

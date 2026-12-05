@@ -17,6 +17,8 @@ export type Styling = {
   syntax: MarkdownSyntax | null
   blocks: MarkdownBlocks
   chunks: MarkdownChunk[]
+  /** The draft's reference definitions; a change restyles links in blocks the edit did not touch. */
+  definitions: string
   /** What an IME composition changed since the last redraw, as document positions. */
   dirty: { from: number; to: number } | null
   /** Off for drafts with more line styles than can be redrawn cheaply on each keystroke. */
@@ -45,6 +47,7 @@ export const EMPTY_STYLING: Styling = {
   syntax: null,
   blocks: new Map(),
   chunks: [],
+  definitions: '',
   dirty: null,
   lineStyles: true,
   styles: DecorationSet.empty
@@ -80,7 +83,7 @@ export function applyStyling(
     highlights.keep(new Set())
     return { ...EMPTY_STYLING, enabled, focused }
   }
-  const { syntax, blocks, chunks } = readMarkdownSyntax(index.text, previous.blocks)
+  const { syntax, blocks, chunks, definitions } = readMarkdownSyntax(index.text, previous.blocks)
   const framed = syntax.code.filter((block) => framedCodeLines(index, block) !== null)
   highlights.keep(new Set(framed.map((block) => syntax.code.indexOf(block))))
   // Each line style is a node decoration, and ProseMirror checks every one against the document
@@ -92,7 +95,13 @@ export function applyStyling(
   const draw = (range: { from: number; to: number }) =>
     chunkDecorations(index, syntax, highlights, range, lineStyles)
   let styles: DecorationSet
-  if (meta === true || !previous.index || !previous.enabled || previous.lineStyles !== lineStyles) {
+  if (
+    meta === true ||
+    !previous.index ||
+    !previous.enabled ||
+    previous.lineStyles !== lineStyles ||
+    previous.definitions !== definitions
+  ) {
     styles = DecorationSet.create(state.doc, draw({ from: 0, to: index.text.length }))
   } else {
     // Only the chunks an edit touched are redrawn; the rest move with the text. Steps that put
@@ -112,7 +121,18 @@ export function applyStyling(
       .remove(mapped.find(index.position(range.from), index.position(range.to)))
       .add(state.doc, draw(range))
   }
-  return { enabled, focused, index, syntax, blocks, chunks, dirty: null, lineStyles, styles }
+  return {
+    enabled,
+    focused,
+    index,
+    syntax,
+    blocks,
+    chunks,
+    definitions,
+    dirty: null,
+    lineStyles,
+    styles
+  }
 }
 
 // Lines styled times lines in the draft: ProseMirror's check per keystroke stays near a millisecond.

@@ -49,6 +49,22 @@ describe('Shift+Enter on a markdown table', () => {
     )
   })
 
+  it('continues a table inside a list item, at any depth', () => {
+    expect(lineBreak('1. | a | b |\n   | --- | --- |\n   | x |^')).toBe(
+      '1. | a | b |\n   | --- | --- |\n   | x |\n   | ^ |  |'
+    )
+    expect(lineBreak('- item\n\n  - item\n\n    | a |\n    | --- |\n    | x |^')).toBe(
+      '- item\n\n  - item\n\n    | a |\n    | --- |\n    | x |\n    | ^ |'
+    )
+    // HTML opened in the item holds the rows under it.
+    expect(lineBreak('- <div>\n  | a |\n  | --- |\n  |  |^')).toBeNull()
+  })
+
+  it('leaves lines inside an HTML block as HTML text', () => {
+    expect(lineBreak('<!--\n>^\n-->')).toBeNull()
+    expect(lineBreak('<!--\n- item^\n-->')).toBeNull()
+  })
+
   it('takes the column count from the header, not from a ragged row', () => {
     expect(lineBreak('| a | b | c |\n|---|---|---|\n| 1 |^')).toBe(
       '| a | b | c |\n|---|---|---|\n| 1 |\n| ^ |  |  |'
