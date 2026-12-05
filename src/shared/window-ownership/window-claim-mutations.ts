@@ -6,7 +6,7 @@ import { splitWorktreeId } from '../worktree/id'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
-  isStage1WindowClaim,
+  isTabWindowClaims,
   parseWindowClaim,
   projectIdentityOf,
   workspaceIdentityOf,
@@ -32,8 +32,18 @@ export type ClaimReconciliationRow = {
   readonly isArchived?: boolean
 }
 
-/** Filter claims across all windows; any window whose primary claim drops is marked to close. */
-function filterWindowClaims(
+/** Whether a window left with `kept` closes: a tab window once no group claim is left (S4), any other
+ * window once its primary claim drops. */
+function closesAfterDrop(
+  claims: readonly WindowClaim[],
+  kept: readonly WindowClaim[],
+  primaryDropped: boolean
+): boolean {
+  return kept.length === 0 || (primaryDropped && !isTabWindowClaims(claims))
+}
+
+/** Filter claims across all windows, marking each window that the drop closes. */
+export function filterWindowClaims(
   windows: readonly WindowClaims[],
   shouldDrop: (claim: WindowClaim, windowKey: string) => boolean
 ): WindowClaimMutationResult {
@@ -60,7 +70,7 @@ function filterWindowClaims(
       continue
     }
     affectedWindowKeys.push(entry.windowKey)
-    if (primaryDropped || kept.length === 0) {
+    if (closesAfterDrop(entry.claims, kept, primaryDropped)) {
       windowsToClose.push(entry.windowKey)
     } else {
       nextWindows.push({ windowKey: entry.windowKey, claims: kept })
@@ -69,7 +79,19 @@ function filterWindowClaims(
   return { windows: nextWindows, windowsToClose, affectedWindowKeys }
 }
 
-/** Exclusively assign a stage-1 claim to a non-main window, moving it out of any previous holder. */
+/** A group claim goes only to a window holding nothing but groups of its workspace; other claims never
+ * go to a tab window (S3). */
+function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolean {
+  if (claims.length === 0) {
+    return true
+  }
+  if (claim.kind !== 'group') {
+    return !isTabWindowClaims(claims)
+  }
+  return isTabWindowClaims([...claims, claim])
+}
+
+/** Exclusively assign a claim to a non-main window, moving it out of any previous holder. */
 export function assignWindowClaim(
   windows: readonly WindowClaims[],
   targetWindowKey: string,
@@ -79,7 +101,8 @@ export function assignWindowClaim(
     return { windows, windowsToClose: [], affectedWindowKeys: [] }
   }
   const normalizedClaim = parseWindowClaim(claim)
-  if (!normalizedClaim || !isStage1WindowClaim(normalizedClaim)) {
+  const targetEntry = windows.find((entry) => entry.windowKey === targetWindowKey)
+  if (!normalizedClaim || !admitsClaim(targetEntry?.claims ?? [], normalizedClaim)) {
     return { windows, windowsToClose: [], affectedWindowKeys: [] }
   }
   const targetItemId = claimItemIdentity(normalizedClaim)
@@ -107,7 +130,7 @@ export function assignWindowClaim(
     }
     affected.add(entry.windowKey)
     const kept = entry.claims.filter((_, idx) => idx !== existingIndex)
-    if (existingIndex === 0 || kept.length === 0) {
+    if (closesAfterDrop(entry.claims, kept, existingIndex === 0)) {
       windowsToClose.push(entry.windowKey)
     } else {
       nextWindows.push({ windowKey: entry.windowKey, claims: kept })
@@ -147,8 +170,7 @@ export function dropClaimsForItemGone(
     return filterWindowClaims(
       windows,
       (claim) =>
-        claim.kind === 'workspace' &&
-        workspaceIdentityOf(claim.hostId, claim.workspaceKey) === goneId
+        claim.kind !== 'project' && workspaceIdentityOf(claim.hostId, claim.workspaceKey) === goneId
     )
   }
   const goneProjectId = projectIdentityOf(event.hostId, event.repoId)
@@ -156,17 +178,14 @@ export function dropClaimsForItemGone(
     if (claim.kind === 'project') {
       return projectIdentityOf(claim.hostId, claim.repoId) === goneProjectId
     }
-    if (claim.kind === 'workspace') {
-      return (
-        claim.hostId === event.hostId &&
-        splitWorktreeId(claim.workspaceKey)?.repoId === event.repoId
-      )
-    }
-    return false
+    return (
+      claim.hostId === event.hostId && splitWorktreeId(claim.workspaceKey)?.repoId === event.repoId
+    )
   })
 }
 
-/** Drop workspace claims contradicted by a known row (archived or re-created with a new instanceId). */
+/** Drop claims contradicted by a known row: an archived workspace's, or a workspace claim whose row was
+ * re-created with a new instanceId (its group claims drop with its layout's groups). */
 export function pruneStaleClaimsForRows(
   windows: readonly WindowClaims[],
   rows: Iterable<ClaimReconciliationRow>
@@ -179,7 +198,7 @@ export function pruneStaleClaimsForRows(
     }
   }
   return filterWindowClaims(windows, (claim) => {
-    if (claim.kind !== 'workspace') {
+    if (claim.kind === 'project') {
       return false
     }
     const row = rowByIdentity.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
@@ -190,6 +209,7 @@ export function pruneStaleClaimsForRows(
       return true
     }
     return (
+      claim.kind === 'workspace' &&
       claim.instanceId !== undefined &&
       row.instanceId !== undefined &&
       claim.instanceId !== row.instanceId

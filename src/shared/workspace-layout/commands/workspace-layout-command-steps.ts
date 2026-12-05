@@ -163,7 +163,9 @@ export function placeNewTab(
   } else {
     const anchor = anchorGroup === group ? placement.afterTabId : undefined
     if (context.visibility) {
-      const visibleIds = new Set(workspace.tabs.filter(context.visibility).map((entry) => entry.id))
+      const visibleIds = new Set(
+        workspace.tabs.filter(context.visibility.tab).map((entry) => entry.id)
+      )
       const shown = group.tabOrder.filter((id) => id !== replacingTabId && visibleIds.has(id))
       const inserted = insertTabIdIntoOrder(shown, tabs, tab.id, tab.isPinned === true, anchor)
       tabOrder = [...group.tabOrder]
