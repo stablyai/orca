@@ -17,6 +17,7 @@ import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
+import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 
 export type AutomationListPayload = {
   automations: Automation[]
@@ -146,7 +147,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
       const wontFire = result.wontFire?.[automation.id]
       const inChat = formatRunsInChat(automation)
-      return `${automation.id}  ${automation.name}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
+      return `${automation.id}  ${terminalSafeLine(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
     .join('\n\n')
 }
@@ -312,7 +313,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${run.title}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${terminalSafeLine(run.title)}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
     )
     .join('\n\n')
 }
