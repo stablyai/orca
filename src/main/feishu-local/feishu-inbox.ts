@@ -25,7 +25,8 @@ import {
   claimFeishuGroupTopic,
   cleanupFeishuInbox,
   insertFeishuInbound,
-  readFeishuPending
+  readFeishuPending,
+  releaseFeishuGroupTopic
 } from './feishu-inbox-admission'
 
 /** One database per installation. A CLI app can belong to just one Orca profile and bot. */
@@ -111,6 +112,9 @@ export class FeishuInbox {
   }
   claimGroupTopic(account: string, groupKey: string, now: number): boolean {
     return claimFeishuGroupTopic(this.db, account, groupKey, now)
+  }
+  releaseGroupTopic(account: string, groupKey: string): void {
+    releaseFeishuGroupTopic(this.db, account, groupKey)
   }
   cleanup(now: number): void {
     cleanupFeishuInbox(this.db, now)

@@ -12,6 +12,12 @@ import {
   type FeishuGroupMessage
 } from './feishu-message'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
+import {
+  FEISHU_MAX_REFUSALS_PER_ACCOUNT,
+  FEISHU_RECORD_MAX_AGE_MS,
+  FEISHU_REVIEW_RETENTION_MS,
+  FEISHU_SETTLED_RETENTION_MS
+} from './feishu-resource-limits'
 
 const profile = { name: 'example', appId: 'cli_example', brand: 'feishu' }
 const event = {
@@ -386,6 +392,149 @@ it('requires a listed group and a trusted sender for every group message', async
     expect(inbox.accept(cleared, group('oc_group', 'ou_member', 'om_after_clear'))).toBe(false)
   } finally {
     inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('expires idle group topics, refreshes active ones, and releases a reservation', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-group-topic-age-'))
+  const inbox = new FeishuInbox(join(dir, 'inbox.sqlite'))
+  try {
+    const b = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      group: { chatIds: ['oc_group'], senders: ['ou_member'] }
+    })
+    const now = 1_800_000_000_000
+    for (let index = 0; index < 20; index += 1) {
+      expect(inbox.claimGroupTopic(b.account, `topic-${index}`, now)).toBe(true)
+    }
+    expect(inbox.claimGroupTopic(b.account, 'topic-full', now)).toBe(false)
+    expect(inbox.claimGroupTopic(b.account, 'topic-0', now + 6 * 24 * 60 * 60_000)).toBe(true)
+    inbox.cleanup(now + 8 * 24 * 60 * 60_000)
+    for (let index = 20; index < 39; index += 1) {
+      expect(inbox.claimGroupTopic(b.account, `topic-${index}`, now + 8 * 24 * 60 * 60_000)).toBe(
+        true
+      )
+    }
+    expect(inbox.claimGroupTopic(b.account, 'topic-39', now + 8 * 24 * 60 * 60_000)).toBe(false)
+    inbox.releaseGroupTopic(b.account, 'topic-0')
+    expect(inbox.claimGroupTopic(b.account, 'topic-39', now + 8 * 24 * 60 * 60_000)).toBe(true)
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('expires refused sources after seven days and caps each account at the newest 200', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-refusal-age-'))
+  const file = join(dir, 'inbox.sqlite')
+  const now = 1_800_000_000_000
+  try {
+    const inbox = new FeishuInbox(file)
+    const b = inbox.add('scope', 'bot', { appId: 'cli_example', sealedSecret: 'sealed' })
+    expect(
+      inbox.recordRefusal(b.account, {
+        kind: 'dm',
+        id: 'ou_old',
+        at: now - FEISHU_RECORD_MAX_AGE_MS - 1
+      })
+    ).toBe(true)
+    inbox.cleanup(now)
+    inbox.close()
+
+    const afterExpiry = new Database(file)
+    try {
+      expect(afterExpiry.prepare("SELECT 1 FROM refusals WHERE id='ou_old'").get()).toBeUndefined()
+    } finally {
+      afterExpiry.close()
+    }
+
+    const reopened = new FeishuInbox(file)
+    try {
+      for (let index = 0; index < FEISHU_MAX_REFUSALS_PER_ACCOUNT + 5; index += 1) {
+        expect(
+          reopened.recordRefusal(b.account, { kind: 'dm', id: `ou_${index}`, at: now + index })
+        ).toBe(true)
+      }
+    } finally {
+      reopened.close()
+    }
+    const afterCap = new Database(file)
+    try {
+      const row = afterCap
+        .prepare('SELECT COUNT(*) AS count,MIN(at) AS oldest FROM refusals WHERE account=?')
+        .get(b.account)
+      expect(row).toEqual({ count: FEISHU_MAX_REFUSALS_PER_ACCOUNT, oldest: now + 5 })
+    } finally {
+      afterCap.close()
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('retains unfinished and review-pending inbox rows while expiring settled history', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-inbox-retention-'))
+  const file = join(dir, 'inbox.sqlite')
+  const now = 1_800_000_000_000
+  try {
+    const inbox = new FeishuInbox(file)
+    const b = inbox.add('scope', 'bot', { appId: 'cli_example', sealedSecret: 'sealed' })
+    expect(inbox.pair('scope', b, event)).toBe(true)
+    const [paired] = inbox.bindings('scope')
+    const message = (mid: string) => ({
+      ...event,
+      message_id: mid,
+      event_id: `e_${mid}`,
+      create_time: '1800000000001'
+    })
+    for (const mid of ['done-old', 'done-new', 'pending-old', 'review-old', 'review-recent']) {
+      expect(inbox.accept(paired, message(mid))).toBe(true)
+    }
+    inbox.finishReply(b.account, 'done-old', false)
+    inbox.finishReply(b.account, 'done-new', false)
+    inbox.finishReply(b.account, 'review-old', true)
+    inbox.finishReply(b.account, 'review-recent', true)
+    inbox.close()
+
+    const raw = new Database(file)
+    try {
+      raw
+        .prepare(
+          "UPDATE inbox SET created_at=? WHERE mid IN ('done-old','pending-old','review-recent')"
+        )
+        .run(now - 8 * 24 * 60 * 60_000)
+      raw
+        .prepare("UPDATE inbox SET created_at=? WHERE mid='review-old'")
+        .run(now - FEISHU_REVIEW_RETENTION_MS - 1)
+      raw
+        .prepare("UPDATE inbox SET created_at=? WHERE mid='done-new'")
+        .run(now - FEISHU_SETTLED_RETENTION_MS / 2)
+    } finally {
+      raw.close()
+    }
+
+    const reopened = new FeishuInbox(file)
+    try {
+      reopened.cleanup(now)
+    } finally {
+      reopened.close()
+    }
+    const after = new Database(file)
+    try {
+      expect(
+        after
+          .prepare(
+            "SELECT mid FROM inbox WHERE mid IN ('done-old','done-new','pending-old','review-old','review-recent') ORDER BY mid"
+          )
+          .all()
+          .map((row) => row.mid)
+      ).toEqual(['done-new', 'pending-old', 'review-recent'])
+    } finally {
+      after.close()
+    }
+  } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })

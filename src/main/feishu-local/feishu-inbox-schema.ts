@@ -10,7 +10,7 @@ export function initializeFeishuInbox(db: Database.Database): void {
     CREATE TABLE IF NOT EXISTS refusals(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,kind TEXT NOT NULL,id TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(account,kind,id));
     CREATE TABLE IF NOT EXISTS sender_rates(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,sender TEXT NOT NULL,window_start INTEGER NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(account,sender));
     CREATE TABLE IF NOT EXISTS busy_notices(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,sender TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(account,sender));
-    CREATE TABLE IF NOT EXISTS group_topics(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,group_key TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(account,group_key));`)
+    CREATE TABLE IF NOT EXISTS group_topics(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,group_key TEXT NOT NULL,created_at INTEGER NOT NULL,last_seen_at INTEGER NOT NULL,PRIMARY KEY(account,group_key));`)
   if (
     !db
       .prepare('PRAGMA table_info(reply_files)')
@@ -79,11 +79,21 @@ export function initializeFeishuInbox(db: Database.Database): void {
   if (!columns.some((c) => c.name === 'created_at')) {
     db.exec('ALTER TABLE inbox ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0')
   }
+  if (
+    !db
+      .prepare('PRAGMA table_info(group_topics)')
+      .all()
+      .some((c) => c.name === 'last_seen_at')
+  ) {
+    db.exec('ALTER TABLE group_topics ADD COLUMN last_seen_at INTEGER NOT NULL DEFAULT 0')
+    db.exec('UPDATE group_topics SET last_seen_at=created_at WHERE last_seen_at=0')
+  }
   db.prepare('UPDATE inbox SET created_at=? WHERE created_at=0').run(Date.now())
   db.exec(
     'CREATE INDEX IF NOT EXISTS pending_feishu_topics ON inbox(account,group_key) WHERE group_key IS NOT NULL AND reply_done=0'
   )
   db.exec('CREATE INDEX IF NOT EXISTS aged_feishu_messages ON inbox(created_at)')
+  db.exec('CREATE INDEX IF NOT EXISTS idle_feishu_topics ON group_topics(last_seen_at)')
   const refusalKeys = db
     .prepare('PRAGMA table_info(refusals)')
     .all()

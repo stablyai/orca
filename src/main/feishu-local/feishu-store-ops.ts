@@ -15,6 +15,7 @@ const OPS = [
   'pending',
   'claimBusyNotice',
   'claimGroupTopic',
+  'releaseGroupTopic',
   'cleanup',
   'next',
   'groupRoute',
