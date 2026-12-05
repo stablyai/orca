@@ -6,7 +6,6 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
-import { requestSkillFreshnessUpdateDialog } from '../../skills/freshness/skill-freshness-update-dialog'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { runAgentCliUpdateRow, type AgentCliUpdateGroup } from '../updates/AgentCliUpdateList'
 import {
@@ -21,8 +20,7 @@ import {
   type AttentionPopoverActions
 } from './StatusBarAttentionPopover'
 import { useStatusBarAttention, type AttentionHost } from './use-status-bar-attention'
-import { pendingWslRuntimeUpdateHostIds } from './wsl-runtime-update-hosts'
-import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { openAttentionUpdate } from './attention-open-update'
 import type { RestartContinueAdmission } from '../../native-chat-recovery/offers/native-chat-restart-action-turn'
 
 function headlineIcon(headline: AttentionHeadline): React.ReactNode {
@@ -354,26 +352,6 @@ export function StatusBarAttentionPillPresenter({
   ) : null
 }
 
-function openUpdate(id: AttentionUpdateId): void {
-  const state = useAppStore.getState()
-  if (id === 'app') {
-    state.setUpdateCardCollapsed(false)
-  } else if (id === 'servers') {
-    state.setRemoteServerUpdateDialogOpen(true)
-  } else if (id === 'wsl-runtime') {
-    // One host opens its own row, with Update; several open the WSL hosts list.
-    const hostIds = pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable())
-    state.openSettingsPage()
-    state.openSettingsTarget({
-      pane: 'servers',
-      repoId: null,
-      sectionId: hostIds.length === 1 ? hostIds[0] : 'wsl-hosts'
-    })
-  } else {
-    requestSkillFreshnessUpdateDialog()
-  }
-}
-
 function startHost(
   host: AttentionHost | undefined,
   pick: (summary: AttentionHost['summary']) => readonly string[]
@@ -407,7 +385,7 @@ export function attentionHandlers(
           key: host.key,
           admission: startHost(host, (summary) => summary.pendingIds)
         })),
-    onOpenUpdate: openUpdate,
+    onOpenUpdate: (id) => openAttentionUpdate(id),
     onUpdateCli: runAgentCliUpdateRow,
     onUpdateAllClis: () => {
       cliGroups
