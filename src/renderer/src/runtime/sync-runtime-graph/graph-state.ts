@@ -16,6 +16,8 @@ import type {
   TabsProjectionCache,
   UnifiedTabsProjectionCache
 } from './types'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export const NO_TRANSPORT_GRACE_MS = 10_000
 export const RUNTIME_GRAPH_SYNC_COALESCE_MS = 16
@@ -52,6 +54,25 @@ function noIdSetCache<TSource>(): IdSetCache<TSource> | null {
 }
 
 function noWindowViewSources(): readonly unknown[] | null {
+  return null
+}
+
+export type MainListedWorkspacesMemo = {
+  ownerSources: readonly unknown[]
+  activeWorktree: AppState['activeWorktreeId']
+  activeExecutionHost: AppState['activeWorkspaceExecutionHostId']
+  surfaceMaps: readonly [
+    AppState['tabsByWorktree'],
+    AppState['groupsByWorktree'],
+    AppState['unifiedTabsByWorktree'],
+    AppState['browserTabsByWorktree']
+  ]
+  openFilesSnapshot: AppState['openFiles']
+  /** Workspaces with a mobile surface where main does not list terminals. */
+  nonMainWorkspaces: Set<string>
+}
+
+function noMainListedWorkspacesMemo(): MainListedWorkspacesMemo | null {
   return null
 }
 
@@ -92,7 +113,9 @@ export const graphState = {
   /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
   publishedWindowViews: new Map<string, string>(),
   /** The store slices the last view report read; null forces the next one. */
-  windowViewSources: noWindowViewSources()
+  windowViewSources: noWindowViewSources(),
+  /** Incremental non-main-owned workspace set for main-owned layout builds. */
+  mainListedWorkspacesMemo: noMainListedWorkspacesMemo()
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {
@@ -122,12 +145,15 @@ export function getMobileSessionWorktreeIds(
   if (cached && cached.source.every((source, index) => source === sources[index])) {
     return cached.ids
   }
+  // A viewed teammate's workspace is theirs, never published as this window's.
   const ids = new Set<string>([
-    ...Object.keys(state.tabsByWorktree),
-    ...Object.keys(state.groupsByWorktree),
-    ...Object.keys(state.unifiedTabsByWorktree),
-    ...Object.keys(browserTabsByWorktree),
-    ...state.openFiles.map((file) => file.worktreeId)
+    ...ownWorkspaceKeys(state.tabsByWorktree),
+    ...ownWorkspaceKeys(state.groupsByWorktree),
+    ...ownWorkspaceKeys(state.unifiedTabsByWorktree),
+    ...ownWorkspaceKeys(browserTabsByWorktree),
+    ...state.openFiles
+      .map((file) => file.worktreeId)
+      .filter((worktreeId) => !isPersonWorkspaceKey(worktreeId))
   ])
   graphState.cachedMobileSessionWorktreeIds = { source: sources, ids }
   return ids

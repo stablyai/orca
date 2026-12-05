@@ -1,4 +1,3 @@
-import type { BrowserWindow, WebContents } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -11,13 +10,13 @@ import type {
 import type { PtyRendererDeliveryDebugSnapshot } from './delivery/debug'
 import { PtyProducerFlowController } from './delivery/pty-producer-flow-control'
 import { PtyPendingDataDrainQueue } from './delivery/pty-pending-data-drain-queue'
+import type { RetainedHiddenPtyTail } from './delivery/pty-hidden-delivery-tail'
 import type { PendingPtyData } from './delivery/pty-pending-data-drain-contract'
 import { activeRendererPtys } from './delivery/visibility-state'
 import {
   isHiddenPtyDeliveryGateEnabled,
   shouldDropHiddenRendererPtyData
 } from './delivery/pty-hidden-delivery-gate'
-import type { CodexHomePtySpawnedLifecycleArgs, PrepareCodexSessionResume } from './host-env/types'
 import { tryGetProviderForPty } from './provider/registry'
 import {
   PtyWindowHolderRegistry,
@@ -25,53 +24,20 @@ import {
   type PtyWindowDeliverySlot
 } from './delivery/pty-window-holder'
 import type { PtyWritePayload } from './ipc/write-input'
+import type {
+  PtyDataPayload,
+  PtyIpcSessionOptions,
+  PtyRendererDelivery,
+  SerializeResult
+} from './session-types'
 
-export type PtyDataPayload = {
-  id: string
-  data: string
-  seq?: number
-  rawLength?: number
-  transformed?: boolean
-  background?: boolean
-  droppedOutput?: boolean
-  /** The stream is inside an escape (or at an unknown point) where `data` begins, so it cannot resume a stream after a gap. */
-  midEscape?: true | 'unknown'
-}
-
-export type RendererPtyDeliveryAccounting = {
-  sentChars: number
-  ackedChars: number
-  lastSendAtMs: number
-  lastAckAtMs: number | null
-}
-
-export type SerializeResult = {
-  data: string
-  cols: number
-  rows: number
-  seq?: number
-  lastTitle?: string
-  kittyKeyboardFlags?: number
-} | null
-
-export type PtyIpcSessionOptions = {
-  prepareCodexSessionResume?: PrepareCodexSessionResume
-  awaitLocalPtyStartup?: () => Promise<void>
-  awaitLocalPtyProviderStartup?: () => Promise<void>
-  // Recovery reload must preserve live in-process PTYs until restore re-adopts them (#5787).
-  isRecoveryReloadInFlight?: (webContentsId: number) => boolean
-  onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
-  onPtyExit?: (id: string, exitSequence: number) => void
-  /** The OS appearance, for a 'system' theme; absent on a host with no display. */
-  systemPrefersDark?: () => boolean
-}
-
-export type PtyRendererDelivery = Pick<
-  BrowserWindow,
-  'isDestroyed' | 'isFocused' | 'isVisible' | 'isMinimized'
-> & {
-  webContents: Pick<WebContents, 'id' | 'isDestroyed' | 'send' | 'on' | 'removeListener'>
-}
+export type {
+  PtyDataPayload,
+  PtyIpcSessionOptions,
+  PtyRendererDelivery,
+  RendererPtyDeliveryAccounting,
+  SerializeResult
+} from './session-types'
 
 export type PtyIpcSession = {
   ptyWindowHolders: PtyWindowHolderRegistry
@@ -105,6 +71,14 @@ export type PtyIpcSession = {
   producerFlowControl: PtyProducerFlowController
   backgroundedDeliverySyncByPty: Map<string, boolean>
   pendingHeldInputWriteByPty: Map<string, Promise<void>>
+  announcedSpawnedIncarnationByPty: Map<
+    string,
+    {
+      webContents: PtyRendererDelivery['webContents']
+      lifecycleResetCount: number
+      incarnationId: string
+    }
+  >
   syntheticKillExitPtyIds: Map<
     string,
     { cleanupTimer: NodeJS.Timeout; incarnationId: string | undefined }
@@ -180,6 +154,8 @@ export type PtyIpcSession = {
     droppable: boolean
     droppedWhileHidden: boolean
     hiddenDropEpisode?: number
+    restoreMarkerWithheld?: true
+    hiddenTail?: RetainedHiddenPtyTail
     policyChanged: boolean
   }
   transitionSpawnHiddenRendererPtyDeliveryState: (id: string, hidden: boolean) => void
@@ -245,6 +221,7 @@ export function createPtyIpcSession(args: {
     }),
     backgroundedDeliverySyncByPty: new Map(),
     pendingHeldInputWriteByPty: new Map(),
+    announcedSpawnedIncarnationByPty: new Map(),
     syntheticKillExitPtyIds: new Map(),
     retiredRejectedPtyIds: new Map(),
     pendingSerializeRequests: new Map(),

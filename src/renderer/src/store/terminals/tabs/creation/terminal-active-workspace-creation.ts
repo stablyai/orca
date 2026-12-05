@@ -79,10 +79,9 @@ export async function openNewTerminalTabInWorkspace(
     return
   }
   const terminal = get().createTab(worktreeId, groupId, undefined, split ? { split } : undefined)
-  // Switch point: main-first split creation selects and focuses once main's frame draws the tab.
+  // Switch point: main-first creation selects and focuses once main's frame draws the tab.
   if (
     ORCA_LAYOUT_OWNER_IS_MAIN &&
-    split &&
     !(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)
   ) {
     return

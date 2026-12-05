@@ -38,7 +38,10 @@ export class MainSurfacePublisher {
   constructor(private readonly host: MainTerminalSurfacesHost) {
     this.index = new TerminalSurfaceIndex({
       reads: host.reads,
-      hostIds: () => host.store()?.getWorkspaceSessionHostIds?.() ?? [],
+      hostIds: () =>
+        host.store()?.getAllWorkspaceSessionPartitionIds?.() ??
+        host.store()?.getWorkspaceSessionHostIds?.() ??
+        [],
       homeHostId: host.homeHostId,
       savedSession: (hostId) => host.store()?.getWorkspaceSession?.(hostId) ?? null,
       cacheOwner: () => host.store(),

@@ -7,6 +7,7 @@ import { createTerminalTabCreationActions } from './tabs/creation/terminal-tab-c
 import { createTerminalTabAgentLaunchPaneActions } from './tabs/creation/terminal-tab-agent-launch-pane'
 import { createActiveWorkspaceTerminalActions } from './tabs/creation/terminal-active-workspace-creation'
 import { createTerminalTabCloseActions } from './retirement/terminal-tab-close'
+import { closePendingCreatedTerminalTab } from './retirement/terminal-tab-close-layout-owner'
 import { createTerminalTabNavigationActions } from './tabs/terminal-tab-navigation'
 import { createTerminalTabPresentationActions } from './tabs/presentation/terminal-tab-presentation'
 import { createTerminalTabAppearanceActions } from './tabs/presentation/terminal-tab-appearance'
@@ -25,6 +26,8 @@ import { createWorkspaceTerminalHydrationActions } from './hydration/workspace-t
 import { createWorkspaceTerminalReconnectActions } from './hydration/workspace-terminal-reconnect'
 import { createPairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
 import { recordTerminalTabRename } from '@/lib/agent-session/history/session-names/terminal-session-name-recording'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { getTerminalTabOwnerWorktreeIds } from './ownership/terminal-tab-owner-index'
 
 export const createTerminalSlice: (
   ...args: [
@@ -85,7 +88,7 @@ export const createTerminalSlice: (
   ...createTerminalTabCreationActions(set, get),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),
-  ...createTerminalTabCloseActions(set, get),
+  ...withLayoutOwnerPendingTerminalTabClose(createTerminalTabCloseActions(set, get), get),
   ...createTerminalTabNavigationActions(set, get),
   ...withTerminalSessionNameRecording(
     withLayoutOwnerTerminalTabChanges(
@@ -120,6 +123,25 @@ function withLayoutOwnerTerminalTabChanges<
     : actions
 }
 
+/** Switch point: closeTab on an in-flight main-first create routes to main once created. */
+function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'closeTab'>>(
+  actions: T,
+  get: TerminalStoreGet
+): T {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return actions
+  }
+  return {
+    ...actions,
+    closeTab: (tabId, opts) => {
+      if (closePendingCreatedTerminalTab(get, tabId, opts)) {
+        return
+      }
+      actions.closeTab(tabId, opts)
+    }
+  }
+}
+
 /** Every rename, routed or not, names the tab's agent session before it lands, so a close right
  *  after keeps the name in Session History. */
 export function withTerminalSessionNameRecording<
@@ -128,13 +150,19 @@ export function withTerminalSessionNameRecording<
   return {
     ...actions,
     setTabCustomTitle: (tabId, title, opts) => {
-      try {
-        recordTerminalTabRename(get(), tabId, title, {
-          interactive: opts?.recordInteraction !== false
-        })
-      } catch (error) {
-        // Remembering the name for Session History must never block the rename itself.
-        console.warn('[terminal-session-names] could not record tab rename:', error)
+      const state = get()
+      const isTeammateTab = [...getTerminalTabOwnerWorktreeIds(state.tabsByWorktree, tabId)].some(
+        isPersonWorkspaceKey
+      )
+      if (!isTeammateTab) {
+        try {
+          recordTerminalTabRename(state, tabId, title, {
+            interactive: opts?.recordInteraction !== false
+          })
+        } catch (error) {
+          // Remembering the name for Session History must never block the rename itself.
+          console.warn('[terminal-session-names] could not record tab rename:', error)
+        }
       }
       actions.setTabCustomTitle(tabId, title, opts)
     }

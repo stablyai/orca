@@ -13,12 +13,13 @@ import { dedupeTabOrder } from '../../../../../../shared/workspace-layout/tab-gr
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import {
-  createSplitTerminalTabInLayoutOwner,
   recordCreatedTerminalTabInLayoutOwner,
   terminalTabCreateCommand
 } from './terminal-tab-create-through-layout-owner'
+import { tryCreateTerminalTabMainFirst } from './terminal-tab-main-first-create'
 import { normalizeTabStartupCommand } from './terminal-startup-queues'
 import {
   replaceRecordEntries,
@@ -26,11 +27,8 @@ import {
 } from '../../../record-transitions/keyed-record-transitions'
 import { applyRecordOperations } from './terminal-companion-record-operations'
 import {
-  buildSplitTerminalTabCreateCommand,
   buildTerminalTabDraft,
   buildUnifiedTerminalTab,
-  canCreateSplitTabMainFirst,
-  focusedSelectionKey,
   pruneOrphanTerminalGroups,
   resolveAnchoredTabOrder,
   type ReservedTerminalTabIds
@@ -61,7 +59,8 @@ export function createTerminalTabCreationActions(
       const focusIfActive = (tabId: string): void => {
         if (
           shouldActivate &&
-          ownsGlobalSelection(get(), worktreeId) &&
+          (ownsGlobalSelection(get(), worktreeId) ||
+            worktreeId === FLOATING_TERMINAL_WORKTREE_ID) &&
           typeof window !== 'undefined' &&
           typeof requestAnimationFrame === 'function'
         ) {
@@ -254,50 +253,23 @@ export function createTerminalTabCreationActions(
         recordInteractions()
         return tab
       }
-      // Switch point: split-with-new-terminal waits for main's frame instead of drawing ahead.
-      if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
-        split &&
-        splitGroupId &&
-        canCreateSplitTabMainFirst(options)
-      ) {
-        const state = get()
-        const draft = buildTerminalTabDraft(state, worktreeId, shellOverride, options)
-        const command = buildSplitTerminalTabCreateCommand(
-          state,
-          worktreeId,
-          split,
-          splitGroupId,
-          draft,
-          options?.viewMode
-        )
-        if (command) {
-          if (options?.launchAgent === 'zcode') {
-            void warnIfZCodeCannotOpenSession()
-          }
-          const reserved = { id: draft.tab.id, initialLeafId: draft.initialLeafId }
-          const selectionAtSend = focusedSelectionKey(state, worktreeId)
-          if (
-            createSplitTerminalTabInLayoutOwner(state, command, {
-              tab: draft.tab,
-              store: { getState: get },
-              onShown: () => {
-                if (shouldActivate && focusedSelectionKey(get(), worktreeId) === selectionAtSend) {
-                  get().setActiveTab(draft.tab.id)
-                  focusIfActive(draft.tab.id)
-                }
-                recordInteractions()
-              },
-              drawHere: () => {
-                drawHere(false, reserved)
-                focusIfActive(draft.tab.id)
-              }
-            })
-          ) {
-            return draft.tab
-          }
-          return drawHere(true, reserved)
-        }
+      // Switch point: wait for main's frame instead of drawing ahead so new tab and split-new-tab commit once.
+      const mainFirstTab = ORCA_LAYOUT_OWNER_IS_MAIN
+        ? tryCreateTerminalTabMainFirst({
+            get,
+            worktreeId,
+            targetGroupId,
+            shellOverride,
+            options,
+            splitGroupId,
+            shouldActivate,
+            focusIfActive,
+            recordInteractions,
+            drawHere
+          })
+        : null
+      if (mainFirstTab) {
+        return mainFirstTab
       }
       return drawHere(true)
     }

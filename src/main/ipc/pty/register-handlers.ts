@@ -23,6 +23,7 @@ import {
 import { installPtyWriteIpcHandlers } from './ipc/write'
 import { installPtySpawnIpcHandler } from './ipc/spawn'
 import { installPtyLeafMoveIpcHandler } from './ipc/leaf-move'
+import { invalidateHiddenRendererPtyTail } from './delivery/hidden-transition'
 import { installPtyRuntimeController } from './runtime/controller'
 import { installPtySnapshotIpcHandlers } from './ipc/snapshot'
 import {
@@ -45,6 +46,7 @@ import {
   type PtyIpcSessionOptions,
   type PtyRendererDelivery
 } from './session'
+import { sendAdoptedPtySpawnedToRenderer } from './delivery/exit'
 import { wirePtyIpcSession } from './delivery/wire-session'
 import { configureLocalPtyProvider } from './provider/local-configure'
 import { bindProviderListeners } from './provider/bind-listeners'
@@ -116,7 +118,8 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     runtime,
     getSettings,
     getSelectedCodexHomePath,
-    trustedTerminalHandleEnv: session.trustedTerminalHandleEnv
+    trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
+    invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id)
   })
   bindProviderListeners(session)
   setRebindProviderListeners(() => bindProviderListeners(session))
@@ -151,7 +154,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   const adoptStablePaneBound = (adoptArgs: Parameters<typeof adoptStablePane>[2]) =>
     adoptStablePane(runtime, store, {
       ...adoptArgs,
-      onAdopted: (result) => session.sendPtySpawnedToRenderer(result.id)
+      onAdopted: (result) => sendAdoptedPtySpawnedToRenderer(session, result)
     })
 
   // Resolve by PTY owner so CLI operations also reach remote providers.
@@ -185,6 +188,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     pendingHeldInputWriteByPty: session.pendingHeldInputWriteByPty,
     transitionSpawnHiddenRendererPtyDeliveryState:
       session.transitionSpawnHiddenRendererPtyDeliveryState,
+    invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id),
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery
   })
 
@@ -229,7 +233,10 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     runtime
   })
   installPtyResizeVisibilityIpc(session)
-  installPtyInspectIpcHandlers({ getLocalPtyProviderStartupPromise })
+  installPtyInspectIpcHandlers({
+    getLocalPtyProviderStartupPromise,
+    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
+  })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeDiffPanelNoticeIpcHandler({ getLocalPtyProviderStartupPromise })
@@ -278,10 +285,10 @@ export function attachMainPtyWindow(
 /** Detaches the main window slot on close; ignores late close of an already-replaced window. */
 export function detachMainPtyWindow(expectedWindow?: PtyRendererDelivery): void {
   const session = installedPtySession
-  if (!session) {
-    return
-  }
-  if (expectedWindow && session.ptyWindowHolders.getDefaultSlot()?.window !== expectedWindow) {
+  if (
+    !session ||
+    (expectedWindow && session.ptyWindowHolders.getDefaultSlot()?.window !== expectedWindow)
+  ) {
     return
   }
   clearDidFinishLoadHandler()
@@ -300,13 +307,9 @@ export function disposePtyIpc(): void {
     clearTimeout(session.flushTimer)
     session.flushTimer = null
   }
-  for (const { cleanupTimer } of session.syntheticKillExitPtyIds.values()) {
-    clearTimeout(cleanupTimer)
-  }
+  session.syntheticKillExitPtyIds.forEach(({ cleanupTimer }) => clearTimeout(cleanupTimer))
   session.syntheticKillExitPtyIds.clear()
-  for (const cleanupTimer of session.retiredRejectedPtyIds.values()) {
-    clearTimeout(cleanupTimer)
-  }
+  session.retiredRejectedPtyIds.forEach((cleanupTimer) => clearTimeout(cleanupTimer))
   session.retiredRejectedPtyIds.clear()
   session.producerFlowControl.releaseAll()
   session.pendingHeldInputWriteByPty.clear()

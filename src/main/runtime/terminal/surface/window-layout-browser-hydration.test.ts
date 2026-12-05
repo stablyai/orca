@@ -100,9 +100,11 @@ describe('WorkspaceLayoutStream desktop-window browser hydration', () => {
     const popoutEvents: WorkspaceLayoutStreamEvent[] = []
     const popoutSub = stream.subscribeForWindow({
       windowKey: 'win-popout',
-      ownsWorkspaceKey: (key) =>
+      shareOf: (key) =>
         (owners.get(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)) ?? MAIN_WINDOW_KEY) ===
-        'win-popout',
+        'win-popout'
+          ? { kind: 'all' }
+          : { kind: 'none' },
       onEvent: (event) => popoutEvents.push(event)
     })
 

@@ -141,7 +141,7 @@ export type TuiIdleEvaluationInput = {
   readAgentRuleVerdict: () => AgentStateVerdict | null
   /** Whether an overlay on the agent's screen refuses input; null with no rule or no screen. */
   readScreenInputVeto: () => boolean | null
-  /** Reused-pane waits only: Claude's caught-up composer, painted by the running command, holds no text. */
+  /** Reused-pane waits only: Claude's or Antigravity's caught-up empty composer, painted by the running command. */
   readReusableComposer?: () => boolean
   readLaunchUnexpectedComposerText?: () => boolean
   /** Whether the tail rests at a screen where a human must sign in (agy's login menu). */
@@ -268,6 +268,16 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
       ? READY_STRONG
       : { kind: 'pending', quietForeground: 'closed' }
   }
+  // Vibe's OSC 7501 says working while a queued prompt awaits its turn under a spinner-free
+  // composer; on Windows it sends none and its composer rule decides alone (#56911).
+  if (
+    input.agent === 'mistral-vibe' &&
+    ((input.firstPartyStatus?.state === 'working' &&
+      hasFreshWorkingFirstPartyStatus(input.firstPartyStatus)) ||
+      input.record.lastAgentStatus === 'working')
+  ) {
+    return WORKING
+  }
   // Both settle at tier 1; prefer memoized title lookup over a multi-KB body scan.
   if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {
     return READY_STRONG
@@ -315,7 +325,11 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
       input.quiescenceMs,
       input.launchReadiness || input.statusRetired,
       input.readCommandPainted
-    )
+    ) ||
+      (input.agent === 'antigravity' &&
+        ruled.ruleId === 'composer_not_shown' &&
+        hasQuietOutput(input.record, input.quiescenceMs) &&
+        input.readReusableComposer?.() === true)
       ? READY_WEAK
       : { kind: 'pending', quietForeground: 'closed' }
   }
@@ -331,7 +345,11 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
     return READY_WEAK
   }
   // A reused Claude can take a brief at its empty composer while its title still names the wrapper.
-  if (input.record.lastAgentStatus === null && input.readReusableComposer?.()) {
+  if (
+    input.agent !== 'antigravity' &&
+    input.record.lastAgentStatus === null &&
+    input.readReusableComposer?.()
+  ) {
     return READY_WEAK
   }
   return {

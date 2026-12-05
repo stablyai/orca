@@ -3,6 +3,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { asProfileSessionStore, storeOf } from './profile-session-store.test-fixture'
 import { reusedTerminalIdUnbinding } from '../../../persistence/loading-store/terminal-bindings/reused-terminal-id-unbind'
@@ -172,12 +173,17 @@ export function registerLivePty(
 }
 
 export function committingSpawn<
-  Args extends { worktreeId?: string; tabId?: string; leafId?: string },
+  Args extends {
+    worktreeId?: string
+    tabId?: string
+    leafId?: string
+    connectionId?: string | null
+  },
   Result extends { id: string }
 >(
   runtime: OrcaRuntimeService,
   spawn: (args: Args) => Promise<Result>,
-  hostId = 'local'
+  hostId?: string
 ): (args: Args) => Promise<Result> {
   return async (args) => {
     const result = await spawn(args)
@@ -190,7 +196,7 @@ export function committingSpawn<
           leafId: args.leafId,
           ptyId: result.id
         },
-        hostId
+        hostId ?? paneSessionPartition(args.worktreeId, args.connectionId)
       )
     }
     return result
@@ -222,9 +228,10 @@ function commitIntoWrittenPane(
       layoutContainsLeafId(session?.terminalLayoutsByTabId?.[tabId]?.root ?? null, leafId)
     )
   }
+  const partition = paneSessionPartition(worktreeId, args.connectionId) ?? 'local'
   const hostId = !Reflect.has(store, 'admitTerminalPane')
-    ? 'local'
-    : [getConnectionExecutionHostId(args.connectionId), 'local'].find(holdsPane)
+    ? partition
+    : [partition, getConnectionExecutionHostId(args.connectionId), 'local'].find(holdsPane)
   if (hostId) {
     bindPaneFirst(runtime, { worktreeId, tabId, leafId, ptyId }, hostId)
   }
