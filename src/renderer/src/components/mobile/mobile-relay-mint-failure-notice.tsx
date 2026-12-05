@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
+import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 import { relayClockSkewMessage } from './relay-clock-skew-message'
 import { relaySignInPrompt } from './relay-sign-in-prompt'
 
@@ -26,13 +27,13 @@ export function MobileRelayMintFailureNotice({
   busy?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const browserWaiting = useAppStore((state) => Boolean(state.orcaProfileSignInProgress?.link))
   const providerMissing = failure.stage === 'provider_missing'
   // Why: a signed-out Relay fails every mint; "retry or use LAN" hides the one action that works.
-  const signInPrompt = relaySignInPrompt(
-    useAppStore((state) => state.orcaProfileAuthStatus?.state),
-    failure.code
-  )
+  const signInPrompt = relaySignInPrompt(authStatus?.state, failure.code)
   const reconnectRequired = signInPrompt !== null
+  const canSignIn = reconnectRequired && authStatus?.configured !== false
   const notEntitled = failure.code === 'relay_not_entitled'
   const [showBusyFeedback, setShowBusyFeedback] = useState(false)
   useEffect(() => {
@@ -132,7 +133,25 @@ export function MobileRelayMintFailureNotice({
           <span className="font-medium">{title}</span> {body}
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size={compact ? 'xs' : 'sm'} onClick={onUseLan}>
+          {canSignIn ? (
+            <OrcaSignInButton size={compact ? 'xs' : 'sm'} onConnected={onRetry} disabled={busy}>
+              {signInPrompt === 'expired'
+                ? t(
+                    'auto.components.settings.MobilePairingConnectionOptions.signInAgain',
+                    'Sign in again'
+                  )
+                : t(
+                    'auto.components.settings.MobilePairingConnectionOptions.signIn',
+                    'Sign in for Relay'
+                  )}
+            </OrcaSignInButton>
+          ) : null}
+          <Button
+            type="button"
+            size={compact ? 'xs' : 'sm'}
+            variant={canSignIn ? 'outline' : 'default'}
+            onClick={onUseLan}
+          >
             {t('auto.components.mobile.MobileRelayMintFailureNotice.useLan', 'Use LAN')}
           </Button>
           {!reconnectRequired && !notEntitled ? (
@@ -162,6 +181,7 @@ export function MobileRelayMintFailureNotice({
             )}
           </Button>
         </div>
+        {canSignIn && browserWaiting ? <OrcaSignInWaitNotice /> : null}
       </div>
     </div>
   )
