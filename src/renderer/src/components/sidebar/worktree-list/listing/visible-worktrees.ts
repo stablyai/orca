@@ -42,9 +42,12 @@ import {
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
 import {
+  currentWindowBotClaim,
   currentWindowKey,
-  currentWindowProjectScope
+  currentWindowProjectScope,
+  isBotWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   selectSidebarFilterState,
@@ -153,6 +156,10 @@ export function getVisibleWorktreeIds(): string[] {
 
 export function computeUnmountedSidebarRows(): HostSectionRow[] {
   const state = useAppStore.getState()
+  if (isBotWindow()) {
+    const botClaim = currentWindowBotClaim()
+    return botClaim ? computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaim) : []
+  }
   const projectScope = currentWindowProjectScope()
   if (projectScope?.kind === 'pending') {
     return []

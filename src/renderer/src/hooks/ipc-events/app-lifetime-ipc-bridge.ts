@@ -12,7 +12,7 @@ import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/
 import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
 import { installMainWindowViewRoutingListener } from '@/runtime/window-ownership/open-app-view-in-main-window'
 import { installBotOpenRoutingListener } from '@/runtime/window-ownership/bot-open-routing-listener'
-import { installProjectWindowSelectionSync } from '@/runtime/window-ownership/project-window-selection-sync'
+import { installSetWindowSelectionSync } from '@/runtime/window-ownership/set-window-selection-sync'
 import { installWindowOwnershipCreatedElsewhereToast } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { installWindowOwnershipAgentLaunchListener } from '@/runtime/window-ownership/window-ownership-agent-launch-listener'
 import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
@@ -198,7 +198,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerWindowOwnershipMovedToast(unsubs)
   installMainWindowViewRoutingListener(unsubs)
   installBotOpenRoutingListener(unsubs)
-  installProjectWindowSelectionSync(unsubs)
+  installSetWindowSelectionSync(unsubs)
   installWindowOwnershipCreatedElsewhereToast(unsubs)
   installWindowOwnershipAgentLaunchListener(unsubs)
   unsubs.push(

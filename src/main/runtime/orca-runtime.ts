@@ -241,14 +241,12 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     Boolean(this.notifier?.publishAgentLaunchTab && this.hasAuthoritativeWindow())
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
-  publishAgentLaunchTab(
+  publishAgentLaunchTab = (
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
-  ): Promise<AgentLaunchTabPublished> | null {
-    const notifier = this.windowNotifierFor(request.worktreeId)
-    return this.hasAuthoritativeWindow()
-      ? (notifier?.publishAgentLaunchTab?.(request) ?? null)
+  ): Promise<AgentLaunchTabPublished> | null =>
+    this.hasAuthoritativeWindow()
+      ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab?.(request) ?? null)
       : null
-  }
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it. */
   focusLaunchedChatInHostWindow(worktreeId: string, sessionId: string): void {
