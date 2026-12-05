@@ -6,12 +6,20 @@ import {
   matchesDeliveredDiffComment,
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
-import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
+import {
+  diffCommentOwnerKey,
+  readOwnedDiffComments,
+  type DiffCommentOwner
+} from './diff-comment-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import {
+  captureDiffCommentQueueFloor,
   enqueueDiffCommentHostWrite,
   reconcileDiffCommentQueueFloor
 } from './diff-comment-persistence'
+
+import { captureFolderDeliveredCleanup } from './folder-note-delivered-cleanup'
+import { isFolderNoteProtectionActive } from './folder-note-protection'
 
 /** The host answered without removing a delivered note it still holds unchanged. */
 export class DeliveredCleanupNotAppliedError extends Error {
@@ -24,9 +32,45 @@ export function enqueueDeliveredDiffCommentCleanup(
   set: Parameters<StateCreator<AppState>>[0],
   get: () => AppState,
   owner: DiffCommentOwner,
-  snapshots: readonly DiffCommentDeliverySnapshot[]
+  snapshots: readonly DiffCommentDeliverySnapshot[],
+  delivery: {
+    snapshots: readonly DiffCommentDeliverySnapshot[]
+    onProtected: () => void
+    onUncertain: (removed: readonly DiffCommentDeliverySnapshot[]) => void
+  }
 ): Promise<void> {
-  return enqueueDiffCommentHostWrite(owner, async () => {
+  const folder =
+    owner.kind === 'folder'
+      ? captureFolderDeliveredCleanup({
+          owner,
+          get,
+          set,
+          snapshots,
+          delivered: delivery.snapshots,
+          floorGuard: (displayed) => captureDiffCommentQueueFloor(owner, displayed),
+          reconcileFloor: (reconcile, publish) => {
+            reconcileDiffCommentQueueFloor(set, owner, reconcile, { get, publish })
+          },
+          onUncertain: delivery.onUncertain
+        })
+      : undefined
+  const run = async (): Promise<void> => {
+    try {
+      if (folder && isFolderNoteProtectionActive(diffCommentOwnerKey(owner))) {
+        delivery.onProtected()
+        if (await folder.runProtected()) {
+          return
+        }
+      }
+      if (folder && !folder.isLive()) {
+        throw new Error('The workspace copy is gone; review notes were not saved.')
+      }
+      await runOrdinary()
+    } finally {
+      folder?.finish()
+    }
+  }
+  const runOrdinary = async (): Promise<void> => {
     if (!readOwnedDiffComments(get(), owner)) {
       throw new Error('The workspace copy is gone; review notes were not saved.')
     }
@@ -55,6 +99,10 @@ export function enqueueDeliveredDiffCommentCleanup(
       })
       return changed ? next : null
     }
+    if (folder && !folder.isLive()) {
+      return
+    }
     reconcileDiffCommentQueueFloor(set, owner, reconcile)
-  })
+  }
+  return enqueueDiffCommentHostWrite(owner, run)
 }

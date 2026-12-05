@@ -1,31 +1,25 @@
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import type { DiffCommentDeliverySnapshot } from '../../../../../shared/file-review/diff-comment-mutation'
+import { createClearDeliveredDiffCommentsAction } from './clear-delivered-diff-comments-action'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import {
-  createDeliveredDiffCommentMatcher,
-  filterRevisionsStillListed,
-  type DiffCommentDeliverySnapshot
-} from '../../../../../shared/file-review/diff-comment-mutation'
-import {
-  diffCommentSendKey,
-  holdNotesForSend
-} from '@/components/notes/delivery/notes-send-in-flight'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   enqueueDiffCommentPersist,
   mutateDiffComments,
   normalizeDiffComment
 } from './diff-comment-persistence'
-import { enqueueDeliveredDiffCommentCleanup } from './diff-comment-delivery-cleanup'
 import { selectWorktreeDiffCommentsOrEmpty } from './worktree-diff-comments-selector'
-import { showClearNotesFailedToast } from './clear-notes-failed-toast'
-import {
-  dismissSentNotesStillListedToast,
-  showSentNotesStillListedToast
-} from './sent-notes-still-listed-toast'
 import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
+// Why: on a protected folder copy a no-op can only look like one because of queued actions; it takes their outcome.
+import { awaitProtectedFolderNoteDependency as settledNoop } from './folder-note-protection'
+import type { FolderNoteScope } from './folder-note-actions'
+import {
+  backlogFull,
+  recordReviewNoteInteraction,
+  reportLostDiffCommentOwner
+} from './diff-comment-slice-helpers'
 
 export type DiffCommentsSlice = {
   getDiffComments: (worktreeId: string | null | undefined) => DiffComment[]
@@ -44,63 +38,24 @@ export type DiffCommentsSlice = {
     sentAt?: number
   ) => Promise<boolean>
   deleteDiffComment: (owner: DiffCommentOwner, commentId: string) => Promise<void>
-  /** Removes the listed notes that still exist; notes added since the list was taken stay. */
-  deleteDiffCommentsByIds: (
+  deleteDiffCommentsByIds: (owner: DiffCommentOwner, ids: readonly string[]) => Promise<boolean>
+  clearDiffComments: (
     owner: DiffCommentOwner,
-    commentIds: readonly string[]
+    options?: DiffCommentsClearOptions
+  ) => Promise<boolean>
+  clearDiffCommentsForFile: (
+    owner: DiffCommentOwner,
+    filePath: string,
+    options?: DiffCommentsClearOptions
   ) => Promise<boolean>
 }
 
+export type DiffCommentsClearOptions = {
+  // Why: markdown notes hidden by the Markdown Review Notes setting must survive a clear the user can't see them in.
+  keepMarkdownNotes?: boolean
+}
+
 export type { DiffCommentDeliverySnapshot } from '../../../../../shared/file-review/diff-comment-mutation'
-
-// Exact snapshots whose host removal is queued or running, so a repeated success report adds no second command.
-const cleanupsInFlight = new Set<string>()
-
-function markDeliveredDiffCommentsSent(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: () => AppState,
-  owner: DiffCommentOwner,
-  snapshots: readonly DiffCommentDeliverySnapshot[]
-): void {
-  const sentAt = Date.now()
-  const isDelivered = createDeliveredDiffCommentMatcher(snapshots)
-  const mutation = mutateDiffComments(set, owner, (existing) => {
-    let changed = false
-    const next = existing.map((note) => {
-      // Only the delivered revision: a note edited since keeps its new text sendable.
-      if (note.sentAt || !isDelivered(note)) {
-        return note
-      }
-      changed = true
-      return { ...note, sentAt }
-    })
-    return changed ? next : null
-  })
-  if (mutation) {
-    enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation).catch((err: unknown) => {
-      console.error('Failed to persist diff comments:', err)
-    })
-  }
-}
-
-// Why: best-effort telemetry runs only after the note is on disk, so a throw here must not report a failed save.
-function recordReviewNoteInteraction(get: () => AppState): void {
-  try {
-    get().recordFeatureInteraction?.('review-notes')
-  } catch (err) {
-    console.error('Failed to record review-notes interaction:', err)
-  }
-}
-
-// Why: a copy gone since the user acted fails once, never on another copy. Add and clear callers already report their failures.
-function reportLostDiffCommentOwner(action: 'save' | 'clear'): void {
-  console.error('Review notes were not changed: the workspace copy they belong to is gone.')
-  if (action === 'clear') {
-    showClearNotesFailedToast()
-    return
-  }
-  toast.error(translate('auto.components.editor.diffCommentSaveFailed', 'Failed to save comment'))
-}
 
 export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffCommentsSlice> = (
   set,
@@ -110,7 +65,11 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
   getDiffComments: (worktreeId) => selectWorktreeDiffCommentsOrEmpty(get(), worktreeId),
 
   addDiffComment: async (owner, input) => {
-    if (!readOwnedDiffComments(get(), owner) || owner.worktreeId !== input.worktreeId) {
+    if (
+      !readOwnedDiffComments(get(), owner) ||
+      owner.worktreeId !== input.worktreeId ||
+      backlogFull(owner)
+    ) {
       return null
     }
     const comment: DiffComment = normalizeDiffComment({
@@ -141,7 +100,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     const worktreeId = owner.worktreeId
     // Why: reject an empty edit so we never save a note that renders as a blank card; false means "not committed", keep the editor open.
     const trimmed = body.trim()
-    if (!trimmed) {
+    if (!trimmed || backlogFull(owner)) {
       return false
     }
 
@@ -152,7 +111,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       return false
     }
     if (existing[existingIdx].body === trimmed) {
-      return true
+      return settledNoop(owner, { matches: (id) => id === commentId, holds: 'version' })
     }
 
     const result = mutateDiffComments(set, owner, (current) => {
@@ -165,12 +124,20 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       }
       const next = current.slice()
       // Why: editing a sent note makes the agent's copy stale, so reset sentAt to re-queue it for the next Send.
-      next[idx] = { ...current[idx], body: trimmed, sentAt: undefined }
+      const previous = current[idx]
+      next[idx] = {
+        ...previous,
+        body: trimmed,
+        sentAt: undefined,
+        ...(owner.kind === 'folder'
+          ? { updatedAt: Math.max(Date.now(), (previous.updatedAt ?? previous.createdAt) + 1) }
+          : {})
+      }
       return next
     })
     if (!result) {
       // Why: comment vanished or the same body was already written between pre-check and set; treat as success so the editor closes.
-      return true
+      return settledNoop(owner, { matches: (id) => id === commentId, holds: 'version' })
     }
     try {
       await enqueueDiffCommentPersist(set, worktreeId, get, result)
@@ -181,48 +148,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
   },
 
-  clearDeliveredDiffComments: async (owner, comments) => {
-    const shown = readOwnedDiffComments(get(), owner)
-    if (!shown) {
-      reportLostDiffCommentOwner('clear')
-      return false
-    }
-    // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
-    const pending = filterRevisionsStillListed(
-      comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
-      shown
-    )
-    if (pending.length === 0) {
-      return true
-    }
-    const keys = pending.map((note) => diffCommentSendKey(owner, note))
-    for (const key of keys) {
-      cleanupsInFlight.add(key)
-    }
-    const outcome = enqueueDeliveredDiffCommentCleanup(set, get, owner, pending).then(
-      () => {
-        dismissSentNotesStillListedToast()
-        return true
-      },
-      (err: unknown) => {
-        console.error('Failed to remove delivered review notes:', err)
-        // Why: the recipient already has these notes. Mark them sent before the hold releases so they never
-        // return to Send; an edit clears the mark, and Remove asks the host again.
-        markDeliveredDiffCommentsSent(set, get, owner, pending)
-        showSentNotesStillListedToast(() => void get().clearDeliveredDiffComments(owner, pending))
-        return false
-      }
-    )
-    holdNotesForSend(keys, outcome)
-    const ok = await outcome
-    for (const key of keys) {
-      cleanupsInFlight.delete(key)
-    }
-    if (ok) {
-      recordReviewNoteInteraction(get)
-    }
-    return ok
-  },
+  clearDeliveredDiffComments: createClearDeliveredDiffCommentsAction(set, get),
 
   markDiffCommentsSent: async (owner, commentIds, sentAt = Date.now()) => {
     if (!readOwnedDiffComments(get(), owner)) {
@@ -232,20 +158,29 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     if (commentIds.length === 0) {
       return true
     }
+    if (backlogFull(owner)) {
+      return false
+    }
     const ids = new Set(commentIds)
-    const result = mutateDiffComments(set, owner, (existing) => {
-      let changed = false
-      const next = existing.map((comment) => {
-        if (!ids.has(comment.id) || comment.sentAt === sentAt) {
-          return comment
-        }
-        changed = true
-        return { ...comment, sentAt }
-      })
-      return changed ? next : null
-    })
+    const inScope: FolderNoteScope = { matches: (id) => ids.has(id), holds: 'sent' }
+    const result = mutateDiffComments(
+      set,
+      owner,
+      (existing) => {
+        let changed = false
+        const next = existing.map((comment) => {
+          if (!ids.has(comment.id) || comment.sentAt === sentAt) {
+            return comment
+          }
+          changed = true
+          return { ...comment, sentAt }
+        })
+        return changed ? next : null
+      },
+      inScope
+    )
     if (!result) {
-      return true
+      return settledNoop(owner, inScope)
     }
     try {
       await enqueueDiffCommentPersist(set, worktreeId, get, result)
@@ -260,6 +195,9 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
   deleteDiffComment: async (owner, commentId) => {
     if (!readOwnedDiffComments(get(), owner)) {
       reportLostDiffCommentOwner('clear')
+      return
+    }
+    if (backlogFull(owner)) {
       return
     }
     const worktreeId = owner.worktreeId
@@ -278,20 +216,91 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
   },
 
-  deleteDiffCommentsByIds: async (owner, commentIds) => {
-    if (!readOwnedDiffComments(get(), owner)) {
+  deleteDiffCommentsByIds: async (owner, ids) => {
+    if (!readOwnedDiffComments(get(), owner) || backlogFull(owner)) {
       return false
     }
-    const ids = new Set(commentIds)
-    const result = mutateDiffComments(set, owner, (existing) => {
-      const next = existing.filter((c) => !ids.has(c.id))
-      return next.length === existing.length ? null : next
-    })
-    if (!result) {
-      return true
+    const targets = new Set(ids)
+    const scope: FolderNoteScope = { matches: (id) => targets.has(id), holds: 'cleared' }
+    const mutation = mutateDiffComments(
+      set,
+      owner,
+      (notes) => {
+        const next = notes.filter((note) => !targets.has(note.id))
+        return next.length === notes.length ? null : next
+      },
+      scope
+    )
+    if (!mutation) {
+      return settledNoop(owner, scope)
     }
     try {
-      await enqueueDiffCommentPersist(set, owner.worktreeId, get, result)
+      await enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation)
+      return true
+    } catch (err) {
+      console.error('Failed to persist diff comments:', err)
+      return false
+    }
+  },
+
+  clearDiffComments: async (owner, options) => {
+    if (!readOwnedDiffComments(get(), owner) || backlogFull(owner)) {
+      return false
+    }
+    const worktreeId = owner.worktreeId
+    const inScope: FolderNoteScope = {
+      matches: (_id, note) => !options?.keepMarkdownNotes || (!!note && !isMarkdownComment(note)),
+      holds: 'cleared'
+    }
+    const result = mutateDiffComments(
+      set,
+      owner,
+      (existing) => {
+        const next = options?.keepMarkdownNotes ? existing.filter(isMarkdownComment) : []
+        return next.length === existing.length ? null : next
+      },
+      inScope
+    )
+    if (!result) {
+      return settledNoop(owner, inScope)
+    }
+    try {
+      await enqueueDiffCommentPersist(set, worktreeId, get, result)
+      return true
+    } catch (err) {
+      console.error('Failed to persist diff comments:', err)
+      return false
+    }
+  },
+
+  clearDiffCommentsForFile: async (owner, filePath, options) => {
+    if (!readOwnedDiffComments(get(), owner) || backlogFull(owner)) {
+      return false
+    }
+    const worktreeId = owner.worktreeId
+    const inScope: FolderNoteScope = {
+      matches: (_id, note) =>
+        note?.filePath === filePath &&
+        !(options?.keepMarkdownNotes === true && isMarkdownComment(note)),
+      holds: 'cleared'
+    }
+    const result = mutateDiffComments(
+      set,
+      owner,
+      (existing) => {
+        const next = existing.filter(
+          (c) =>
+            c.filePath !== filePath || (options?.keepMarkdownNotes === true && isMarkdownComment(c))
+        )
+        return next.length === existing.length ? null : next
+      },
+      inScope
+    )
+    if (!result) {
+      return settledNoop(owner, inScope)
+    }
+    try {
+      await enqueueDiffCommentPersist(set, worktreeId, get, result)
       return true
     } catch (err) {
       console.error('Failed to persist diff comments:', err)
