@@ -242,7 +242,13 @@ const listMessages: NativeChatMessage[] = [
   ])
 ]
 
-function RealList() {
+function RealList({
+  rows = listMessages,
+  height = 480
+}: {
+  rows?: NativeChatMessage[]
+  height?: number
+}) {
   const session: NativeChatLiveSession = {
     agent: 'claude',
     sessionId: 'rhythm-list',
@@ -252,15 +258,15 @@ function RealList() {
     loadingEarlier: false,
     olderHistoryGeneration: 0,
     loadEarlier: async () => 'applied',
-    messages: listMessages
+    messages: rows
   }
   const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
   return (
     <div
       data-native-chat-root=""
       data-fixture-real-list=""
-      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex h-[480px] flex-col`}
-      style={nativeChatAppearanceStyle({ theme })}
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex flex-col`}
+      style={{ ...nativeChatAppearanceStyle({ theme }), height }}
     >
       <NativeChatWorkerChipHost
         chip={
@@ -284,6 +290,41 @@ function RealList() {
 
 /** The real list at its end under the real "3 running" pill, with the last turn's subagent summary to open. */
 export const listRosterAtEnd = defineFixture({ width: 640, render: () => <RealList /> })
+
+const manyTurns: NativeChatMessage[] = Array.from({ length: 22 }, (_, index) => [
+  row(`many-ask-${index}`, 'user', [text(`Check step ${index + 1} of the parser change.`)]),
+  row(`many-reply-${index}`, 'assistant', [
+    text(
+      index % 3 === 0
+        ? `Step ${index + 1} is done. The parser keeps its tokens in order, the empty-input case has a test, and the narrow layout still truncates titles before statuses.`
+        : `Step ${index + 1} is done; the parser keeps its tokens in order.`
+    )
+  ])
+]).flat()
+
+/** The real list with no messages, in a short window. */
+export const listEmpty = defineFixture({
+  width: 640,
+  render: () => <RealList rows={[]} height={320} />
+})
+
+/** One prompt and its reply, in a short window. */
+export const listOne = defineFixture({
+  width: 640,
+  render: () => <RealList rows={manyTurns.slice(0, 2)} height={320} />
+})
+
+/** 22 turns (44 messages) at the end, in a short window. */
+export const listMany = defineFixture({
+  width: 640,
+  render: () => <RealList rows={manyTurns} height={320} />
+})
+
+/** The same at a narrow width. */
+export const listManyNarrow = defineFixture({
+  width: 340,
+  render: () => <RealList rows={manyTurns} height={480} />
+})
 
 const staticContext: NativeChatTranscriptRowContext = {
   expandSignal: false,
