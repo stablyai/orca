@@ -162,7 +162,8 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
       'index'
     ],
     // Why: one remappable row covers the whole 1-9 range (stored chord is a representative; any of 1-9 fires it).
-    defaultBindings: platformBindings(['Mod+1'])
+    // Why: Windows/Linux give Ctrl+1–9 to bot.selectByIndex; macOS keeps Cmd+1–9 for workspaces.
+    defaultBindings: { darwin: ['Mod+1'], linux: [], win32: [] }
   },
   {
     id: 'voice.dictation',
