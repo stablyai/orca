@@ -70,6 +70,19 @@ export async function sendPeerMail(args: {
       NOTHING_SENT
     )
   }
+  if (params.item !== undefined) {
+    // Refused before any call to the server: its numbers are not this computer's.
+    const requestId = args.orchestrationMutation?.requestId
+    throw new OrchestrationError(
+      'invalid_argument',
+      `--item can't be used with --on: item numbers differ between computers. Run this on the Orca that owns the item, or send without --item. This attempt sent nothing.${
+        requestId
+          ? ` An earlier attempt with request ID ${requestId} may already have been delivered; check before sending again.`
+          : ''
+      }`,
+      { ...NOTHING_SENT, ...(requestId ? { requestId } : {}) }
+    )
+  }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const bindGroupPeerMail = prepareGroupPeerMailBinding(
     runtime,

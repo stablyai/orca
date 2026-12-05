@@ -42,8 +42,9 @@ export async function uploadPeerMailFiles(
     return undefined
   }
   if (params.item === undefined || !params.to || parseBotAddress(params.to) === null) {
+    // `send --on` refuses --item first, so this is every `--on --file` for now.
     throw refused(
-      "--file goes with --to bot:<name> --item <n>: the files go to that item's chat, or the Home Chat once that chat is closed."
+      "--file can't be used with --on: files go with --item, and item numbers differ between computers."
     )
   }
   // The limits a local `send --item --file` has, checked before anything is uploaded.

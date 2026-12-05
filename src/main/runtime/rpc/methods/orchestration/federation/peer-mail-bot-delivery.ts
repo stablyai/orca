@@ -86,6 +86,13 @@ export async function deliverPeerMailToBot(
     link()
     return 'delivered'
   }
+  // A number names an item in the sender's store, never in this one: a fresh delivery naming one is
+  // refused before anything here is resolved, claimed or stored. Replays above still answer.
+  if (params.item !== undefined) {
+    throw new OrchestrationError('invalid_argument', itemRefusal(params.attachments), {
+      effectsApplied: false
+    })
+  }
   // A restart while a chat was made for it can leave its request held with no mail; nothing is in flight now.
   db.releaseBotRequest(params.messageId)
   admitting.add(params.messageId)
@@ -137,6 +144,13 @@ export async function deliverPeerMailToBot(
   } finally {
     admitting.delete(params.messageId)
   }
+}
+
+function itemRefusal(attachments: readonly string[] | undefined): string {
+  const files = attachments?.length
+    ? ' Files uploaded for it stay unclaimed and become eligible for background cleanup after 7 days.'
+    : ''
+  return `Mail from another computer can't name an item: item numbers differ between computers. Send it without --item. This delivery applied nothing here.${files}`
 }
 
 /** A teammate's mail reaches the bot shared with them, one of its chats, or the Run one coordinates. */

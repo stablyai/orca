@@ -12,7 +12,12 @@ import {
   listPairedServerAsks,
   type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
-import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-import'
+import {
+  declineHeldPairedServerAsk,
+  safeJson,
+  type PairedServerDeclineReason
+} from './paired-server-ask-decline'
+import { publishPairedAskEffects } from './paired-server-ask-effects'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import { pairedServerLabel } from './paired-server-display-name'
 
@@ -26,16 +31,18 @@ export function isPairedServerAskAdmitting(messageId: string): boolean {
 
 async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Promise<void> {
   const db = runtime.getOrchestrationDb()
+  // Each decline is its own write; its notice goes once that write has committed.
+  const decline = (reason?: PairedServerDeclineReason) =>
+    publishPairedAskEffects(runtime, db, declineHeldPairedServerAsk(runtime, row, reason))
   const parsed = ClientAskPayload.safeParse(safeJson(row.payload))
   // The pairing the ask came under, kept here: admitting needs no connection, and the answer goes
   // back when the server is reached again.
   const pairing = db.getPeerMailConversation(row.conversation_id)?.peer_fingerprint
   if (!parsed.success || !pairing) {
-    declineHeldPairedServerAsk(runtime, row)
+    decline()
     return
   }
   const { rootSession: _root, ...ask } = parsed.data
-  const decline = () => declineHeldPairedServerAsk(runtime, row)
   // Its agent is gone: an address by its id would fall back to a name match on another agent.
   if (!runtime.bots.list().some((bot) => bot.id === row.bot_id)) {
     decline()
@@ -52,10 +59,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   }
   // Turned off since it was admitted: checked after the last await, so nothing lands after a revoke.
   if (getPairedServerAccess(db, row.server_key)?.state === 'dismissed') {
-    declineHeldPairedServerAsk(runtime, row, {
-      kind: 'server_blocked',
-      serverName: serverName || 'this server'
-    })
+    decline({ kind: 'server_blocked', serverName: serverName || 'this server' })
     return
   }
   try {
@@ -87,7 +91,8 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       return
     }
     if (error instanceof OrchestrationError) {
-      // Refused here (a paused or removed bot): its asker hears it was declined.
+      // Refused here (a paused or removed bot, or an item number this computer can't resolve): its
+      // asker hears it was declined.
       decline()
       return
     }

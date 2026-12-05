@@ -69,6 +69,27 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
   return item
 }
 
+const ITEM_UID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** An owner write from a paired device names items by uid: a number there may be another
+ *  computer's. The whole call is refused before any item is read; this computer's own window keeps
+ *  numbers. */
+export function assertPairedOwnerItemSelectors(
+  context: Pick<RpcContext, 'pairedDeviceId'>,
+  selectors: readonly string[]
+): void {
+  if (context.pairedDeviceId === undefined) {
+    return
+  }
+  const bad = selectors.find((ref) => !ITEM_UID.test(ref.trim()))
+  if (bad !== undefined) {
+    throw new BotItemError(
+      'invalid_argument',
+      `${bad.trim()} isn't an item uid. From another device, items are named by uid, since item numbers differ between computers. Nothing was changed.`
+    )
+  }
+}
+
 /** What a write answers with: the item as it is now, and what the write did. The writer's chat shows
  *  the write as an item note; a write that asks the owner tells them. */
 export async function writeResult(

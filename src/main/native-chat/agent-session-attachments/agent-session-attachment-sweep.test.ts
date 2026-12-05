@@ -202,3 +202,23 @@ it('skips custody writer IPC across idle 6-hour sweeps and admits once when work
     expect(await readdir(store.rootDir)).toEqual([])
   })
 })
+
+it('keeps an unclaimed upload at exactly 7 days and lets it go 1 ms later', async () => {
+  await withSweep(async (database, store) => {
+    const atLimit = await upload(store, KEPT, 'limit.png')
+    const justPast = await upload(store, ORPHAN, 'past.png')
+    const limit = new Date(NOW - UNCLAIMED_ATTACHMENT_MAX_AGE_MS)
+    const past = new Date(NOW - UNCLAIMED_ATTACHMENT_MAX_AGE_MS - 1)
+    await utimes(dirname(atLimit), limit, limit)
+    await utimes(dirname(justPast), past, past)
+
+    const result = await sweepAgentSessionAttachments(
+      store,
+      structuredAgentSessionAttachmentSweepFacts(database),
+      NOW
+    )
+
+    expect(result.removed).toEqual([dirname(justPast)])
+    expect(await readFile(atLimit, 'utf8')).toBe('bytes')
+  })
+})

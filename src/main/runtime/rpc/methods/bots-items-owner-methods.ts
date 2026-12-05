@@ -38,7 +38,11 @@ import {
   ownerActor
 } from './bots-items-owner-person'
 import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
-import { parseCursor, resolveItem } from './bots-items-write-support'
+import {
+  assertPairedOwnerItemSelectors,
+  parseCursor,
+  resolveItem
+} from './bots-items-write-support'
 import { itemsAccess } from './bots-items-caller'
 import { allOpenItems, ownerViews } from './bots-items-owner-reads'
 import {
@@ -173,6 +177,8 @@ const STATUS = defineMethod({
     const actor = ownerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
+    // The whole batch is checked first: the lookups below start at once.
+    assertPairedOwnerItemSelectors(context, params.items)
     const items = await Promise.all(params.items.map((ref) => resolveItem(store, ref)))
     assertItemsOfBot(params.botId, items)
     const uids = items.map((item) => item.uid)
@@ -207,6 +213,10 @@ const SNOOZE = defineMethod({
     const actor = ownerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
+    assertPairedOwnerItemSelectors(
+      context,
+      params.items.map((entry) => entry.item)
+    )
     const items = await Promise.all(params.items.map((entry) => resolveItem(store, entry.item)))
     assertItemsOfBot(params.botId, items)
     const result = await store.ownerSnooze(

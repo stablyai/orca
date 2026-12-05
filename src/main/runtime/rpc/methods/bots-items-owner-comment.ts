@@ -15,7 +15,7 @@ import {
 import { defineMethod, type RpcContext } from '../core'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
-import { resolveItem } from './bots-items-write-support'
+import { assertPairedOwnerItemSelectors, resolveItem } from './bots-items-write-support'
 
 export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   name: 'bots.items.owner.comment',
@@ -26,6 +26,7 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     const actor = ownerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
+    assertPairedOwnerItemSelectors(context, [params.item])
     const item = await resolveItem(store, params.item)
     assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)

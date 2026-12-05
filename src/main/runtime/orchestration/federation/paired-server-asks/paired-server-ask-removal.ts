@@ -3,14 +3,20 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   forgetServerRoute,
-  listPairedServerAsks
+  listPairedServerAsks,
+  type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
-import { declineHeldPairedServerAsk } from './paired-server-ask-import'
+import { declineHeldPairedServerAsk } from './paired-server-ask-decline'
 import { activePairedServerAsks, leavePairedServer } from './paired-server-asks-loop'
 import { flushPairedServerReturns } from './paired-server-ask-returns'
 import { pairedServerAsksFor } from './paired-server-asks-pull'
 import { tellSender } from '../../../rpc/methods/orchestration/messaging/bot-request-sender-notice'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
+import {
+  noPairedAskEffects,
+  publishPairedAskEffectsAfter,
+  type PairedAskEffects
+} from './paired-server-ask-effects'
 
 /** A deleted agent's waiting and admitted asks are declined. A failure is
  *  logged, never thrown: the deletion goes ahead. */
@@ -24,13 +30,39 @@ export function forgetPairedServerAsksOf(runtime: OrcaRuntimeService, botId: str
 
 function forgetAsksOf(runtime: OrcaRuntimeService, botId: string): void {
   const db = runtime.getOrchestrationDb()
-  for (const state of ['card', 'admit'] as const) {
-    for (const row of listPairedServerAsks(db, { state }).filter((ask) => ask.bot_id === botId)) {
-      declineHeldPairedServerAsk(runtime, row)
-    }
-  }
   // A server's prompt it showed moves to the agent the server's next waiting ask names.
-  notifyPairedServerCardsChanged(runtime)
+  declineEach(
+    runtime,
+    (state) => listPairedServerAsks(db, { state }).filter((ask) => ask.bot_id === botId),
+    'all'
+  )
+}
+
+/** Declines each held row in its own write. What committed is announced once, after the loop, even
+ *  when a later row throws: a rolled-back row adds nothing, and the error still propagates. On
+ *  success the card notice is `onSuccess`; after a failure it names the committed rows' agents. */
+function declineEach(
+  runtime: OrcaRuntimeService,
+  rowsIn: (state: 'card' | 'admit') => PairedServerAskRow[],
+  onSuccess: PairedAskEffects['cards']
+): void {
+  const effects = noPairedAskEffects()
+  const committedBots = new Set<string>()
+  let failed = true
+  try {
+    for (const state of ['card', 'admit'] as const) {
+      for (const row of rowsIn(state)) {
+        if (declineHeldPairedServerAsk(runtime, row).noticeQueued) {
+          effects.noticeQueued = true
+          committedBots.add(row.bot_id)
+        }
+      }
+    }
+    failed = false
+  } finally {
+    effects.cards = failed ? committedBots : onSuccess
+    publishPairedAskEffectsAfter(runtime, runtime.getOrchestrationDb(), effects, failed)
+  }
 }
 
 /** Asks an agent here took and hasn't answered: each asker hears the pairing is gone, by the
@@ -56,14 +88,11 @@ function tellUnansweredAskers(runtime: OrcaRuntimeService, environmentId: string
   }
 }
 
-/** Cards are declined and askers of admitted asks are told. */
+/** Cards are declined and askers of admitted asks are told. The declines are announced before the
+ *  askers are told; the route's retirement re-reads every agent's rows. */
 function settleHeldAsks(runtime: OrcaRuntimeService, environmentId: string): void {
   const db = runtime.getOrchestrationDb()
-  for (const state of ['card', 'admit'] as const) {
-    for (const row of listPairedServerAsks(db, { state, environmentId })) {
-      declineHeldPairedServerAsk(runtime, row)
-    }
-  }
+  declineEach(runtime, (state) => listPairedServerAsks(db, { state, environmentId }), new Set())
   tellUnansweredAskers(runtime, environmentId)
 }
 

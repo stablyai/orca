@@ -12,11 +12,17 @@ import {
   setPairedServerAccess
 } from '../../db/federation/paired-server-asks-store'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
-import { declineHeldPairedServerAsk } from './paired-server-ask-import'
+import { ClientAskPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-decline'
 import { admitPairedServerAsksNow } from './paired-server-asks-loop'
 import { isPairedServerAskAdmitting } from './paired-server-ask-admission'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 import { pairedServerLabel } from './paired-server-display-name'
+import {
+  mergePairedAskEffects,
+  noPairedAskEffects,
+  publishPairedAskEffects
+} from './paired-server-ask-effects'
 
 export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'deny'
 
@@ -47,14 +53,16 @@ function applyAccess(
   stillWaiting?: () => boolean
 ): boolean {
   const db = runtime.getOrchestrationDb()
-  const applied = runLifecycleWriteTransaction(db.db, 'paired_server_decision', () => {
+  const effects = runLifecycleWriteTransaction(db.db, 'paired_server_decision', () => {
     if (stillWaiting && !stillWaiting()) {
-      return false
+      return null
     }
+    const settled = noPairedAskEffects()
+    settled.cards = 'all'
     setPairedServerAccess(db, { ...route, state: allowed ? 'allowed' : 'dismissed' })
     if (allowed) {
       admitPairedServerCardsOf(db, route.serverKey)
-      return true
+      return settled
     }
     // Admitted but not yet delivered goes too; one delivering now is the admission pass's.
     const held = [
@@ -62,14 +70,17 @@ function applyAccess(
       ...listPairedServerAsks(db, { state: 'admit', serverKey: route.serverKey })
     ].filter((row) => !isPairedServerAskAdmitting(row.message_id))
     for (const row of held) {
-      declineHeldPairedServerAsk(runtime, row, { kind: 'server_blocked', serverName })
+      mergePairedAskEffects(
+        settled,
+        declineHeldPairedServerAsk(runtime, row, { kind: 'server_blocked', serverName })
+      )
     }
-    return true
+    return settled
   })
-  if (!applied) {
+  if (!effects) {
     return false
   }
-  notifyPairedServerCardsChanged(runtime)
+  publishPairedAskEffects(runtime, db, effects)
   // The loop runs so the server lists the agents here, and answers go back when it can.
   runtime.ensureOrchestrationPeerMailRelay(route.environmentId)
   if (allowed) {
@@ -109,6 +120,12 @@ export async function decidePairedServerAsk(
   if (!(await runtime.isOrchestrationEnvironmentPaired(card.environment_id))) {
     return false
   }
+  // A card naming an item number (each computer's own), or one that can't be read, grants nothing
+  // whatever the answer: it alone is declined, the server's switch stays as it was, and nothing is
+  // admitted.
+  if (!isAdmissibleCard(card.payload)) {
+    return declineInadmissibleCard(runtime, messageId)
+  }
   if (decision === 'once') {
     if (!admitPairedServerCard(db, messageId)) {
       return false
@@ -126,4 +143,28 @@ export async function decidePairedServerAsk(
     serverName,
     () => getPairedServerAsk(db, messageId)?.state === 'card'
   )
+}
+
+function isAdmissibleCard(payload: string): boolean {
+  const ask = ClientAskPayload.safeParse(safeJson(payload))
+  return ask.success && ask.data.item === undefined
+}
+
+function declineInadmissibleCard(runtime: OrcaRuntimeService, messageId: string): boolean {
+  const db = runtime.getOrchestrationDb()
+  const effects = runLifecycleWriteTransaction(db.db, 'paired_server_decision', () => {
+    const row = getPairedServerAsk(db, messageId)
+    if (row?.state !== 'card') {
+      return null
+    }
+    // The server's next waiting ask, if any, shows the prompt.
+    const declined = declineHeldPairedServerAsk(runtime, row)
+    declined.cards = 'all'
+    return declined
+  })
+  if (!effects) {
+    return false
+  }
+  publishPairedAskEffects(runtime, db, effects)
+  return true
 }

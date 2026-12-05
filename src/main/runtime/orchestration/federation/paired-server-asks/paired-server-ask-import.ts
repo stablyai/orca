@@ -13,8 +13,7 @@ import {
 import type { PeerMailSender } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { botOfAddress, parseBotAddress } from '../../../../../shared/bot-roster'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
-import { queuePeerMailReply } from '../peer-mail/peer-mail-delivery'
-import { notifyPeerMailQueued } from '../peer-mail/peer-mail-waiters'
+import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { peerMailSenderSnapshot } from '../peer-mail/peer-mail-sender-snapshot'
 import { storePeerMailForAgent } from '../../../rpc/methods/orchestration/federation/peer-mail-agent-store'
 import {
@@ -22,12 +21,21 @@ import {
   getPairedServerAsk,
   getPairedServerAccess,
   holdPairedServerAsk,
-  listPairedServerAsks,
-  type PairedServerAskRow
+  listPairedServerAsks
 } from '../../db/federation/paired-server-asks-store'
 import type { PairedServerAsks } from './paired-server-asks-pull'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
-import { replySubject } from '../../../../../shared/orchestration/mailbox/reply-subject'
+import {
+  noPairedAskEffects,
+  publishPairedAskEffects,
+  type PairedAskEffects
+} from './paired-server-ask-effects'
+import {
+  declinePairedServerAsk,
+  isDeclined,
+  safeJson,
+  type PairedServerDeclineReason
+} from './paired-server-ask-decline'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 
 const Withdrawn = lazyZodSchema(() => z.object({ requestId: z.string().min(1) }))
@@ -44,82 +52,6 @@ export const PAIRED_SERVER_ITEM_KINDS: ReadonlySet<string> = new Set([
   'client_reply',
   'client_ask_withdraw'
 ])
-
-function isDeclined(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
-  return (
-    db.db
-      .prepare(
-        `SELECT 1 FROM federation_relay_items
-         WHERE dispatch_id = ? AND direction = 'to_home' AND message_id = ?`
-      )
-      .get(conversationId, `${messageId}_declined`) !== undefined
-  )
-}
-
-/** Why an ask was declined, as its asker reads it; plain "Declined" when no reason helps it. */
-export type PairedServerDeclineReason =
-  | { kind: 'declined' }
-  | { kind: 'server_blocked'; serverName: string }
-  | { kind: 'no_active_bot' }
-
-function declineBody(machine: string, to: string, reason: PairedServerDeclineReason): string {
-  switch (reason.kind) {
-    case 'server_blocked':
-      return `${machine} doesn't let agents on ${reason.serverName} message its bots. The owner can turn it on in Settings → Bots → Messages from other computers.`
-    case 'no_active_bot':
-      return `No active bot named ${parseBotAddress(to) ?? to} on ${machine}.`
-    case 'declined':
-      return `Declined on ${machine}.`
-  }
-}
-
-/** Its asker hears it was declined by the reply route, so a question settles by its id. The
- *  notice's id follows the ask's, so a replayed import queues no second one. */
-export function declinePairedServerAsk(
-  runtime: Pick<OrcaRuntimeService, 'readMachineName'>,
-  db: OrchestrationDb,
-  ask: { conversationId: string; messageId: string; to: string; subject: string },
-  reason: PairedServerDeclineReason = { kind: 'declined' }
-): void {
-  const noticeId = `${ask.messageId}_declined`
-  if (isDeclined(db, ask.conversationId, ask.messageId)) {
-    return
-  }
-  const machine = runtime.readMachineName()
-  queuePeerMailReply(db, ask.conversationId, noticeId, {
-    senderLabel: `${ask.to} on ${machine}`,
-    fromAddress: ask.to,
-    subject: replySubject(ask.subject),
-    body: declineBody(machine, ask.to, reason),
-    threadId: ask.messageId,
-    replyTo: ask.messageId,
-    notice: { requestId: ask.messageId }
-  })
-  notifyPeerMailQueued(db.db)
-}
-
-/** A held ask is declined once: its row goes, and its asker is told, even when it can't be read. */
-export function declineHeldPairedServerAsk(
-  runtime: Pick<OrcaRuntimeService, 'readMachineName' | 'getOrchestrationDb'>,
-  row: PairedServerAskRow,
-  reason?: PairedServerDeclineReason
-): void {
-  const db = runtime.getOrchestrationDb()
-  const ask = ClientAskPayload.safeParse(safeJson(row.payload))
-  if (dropPairedServerAsk(db, row.message_id)) {
-    declinePairedServerAsk(
-      runtime,
-      db,
-      {
-        conversationId: row.conversation_id,
-        messageId: row.message_id,
-        to: ask.success ? ask.data.to : `bot:${row.bot_id}`,
-        subject: ask.success ? ask.data.subject : 'Message'
-      },
-      reason
-    )
-  }
-}
 
 /** Names and subjects from another machine stay one line, so none reads as this computer's own text. */
 function plainSender(sender: PeerMailSender | undefined): PeerMailSender | undefined {
@@ -191,7 +123,8 @@ function decideAsk(
   asks: PairedServerAsks,
   item: PulledItem,
   ask: z.infer<typeof ClientAskPayload>
-): void {
+): PairedAskEffects {
+  const effects = noPairedAskEffects()
   const name = parseBotAddress(ask.to)
   const bot = name ? botOfAddress(runtime.bots.list(), name) : null
   const row = {
@@ -202,8 +135,8 @@ function decideAsk(
     root_session: ask.rootSession,
     payload: JSON.stringify(ask)
   }
-  const decline = (reason: PairedServerDeclineReason) =>
-    declinePairedServerAsk(
+  const decline = (reason: PairedServerDeclineReason) => {
+    effects.noticeQueued = declinePairedServerAsk(
       runtime,
       db,
       {
@@ -214,6 +147,7 @@ function decideAsk(
       },
       reason
     )
+  }
   const access = getPairedServerAccess(db, asks.serverKey)?.state
   if (access === 'dismissed') {
     decline({ kind: 'server_blocked', serverName: asks.serverName })
@@ -226,11 +160,12 @@ function decideAsk(
     // Only the server's first waiting ask shows a prompt; a later one joins its waiting list, which
     // the server chat's ask rows read on a chats notice.
     if (listPairedServerAsks(db, { state: 'card', serverKey: asks.serverKey }).length === 1) {
-      notifyPairedServerCardsChanged(runtime, [bot.id])
+      effects.cards = new Set([bot.id])
     } else {
-      runtime.notifyBotsChanged({ kinds: ['chats'] })
+      effects.chats = true
     }
   }
+  return effects
 }
 
 /** Imports one item; a replay changes nothing. Returns whether a card now waits for a person. */
@@ -307,8 +242,24 @@ export async function importPairedServerItem(
   ) {
     return { card: false }
   }
-  openReversedConversation(db, asks, item.conversationId)
-  decideAsk(runtime, db, asks, item, plain(ask.data))
+  // The conversation and the decision commit together; what they announce goes after commit.
+  const effects = runLifecycleWriteTransaction(db.db, 'paired_ask_import', () => {
+    openReversedConversation(db, asks, item.conversationId)
+    const data = plain(ask.data)
+    if (data.item === undefined) {
+      return decideAsk(runtime, db, asks, item, data)
+    }
+    // Item numbers are each computer's own, so an ask naming one is declined, never held or admitted.
+    const declined = noPairedAskEffects()
+    declined.noticeQueued = declinePairedServerAsk(runtime, db, {
+      conversationId: item.conversationId,
+      messageId: item.messageId,
+      to: data.to,
+      subject: data.subject
+    })
+    return declined
+  })
+  publishPairedAskEffects(runtime, db, effects)
   return { card: isHeld(db, item.messageId, 'card') }
 }
 
@@ -320,12 +271,4 @@ function isHeld(db: OrchestrationDb, messageId: string, state?: 'card'): boolean
       )
       .get(messageId, state ?? null) !== undefined
   )
-}
-
-export function safeJson(value: string): unknown {
-  try {
-    return JSON.parse(value)
-  } catch {
-    return null
-  }
 }
