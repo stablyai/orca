@@ -135,12 +135,12 @@ export function createAiVaultBookmarkStore(
     status = 'ready'
     generation += 1
     if (readAfterAcks !== undefined) {
-      for (let index = changes.length - 1; index >= 0; index -= 1) {
-        const acked = changes[index].acked
-        if (acked !== null && acked <= readAfterAcks) {
-          changes.splice(index, 1)
-        }
-      }
+      // The host applies changes in the order they were sent, so a covered change also covers
+      // every change sent before it, answered or not.
+      const covered = changes.findLastIndex(
+        (change) => change.acked !== null && change.acked <= readAfterAcks
+      )
+      changes.splice(0, covered + 1)
     }
     publish()
   }
@@ -175,6 +175,9 @@ export function createAiVaultBookmarkStore(
         void refresh()
       } else if (generation === startedAt) {
         confirm(state, startedAcks)
+      } else if (changes.some((change) => change.acked !== null)) {
+        // A newer list made this read stale before it could retire answered changes: read again.
+        void refresh()
       }
     } catch (error) {
       if (currentHost() !== readHost || generation !== startedAt) {
@@ -286,7 +289,13 @@ export function createAiVaultBookmarkStore(
         }
       } catch (error) {
         const index = changes.indexOf(change)
-        if (currentHost() === writeHost && index !== -1) {
+        if (currentHost() === writeHost && backend.isUnsupported(error)) {
+          // A host that refuses the methods keeps no bookmarks, even after a successful read.
+          confirmed = EMPTY
+          status = 'unavailable'
+          changes.length = 0
+          publish()
+        } else if (currentHost() === writeHost && index !== -1) {
           changes.splice(index, 1)
           reconcileWhenSettled = true
           publish()

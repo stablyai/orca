@@ -264,6 +264,63 @@ describe('ai vault session bookmark store', () => {
     expect(store.getSnapshot().keys.has(key)).toBe(false)
   })
 
+  it('hides an acknowledged removal’s earlier add once a read covers the removal', async () => {
+    const host = fakeHost()
+    const store = await readyStore(host.backend)
+
+    const adding = store.setBookmarked(session, true)
+    const removing = store.setBookmarked(session, false)
+    host.changeFromAnotherClient({ kind: 'add', bookmark: other })
+    host.writes[1].settle(true)
+    await removing
+    // The add is still unanswered; the host applied it before the removal.
+    await store.refresh()
+    expect(store.getSnapshot().keys.has(key)).toBe(false)
+    host.writes[0].settle(true)
+    await adding
+    expect(store.getSnapshot().keys.has(key)).toBe(false)
+  })
+
+  it('drops an answered bookmark that another client removes while it is being confirmed', async () => {
+    const host = fakeHost({ answerReads: false })
+    const store = createAiVaultBookmarkStore(host.backend)
+    store.subscribe(() => {})
+    const first = store.refresh()
+    host.reads[0].settle(true)
+    await first
+
+    const adding = store.setBookmarked(session, true)
+    host.changeFromAnotherClient({ kind: 'add', bookmark: other })
+    host.writes[0].settle(true)
+    await adding
+    const confirming = store.refresh()
+    host.changeFromAnotherClient({
+      kind: 'remove',
+      agent: session.agent,
+      sessionId: session.sessionId
+    })
+    // This read saw the bookmark, but the removal's push arrived before it answered.
+    host.reads[1].settle(true)
+    await confirming
+    // The store reads again on its own; nothing else would clear the answered add.
+    expect(host.reads).toHaveLength(3)
+    const again = store.refresh()
+    host.reads[2].settle(true)
+    await again
+    expect(store.getSnapshot().keys.has(key)).toBe(false)
+  })
+
+  it('hides bookmarks when the host refuses a write as unsupported after a good read', async () => {
+    const store = await readyStore({
+      read: async () => ({ bookmarks: [] }),
+      mutate: () => Promise.reject(new Error(UNSUPPORTED)),
+      isUnsupported
+    })
+    await expect(store.setBookmarked(session, true)).rejects.toThrow(UNSUPPORTED)
+    expect(store.getSnapshot().status).toBe('unavailable')
+    expect(store.getSnapshot().keys.size).toBe(0)
+  })
+
   it('refuses a new bookmark at the cap without sending it', async () => {
     const full: AiVaultBookmarkState = {
       bookmarks: Array.from({ length: AI_VAULT_BOOKMARKS_MAX_COUNT }, (_, index) => ({
