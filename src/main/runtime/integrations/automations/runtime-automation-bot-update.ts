@@ -8,6 +8,7 @@ import type {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
+import { withDiscordResultsPlace } from '../../../automations/bot-automation-discord-place'
 import {
   assertCloudTakesTriggers,
   withTriggerPeople
@@ -38,8 +39,29 @@ function withSavedHome(
 
 type BotAutomationLookups = Pick<
   RuntimeAutomationController,
-  'webhooks' | 'triggerPeople' | 'cloudTriggers' | 'placeRefs' | 'botChat'
+  'webhooks' | 'triggerPeople' | 'cloudTriggers' | 'placeRefs' | 'discordChannels' | 'botChat'
 >
+
+/** The target with its Discord results place checked against the bot and saved by its ref. */
+async function withCheckedDiscordPlace(
+  lookups: BotAutomationLookups,
+  bot: Bot | null | undefined,
+  target: AutomationBotTarget | undefined,
+  saved?: AutomationBotTarget
+): Promise<AutomationBotTarget | undefined> {
+  if (!bot || !target) {
+    return target
+  }
+  const resultsTo = await withDiscordResultsPlace(
+    bot,
+    target.resultsTo,
+    saved?.resultsTo,
+    lookups.discordChannels
+  )
+  return resultsTo === target.resultsTo || resultsTo === undefined
+    ? target
+    : { ...target, resultsTo }
+}
 
 /** The rules and bot target a new automation is saved with, looked up for its bot. */
 export async function botAutomationCreateRules(
@@ -62,7 +84,11 @@ export async function botAutomationCreateRules(
     input.on
   )
   const rules = bot ? await withTriggerPeople(lookups.triggerPeople(bot), input.on) : input.on
-  const inChat = await withCheckedBotChat(input.bot, bot, lookups.botChat)
+  const inChat = await withCheckedDiscordPlace(
+    lookups,
+    bot,
+    await withCheckedBotChat(input.bot, bot, lookups.botChat)
+  )
   const placed = bot
     ? await withPatchPlaceRefs(lookups.placeRefs(), bot.id, { on: rules, bot: inChat })
     : {}
@@ -88,10 +114,15 @@ export async function patchBotAutomationUpdate(
       ? botAutomationAgent(patch.bot, bot)
       : botAutomationSetup(current.bot, bot).agent
   assertNoBotOwnedSettings(updates, agent)
-  patch.bot &&= await withCheckedBotChat(
-    withSavedHome(patch.bot, current.bot),
+  patch.bot &&= await withCheckedDiscordPlace(
+    lookups,
     bot,
-    lookups.botChat,
+    await withCheckedBotChat(
+      withSavedHome(patch.bot, current.bot),
+      bot,
+      lookups.botChat,
+      current.bot
+    ),
     current.bot
   )
   if (bot) {

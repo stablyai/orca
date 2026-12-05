@@ -7,7 +7,10 @@ import {
 } from '../../shared/automation-event-triggers'
 import { withTriggerNames } from '../../shared/automation-trigger-filters'
 import { assertWorkflowRepoRef, needsWorkflows } from '../../shared/automation-github-triggers'
-import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
+import {
+  botResultsPlaceValue,
+  type AutomationBotResultsTo
+} from '../../shared/automation-bot-target'
 import type {
   Automation,
   AutomationUpdateInput
@@ -30,6 +33,8 @@ export type BotPlaces = { on?: AutomationEventTrigger[]; resultsTo?: AutomationB
 type ResultPlace = Extract<AutomationBotResultsTo, object>
 
 const NO_LOOKUP = "this computer's Orca Cloud can't look up names and links yet"
+const DISCORD_PLACE_UNCHECKED =
+  "Results go to a Discord channel of a server the bot is in: pick one from the bot's Discord channels."
 const RUN_REPO_LOOKUP =
   "github.workflow_finished needs this computer's Orca Cloud to look up the run's repo, and it can't now: try again once it's connected."
 
@@ -205,8 +210,7 @@ export async function withPlaceRefs(
   return { ...(on ? { on } : {}), ...(resultsTo === undefined ? {} : { resultsTo }) }
 }
 
-export const resultPlaceValue = (place: ResultPlace): string =>
-  'channel' in place ? place.channel : place.linearIssue
+export const resultPlaceValue = (place: ResultPlace): string => botResultsPlaceValue(place)
 
 /**
  * The channel as a Slack place, the issue as a Linear subject, through the cloud. The field older
@@ -215,7 +219,7 @@ export const resultPlaceValue = (place: ResultPlace): string =>
 export async function resolvedResultPlace(
   resolve: ConnectorRefResolver,
   botId: string,
-  place: ResultPlace
+  place: Exclude<ResultPlace, { discordChannel: string }>
 ): Promise<ResultPlace> {
   const channel = 'channel' in place
   const value = resultPlaceValue(place)
@@ -233,12 +237,21 @@ async function resultRef(
   next: ResultPlace,
   saved: AutomationBotResultsTo | undefined
 ): Promise<ResultPlace> {
+  // The host checked a Discord channel against the bot's servers and saved its ref
+  // (bot-automation-discord-place.ts); the cloud has no lookup for one.
+  if ('discordChannel' in next) {
+    if (!next.ref?.startsWith('discord:')) {
+      throw new Error(DISCORD_PLACE_UNCHECKED)
+    }
+    return next
+  }
   const channel = 'channel' in next
   const value = resultPlaceValue(next)
   // An older client sends back only the id or key it shows, so the saved ref stays; a newer one, or
   // the refs pass, may send the ref with it.
   if (
     typeof saved === 'object' &&
+    !('discordChannel' in saved) &&
     'channel' in saved === channel &&
     resultPlaceValue(saved) === value
   ) {
