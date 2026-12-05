@@ -1,4 +1,5 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
+import { formatTlsTrustErrorMessage } from '../../../shared/network/tls-certificate-error'
 import type { LinearClient } from '@linear/sdk'
 import { createLinearClient, loadLinearSdk } from '../requests/linear-sdk'
 import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
@@ -129,7 +130,9 @@ export async function connect(
     })
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to validate API key'
+    const message =
+      formatTlsTrustErrorMessage(error) ??
+      (error instanceof Error ? error.message : 'Failed to validate API key')
     return { ok: false, error: message }
   }
 }
@@ -233,7 +236,8 @@ export async function testConnection(
     if (isAuthError(error)) {
       await clearToken(resolvedWorkspaceId)
     }
-    const message = error instanceof Error ? error.message : 'Test failed'
+    const message =
+      formatTlsTrustErrorMessage(error) ?? (error instanceof Error ? error.message : 'Test failed')
     return { ok: false, error: message }
   }
 }

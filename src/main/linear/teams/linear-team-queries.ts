@@ -8,6 +8,7 @@ import type {
   LinearWorkspaceSelection
 } from '../../../shared/linear/workspace-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
+import { formatTlsTrustErrorMessage } from '../../../shared/network/tls-certificate-error'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import {
@@ -92,13 +93,14 @@ export async function listTeamsForAgent(
         if (isAuthError(error)) {
           await clearToken(entry.workspace.id)
         }
+        const tlsMessage = formatTlsTrustErrorMessage(error)
         return {
           teams: [],
           error: {
             workspaceId: entry.workspace.id,
             workspaceName: entry.workspace.organizationName,
-            type: isAuthError(error) ? 'auth' : 'unknown',
-            message: error instanceof Error ? error.message : String(error)
+            type: isAuthError(error) ? 'auth' : tlsMessage ? 'network' : 'unknown',
+            message: tlsMessage ?? (error instanceof Error ? error.message : String(error))
           } satisfies LinearWorkspaceError
         }
       } finally {

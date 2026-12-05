@@ -1,6 +1,7 @@
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { TLS_TRUST_ERROR_CODES } from '../../../../shared/network/tls-certificate-error'
 
 // Lowercase reason tokens must form valid relay_<reason> mint-failure codes.
 export type RelayUnavailableReason =
@@ -22,15 +23,6 @@ export type RelayUnavailable = {
   clockOffsetMs?: number
 }
 
-const TLS_TRUST_ERROR_CODES = new Set([
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'CERT_UNTRUSTED',
-  'CERT_SIGNATURE_FAILURE'
-])
 const TIMEOUT_ERROR_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'])
 const RELAY_CONTROL_MESSAGE = /^relay_(control_[a-z0-9_]{1,60})$/
 

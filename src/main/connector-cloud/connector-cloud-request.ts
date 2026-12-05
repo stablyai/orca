@@ -1,6 +1,7 @@
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import { ConnectorErrorResponse } from '../../shared/connectors/connector-cloud-contract'
+import { findTlsTrustErrorCode } from '../../shared/network/tls-certificate-error'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
@@ -147,8 +148,9 @@ export async function requestConnector<TSchema extends z.ZodType>(
       signal: request.signal ? AbortSignal.any([timeout, request.signal]) : timeout,
       body: request.body === undefined ? undefined : JSON.stringify(request.body)
     })
-  } catch {
-    return failure(null)
+  } catch (error) {
+    const tlsCode = findTlsTrustErrorCode(error)
+    return tlsCode ? failure(null, 'tls_untrusted', null, undefined, tlsCode) : failure(null)
   }
   if (!response.ok) {
     const error = ConnectorRefusal.safeParse(await readJson(response))

@@ -1703,6 +1703,24 @@
         "invalid": "Enter a valid proxy URL.",
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL.",
         "missingHost": "Proxy URL must include a host."
+      },
+      "trustSystemCa": {
+        "title": "Trust system root certificates",
+        "description": "Trust root certificates from your operating system for Orca Cloud, Relay, Webhooks, and integrations behind corporate VPNs or TLS-inspecting proxies. Applies immediately to Orca requests and newly started plugin workers.",
+        "keywords": {
+          "certificate": "certificate",
+          "certificates": "certificates",
+          "ca": "ca",
+          "tls": "tls",
+          "ssl": "ssl",
+          "vpn": "vpn",
+          "proxy": "proxy",
+          "corporate": "corporate",
+          "root": "root",
+          "system": "system",
+          "warp": "warp",
+          "zscaler": "zscaler"
+        }
       }
     },
     "diagnostics": {
@@ -29861,7 +29879,8 @@
       "errors": {
         "notFound": "This webhook was deleted.",
         "unavailable": "Webhooks aren’t available right now.",
-        "signedOut": "Paused while signed out of Orca."
+        "signedOut": "Paused while signed out of Orca.",
+        "tlsUntrusted": "TLS certificate verification failed. If you are behind a corporate VPN or proxy, enable “Trust system root certificates” in Settings › Advanced › Network."
       },
       "calls": {
         "refused": "Refused ×{{count}}",

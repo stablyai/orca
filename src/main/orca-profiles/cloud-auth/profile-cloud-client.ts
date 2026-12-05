@@ -15,6 +15,7 @@ import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-st
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { withTlsTrustErrorHint } from '../../../shared/network/tls-certificate-error'
 
 type ExchangeCodeArgs = OrcaCloudAuthorizationCode & {
   localProfileId: string
@@ -216,6 +217,8 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
     // Redirects could leak rotating credentials; timeout bounds renderer IPC waits.
     redirect: 'error',
     signal: AbortSignal.timeout(options?.timeoutMs ?? CLOUD_REQUEST_TIMEOUT_MS)
+  }).catch((error: unknown) => {
+    throw withTlsTrustErrorHint(error)
   })
   if (!response.ok) {
     throw new OrcaCloudRequestError(response.status, await readCloudErrorCode(response))

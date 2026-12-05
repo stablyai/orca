@@ -1,4 +1,5 @@
 import { LINEAR_AUTHENTICATION_ERROR } from '../../../shared/secure-storage/integration-credential-errors'
+import { formatTlsTrustErrorMessage } from '../../../shared/network/tls-certificate-error'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type {
   LinearCollectionResult,
@@ -55,21 +56,24 @@ function linearWorkspaceError(
   entry: LinearClientForWorkspace,
   error: unknown
 ): LinearWorkspaceError {
+  const tlsMessage = formatTlsTrustErrorMessage(error)
   const message = isAuthError(error)
     ? LINEAR_AUTHENTICATION_ERROR
-    : 'Unable to load Linear issues. Try again.'
+    : (tlsMessage ?? 'Unable to load Linear issues. Try again.')
   const lower = (error instanceof Error ? error.message : String(error)).toLowerCase()
   const type: LinearWorkspaceError['type'] = isAuthError(error)
     ? 'auth'
-    : lower.includes('rate limit') || lower.includes('429')
-      ? 'rate_limited'
-      : lower.includes('network') ||
-          lower.includes('timeout') ||
-          lower.includes('fetch failed') ||
-          lower.includes('econnreset') ||
-          lower.includes('enotfound')
-        ? 'network'
-        : 'unknown'
+    : tlsMessage !== null
+      ? 'network'
+      : lower.includes('rate limit') || lower.includes('429')
+        ? 'rate_limited'
+        : lower.includes('network') ||
+            lower.includes('timeout') ||
+            lower.includes('fetch failed') ||
+            lower.includes('econnreset') ||
+            lower.includes('enotfound')
+          ? 'network'
+          : 'unknown'
   return {
     workspaceId: entry.workspace.id,
     workspaceName: entry.workspace.organizationName,

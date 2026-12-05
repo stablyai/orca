@@ -134,6 +134,9 @@ export function webhookReadValue<T>(result: ConnectorResult<T> | null): T {
     throw new Error('webhooks_unavailable')
   }
   if (!result.ok) {
+    if (result.status === null && result.error === 'tls_untrusted') {
+      throw new Error('tls_untrusted')
+    }
     throw new Error(
       result.status === 404 && result.error !== null ? 'webhook_not_found' : 'webhooks_unavailable'
     )

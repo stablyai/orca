@@ -22,6 +22,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/managed-server/install/orcad-local-host-transport.test.ts',
   'src/main/managed-server/install/orcad-local-install.test.ts',
   'src/main/managed-server/install/orcad-local-install-reservation.test.ts',
+  // Node fetch (undici) and ws honor tls.setDefaultCACertificates (matching Electron main and orcad); Bun fetch ignores it.
+  'src/main/network/system-ca-trust.test.ts',
   'src/cli/**/*.test.ts',
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',

@@ -8,6 +8,7 @@ import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orc
 import { emitOrcadProfileStateAuthoritySelected } from './orcad-profile-state-telemetry'
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { recordOrcadServedProfile } from '../orcad-served-profile'
+import { applySystemCaTrust } from '../../network/system-ca-trust'
 
 /** WSL hosts are held to a per-distro memory budget; the idle writer thread costs ~13-15 MB. */
 export const WSL_HOST_PROFILE_WRITER_IDLE_STOP_MS = 60_000
@@ -58,6 +59,12 @@ export async function createOrcadProfileStateStartup(
     initOrcadHeldFenceTokenFile(profile.dataFile)
     emitOrcadProfileStateAuthoritySelected(authority)
     recordOrcadServedProfile(profile.profile.id)
+    applySystemCaTrust(result.store.getSettings().trustSystemCa === true)
+    result.store.onSettingsChanged((updates, settings) => {
+      if ('trustSystemCa' in updates) {
+        applySystemCaTrust(settings.trustSystemCa === true)
+      }
+    })
     return { store: result.store, authority }
   } catch (error) {
     try {

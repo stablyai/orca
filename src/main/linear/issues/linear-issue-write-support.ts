@@ -1,4 +1,8 @@
 import type { LinearClient } from '@linear/sdk'
+import {
+  findTlsTrustErrorCode,
+  formatTlsTrustErrorMessage
+} from '../../../shared/network/tls-certificate-error'
 import { createLinearClient } from '../requests/linear-sdk'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
@@ -57,7 +61,9 @@ export type LinearAttachmentWriteRecord = {
   issue: { id: string; identifier: string; url: string }
 }
 export function linearWriteMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return (
+    formatTlsTrustErrorMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  )
 }
 
 function isDuplicateIdError(error: unknown): boolean {
@@ -93,6 +99,7 @@ export function classifyLinearWriteFailure(error: unknown): LinearWriteFailure {
   const lower = message.toLowerCase()
   const code = errorCauseCode(error)
   if (
+    findTlsTrustErrorCode(error) !== null ||
     lower.includes('enotfound') ||
     lower.includes('econnrefused') ||
     code === 'enotfound' ||

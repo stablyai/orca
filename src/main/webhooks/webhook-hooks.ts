@@ -16,6 +16,7 @@ import {
 } from '../../shared/connector-webhook-contract'
 import type { WebhookView } from '../../shared/connector-webhook-routes'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
+import { TLS_TRUST_SETTINGS_HINT } from '../../shared/network/tls-certificate-error'
 import { webhookRetryDelayMs } from './webhook-call-outcomes'
 import type { WebhookCloudCalls } from './webhook-cloud-routes'
 import type { LedgerHook, WebhookHostLedger } from './webhook-host-ledger'
@@ -45,6 +46,10 @@ const MINT_REFUSALS: Record<string, string> = {
 function mintRefusal(failure: ConnectorFailure): string {
   if (failure.status === 404 && failure.error === null) {
     return WEBHOOKS_UNSUPPORTED
+  }
+  if (failure.error === 'tls_untrusted') {
+    const detail = failure.reason ? ` (${failure.reason})` : ''
+    return `TLS certificate verification failed${detail}. ${TLS_TRUST_SETTINGS_HINT}`
   }
   return (
     (failure.error && MINT_REFUSALS[failure.error]) ??
