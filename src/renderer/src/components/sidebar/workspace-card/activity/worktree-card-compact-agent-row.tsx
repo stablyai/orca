@@ -177,8 +177,9 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
   const model = agent.entry.model?.trim() ?? ''
   const showModelChip = showModel && model !== ''
-  // The chip hides on narrow rows, so the tooltip keeps the model reachable.
-  const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}${showModelChip ? ` · ${model}` : ''}`
+  // The chip hides on narrow rows, so every tooltip keeps the model reachable.
+  const modelTitleSuffix = showModelChip ? ` · ${model}` : ''
+  const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}${modelTitleSuffix}`
   const shortTime = getCompactAgentTime(agent, now, intlLocale)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
@@ -270,6 +271,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             dotTitle={sendTargetDisabledReason ? null : undefined}
             tooltipSide="right"
             lineTitle={!sendTargetDisabledReason}
+            lineTitleSuffix={modelTitleSuffix}
             lineClassName={modelChip ? AGENT_ROW_TITLE_BESIDE_MODEL_CHIP : undefined}
           />
           {rowBadges}
@@ -348,7 +350,9 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       role={agent.lineage ? 'treeitem' : undefined}
       aria-level={agent.lineage ? agent.lineage.depth + 1 : undefined}
       aria-expanded={hasChildDisclosure ? childAgentsExpanded : undefined}
-      title={sendTargetDisabledReason}
+      title={
+        sendTargetDisabledReason ? `${sendTargetDisabledReason}${modelTitleSuffix}` : undefined
+      }
     >
       {rowBody}
     </div>

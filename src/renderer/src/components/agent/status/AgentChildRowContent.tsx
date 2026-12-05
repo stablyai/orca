@@ -18,6 +18,8 @@ type AgentChildRowContentProps = {
   tooltipSide?: StateIndicatorTooltipSide
   /** Name the whole line on hover, for surfaces that truncate it tightly. */
   lineTitle?: boolean
+  /** Appended to the line title, such as a model the row hides on narrow widths. */
+  lineTitleSuffix?: string
   /** After the state dot, where rows of several kinds mix and each shows its kind's icon there. */
   icon?: React.ReactNode
   /** A kind label after the name, such as "Subagent" where rows of several kinds mix. */
@@ -35,6 +37,7 @@ export const AgentChildRowContent = React.memo(function AgentChildRowContent({
   dotTitle,
   tooltipSide,
   lineTitle = false,
+  lineTitleSuffix = '',
   icon,
   badge
 }: AgentChildRowContentProps): React.JSX.Element {
@@ -50,7 +53,9 @@ export const AgentChildRowContent = React.memo(function AgentChildRowContent({
       {icon}
       <span
         className={cn('min-w-0 flex-1 truncate', lineClassName)}
-        title={lineTitle ? `${lead}${trail ? `${separator}${trail}` : ''}` : undefined}
+        title={
+          lineTitle ? `${lead}${trail ? `${separator}${trail}` : ''}${lineTitleSuffix}` : undefined
+        }
       >
         <span className={leadClassName}>{lead}</span>
         {badge}
