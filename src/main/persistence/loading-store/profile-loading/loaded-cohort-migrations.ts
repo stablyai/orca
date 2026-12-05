@@ -52,6 +52,7 @@ export class LoadedCohortMigrationOperations {
     // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
     for (const key of [
       'floatingWorkspaceInSettings',
+      'workspaceBoardAvailable',
       'worktreeCardStyleInSettings',
       'nativeChatMarkNewMessages',
       'nativeChatComposerDetails'

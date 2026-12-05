@@ -20,6 +20,7 @@ import type {
 import { useAppStore } from '../../../store/index'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useEditablePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
@@ -50,6 +51,7 @@ export function useKeybindingActionEditor() {
   const keybindings = useAppStore((state) => state.keybindings)
   const keybindingSnapshot = useAppStore((state) => state.keybindingSnapshot)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const workspaceBoardAvailable = useAppStore((state) => isWorkspaceBoardAvailable(state.settings))
   const disabledTuiAgents = useAppStore(
     (state) => state.settings?.disabledTuiAgents ?? EMPTY_DISABLED_TUI_AGENTS
   )
@@ -74,13 +76,15 @@ export function useKeybindingActionEditor() {
           platform,
           macCapturedDigitChords,
           missionControlConflictMessage,
-          floatingWorkspaceShortcutsActive
+          floatingWorkspaceShortcutsActive,
+          workspaceBoardAvailable
         },
         t
       ),
     [
       disabledTuiAgents,
       floatingWorkspaceShortcutsActive,
+      workspaceBoardAvailable,
       keybindings,
       macCapturedDigitChords,
       missionControlConflictMessage,

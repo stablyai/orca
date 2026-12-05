@@ -81,3 +81,13 @@ export const shortMoreOpen = defineFixture({
     sub?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
   }
 })
+
+// Reveal current sits above the account button only while the Workspaces list is in front.
+export const otherPageNoReveal = defineFixture({
+  width: 300,
+  setup: () => {
+    echoSettingsWrites()
+    useAppStore.setState({ activeView: 'tasks' })
+  },
+  render: () => <RailFrame height={TALL_PX} />
+})
