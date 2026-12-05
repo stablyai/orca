@@ -259,4 +259,13 @@ describe('ACP session_info_update title sync', () => {
       )
     ).toBe('Updated Title')
   })
+
+  it('reports whether a provider session baseline is known locally or in the shared store', () => {
+    const shared = new Map<string, string>()
+    const tracker = new AcpSessionTitleTracker(shared)
+
+    expect(tracker.knows(MAIN_SESSION)).toBe(false)
+    shared.set(MAIN_SESSION, 'Original Title')
+    expect(tracker.knows(MAIN_SESSION)).toBe(true)
+  })
 })

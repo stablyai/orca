@@ -134,15 +134,22 @@ export async function acquireAcpStructuredSession(input: {
             true
           slot.observeChildUpdate(event.notification.update, isReplay)
           if (event.notification.sessionId === slot.lane.translator.providerSessionId) {
+            const providerSessionId = slot.lane.translator.providerSessionId
             const live =
               childState.isAcpReadySession(session) &&
               !session.ended &&
               !slot.reattaching &&
               !isReplay
+            // A resumed conversation whose baseline this process never saw seeds it from its
+            // first live snapshot, so a stale provider title cannot overwrite an Orca rename.
+            const seedsResumedBaseline =
+              live && session?.resumed === true && !titleTracker.knows(providerSessionId)
             const changedTitle = titleTracker.observe(
-              slot.lane.translator.providerSessionId,
+              providerSessionId,
               event.notification.update,
-              { live }
+              {
+                live: live && !seedsResumedBaseline
+              }
             )
             if (changedTitle !== null) {
               deps.onTitleChanged?.(sessionId, changedTitle)
