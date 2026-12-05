@@ -22,6 +22,7 @@ import {
 import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
+  daemon as scriptedDaemon,
   relay as relayInfo,
   relayed as relayedPlacement
 } from '../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
@@ -70,6 +71,7 @@ const HANDED_BACK = 'codex app-server handed back to its daemon'
 
 const rigs: { dispose: () => Promise<void> }[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   installProviderRelayRoute(null)
   installProviderRelayRunGate(null)
@@ -268,7 +270,10 @@ function listKeptRelay(
   }
   const channel = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH }).channel
   const close = vi.spyOn(channel, 'close')
-  Object.defineProperty(channel, 'daemonInstance', { get: () => channelInstance })
+  Object.defineProperty(channel, 'daemonInstance', {
+    configurable: true,
+    get: () => channelInstance
+  })
   rememberKeptProviderRelay(SESSION, {
     channel,
     info,
@@ -520,32 +525,103 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-/** The run's own relay, ended with nothing unread: settled, never reattached. */
 const ENDED = { exit: { code: 0, signal: null }, ackedSeq: 19 }
 
+function useListedDaemon(relays: Parameters<typeof scriptedDaemon>[1]) {
+  const route = providerRelayRoute()!
+  const requests: string[] = []
+  const client = scriptedDaemon(DAEMON.instance, relays, requests)
+  installProviderRelayRoute({ ...route, all: async () => [client] })
+  return { client, requests }
+}
+
 it.skipIf(process.platform === 'win32')(
-  "the run's own ended relay whose exit its listing already proved is settled with no further ask",
+  'the host gate proves a listed exit with a settled tree without a close or a reattach',
   async () => {
     const kept = await keptChatOnPool()
-    kept.gate('kept')
-    listKeptRelay(kept, RUN.relayId, DAEMON.instance, ENDED)
+    const { requests } = useListedDaemon(() => [
+      { ...relayInfo(RUN.relayId), ...ENDED, agent: CODEX_SHARED_RELAY_AGENT }
+    ])
     expect(await endDuringDelete(kept, kept.remove)).toBe(true)
-    expect(kept.asked).toEqual([SESSION])
+    expect(requests).toEqual(['relayList'])
+    expect(keptProviderRelay(SESSION)).toBeUndefined()
     expect(scriptedRelays()).toHaveLength(1)
   }
 )
 
 it.skipIf(process.platform === 'win32').each([
-  ['gone', true],
-  ['unknown', false]
+  ['the retry reaps the tree', true],
+  ['the tree stays unproven', false]
 ] as const)(
-  "the run's own ended relay with an unproven tree is settled by a nested ask: %s",
-  async (nested, deleted) => {
+  'pooled deletion retries a listed exited relay’s close when %s',
+  async (_case, reaped) => {
     const kept = await keptChatOnPool()
-    kept.gate('kept', nested)
-    listKeptRelay(kept, RUN.relayId, DAEMON.instance, { ...ENDED, treeCloseUnproven: true })
-    expect(await endDuringDelete(kept, kept.remove)).toBe(deleted)
-    expect(kept.asked).toEqual([SESSION, SESSION])
+    const info = {
+      ...relayInfo(RUN.relayId),
+      ...ENDED,
+      agent: CODEX_SHARED_RELAY_AGENT,
+      treeCloseUnproven: true
+    } satisfies ReturnType<typeof relayInfo>
+    let listed = [info]
+    const { client, requests } = useListedDaemon(() => listed)
+    const request = client.request.bind(client)
+    vi.spyOn(client, 'request').mockImplementation(async (type, payload, timeout) => {
+      if (type !== 'relayClose') {
+        return request(type, payload, timeout)
+      }
+      requests.push(type)
+      expect(payload).toEqual({ relayId: RUN.relayId })
+      expect(keptProviderRelay(SESSION)?.info).toEqual(info)
+      if (reaped) {
+        listed = []
+      }
+      return { closed: reaped }
+    })
+
+    expect(await endDuringDelete(kept, kept.remove)).toBe(reaped)
+    expect(requests).toEqual(['relayList', 'relayClose', 'relayList'])
+    expect(keptProviderRelay(SESSION)?.info).toEqual(reaped ? undefined : info)
+    expect(scriptedRelays()).toHaveLength(1)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'the host gate reattaches and stops a kept run after the pool hands it back',
+  async () => {
+    const kept = await keptChatOnPool()
+    const { requests } = useListedDaemon(() => [
+      {
+        ...relayInfo(RUN.relayId),
+        chatKey: kept.server.relayed!.chatKey,
+        agent: CODEX_SHARED_RELAY_AGENT
+      }
+    ])
+    const detaching = Promise.withResolvers<void>()
+    const detached = Promise.withResolvers<void>()
+    vi.spyOn(kept.relay.channel.channel, 'detach').mockImplementation(async () => {
+      detaching.resolve()
+      await detached.promise
+      return {}
+    })
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    for (const lease of kept.server.leases) {
+      await lease.close()
+    }
+    await vi.advanceTimersByTimeAsync(60_000)
+    await detaching.promise
+    const removing = kept.remove()
+    await settleTurns()
+    expect(requests).toEqual([])
+    expect(kept.server.exited).toBe(false)
+    detached.resolve()
+    vi.useRealTimers()
+
+    expect(await removing).toBe(true)
+    expect(kept.server.keep.exitUnobserved).toBe(true)
+    expect(requests).toEqual(['relayList'])
+    expect(scriptedRelays()).toHaveLength(2)
+    expect(scriptedRelays()[1]!.requests).toContain('thread/loaded/list')
   }
 )
 
@@ -568,9 +644,44 @@ it.skipIf(process.platform === 'win32')(
       }
       return verdict
     })
-    listKeptRelay(kept, RUN.relayId, DAEMON.instance, { ...ENDED, treeCloseUnproven: true })
+    const close = listKeptRelay(kept, RUN.relayId, DAEMON.instance, {
+      ...ENDED,
+      treeCloseUnproven: true
+    })
     expect(await endDuringDelete(kept, kept.remove)).toBe(false)
+    expect(close).toHaveBeenCalledExactlyOnceWith(RUN.relayId)
     expect(answers).toEqual([])
+  }
+)
+
+it.skipIf(process.platform === 'win32').each(['record fence', 'daemon start'] as const)(
+  'a close reply cannot advance deletion after the %s changes',
+  async (changed) => {
+    const kept = await keptChatOnPool()
+    const record = kept.store.getRecord(SESSION)!
+    let placement = providerRelayPlacedRunOf(SESSION)!.placement
+    installProviderRelayRecords({
+      get: () => ({ ...record, lastRunPlacement: placement }),
+      list: () => []
+    })
+    kept.gate('kept', 'gone')
+    const close = listKeptRelay(kept, RUN.relayId, DAEMON.instance, {
+      ...ENDED,
+      treeCloseUnproven: true
+    })
+    const { channel } = keptProviderRelay(SESSION)!
+    close.mockImplementation(async () => {
+      if (changed === 'record fence') {
+        placement = { ...placement, fence: placement.fence + 1 }
+      } else {
+        vi.spyOn(channel, 'daemonInstance', 'get').mockReturnValue('another-start')
+      }
+      return { closed: true }
+    })
+
+    expect(await endDuringDelete(kept, kept.remove)).toBe(false)
+    expect(close).toHaveBeenCalledExactlyOnceWith(RUN.relayId)
+    expect(kept.asked).toEqual([SESSION])
   }
 )
 
