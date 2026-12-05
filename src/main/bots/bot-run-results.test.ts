@@ -72,16 +72,18 @@ describe('a result posted in a Discord channel', () => {
     return { deps, posts, notes }
   }
 
-  const run = (deps: BotRunDeliveryDependencies, message: string, bot: Partial<Bot> = {}) =>
-    deliverBotRunResult(deps, {
+  const run = (deps: BotRunDeliveryDependencies, message: string, bot: Partial<Bot> = {}) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a posted result reads only these.
+    const result = {
       automation: { id: 'a-1', name: 'Daily report', dtstart: 1 },
       run: { id: 'r-1', trigger: 'scheduled' },
       bot: { id: 'b-1', name: 'Scout', discord: { applicationId: '9', guilds: [GUILD] }, ...bot },
       target: { runsIn: 'new', resultsTo: PLACE },
       sessionId: 's-1',
       ended: { outcome: 'success', message }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a posted result reads only these.
-    } as unknown as BotRunResult)
+    } as unknown as BotRunResult
+    return deliverBotRunResult(deps, result)
+  }
 
   it('posts by the channel’s ref, as the run’s turn', async () => {
     const { deps, posts } = delivery({})
@@ -115,6 +117,7 @@ describe('a result posted in a Discord channel', () => {
     ]
   ])('stops posting once %s, and says so in the run', async (_case, bot, words) => {
     const { deps, posts, notes } = delivery({})
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case is a partial bot record.
     const completion = await run(deps, 'All green.', bot as Partial<Bot>)
     expect(posts).toEqual([])
     expect(completion.error).toContain(words)

@@ -123,9 +123,12 @@ export function AutomationDiscordChannelField({
           className="w-full"
           aria-label={t('automations.botTarget.discordChannelLabel', 'Discord channel')}
         >
+          {/* The saved label names the server too, which the channel's own row leaves to its group. */}
           <SelectValue
             placeholder={t('automations.botTarget.discordChannelPlaceholder', 'Pick a channel')}
-          />
+          >
+            {value ? (place.label ?? place.discordChannel) : undefined}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
           {value && !savedListed ? (
