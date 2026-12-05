@@ -286,4 +286,28 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     await h.title(3, 'home again')
     expectParts(observer, windows, h.shares)
   })
+  it('a share that changes on a layout frame, with no owner change, is not kept stale', async () => {
+    const h = harness()
+    h.shares.set('observer', { kind: 'all' })
+    // Claims reserved before the layout was read: the owner was answered all.
+    h.shares.set('main', { kind: 'all' })
+    const observer = h.open('observer')
+    const windows = { main: h.open('main'), 'tab-window': h.open('tab-window') }
+    await h.write(() => {
+      h.session.tabGroupLayouts![WS] = {
+        type: 'split',
+        direction: 'horizontal',
+        ratio: 0.4,
+        first: { type: 'leaf', groupId: 'gA' },
+        second: { type: 'leaf', groupId: 'gB' }
+      }
+      h.shares.set('main', { kind: 'groups', groupIds: new Set(['gA']) })
+      h.shares.set('tab-window', { kind: 'groups', groupIds: new Set(['gB']) })
+    })
+    expectParts(observer, windows, h.shares)
+    const seen = windows.main.events.length
+    await h.title(3, 'only the tab window')
+    expect(windows.main.events.length).toBe(seen)
+    expectParts(observer, windows, h.shares)
+  })
 })
