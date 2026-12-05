@@ -84,7 +84,7 @@ export function directAppLine(app: BotDirectApp): string {
   }
   switch (app.connector) {
     case 'feishu-local':
-      return translate('bots.feishu.line', 'Direct messages and group @mentions')
+      return translate('bots.feishu.line', 'Direct messages and trusted group @mentions')
     case 'github':
       return translate('bots.apps.line.github', 'Mentions and events on issues and PRs')
     case 'slack':

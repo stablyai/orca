@@ -28779,7 +28779,7 @@
   },
   "bots": {
     "feishu": {
-      "who": "The owner and anyone on the DM allowlist can ask from a direct message.",
+      "who": "Your DM and DM allowlist members can ask the bot. They use the bot’s normal tools and permissions; everyone else gets no response.",
       "whoGroup": "Your DM, DM allowlist members, and trusted senders in allowed groups can ask the bot. They use the bot’s normal tools and permissions; everyone else gets no response. Everyone in a group can see the bot’s replies.",
       "verificationFailed": "Could not verify the original DM. Check the app’s permission to read private messages, then send the code again.",
       "name": "Feishu",
@@ -28819,7 +28819,7 @@
       "error": "Check the connection method and access rules, then confirm this app is available for this bot.",
       "expired": "Pairing expired. Disconnect and pair again.",
       "hostError": "Could not read the bot’s host.",
-      "line": "Direct messages and group @mentions",
+      "line": "Direct messages and trusted group @mentions",
       "listening": "Listening for DMs from you and allowlisted members. Images and files are accepted only in your DM.",
       "loading": "Checking the host…",
       "noProfiles": "No Feishu profile available",
