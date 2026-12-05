@@ -83,3 +83,31 @@ it('keeps focus on the rail when leaving Workspaces turns More back into Customi
   expect(item('more')).toBeNull()
   expect(document.activeElement).toBe(item('customize'))
 })
+
+it('does not keep a focus sample from a list-state change that moved nothing on the rail', async () => {
+  // List hidden: Reveal current never shows, so leaving Workspaces changes the list state but no rail item.
+  const { rerender } = render(
+    <TooltipProvider>
+      <AppRail listVisible={false} />
+    </TooltipProvider>
+  )
+  const itemsBefore = railItemCount()
+  act(() => item('tasks')?.focus())
+  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  await settle()
+  expect(railItemCount()).toBe(itemsBefore)
+
+  // Focus leaves the rail (e.g. a click into the page) ...
+  act(() => (document.activeElement as HTMLElement | null)?.blur())
+  expect(document.activeElement).toBe(document.body)
+  // ... and a later, unrelated fold must not pull it back onto the rail with that old sample.
+  rail.capacity = 3
+  rerender(
+    <TooltipProvider>
+      <AppRail listVisible={false} />
+    </TooltipProvider>
+  )
+  await settle()
+  expect(item('more')).not.toBeNull()
+  expect(document.activeElement).toBe(document.body)
+})
