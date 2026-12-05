@@ -47,6 +47,8 @@ function splitShareOf(workspace: WorkspaceLayout, groupIds: ReadonlySet<string>)
   const tabs = new Set(
     workspace.groups.filter((g) => groupIds.has(g.id)).flatMap((group) => group.tabOrder)
   )
+  const allRows: string[] = []
+  const allLeaves: string[] = []
   const share = {
     groups: groupIds,
     tabs,
@@ -54,8 +56,8 @@ function splitShareOf(workspace: WorkspaceLayout, groupIds: ReadonlySet<string>)
     leaves: new Set<string>(),
     files: new Set<string>(),
     browserTabs: new Set<string>(),
-    allRows: [] as string[],
-    allLeaves: [] as string[]
+    allRows,
+    allLeaves
   }
   for (const tab of workspace.tabs) {
     const mine = tabs.has(tab.id)

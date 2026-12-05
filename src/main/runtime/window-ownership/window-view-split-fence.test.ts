@@ -27,7 +27,8 @@ function splitWorkspace() {
     { type: 'createTerminalTab', workspace: WS },
     { type: 'createTerminalTab', workspace: WS }
   ])
-  const [a, b] = results.map((result) => result.tabId!) as [string, string]
+  const a = results[0]!.tabId!
+  const b = results[1]!.tabId!
   const split = build(
     context,
     [
@@ -141,7 +142,7 @@ describe('view-save fence in a split workspace (§3.3, J4)', () => {
     const w = splitWorkspace()
     const fenced = fenceWindowViewRecord(
       w.stored,
-      { workspaces: [WS], scrollback: { [w.leaf(w.a)]: { text: 'x' } as never } },
+      { workspaces: [WS], scrollback: { [w.leaf(w.a)]: { buffer: 'x' } } },
       LOCAL_EXECUTION_HOST_ID,
       'other-window',
       () => MAIN_WINDOW_KEY,

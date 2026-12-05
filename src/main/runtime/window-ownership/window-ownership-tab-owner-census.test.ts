@@ -115,7 +115,8 @@ export function workspaceOnlyTabReaders(file: string, text: string): string[] {
         callee &&
         WORKSPACE_ONLY.has(callee) &&
         fn &&
-        [...namesIn(fn as ts.SignatureDeclaration)].some((name) => TAB_NAMES.has(name)) &&
+        ts.isFunctionLike(fn) &&
+        [...namesIn(fn)].some((name) => TAB_NAMES.has(name)) &&
         !routingArguments(node).some(mentionsTab)
       ) {
         found.push(callee)

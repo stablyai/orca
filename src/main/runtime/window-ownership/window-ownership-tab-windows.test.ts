@@ -50,7 +50,10 @@ function harness(
     { type: 'createTerminalTab', workspace: WS },
     { type: 'createTerminalTab', workspace: WS }
   ])
-  const [a, b, c] = built.results.map((result) => result.tabId!) as [string, string, string]
+  const [a, b, c] = [0, 1, 2].map((index) => built.results[index]!.tabId!)
+  if (!a || !b || !c) {
+    throw new Error('expected three terminal tabs')
+  }
   const extra = options.more ? build(context, options.more(built.model), built.model) : undefined
   let model: WorkspaceLayoutModel = extra?.model ?? built.model
   const live = new Set<string>([MAIN_WINDOW_KEY])
@@ -258,7 +261,10 @@ describe('tab windows (stage 2 §11 file 3)', () => {
         ]
       }
     })
-    const [left, right] = h.extraTabIds as [string, string]
+    const [left, right] = h.extraTabIds
+    if (!left || !right) {
+      throw new Error('expected two editor tabs')
+    }
     expect(left).not.toBe(right)
 
     const tabWindow = await h.popOut(left)
