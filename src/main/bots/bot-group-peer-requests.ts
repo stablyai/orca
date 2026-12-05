@@ -1,5 +1,7 @@
 import {
   botGroupLatestOperation,
+  botGroupOrcaContinue,
+  botGroupSendOperation,
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
@@ -43,7 +45,10 @@ export async function groupPeerScope(
   const submission = await (
     await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)
   ).acceptedSendOfRow(rootItemId)
-  const operationId = submission?.queuedMessageId ?? submission?.clientMessageId
+  const live = await liveGroupOperation(groups, sessionId)
+  // A turn Orca's own continue opened serves the room request its live turn does.
+  const operationId =
+    submission && (botGroupOrcaContinue(submission) ? live : botGroupSendOperation(submission))
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
     (turn) => turn.operationId === operationId && turn.sessionId === sessionId
@@ -71,7 +76,7 @@ export async function groupPeerScope(
     source,
     target,
     // The live turn: a mail turn has no send of its own, so its root row names an earlier turn.
-    operationId: (await liveGroupOperation(groups, sessionId)) ?? turn.operationId,
+    operationId: live ?? turn.operationId,
     ...root
   }
 }
