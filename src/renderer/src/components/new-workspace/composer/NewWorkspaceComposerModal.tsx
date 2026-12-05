@@ -203,12 +203,23 @@ function QuickTabBody({
   const chipAgentIds =
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
-  // Keyed by agent; draft follows exact workspace context while explicit surface follows host owner.
+  const selectedProjectOption = cardProps.projectOptions.find(
+    (option) => option.id === cardProps.selectedProjectId
+  )
+  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
+  const agentSetupDisabled = newWorkspaceAgentSetupDisabled(observation, isFolderWorkspaceTarget)
+  // Keyed by agent; draft follows workspace+host owner (surviving reconnects), surface follows host owner.
   const {
     quickAgentPick,
     resolved: resolvedPick,
     onPick: handleQuickAgentChange
-  } = useQuickAgentPick(modalData.recovery, quickAgent, observation, setQuickAgentOverride)
+  } = useQuickAgentPick(
+    modalData.recovery,
+    quickAgent,
+    observation,
+    setQuickAgentOverride,
+    agentSetupDisabled
+  )
   const launchSelection = observation.selectionFor(quickAgent, resolvedPick.surface)
   const createDisabled = formDisabled || !launchSelection.ready
 
@@ -282,10 +293,6 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const selectedProjectOption = cardProps.projectOptions.find(
-    (option) => option.id === cardProps.selectedProjectId
-  )
-  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
@@ -352,7 +359,7 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={resolvedPick.draft}
-        agentSetupDisabled={newWorkspaceAgentSetupDisabled(observation, isFolderWorkspaceTarget)}
+        agentSetupDisabled={agentSetupDisabled}
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
         // Chips list offered agents, keeping a pick whose chat is still being learned.

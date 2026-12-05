@@ -63,34 +63,58 @@ export function quickAgentSurfaceScopeKey(model: NewTabAgentMenuModel): string |
   return JSON.stringify([executionHostId, pairingRevision ?? null, runtimeId ?? null])
 }
 
+/** Stable workspace+host-ownership key for model/effort drafts: survives same-runtime transport
+ *  reconnects (hostContactEpoch bumps) while resetting on project, host, or runtime changes. */
+export function quickAgentDraftScopeKey(model: NewTabAgentMenuModel): string | undefined {
+  if (model.state !== 'settled' || !model.pickerContext) {
+    return undefined
+  }
+  const { workspace, launchCwd, executionHostId, pairingRevision, runtimeId } = model.pickerContext
+  return JSON.stringify([
+    workspace,
+    launchCwd ?? null,
+    executionHostId,
+    pairingRevision ?? null,
+    runtimeId ?? null
+  ])
+}
+
 export function createQuickAgentPick(
   agent: TuiAgent | null,
   surface: AgentLaunchSurface | undefined,
   draft: AgentPickerDraft | undefined,
   entry: AgentPickerEntry | undefined,
   contextKey: string,
+  draftScopeKey: string | undefined,
   surfaceScopeKey: string | undefined
 ): QuickAgentPickState {
-  return { agent, surface, draft, entry, contextKey, surfaceScopeKey }
+  return { agent, surface, draft, entry, contextKey, draftScopeKey, surfaceScopeKey }
 }
 
-/** Scope draft/entry to the exact workspace context and explicit surface to the same host owner. */
+/** Scope draft/entry to the workspace+host owner (surviving reconnects, cleared when setup is off)
+ *  and explicit surface to the same host owner. */
 export function resolveQuickAgentPick(
   pick: QuickAgentPickState,
   quickAgent: TuiAgent | null,
   contextKey: string,
-  surfaceScopeKey: string | undefined
+  draftScopeKey: string | undefined,
+  surfaceScopeKey: string | undefined,
+  setupDisabled = false
 ): Pick<QuickAgentPickState, 'draft' | 'entry' | 'surface'> {
   if (pick.agent !== quickAgent) {
     return {}
   }
   const sameContext = pick.contextKey === contextKey
+  const sameDraftScope =
+    pick.draftScopeKey !== undefined && draftScopeKey !== undefined
+      ? pick.draftScopeKey === draftScopeKey
+      : sameContext
   const sameHost =
     pick.surfaceScopeKey !== undefined && surfaceScopeKey !== undefined
       ? pick.surfaceScopeKey === surfaceScopeKey
       : sameContext
   return {
-    ...(sameContext ? { draft: pick.draft, entry: pick.entry } : {}),
+    ...(!setupDisabled && sameDraftScope ? { draft: pick.draft, entry: pick.entry } : {}),
     ...(sameHost ? { surface: pick.surface } : {})
   }
 }
@@ -99,17 +123,21 @@ export function useQuickAgentPick(
   initial: ComposerModalData['recovery'],
   quickAgent: TuiAgent | null,
   observation: Pick<QuickAgentObservation, 'model' | 'contextKey'>,
-  onAgentChange: (agent: TuiAgent | null) => void
+  onAgentChange: (agent: TuiAgent | null) => void,
+  setupDisabled = false
 ) {
   const [quickAgentPick, setQuickAgentPick] = useState<QuickAgentPickState>(
     initial ?? { agent: null }
   )
+  const draftScopeKey = quickAgentDraftScopeKey(observation.model)
   const surfaceScopeKey = quickAgentSurfaceScopeKey(observation.model)
   const resolved = resolveQuickAgentPick(
     quickAgentPick,
     quickAgent,
     observation.contextKey,
-    surfaceScopeKey
+    draftScopeKey,
+    surfaceScopeKey,
+    setupDisabled
   )
   const onPick = useCallback(
     (
@@ -120,10 +148,18 @@ export function useQuickAgentPick(
     ) => {
       onAgentChange(agent)
       setQuickAgentPick(
-        createQuickAgentPick(agent, surface, draft, entry, observation.contextKey, surfaceScopeKey)
+        createQuickAgentPick(
+          agent,
+          surface,
+          draft,
+          entry,
+          observation.contextKey,
+          draftScopeKey,
+          surfaceScopeKey
+        )
       )
     },
-    [onAgentChange, observation.contextKey, surfaceScopeKey]
+    [onAgentChange, observation.contextKey, draftScopeKey, surfaceScopeKey]
   )
   return { quickAgentPick, resolved, onPick }
 }
