@@ -11,6 +11,7 @@ import {
 import { SessionWorkersParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { projectSessionWorkerFailureNotices } from '../../../../orchestration/dock/worker-dock-acknowledgment'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import {
   batchReadDispatchWorkerRows,
@@ -57,10 +58,19 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SessionWorkersParams,
-    handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
-      workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
-      workerNotices: true
-    })
+    handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => {
+      const workers = await readSessionWorkers(runtime, params.session, {
+        lostTerminalsEnded: true
+      })
+      return {
+        workers: projectSessionWorkerFailureNotices(
+          runtime.getOrchestrationDb(),
+          params.session,
+          workers
+        ),
+        workerNotices: true
+      }
+    }
   })
 ]
 

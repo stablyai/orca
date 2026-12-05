@@ -64,6 +64,7 @@ export type WorkerActivityRowProps = {
   /** The host that owns the worker's Dispatch, where Stop is sent. */
   target: RuntimeClientTarget
   onStopped?: () => void
+  settledAction?: React.ReactNode
 }
 
 function Elapsed({
@@ -215,7 +216,9 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
               {t('bots.activity.stop', 'Stop')}
             </Button>
           </span>
-        ) : null}
+        ) : (
+          props.settledAction
+        )}
       </div>
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
