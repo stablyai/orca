@@ -3,7 +3,7 @@ export type MarkdownSourceLine =
   | { kind: 'text' }
   | { kind: 'heading'; level: number; markerLength: number }
   | { kind: 'listItem'; indent: string; marker: string; markerLength: number; empty: boolean }
-  | { kind: 'fence'; opens: boolean; ticks: number }
+  | { kind: 'fence'; opens: boolean; fence: string }
   | { kind: 'code' }
   | { kind: 'tableRow'; cells: number; separator: boolean }
 
@@ -12,69 +12,118 @@ export type MarkdownLineContinuation =
   | { kind: 'clearMarker' }
   | { kind: 'insertLines'; lines: readonly string[]; caretLine: number }
 
-// CommonMark: an opener is at most three spaces deep and its info string has no backticks;
-// a closer is at most three spaces deep with nothing but whitespace after the backticks.
-const FENCE_OPEN = /^ {0,3}(`{3,})[^`]*$/
-const FENCE_CLOSE = /^ {0,3}(`{3,})\s*$/
+type OpenFence = { char: string; length: number }
+
+// CommonMark: a fence opener is at most three spaces deep; a backtick opener's info string has
+// no backticks. A closer is at most three spaces deep, uses the opener's character with at least
+// its length, and has nothing but whitespace after it.
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})\s*$/
 const HEADING = /^(#{1,6}) /
 const LIST_ITEM = /^(\s*)([-*+]|\d+\.) /
-const TABLE_ROW = /^\s*\|.*\|\s*$/
-const TABLE_SEPARATOR = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+const TABLE_ROW_OUTER = /^\s*\|.*\|\s*$/
+// GFM: a delimiter row has one or more hyphens per cell; outer pipes are optional.
+const TABLE_SEPARATOR_OUTER = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+const TABLE_SEPARATOR_BARE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/
 
-function tableCellCount(line: string): number {
-  const inner = line.trim().slice(1, -1)
-  let cells = 1
+/** Pipes that are cell delimiters: a pipe preceded by an even run of backslashes. */
+function unescapedPipes(text: string): number {
+  let count = 0
   let backslashes = 0
-  for (const char of inner) {
+  for (const char of text) {
     if (char === '|' && backslashes % 2 === 0) {
-      cells += 1
+      count += 1
     }
     backslashes = char === '\\' ? backslashes + 1 : 0
   }
-  return cells
+  return count
+}
+
+/** Removes the row's outer delimiters, and only those: a trailing pipe that is escaped stays. */
+function stripOuterPipes(line: string): string {
+  let inner = line.trim()
+  if (inner.startsWith('|')) {
+    inner = inner.slice(1)
+  }
+  const trailing = /(\\*)\|$/.exec(inner)
+  if (trailing && trailing[1].length % 2 === 0) {
+    inner = inner.slice(0, -1)
+  }
+  return inner
+}
+
+function tableCellCount(line: string): number {
+  return unescapedPipes(stripOuterPipes(line)) + 1
+}
+
+function isSeparatorText(line: string): boolean {
+  return TABLE_SEPARATOR_OUTER.test(line) || (line.includes('|') && TABLE_SEPARATOR_BARE.test(line))
+}
+
+function tableRowRole(
+  line: string,
+  previous: MarkdownSourceLine | undefined,
+  next: string | undefined
+): MarkdownSourceLine | null {
+  const outer = TABLE_ROW_OUTER.test(line)
+  const continues = previous?.kind === 'tableRow'
+  const hasPipe = unescapedPipes(line) > 0
+  // Without outer pipes, a row joins a table only as a header above a delimiter or as a body row below one.
+  if (!outer && !(hasPipe && (continues || isSeparatorText(next ?? '')))) {
+    return null
+  }
+  return {
+    kind: 'tableRow',
+    cells: tableCellCount(line),
+    separator: isSeparatorText(line) && (outer || continues)
+  }
+}
+
+function textLineRole(
+  line: string,
+  previous: MarkdownSourceLine | undefined,
+  next: string | undefined
+): MarkdownSourceLine {
+  const heading = HEADING.exec(line)
+  if (heading) {
+    return { kind: 'heading', level: heading[1].length, markerLength: heading[0].length }
+  }
+  const item = LIST_ITEM.exec(line)
+  if (item) {
+    return {
+      kind: 'listItem',
+      indent: item[1],
+      marker: item[2],
+      markerLength: item[0].length,
+      empty: line.slice(item[0].length).trim() === ''
+    }
+  }
+  return tableRowRole(line, previous, next) ?? { kind: 'text' }
 }
 
 export function classifyMarkdownLines(lines: readonly string[]): MarkdownSourceLine[] {
-  let openTicks: number | null = null
-  return lines.map((line): MarkdownSourceLine => {
-    if (openTicks === null) {
-      const open = FENCE_OPEN.exec(line)
-      if (open) {
-        openTicks = open[1].length
-        return { kind: 'fence', opens: true, ticks: openTicks }
-      }
-    } else {
+  const roles: MarkdownSourceLine[] = []
+  let openFence: OpenFence | null = null
+  lines.forEach((line, index) => {
+    if (openFence !== null) {
       const close = FENCE_CLOSE.exec(line)
-      if (close && close[1].length >= openTicks) {
-        const ticks = close[1].length
-        openTicks = null
-        return { kind: 'fence', opens: false, ticks }
+      if (close && close[1][0] === openFence.char && close[1].length >= openFence.length) {
+        openFence = null
+        roles.push({ kind: 'fence', opens: false, fence: close[1] })
+      } else {
+        roles.push({ kind: 'code' })
       }
-      return { kind: 'code' }
+      return
     }
-    const heading = HEADING.exec(line)
-    if (heading) {
-      return { kind: 'heading', level: heading[1].length, markerLength: heading[0].length }
+    const open = FENCE_OPEN.exec(line)
+    if (open && !(open[1][0] === '`' && open[2].includes('`'))) {
+      openFence = { char: open[1][0], length: open[1].length }
+      roles.push({ kind: 'fence', opens: true, fence: open[1] })
+      return
     }
-    const item = LIST_ITEM.exec(line)
-    if (item) {
-      return {
-        kind: 'listItem',
-        indent: item[1],
-        marker: item[2],
-        markerLength: item[0].length,
-        empty: line.slice(item[0].length).trim() === ''
-      }
-    }
-    if (TABLE_ROW.test(line)) {
-      return {
-        kind: 'tableRow',
-        cells: tableCellCount(line),
-        separator: TABLE_SEPARATOR.test(line)
-      }
-    }
-    return { kind: 'text' }
+    roles.push(textLineRole(line, roles[index - 1], lines[index + 1]))
   })
+  return roles
 }
 
 function separatorRow(cells: number): string {
@@ -121,7 +170,30 @@ export function markdownLineContinuation(
     role.opens &&
     !roles.slice(index + 1).some((r) => r.kind === 'fence')
   ) {
-    return { kind: 'insertLines', lines: ['', '`'.repeat(role.ticks)], caretLine: 0 }
+    return { kind: 'insertLines', lines: ['', role.fence], caretLine: 0 }
   }
   return { kind: 'none' }
+}
+
+export const LIST_INDENT_WIDTH = 4
+
+/**
+ * Tab and Shift+Tab move a list item one level in or out. Returns the line's new text and how
+ * many characters that adds (or removes, when negative); null when the line is not a list item.
+ */
+export function listItemIndent(
+  lines: readonly string[],
+  index: number,
+  direction: 'in' | 'out'
+): { text: string; delta: number } | null {
+  if (classifyMarkdownLines(lines)[index]?.kind !== 'listItem') {
+    return null
+  }
+  const line = lines[index]
+  if (direction === 'in') {
+    return { text: ' '.repeat(LIST_INDENT_WIDTH) + line, delta: LIST_INDENT_WIDTH }
+  }
+  const leading = line.match(/^ */)?.[0].length ?? 0
+  const removed = Math.min(LIST_INDENT_WIDTH, leading)
+  return { text: line.slice(removed), delta: removed === 0 ? 0 : -removed }
 }

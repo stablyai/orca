@@ -5,6 +5,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
   classifyMarkdownLines,
+  listItemIndent,
   markdownLineContinuation,
   type MarkdownSourceLine
 } from './native-chat-markdown-source-lines'
@@ -97,6 +98,41 @@ function continueMarkdownLine(view: EditorView): boolean {
   return true
 }
 
+/** Tab or Shift+Tab on a list item moves it one level; elsewhere they keep their focus behaviour. */
+function indentListItem(view: EditorView, direction: 'in' | 'out'): boolean {
+  const { state } = view
+  const { selection } = state
+  if (!selection.empty || selection.$from.depth !== 1) {
+    return false
+  }
+  const { $from } = selection
+  const lines: string[] = []
+  state.doc.forEach((node) => lines.push(node.textContent))
+  const plan = listItemIndent(lines, $from.index(0), direction)
+  if (plan === null) {
+    return false
+  }
+  if (plan.delta === 0) {
+    return true
+  }
+  const start = $from.start()
+  let tr = state.tr
+  if (plan.delta > 0) {
+    tr = tr.insert(start, state.schema.text(' '.repeat(plan.delta)))
+  } else {
+    // Only spaces in the line's first text run can go; a pill in front of them leaves the line as it is.
+    const removed = -plan.delta
+    const first = $from.parent.firstChild
+    if (first?.text === undefined || !first.text.startsWith(' '.repeat(removed))) {
+      return true
+    }
+    tr = tr.delete(start, start + removed)
+  }
+  const caret = Math.max(start, $from.pos + plan.delta)
+  view.dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).scrollIntoView())
+  return true
+}
+
 /** Markdown in the composer is shown while typing; the text sent stays the markdown source. */
 export const NativeChatPromptMarkdownSource = Extension.create({
   name: 'nativeChatPromptMarkdownSource',
@@ -129,6 +165,16 @@ export const NativeChatPromptMarkdownSource = Extension.create({
         },
         props: {
           decorations: (state) => key.getState(state),
+          // The composer's capture keydown runs first; a picker or suggestion that took Tab has set defaultPrevented.
+          handleKeyDown: (view, event) => {
+            if (event.key !== 'Tab' || event.defaultPrevented || event.isComposing) {
+              return false
+            }
+            if (event.ctrlKey || event.metaKey || event.altKey) {
+              return false
+            }
+            return indentListItem(view, event.shiftKey ? 'out' : 'in')
+          },
           handleDOMEvents: {
             compositionend: (view) => {
               setTimeout(() => {

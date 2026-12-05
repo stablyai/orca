@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { markdownLineContinuation } from './native-chat-markdown-source-lines'
+import { listItemIndent, markdownLineContinuation } from './native-chat-markdown-source-lines'
 
 describe('markdownLineContinuation', () => {
   it('continues a numbered list with the next number', () => {
@@ -105,5 +105,51 @@ describe('markdownLineContinuation', () => {
 
   it('clears a whitespace-only list item as empty', () => {
     expect(markdownLineContinuation(['-   '], 0)).toEqual({ kind: 'clearMarker' })
+  })
+})
+
+describe('listItemIndent', () => {
+  it('indents a list item by four spaces', () => {
+    expect(listItemIndent(['- one'], 0, 'in')).toEqual({ text: '    - one', delta: 4 })
+  })
+
+  it('outdents by up to four leading spaces', () => {
+    expect(listItemIndent(['      - deep'], 0, 'out')).toEqual({ text: '  - deep', delta: -4 })
+    expect(listItemIndent(['  - two'], 0, 'out')).toEqual({ text: '- two', delta: -2 })
+  })
+
+  it('reports no change for an unindented item moved out', () => {
+    expect(listItemIndent(['- one'], 0, 'out')).toEqual({ text: '- one', delta: 0 })
+  })
+
+  it('leaves lines that are not list items alone', () => {
+    expect(listItemIndent(['hello'], 0, 'in')).toBeNull()
+    expect(listItemIndent(['```', '- literal', '```'], 1, 'in')).toBeNull()
+  })
+})
+
+describe('markdown source line classification', () => {
+  it('closes a tilde fence with a tilde fence', () => {
+    expect(markdownLineContinuation(['~~~ts'], 0)).toEqual({
+      kind: 'insertLines',
+      lines: ['', '~~~'],
+      caretLine: 0
+    })
+  })
+
+  it('keeps list-looking text inside a tilde fence as code', () => {
+    expect(markdownLineContinuation(['~~~', '- literal', '~~~'], 1)).toEqual({ kind: 'none' })
+  })
+
+  it('continues a table whose rows have no outer pipes', () => {
+    expect(markdownLineContinuation(['a | b', '-- | --', 'x | y'], 2)).toEqual({
+      kind: 'insertLines',
+      lines: ['|   |   |'],
+      caretLine: 0
+    })
+  })
+
+  it('leaves a bare header that already has a delimiter below it alone', () => {
+    expect(markdownLineContinuation(['a | b', '-- | --'], 0)).toEqual({ kind: 'none' })
   })
 })
