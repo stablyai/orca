@@ -161,8 +161,9 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
     })
     .catch(() => undefined)
   const branch = source?.branch?.trim() || null
-  // A folder project has no branch; its "worktree" would be the same folder, so two agents would share it.
-  if (source && !branch) {
+  // A folder project has neither branch nor commit; its "worktree" would be the same folder, so two agents
+  // would share it. A detached git checkout has a commit and still forks, just without "This branch".
+  if (source && !branch && !source.head?.trim()) {
     report(mobileWorktreeForkCopy.notGit())
     return
   }
