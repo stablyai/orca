@@ -25,6 +25,7 @@ import {
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
 import {
+  applyPromptTextChanges,
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
@@ -333,9 +334,7 @@ function NativePromptEditor({
             focus: () => focusMountedNativeChatEditor(editor),
             contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
             isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
-            select: () => {
-              editor.commands.selectAll()
-            },
+            select: () => editor.commands.selectAll(),
             setSelectionRange: (from, to) => {
               const { doc } = editor.state
               editor.commands.setTextSelection({
@@ -343,6 +342,7 @@ function NativePromptEditor({
                 to: promptTextPosition(doc, to ?? 0)
               })
             },
+            applyTextEdit: (edit) => applyPromptTextChanges(editor, edit),
             insertSkill: (from, to, token, path) => {
               const { doc } = editor.state
               const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
