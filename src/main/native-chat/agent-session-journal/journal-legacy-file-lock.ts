@@ -5,9 +5,13 @@ import {
 } from './journal-legacy-retention-error'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { spawnProcess } from '@orca/process-host'
-import { createRequire } from 'node:module'
 import { access, constants } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import {
+  installSiblingDir,
+  installSiblingRequire
+} from '../../../shared/runtime/install-sibling-require'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot
@@ -15,11 +19,26 @@ import {
 
 export async function journalLegacyFileLockPath(): Promise<string> {
   const name = process.platform === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock'
+  const siblingCandidate = join(installSiblingDir(__dirname), 'bin', name)
+  if (isBunStandaloneRuntime()) {
+    try {
+      await access(siblingCandidate)
+      return siblingCandidate
+    } catch {
+      return join(dirname(process.execPath), 'bin', name)
+    }
+  }
   const layout = currentWorkerEntryLayout(__dirname)
   if (layout.isPackaged && layout.resourcesPath) {
     return join(layout.resourcesPath, 'bin', name)
   }
-  const require = createRequire(__filename)
+  try {
+    await access(siblingCandidate)
+    return siblingCandidate
+  } catch {
+    // Fall through to node-pty build output or dev checkout.
+  }
+  const require = installSiblingRequire(__filename)
   const staged = join(dirname(require.resolve('node-pty/package.json')), 'build', 'Release', name)
   try {
     await access(staged)

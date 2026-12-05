@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { runJournalTransaction } from './database/journal-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { readJournalDomainContinuation } from './journal-sql-continuation-context'
@@ -162,6 +163,38 @@ function handoffSends(db: Database.Database) {
         })
       )?.text
   ]
+}
+
+function insertSmallToolTail(db: Database.Database, startSeq: number, count: number): void {
+  const insertTool = db.prepare(`INSERT INTO journal_items(
+    session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
+    kind, lifecycle_state, hidden, context_clear, owner_fence, payload_json
+  ) VALUES(?, ?, ?, 1, ?, 0, ?, 'tool-call', 'completed', 0, 0, 1, ?)`)
+  for (let i = 0; i < count; i++) {
+    const seq = startSeq + i
+    const itemId = `tool-${i}`
+    insertTool.run(
+      TARGET.sessionId,
+      TARGET.epoch,
+      itemId,
+      seq,
+      seq,
+      JSON.stringify({
+        itemId,
+        revision: 1,
+        sequence: seq,
+        observedAt: seq,
+        body: {
+          kind: 'tool-call',
+          name: 'shell',
+          callId: itemId,
+          input: { command: `step-${i}` },
+          state: 'completed',
+          output: { head: 'ok', byteLength: 2, digest: `d-${i}`, truncated: false }
+        }
+      })
+    )
+  }
 }
 
 afterEach(() => {
@@ -336,6 +369,435 @@ describe('continuation context bounded stored-blob hydration performance contrac
       ).toEqual([192])
     } finally {
       vi.restoreAllMocks()
+      db.close()
+    }
+  })
+
+  // PR #54821: A compressed tool tail could crowd out the latest prompt and reply.
+  it('recovers earlier user prompt and assistant prose behind N (1,000) and 10N (10,000) compressed 1 MiB tool-call tail rows with O(1) bounded reads and zero blob decompression', () => {
+    const counts = [1_000, 10_000] as const
+    const observedItemCounts: number[] = []
+    for (const tailCount of counts) {
+      const db = new Database(':memory:')
+      try {
+        migrateJournalDomainSchema(db)
+        const totalSequence = tailCount + 2
+        db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+          VALUES(?,?,?,?,1)`).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, totalSequence)
+
+        const userPrompt: AgentJournalRenderItem = {
+          itemId: 'submission:m-origin',
+          revision: 1,
+          sequence: 1,
+          observedAt: 1,
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: 'Fix the race in continuation fallback.' }]
+          }
+        }
+        const assistantProse: AgentJournalRenderItem = {
+          itemId: 'assistant-origin',
+          revision: 1,
+          sequence: 2,
+          observedAt: 2,
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'Found it — auditing the tool-heavy tail now.' }]
+          }
+        }
+        const template: AgentJournalRenderItem = {
+          itemId: 'tool-0',
+          revision: 1,
+          sequence: 3,
+          observedAt: 3,
+          body: {
+            kind: 'tool-call',
+            name: 'shell',
+            callId: 'tool-0',
+            input: { command: 'cat big.log' },
+            state: 'completed',
+            output: {
+              head: ONE_MIB_OUTPUT,
+              byteLength: Buffer.byteLength(ONE_MIB_OUTPUT, 'utf8'),
+              digest: 'sha256:one-mib',
+              truncated: false
+            }
+          }
+        }
+        const stored = storeJournalItemOutput(template)
+        if (!stored) {
+          throw new Error('expected output to store compressed')
+        }
+        const basePayload = JSON.parse(JSON.stringify(stored.item))
+        const insertTool = db.prepare(`INSERT INTO journal_items(
+          session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
+          kind, lifecycle_state, hidden, context_clear, owner_fence, payload_json, output_blob
+        ) VALUES(?, ?, ?, 1, ?, 0, ?, 'tool-call', 'completed', 0, 0, 1, ?, ?)`)
+
+        runJournalTransaction(db, () => {
+          writeJournalDomainCurrentItem(db, TARGET, {
+            item: userPrompt,
+            hidden: false,
+            ownerFence: 1
+          })
+          writeJournalDomainCurrentItem(db, TARGET, {
+            item: assistantProse,
+            hidden: false,
+            ownerFence: 1
+          })
+          for (let i = 0; i < tailCount; i++) {
+            const seq = i + 3
+            const itemId = `tool-${i}`
+            const payload = {
+              ...basePayload,
+              itemId,
+              sequence: seq,
+              observedAt: seq,
+              body: { ...basePayload.body, callId: itemId }
+            }
+            insertTool.run(
+              TARGET.sessionId,
+              TARGET.epoch,
+              itemId,
+              seq,
+              seq,
+              JSON.stringify(payload),
+              stored.blob
+            )
+          }
+        })
+
+        metrics.calls = 0
+        metrics.decompressedBytes = 0
+        const maxReplyBytes = 128 * 1024
+        const result = readJournalDomainContinuation(db, TARGET, {
+          kind: 'continuation-context',
+          boundary: {
+            beforeFence: 2,
+            excludeSubmission: 'current',
+            maxReplyBytes,
+            excludeStatus: true,
+            maxScanRows: 256
+          }
+        })
+        settleJournalLazyOutputs(result)
+
+        expect(result.kind).toBe('continuation-context')
+        if (result.kind !== 'continuation-context') {
+          return
+        }
+        expect(result.context.truncated).toBe(true)
+        expect(result.context.items[0]?.itemId).toBe('submission:m-origin')
+        expect(result.context.items[1]?.itemId).toBe('assistant-origin')
+        expect(result.context.items.at(-1)?.itemId).toBe(`tool-${tailCount - 1}`)
+        expect(result.context.continued.length).toBeGreaterThan(0)
+        for (const part of result.context.continued) {
+          expect(result.context.items[part.index]?.itemId).toBe(part.itemId)
+        }
+        expect(metrics.calls).toBe(0)
+        expect(metrics.decompressedBytes).toBe(0)
+        expect(Buffer.byteLength(JSON.stringify(result.context.items), 'utf8')).toBeLessThanOrEqual(
+          maxReplyBytes
+        )
+        observedItemCounts.push(result.context.items.length)
+      } finally {
+        db.close()
+      }
+    }
+    // Selected item count stays O(budget) and does not scale 10x between 1k and 10k tail rows.
+    expect(observedItemCounts[1]).toBe(observedItemCounts[0])
+  })
+
+  // PR #54821: The fallback could materialize more message text than handoff could use.
+  it('bounds fallback SQL payload materialization to O(budget) across 2 MiB and 20 MiB multi-block assistant history', () => {
+    const observedFallbackBytes: number[] = []
+    for (const blocksPerMessage of [8, 80]) {
+      const db = new Database(':memory:')
+      try {
+        migrateJournalDomainSchema(db)
+        const tailCount = 1_000
+        const proseCount = 16
+        db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+          VALUES(?,?,?,?,1)`).run(
+          TARGET.sessionId,
+          'workspace-perf',
+          TARGET.epoch,
+          1 + proseCount + tailCount
+        )
+        const blockText = 'm'.repeat(16 * 1024)
+        runJournalTransaction(db, () => {
+          writeJournalDomainCurrentItem(db, TARGET, {
+            item: {
+              itemId: 'submission:m-origin',
+              revision: 1,
+              sequence: 1,
+              observedAt: 1,
+              body: {
+                kind: 'message',
+                role: 'user',
+                blocks: [{ type: 'text', text: 'Explain the multi-block history bound.' }]
+              }
+            },
+            hidden: false,
+            ownerFence: 1
+          })
+          for (let i = 0; i < proseCount; i++) {
+            writeJournalDomainCurrentItem(db, TARGET, {
+              item: {
+                itemId: `assistant-multi-${i}`,
+                revision: 1,
+                sequence: 2 + i,
+                observedAt: 2 + i,
+                body: {
+                  kind: 'message',
+                  role: 'assistant',
+                  blocks: Array.from({ length: blocksPerMessage }, (_, b) => ({
+                    type: 'text' as const,
+                    text: `p${i}-b${b}:${blockText}`
+                  }))
+                }
+              },
+              hidden: false,
+              ownerFence: 1
+            })
+          }
+          insertSmallToolTail(db, 2 + proseCount, tailCount)
+        })
+
+        let fallbackPayloadBytes = 0
+        const realParse = JSON.parse
+        vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
+          if (
+            typeof text === 'string' &&
+            (text.includes('assistant-multi-') || text.startsWith('{"type":"text"'))
+          ) {
+            fallbackPayloadBytes += Buffer.byteLength(text, 'utf8')
+          }
+          return realParse(text, reviver)
+        })
+
+        const maxReplyBytes = 128 * 1024
+        const result = readJournalDomainContinuation(db, TARGET, {
+          kind: 'continuation-context',
+          boundary: {
+            beforeFence: 2,
+            excludeSubmission: 'current',
+            maxReplyBytes,
+            excludeStatus: true,
+            maxScanRows: 256
+          }
+        })
+        expect(result.kind).toBe('continuation-context')
+        if (result.kind !== 'continuation-context') {
+          return
+        }
+        expect(result.context.items[0]?.itemId).toBe('submission:m-origin')
+        expect(result.context.items.some((item) => item.itemId === 'assistant-multi-15')).toBe(true)
+        // Must stay strictly O(budget) regardless of 2 MiB vs 20 MiB stored assistant history.
+        expect(fallbackPayloadBytes).toBeLessThanOrEqual(256 * 1024)
+        observedFallbackBytes.push(fallbackPayloadBytes)
+      } finally {
+        vi.restoreAllMocks()
+        db.close()
+      }
+    }
+    expect(observedFallbackBytes[1]).toBeLessThanOrEqual(observedFallbackBytes[0]! * 1.1)
+  })
+
+  // PR #54821: Oversized saved blocks could send image bytes and nested keys to JavaScript.
+  it('bounds SQL values and JavaScript parsing for N and 10N oversized message blocks', () => {
+    const observedBytes: number[] = []
+    for (const imageBytes of [2 * 1024 * 1024, 20 * 1024 * 1024]) {
+      const db = new Database(':memory:')
+      try {
+        migrateJournalDomainSchema(db)
+        const tailCount = 300
+        db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+          VALUES(?,?,?,?,1)`).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 2 + tailCount)
+        runJournalTransaction(db, () => {
+          writeJournalDomainCurrentItem(db, TARGET, {
+            item: {
+              itemId: 'submission:m-origin',
+              revision: 1,
+              sequence: 1,
+              observedAt: 1,
+              body: {
+                kind: 'message',
+                role: 'user',
+                blocks: [{ type: 'text', text: 'Inspect the screenshot and summarize.' }]
+              }
+            },
+            hidden: false,
+            ownerFence: 1
+          })
+          writeJournalDomainCurrentItem(db, TARGET, {
+            item: {
+              itemId: 'assistant-with-image',
+              revision: 1,
+              sequence: 2,
+              observedAt: 2,
+              body: {
+                kind: 'message',
+                role: 'assistant',
+                blocks: [
+                  ...Array.from({ length: imageBytes / 2_048 }, () => ({
+                    type: 'text' as const,
+                    text: ' '
+                  })),
+                  { type: 'text', text: 'Summary: the layout overflow is in sidebar.tsx.' },
+                  { type: 'tool-call', name: 'inspect', input: { ['k'.repeat(imageBytes)]: 1 } },
+                  { type: 'image-ref', url: `data:image/png;base64,${'A'.repeat(imageBytes)}` }
+                ]
+              }
+            },
+            hidden: false,
+            ownerFence: 1
+          })
+          insertSmallToolTail(db, 3, tailCount)
+        })
+
+        let parsedAssistantBytes = 0
+        let sqlBlockBytes = 0
+        const prepare = db.prepare.bind(db)
+        vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+          const statement = prepare(sql)
+          if (sql.includes('jsonb_each(')) {
+            const iterate = statement.iterate.bind(statement)
+            vi.spyOn(statement, 'iterate').mockImplementation(function* (...params) {
+              for (const row of iterate(...params)) {
+                for (const value of Object.values(row)) {
+                  if (typeof value === 'string') {
+                    sqlBlockBytes += Buffer.byteLength(value)
+                  }
+                }
+                yield row
+              }
+            })
+          }
+          return statement
+        })
+        const realParse = JSON.parse
+        vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
+          if (
+            typeof text === 'string' &&
+            (text.includes('assistant-with-image') ||
+              text.startsWith('{"type":"text"') ||
+              text.includes('data:image/png'))
+          ) {
+            parsedAssistantBytes += Buffer.byteLength(text, 'utf8')
+          }
+          return realParse(text, reviver)
+        })
+
+        const result = readJournalDomainContinuation(db, TARGET, {
+          kind: 'continuation-context',
+          boundary: {
+            beforeFence: 2,
+            excludeSubmission: 'current',
+            maxReplyBytes: 128 * 1024,
+            excludeStatus: true,
+            maxScanRows: 256
+          }
+        })
+        expect(result.kind).toBe('continuation-context')
+        if (result.kind !== 'continuation-context') {
+          return
+        }
+        const assistant = result.context.items.find(
+          (item) => item.itemId === 'assistant-with-image'
+        )
+        expect(assistant?.body.kind).toBe('message')
+        if (assistant?.body.kind === 'message') {
+          expect(assistant.body.blocks).toEqual([
+            { type: 'text', text: 'Summary: the layout overflow is in sidebar.tsx.' }
+          ])
+        }
+        expect(parsedAssistantBytes).toBeLessThan(4 * 1024)
+        expect(sqlBlockBytes).toBeLessThan(4 * 1024)
+        observedBytes.push(parsedAssistantBytes)
+      } finally {
+        vi.restoreAllMocks()
+        db.close()
+      }
+    }
+    expect(observedBytes[1]).toBe(observedBytes[0])
+  })
+
+  it('extracts inline image metadata without serializing the image block as JSON', () => {
+    const db = new Database(':memory:')
+    const scalar = new Database(':memory:')
+    try {
+      migrateJournalDomainSchema(db)
+      db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES(?,?,?,?,1)`).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 1)
+      runJournalTransaction(db, () =>
+        writeJournalDomainCurrentItem(db, TARGET, {
+          item: {
+            itemId: 'reply',
+            revision: 1,
+            sequence: 1,
+            observedAt: 1,
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [
+                {
+                  type: 'image-ref',
+                  url: `data:image/png;base64,${'A'.repeat(20 * ONE_MIB)}`,
+                  alt: 'screenshot'
+                },
+                { type: 'text', text: 'Later prose preserved.' }
+              ]
+            }
+          },
+          hidden: false,
+          ownerFence: 1
+        })
+      )
+      let convertedBytes = 0
+      const convert = scalar.prepare('SELECT json(?) AS value')
+      db.function('count_block_json', (value) => {
+        const json = convert.get(value)?.value
+        if (typeof json !== 'string') {
+          throw new Error('expected JSON text from block conversion')
+        }
+        convertedBytes += Buffer.byteLength(json)
+        return json
+      })
+      const prepare = db.prepare.bind(db)
+      vi.spyOn(db, 'prepare').mockImplementation((sql) =>
+        prepare(sql.replaceAll('json(tree.value)', 'count_block_json(tree.value)'))
+      )
+      const result = readJournalDomainContinuation(db, TARGET, {
+        kind: 'continuation-context',
+        boundary: {
+          beforeFence: 2,
+          excludeSubmission: 'current',
+          excludeStatus: true,
+          maxReplyBytes: 128 * 1024
+        }
+      })
+      expect(result).toMatchObject({
+        context: {
+          items: [
+            {
+              body: {
+                blocks: [
+                  { type: 'image-ref', alt: 'screenshot' },
+                  { type: 'text', text: 'Later prose preserved.' }
+                ]
+              }
+            }
+          ]
+        }
+      })
+      expect(convertedBytes).toBeGreaterThan(0)
+      expect(convertedBytes).toBeLessThanOrEqual(160)
+    } finally {
+      vi.restoreAllMocks()
+      scalar.close()
       db.close()
     }
   })

@@ -32,6 +32,11 @@ import { mobileRunSessionText } from './run-session-copy'
 import { useNow } from '../hooks/use-now'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useThemedStyles } from '../theme/themed-styles'
+import {
+  nativeChatFontScale,
+  useNativeChatTextSettingsFollowingShell
+} from '../session/native-chat/preferences/native-chat-text-settings'
+import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 
 export function AutomationRunDetails(props: {
   run: MobileAutomationRun
@@ -48,6 +53,7 @@ export function AutomationRunDetails(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const outputFontScale = nativeChatFontScale(useNativeChatTextSettingsFollowingShell().size)
   // Read once, as the row that opened the page just did; a clock here would wake every minute for a label
   // that changes about once a day.
   const [openedAt] = useState(() => Date.now())
@@ -220,7 +226,7 @@ export function AutomationRunDetails(props: {
           <>
             <SectionHeader title={t('automations.mobile.output', 'Output')} />
             <ListGroup>
-              <Text selectable style={styles.output}>
+              <Text selectable style={[styles.output, scaledType(13, outputFontScale, 6)]}>
                 {output}
               </Text>
             </ListGroup>

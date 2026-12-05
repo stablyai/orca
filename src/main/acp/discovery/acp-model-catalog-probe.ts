@@ -41,7 +41,7 @@ import {
 } from './acp-listing-session-models'
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
-import { acpListingSessionDiscard } from './acp-listing-session-discard'
+import { cleanupAcpListingSession } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
@@ -56,6 +56,7 @@ export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
   connect?: AcpListingConnect<AcpModelCatalogConnection>
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
   runListing?: typeof runAgentModelCatalogListing
+  discardExitWaitMs?: number
 }
 
 /** Uses the same binary, account and scrubbed environment as chats. */
@@ -124,12 +125,11 @@ export function createAcpModelCatalogProbe(
           throw new Error(`${spec.agent} at ${command} lists its models only through its chats`)
         }
         const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
-        let models: AgentSessionModelOption[]
-        let attemptedModels: string[] | undefined
+        let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
+        const authSnapshot = spec.captureAuthSnapshot?.({ antigravityChatAuth, env, envToDelete })
         try {
-          await prepareAcpListingAccount(spec, env, antigravityChatAuth, () =>
-            assertStructuredAgentResolutionCurrent(operation)
-          )
+          const current = () => assertStructuredAgentResolutionCurrent(operation)
+          await prepareAcpListingAccount(spec, env, antigravityChatAuth, current, envToDelete)
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
@@ -229,19 +229,20 @@ export function createAcpModelCatalogProbe(
                   run
                 )
               } finally {
-                await acpListingSessionDiscard(
-                  spec.agent,
+                await cleanupAcpListingSession({
+                  agent: spec.agent,
                   listing,
                   accountHome,
                   sessionCwd,
-                  { ...launch, prefixArgs },
-                  deps.runListing
-                )?.(started, listingProcess)
-                if (folder && listingProcess && listingProcess.lastCloseResult?.root !== 'exited') {
-                  listingProcess.onExit(() => void folder.remove())
-                } else {
-                  await folder?.remove()
-                }
+                  launch: { ...launch, prefixArgs },
+                  runListing: deps.runListing,
+                  sessionIds: started,
+                  listingProcess,
+                  folder,
+                  hasExited: gate.hasExited,
+                  exitWaitMs: deps.discardExitWaitMs,
+                  shouldRunDeferred: () => !gate.signal?.aborted
+                })
               }
             }
             let result: Awaited<ReturnType<typeof listInSession>>
@@ -279,13 +280,13 @@ export function createAcpModelCatalogProbe(
         if (models.length === 0) {
           throw new Error(`${spec.agent} listed no models`)
         }
-        spec.onAuthObserved?.(true, { antigravityChatAuth, env, envToDelete })
+        spec.onAuthObserved?.(true, { antigravityChatAuth, env, envToDelete, authSnapshot })
         return {
           models,
           origin: 'probe' as const,
-          ...(models.some((model) => model.supportsFastMode === true)
-            ? { fastModeSupport: { supported: true as const } }
-            : {}),
+          ...(models.some((m) => m.supportsFastMode === true) && {
+            fastModeSupport: { supported: true as const }
+          }),
           ...(attemptedModels ? { attemptedModels } : {})
         }
       }

@@ -9,11 +9,8 @@ import {
 } from './filesystem-auth'
 import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { getFloatingWorkspaceFileRoots } from '../../worktrees/floating-workspace-directory'
-import {
-  isDeviceNamespacePath,
-  isNetworkSharePath,
-  isWindowsReservedDeviceName
-} from './automatic-load-path-text'
+import { isDeviceNamespacePath, isNetworkSharePath } from './automatic-load-path-text'
+import { isWindowsReservedDeviceName } from '../../../filesystem/windows-entry-name'
 import { NOT_A_REGULAR_FILE_MESSAGE } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { isChatImageTarget } from './chat-image-target'
 import {

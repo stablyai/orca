@@ -13,6 +13,8 @@ export const SETTLED_SEND_STATE_SQL = `dispatch_state IN ('accepted','rejected')
 export const OPENER_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
 /** The settled send a queued card was consumed as, indexed without reading card bodies. */
 export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.consumedAs') END)`
+/** A queued card's sender kind ('agent' for another agent's card); a malformed payload has none. */
+export const QUEUE_CARD_SENDER_KIND_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from.kind') END)`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
 /** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */

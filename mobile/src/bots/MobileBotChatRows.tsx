@@ -2,7 +2,7 @@
 // title, time or live counts, fold chevron), its workers as one line each, and their paging.
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react-native'
+import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { pressFoldableRow } from '../../../src/shared/bots/bot-row-press'
 import {
   BOT_WORKSPACE_LINE_LOGO,
@@ -162,22 +162,6 @@ function ChatRowComponent({
 
 export const MobileBotChatRow = memo(ChatRowComponent, areStructurallyEqual)
 
-export function MobileBotWorkspacesHeading({ total }: { total: number }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <View style={styles.workspaceHeading} accessibilityRole="header">
-      <View style={styles.chatSlot}>
-        <GitBranch size={14} color={colors.textMuted} />
-      </View>
-      <Text style={styles.workspaceHeadingText} numberOfLines={1}>
-        {t('bots.workspaces.heading', 'Workspaces · {{total}}', { total })}
-      </Text>
-    </View>
-  )
-}
-
 function PagingRowComponent({
   facts
 }: {
@@ -187,22 +171,6 @@ function PagingRowComponent({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  if ('hiddenWorkspaces' in facts) {
-    return (
-      <View style={styles.paging}>
-        <MobileBotTextButton
-          label={
-            facts.expanded
-              ? t('bots.chats.showFewer', 'Show fewer')
-              : t('bots.list.showMore', 'Show {{count}} more', {
-                  count: facts.hiddenWorkspaces
-                })
-          }
-          onPress={() => setBotChatSteps(facts.stepsKey, facts.expanded ? 0 : 1)}
-        />
-      </View>
-    )
-  }
   const { paging, steps, stepsKey } = facts
   return (
     <View style={styles.paging}>
@@ -346,14 +314,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   chatMainFull: { paddingRight: spacing.lg },
   chatSlot: { width: AVATAR, alignItems: 'center', justifyContent: 'center' },
-  workspaceHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
-  },
-  workspaceHeadingText: { ...type.meta, color: colors.textMuted, flexShrink: 1 },
   line: {
     flexDirection: 'row',
     alignItems: 'center',

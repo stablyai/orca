@@ -71,6 +71,7 @@ export function useVisiblePrRefreshReporting(args: {
   worktreeMap: Map<string, Worktree>
   groupBy: WorktreeGroupBy
   newCardStyle: boolean
+  newCardStyleV2?: boolean
   renderRows: RenderRow[]
   virtualItems: readonly VirtualItem[]
   scrollRef: React.RefObject<HTMLDivElement | null>
@@ -79,7 +80,7 @@ export function useVisiblePrRefreshReporting(args: {
   const cardProps = useAppStore((s) => s.worktreeCardProperties)
   const enabled =
     args.groupBy === 'pr-status' ||
-    (args.newCardStyle
+    (args.newCardStyle && !args.newCardStyleV2
       ? cardProps.includes('status')
       : cardProps.includes('pr') || cardProps.includes('ci'))
 

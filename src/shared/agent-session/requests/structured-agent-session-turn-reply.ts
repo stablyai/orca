@@ -3,12 +3,7 @@ import { isRootAgentJournalItem } from '../journal/agent-session-journal-produce
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
 import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-teardown'
-import { addressedBotWords, isQuietBotResult } from '../../bot-quiet-result'
-
-/** A message that is only the quiet marker, however dressed: it says nothing to anyone. */
-function quietOnly(said: string): boolean {
-  return isQuietBotResult(said) && addressedBotWords(said) === null
-}
+import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 
 /** What a turn's end tells the request it answered, in one pass back over its rows. prose: its newest
  *  root prose. botProse: a bot's answer, all its root prose after the root agent's last non-teardown
@@ -59,14 +54,13 @@ export function structuredAgentSessionTurnReply(
       const said = rootAssistantProse(item)
       if (said.trim()) {
         prose ||= said
-        if (!answered && quietOnly(said)) {
+        if (!answered && isQuietBotResult(said)) {
           quiet ||= said
         } else if (!answered) {
           if (teardown?.kind === 'lookup') {
             answered = true
           } else {
-            // An earlier part's marker goes here; the last part's is the reader's, by its quiet rule.
-            answer.push((answer.length === 0 ? said : (addressedBotWords(said) ?? said)).trim())
+            answer.push(stripQuietBotMarker(said).trim())
           }
         }
       }

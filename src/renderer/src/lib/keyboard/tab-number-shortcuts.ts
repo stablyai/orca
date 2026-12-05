@@ -7,6 +7,7 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { displayedTabOrder } from '@/components/bots/bot-home-tab-order'
 import type { HomeBotLookup } from '@/components/tab-bar/model/pinned-home-tab'
 
@@ -65,6 +66,7 @@ export function activateTabNumberShortcut(index: number): boolean {
   }
 
   cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
   const worktreeId = target.worktreeId
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   store.focusGroup(worktreeId, target.groupId)

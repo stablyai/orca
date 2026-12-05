@@ -49,6 +49,15 @@ export function seedBrowserCohortDefaults(
     settings.nativeChatComposerDetails = true
   }
   const existing = isExistingWebBrowser(rawStoredSettings)
+  // A browser created before v2 may still belong to the frozen 'new' cohort.
+  if (existing || rawStoredSettings !== null) {
+    if (typeof settings.experimentalWorktreeCardV2 !== 'boolean') {
+      settings.experimentalWorktreeCardV2 = false
+    }
+    if (typeof settings.worktreeCardStyleInSettings !== 'boolean') {
+      settings.worktreeCardStyleInSettings = true
+    }
+  }
   if (!existing) {
     return
   }

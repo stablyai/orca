@@ -51,8 +51,9 @@ export type WorktreeCatalogVerifier = {
   /** Full-list ceiling measured from scan start. */
   ceilingMs: number
   /** One outstanding probe per repo, shared by concurrent callers and bounded by its own budget;
-   * 'timeout' reuses rows without proving them (#19312). */
-  probe: () => Promise<WorktreeAdminProbeResult>
+   * 'timeout' reuses rows without proving them (#19312). `fresh` never joins a probe that began
+   * before the call, so its answer describes admin state after anything the caller captured first. */
+  probe: (options?: { fresh?: boolean }) => Promise<WorktreeAdminProbeResult>
   onUnknown?: (reason: string) => void
 }
 

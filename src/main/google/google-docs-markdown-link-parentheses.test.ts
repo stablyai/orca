@@ -28,3 +28,10 @@ it('still links an address with an unmatched parenthesis', () => {
     spans: [{ start: 0, end: 1, link: 'https://x.com/a(b' }]
   })
 })
+
+it('links a link that has a quoted title, leaving the title out', () => {
+  expect(markdownToDocText('See [docs](https://x.com/a "The docs") now.')).toMatchObject({
+    text: 'See docs now.',
+    spans: [{ start: 4, end: 8, link: 'https://x.com/a' }]
+  })
+})

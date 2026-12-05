@@ -105,6 +105,7 @@ function assertPatchApplied() {
     ['src/process.h', 'CREATIONTIME = 4'],
     ['src/process.h', 'ULONGLONG creationTimeMs'],
     ['src/process.cc', 'GetProcessCreationTime(pinfo)'],
+    ['src/process.cc', 'WithholdsCommandLine'],
     ['src/process.cc', 'GetProcessTimes(hProcess, &creationTime'],
     ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
     ['src/addon.cc', 'exports.Set("supportedProcessDataFlags"'],

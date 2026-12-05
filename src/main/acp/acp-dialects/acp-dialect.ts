@@ -27,6 +27,7 @@ import type {
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
+import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -59,6 +60,10 @@ export type AcpModelVariantFamilies = {
     family: string,
     rawModels: readonly AcpListedModelChoice[]
   ): AcpAdvertisedEfforts | undefined
+  /** Pre-indexes variant efforts for all families in one pass when building a model menu. */
+  effortsByFamily?(
+    rawModels: readonly AcpListedModelChoice[]
+  ): ReadonlyMap<string, AcpAdvertisedEfforts>
 }
 
 export type AcpRequestPresentation = {
@@ -165,10 +170,12 @@ export type AcpTurnEnding = {
   hookBlock?: AcpHookBlock
   /** Orca asked the agent to stop this prompt, whatever reason it then gave, and why. */
   cancel?: AcpPromptCancel
+  /** The concurrent steer opening synchronously after this turn yields, keeping live tasks in the dock. */
+  nextTurn?: string
 }
 
-/** Why Orca cancelled a prompt: a Stop, or to take a newer message (an agent without steering). */
-export type AcpPromptCancel = 'stop' | 'steer'
+/** Why Orca cancelled a prompt: a Stop, to take a newer message, or a session close. */
+export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
@@ -190,6 +197,8 @@ export type AcpListedChatModel = {
 export type AcpDialect = {
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
+  /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
+  permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
   /** Model listing switches models on demand to learn model-specific effort menus. */
@@ -249,8 +258,8 @@ export type AcpDialect = {
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
-  /** Efforts of a listed model family that `models` advertises only as per-effort variants. */
-  familyEfforts?(family: string, models: readonly ModelInfo[]): AcpAdvertisedEfforts | undefined
+  /** Efforts of listed model families that `models` advertises only as per-effort variants. */
+  familyEfforts?(models: readonly ModelInfo[]): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
@@ -263,6 +272,8 @@ export type AcpDialect = {
   sessionlessRequests?: readonly string[]
   /** Claimed permission requests are never auto-approved. */
   request?(method: string, params: unknown): AcpRequestPresentation | undefined
+  /** The agent abandons this request, without `$/cancel_request`, once the prompt that raised it ends. */
+  requestEndsWithPrompt?(method: string, params: unknown): boolean
   /** The agent's own notification that a URL request it raised finished, carrying `elicitationId`. */
   elicitationComplete?(method: string): boolean
   settleRequest?(method: string, params: unknown): AcpRequestSettlement | undefined
@@ -275,7 +286,9 @@ export type AcpDialect = {
   promptFailure?(
     error: AcpAgentError,
     at: number
-  ): Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure'> | undefined
+  ):
+    | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
+    | undefined
   authenticationRequired?(error: AcpAgentError): boolean
   /** The agent dropped this session; only a new child can reopen it. */
   sessionLost?(error: AcpAgentError, sessionId: string): boolean
@@ -300,8 +313,8 @@ export type AcpDialect = {
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
-  /** Context tokens left after a compaction, as its reply states them. */
-  compactedContextTokens?(reply: string): number | undefined
+  /** Context tokens before and after a compaction, as its reply states them. */
+  compactionReplyTokens?(reply: string): AgentSessionCompactionTokens | undefined
   /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */

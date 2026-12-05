@@ -199,6 +199,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  orchestration task-update Update a task status or passive worker note',
   '  orchestration dispatch    Dispatch a task to a terminal',
   '  orchestration dispatch-show Show dispatch context for a task',
+  '  orchestration brief       Print the full dispatch brief for a Dispatch',
   '  orchestration worker-start Start a supervised worker locally or on a connected Orca server',
   '  orchestration worker-show Inspect one supervised worker',
   '  orchestration worker-read Read bounded output from one supervised worker',
@@ -268,11 +269,12 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  extension reload          Reload an unpacked extension across enabled profiles',
   '  snapshot                  Accessibility snapshot with element refs (e.g. @e1, @e2)',
   '  goto                      Navigate the active tab to --url',
-  '  click                     Click element by --element ref',
-  '  fill                      Clear and fill input by --element ref with --value',
+  '  click                     Click element by --element ref or --selector CSS/XPath',
+  '  fill                      Clear and fill input by --element/--selector with --value',
   '  type                      Type --input text at the current focus (no element needed)',
-  '  select                    Select dropdown option by --element ref and --value',
-  '  hover                     Hover element by --element ref',
+  '  select                    Select dropdown option by --element/--selector and --value',
+  '  hover                     Hover element by --element/--selector',
+  '  mouse click               Click at viewport CSS pixel --x/--y coordinates',
   '  keypress                  Press a key (e.g. --key Enter, --key Tab)',
   '  scroll                    Scroll --direction (up/down) by --amount pixels',
   '  back                      Navigate back in browser history',
@@ -280,5 +282,5 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  screenshot                Capture viewport screenshot (--format png|jpeg)',
   '  eval                      Evaluate --expression JavaScript in the page context',
   '  wait                      Wait for page idle or --timeout ms',
-  '  check                     Check a checkbox by --element ref'
+  '  check                     Check a checkbox by --element/--selector'
 ].join('\n')

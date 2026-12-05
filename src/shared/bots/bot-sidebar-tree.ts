@@ -50,8 +50,9 @@ export type BotSidebarChatView<T> = {
 
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
-  /** The bot's Workspaces list, for workspaces without a listed chat. */
-  unmatchedWorkspaces: T[]
+  /** The open workspace when no listed chat has it, so the sidebar still shows where you are. A worker
+   *  lists only under a listed chat; the rest stay in the Chats tab. */
+  stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
 }
@@ -63,33 +64,31 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
 }
 
 /** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
-export function buildBotSidebarTree<T extends { id: string }>(input: {
-  /** In `orderBotChats` order. */
-  chats: readonly BotChatTreeChat[]
-  /** The bot's workspaces in the list's order, hidden ones already left out. */
-  workspaces: readonly T[]
-  workspaceChats: Readonly<Record<string, string>>
-  /** This client's fold per chat id; undefined stays folded, live or not. */
-  foldOf: (chatId: string) => BotChatFold | undefined
-  /** "Show more" steps taken per chat id. */
-  stepsOf: (chatId: string) => number
-  activeLine?: T
-  /** A surface may also omit quiet tabs from the list. */
-  listsChat?: (chat: BotChatTreeChat) => boolean
-}): BotSidebarTree<T> {
-  const { groups, unmatchedWorkspaces } = groupBotWorkspacesByChat(
-    input.chats,
-    input.workspaces,
-    input.workspaceChats,
-    input.listsChat
-  )
+export function buildBotSidebarTree<T extends { id: string }>(
+  input: {
+    /** In `orderBotChats` order. */
+    chats: readonly BotChatTreeChat[]
+    /** The bot's workspaces in the list's order, hidden ones already left out. */
+    workspaces: readonly T[]
+    workspaceChats: Readonly<Record<string, string>>
+    /** This client's fold per chat id; undefined stays folded, live or not. */
+    foldOf: (chatId: string) => BotChatFold | undefined
+    /** "Show more" steps taken per chat id. */
+    stepsOf: (chatId: string) => number
+  } & ({ activeLineId: string | null } | { activeLine: T | undefined })
+): BotSidebarTree<T> {
+  const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
   const liveIds = botLiveWorkspaceIds(input.chats)
+  const isActiveLine =
+    'activeLine' in input
+      ? (line: T) => line === input.activeLine
+      : (line: T) => line.id === input.activeLineId
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
     const limit = chatLinesLimit(workspaces, liveIds, steps)
-    const page = visibleWithOverflow(workspaces, limit, (line) => line === input.activeLine)
+    const page = visibleWithOverflow(workspaces, limit, isActiveLine)
     return {
       chat,
       foldable,
@@ -99,13 +98,14 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
       paging:
         page.hiddenCount === 0
           ? null
-          : { count: nextStepCount(workspaces, limit, page.visible.length, input.activeLine) },
+          : { count: nextStepCount(workspaces, limit, page.visible.length, isActiveLine) },
       steps
     }
   })
+  const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
   return {
     chats,
-    unmatchedWorkspaces,
+    stray: input.workspaces.filter((line) => isActiveLine(line) && !listed.has(line.id)),
     notes: botSidebarLineNotes(input.chats)
   }
 }
@@ -116,10 +116,10 @@ function nextStepCount<T>(
   lines: readonly T[],
   limit: number,
   shown: number,
-  kept: T | undefined
+  isActiveLine: (line: T) => boolean
 ): number {
   const nextLimit = limit + CHAT_TREE_CAPS.step
-  const keptPastNext = kept !== undefined && shown > limit && lines.indexOf(kept) >= nextLimit
+  const keptPastNext = shown > limit && lines.findIndex(isActiveLine) >= nextLimit
   const next = Math.min(lines.length, nextLimit) + (keptPastNext ? 1 : 0)
   return (next >= lines.length - 1 ? lines.length : next) - shown
 }

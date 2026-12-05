@@ -1,10 +1,14 @@
+import { isQuietBotResult, quietBotSaysNothingToReport } from '../../../bot-quiet-result'
 import {
-  isOnlyQuietBotMarker,
-  isQuietBotResult,
-  quietBotSaysNothingToReport
-} from '../../../bot-quiet-result'
+  extendTaskTeardown,
+  type TaskTeardownSuffix
+} from '../../../agent-session/requests/turn-reply-task-teardown'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
+import {
+  pairNativeChatToolResults,
+  type NativeChatToolPairing
+} from '../../tools/native-chat-tool-pairing'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
@@ -40,6 +44,95 @@ function settledQuietly(status: NativeChatTurnStatus | undefined): boolean {
   )
 }
 
+type QuietTurnRow = {
+  openedPullRequest: boolean
+  hasImages: boolean
+  reply: 'marker' | 'prose' | undefined
+}
+const quietTurnRows = new WeakMap<NativeChatMessage, QuietTurnRow>()
+
+function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
+  const cached = quietTurnRows.get(message)
+  if (cached) {
+    return cached
+  }
+  const content =
+    message.role === 'assistant' ? deriveNativeChatRowContent(message.blocks) : undefined
+  const words = content?.markdown ?? ''
+  const facts: QuietTurnRow = {
+    openedPullRequest: nativeChatRowRunsPullRequestCreate(message),
+    hasImages: content?.hasImages ?? false,
+    reply: isQuietBotResult(words) ? 'marker' : words.trim() ? 'prose' : undefined
+  }
+  quietTurnRows.set(message, facts)
+  return facts
+}
+
+type MarkerPredecessor = 'prose' | 'teardown' | 'work'
+const reports = new WeakMap<
+  NativeChatMessage,
+  { preceding: readonly WeakRef<NativeChatMessage>[]; result: MarkerPredecessor | undefined }
+>()
+
+/** Reads the terminal reply across row boundaries, sharing the verdict with the transcript fold. */
+export function nativeChatReportBeforeMarker(
+  newestFirst: readonly NativeChatMessage[]
+): MarkerPredecessor | undefined {
+  const newest = newestFirst[0]
+  if (!newest) {
+    return undefined
+  }
+  const cached = reports.get(newest)
+  if (
+    cached &&
+    cached.preceding.length < newestFirst.length &&
+    (cached.result !== undefined || cached.preceding.length === newestFirst.length - 1) &&
+    cached.preceding.every((ref, index) => ref.deref() === newestFirst[index + 1])
+  ) {
+    return cached.result
+  }
+  const { result, inspected } = readReportBeforeMarker(newestFirst)
+  reports.set(newest, {
+    preceding: newestFirst.slice(1, inspected).map((row) => new WeakRef(row)),
+    result
+  })
+  return result
+}
+
+function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
+  result?: MarkerPredecessor
+  inspected: number
+} {
+  let teardown: TaskTeardownSuffix | undefined
+  for (const [index, row] of newestFirst.entries()) {
+    const inspected = index + 1
+    let pairing: NativeChatToolPairing | undefined
+    // Tool folding appends calls to the assistant row; follow block order backward.
+    for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
+      const block = row.blocks[at]
+      if (block?.type === 'tool-call') {
+        const completedResult =
+          block.state === undefined && block.endedAs === undefined && block.callId
+            ? () => {
+                const result = (pairing ??= pairNativeChatToolResults(row.blocks)).resultByCall.get(
+                  block
+                )
+                return result?.callId === block.callId && result?.isError !== true
+              }
+            : undefined
+        teardown = extendTaskTeardown(teardown, block, completedResult)
+        if (!teardown) {
+          return { result: 'work', inspected }
+        }
+      } else if (block?.type === 'text' && block.text.trim() && !isQuietBotResult(block.text)) {
+        const result = teardown?.kind === 'lookup' ? 'work' : teardown ? 'teardown' : 'prose'
+        return { result, inspected }
+      }
+    }
+  }
+  return { inspected: newestFirst.length }
+}
+
 /** Settled turns that ended with only the quiet marker and that no person typed into. Their rows,
  *  "Worked for" bar and "Nothing to report" don't draw; what opened them (mail, an automation run)
  *  and the cards Orca drew during them (item changes, started workers) still do. A turn that ran a
@@ -54,7 +147,8 @@ export function nativeChatQuietTurns(
 ): { rows: ReadonlySet<number>; turns: ReadonlySet<string> } {
   const asked = new Set<string>()
   const openedPullRequest = new Set<string>()
-  const lastWords = new Map<string, string>()
+  const markerEnds = new Set<string>()
+  const showedImage = new Set<string>()
   rows.forEach((message, index) => {
     const key = turnKeys[index]
     if (key === undefined) {
@@ -63,27 +157,49 @@ export function nativeChatQuietTurns(
     if (message.role === 'user' && !opensWithoutAsking(message)) {
       asked.add(key)
     }
-    if (nativeChatRowRunsPullRequestCreate(message)) {
+    const facts = readQuietTurnRow(message)
+    if (facts.openedPullRequest) {
       openedPullRequest.add(key)
     }
-    if (message.role === 'assistant') {
-      const words = deriveNativeChatRowContent(message.blocks).markdown
-      if (words.trim()) {
-        lastWords.set(key, words)
-      }
+    if (facts.hasImages) {
+      showedImage.add(key)
+    }
+    if (facts.reply === 'marker') {
+      markerEnds.add(key)
+    } else if (facts.reply === 'prose') {
+      markerEnds.delete(key)
     }
   })
   const turns = new Set(
-    [...lastWords].flatMap(([key, words]) =>
-      settledQuietly(completedByTurn[key]) &&
-      !asked.has(key) &&
-      !openedPullRequest.has(key) &&
-      isOnlyQuietBotMarker(words) &&
-      !keepsTurn(key)
-        ? [key]
-        : []
+    [...markerEnds].filter(
+      (key) =>
+        settledQuietly(completedByTurn[key]) &&
+        !asked.has(key) &&
+        !openedPullRequest.has(key) &&
+        !showedImage.has(key) &&
+        !keepsTurn(key)
     )
   )
+  const byTurn = new Map<string, NativeChatMessage[]>()
+  for (let index = rows.length - 1; index >= 0 && turns.size > 0; index -= 1) {
+    const key = turnKeys[index]
+    const row = rows[index]
+    if (key === undefined || !turns.has(key) || row?.role !== 'assistant') {
+      continue
+    }
+    const turnRows = byTurn.get(key)
+    if (turnRows) {
+      turnRows.push(row)
+    } else {
+      byTurn.set(key, [row])
+    }
+  }
+  for (const [key, turnRows] of byTurn) {
+    const report = nativeChatReportBeforeMarker(turnRows)
+    if (report === 'prose' || report === 'teardown') {
+      turns.delete(key)
+    }
+  }
   const hidden = new Set<number>()
   rows.forEach((message, index) => {
     const key = turnKeys[index]
@@ -108,7 +224,7 @@ function deriveDrawsOnlyQuietMarker(message: NativeChatMessage): boolean {
     content.tools.length === 0 &&
     content.subagentGroups.length === 0 &&
     content.backgroundTasks.length === 0 &&
-    isOnlyQuietBotMarker(content.markdown)
+    isQuietBotResult(content.markdown)
   )
 }
 

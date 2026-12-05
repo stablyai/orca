@@ -92,6 +92,16 @@ export function acpWithCurrentMode(
     : null
 }
 
+export function acpSelectByCategory(
+  options: readonly SessionConfigOption[],
+  category: string
+): SelectOption | null {
+  const option = options.find(
+    (entry) => entry.category === category || (category === 'model' && entry.id === 'model')
+  )
+  return option?.type === 'select' ? option : null
+}
+
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */
 export function acpEffortOption(options: readonly SessionConfigOption[]): SelectOption | null {
   let effort: SelectOption | null = null

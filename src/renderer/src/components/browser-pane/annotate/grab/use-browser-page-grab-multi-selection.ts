@@ -52,6 +52,7 @@ export function useBrowserPageGrabMultiSelection({
   const [selectedPayloads, setSelectedPayloadsState] = useState<BrowserGrabPayload[]>([])
   const selectedPayloadsRef = useRef<BrowserGrabPayload[]>(selectedPayloads)
   const lastHandledAdditiveSeqRef = useRef<number>(0)
+  const navigateInFlightTokenRef = useRef<number | null>(null)
 
   const setSelectedPayloads = useCallback(
     (next: BrowserGrabPayload[] | ((current: BrowserGrabPayload[]) => BrowserGrabPayload[])) => {
@@ -184,6 +185,12 @@ export function useBrowserPageGrabMultiSelection({
         return
       }
       const token = grab.getOperationToken()
+      // Keep at most one DOM-navigation round trip in flight per grab session so rapid taps
+      // cannot pile up serial IPC/RPC waits ahead of page input.
+      if (navigateInFlightTokenRef.current === token) {
+        return
+      }
+      navigateInFlightTokenRef.current = token
       void grab.transport
         .navigateGrabSelection({ browserPageId: targetId, direction })
         .then((result) => {
@@ -206,6 +213,11 @@ export function useBrowserPageGrabMultiSelection({
           }
         })
         .catch(() => {})
+        .finally(() => {
+          if (navigateInFlightTokenRef.current === token) {
+            navigateInFlightTokenRef.current = null
+          }
+        })
     },
     [
       grab,

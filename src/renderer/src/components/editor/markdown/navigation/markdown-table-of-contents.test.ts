@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { parseMarkdownPreviewDocument } from '../../markdown-preview/document-worker/markdown-preview-document-tree'
 import { buildMarkdownTableOfContents, type MarkdownTocItem } from './markdown-table-of-contents'
 
 function tocIds(items: MarkdownTocItem[]): string[] {
@@ -15,4 +16,13 @@ it.each([
   ['turns code span newlines into spaces', 'x `a\nb` y\n===', ['x-a-b-y']]
 ])('%s', (_behavior, markdown, expectedIds) => {
   expect(tocIds(buildMarkdownTableOfContents(markdown))).toEqual(expectedIds)
+})
+
+it('keeps TOML front matter comments out of the preview headings and slugs', () => {
+  const markdown = '+++\n# Real heading\ntitle = "Hello"\n+++\n\n# Real heading\n\nBody text.\n'
+  const { document } = parseMarkdownPreviewDocument(markdown)
+
+  expect(document.blocks).toHaveLength(2)
+  expect(tocIds(document.toc)).toEqual(['real-heading'])
+  expect(tocIds(buildMarkdownTableOfContents(markdown))).toEqual(['real-heading'])
 })

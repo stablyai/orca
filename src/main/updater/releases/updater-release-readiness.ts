@@ -2,66 +2,14 @@ import { net } from 'electron'
 import { parse } from 'yaml'
 import {
   getUpdateManifestNamesForPlatform,
-  normalizeTagToVersion,
   WINDOWS_ARM64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { isWindowsArm64 } from '../../windows-arm64'
-import { compareVersions, isValidVersion } from './updater-fallback'
-import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
+import { raceWithAbort } from './updater-release-delay'
 
-const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
-// Atom includes stable and prerelease tags without channel filtering.
-const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
-const TAG_HREF_RE = /href="https:\/\/github\.com\/stablyai\/orca\/releases\/tag\/([^"]+)"/
-const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
-let inFlightFeedFetch: Promise<DatedReleaseTag[] | null> | null = null
 const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
-
-export async function fetchReleaseFeedTags(
-  signal?: AbortSignal
-): Promise<DatedReleaseTag[] | null> {
-  if (signal?.aborted) {
-    return null
-  }
-  const existing = inFlightFeedFetch
-  if (existing) {
-    return raceWithAbort(existing, signal)
-  }
-  const load = (async (): Promise<DatedReleaseTag[] | null> => {
-    try {
-      const res = await net.fetch(ATOM_FEED_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-      if (!res.ok) {
-        return null
-      }
-      const body = await res.text()
-      const tags: DatedReleaseTag[] = []
-      for (const entry of body.matchAll(ENTRY_RE)) {
-        const tag = entry[1].match(TAG_HREF_RE)?.[1]
-        if (!tag) {
-          continue
-        }
-        const version = normalizeTagToVersion(tag)
-        if (isValidVersion(version)) {
-          const releasedAt = Date.parse(entry[1].match(ENTRY_UPDATED_RE)?.[1] ?? '')
-          tags.push({ tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt })
-        }
-      }
-      tags.sort((left, right) => compareVersions(right.version, left.version))
-      return tags
-    } catch {
-      return null
-    }
-  })()
-  inFlightFeedFetch = load
-  void load.finally(() => {
-    if (inFlightFeedFetch === load) {
-      inFlightFeedFetch = null
-    }
-  })
-  return raceWithAbort(load, signal)
-}
 
 const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
 export const FETCH_TIMEOUT_MS = 5000

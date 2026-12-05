@@ -1,11 +1,29 @@
+import { createHash } from 'node:crypto'
 import { getEventListeners } from 'node:events'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  watch,
+  writeFile,
+  type FileHandle
+} from 'node:fs/promises'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Writable } from 'node:stream'
 import { setImmediate } from 'node:timers/promises'
+import { gunzipSync, gzipSync, zstdCompressSync } from 'node:zlib'
+import { create as createTar, Header, Pax } from 'tar'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  cleanupStaleOrcadStagingDirs,
+  downloadAndExtractOrcadRelease
+} from './orcad-release-archive'
 import {
   fetchWithVerifiedRedirects,
   ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV,
@@ -39,6 +57,272 @@ async function startServer(handler: RequestListener): Promise<string> {
   }
   return `http://127.0.0.1:${address.port}`
 }
+
+async function buildSampleTarball(
+  arch: 'x64' | 'arm64',
+  options: { runtimeLine?: string; payload?: Buffer } = {}
+): Promise<Buffer> {
+  const dir = await makeTempDir()
+  const topName = `orca-server-1.4.300-linux-${arch}`
+  const topDir = join(dir, topName)
+  const nodeDir = join(topDir, 'runtimes', `node-${digest}`, 'bin')
+  await mkdir(join(topDir, 'orcad'), { recursive: true })
+  await mkdir(nodeDir, { recursive: true })
+  await writeFile(
+    join(topDir, 'VERSION'),
+    `orca 1.4.300\norcad 0.1.0+abcdef123456\n${options.runtimeLine ?? 'node 22.14.0'}\ntarget linux-${arch}-glibc\n`
+  )
+  await writeFile(join(topDir, 'orcad', '.version'), '0.1.0+abcdef123456\n')
+  await writeFile(join(topDir, 'orcad', '.runtime-node'), `${digest}\n`)
+  await writeFile(join(nodeDir, 'node'), 'hello', { mode: 0o755 })
+  // The name cannot fit in a ustar header's name field.
+  await writeFile(join(topDir, 'orcad', 'p'.repeat(120)), 'pax')
+  if (options.payload) {
+    await writeFile(join(topDir, 'orcad', 'large.bin'), options.payload)
+  }
+  const archive = join(dir, 'package.tar.gz')
+  await createTar({ file: archive, cwd: dir, gzip: true, portable: true }, [topName])
+  return readFile(archive)
+}
+
+async function stageFixture(bytes: Buffer, arch: 'x64' | 'arm64' = 'x64') {
+  const userDataPath = await makeTempDir()
+  const remoteRoot = join(userDataPath, '.orca-remote')
+  await mkdir(remoteRoot)
+  const baseUrlOverride = await startServer((_req, res) => res.end(bytes))
+  const assetName = `orca-server-linux-${arch}.tar.gz`
+  const release = {
+    version: '1.4.300',
+    tag: 'v1.4.300',
+    assetName,
+    tarballUrl: `${baseUrlOverride}/${assetName}`,
+    expectedSha256: createHash('sha256').update(bytes).digest('hex')
+  }
+  return {
+    remoteRoot,
+    stage: (options: { sha256?: string; version?: string; signal?: AbortSignal } = {}) =>
+      downloadAndExtractOrcadRelease({
+        userDataPath,
+        baseUrlOverride,
+        release: {
+          ...release,
+          version: options.version ?? release.version,
+          expectedSha256: options.sha256 ?? release.expectedSha256
+        },
+        signal: options.signal
+      })
+  }
+}
+
+async function appendTarEntry(header: Header, pax?: Pax): Promise<Buffer> {
+  const tar = gunzipSync(await buildSampleTarball('x64'))
+  const block = Buffer.alloc(512)
+  header.encode(block)
+  const entry = pax ? Buffer.concat([pax.encode(), block]) : block
+  return gzipSync(Buffer.concat([tar.subarray(0, -1024), entry, tar.subarray(-1024)]))
+}
+
+describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
+  it.each(['x64', 'arm64'] as const)(
+    'extracts the %s Node bundle with PAX names and executable modes intact',
+    async (arch) => {
+      const fixture = await stageFixture(await buildSampleTarball(arch), arch)
+      const extracted = await fixture.stage()
+      expect(extracted).toMatchObject({
+        appVersion: '1.4.300',
+        fullVersion: '0.1.0+abcdef123456',
+        nodeVersion: '22.14.0',
+        nodeSha256: digest
+      })
+      expect(extracted.runtime).toBe('node')
+      if (extracted.runtime !== 'node') {
+        throw new Error('expected node release')
+      }
+      expect(await readFile(join(extracted.orcadDir, 'p'.repeat(120)), 'utf8')).toBe('pax')
+      expect(await readFile(extracted.bundledNodeExecutablePath, 'utf8')).toBe('hello')
+      expect((await stat(extracted.bundledNodeExecutablePath)).mode & 0o111).toBe(0o111)
+      expect((await stat(extracted.stagingDir)).mode & 0o777).toBe(0o700)
+      expect(await readdir(extracted.stagingDir)).toEqual(['extracted'])
+    }
+  )
+
+  it('preserves the full staged artifact when the filesystem accepts a short write', async () => {
+    const payload = Buffer.alloc(1024 * 1024, 0xa5)
+    const fixture = await stageFixture(await buildSampleTarball('x64', { payload }))
+    const probe = await open(join(await makeTempDir(), 'probe'), 'wx')
+    const prototype: {
+      write(
+        bytes: Uint8Array,
+        offset?: number,
+        length?: number,
+        position?: number | null
+      ): Promise<{ bytesWritten: number }>
+    } = Object.getPrototypeOf(probe)
+    const write = prototype.write
+    await probe.close()
+    const shortWrites = vi.spyOn(prototype, 'write').mockImplementation(function (
+      this: FileHandle,
+      bytes,
+      offset = 0,
+      length = bytes.byteLength - offset,
+      position = null
+    ) {
+      const accepted = offset === 0 && bytes[0] === 0xa5 ? Math.ceil(length / 2) : length
+      return write.call(this, bytes, offset, accepted, position)
+    })
+    try {
+      const extracted = await fixture.stage()
+      const path = join(extracted.orcadDir, 'large.bin')
+      expect((await stat(path)).size).toBe(payload.length)
+      expect((await readFile(path)).equals(payload)).toBe(true)
+    } finally {
+      shortWrites.mockRestore()
+    }
+  })
+
+  it('refuses a bad digest before trying to read an invalid gzip archive', async () => {
+    const fixture = await stageFixture(Buffer.from('invalid gzip'))
+    await expect(fixture.stage({ sha256: '0'.repeat(64) })).rejects.toThrow(/SHA-256 mismatch/)
+    expect(await readdir(fixture.remoteRoot)).toEqual([])
+  })
+
+  it.each([
+    ['gzip', gzipSync],
+    ['zstd', zstdCompressSync]
+  ] as const)(
+    'refuses a second %s compression layer before inspecting tar entries',
+    async (_, compress) => {
+      const tar = gunzipSync(await buildSampleTarball('x64'))
+      const fixture = await stageFixture(gzipSync(compress(tar)))
+      await expect(fixture.stage()).rejects.toThrow(/unexpected compression in release tar/i)
+      expect(await readdir(fixture.remoteRoot)).toEqual([])
+    }
+  )
+
+  it('refuses release metadata for a different app version or architecture', async () => {
+    const bytes = await buildSampleTarball('x64')
+    const wrongVersion = await stageFixture(bytes)
+    await expect(wrongVersion.stage({ version: '1.4.301' })).rejects.toThrow(
+      /does not match requested release/
+    )
+    expect(await readdir(wrongVersion.remoteRoot)).toEqual([])
+
+    const wrongArch = await stageFixture(bytes, 'arm64')
+    await expect(wrongArch.stage()).rejects.toThrow(/incompatible target/)
+    expect(await readdir(wrongArch.remoteRoot)).toEqual([])
+  })
+
+  it.each([
+    [
+      'incomplete standalone-bun',
+      'runtime standalone-bun',
+      /missing executable orcad\/orcad|ENOENT/
+    ],
+    ['malformed VERSION', 'unexpected line', /invalid VERSION/]
+  ] as const)('validates %s before offering a candidate', async (_label, runtimeLine, error) => {
+    const fixture = await stageFixture(await buildSampleTarball('x64', { runtimeLine }))
+    await expect(fixture.stage()).rejects.toThrow(error)
+    expect(await readdir(fixture.remoteRoot)).toEqual([])
+  })
+
+  it.each([
+    ['../escaped', 'File', /unsafe release archive path/],
+    ['/escaped', 'File', /unsafe release archive path/],
+    ['orca-server-1.4.300-linux-x64/VERSION', 'File', /duplicate release archive path/],
+    ['pkg/link', 'SymbolicLink', /non-regular entry/],
+    ['pkg/link', 'Link', /non-regular entry/],
+    ['pkg/fifo', 'FIFO', /non-regular entry/],
+    ['pkg/sparse', 'SparseFile', /non-regular entry/]
+  ] as const)('refuses archive entry %s (%s)', async (path, type, error) => {
+    const header = new Header({
+      path,
+      size: 0,
+      linkpath: type === 'Link' || type === 'SymbolicLink' ? 'pkg/target' : undefined
+    })
+    header.type = type
+    const fixture = await stageFixture(await appendTarEntry(header))
+    await expect(fixture.stage()).rejects.toThrow(error)
+    expect(await readdir(fixture.remoteRoot)).toEqual([])
+  })
+
+  it('checks the resolved PAX path before extracting an entry with a safe header name', async () => {
+    const pax = new Pax({ path: '../outside-staging' })
+    const header = new Header({ path: 'package/allowed-name', size: 0 })
+    header.type = 'File'
+    const fixture = await stageFixture(await appendTarEntry(header, pax))
+    await expect(fixture.stage()).rejects.toThrow(/unsafe release archive path.*outside-staging/)
+    expect(await readdir(fixture.remoteRoot)).toEqual([])
+  })
+
+  it('refuses archive entries with a set-ID mode', async () => {
+    const header = new Header({ path: 'pkg/elevated', mode: 0o4755, size: 0 })
+    header.type = 'File'
+    const fixture = await stageFixture(await appendTarEntry(header))
+    await expect(fixture.stage()).rejects.toThrow(/set-user-ID or set-group-ID/)
+    expect(await readdir(fixture.remoteRoot)).toEqual([])
+  })
+
+  it.each(['gzip', 'tar trailer', 'post-trailer data'] as const)(
+    'rejects verified bytes with invalid %s',
+    async (corruption) => {
+      let bytes = await buildSampleTarball('x64')
+      if (corruption === 'gzip') {
+        bytes = bytes.subarray(0, -8)
+      } else {
+        const tar = gunzipSync(bytes)
+        bytes = gzipSync(
+          corruption === 'tar trailer' ? tar.subarray(0, -512) : Buffer.concat([tar, tar])
+        )
+      }
+      const fixture = await stageFixture(bytes)
+      await expect(fixture.stage()).rejects.toThrow(
+        /unexpected end|truncated tar|after the last tar/
+      )
+      expect(await readdir(fixture.remoteRoot)).toEqual([])
+    }
+  )
+
+  it.each(['release.tar', 'large.bin'])(
+    'joins archive work and removes partial scratch when stopped during %s',
+    async (filename) => {
+      const fixture = await stageFixture(
+        await buildSampleTarball('x64', { payload: Buffer.alloc(32 * 1024 * 1024) })
+      )
+      const host = new AbortController()
+      const stop = new Error('Host stopped during archive work.')
+      const observer = new AbortController()
+      const events = watch(fixture.remoteRoot, { recursive: true, signal: observer.signal })
+      const observed = (async () => {
+        for await (const event of events) {
+          if (event.filename?.split(/[\\/]/u).at(-1) === filename) {
+            host.abort(stop)
+            return
+          }
+        }
+      })()
+      const staging = fixture.stage({ signal: host.signal })
+      try {
+        await expect(staging).rejects.toBe(stop)
+        await observed
+        expect(await readdir(fixture.remoteRoot)).toEqual([])
+        expect((await fixture.stage()).appVersion).toBe('1.4.300')
+      } finally {
+        observer.abort()
+        await observed.catch(() => undefined)
+      }
+    },
+    15_000
+  )
+
+  it('sweeps interrupted staging without removing installed slots', async () => {
+    const userDataPath = await makeTempDir()
+    const remoteRoot = join(userDataPath, '.orca-remote')
+    await mkdir(join(remoteRoot, '.staging-orphan-old'), { recursive: true })
+    await mkdir(join(remoteRoot, 'orcad-0.1.0+abcdef123456'))
+    await cleanupStaleOrcadStagingDirs(userDataPath)
+    expect(await readdir(remoteRoot)).toEqual(['orcad-0.1.0+abcdef123456'])
+  })
+})
 
 afterEach(async () => {
   vi.useRealTimers()

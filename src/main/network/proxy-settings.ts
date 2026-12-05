@@ -78,14 +78,11 @@ export function getProxySessionApplicationReadiness(
   proxySession: ProxySession
 ): boolean | Promise<boolean> {
   const state = sessionProxyApplications.get(proxySession)
-  if (!state) {
+  if (!state || (!state.retired && state.readiness === 'ready')) {
     return true
   }
   if (state.retired || state.readiness === 'failed') {
     return false
-  }
-  if (state.readiness === 'ready') {
-    return true
   }
   return awaitProxySessionApplication(proxySession)
 }
@@ -99,6 +96,12 @@ export function isProxySessionDirect(proxySession: ProxySession): boolean {
     state.readiness === 'ready' &&
     state.settledSource === 'none'
   )
+}
+
+/** True when proxySession is pinned to an app/env fixed_servers override rather than OS system policy. */
+export function isProxySessionPinnedOverride(proxySession: ProxySession): boolean {
+  const state = sessionProxyApplications.get(proxySession)
+  return state !== undefined && !state.retired && state.appliedKey !== null
 }
 
 export async function releaseProxySessionApplication(

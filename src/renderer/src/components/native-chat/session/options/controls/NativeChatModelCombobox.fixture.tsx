@@ -16,14 +16,6 @@ const codexChoices: SessionOptionSelectChoice[] = [
   { value: 'gpt-6-sol', label: 'GPT-6-Sol', legacy: true }
 ]
 
-// OMP lists one model per provider under the same name, with the provider as the description.
-const ompChoices: SessionOptionSelectChoice[] = [
-  { value: 'anthropic/claude-sonnet-5-5', label: 'Claude Sonnet 5.5', description: 'anthropic' },
-  { value: 'openrouter/claude-sonnet-5-5', label: 'Claude Sonnet 5.5', description: 'openrouter' },
-  { value: 'anthropic/claude-opus-5-5', label: 'Claude Opus 5.5', description: 'anthropic' },
-  { value: 'openai/gpt-6.2-sol', label: 'GPT-6.2-Sol', description: 'openai' }
-]
-
 const noop = () => {}
 const claudeUpdate = (
   phase: SessionOptionsCliUpdate['phase'],
@@ -53,7 +45,7 @@ const codexUpdate = (
 
 function picker(
   choices: SessionOptionSelectChoice[],
-  cliUpdate: SessionOptionsCliUpdate | undefined,
+  cliUpdate: SessionOptionsCliUpdate,
   interact?: (frame: HTMLElement) => Promise<void>
 ) {
   return defineFixture({
@@ -90,32 +82,3 @@ export const codexUpdating = picker(codexChoices, codexUpdate('running'))
 export const codexUpdateFailed = picker(codexChoices, codexUpdate('failed'))
 export const codexManualUpdate = picker(codexChoices, codexUpdate('idle', false))
 export const codexTooOldTooltip = picker(codexChoices, codexUpdate('idle'), hoverModelName)
-
-async function searchSonnet(frame: HTMLElement): Promise<void> {
-  const input = frame.querySelector<HTMLInputElement>('[cmdk-input]')
-  if (input) {
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-    setValue?.call(input, 'sonnet')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-  await new Promise((resolve) => setTimeout(resolve, 300))
-}
-export const ompDuplicateNames = picker(ompChoices, undefined)
-export const ompDuplicateLongNames = picker(
-  [
-    {
-      value: 'p/sonnet',
-      label: 'Claude Sonnet 5.5 (1M Context, Extended Thinking)',
-      description: 'openrouter-enterprise-primary'
-    },
-    {
-      value: 's/sonnet',
-      label: 'Claude Sonnet 5.5 (1M Context, Extended Thinking)',
-      description: 'openrouter-enterprise-secondary'
-    },
-    { value: 'a/sonnet', label: 'Sonnet', description: 'openrouter-enterprise-primary' },
-    { value: 'b/sonnet', label: 'Sonnet', description: 'openrouter-enterprise-secondary' }
-  ],
-  undefined
-)
-export const ompDuplicateNamesSearch = picker(ompChoices, undefined, searchSonnet)

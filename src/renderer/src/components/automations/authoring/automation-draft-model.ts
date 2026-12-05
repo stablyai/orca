@@ -45,7 +45,7 @@ export function buildDraftPrecheck(draft: AutomationDraft): AutomationPrecheck |
   }
 }
 
-/** The schedule fields every save sends, in this computer's time zone. */
+/** The rule and grace a save sends, plus this computer's zone for a new schedule. */
 export function buildDraftSchedule(
   draft: Pick<AutomationDraft, 'preset' | 'customSchedule' | 'dayOfWeek' | 'missedRunGraceMinutes'>,
   time: { hour: number; minute: number }

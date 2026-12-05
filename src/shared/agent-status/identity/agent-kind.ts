@@ -20,6 +20,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   'prime-agent': 'prime-agent',
   qoder: 'qoder',
   'qoder-cn': 'qoder-cn',
+  gemini: 'gemini',
   antigravity: 'antigravity',
   aider: 'aider',
   goose: 'goose',
@@ -49,6 +50,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   muse: 'muse',
   zcode: 'zcode',
   dsh: 'dsh',
+  reasonix: 'reasonix',
   jcode: 'jcode'
 } satisfies Record<TuiAgent, ConcreteAgentKind>
 
