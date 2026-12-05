@@ -107,7 +107,8 @@ export function buildBotItemEntries(
     for (const item of items ?? []) {
       const key = itemEntryKey(bot, item)
       const mark = readBotItemMark(marks, bot, item)
-      if (!todo && isBotItemCleared(mark, item) && openedKey !== key) {
+      const cleared = !todo && isBotItemCleared(mark, item)
+      if (cleared && openedKey !== key) {
         continue
       }
       entries.push({
@@ -117,6 +118,7 @@ export function buildBotItemEntries(
         bot,
         item,
         read: !isBotItemUnread(item, seen, mark),
+        ...(cleared ? { openedOnly: true as const } : {}),
         ...(todo ? { todo: true as const } : {})
       })
     }

@@ -5685,7 +5685,8 @@
       "trustFailed": "Échec de l'approbation du script de setup."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Échec de la création de l'espace de travail"
+      "createFailed": "Échec de la création de l'espace de travail",
+      "hostBusy": "Cet hôte est occupé. Réessayez dans un instant."
     },
     "jiraConnect": {
       "title": "Connecter Jira",

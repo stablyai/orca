@@ -82,9 +82,6 @@ function shape(slots: readonly NativeChatTranscriptSlot[]): string[] {
     if (slot.updates) {
       return [`fold:${slot.updates.map((message) => message.id).join(',')}`]
     }
-    if (slot.needsYou) {
-      return [`needs-you:${slot.needsYou.map((item) => item.uid).join(',')}`]
-    }
     return [slot.message.id]
   })
 }

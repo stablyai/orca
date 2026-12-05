@@ -2,10 +2,8 @@ import type { WslHostDeferredUpdate } from '../../../shared/remote-runtime/wsl-h
 import type { WslOrcadLaunch, WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
 /** D1/D2b/D8 reuse SSH installation, activation journals/fences and admission over wsl.exe. C5 pairs through the reported loopback port. */
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-
 import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { ServeReadiness } from '../../server/serve-readiness'
-
 import { recoverInterruptedOrcadActivation } from '../../managed-server/activation/orcad-activation-recovery'
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
@@ -30,7 +28,7 @@ import { isWslMoveUnderwayOnHost } from '../../persistence/moving-wsl-projects/o
 import { readLocalFullVersion } from '../../managed-server/install/remote-versioned-install'
 import { createWslDistroHolder } from '../discovery/wsl-distro-holder'
 
-import { defaultWslOrcadEnvironmentId } from './wsl-orcad-environment-id'
+import { defaultWslOrcadEnvironmentId, wslOrcadHostTarget } from './wsl-orcad-environment-id'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
@@ -68,12 +66,7 @@ export async function deployAndLaunchWslOrcad(
   if (!name) {
     throw new Error('A WSL distro name is required')
   }
-  const target: WslOrcadHostTarget = {
-    kind: 'wsl',
-    id: options.environmentId ?? defaultWslOrcadEnvironmentId(name),
-    distro: name,
-    label: options.label ?? name
-  }
+  const target = wslOrcadHostTarget(name, options)
   const conn = options.createTransport?.(target) ?? createWslOrcadHostTransport({ target })
   try {
     return await launchOverTransport(name, target, conn, options)
@@ -157,7 +150,8 @@ async function launchOverTransport(
       ? await (options.readIncumbent ?? readWslOrcadIncumbent)({
           context,
           slot,
-          paired: options.pairedOffer ?? null
+          paired: options.pairedOffer ?? null,
+          candidateVersion
         })
       : null
   const deployOnce = (extra: Partial<OrcadDeployOptions>) =>
