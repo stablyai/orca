@@ -118,7 +118,13 @@ describe('relayed WSL host calls', () => {
           },
           { hostId: 'runtime:paired-mac', label: 'Mac', relay: 'ready' },
           { hostId: 'ssh:box', label: 'Box', relay: 'ready', wsl: { distro: 'Box' } },
-          { hostId: 'runtime:x', label: 'X', relay: 'sure', wsl: { distro: 'X' } }
+          { hostId: 'runtime:x', label: 'X', relay: 'sure', wsl: { distro: 'X' } },
+          {
+            hostId: 'runtime:wsl-old',
+            label: 'Old',
+            relay: 'ready',
+            wsl: { distro: 'Debian', clientsNeedUpdate: true }
+          }
         ]
       }
     )
@@ -130,6 +136,18 @@ describe('relayed WSL host calls', () => {
         label: 'Ubuntu',
         distro: 'Ubuntu',
         relay: 'ready'
+      },
+      {
+        environmentId: toRelayedWslHostEnvironmentId({
+          pairedEnvironmentId: 'windows',
+          hostEnvironmentId: 'wsl-old'
+        }),
+        pairedEnvironmentId: 'windows',
+        pairedName: 'Windows',
+        label: 'Old',
+        distro: 'Debian',
+        relay: 'ready',
+        needsUpdate: true
       }
     ])
     expect(parseRelayedWslHostEnvironmentId(rows[0]!.environmentId)).toEqual(target)
