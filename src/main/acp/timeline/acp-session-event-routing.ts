@@ -1,3 +1,4 @@
+import { acpCatalogModels } from '../options/acp-catalog-models'
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
@@ -31,7 +32,7 @@ export function reportAcpReadySessionUpdate(
       fence: session.fence,
       acquisitionGeneration: session.acquisitionGeneration,
       reportedOptions: session.options.observedCurrent(session.permissionModes),
-      catalogListing: { models: session.options.read().models }
+      catalogListing: { models: acpCatalogModels(session.options.dialect, session.options) }
     })
   }
 }
