@@ -23890,7 +23890,10 @@
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
-        "untitledChat": "Untitled chat"
+        "untitledChat": "Untitled chat",
+        "runningSection": "Running",
+        "questionsLabel": "{{count}} open questions: {{question}}",
+        "questionsAndWorkersLabel": "{{count}} open questions: {{question}}, {{workers}}"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -23930,14 +23933,18 @@
       "attachment": {
         "preview": "Preview attachment"
       },
-      "needsYou": {
-        "tag": "Needs you",
-        "open": "Open"
+      "botQuestions": {
+        "pager": "Question pager",
+        "previous": "Previous question",
+        "next": "Next question"
       },
       "botFold": {
         "count": "{{count}} updates",
         "memoryUpdated": "Memory updated",
         "toolAdded": "Tool added",
+        "importDone": "Import finished",
+        "answeredItem": "Answered {{title}}: {{answer}}",
+        "answeredItemTitle": "Answered {{title}}",
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",

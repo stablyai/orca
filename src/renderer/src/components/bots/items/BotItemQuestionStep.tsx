@@ -26,7 +26,8 @@ import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import {
   BOT_ITEM_OPEN_QUESTION_BLOCK,
   BOT_ITEM_OPEN_QUESTION_TEXT,
-  BotItemQuickReplyRows
+  BotItemQuickReplyRows,
+  type BotItemQuestionSurface
 } from './BotItemQuickReplyRows'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
@@ -90,13 +91,15 @@ export function BotItemQuestionStep({
   shape,
   answered,
   steps,
-  actions
+  actions,
+  surface = 'item'
 }: {
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
   answered: readonly (string | null)[]
   steps: BotItemQuestionSteps
   actions: BotItemQuickReplyActions
+  surface?: BotItemQuestionSurface
 }): React.JSX.Element {
   const t = useTranslate()
   const rows = useRef<HTMLDivElement | null>(null)
@@ -289,7 +292,7 @@ export function BotItemQuestionStep({
           <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
             <BotItemMarkdown text={shownDecision.question} />
           </div>
-          <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+          <div className={surface === 'popover' ? undefined : BOT_ITEM_OPEN_QUESTION_BLOCK}>
             <BotItemQuickReplyRows
               key={shown}
               rowsRef={rows}
@@ -317,6 +320,7 @@ export function BotItemQuestionStep({
               current={picks[shown]?.words}
               other={drafts[shown] ?? ''}
               onOtherChange={(words) => setDraft(shown, words)}
+              surface={surface}
             />
           </div>
         </div>

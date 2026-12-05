@@ -1,4 +1,5 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useBotChatOwner } from '../../bots/use-bot-chat-identity'
 import type { AgentSessionCancelResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../shared/agent-session/view/structured-session-background-tasks-view'
@@ -11,15 +12,18 @@ import { useNativeChatOpenSubagent } from './native-chat-open-subagent'
 import { NativeChatStructuredSubagentStop } from './NativeChatStructuredSubagentStop'
 import { NativeChatSubagentSheetPromptSlot } from './NativeChatSubagentSheetLayer'
 import { nativeChatWorkerApprovalParty } from '../worker-approvals/NativeChatWorkerApprovals'
+import { useBotChatOpenQuestions } from '../bot-items/use-bot-chat-open-questions'
 
 /** A structured chat's agents strip and its subagent sheet, which share the strip's one Stop. */
 export function useStructuredNativeChatSubagents({
+  tabId,
   sessionId,
   target,
   paneKey,
   isVisible,
   controller
 }: {
+  tabId?: string
   sessionId: string
   target: RuntimeClientTarget
   paneKey: string
@@ -33,16 +37,28 @@ export function useStructuredNativeChatSubagents({
     contextClear: { clears: number }
   }
 }) {
+  const { bot } = useBotChatOwner({ tabId: tabId ?? '', sessionId, target })
   const openId = useNativeChatOpenSubagent(paneKey)?.agentId ?? null
   const stop = useStructuredSessionTaskStop(sessionId, controller)
   const prompt = controller.prompts[0]
   const background = controller.backgroundTasks
+  const openQuestions = useBotChatOpenQuestions(isVisible ? bot : null)
+  const botQuestions =
+    bot && openQuestions.items.length > 0
+      ? {
+          bot,
+          items: openQuestions.items,
+          onAnswered: openQuestions.markAnswered,
+          onAnswerFailed: openQuestions.clearAnswered
+        }
+      : undefined
   useWorkerDockColdSeed(target, sessionId, isVisible, background.workerDock)
   const hasWork = Boolean(
     background.workerDock?.open ||
     background.tasks.length ||
     background.children?.length ||
-    background.incomplete
+    background.incomplete ||
+    botQuestions
   )
   const strip = (
     <NativeChatStructuredSessionStatus
@@ -53,6 +69,7 @@ export function useStructuredNativeChatSubagents({
       backgroundTasks={controller.backgroundTasks}
       stop={stop}
       currentAgentId={openId}
+      botQuestions={botQuestions}
     />
   )
   const party = nativeChatWorkerApprovalParty({ sessionId })

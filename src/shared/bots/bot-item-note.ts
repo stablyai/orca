@@ -22,6 +22,7 @@ export type BotItemNoteChange =
       text: string
       images?: BotItemCommentImage[]
       question?: { id: string; text: string }
+      answers?: string
     }
   /** `names`: each new link's short name, read against the item's links when the note was made. */
   | { event: 'linked'; refs: string[]; names?: Record<string, string> }

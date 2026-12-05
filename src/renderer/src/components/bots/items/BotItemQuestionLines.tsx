@@ -25,7 +25,8 @@ import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
 import {
   BOT_ITEM_OPEN_QUESTION_BLOCK,
   BOT_ITEM_OPEN_QUESTION_TEXT,
-  BotItemQuickReplyRows
+  BotItemQuickReplyRows,
+  type BotItemQuestionSurface
 } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { useBotItemHeldAnswers } from './bot-item-held-answers'
@@ -43,7 +44,8 @@ export function BotItemQuestionLines({
   byOrder,
   ended = null,
   onShowLive,
-  actions
+  actions,
+  surface = 'item'
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -62,6 +64,7 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
+  surface?: BotItemQuestionSurface
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = actions?.steps?.askId === askId ? actions.steps : null
@@ -93,6 +96,7 @@ export function BotItemQuestionLines({
           answered={answered}
           steps={steps}
           actions={actions}
+          surface={surface}
         />
       </div>
     )
@@ -154,7 +158,7 @@ export function BotItemQuestionLines({
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+                <div className={surface === 'popover' ? undefined : BOT_ITEM_OPEN_QUESTION_BLOCK}>
                   <BotItemQuickReplyRows
                     key={askId}
                     question={decision.question}
@@ -170,6 +174,7 @@ export function BotItemQuestionLines({
                     }}
                     onOther={actions.send}
                     onAnswerInBox={(words) => actions.type(words)}
+                    surface={surface}
                   />
                 </div>
               ) : null}
