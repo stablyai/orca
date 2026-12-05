@@ -14009,6 +14009,9 @@
           "fffab5890b": "使用 SIXEL、iTerm2 (IIP) 和 Kitty 圖形協定直接在終端機中顯示影像。",
           "08db7947d8": "內嵌影像"
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "無法讀取 Copilot CLI 登入資訊"
+        },
         "CursorAccountsSection": {
           "source": {
             "keychain": "macOS 鑰匙圈（cursor-agent）",

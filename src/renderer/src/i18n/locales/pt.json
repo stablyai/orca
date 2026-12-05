@@ -10537,6 +10537,9 @@
           "pending": "Outros dispositivos e hosts veem este nome. Deixe em branco para usar o nome detectado do computador.",
           "placeholder": "Detectado automaticamente"
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Não foi possível ler as informações de login do Copilot CLI"
+        },
         "CursorAccountsSection": {
           "source": {
             "keychain": "Chaves do macOS (cursor-agent)",

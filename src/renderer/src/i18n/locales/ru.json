@@ -14554,6 +14554,9 @@
           "fffab5890b": "Показывать изображения прямо в терминале через графические протоколы SIXEL, iTerm2 (IIP) и Kitty.",
           "08db7947d8": "Изображения в терминале"
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Не удалось прочитать данные входа в Copilot CLI"
+        },
         "CursorAccountsSection": {
           "source": {
             "keychain": "Связка ключей macOS (cursor-agent)",

@@ -13352,6 +13352,9 @@
           "fffab5890b": "SIXEL、iTerm2 (IIP)、および Kitty グラフィックスプロトコルを使用して、ターミナルに画像を直接表示します。",
           "08db7947d8": "インライン画像"
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Copilot CLI のサインイン情報を読み取れませんでした"
+        },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor ダッシュボード",
           "expired": "サインインの有効期限が切れています — Orca を実行しているコンピュータで cursor-agent login を実行し、「使用状況を更新」をクリックしてください。",

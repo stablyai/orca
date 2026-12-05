@@ -14474,6 +14474,7 @@
           "ghMismatch": "GitHub CLI 已以 @{{ghLogin}} 身份登录；当前使用 @{{copilotLogin}} 的 Copilot CLI 缓存",
           "signedOut": "在此电脑上未找到 GitHub Copilot CLI 登录信息",
           "signedOutHelp": "请在终端中运行 copilot login，然后点击此处的“刷新用量”",
+          "statusLoadFailed": "无法读取 Copilot CLI 登录信息",
           "refreshUsage": "刷新用量",
           "usageTitle": "AI 额度",
           "usageDescription": "状态栏显示你剩余的 AI 额度。Chat 和 Completions 会显示在用量详情中",
