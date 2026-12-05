@@ -39,17 +39,14 @@ const LIVE_ITEM = (column: string): string =>
 export type JournalCardStateRow = {
   surfaceId: string
   itemId: string
+  /** The reply holding the last agent message counted in `base`. */
+  atItemId: string
   base: number
   /** Values by JSON Pointer. */
   patches: Record<string, unknown>
 }
 
-export type JournalCardStateWrite = JournalCardStateRow & {
-  sessionId: string
-  /** The reply holding the last agent message counted in `base`. */
-  atItemId: string
-  now: number
-}
+export type JournalCardStateWrite = JournalCardStateRow & { sessionId: string; now: number }
 
 /** Why a write stored nothing: the card moved on past it, the merged edits are over the cap, or its reply left the chat. */
 export type JournalCardStateRefusal = 'stale' | 'too-large' | 'gone'
@@ -69,7 +66,7 @@ export function readJournalCardStates(
   }
   return db
     .prepare(
-      `SELECT surface_id,item_id,base,data_json FROM journal_card_state
+      `SELECT surface_id,item_id,at_item_id,base,data_json FROM journal_card_state
         WHERE session_id=? AND surface_id IN (${surfaceIds.map(() => '?').join(',')})
           AND ${LIVE_ITEM('journal_card_state.item_id')} AND ${LIVE_ITEM('journal_card_state.at_item_id')}`
     )
@@ -81,6 +78,7 @@ export function readJournalCardStates(
             {
               surfaceId: String(row.surface_id),
               itemId: String(row.item_id),
+              atItemId: String(row.at_item_id),
               base: Number(row.base),
               patches
             }

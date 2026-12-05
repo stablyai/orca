@@ -42,25 +42,28 @@ export type OrcaUiSurface = {
 export const ORCA_UI_CHOSEN_KEY = '#chosen'
 
 /** The person's edits to a surface: each value by the pointer it was written at, made when the
- *  agent's messages had reached `base`. Saved as edits, not a copy of the data, so two devices editing
- *  different fields both keep theirs and a large agent data model never rides along. */
-export type OrcaUiSavedState = { base: number; patches: Readonly<Record<string, OrcaUiJson>> }
+ *  agent's messages had reached `base`, the last of them in reply `at`. Saved as edits, not a copy of
+ *  the data, so two devices editing different fields both keep theirs and a large agent data model
+ *  never rides along. */
+export type OrcaUiSavedState = {
+  base: number
+  at: string
+  patches: Readonly<Record<string, OrcaUiJson>>
+}
 
 /** Most edited fields one surface keeps. */
 const ORCA_UI_MAX_PATCHES = 64
 
-/** Later edits win: on the same agent messages they merge field by field; newer messages replace. */
-export function orcaUiMergeEdits(
-  current: OrcaUiSavedState | undefined,
-  base: number,
-  patches: Readonly<Record<string, OrcaUiJson>>
-): OrcaUiSavedState {
-  if (current && current.base > base) {
-    return current
-  }
-  return current && current.base === base
-    ? { base, patches: { ...current.patches, ...patches } }
-    : { base, patches }
+/** The later edit wins: made on the same revision (same count, same last reply) they merge field
+ *  by field; otherwise the later one replaces the earlier whole, so a revision's edits never mix
+ *  with another's. */
+export function orcaUiMergeEdits<Edit extends OrcaUiSavedState>(
+  earlier: Edit | undefined,
+  later: Edit
+): Edit {
+  return earlier && earlier.base === later.base && earlier.at === later.at
+    ? { ...later, patches: { ...earlier.patches, ...later.patches } }
+    : later
 }
 
 /** The surface's data with the person's edits written over it. */
@@ -80,7 +83,13 @@ function orcaUiWithPatches(
   for (const [pointer, value] of entries) {
     const segments = orcaUiPointerSegments(pointer)
     if (segments && segments.length > 0) {
-      orcaUiWriteInPlace(next, segments, value)
+      // A copy, so a later pointer into this value writes the view, never the saved edit.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a JSON round-trip of JSON is JSON.
+      const copy =
+        typeof value === 'object' && value !== null
+          ? (JSON.parse(JSON.stringify(value)) as OrcaUiJson)
+          : value
+      orcaUiWriteInPlace(next, segments, copy)
     }
   }
   return next
@@ -113,7 +122,9 @@ function withComponents(
  */
 export function applyOrcaUiMessages(
   surfaces: OrcaUiSurfaces,
-  messages: readonly OrcaUiMessage[]
+  messages: readonly OrcaUiMessage[],
+  /** Told of each message that changed its surface (not the ones refused as issues). */
+  applied?: (message: OrcaUiMessage) => void
 ): OrcaUiIssue[] {
   const issues: OrcaUiIssue[] = []
   messages.forEach((message, messageIndex) => {
@@ -153,6 +164,7 @@ export function applyOrcaUiMessages(
         body.surfaceId,
         withComponents(created, body.components ?? [], messageIndex, '/createSurface/components')
       )
+      applied?.(message)
       return
     }
     const surfaceId = orcaUiMessageSurfaceId(message)
@@ -191,18 +203,21 @@ export function applyOrcaUiMessages(
       next = { ...surface, deleted: true }
     }
     surfaces.set(surfaceId, { ...next, revision: surface.revision + 1 })
+    applied?.(message)
   })
   return issues
 }
 
 /** The person's edits drawn over a finished surface, only while it is at the revision they were
- *  made on. Applied to the view alone: later agent updates build on the agent's own data. */
+ *  made on: the same message count, the last of them in the same reply (`at`), so a rewind that
+ *  swaps the update never wears another branch's edits. Applied to the view alone: later agent
+ *  updates build on the agent's own data. */
 export function orcaUiWithSavedEdits(
   surface: OrcaUiSurface,
-  saved: ReadonlyMap<string, OrcaUiSavedState>
+  state: OrcaUiSavedState | undefined,
+  at: string | undefined
 ): OrcaUiSurface {
-  const state = saved.get(surface.surfaceId)
-  if (!state || state.base !== surface.revision) {
+  if (!state || state.base !== surface.revision || state.at !== at) {
     return surface
   }
   const chosen = state.patches[ORCA_UI_CHOSEN_KEY]

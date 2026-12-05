@@ -143,12 +143,19 @@ export function createOrcaUiChatCardHooks({
       const next = new Map(saved.states)
       for (const [surfaceId, replyId] of madeIn) {
         const edits = local.get(`${replyId}\u0000${surfaceId}`)
-        if (edits) {
-          next.set(surfaceId, orcaUiMergeEdits(next.get(surfaceId), edits.base, edits.patches))
+        const revision = surfaces.get(surfaceId)?.revision
+        const at = lastIn.get(surfaceId)
+        // Only edits on the card's current revision count; a rewound branch's never cover the host's.
+        if (edits && edits.base === revision && edits.at === at) {
+          const host = next.get(surfaceId)
+          next.set(
+            surfaceId,
+            host && host.base === revision && host.at === at ? orcaUiMergeEdits(host, edits) : edits
+          )
         }
       }
       return next
-    }, [local, madeIn, saved.states])
+    }, [lastIn, local, madeIn, saved.states, surfaces])
     // With saved edits, fold once more so they land at the agent message they were made on.
     const withEdits = useMemo(
       () =>
@@ -163,14 +170,15 @@ export function createOrcaUiChatCardHooks({
         const key = `${madeIn.get(surfaceId) ?? ''}\u0000${surfaceId}`
         // Only this chat's replies' edits stay: a pane reused across chats doesn't pile them up.
         const replies = new Set(madeIn.values())
+        const at = lastIn.get(surfaceId) ?? madeIn.get(surfaceId) ?? ''
         setLocal((current) =>
           new Map(
             [...current].filter(([other]) => replies.has(other.slice(0, other.indexOf('\u0000'))))
-          ).set(key, orcaUiMergeEdits(current.get(key), base, patch))
+          ).set(key, orcaUiMergeEdits(current.get(key), { base, at, patches: patch }))
         )
         write(surfaceId, base, patch)
       },
-      [madeIn, write]
+      [lastIn, madeIn, write]
     )
     const fileArrived = useCallback(() => setFileRevision((revision) => revision + 1), [])
     return useMemo(

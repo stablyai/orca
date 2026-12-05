@@ -33,6 +33,8 @@ export const WriteCardStateParams = lazyZodSchema(() =>
 export type AgentSessionCardState = {
   surfaceId: string
   base: number
+  /** The reply holding the last agent message `base` counts. */
+  atItemId: string
   patches: Record<string, unknown>
 }
 

@@ -104,11 +104,17 @@ describe('orca-ui blocks', () => {
       final: true,
       text: fence('{"version":"1.0","updateDataModel":{"surfaceId":"db","path":"/m","value":2}}')
     }
-    const saved = new Map([['db', { base: 1, patches: { '/n': 9, '#chosen': 'pick' } }]])
+    const patches = { '/n': 9, '/list': ['a'], '/list/0': 'b', '#chosen': 'pick' }
+    const saved = new Map([['db', { base: 1, at: 'r1', patches }]])
     const at = (replies: (typeof made)[]) =>
       orcaUiChatSurfaces(replies, saved, () => undefined, new Map())
     const first = at([made])
-    expect(first.surfaces.get('db')).toMatchObject({ dataModel: { n: 9 }, chosen: 'pick' })
+    expect(first.surfaces.get('db')).toMatchObject({
+      dataModel: { n: 9, list: ['b'] },
+      chosen: 'pick'
+    })
+    // Drawing a nested edit never writes into the saved edit it sits under.
+    expect(patches['/list']).toEqual(['a'])
     const second = at([made, later])
     expect(second.surfaces.get('db')?.dataModel).toEqual({ n: 1, m: 2 })
     expect(second.surfaces.get('db')?.chosen).toBeUndefined()

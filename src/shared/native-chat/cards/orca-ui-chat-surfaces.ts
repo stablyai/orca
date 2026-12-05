@@ -112,24 +112,16 @@ export function orcaUiChatSurfaces(
       entry = { text: reply.text, final: reply.final, files: read, blocks }
       cache.set(reply.id, entry)
     }
+    const replyId = reply.id
     for (const messages of entry.blocks) {
-      const before = new Map(
-        messages.map((message) => {
-          const id = orcaUiMessageSurfaceId(message)
-          return [id, surfaces.get(id)?.revision ?? 0]
-        })
-      )
-      applyOrcaUiMessages(surfaces, messages)
-      for (const [id, revision] of before) {
-        if ((surfaces.get(id)?.revision ?? 0) !== revision) {
-          lastIn.set(id, reply.id)
+      // Only accepted messages count: a refused create claims nothing, a re-create owns the card again.
+      applyOrcaUiMessages(surfaces, messages, (message) => {
+        const id = orcaUiMessageSurfaceId(message)
+        lastIn.set(id, replyId)
+        if ('createSurface' in message) {
+          madeIn.set(id, replyId)
         }
-      }
-      for (const message of messages) {
-        if ('createSurface' in message && !madeIn.has(message.createSurface.surfaceId)) {
-          madeIn.set(message.createSurface.surfaceId, reply.id)
-        }
-      }
+      })
     }
   }
   for (const id of cache.keys()) {
@@ -139,7 +131,7 @@ export function orcaUiChatSurfaces(
   }
   if (saved.size > 0) {
     for (const [id, surface] of surfaces) {
-      surfaces.set(id, orcaUiWithSavedEdits(surface, saved))
+      surfaces.set(id, orcaUiWithSavedEdits(surface, saved.get(id), lastIn.get(id)))
     }
   }
   return { surfaces, madeIn, lastIn }
@@ -197,13 +189,18 @@ export function orcaUiBlockView(
 
 /** The person's saved edits, keyed by surface, as the host returns them. */
 export function orcaUiSavedStates(
-  rows: readonly { surfaceId: string; base: number; patches: Record<string, unknown> }[]
+  rows: readonly {
+    surfaceId: string
+    base: number
+    atItemId: string
+    patches: Record<string, unknown>
+  }[]
 ): Map<string, OrcaUiSavedState> {
   return new Map(
     rows.map((row) => [
       row.surfaceId,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host returns these rows as parsed JSON, so every value is JSON.
-      { base: row.base, patches: row.patches as Record<string, OrcaUiJson> }
+      { base: row.base, at: row.atItemId, patches: row.patches as Record<string, OrcaUiJson> }
     ])
   )
 }

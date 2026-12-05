@@ -1,182 +1,32 @@
 // The person's card edits on the chat's host: read for the surfaces a chat shows, written a moment
-// after typing stops (and at once when the chat closes). Writes wait for the first read to say
-// whether the host keeps them, then go through a per-chat queue that outlives the view, so an edit
-// whose send failed still saves after the person leaves the chat.
+// after typing stops (and at once when the chat closes). Writes go through a per-chat queue that
+// outlives the view: it holds them until a read says the host keeps edits (probing on its own once
+// the view has gone), so an edit typed just before leaving, or whose send failed, still saves.
 import type * as React from 'react'
-import type {
-  AgentSessionReadCardStatesResult,
-  AgentSessionWriteCardStateResult
-} from '../../rpc-contract/structured-agent-session/agent-session-card-state-params'
 import { orcaUiSavedStates } from './orca-ui-chat-surfaces'
 import type { OrcaUiJson } from './orca-ui-data-model'
-import { orcaUiMergeEdits, type OrcaUiSavedState, type OrcaUiSurfaces } from './orca-ui-surface'
+import type { OrcaUiSavedState, OrcaUiSurfaces } from './orca-ui-surface'
+import {
+  createBackoff,
+  drainFor,
+  enqueueCardEdit,
+  mergeWaiting,
+  releaseIdleDrain,
+  settleCardDrain,
+  type Backoff,
+  type Drain,
+  type OrcaUiCardHost,
+  type Waiting
+} from './orca-ui-card-edit-drain'
 
-/** Card files in the chat's scratch folder on its host; one identity per chat. */
-export type OrcaUiCardFiles = {
-  /** A file's contents if already read; never starts a read. */
-  peekFile: (file: string) => string | undefined
-  /** Null when the file can't be read. */
-  readFile: (file: string) => Promise<string | null>
-}
-
-type CardEdit = {
-  surfaceId: string
-  /** The reply that made the surface. */
-  itemId: string
-  /** The reply holding the surface's latest message when the edit was made. */
-  atItemId: string
-  base: number
-  patches: Record<string, OrcaUiJson>
-}
-
-export type OrcaUiCardHost = OrcaUiCardFiles & {
-  /** Null when the host doesn't keep edits; throws when it can't be reached right now. */
-  readStates: (surfaceIds: string[]) => Promise<AgentSessionReadCardStatesResult | null>
-  /** Throws when the host can't be reached right now. */
-  writeState: (edit: CardEdit) => Promise<AgentSessionWriteCardStateResult>
-}
+export type { OrcaUiCardFiles, OrcaUiCardHost } from './orca-ui-card-edit-drain'
 
 const WRITE_DELAY_MS = 400
 const READ_PAGE = 100
-const RETRY_MS = 5000
-const RETRY_MAX_MS = 5 * 60_000
-/** Unanswered sends in a row before a chat's waiting edits are given up (about 40 minutes). */
-const MAX_WRITE_FAILURES = 12
 const NONE: ReadonlyMap<string, OrcaUiSavedState> = new Map()
 const NO_SURFACES: ReadonlySet<string> = new Set()
 
-type Pending = { timer: ReturnType<typeof setTimeout>; flush: () => void; edits: OrcaUiSavedState }
-type Waiting = Omit<CardEdit, 'surfaceId'>
-type Backoff = { schedule: (run: () => void) => void; reset: () => void; stop: () => void }
-
-/** One retry timer that waits longer after each failure, while the host stays unreachable. */
-function createBackoff(): Backoff {
-  let failures = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  return {
-    schedule: (run) => {
-      clearTimeout(timer)
-      timer = setTimeout(run, Math.min(RETRY_MS * 2 ** failures, RETRY_MAX_MS))
-      failures += 1
-    },
-    reset: () => {
-      failures = 0
-    },
-    stop: () => clearTimeout(timer)
-  }
-}
-
-/** A chat's edits waiting to save, merged per surface: one send per surface at a time, edits made
- *  meanwhile ride the next one, and a failed send's edits wait under newer ones to retry. */
-type Drain = {
-  host: OrcaUiCardHost
-  waiting: Map<string, Waiting>
-  inFlight: Set<string>
-  failures: number
-  timer: ReturnType<typeof setTimeout> | undefined
-  /** Views showing the chat, told when the host refuses a surface's edits as too large. */
-  refused: Set<(surfaceId: string) => void>
-}
-
-const drains = new Map<string, Drain>()
-
-function drainFor(chatKey: string, host: OrcaUiCardHost): Drain {
-  let drain = drains.get(chatKey)
-  if (!drain) {
-    drain = {
-      host,
-      waiting: new Map(),
-      inFlight: new Set(),
-      failures: 0,
-      timer: undefined,
-      refused: new Set()
-    }
-    drains.set(chatKey, drain)
-  }
-  drain.host = host
-  return drain
-}
-
-function releaseIdleDrain(chatKey: string, drain: Drain): void {
-  if (
-    drain.waiting.size === 0 &&
-    drain.inFlight.size === 0 &&
-    drain.refused.size === 0 &&
-    drain.timer === undefined &&
-    drains.get(chatKey) === drain
-  ) {
-    drains.delete(chatKey)
-  }
-}
-
-function mergeWaiting(older: Waiting | undefined, newer: Waiting): Waiting {
-  return {
-    ...orcaUiMergeEdits(older, newer.base, newer.patches),
-    itemId: newer.itemId,
-    atItemId: newer.atItemId
-  }
-}
-
-function enqueueCardEdit(chatKey: string, drain: Drain, surfaceId: string, edit: Waiting): void {
-  drain.waiting.set(surfaceId, mergeWaiting(drain.waiting.get(surfaceId), edit))
-  if (!drain.inFlight.has(surfaceId)) {
-    void sendCardEdit(chatKey, drain, surfaceId)
-  }
-}
-
-async function sendCardEdit(chatKey: string, drain: Drain, surfaceId: string): Promise<void> {
-  const next = drain.waiting.get(surfaceId)
-  if (!next) {
-    return
-  }
-  drain.waiting.delete(surfaceId)
-  drain.inFlight.add(surfaceId)
-  const result = await drain.host.writeState({ surfaceId, ...next }).catch(() => null)
-  drain.inFlight.delete(surfaceId)
-  if (result === null) {
-    const newer = drain.waiting.get(surfaceId)
-    drain.waiting.set(surfaceId, newer ? mergeWaiting(next, newer) : next)
-    retryCardEdits(chatKey, drain)
-    return
-  }
-  drain.failures = 0
-  // Stale and gone edits belong to a card revision or reply that no longer exists: nothing to keep.
-  if (result.ok && !result.saved && result.refused === 'too-large') {
-    for (const tell of drain.refused) {
-      tell(surfaceId)
-    }
-  }
-  if (drain.waiting.has(surfaceId)) {
-    void sendCardEdit(chatKey, drain, surfaceId)
-  } else {
-    releaseIdleDrain(chatKey, drain)
-  }
-}
-
-function retryCardEdits(chatKey: string, drain: Drain): void {
-  if (drain.timer !== undefined) {
-    return
-  }
-  if (drain.failures >= MAX_WRITE_FAILURES) {
-    // The host has been unreachable for a long time: stop rather than retry forever.
-    drain.waiting.clear()
-    drain.failures = 0
-    releaseIdleDrain(chatKey, drain)
-    return
-  }
-  drain.timer = setTimeout(
-    () => {
-      drain.timer = undefined
-      for (const surfaceId of drain.waiting.keys()) {
-        if (!drain.inFlight.has(surfaceId)) {
-          void sendCardEdit(chatKey, drain, surfaceId)
-        }
-      }
-    },
-    Math.min(RETRY_MS * 2 ** drain.failures, RETRY_MAX_MS)
-  )
-  drain.failures += 1
-}
+type Pending = { timer: ReturnType<typeof setTimeout>; flush: () => void; edit: Waiting }
 
 /** Built with the caller's own React (see createOrcaUiChatCardHooks). */
 export function createOrcaUiSavedStatesHook({
@@ -195,47 +45,34 @@ export function createOrcaUiSavedStatesHook({
   ) {
     const [states, setStates] = useState(NONE)
     const [unsaved, setUnsaved] = useState(NO_SURFACES)
-    const asked = useRef(new Set<string>())
+    // Each surface asked for, by the reply its revision ended in then: a new anchor asks again.
+    const asked = useRef(new Map<string, string>())
     const pending = useRef(new Map<string, Pending>())
-    const keeps = useRef<{ promise: Promise<boolean>; settle: (keeps: boolean) => void } | null>(
-      null
-    )
     const repliesRef = useRef({ madeIn, lastIn })
     repliesRef.current = { madeIn, lastIn }
     const hostRef = useRef(host)
     hostRef.current = host
-    const sink = useRef<((surfaceId: string, edit: Waiting) => void) | null>(null)
+    const drainRef = useRef<Drain | null>(null)
     const [readRound, setReadRound] = useState(0)
     const readRetry = useRef<Backoff | null>(null)
 
     useEffect(() => {
       setStates(NONE)
       setUnsaved(NO_SURFACES)
-      asked.current = new Set()
-      let settle: (value: boolean) => void = () => undefined
-      const promise = new Promise<boolean>((resolve) => {
-        settle = resolve
-      })
-      keeps.current = host ? { promise, settle } : null
+      asked.current = new Map()
       const reads = createBackoff()
       readRetry.current = reads
       if (!host || chatKey === null) {
-        sink.current = null
+        drainRef.current = null
         return () => reads.stop()
       }
       const drain = drainFor(chatKey, host)
+      drainRef.current = drain
       const tell = (surfaceId: string): void =>
         setUnsaved((current) =>
           current.has(surfaceId) ? current : new Set(current).add(surfaceId)
         )
       drain.refused.add(tell)
-      sink.current = (surfaceId, edit) => {
-        void promise.then((ok) => {
-          if (ok) {
-            enqueueCardEdit(chatKey, drainFor(chatKey, host), surfaceId, edit)
-          }
-        })
-      }
       const typed = pending.current
       return () => {
         reads.stop()
@@ -250,26 +87,44 @@ export function createOrcaUiSavedStatesHook({
       }
     }, [chatKey, host])
 
-    // Reads surfaces not asked for yet, a page at a time, until every shown surface has been asked.
-    const surfaceIds = useMemo(() => [...surfaces.keys()], [surfaces])
+    // Reads surfaces not asked for at their current anchor, a page at a time.
+    const anchors = useMemo(
+      () => [...surfaces.keys()].map((id) => [id, lastIn.get(id) ?? ''] as const),
+      [lastIn, surfaces]
+    )
     useEffect(() => {
-      const fresh = surfaceIds.filter((id) => !asked.current.has(id)).slice(0, READ_PAGE)
-      const kept = keeps.current
-      if (!host || !kept || fresh.length === 0) {
+      const fresh = anchors.filter(([id, at]) => asked.current.get(id) !== at).slice(0, READ_PAGE)
+      const drain = drainRef.current
+      if (!host || !drain || chatKey === null || fresh.length === 0) {
         return
       }
-      fresh.forEach((id) => asked.current.add(id))
-      host.readStates(fresh).then(
+      fresh.forEach(([id, at]) => asked.current.set(id, at))
+      const ids = fresh.map(([id]) => id)
+      host.readStates(ids).then(
         (result) => {
-          kept.settle(result?.ok === true)
+          if (drain.keeps === null || drain.keeps !== (result?.ok === true)) {
+            settleCardDrain(chatKey, drain, result?.ok === true)
+          }
           // An answer for a chat this view has left belongs to that chat.
           if (hostRef.current !== host) {
             return
           }
           readRetry.current?.reset()
-          if (result?.ok && result.states.length > 0) {
+          if (result?.ok) {
             const read = orcaUiSavedStates(result.states)
-            setStates((current) => new Map([...current, ...read]))
+            // A surface read again with nothing saved loses what an earlier anchor had.
+            setStates((current) => {
+              const next = new Map(current)
+              for (const id of ids) {
+                const state = read.get(id)
+                if (state) {
+                  next.set(id, state)
+                } else {
+                  next.delete(id)
+                }
+              }
+              return next
+            })
           }
           if (result) {
             setReadRound((round) => round + 1)
@@ -278,12 +133,12 @@ export function createOrcaUiSavedStatesHook({
         () => {
           // Asked again a little later: contact may come back.
           if (hostRef.current === host) {
-            fresh.forEach((id) => asked.current.delete(id))
+            ids.forEach((id) => asked.current.delete(id))
             readRetry.current?.schedule(() => setReadRound((round) => round + 1))
           }
         }
       )
-    }, [host, readRound, surfaceIds])
+    }, [anchors, chatKey, host, readRound])
 
     // Saved edits and asked ids go when their surface leaves the shown history, so they don't pile up.
     useEffect(() => {
@@ -291,7 +146,7 @@ export function createOrcaUiSavedStatesHook({
         const kept = [...current].filter(([id]) => surfaces.has(id))
         return kept.length === current.size ? current : new Map(kept)
       })
-      for (const id of asked.current) {
+      for (const id of asked.current.keys()) {
         if (!surfaces.has(id)) {
           asked.current.delete(id)
         }
@@ -307,9 +162,9 @@ export function createOrcaUiSavedStatesHook({
     const write = useCallback(
       (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => {
         const itemId = repliesRef.current.madeIn.get(surfaceId)
-        const atItemId = repliesRef.current.lastIn.get(surfaceId) ?? itemId
-        const send = sink.current
-        if (!host || !keeps.current || !send || !itemId || !atItemId) {
+        const at = repliesRef.current.lastIn.get(surfaceId) ?? itemId
+        const drain = drainRef.current
+        if (!host || chatKey === null || !drain || !itemId || !at) {
           return
         }
         setUnsaved((current) => {
@@ -325,14 +180,14 @@ export function createOrcaUiSavedStatesHook({
           clearTimeout(previous.timer)
         }
         // Edits since the last save travel together, so the host merges all of them.
-        const edits = orcaUiMergeEdits(previous?.edits, base, patch)
+        const edit = mergeWaiting(previous?.edit, { base, at, itemId, patches: patch })
         const flush = (): void => {
           pending.current.delete(surfaceId)
-          send(surfaceId, { ...edits, itemId, atItemId })
+          enqueueCardEdit(chatKey, drainFor(chatKey, host), surfaceId, edit)
         }
-        pending.current.set(surfaceId, { timer: setTimeout(flush, WRITE_DELAY_MS), flush, edits })
+        pending.current.set(surfaceId, { timer: setTimeout(flush, WRITE_DELAY_MS), flush, edit })
       },
-      [host]
+      [chatKey, host]
     )
     return { states: shown, write, unsaved }
   }
