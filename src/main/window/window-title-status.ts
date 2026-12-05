@@ -4,6 +4,7 @@ import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
 } from '../../shared/window-ownership/window-claims'
+import { installBotWindowTitleNeedsYouSync } from './bot-window-title-needs-you'
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import {
   savedWorkspaceCatalog,
@@ -210,7 +211,7 @@ export function notifyWindowTitleAgentStatusEvent(
   ) {
     return
   }
-  const mainAgentOutcome =
+  const mainAgent =
     typeof event.mainAgent === 'object' &&
     event.mainAgent !== null &&
     'outcome' in event.mainAgent &&
@@ -220,23 +221,17 @@ export function notifyWindowTitleAgentStatusEvent(
   activeCoordinator?.recordPaneStatus(
     event.paneKey,
     ws,
-    classifyAgentPayloadTitleStatus({
-      state: event.state,
-      ...(mainAgentOutcome ? { mainAgent: mainAgentOutcome } : {})
-    })
+    classifyAgentPayloadTitleStatus({ state: event.state, ...(mainAgent ? { mainAgent } : {}) })
   )
 }
 
-export function clearWindowTitleAgentStatus(paneKey: string): void {
+export const clearWindowTitleAgentStatus = (paneKey: string): void =>
   activeCoordinator?.clearPaneStatus(paneKey)
-}
 
-function formatFullWindowBaseTitle(windowKey: string, ownedTitle: string): string {
-  if (windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey) {
-    return 'Orca'
-  }
-  return translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
-}
+const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string =>
+  windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
+    ? 'Orca'
+    : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
 
 export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
   const guardedTitleWindows = new WeakSet<BrowserWindow>()
@@ -287,8 +282,10 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   }
   coordinator.invalidateBaseTitles()
 
+  const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, coordinator)
   const unsubscribeOwnership = runtime.windowOwnership.onStateChanged(() => {
     coordinator.invalidateBaseTitles()
+    botNeedsYouSync.syncOnOwnershipChanged()
   })
   const unsubscribeStore = mainProcessState.store?.onStateWritten((domains, options) => {
     if (
@@ -317,9 +314,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
       coordinator.forgetWindow(event.entry.windowKey)
     }
   })
-  const onLanguageChanged = (): void => {
-    coordinator.invalidateBaseTitles()
-  }
+  const onLanguageChanged = (): void => coordinator.invalidateBaseTitles()
   mainI18n.on('languageChanged', onLanguageChanged)
 
   return {
@@ -327,6 +322,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
       if (activeCoordinator === coordinator) {
         activeCoordinator = null
       }
+      botNeedsYouSync.dispose()
       unsubscribeOwnership()
       unsubscribeStore?.()
       unsubscribeWindows()

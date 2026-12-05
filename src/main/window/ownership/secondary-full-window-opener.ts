@@ -4,13 +4,14 @@ import type { NativeSettingsProjection } from '../../core-desktop/native-setting
 import { translateMain } from '../../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { openAppWindow } from '../app-window-factory'
-import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
+import {
+  minimumSizeForAppWindowKind,
+  type SecondaryAppWindowKind
+} from '../window-list/window-list-types'
 
-const DEFAULT_SECONDARY_SIZE: Record<
-  'project' | 'workspace' | 'tab',
-  { width: number; height: number }
-> = {
+const DEFAULT_SECONDARY_SIZE: Record<SecondaryAppWindowKind, { width: number; height: number }> = {
   project: { width: 1200, height: 800 },
+  bot: { width: 1100, height: 760 },
   workspace: { width: 1000, height: 720 },
   tab: { width: 800, height: 600 }
 }
@@ -65,7 +66,7 @@ export function createSecondaryFullWindowOpener(deps: {
   }
 
   return (params: {
-    readonly kind: 'project' | 'workspace' | 'tab'
+    readonly kind: SecondaryAppWindowKind
     readonly windowKey: string
     readonly title?: string | null
     readonly bounds?: WindowBoundsRect | null

@@ -37,6 +37,7 @@ import {
 } from './window-ownership-close-release'
 import {
   listDeadClaimedWindowKeys,
+  runDropAllBotClaimsMutation,
   runFinishRestore,
   runItemGoneMutation
 } from './window-ownership-lifecycle'
@@ -120,14 +121,10 @@ export class WindowOwnershipService {
   }
 
   /** One Map.get; absent means the main window. */
-  ownerOf(ws: WorkspaceIdentity): string {
-    return this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
-  }
+  ownerOf = (ws: WorkspaceIdentity): string => this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
 
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
-  shareOf(windowKey: string, ws: WorkspaceIdentity) {
-    return this.groups.shareOf(windowKey, ws)
-  }
+  shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
 
   isWindowClosing(windowKey: string): boolean {
     return this.state.closingWindows.has(windowKey)
@@ -297,6 +294,15 @@ export class WindowOwnershipService {
     }
     void this.enqueueMutation(() => runItemGoneMutation({ ...this.baseCtx(), item }))
   }
+
+  /** Drop every bot claim in one mutation (for example when Bots is turned off). */
+  dropAllBotClaims = (): Promise<void> =>
+    this.state.hasBotClaims()
+      ? this.enqueueMutation(() => runDropAllBotClaimsMutation(this.baseCtx()))
+      : Promise.resolve()
+
+  focusTabOwner = (ws: WorkspaceIdentity, tabId: string): Promise<boolean> =>
+    this.focusWindowOrReopenMain(this.groups.ownerOfTab(ws, tabId))
 
   /** Synchronously flush pending new-project workspace placement only when rows are dirty (F8/R3). Returns true if async reconciliation is still needed. */
   reconcileNewProjectWorkspacesIfDirty(): boolean {

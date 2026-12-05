@@ -254,12 +254,18 @@ export function installDesktopWindowOwnershipAdapter(
   const unsubscribeOwnershipState = runtime.windowOwnership.onStateChanged(() => {
     scheduleRebuildAppMenu()
   })
+  const unsubscribeBotsWritten = runtime.onBotsWritten(() => {
+    if (runtime.windowOwnership.hasSecondaryClaims()) {
+      scheduleRebuildAppMenu()
+    }
+  })
   const windowTitleStatus = installWindowTitleStatusSync(runtime)
   scheduleRebuildAppMenu()
 
   return {
     dispose: () => {
       windowTitleStatus.dispose()
+      unsubscribeBotsWritten()
       unsubscribeOwnershipState()
       setWorkspaceOwnerWindowResolver(null)
       ipc.dispose()

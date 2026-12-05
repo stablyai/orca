@@ -12,8 +12,12 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../shared/worktree/types'
+import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 
@@ -25,10 +29,11 @@ export function describeWindowClaimTitles(params: {
   readonly claims: readonly WindowClaim[]
   readonly store: RuntimeStore | null
   readonly pairedServerRows: PairedServerRowsProducer | null
+  readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
   readonly collectRows: () => readonly Worktree[]
   readonly options?: DescribeWindowClaimTitleOptions
 }): readonly (string | null)[] {
-  const { claims, store, pairedServerRows, collectRows, options } = params
+  const { claims, store, pairedServerRows, pairedBotRosters, collectRows, options } = params
   if (claims.length === 0) {
     return []
   }
@@ -96,6 +101,42 @@ export function describeWindowClaimTitles(params: {
       return hostLabel ? `${repoName} (${hostLabel})` : repoName
     }
 
+    if (claim.kind === 'bot') {
+      let botName: string | null = null
+      if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
+        const bots = store?.getBots?.() ?? []
+        const matched =
+          bots.find((entry) => entry.id === claim.botId) ??
+          bots.find(
+            (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
+          )
+        botName = matched?.name?.trim() || null
+      } else {
+        const parsedHost = parseExecutionHostId(claim.hostId)
+        if (parsedHost?.kind === 'runtime') {
+          const roster = pairedBotRosters?.find(
+            (entry) => entry.environmentId === parsedHost.environmentId
+          )
+          const matched = roster?.bots.find((entry) => entry.id === claim.botId)
+          botName = matched?.name?.trim() || null
+        }
+      }
+      if (!botName) {
+        const parsedScope = parseWorkspaceKey(claim.homeWorkspaceKey)
+        if (claim.hostId === LOCAL_EXECUTION_HOST_ID && parsedScope?.type === 'folder') {
+          const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
+          botName = folder?.name?.trim() || null
+        }
+      }
+      if (!botName) {
+        const row = getRowByIdentity(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+        botName = row?.displayName?.trim() || null
+      }
+      const resolvedName = botName || claim.botId
+      const hostLabel = resolveHostLabel(claim.hostId)
+      return hostLabel ? `${resolvedName} (${hostLabel})` : resolvedName
+    }
+
     // A tab window is named after its workspace until it reports an active tab.
     if (claim.kind === 'workspace' || claim.kind === 'group') {
       if (claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
@@ -129,6 +170,7 @@ export function describeWindowClaimTitle(params: {
   readonly claim: WindowClaim
   readonly store: RuntimeStore | null
   readonly pairedServerRows: PairedServerRowsProducer | null
+  readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
   readonly collectRows: () => readonly Worktree[]
   readonly options?: DescribeWindowClaimTitleOptions
 }): string | null {
@@ -137,6 +179,7 @@ export function describeWindowClaimTitle(params: {
       claims: [params.claim],
       store: params.store,
       pairedServerRows: params.pairedServerRows,
+      pairedBotRosters: params.pairedBotRosters,
       collectRows: params.collectRows,
       options: params.options
     })[0] ?? null

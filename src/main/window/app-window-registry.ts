@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserWindow, type WebContents } from 'electron'
 
-export type FullAppWindowKind = 'main' | 'project' | 'workspace' | 'tab'
+export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 export type CompanionAppWindowKind = 'dashboard' | 'space'
 export type AppWindowKind = FullAppWindowKind | CompanionAppWindowKind
 
@@ -31,6 +31,7 @@ const TRUST_BY_KIND: Record<AppWindowKind, AppWindowTrust> = {
   main: 'full',
   workspace: 'full',
   project: 'full',
+  bot: 'full',
   tab: 'full',
   dashboard: 'companion',
   space: 'companion'
@@ -41,7 +42,13 @@ export function appWindowTrust(kind: AppWindowKind): AppWindowTrust {
 }
 
 export function isFullAppWindowKind(kind: unknown): kind is FullAppWindowKind {
-  return kind === 'main' || kind === 'project' || kind === 'workspace' || kind === 'tab'
+  return (
+    kind === 'main' ||
+    kind === 'project' ||
+    kind === 'bot' ||
+    kind === 'workspace' ||
+    kind === 'tab'
+  )
 }
 
 // Singletons key by kind so the key stays stable across launches without persistence.

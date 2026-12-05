@@ -1,8 +1,6 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type {
-  ProjectMembershipInput,
-  ProjectRef
-} from '../../../shared/window-ownership/project-membership-roots'
+import type { ProjectMembershipInput } from '../../../shared/window-ownership/project-membership-roots'
+import type { MembershipRootsInput } from '../../../shared/window-ownership/window-owner-resolution'
 import type {
   PersistedOwnershipWindowRecord,
   RestoreCatalogSnapshot
@@ -31,7 +29,7 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
 export type OpenOwnedWindowRequest = {
-  readonly kind: 'project' | 'workspace' | 'tab'
+  readonly kind: 'project' | 'bot' | 'workspace' | 'tab'
   readonly windowKey: string
   readonly primaryClaim: WindowClaim
   readonly bounds?: WindowBoundsRect | null
@@ -115,6 +113,7 @@ export type WindowOwnershipCatalogPort = {
   getMembershipInput(): ProjectMembershipInput
   getRestoreCatalogSnapshot(): RestoreCatalogSnapshot
   hasProject(hostId: ExecutionHostId, repoId: string): boolean
+  hasBot?(hostId: ExecutionHostId, homeWorkspaceKey: string, botId: string): boolean
   findWorkspaceRow(
     hostId: ExecutionHostId,
     workspaceKey: string
@@ -149,4 +148,4 @@ export type WindowOwnershipPorts = {
 
 export type PersistedRestoreSource = Promise<readonly PersistedOwnershipWindowRecord[]>
 
-export type ProjectRootLookup = ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
+export type ProjectRootLookup = MembershipRootsInput

@@ -1,5 +1,9 @@
-import { resolveProjectMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
 import {
+  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
+  resolveWorkspaceMembershipRoots
+} from '../../../shared/window-ownership/project-membership-roots'
+import {
+  dropAllBotClaims,
   dropClaimsForItemGone,
   pruneStaleClaimsForRows,
   releaseWindowClaims,
@@ -9,13 +13,13 @@ import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
+  claimedBotHomesOf,
   cloneWindowClaim,
-  hasProjectClaim,
+  hasMembershipClaim,
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import {
-  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
   desiredOwners,
   diffWorkspaceOwners
 } from '../../../shared/window-ownership/window-owner-resolution'
@@ -54,9 +58,9 @@ export function applyRestoreReserveToState(
     return
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-  const roots = hasProjectClaim(windowClaims)
-    ? resolveProjectMembershipRoots(membershipInput)
-    : EMPTY_PROJECT_MEMBERSHIP_ROOTS
+  const roots = hasMembershipClaim(windowClaims)
+    ? resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(windowClaims))
+    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   state.syncParentWindowKeys(roots)
   state.applied = desiredOwners(windowClaims, rows, roots)
   // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
@@ -107,14 +111,14 @@ export function reconcileNewProjectWorkspacesSync(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts
 ): boolean {
-  if (state.claimsByWindow.size === 0 || !state.hasProjectClaims()) {
+  if (state.claimsByWindow.size === 0 || !state.hasMembershipClaims()) {
     return false
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const roots = hasProjectClaim(pruned.windows)
-    ? resolveProjectMembershipRoots(membershipInput)
-    : EMPTY_PROJECT_MEMBERSHIP_ROOTS
+  const roots = hasMembershipClaim(pruned.windows)
+    ? resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(pruned.windows))
+    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
   const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
   const hasRemainingLiveChange =
@@ -199,6 +203,24 @@ export async function runItemGoneMutation(params: {
   })
 }
 
+export async function runDropAllBotClaimsMutation(params: {
+  readonly state: WindowOwnershipState
+  readonly ports: WindowOwnershipPorts
+  readonly quiesceTimeoutMs: number
+}): Promise<void> {
+  const { state, ports, quiesceTimeoutMs } = params
+  if (!state.hasBotClaims()) {
+    return
+  }
+  await executeClaimMutationReconcile({
+    state,
+    ports,
+    mutate: (current) => dropAllBotClaims(current),
+    reason: 'item-gone',
+    quiesceTimeoutMs
+  })
+}
+
 export function listDeadClaimedWindowKeys(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts
@@ -224,9 +246,9 @@ export async function runMembershipReconcile(params: {
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const roots = hasProjectClaim(pruned.windows)
-    ? resolveProjectMembershipRoots(membershipInput)
-    : EMPTY_PROJECT_MEMBERSHIP_ROOTS
+  const roots = hasMembershipClaim(pruned.windows)
+    ? resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(pruned.windows))
+    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   const parentChanged = state.syncParentWindowKeys(roots)
   const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
   // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce (F8/R3).

@@ -1,12 +1,15 @@
 import type { BrowserWindow } from 'electron'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
-import type { PlannedSecondaryRestoreWindow } from '../window-list/window-list-types'
+import type {
+  PlannedSecondaryRestoreWindow,
+  SecondaryAppWindowKind
+} from '../window-list/window-list-types'
 import type { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 
 export function registerDesktopWindowOwnershipRestore(params: {
   readonly ownership: WindowOwnershipService
   readonly openSecondaryWindow: (args: {
-    readonly kind: 'project' | 'workspace' | 'tab'
+    readonly kind: SecondaryAppWindowKind
     readonly windowKey: string
     readonly title?: string | null
     readonly bounds?: PlannedSecondaryRestoreWindow['bounds']
@@ -25,7 +28,12 @@ export function registerDesktopWindowOwnershipRestore(params: {
   })
 
   const openRestored = (planned: PlannedSecondaryRestoreWindow): BrowserWindow | null => {
-    if (planned.kind !== 'project' && planned.kind !== 'workspace' && planned.kind !== 'tab') {
+    if (
+      planned.kind !== 'project' &&
+      planned.kind !== 'bot' &&
+      planned.kind !== 'workspace' &&
+      planned.kind !== 'tab'
+    ) {
       return null
     }
     const primaryClaim = ownership.getRestoredWindowRecord(planned.windowKey)?.payload.claims[0]
@@ -44,6 +52,7 @@ export function registerDesktopWindowOwnershipRestore(params: {
     'project',
     openRestored
   )
+  const unregisterBotOpener = appWindowList.registerSecondaryWindowOpener('bot', openRestored)
   const unregisterWorkspaceOpener = appWindowList.registerSecondaryWindowOpener(
     'workspace',
     openRestored
@@ -54,6 +63,7 @@ export function registerDesktopWindowOwnershipRestore(params: {
   return () => {
     unregisterRestoreFilter()
     unregisterProjectOpener()
+    unregisterBotOpener()
     unregisterWorkspaceOpener()
     unregisterTabOpener()
   }

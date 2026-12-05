@@ -25,6 +25,7 @@ import {
 import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
 import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -33,6 +34,7 @@ import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-pa
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
+import { collectLocalBotIdsByHome, hasCatalogBot } from './runtime-window-ownership-bot-catalog'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getStore: () => RuntimeStore | null
@@ -42,6 +44,8 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly refreshResolvedWorktrees?: () => Promise<void>
   readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly getOwnInstallationId: () => string | undefined
+  readonly areBotsEnabled?: () => boolean
+  readonly getPairedBotRosters?: () => readonly CachedPairedBotRoster[]
 }
 
 const rowHostOf = (hostId?: string | null): ExecutionHostId =>
@@ -131,6 +135,7 @@ export function createRuntimeWindowOwnershipCatalog(
   const titleContext = () => ({
     store: deps.getStore(),
     pairedServerRows: deps.getPairedServerRows(),
+    pairedBotRosters: deps.getPairedBotRosters?.(),
     collectRows: () => collectUnfilteredRows().rows
   })
 
@@ -221,7 +226,9 @@ export function createRuntimeWindowOwnershipCatalog(
         registeredProjects,
         existingFolderWorkspaces,
         knownInstanceIdByWorkspace,
-        archivedWorkspaces
+        archivedWorkspaces,
+        existingBotIdsByHome: collectLocalBotIdsByHome(store),
+        botsDisabled: deps.areBotsEnabled?.() === false
       }
     },
 
@@ -241,6 +248,16 @@ export function createRuntimeWindowOwnershipCatalog(
           ?.servers.some(
             (server) => server.hostId === hostId && server.rows.some((row) => row.repoId === repoId)
           ) ?? false
+      )
+    },
+
+    hasBot(hostId, homeWorkspaceKey, botId) {
+      return hasCatalogBot(
+        deps.getStore(),
+        deps.areBotsEnabled?.() !== false,
+        hostId,
+        homeWorkspaceKey,
+        botId
       )
     },
 
@@ -282,20 +299,10 @@ export function createRuntimeWindowOwnershipCatalog(
       return deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null
     },
 
-    describeClaimTitle(claim, options) {
-      return describeWindowClaimTitle({
-        claim,
-        ...titleContext(),
-        options
-      })
-    },
-    describeClaimTitles(claims, options) {
-      return describeWindowClaimTitles({
-        claims,
-        ...titleContext(),
-        options
-      })
-    },
+    describeClaimTitle: (claim, options) =>
+      describeWindowClaimTitle({ claim, ...titleContext(), options }),
+    describeClaimTitles: (claims, options) =>
+      describeWindowClaimTitles({ claims, ...titleContext(), options }),
     async waitForInitialRows() {
       const producer = deps.getWorkspaceRows()
       if (producer) {

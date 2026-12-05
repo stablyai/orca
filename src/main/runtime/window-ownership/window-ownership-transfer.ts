@@ -41,7 +41,10 @@ export async function executeWindowClaim(params: {
   if (item.kind === 'group' && params.groups) {
     return params.groups.claimGroup(item, target, opts)
   }
-  if (item.kind === 'project' && params.initialRowsWaitTimeoutMs !== undefined) {
+  if (
+    (item.kind === 'project' || item.kind === 'bot') &&
+    params.initialRowsWaitTimeoutMs !== undefined
+  ) {
     await waitForInitialRowsBounded(ports, params.initialRowsWaitTimeoutMs)
   }
   const validated = validateWindowClaimRequest(state.claimsByWindow, ports, item, target)
