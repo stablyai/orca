@@ -14,13 +14,12 @@ serde_json = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-portable-pty = "0.9"
 
 [profile.release]
 opt-level = "z"
 lto = true
 codegen-units = 1
-panic = "unwind"
+panic = "abort"
 strip = true
 
 [lints.clippy]

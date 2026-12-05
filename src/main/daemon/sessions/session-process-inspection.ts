@@ -36,7 +36,7 @@ export abstract class SessionProcessInspection {
   }
 
   /** A PTY job result of unavailable does not prove child exit. */
-  terminateOwnedTree(): JobTerminationOutcome {
+  terminateOwnedTree(): JobTerminationOutcome | Promise<JobTerminationOutcome> {
     return this.subprocess.terminateOwnedTree()
   }
 

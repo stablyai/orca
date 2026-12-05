@@ -48,6 +48,7 @@ import { verifyPackagedOrcadTemplate } from './verify-packaged-orcad-template.cj
 import { readOrcadMobileWebAssetFilenames } from '../server-bundle/orcad-mobile-web-bundle.mjs'
 import { assertNotDarkBuild, darkBuildMarkers } from '../../../dark-build-switches.cjs'
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
+import glibcVerification from '../../native-build/linux/verify-linux-glibc-floor.cjs'
 
 const root = resolve(import.meta.dirname, '../../../..')
 const outputDir = join(root, 'out', 'orcad-template')
@@ -285,11 +286,37 @@ async function main() {
       }
     }
   }
+  let targetAliases
+  if (isStandaloneBunMode && Object.hasOwn(targets, 'linux-x64-glibc')) {
+    // Only alias linux-x64-glibc217 -> linux-x64-glibc when every ELF in linux-x64-glibc passes the glibc 2.17 floor.
+    const linuxX64Dir = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, 'linux-x64-glibc')
+    let meetsGlibc217 = false
+    try {
+      glibcVerification.verifyLinuxGlibcFloor(linuxX64Dir, {
+        targetArch: 'x64',
+        glibcFloor: glibcVerification.COMPAT_SLOT_GLIBC_FLOOR
+      })
+      meetsGlibc217 = true
+    } catch (error) {
+      process.stdout.write(
+        `[build-orcad-template] omitting linux-x64-glibc217 alias (base slot requires newer glibc): ${error instanceof Error ? error.message : String(error)}\n`
+      )
+    }
+    if (meetsGlibc217) {
+      targetAliases = { 'linux-x64-glibc217': 'linux-x64-glibc' }
+    }
+  }
   const commonSha256 = Object.fromEntries(
     commonArtifacts.map((filename) => [filename, sha256(join(outputDir, filename))])
   )
   const manifestPayload = isStandaloneBunMode
-    ? { schemaVersion: 6, runtime: 'standalone-bun', commonSha256, targets }
+    ? {
+        schemaVersion: 6,
+        runtime: 'standalone-bun',
+        commonSha256,
+        targets,
+        ...(targetAliases ? { targetAliases } : {})
+      }
     : { schemaVersion: 3, commonSha256, targets }
   writeFileSync(
     join(outputDir, ORCAD_TEMPLATE_MANIFEST_FILENAME),

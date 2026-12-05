@@ -1,6 +1,6 @@
-//! Direct Win32 ConPTY implementation (`kernel32.dll` `CreatePseudoConsole` with `dwFlags = 0`).
-//! Avoids `PSEUDOCONSOLE_INHERIT_CURSOR` hangs on headless spawns, `conpty.dll` search-order
-//! hijacking, and `portable-pty` `PATHEXT` panics.
+//! Direct Win32 ConPTY implementation supporting bundled `conpty.dll` + `OpenConsole.exe`
+//! (loaded via `LoadLibraryExW` with strict `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | SYSTEM32`)
+//! with automatic fallback to inbox `kernel32.dll` `CreatePseudoConsole` (`dwFlags = 0`).
 
 #[cfg(windows)]
 use std::ffi::{c_void, OsStr};
@@ -14,6 +14,8 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::FromRawHandle;
 #[cfg(windows)]
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::sync::{Mutex, OnceLock};
 
 /// Sanitizes a Windows `PATHEXT` value into non-empty dot-prefixed extensions without panicking.
 #[cfg(any(windows, test))]
@@ -66,6 +68,104 @@ pub fn quote_windows_arg(arg: &str) -> String {
     out
 }
 
+/// Returns true when `path` ends with a Windows batch script extension (`.cmd` or `.bat`).
+#[cfg(any(windows, test))]
+pub fn is_windows_batch_file(path: &str) -> bool {
+    let lower = path.trim().to_ascii_lowercase();
+    lower.ends_with(".cmd") || lower.ends_with(".bat")
+}
+
+/// Resolves `%COMSPEC%` from explicit spawn env, current env, or System32 default.
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn resolve_comspec(env_pairs: Option<&[(String, String)]>) -> String {
+    if let Some(pairs) = env_pairs {
+        if let Some((_, val)) = pairs.iter().rev().find(|(k, _)| k.eq_ignore_ascii_case("COMSPEC")) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    if let Ok(val) = std::env::var("COMSPEC") {
+        let trimmed = val.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    r"C:\Windows\System32\cmd.exe".to_string()
+}
+
+/// Quotes one argument safely for `cmd.exe /d /s /c "..."` without permitting shell injection.
+#[cfg(any(windows, test))]
+fn quote_cmd_batch_arg(arg: &str) -> Result<String, String> {
+    if arg.contains('\r') || arg.contains('\n') || arg.contains('\0') {
+        return Err("Windows batch argument contains CR, LF, or NUL".to_string());
+    }
+    let needs_quote = arg.is_empty()
+        || arg.chars().any(|c| {
+            matches!(
+                c,
+                ' ' | '\t' | '&' | '|' | '<' | '>' | '(' | ')' | '^' | ';' | ',' | '=' | '%' | '!' | '"'
+            )
+        });
+    if !needs_quote {
+        return Ok(arg.to_string());
+    }
+    let mut out = String::with_capacity(arg.len() + 4);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        if ch == '\\' {
+            backslashes += 1;
+        } else if ch == '"' {
+            for _ in 0..(backslashes * 2 + 1) {
+                out.push('\\');
+            }
+            out.push('"');
+            backslashes = 0;
+        } else {
+            for _ in 0..backslashes {
+                out.push('\\');
+            }
+            backslashes = 0;
+            if ch == '%' {
+                // Prevent cmd.exe from expanding %VAR% inside quoted batch args.
+                out.push_str("%^");
+            } else {
+                out.push(ch);
+            }
+        }
+    }
+    for _ in 0..(backslashes * 2) {
+        out.push('\\');
+    }
+    out.push('"');
+    Ok(out)
+}
+
+/// Builds a `cmd.exe /d /s /c "..."` command line for executing a `.cmd`/`.bat` target via `CreateProcessW`.
+#[cfg(any(windows, test))]
+pub fn build_windows_batch_command_line(
+    comspec: &str,
+    batch_file: &str,
+    args: &[String],
+) -> Result<String, String> {
+    if batch_file.contains('\r')
+        || batch_file.contains('\n')
+        || batch_file.contains('\0')
+        || batch_file.contains('"')
+    {
+        return Err("Windows batch path contains invalid control or quote characters".to_string());
+    }
+    let mut inner = format!("\"{batch_file}\"");
+    for arg in args {
+        inner.push(' ');
+        inner.push_str(&quote_cmd_batch_arg(arg)?);
+    }
+    Ok(format!("{} /d /s /c \"{inner}\"", quote_windows_arg(comspec)))
+}
+
 /// Builds a Win32 command-line string for `CreateProcessW`.
 #[cfg(any(windows, test))]
 pub fn build_windows_command_line(program: &str, args: &[String]) -> String {
@@ -115,6 +215,7 @@ mod win32 {
     use super::*;
 
     type HANDLE = *mut c_void;
+    type HMODULE = *mut c_void;
     type HPCON = *mut c_void;
     type HRESULT = i32;
     type BOOL = i32;
@@ -129,6 +230,36 @@ mod win32 {
     const CREATE_UNICODE_ENVIRONMENT: DWORD = 0x0000_0400;
     const STARTF_USESTDHANDLES: DWORD = 0x0000_0100;
     const PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE: usize = 0x0002_0016;
+    const LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR: DWORD = 0x0000_0100;
+    const LOAD_LIBRARY_SEARCH_SYSTEM32: DWORD = 0x0000_0800;
+
+    type FnConptyCreate =
+        unsafe extern "system" fn(Coord, HANDLE, HANDLE, DWORD, *mut HPCON) -> HRESULT;
+    type FnConptyResize = unsafe extern "system" fn(HPCON, Coord) -> HRESULT;
+    type FnConptyClear = unsafe extern "system" fn(HPCON) -> HRESULT;
+    type FnConptyClose = unsafe extern "system" fn(HPCON);
+    type FnConptyRelease = unsafe extern "system" fn(HPCON);
+
+    struct BundledConptyApi {
+        _module: HMODULE,
+        create: FnConptyCreate,
+        resize: FnConptyResize,
+        close: FnConptyClose,
+        clear: Option<FnConptyClear>,
+        release: Option<FnConptyRelease>,
+    }
+
+    // SAFETY: Loaded DLL function pointers and HMODULE are process-global immutable tokens kept
+    // alive for the entire process lifetime inside a static map.
+    unsafe impl Send for BundledConptyApi {}
+    // SAFETY: See Send rationale above.
+    unsafe impl Sync for BundledConptyApi {}
+
+    #[derive(Clone, Copy)]
+    enum ConptyBackend {
+        Bundled(&'static BundledConptyApi),
+        System,
+    }
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -230,6 +361,130 @@ mod win32 {
         fn TerminateProcess(h_process: HANDLE, u_exit_code: u32) -> BOOL;
         fn ResumeThread(h_thread: HANDLE) -> DWORD;
         fn CloseHandle(h_object: HANDLE) -> BOOL;
+        fn LoadLibraryExW(lp_lib_file_name: *const u16, h_file: HANDLE, dw_flags: DWORD) -> HMODULE;
+        fn FreeLibrary(h_lib_module: HMODULE) -> BOOL;
+        fn GetProcAddress(h_module: HMODULE, lp_proc_name: *const u8) -> *const c_void;
+        fn GetModuleFileNameW(
+            h_module: HMODULE,
+            lp_filename: *mut u16,
+            n_size: DWORD,
+        ) -> DWORD;
+    }
+
+    fn current_exe_dir() -> Option<PathBuf> {
+        let mut buf = vec![0u16; 32_768];
+        // SAFETY: `buf` is a writable UTF-16 buffer of length `buf.len()`.
+        let len = unsafe { GetModuleFileNameW(std::ptr::null_mut(), buf.as_mut_ptr(), buf.len() as DWORD) };
+        if len == 0 || (len as usize) >= buf.len() {
+            return None;
+        }
+        use std::os::windows::ffi::OsStringExt;
+        let path = PathBuf::from(std::ffi::OsString::from_wide(&buf[..len as usize]));
+        path.parent().map(Path::to_path_buf)
+    }
+
+    fn resolve_bundled_conpty_dll(explicit: Option<&str>) -> Option<PathBuf> {
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Some(p) = explicit.filter(|s| !s.is_empty()) {
+            let pb = PathBuf::from(p);
+            if pb.is_absolute() {
+                candidates.push(pb);
+            }
+        }
+        if let Ok(env_path) = std::env::var("ORCA_CONPTY_DLL_PATH") {
+            let trimmed = env_path.trim();
+            if !trimmed.is_empty() {
+                let pb = PathBuf::from(trimmed);
+                if pb.is_absolute() {
+                    candidates.push(pb);
+                }
+            }
+        }
+        if let Some(exe_dir) = current_exe_dir() {
+            candidates.push(exe_dir.join("conpty").join("conpty.dll"));
+            if let Some(parent) = exe_dir.parent() {
+                candidates.push(parent.join("conpty").join("conpty.dll"));
+                candidates.push(
+                    parent
+                        .join("app.asar.unpacked")
+                        .join("node_modules")
+                        .join("node-pty")
+                        .join("build")
+                        .join("Release")
+                        .join("conpty")
+                        .join("conpty.dll"),
+                );
+            }
+        }
+        candidates.into_iter().find(|dll| {
+            dll.is_file() && dll.parent().is_some_and(|dir| dir.join("OpenConsole.exe").is_file())
+        })
+    }
+
+    fn load_bundled_conpty_api(explicit: Option<&str>) -> Option<&'static BundledConptyApi> {
+        static CACHE: OnceLock<Mutex<std::collections::HashMap<PathBuf, Option<&'static BundledConptyApi>>>> =
+            OnceLock::new();
+        let dll_path = resolve_bundled_conpty_dll(explicit)?;
+        let cache = CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+        let mut map = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(&cached) = map.get(&dll_path) {
+            return cached;
+        }
+        let wide = to_wide_nul(&dll_path.to_string_lossy());
+        // SAFETY: `dll_path` is an absolute path; LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | SYSTEM32 avoids CWD/PATH hijacking.
+        let module = unsafe {
+            LoadLibraryExW(
+                wide.as_ptr(),
+                std::ptr::null_mut(),
+                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32,
+            )
+        };
+        if module.is_null() {
+            map.insert(dll_path, None);
+            return None;
+        }
+        // SAFETY: Looking up exported C ABI functions from the loaded `conpty.dll` module.
+        let loaded = unsafe {
+            let p_create = GetProcAddress(module, b"ConptyCreatePseudoConsole\0".as_ptr());
+            let p_resize = GetProcAddress(module, b"ConptyResizePseudoConsole\0".as_ptr());
+            let p_close = GetProcAddress(module, b"ConptyClosePseudoConsole\0".as_ptr());
+            let p_clear = GetProcAddress(module, b"ConptyClearPseudoConsole\0".as_ptr());
+            let p_release = GetProcAddress(module, b"ConptyReleasePseudoConsole\0".as_ptr());
+            if p_create.is_null() || p_resize.is_null() || p_close.is_null() {
+                let _ = FreeLibrary(module);
+                None
+            } else {
+                let api = Box::new(BundledConptyApi {
+                    _module: module,
+                    create: std::mem::transmute::<*const c_void, FnConptyCreate>(p_create),
+                    resize: std::mem::transmute::<*const c_void, FnConptyResize>(p_resize),
+                    close: std::mem::transmute::<*const c_void, FnConptyClose>(p_close),
+                    clear: (!p_clear.is_null())
+                        .then(|| std::mem::transmute::<*const c_void, FnConptyClear>(p_clear)),
+                    release: (!p_release.is_null())
+                        .then(|| std::mem::transmute::<*const c_void, FnConptyRelease>(p_release)),
+                });
+                Some(Box::leak(api) as &'static BundledConptyApi)
+            }
+        };
+        map.insert(dll_path, loaded);
+        loaded
+    }
+
+    fn is_msys_or_cygwin_shell(resolved_file: &str) -> bool {
+        let Some(dir) = Path::new(resolved_file).parent() else {
+            return false;
+        };
+        if dir.join("msys-2.0.dll").is_file() || dir.join("cygwin1.dll").is_file() {
+            return true;
+        }
+        if let Some(parent) = dir.parent() {
+            let usr_bin = parent.join("usr").join("bin");
+            if usr_bin.join("msys-2.0.dll").is_file() || usr_bin.join("cygwin1.dll").is_file() {
+                return true;
+            }
+        }
+        false
     }
 
     struct OwnedHandle(HANDLE);
@@ -281,9 +536,10 @@ mod win32 {
 
     pub struct WinConPtyMaster {
         hpc: HPCON,
+        backend: ConptyBackend,
     }
 
-    // SAFETY: HPCON is an opaque kernel pseudoconsole handle synchronized by PtySession::master Mutex.
+    // SAFETY: HPCON is an opaque kernel/conpty pseudoconsole handle synchronized by PtySession::master Mutex.
     unsafe impl Send for WinConPtyMaster {}
 
     impl WinConPtyMaster {
@@ -292,21 +548,48 @@ mod win32 {
                 x: cols.clamp(1, i16::MAX as u16) as i16,
                 y: rows.clamp(1, i16::MAX as u16) as i16,
             };
-            // SAFETY: self.hpc is a live HPCON handle owned by self.
-            let hr = unsafe { ResizePseudoConsole(self.hpc, coord) };
+            // SAFETY: self.hpc is a live HPCON handle created by self.backend.
+            let hr = match self.backend {
+                ConptyBackend::Bundled(api) => unsafe { (api.resize)(self.hpc, coord) },
+                ConptyBackend::System => unsafe { ResizePseudoConsole(self.hpc, coord) },
+            };
             if hr != S_OK {
                 return Err(format!("ResizePseudoConsole failed: HRESULT 0x{hr:08x}"));
             }
             Ok(())
+        }
+
+        pub fn clear(&self) {
+            if let ConptyBackend::Bundled(api) = self.backend {
+                if let Some(clear_fn) = api.clear {
+                    // SAFETY: self.hpc is a live HPCON handle created by this bundled conpty.dll.
+                    unsafe {
+                        let _ = clear_fn(self.hpc);
+                    }
+                }
+            }
+        }
+
+        pub fn release_after_process_start(&self) {
+            if let ConptyBackend::Bundled(api) = self.backend {
+                if let Some(release_fn) = api.release {
+                    // SAFETY: Matches node-pty conpty.cc: releases OpenConsole ownership of conout
+                    // once the child process is attached so natural child exit closes the output pipe.
+                    unsafe {
+                        release_fn(self.hpc);
+                    }
+                }
+            }
         }
     }
 
     impl Drop for WinConPtyMaster {
         fn drop(&mut self) {
             if !self.hpc.is_null() {
-                // SAFETY: WinConPtyMaster uniquely owns this HPCON handle.
-                unsafe {
-                    ClosePseudoConsole(self.hpc);
+                // SAFETY: WinConPtyMaster uniquely owns this HPCON handle from self.backend.
+                match self.backend {
+                    ConptyBackend::Bundled(api) => unsafe { (api.close)(self.hpc) },
+                    ConptyBackend::System => unsafe { ClosePseudoConsole(self.hpc) },
                 }
                 self.hpc = std::ptr::null_mut();
             }
@@ -453,44 +736,83 @@ mod win32 {
         trimmed.to_string()
     }
 
-    #[allow(clippy::too_many_arguments)]
+    pub struct WindowsConPtySpawnConfig<'a> {
+        pub file: &'a str,
+        pub args: &'a [String],
+        pub cwd: Option<&'a str>,
+        pub env_pairs: Option<&'a [(String, String)]>,
+        pub name: Option<&'a str>,
+        pub cols: u16,
+        pub rows: u16,
+        pub active_process_limit: Option<u32>,
+        pub conpty_dll_path: Option<&'a str>,
+        pub prefer_system_conpty: bool,
+    }
+
+    pub struct WindowsConPtySpawned {
+        pub master: WinConPtyMaster,
+        pub reader_file: File,
+        pub writer_file: File,
+        pub child: WinConPtyChild,
+        pub job: Option<crate::process_inspect::OwnedWinJobHandle>,
+        pub uses_system_conpty: bool,
+    }
+
     pub fn spawn_windows_conpty(
-        file: &str,
-        args: &[String],
-        cwd: Option<&str>,
-        env_pairs: Option<&[(String, String)]>,
-        cols: u16,
-        rows: u16,
-        active_process_limit: Option<u32>,
-    ) -> Result<
-        (
-            WinConPtyMaster,
-            File,
-            File,
-            WinConPtyChild,
-            Option<crate::process_inspect::OwnedWinJobHandle>,
-        ),
-        String,
-    > {
+        cfg: WindowsConPtySpawnConfig<'_>,
+    ) -> Result<WindowsConPtySpawned, String> {
         // Bind `master_slot` BEFORE the pipes so on any post-CreatePseudoConsole error/unwind,
         // Rust's reverse drop order closes `pty_out_read`/`pty_in_write` BEFORE `ClosePseudoConsole`,
         // avoiding a pre-Win11-24H2 hang when no reader thread is running yet.
         let mut master_slot: Option<WinConPtyMaster> = None;
-        let (pty_in_read, pty_in_write) = create_pipe_pair()?;
-        let (pty_out_read, pty_out_write) = create_pipe_pair()?;
+        let mut pipes_in = create_pipe_pair()?;
+        let mut pipes_out = create_pipe_pair()?;
 
         let coord = Coord {
-            x: cols.clamp(1, i16::MAX as u16) as i16,
-            y: rows.clamp(1, i16::MAX as u16) as i16,
+            x: cfg.cols.clamp(1, i16::MAX as u16) as i16,
+            y: cfg.rows.clamp(1, i16::MAX as u16) as i16,
         };
+
         let mut hpc: HPCON = std::ptr::null_mut();
-        // SAFETY: Passing valid pipe handles and dwFlags = 0 (no PSEUDOCONSOLE_INHERIT_CURSOR)
-        // matching node-pty defaults so headless spawns never block waiting on ESC[6n].
-        let hr = unsafe { CreatePseudoConsole(coord, pty_in_read.0, pty_out_write.0, 0, &mut hpc) };
-        if hr != S_OK || hpc.is_null() {
-            return Err(format!("CreatePseudoConsole failed: HRESULT 0x{hr:08x}"));
+        let mut backend = ConptyBackend::System;
+        let mut bundled_err: Option<HRESULT> = None;
+
+        if !cfg.prefer_system_conpty {
+            if let Some(api) = load_bundled_conpty_api(cfg.conpty_dll_path) {
+                // SAFETY: Valid pipe handles and dwFlags = 0 for bundled conpty.dll.
+                let hr = unsafe { (api.create)(coord, pipes_in.0 .0, pipes_out.1 .0, 0, &mut hpc) };
+                if hr == S_OK && !hpc.is_null() {
+                    backend = ConptyBackend::Bundled(api);
+                } else {
+                    bundled_err = Some(hr);
+                    hpc = std::ptr::null_mut();
+                    // Recreate fresh pipe pairs before falling back to system kernel32 ConPTY.
+                    pipes_in = create_pipe_pair()?;
+                    pipes_out = create_pipe_pair()?;
+                }
+            }
         }
-        let master_hpc = master_slot.insert(WinConPtyMaster { hpc }).hpc;
+
+        if hpc.is_null() {
+            // SAFETY: Passing valid pipe handles and dwFlags = 0 (no PSEUDOCONSOLE_INHERIT_CURSOR)
+            // matching node-pty defaults so headless spawns never block waiting on ESC[6n].
+            let hr = unsafe { CreatePseudoConsole(coord, pipes_in.0 .0, pipes_out.1 .0, 0, &mut hpc) };
+            if hr != S_OK || hpc.is_null() {
+                if let Some(b_hr) = bundled_err {
+                    return Err(format!(
+                        "CreatePseudoConsole failed (bundled 0x{b_hr:08x}, system 0x{hr:08x})"
+                    ));
+                }
+                return Err(format!("CreatePseudoConsole failed: HRESULT 0x{hr:08x}"));
+            }
+            backend = ConptyBackend::System;
+        }
+
+        let uses_system_conpty = matches!(backend, ConptyBackend::System);
+        let (pty_in_read, pty_in_write) = pipes_in;
+        let (pty_out_read, pty_out_write) = pipes_out;
+
+        let master_hpc = master_slot.insert(WinConPtyMaster { hpc, backend }).hpc;
         // Close the pseudoconsole-side pipe ends immediately after CreatePseudoConsole duplicates them.
         drop(pty_in_read);
         drop(pty_out_write);
@@ -541,14 +863,41 @@ mod win32 {
             ));
         }
 
-        let resolved_file = resolve_windows_executable(file, env_pairs);
-        let cmd_line_str = build_windows_command_line(&resolved_file, args);
+        let resolved_file = resolve_windows_executable(cfg.file, cfg.env_pairs);
+        let (app_name_wide, cmd_line_str) = if is_windows_batch_file(&resolved_file) {
+            let comspec = resolve_comspec(cfg.env_pairs);
+            let batch_cmd = build_windows_batch_command_line(&comspec, &resolved_file, cfg.args)?;
+            (Some(to_wide_nul(&comspec)), batch_cmd)
+        } else {
+            (None, build_windows_command_line(&resolved_file, cfg.args))
+        };
+        let app_name_ptr = app_name_wide
+            .as_ref()
+            .map_or(std::ptr::null(), |v| v.as_ptr());
         let mut cmd_line_wide = to_wide_nul(&cmd_line_str);
 
-        let cwd_wide = cwd.filter(|c| !c.is_empty()).map(to_wide_nul);
+        let cwd_wide = cfg.cwd.filter(|c| !c.is_empty()).map(to_wide_nul);
         let cwd_ptr = cwd_wide.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
 
-        let mut env_block = env_pairs.map(build_windows_env_block);
+        let effective_env: Option<Vec<(String, String)>> = match (cfg.env_pairs, cfg.name.filter(|n| !n.is_empty())) {
+            (Some(pairs), Some(term_name)) => {
+                let mut v = pairs.to_vec();
+                if !v.iter().any(|(k, val)| k.eq_ignore_ascii_case("TERM") && !val.is_empty()) {
+                    v.push(("TERM".to_string(), term_name.to_string()));
+                }
+                Some(v)
+            }
+            (Some(pairs), None) => Some(pairs.to_vec()),
+            (None, Some(term_name)) => {
+                let mut v: Vec<(String, String)> = std::env::vars().collect();
+                if !v.iter().any(|(k, val)| k.eq_ignore_ascii_case("TERM") && !val.is_empty()) {
+                    v.push(("TERM".to_string(), term_name.to_string()));
+                }
+                Some(v)
+            }
+            (None, None) => None,
+        };
+        let mut env_block = effective_env.as_deref().map(build_windows_env_block);
         let env_ptr = env_block
             .as_mut()
             .map_or(std::ptr::null_mut(), |v| v.as_mut_ptr().cast::<c_void>());
@@ -572,7 +921,7 @@ mod win32 {
         // SAFETY: All pointers remain valid for the duration of CreateProcessW; cmd_line_wide is mutable NUL-terminated UTF-16.
         let created = unsafe {
             CreateProcessW(
-                std::ptr::null(),
+                app_name_ptr,
                 cmd_line_wide.as_mut_ptr(),
                 std::ptr::null(),
                 std::ptr::null(),
@@ -588,25 +937,28 @@ mod win32 {
         if created == 0 {
             return Err(format!(
                 "CreateProcessW failed for '{}': {}",
-                file,
+                cfg.file,
                 io::Error::last_os_error()
             ));
         }
 
         let proc_handle = OwnedHandle(pi.h_process);
         let thread_handle = OwnedHandle(pi.h_thread);
+        let allow_breakaway = !is_msys_or_cygwin_shell(&resolved_file);
         let job = crate::process_inspect::OwnedWinJobHandle::create_and_assign_handle(
             proc_handle.0,
-            active_process_limit,
+            cfg.active_process_limit,
+            allow_breakaway,
         );
-        if active_process_limit.is_some_and(|l| l > 0) && job.is_none() {
+        if cfg.active_process_limit.is_some_and(|l| l > 0) && job.is_none() {
             drop(thread_handle);
             // SAFETY: proc_handle.0 is our owned suspended process handle; never resume without its ceiling job.
             unsafe {
                 let _ = TerminateProcess(proc_handle.0, 1);
             }
             return Err(format!(
-                "Failed to apply Windows active process limit job object for '{file}'"
+                "Failed to apply Windows active process limit job object for '{}'",
+                cfg.file
             ));
         }
 
@@ -619,8 +971,14 @@ mod win32 {
             unsafe {
                 let _ = TerminateProcess(proc_handle.0, 1);
             }
-            return Err(format!("ResumeThread failed for '{file}': {err}"));
+            return Err(format!("ResumeThread failed for '{}': {err}", cfg.file));
         }
+
+        let master = master_slot
+            .take()
+            .ok_or_else(|| "missing WinConPtyMaster after spawn".to_string())?;
+        // Release OpenConsole's conout ownership once the child is running (bundled conpty.dll).
+        master.release_after_process_start();
 
         let child = WinConPtyChild {
             handle: std::sync::Arc::new(proc_handle),
@@ -631,16 +989,23 @@ mod win32 {
         let reader_file = unsafe { File::from_raw_handle(pty_out_read.into_raw()) };
         // SAFETY: pty_in_write is a uniquely owned valid pipe handle transferred to File.
         let writer_file = unsafe { File::from_raw_handle(pty_in_write.into_raw()) };
-        let master = master_slot
-            .take()
-            .ok_or_else(|| "missing WinConPtyMaster after spawn".to_string())?;
 
-        Ok((master, reader_file, writer_file, child, job))
+        Ok(WindowsConPtySpawned {
+            master,
+            reader_file,
+            writer_file,
+            child,
+            job,
+            uses_system_conpty,
+        })
     }
 }
 
 #[cfg(windows)]
-pub use win32::{spawn_windows_conpty, WinConPtyChild, WinConPtyKiller, WinConPtyMaster};
+pub use win32::{
+    spawn_windows_conpty, WinConPtyChild, WinConPtyKiller, WinConPtyMaster,
+    WindowsConPtySpawnConfig,
+};
 
 #[cfg(test)]
 mod tests {
@@ -690,5 +1055,40 @@ mod tests {
         ]);
         let decoded = String::from_utf16(&block).unwrap();
         assert_eq!(decoded, "alpha=1\0PATH=C:\\b\0TERM=xterm\0\0");
+    }
+
+    #[test]
+    fn windows_batch_command_line_quotes_safely_and_rejects_newlines() {
+        assert_eq!(
+            resolve_comspec(Some(&[("ComSpec".into(), r"D:\Custom\cmd.exe".into())])),
+            r"D:\Custom\cmd.exe"
+        );
+        assert!(is_windows_batch_file(r"C:\Tools\npm.CMD"));
+        assert!(is_windows_batch_file(r"C:\Tools\run.bat"));
+        assert!(!is_windows_batch_file(r"C:\Tools\node.exe"));
+
+        let cmd = build_windows_batch_command_line(
+            r"C:\Windows\System32\cmd.exe",
+            r"C:\Program Files\nodejs\npm.cmd",
+            &["run".into(), "a&b".into(), "%TEMP%".into()],
+        )
+        .expect("safe batch args should succeed");
+        assert_eq!(
+            cmd,
+            r#"C:\Windows\System32\cmd.exe /d /s /c ""C:\Program Files\nodejs\npm.cmd" run "a&b" "%^TEMP%^"""#
+        );
+
+        assert!(build_windows_batch_command_line(
+            r"C:\Windows\System32\cmd.exe",
+            r"C:\npm.cmd",
+            &["ok\ncalc.exe".into()],
+        )
+        .is_err());
+        assert!(build_windows_batch_command_line(
+            r"C:\Windows\System32\cmd.exe",
+            r#"C:\bad"path.cmd"#,
+            &[],
+        )
+        .is_err());
     }
 }

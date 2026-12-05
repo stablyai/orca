@@ -30,6 +30,8 @@ export function reexecSupervisorIntoSlot(options: {
       {
         ...(options.env ?? process.env),
         ELECTRON_RUN_AS_NODE: '1',
+        // Standalone Bun slots need BUN_BE_BUN=1 so compiled `orcad` executes the JS CLI entry.
+        ...(options.slot.nodeSha256 === null ? { BUN_BE_BUN: '1' } : {}),
         [SERVE_SUPERVISOR_APP_ROOT_ENV]: options.baseAppRoot
       }
     )

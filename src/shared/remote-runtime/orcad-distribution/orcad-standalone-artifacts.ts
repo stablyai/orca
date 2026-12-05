@@ -91,6 +91,7 @@ export function orcadStandaloneArtifactFilenames(
   return [
     ...STANDALONE_COMMON_FILES,
     '.server-target',
+    '.build-hash',
     ...orcadStandaloneTargetNativeArtifacts(target),
     ...mobileWebAssets
   ]
@@ -105,5 +106,5 @@ export function orcadStandaloneTemplateCommonFilenames(
 
 /** Files stored under a standalone Bun template's `targets/<target>/`. */
 export function orcadStandaloneTemplateTargetFilenames(target: string): string[] {
-  return ['.server-target', ...orcadStandaloneTargetNativeArtifacts(target)]
+  return ['.server-target', '.build-hash', ...orcadStandaloneTargetNativeArtifacts(target)]
 }

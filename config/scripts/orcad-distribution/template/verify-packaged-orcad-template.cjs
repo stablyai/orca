@@ -15,6 +15,10 @@ const {
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const { verifyNativeBinaryFormat } = require('../../native-build/native-binary-format.mjs')
 const {
+  COMPAT_SLOT_GLIBC_FLOOR,
+  verifyLinuxGlibcFloor
+} = require('../../native-build/linux/verify-linux-glibc-floor.cjs')
+const {
   isOrcadNativeBinaryArtifact,
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
@@ -279,6 +283,31 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
       manifest.schemaVersion,
       standalone
     )
+  }
+  if (Object.hasOwn(manifest, 'targetAliases')) {
+    if (!standalone) {
+      throw new Error(
+        '[verify-packaged-orcad-template] targetAliases requires schemaVersion 6 standalone-bun'
+      )
+    }
+    const aliases = requireRecord(manifest.targetAliases, 'targetAliases')
+    for (const [alias, canonical] of Object.entries(aliases)) {
+      if (
+        typeof canonical !== 'string' ||
+        Object.hasOwn(manifestTargets, alias) ||
+        !Object.hasOwn(manifestTargets, canonical)
+      ) {
+        throw new Error(
+          `[verify-packaged-orcad-template] invalid targetAliases entry ${alias} -> ${String(canonical)}`
+        )
+      }
+      if (alias === 'linux-x64-glibc217' && process.platform === 'linux') {
+        verifyLinuxGlibcFloor(join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, canonical), {
+          targetArch: 'x64',
+          glibcFloor: COMPAT_SLOT_GLIBC_FLOOR
+        })
+      }
+    }
   }
   console.log(
     `[verify-packaged-orcad-template] OK — verified ${expectedTargets.length} ${standalone ? 'standalone Bun' : 'Node'} targets`
