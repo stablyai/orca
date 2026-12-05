@@ -19,7 +19,7 @@ import type { AcpSharedServerSpec } from './acp-shared-server-key'
 import { AcpSharedServerLease } from './acp-shared-server-lease'
 import * as sharedProcess from './acp-shared-server-process'
 import { AcpSharedServerSessionRouter } from './acp-shared-server-session-router'
-import { AcpSharedServerHandshake } from './acp-shared-server-start'
+import { AcpSharedServerHandshake } from './acp-shared-server-handshake'
 import type * as serverTypes from './acp-shared-server-types'
 
 const HANDSHAKE_TIMEOUT_MS = 60_000

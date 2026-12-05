@@ -16,7 +16,7 @@ import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import { closeSharedServerLeaseSession } from './acp-shared-server-lease-session-open'
 import { notifySharedServerExitListeners } from './acp-shared-server-process'
 import type { AcpSharedServerSessionRouter } from './acp-shared-server-session-router'
-import type { AcpSharedServerHandshake } from './acp-shared-server-start'
+import type { AcpSharedServerHandshake } from './acp-shared-server-handshake'
 import type {
   AcpSharedServerConfig,
   AcpSharedServerHost,
