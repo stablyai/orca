@@ -26,10 +26,7 @@ export type AcpSharedServerPoolConfig = Pick<
   relayOwnership?: boolean
 }
 
-export const antigravityRelayOwnershipEnabled = (agent: string): boolean =>
-  agent === 'antigravity' &&
-  Boolean(process.env.ORCA_E2E_USER_DATA_DIR) &&
-  process.env.ORCA_E2E_AGY_RELAY_OWNERSHIP === '1'
+export const antigravityRelayOwnershipEnabled = (agent: string): boolean => agent === 'antigravity'
 
 export function checkSharedRelayFrontPin(
   relayOwnership: boolean | undefined,
@@ -43,10 +40,16 @@ export function checkSharedRelayFrontPin(
 
 export function attachSharedServerLease(
   server: AcpSharedServer,
-  input: Pick<AcpSharedServerOpenInput, 'options' | 'sessionId'>
+  input: Pick<AcpSharedServerOpenInput, 'options' | 'sessionId' | 'keepable'>,
+  keptWorkload?: string
 ): AcpSharedServerLease {
-  const lease = server.attachLease(input.options)
-  if (input.sessionId && server.relayPlacement && lease.leaseId) {
+  const keepable = input.keepable !== false || keptWorkload !== undefined
+  const lease = server.attachLease(input.options, {
+    ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+    keepable,
+    ...(keptWorkload ? { keptWorkload } : {})
+  })
+  if (input.sessionId && server.relayPlacement && lease.leaseId && keepable) {
     setProviderRelayRunPlacement(input.sessionId, {
       ...server.relayPlacement,
       workload: lease.leaseId
@@ -78,7 +81,10 @@ export async function startAcpSharedServer(
     return !state.retired
   }
   const relay =
-    input.privateTempDirectory && !config.spawnProcess && config.relayOwnership
+    input.privateTempDirectory &&
+    !config.spawnProcess &&
+    config.relayOwnership &&
+    input.keepable !== false
       ? await launchRelayedSharedServerProcess({
           ...input,
           launch: spec.launch,
@@ -114,7 +120,11 @@ export async function startAcpSharedServer(
       { ...spec, launch: temp?.launch ?? spec.launch },
       buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
         ...serverHooks,
-        ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
+        ...(relayed && {
+          managed: relayed.managed,
+          relayPlacement: relayed.placement,
+          relay: relayed.relay
+        })
       })
     )
     if (!relayed) {

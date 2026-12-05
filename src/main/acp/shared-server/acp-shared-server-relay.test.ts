@@ -589,15 +589,27 @@ describe('acp-shared-server-relay', () => {
     expect(daemon.closeCalls).toEqual([])
     expect(providerRelayLaunchClaimed(agyChatKey)).toBe(true)
 
-    // End the server -> claim is released, and a stale detached relay becomes eligible for orphan close.
+    // End the server -> claim is released; unregistered agents close while registered acp-shared:antigravity stays kept for reattach.
     await pool.closeAll()
     expect(lease.exited).toBe(true)
     expect(providerRelayLaunchClaimed(agyChatKey)).toBe(false)
 
+    daemon.relays.set('r-kept-agy', {
+      relayId: 'r-kept-agy',
+      chatKey: acpSharedRelayChatKeyForAttempt('antigravity', 'kept-attempt'),
+      agent: acpSharedRelayAgent('antigravity'),
+      pid: 9998,
+      spawnedAtMs: 1_000,
+      attached: false,
+      nextSeq: 1,
+      ackedSeq: 0,
+      pendingCount: 0,
+      exit: null
+    })
     daemon.relays.set('r-stale', {
       relayId: 'r-stale',
-      chatKey: acpSharedRelayChatKeyForAttempt('antigravity', 'stale-attempt'),
-      agent: acpSharedRelayAgent('antigravity'),
+      chatKey: acpSharedRelayChatKeyForAttempt('other-agent', 'stale-attempt'),
+      agent: acpSharedRelayAgent('other-agent'),
       pid: 9999,
       spawnedAtMs: 1_000,
       attached: false,
@@ -608,6 +620,7 @@ describe('acp-shared-server-relay', () => {
     })
     await listProviderRelayInstance(daemon.client, 'daemon-inst-1', true, false)
     expect(daemon.closeCalls).toContain('r-stale')
+    expect(daemon.closeCalls).not.toContain('r-kept-agy')
   })
 
   it('Finding 5: uses targeted per-relay close proof (no full daemon list), recovers missed exit events, sweeps 100 and 1,000 attempts in <= D full lists past blocked prefix, and releases gate/account registries', async () => {

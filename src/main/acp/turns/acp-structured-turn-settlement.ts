@@ -1,4 +1,5 @@
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { isStructuredAgentSessionCommandTurnId } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
@@ -60,12 +61,16 @@ export function sendAcpTurnPrompt(
     settled = true
     handlers.onError(error)
   }
+  const tracking = {
+    clientMessageId: entry.send.clientMessageId,
+    ...(isStructuredAgentSessionCommandTurnId(promptId) ? { commandTurnId: promptId } : {})
+  }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
   const answered =
     earlier ??
     (deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta))
+      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, tracking)
+      : deps.connection.prompt(entry.send.prompt, meta, undefined, undefined, tracking))
   entry.sent = true
   answered.then(onResult, onError)
 }

@@ -5,6 +5,7 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import {
   launchRelayedProviderProcess,
   providerRelayRouteInstalled,
+  registerReattachableProviderRelayAgent,
   takeProviderRelayRunPlacement,
   type KeptProviderRelay
 } from '../../provider-relay/app-provider-relays'
@@ -75,6 +76,10 @@ export const sharedAcpRelayHandlers = {
     [...sharedChatListeners].every((listener) => listener.holds(chatKey, relayId))
 }
 
+registerReattachableProviderRelayAgent(acpSharedRelayAgent('antigravity'), {
+  provider: 'antigravity',
+  shared: sharedAcpRelayHandlers
+})
 export async function launchRelayedSharedServerProcess(input: {
   launch: ProviderProcessLaunch
   dataDirectory: string

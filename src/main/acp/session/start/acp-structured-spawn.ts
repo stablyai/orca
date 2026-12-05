@@ -122,7 +122,8 @@ export async function spawnAcpStructuredConnection(input: {
         releaseWindow()
       }
       try {
-        const sharedTools = shared.take(relayed?.reattached === true)
+        let sharedTools: ReturnType<typeof shared.take> =
+          input.sharedServers && !relayed ? null : shared.take(relayed?.reattached === true)
         const launchPermission = await keptAcpLaunchPermission(spec, relayed, launch, run)
         // Cancellation owns no connection yet: the relayed agent goes as a tracked one would.
         if (relayed && input.abandoned()) {
@@ -189,6 +190,8 @@ export async function spawnAcpStructuredConnection(input: {
                 opened = await input.sharedServers.open({
                   launch: { ...processLaunch, cwd },
                   sessionId,
+                  keepable: spawning.appBoundGrants !== true && spawning.toolFree === undefined,
+                  keptOnly: spawning.kept === 'only',
                   credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
                   stripArgs,
@@ -218,10 +221,14 @@ export async function spawnAcpStructuredConnection(input: {
                 await spawning.release?.().catch(() => undefined)
                 throw error
               }
-              if (spawning.release) {
+              if (opened.kept) {
+                releaseWindow()
+                await spawning.release?.().catch(() => undefined)
+              } else if (spawning.release) {
                 const releaseFiles = spawning.release
                 opened.onExit(() => void releaseFiles().catch(() => undefined))
               }
+              sharedTools = shared.take(opened.kept !== null)
             } else {
               const connect =
                 preflighted ?? (await acpLaunchConnect(deps, launch, closedBeforeSpawn))

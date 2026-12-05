@@ -96,6 +96,15 @@ export class AcpTurnFlight {
     this.advanceActive(entry)
   }
 
+  adoptEarlierSteer(id: string, answered: () => Promise<PromptResponse>): void {
+    const entry: AcpInFlightTurn = {
+      send: { clientMessageId: id, prompt: [], requestedAt: this.ctx.deps.now(), adopted: true },
+      sent: true
+    }
+    this.steering = entry
+    this.send(entry, acpPromptTurnId(id), answered())
+  }
+
   launchSteer(send: AcpTurnSend): void {
     const entry: AcpInFlightTurn = { send, sent: false }
     this.steering = entry

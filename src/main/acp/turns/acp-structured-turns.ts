@@ -230,5 +230,18 @@ export class AcpStructuredTurns {
     }
   }
 
+  /** An overlapping concurrent steer sent before restart: promotes once the active prompt yields. */
+  adoptEarlierSteer(id: string, answered: () => Promise<PromptResponse>): void {
+    if (
+      this.flight.active &&
+      !this.flight.steering &&
+      !this.ended &&
+      !this.steerCancel.is('recycling')
+    ) {
+      this.steers.unsettled.add(id)
+      this.flight.adoptEarlierSteer(id, answered)
+    }
+  }
+
   private notifyIdle = (): void => this.idleWaiters.wake()
 }

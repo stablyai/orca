@@ -102,27 +102,47 @@ export async function carryOnKeptAcpAgent<Opened>(
       ? await savedCommandRun(child, turnId)
       : null
   assertAcpStartingSession(child, () => signal.aborted)
+  const adopted = kept.earlierPrompts?.() ?? []
+  const primaryAdopted = adopted[0]
+  const adoptedCommand =
+    primaryAdopted?.commandTurnId &&
+    isStructuredAgentSessionCommandTurnId(primaryAdopted.commandTurnId)
+      ? await savedCommandRun(child, primaryAdopted.commandTurnId)
+      : command
+  assertAcpStartingSession(child, () => signal.aborted)
   // A prompt the agent still owes with no turn saved yet (the earlier app quit before the agent
   // began it) carries on as the send it was.
   const unopened = turnId === null && kept.owesPrompt ? (work?.unansweredSendId ?? null) : null
-  const clientMessageId = command?.clientMessageId ?? unopened ?? promptClientMessageId(turn)
-  if (clientMessageId !== null && child.turns && !child.turns.running) {
-    if (command) {
-      child.lane?.beginCommand(command)
+  const primaryId =
+    (primaryAdopted?.clientMessageId ? primaryAdopted.clientMessageId : null) ??
+    adoptedCommand?.clientMessageId ??
+    unopened ??
+    promptClientMessageId(turn)
+  if (primaryId !== null && child.turns && !child.turns.running) {
+    const activeCommand = adoptedCommand?.clientMessageId === primaryId ? adoptedCommand : null
+    if (activeCommand) {
+      child.lane?.beginCommand(activeCommand)
     }
-    const journaled = unopened === null
+    const journaled =
+      turnId !== null && (promptClientMessageId(turn) === primaryId || activeCommand !== null)
     // Output is acked only past an open message's or call's start, so the replay rewrites each row
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
     const renumber = journaled && !kept.promptReplayedWhole ? kept.replayKey : undefined
     const answered = () =>
-      child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ?? kept.earlierPrompt()
-    child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
+      primaryAdopted?.answered() ??
+      child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
+      kept.earlierPrompt()
+    child.turns.adoptEarlier(primaryId, answered, activeCommand?.turnId, journaled, renumber)
+    const steerAdopted = adopted[1]
+    if (steerAdopted?.clientMessageId) {
+      child.turns.adoptEarlierSteer(steerAdopted.clientMessageId, () => steerAdopted.answered())
+    }
   } else {
     // A turn the agent began itself, which this run's translator doesn't know: it ends as the open
     // app ends one when the agent goes quiet, and the agent's further work opens a turn of its own.
     // One the agent names (Grok's background reports) stays open: its replay carries it on and ends it.
     const { lane } = child
-    if (turn?.startsWith('agent:') && clientMessageId === null && lane) {
+    if (turn?.startsWith('agent:') && primaryId === null && lane) {
       const at = Date.now()
       lane.apply(
         acpTurnEndEvents(lane.translator.providerSessionId, turn, { stopReason: 'end_turn', at })
