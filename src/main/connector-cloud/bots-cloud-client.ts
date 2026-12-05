@@ -43,6 +43,7 @@ import { botsCloudAnswer as answer, offAnswer } from './bots-cloud-answer'
 import { connectorLinksClient } from './connector-links-cloud-client'
 import type { ConnectorCallOptions } from './connector-transport'
 import type { ConnectorCloud } from './connector-cloud'
+import { cliqAnswer, cliqCloudClient } from './cliq-cloud-client'
 import type { ConnectorResult } from './connector-cloud-request'
 
 // Creating an app makes several Slack calls in a row.
@@ -61,7 +62,12 @@ const gitHubAnswer = offAnswer(BOT_GITHUB_OFF)
 const SOURCE_ANSWERS: Record<
   ConnectorConnectSource,
   <T>(result: ConnectorResult<T>) => BotSlackResult<T>
-> = { linear: linearAnswer, github: gitHubAnswer, slack: offAnswer(BOT_SLACK_SIGN_IN_OFF) }
+> = {
+  linear: linearAnswer,
+  github: gitHubAnswer,
+  slack: offAnswer(BOT_SLACK_SIGN_IN_OFF),
+  cliq: cliqAnswer
+}
 
 function sourceAnswer(
   source: ConnectorConnectSource
@@ -84,6 +90,7 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
   const botSlack = (botId: string): string =>
     `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/slack`
   return {
+    ...cliqCloudClient(cloud),
     /** Hands the cloud a config refresh token; it keeps only its rotation, encrypted, for this workspace. */
     saveSlackGrant: async (refreshToken: string) =>
       answer(

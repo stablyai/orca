@@ -3,6 +3,7 @@ import {
   BotSchema,
   type Bot,
   type BotAgent,
+  type BotCliqLink,
   type BotLinearLink,
   type BotMember,
   type BotSlackLink
@@ -22,6 +23,7 @@ export {
   BotSlackAppSchema,
   BotLinearSchema,
   BotGitHubSchema,
+  BotCliqBotSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_SKILL_PROJECTS,
   BotItemsStaleSchema,
@@ -36,7 +38,9 @@ export {
   type BotGitHub,
   type Bot,
   type BotSlackLink,
-  type BotLinearLink
+  type BotLinearLink,
+  type BotCliqBot,
+  type BotCliqLink
 } from './bots/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -75,11 +79,21 @@ export function botLinearWorkspaces(
   return bot.linearWorkspaces ?? (bot.linear ? [bot.linear] : [])
 }
 
-/** Whether the cloud can bring the bot work: a Slack app, a Linear workspace or a GitHub link. */
+/** Every Zoho organization the bot has its own Cliq bot in, first one first. */
+export function botCliqBots(bot: Pick<Bot, 'cliqBots'>): BotCliqLink[] {
+  return bot.cliqBots ?? []
+}
+
+/** Whether the cloud can bring the bot work: a Slack app, a Linear workspace, a GitHub link or a Cliq bot. */
 export function botHasConnector(
-  bot: Pick<Bot, 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'>
+  bot: Pick<Bot, 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'cliqBots'>
 ): boolean {
-  return botSlackApps(bot).length > 0 || botLinearWorkspaces(bot).length > 0 || bot.github !== null
+  return (
+    botSlackApps(bot).length > 0 ||
+    botLinearWorkspaces(bot).length > 0 ||
+    bot.github !== null ||
+    botCliqBots(bot).length > 0
+  )
 }
 
 /**
