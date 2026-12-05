@@ -216,7 +216,14 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
-  'src/main/external-editors/external-editor-launch.win32.test.ts'
+  'src/main/external-editors/external-editor-launch.win32.test.ts',
+  // Win32-only cases that no ubuntu unit shard can run.
+  'src/main/agent-hooks/installation/testing/installer-contract.test.ts',
+  'src/main/cli/launchers/workspace-choice-argv-boundary.test.ts',
+  'src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test.ts',
+  'src/main/daemon/pty-subprocess/spawn-environment.test.ts',
+  'src/main/grok/windows-grok-hook-script.test.ts',
+  'src/shared/shell/launch/powershell-native-argument.windows.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -247,17 +254,22 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'native/windows-security/',
   ...NATIVE_RUNTIME_PREFIXES,
   'src/packages/process-host/',
+  'src/main/agent-hooks/installation/',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner',
+  'src/main/cli/launchers/cli-dev-launcher',
   'src/main/cli/wsl/',
   'src/main/agent-hooks/installation/commands/windows-agent-hook-post-command.ts',
   'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.ts',
   'src/main/command-code/command-code-managed-script.ts',
   'src/main/jcode/hook-service.ts',
   'src/main/codex/hooks/',
+  'src/main/daemon/executable-host/windows/',
+  'src/main/daemon/pty-subprocess/',
   'src/main/daemon/provider-relay/provider-relay-host.ts',
   'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',
   'src/main/daemon/provider-relay/provider-relay-windows-jobs.ts',
   'src/main/external-editors/external-editor-launch',
+  'src/main/grok/windows-grok-hook-script',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
   'src/main/runtime/files/watch/windows-file-watch',
@@ -268,7 +280,10 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/shared/file-watch/windows-',
   'src/shared/file-write/windows-',
   'src/shared/orca-profiles/',
-  'src/shared/secure-storage/'
+  'src/shared/secure-storage/',
+  'src/shared/shell/launch/agents/codex-shell-function',
+  'src/shared/shell/launch/powershell-native-argument',
+  'src/shared/shell/wsl/wsl-env'
 ]
 
 export function isWindowsBoundaryPath(file) {
