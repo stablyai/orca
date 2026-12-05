@@ -1,13 +1,28 @@
 import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
-import { beginProviderRelayQuit } from '../../provider-relay/app-provider-relays'
+import {
+  beginProviderRelayQuit,
+  installProviderRelayRoute,
+  takeProviderRelayRunPlacement
+} from '../../provider-relay/app-provider-relays'
+import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
+import {
+  keptProviderRelay,
+  rememberKeptProviderRelay
+} from '../../provider-relay/provider-relay-launch-inventory'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
+import { acpSharedRelayChatKeyForAttempt } from '../launch/acp-kept-temp-folders'
 import { acpRelayFloorsBySession } from '../process/acp-relay-turns'
 import { AcpSharedServer } from './acp-shared-server'
 import { acpSharedServerSpec } from './acp-shared-server-key'
+import { acpSharedRelayAgent, launchRelayedSharedServerProcess } from './acp-shared-server-relay'
 import type {
   AcpSharedServerProcess,
   AcpSharedServerRelayedLaunch
@@ -39,6 +54,7 @@ type FakeReattachedFixture = {
 async function createReattachedServerFixture(options: {
   sessions: { sid: string; promptId: number; commandName: string }[]
   reattached?: boolean
+  failSessionClose?: boolean
 }): Promise<FakeReattachedFixture> {
   const reattached = options.reattached ?? true
   let currentSeq = 20
@@ -64,7 +80,15 @@ async function createReattachedServerFixture(options: {
         const parsed = parseWrittenRpc(line)
         written.push(parsed)
         if (parsed.method === 'session/close' && typeof parsed.id === 'number') {
-          emitStdout(currentSeq + 1, { jsonrpc: '2.0', id: parsed.id, result: {} })
+          if (options.failSessionClose) {
+            emitStdout(currentSeq + 1, {
+              jsonrpc: '2.0',
+              id: parsed.id,
+              error: { code: -32000, message: 'close failed' }
+            })
+          } else {
+            emitStdout(currentSeq + 1, { jsonrpc: '2.0', id: parsed.id, result: {} })
+          }
         }
       }
     }
@@ -242,8 +266,11 @@ async function createReattachedServerFixture(options: {
 
 const flushIo = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
-afterEach(() => {
+const tempDirs: string[] = []
+afterEach(async () => {
   vi.useRealTimers()
+  installProviderRelayRoute(null)
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })))
 })
 
 describe('acp-shared-server warm reattach', () => {
@@ -355,6 +382,197 @@ describe('acp-shared-server warm reattach', () => {
     leaseA.handedOff = true
     await leaseA.close()
     expect(fixture.written.filter((m) => m.method === 'session/close')).toEqual([])
+  })
+
+  it('cleans up claimed session on pre-start close, rejects claim-to-bind TTL loss, and drains when lose close fails', async () => {
+    vi.useFakeTimers()
+
+    // 1. Claimed lease closed before start() sends session/close, rejects adopted prompt, drops floor.
+    const preStart = await createReattachedServerFixture({
+      sessions: [
+        { sid: 'sA', promptId: 10, commandName: 'cmd-a' },
+        { sid: 'sB', promptId: 11, commandName: 'cmd-b' }
+      ]
+    })
+    const keep1 = preStart.server.keep!
+    const keptA1 = keep1.claimSession('sA')!
+    const leaseA1 = preStart.server.attachLease(
+      {},
+      { sessionId: 'chat-a', kept: keptA1, workload: 'w-a', restored: true, claimedSessionId: 'sA' }
+    )
+    await leaseA1.start({ cwd: '/tmp/a', mcpServers: [], sessionId: 'sA' })
+    keptA1.releaseOutput()
+    const keptB1 = keep1.claimSession('sB')!
+    const rejectedB1 = keptB1
+      .earlierPrompts(1)[0]!
+      .answered()
+      .catch((err: unknown) => err)
+    const leaseB1 = preStart.server.attachLease(
+      {},
+      { sessionId: 'chat-b', kept: keptB1, workload: 'w-b', restored: true, claimedSessionId: 'sB' }
+    )
+    expect(await leaseB1.close()).toBe(true)
+    expect(await rejectedB1).toBeInstanceOf(Error)
+    expect(preStart.written.some((m) => m.method === 'session/close')).toBe(true)
+    expect(keep1.floors.hasActive()).toBe(true) // sA still active
+    preStart.emitStdout(25, { jsonrpc: '2.0', id: 10, result: { stopReason: 'end_turn' } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(keep1.floors.hasActive()).toBe(false)
+
+    // 2. TTL discard during claim -> bind marks sB lost, closes it, and rejects leaseB.start().
+    const midBind = await createReattachedServerFixture({
+      sessions: [
+        { sid: 'sA', promptId: 10, commandName: 'cmd-a' },
+        { sid: 'sB', promptId: 11, commandName: 'cmd-b' }
+      ]
+    })
+    const keep2 = midBind.server.keep!
+    const keptA2 = keep2.claimSession('sA')!
+    const leaseA2 = midBind.server.attachLease(
+      {},
+      { sessionId: 'chat-a', kept: keptA2, workload: 'w-a', restored: true, claimedSessionId: 'sA' }
+    )
+    await leaseA2.start({ cwd: '/tmp/a', mcpServers: [], sessionId: 'sA' })
+    keptA2.releaseOutput()
+    const keptB2 = keep2.claimSession('sB')!
+    const rejectedB2 = keptB2
+      .earlierPrompts(1)[0]!
+      .answered()
+      .catch((err: unknown) => err)
+    const leaseB2 = midBind.server.attachLease(
+      {},
+      { sessionId: 'chat-b', kept: keptB2, workload: 'w-b', restored: true, claimedSessionId: 'sB' }
+    )
+    midBind.emitStdout(21, {
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'sB',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'expired' } }
+      }
+    })
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(keep2.lost.has('sB')).toBe(true)
+    expect(await rejectedB2).toBeInstanceOf(Error)
+    await expect(leaseB2.start({ cwd: '/tmp/b', mcpServers: [], sessionId: 'sB' })).rejects.toThrow(
+      'agent_kept_running_unrestorable'
+    )
+    expect(midBind.written.filter((m) => m.method === 'session/close')).toHaveLength(1)
+    expect(await leaseB2.close()).toBe(true)
+
+    // 3. Failed session/close in lose(sid) drains the shared server instead of leaving an orphan.
+    const failedClose = await createReattachedServerFixture({
+      sessions: [
+        { sid: 'sA', promptId: 10, commandName: 'cmd-a' },
+        { sid: 'sB', promptId: 11, commandName: 'cmd-b' }
+      ],
+      failSessionClose: true
+    })
+    const keep3 = failedClose.server.keep!
+    const keptA3 = keep3.claimSession('sA')!
+    const leaseA3 = failedClose.server.attachLease(
+      {},
+      { sessionId: 'chat-a', kept: keptA3, workload: 'w-a', restored: true, claimedSessionId: 'sA' }
+    )
+    await leaseA3.start({ cwd: '/tmp/a', mcpServers: [], sessionId: 'sA' })
+    keptA3.releaseOutput()
+    void keep3.keptSessions
+      .get('sB')!
+      .earlierPrompts(1)[0]!
+      .answered()
+      .catch(() => undefined)
+    keep3.lose('sB')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failedClose.server.retired).toBe(true)
+  })
+
+  it('hands a canceled reattach back via keep() without closing the live relay or leaking placement', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-reattach-cancel-'))
+    tempDirs.push(dir)
+    const chatKey = acpSharedRelayChatKeyForAttempt('antigravity', 'keep-me')
+    const closeCalls: string[] = []
+    const detachCalls: string[] = []
+    let canceled = false
+    const rawClient = {
+      isConnected: () => true,
+      ensureConnectedWithin: async () => true,
+      ensureConnected: async () => {},
+      getDaemonIdentity: () => ({
+        launchNonce: 'd-cancel',
+        pid: process.pid,
+        startedAtMs: 1,
+        providerRelay: true,
+        providerRelayKeep: true,
+        protocolVersion: 99,
+        appVersion: '1.0.0'
+      }),
+      onEvent: () => () => {},
+      onConnectionClosed: () => () => {},
+      request: async (type: string, payload?: Record<string, unknown>) => {
+        if (type === 'relayAttach') {
+          canceled = true
+          return {
+            relayId: 'r-keep',
+            pid: 7777,
+            ackedSeq: 0,
+            nextSeq: 1,
+            pending: [],
+            replayThroughSeq: 0,
+            exit: null,
+            maxClientRequestId: 0
+          }
+        }
+        if (type === 'relayDetach') {
+          detachCalls.push(String(payload?.relayId ?? ''))
+          return { detached: true }
+        }
+        if (type === 'relayClose') {
+          closeCalls.push(String(payload?.relayId ?? ''))
+          return { closed: true }
+        }
+        return {}
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal DaemonClient stub for cancel-reattach test.
+    const client = rawClient as unknown as DaemonClient
+    installProviderRelayRoute({
+      current: async () => client,
+      all: async () => [client],
+      appVersion: '1.0.0',
+      idleStopMs: () => null
+    })
+    const info = {
+      relayId: 'r-keep',
+      chatKey,
+      agent: acpSharedRelayAgent('antigravity'),
+      pid: 7777,
+      spawnedAtMs: 1,
+      attached: false,
+      nextSeq: 1,
+      ackedSeq: 0,
+      pendingCount: 0,
+      exit: null
+    }
+    const keptRelay = { channel: providerRelayChannel(client), info }
+    rememberKeptProviderRelay(chatKey, keptRelay)
+    const result = await launchRelayedSharedServerProcess({
+      launch: { command: '/usr/bin/agy', args: ['acp'], cwd: dir, env: { HOME: dir } },
+      dataDirectory: dir,
+      agent: 'antigravity',
+      credentialStoreKey: dir,
+      attach: keptRelay,
+      placement: {
+        kind: 'relayed',
+        relayId: 'r-keep',
+        daemon: { instance: 'd-cancel', pid: process.pid, startedAtMs: 1 }
+      },
+      isCanceled: () => canceled
+    })
+    expect(result).toEqual({ kind: 'canceled' })
+    expect(closeCalls).toEqual([])
+    expect(detachCalls).toEqual(['r-keep'])
+    expect(keptProviderRelay(chatKey)?.info.relayId).toBe('r-keep')
+    expect(takeProviderRelayRunPlacement(chatKey)).toEqual({ kind: 'direct' })
   })
 
   it('closes and marks an unclaimed session lost on unrouted TTL discard, and stops idle servers on quit', async () => {

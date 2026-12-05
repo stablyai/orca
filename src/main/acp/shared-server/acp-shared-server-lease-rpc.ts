@@ -77,11 +77,16 @@ export const requireLeaseSessionId = (sessionId: string | undefined): string => 
 export function bindKeptLeaseHold(
   kept: { setOnRelease(fn: () => void): void } | null,
   events: { pause(kept?: boolean): void; resume(isClosed: () => boolean, kept?: boolean): void },
-  isClosed: () => boolean
+  sessions: { add(id: string): boolean },
+  isClosed: () => boolean,
+  claimedSid?: string
 ): void {
   if (kept) {
     events.pause(true)
     kept.setOnRelease(() => events.resume(isClosed, true))
+    if (claimedSid) {
+      sessions.add(claimedSid)
+    }
   }
 }
 

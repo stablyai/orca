@@ -193,29 +193,19 @@ export async function launchRelayedSharedServerProcess(input: {
     return { kind: 'fallback' }
   }
   floor = relayed.child.attachResult?.maxClientRequestId ?? 0
-  const placement = attach ? input.placement : takeProviderRelayRunPlacement(chatKey)
+  const taken = takeProviderRelayRunPlacement(chatKey)
+  const placement = taken.kind === 'relayed' ? taken : attach ? input.placement : undefined
   if ((!folder && !attach) || !placement || placement.kind !== 'relayed') {
-    releaseClaim()
-    await relayed.managed.close().catch(() => undefined)
-    finishUnanswered()
-    throw new KeptProviderRelayUnreachableError(chatKey)
+    const fail = relayKeep.failRelayedPlacement
+    return fail(relayed, finishUnused, releaseClaim, finishUnanswered, chatKey)
   }
-  const managed = relayKeep.wrapRelayedManagedProcess(
-    relayed,
-    folder,
-    releaseClaim,
-    withRelayExitProof
-  )
+  const wrap = relayKeep.wrapRelayedManagedProcess
+  const managed = wrap(relayed, folder, releaseClaim, withRelayExitProof)
   adoptedManaged = managed
   if (pendingCanceled || input.isCanceled()) {
-    const result = await managed.close().catch(() => null)
-    if (result?.root === 'exited' || managed.rootVerdict === 'exited') {
-      settleOwner()
-    } else {
-      managed.onExit(settleOwner)
-      input.onUnproven?.(pendingOwner)
-    }
-    launchFinished.resolve()
+    const cancel = relayKeep.cancelRelayedLaunch
+    const onUnproven = () => input.onUnproven?.(pendingOwner)
+    await cancel(relayed, managed, chatKey, finishUnused, settleOwner, launchFinished, onUnproven)
     return { kind: 'canceled' }
   }
   launchFinished.resolve()

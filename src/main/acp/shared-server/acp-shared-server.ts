@@ -129,7 +129,8 @@ export class AcpSharedServer
       this.config.sessionCloseTimeoutMs,
       keptOptions?.workload ?? (this.relayPlacement && randomUUID()),
       keptOptions?.kept ?? null,
-      keptOptions?.sessionId
+      keptOptions?.sessionId,
+      keptOptions?.claimedSessionId
     )
     this.leases.add(lease)
     this.keep?.onLeaseAttached(lease, keptOptions)

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import {
+  detachProviderRelayToDaemon,
   KeptProviderRelayUnreachableError,
   registerReattachableProviderRelayAgent,
   type KeptProviderRelay
@@ -112,6 +113,65 @@ export function buildSharedRelayProcessOptions(input: {
   }
 }
 
+async function handBackReattached(
+  relayed: { child: RelayedProviderChild; keep?: () => Promise<void> },
+  chatKey: string
+): Promise<void> {
+  if (relayed.keep) {
+    await relayed.keep()
+  } else {
+    await detachProviderRelayToDaemon(chatKey, () => null, { idleStopMs: 60_000, forgettable: [] })
+    relayed.child.dropHeldOutput()
+  }
+}
+
+export async function failRelayedPlacement(
+  relayed: {
+    reattached: boolean
+    child: RelayedProviderChild
+    keep?: () => Promise<void>
+    managed: ManagedProviderProcess
+  },
+  finishUnused: () => Promise<void>,
+  releaseClaim: () => void,
+  finishUnanswered: () => void,
+  chatKey: string
+): Promise<never> {
+  if (relayed.reattached) {
+    await handBackReattached(relayed, chatKey)
+    await finishUnused()
+  } else {
+    releaseClaim()
+    await relayed.managed.close().catch(() => undefined)
+    finishUnanswered()
+  }
+  throw new KeptProviderRelayUnreachableError(chatKey)
+}
+
+export async function cancelRelayedLaunch(
+  relayed: { reattached: boolean; child: RelayedProviderChild; keep?: () => Promise<void> },
+  managed: AcpSharedServerProcess,
+  chatKey: string,
+  finishUnused: () => Promise<void>,
+  settleOwner: () => void,
+  launchFinished: { resolve(): void },
+  onUnproven?: () => void
+): Promise<void> {
+  if (relayed.reattached) {
+    await handBackReattached(relayed, chatKey)
+    await finishUnused()
+    return
+  }
+  const result = await managed.close().catch(() => null)
+  if (result?.root === 'exited' || managed.rootVerdict === 'exited') {
+    settleOwner()
+  } else {
+    managed.onExit(settleOwner)
+    onUnproven?.()
+  }
+  launchFinished.resolve()
+}
+
 export function wrapRelayedManagedProcess(
   relayed: { managed: ManagedProviderProcess; child: RelayedProviderChild; reattached: boolean },
   folder: AcpKeptTempFolder | undefined,
@@ -127,7 +187,11 @@ export function wrapRelayedManagedProcess(
     relayed.child.releaseOutput()
   }
   if (folder) {
-    return withProof(relayed.managed, folder, relayed.child.noteOwnerExited, releaseClaim)
+    const onOwnerExited = (): void => {
+      relayed.child.dropHeldOutput()
+      relayed.child.noteOwnerExited()
+    }
+    return withProof(relayed.managed, folder, onOwnerExited, releaseClaim)
   }
   relayed.managed.onExit(releaseClaim)
   relayed.child.once(RELAYED_CHILD_HANDED_OFF, releaseClaim)

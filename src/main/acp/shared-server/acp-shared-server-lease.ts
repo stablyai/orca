@@ -45,17 +45,20 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     private readonly closeTimeoutMs = DEFAULT_SESSION_CLOSE_TIMEOUT_MS,
     readonly leaseId?: string,
     readonly kept: AcpKeptSession | null = null,
-    readonly chatSessionId?: string
+    readonly chatSessionId?: string,
+    claimedSid?: string
   ) {
     this.relayId = host.relayId
     this.events = new leaseState.AcpLeaseEventDispatcher(options, this.diagnose)
-    leaseRpc.bindKeptLeaseHold(kept, this.events, () => this.leaseClosed)
     this.sessions = new leaseOpen.AcpLeaseSessionTracker(
       (id) => this.host.reserveClosingSession(id, this),
       (id) => this.host.releaseClosingSession(id, this)
     )
+    leaseRpc.bindKeptLeaseHold(kept, this.events, this.sessions, () => this.leaseClosed, claimedSid)
     this.prompts = new AcpPromptRequest(!!options.retryBusyPrompts, !!options.concurrentPrompts)
   }
+
+  dropClaimedSession = (sessionId: string): void => this.sessions.delete(sessionId)
 
   onAgentTurnEnded = (): void =>
     void (this.started && this.host.turnsFor?.(this.started.sessionId)?.agentTurnEnded())
