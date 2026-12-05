@@ -119,7 +119,8 @@ export function NativeChatAgentMessageRow({
   lead: string
   /** The drawn sender names; may hold buttons that open a sender. Read by screen readers as `names(spoken)`. */
   names: (spoken: boolean) => React.ReactNode
-  spokenNames: string
+  /** The names the row button says after `lead`; live name components keep it in step with `names`. */
+  spokenNames: React.ReactNode
   /** Lets the sender-name list expand across available row width when no preview follows it. */
   wideNames?: boolean
   /** The message's first line as plain text; empty draws the name and chevron alone. */
@@ -195,8 +196,6 @@ export function NativeChatAgentMessageRow({
           ? workerActivityBadgeLabel(badge, t)
           : null
   const state = [badgeState, spokenState].filter(Boolean).join(', ') || null
-  const head = [lead, spokenNames].filter(Boolean).join(' ')
-  const spokenHead = `${head}${state ? `, ${state}` : ''}`
   const previewShown = preview !== '' && !shown
   // Over the row button, drawn words let clicks through to it; only links and sender buttons take them.
   const content = cn(
@@ -227,7 +226,10 @@ export function NativeChatAgentMessageRow({
             }}
           >
             <span className="sr-only">
-              {`${spokenHead}${preview ? `: ${preview}` : ''}${countLabel ? `, ${countLabel}` : ''}${time ? `, ${time}` : ''}`}
+              {lead}
+              {lead && spokenNames ? ' ' : null}
+              {spokenNames}
+              {`${state ? `, ${state}` : ''}${preview ? `: ${preview}` : ''}${countLabel ? `, ${countLabel}` : ''}${time ? `, ${time}` : ''}`}
             </span>
           </button>
         ) : null}
