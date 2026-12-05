@@ -17,6 +17,7 @@ export type WorkerStructuredSession = Awaited<
 >
 
 type WorkerSurfaceFactoryArgs = {
+  creatorWorktreeId?: string
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
@@ -35,6 +36,17 @@ export function workerSurfaceFactory(
   startupPrompt: string | undefined,
   onStartupPromptCarry: ((carried: boolean) => void) | undefined
 ): AgentLaunchSurfaceFactory {
+  const surfaceOptions = (worktreeId: string) => {
+    const dispatch = args.db.getDispatchContextById(args.dispatchId)
+    const placement =
+      dispatch && args.creatorWorktreeId === worktreeId
+        ? args.runtime.getWorkerTabPlacement(worktreeId, dispatch)
+        : undefined
+    return {
+      person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId),
+      ...(placement ? { workerPlacement: placement } : {})
+    }
+  }
   const recordSurfaceStage = (worktreeId: string): void => {
     args.db.recordWorkerStage({
       dispatchId: args.dispatchId,
@@ -46,7 +58,6 @@ export function workerSurfaceFactory(
   return {
     createStructuredSession: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const session = await createStructuredWorkerSessionForWorktree({
         runtime: args.runtime,
         worktreeId,
@@ -55,7 +66,7 @@ export function workerSurfaceFactory(
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects,
-        person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
+        ...surfaceOptions(worktreeId)
       })
       onStructuredSession(session)
       return {
@@ -66,7 +77,6 @@ export function workerSurfaceFactory(
     },
     createTerminalAgent: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
@@ -76,7 +86,7 @@ export function workerSurfaceFactory(
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,
         effects: args.effects,
-        person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
+        ...surfaceOptions(worktreeId)
       })
       onTerminalCreation(terminal)
       return {

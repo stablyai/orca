@@ -1,4 +1,3 @@
-import type { DispatchContextRow } from '../../../../../../orchestration/db/orchestration-records'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
@@ -48,7 +47,6 @@ export type WorkerAgentPlacement = {
 }
 
 type WorkerAgentPlacementArgs = {
-  tabCreator?: DispatchContextRow
   creatorWorktreeId?: string
   runtime: OrcaRuntimeService
   db: OrchestrationDb

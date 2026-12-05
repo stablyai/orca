@@ -20,6 +20,7 @@ import {
   getCoordinatorApprovalsDescription,
   getCoordinatorApprovalsTitle
 } from './coordinator-approvals-copy'
+import { getWorkerSplitDescription, getWorkerSplitTitle } from './worker-split-copy'
 import { useTranslate } from '../../../i18n/use-translate'
 
 type OrchestrationHostWorkerSettingsProps = {
@@ -44,6 +45,10 @@ export function OrchestrationHostWorkerSettings({
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   }
   const depth = useHostSetting({ ...host, settingKey: 'nestedWorkerMaxDepth' })
+  const workerSplit = useHostSetting({
+    ...host,
+    settingKey: 'orchestrationWorkerTabsBesideCoordinator'
+  })
   const autoRelease = useHostSetting({
     ...host,
     settingKey: 'orchestrationWorkerAutoReleaseEnabled'
@@ -64,6 +69,7 @@ export function OrchestrationHostWorkerSettings({
         ? updateNote
         : undefined
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
+  const workerSplitState = workerSplit.readOnly ? 'read-only' : workerSplit.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
   const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
   return (
@@ -76,6 +82,18 @@ export function OrchestrationHostWorkerSettings({
         integer
         disabled={depthState !== 'ready' || !hostScope.available}
         onChange={(nestedWorkerMaxDepth) => void depth.update(nestedWorkerMaxDepth)}
+      />
+      <SettingsSwitchRow
+        label={getWorkerSplitTitle(t)}
+        description={note(workerSplitState) ?? getWorkerSplitDescription(t)}
+        checked={'value' in workerSplit.setting && workerSplit.setting.value}
+        ariaLabel={getWorkerSplitTitle(t)}
+        disabled={workerSplitState !== 'ready' || !hostScope.available}
+        onChange={() => {
+          if ('value' in workerSplit.setting) {
+            void workerSplit.update(!workerSplit.setting.value)
+          }
+        }}
       />
       <SettingsSwitchRow
         label={getWorkerAutoReleaseTitle(t)}

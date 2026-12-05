@@ -113,7 +113,7 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
+  const resolvedWorktree: { id: string; repoId: string } | undefined =
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
@@ -127,12 +127,11 @@ export async function startLocalWorker(args: {
       resolvedWorktreeId: resolvedWorktree?.id
     })
   }
+  const target = { agent, resolvedWorktree, creationTarget }
   const preflight = await preflightWorkerLaunchMode({
     ...args,
     params,
-    agent,
-    resolvedWorktree,
-    creationTarget,
+    ...target,
     chat,
     resolvedLaunch
   })
@@ -187,9 +186,9 @@ export async function startLocalWorker(args: {
   }
   try {
     placed = await placeWorkerAgent({
-      ...host,
-      tabCreator: args.hasLocalCaller ? started.dispatch : undefined,
-      creatorWorktreeId: coordinatorWorktreeId,
+      runtime,
+      ...target,
+      creatorWorktreeId: args.hasLocalCaller ? coordinatorWorktreeId : undefined,
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,

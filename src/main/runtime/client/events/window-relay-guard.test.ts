@@ -46,6 +46,16 @@ const HOST = [
   'applyAgentPaneActivity'
 ]
 const NOTICES: Record<string, Census> = {
+  placeWorkerChat: {
+    fields: ['worktree'],
+    args: (n) => [
+      {
+        worktreeId: n.worktree,
+        sessionId: 'worker',
+        placement: { creator: { sessionId: 'creator' }, siblings: [] }
+      }
+    ]
+  },
   agentLaunchPaneVerdict: {
     fields: ['worktree'],
     args: (n) => [{ worktreeId: n.worktree, tabId: TAB, leafId: LEAF, verdict: 'started' }]

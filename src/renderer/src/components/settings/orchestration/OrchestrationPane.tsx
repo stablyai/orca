@@ -22,8 +22,6 @@ import { SkillUsageExamplesSection } from '../../skills/examples/SkillUsageExamp
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { getWorkerSplitTitle, getWorkerSplitDescription } from './worker-split-copy'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -150,20 +148,6 @@ export function OrchestrationPane({
             }
           />
         </div>
-        {showLocalRuntimeSettings ? (
-          <SettingsSwitchRow
-            label={getWorkerSplitTitle(t)}
-            ariaLabel={getWorkerSplitTitle(t)}
-            description={getWorkerSplitDescription(t)}
-            checked={settings.orchestrationWorkerTabsBesideCoordinator === true}
-            onChange={() => {
-              void updateSettings({
-                orchestrationWorkerTabsBesideCoordinator:
-                  !settings.orchestrationWorkerTabsBesideCoordinator
-              })
-            }}
-          />
-        ) : null}
         {showLocalRuntimeSettings ? (
           <OrchestrationHostWorkerSettings
             hostScope={hostScope}

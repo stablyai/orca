@@ -160,7 +160,9 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                   ...(ORCA_LAYOUT_OWNER_IS_MAIN && leafId ? { initialLeafId: leafId } : {})
                 })
               : store.createTab(worktreeId, groupId, shellOverride, {
-                  ...(shouldActivate ? {} : { ...split, activate: false, recordInteraction: false }),
+                  ...(shouldActivate
+                    ? {}
+                    : { ...split, activate: false, recordInteraction: false }),
                   ...(cwd ? { startupCwd: cwd } : {}),
                   ...(ORCA_LAYOUT_OWNER_IS_MAIN && afterTabId ? { afterTabId } : {}),
                   ...(ORCA_LAYOUT_OWNER_IS_MAIN && startup ? { pendingStartup: startup } : {})

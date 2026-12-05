@@ -54,7 +54,7 @@ export async function startLocalStructuredSessionTabsSync(args: {
   const isCurrent = (): boolean =>
     !args.isDisposed() && isCurrentLocalStructuredSessionGeneration(syncGeneration)
   const placements = createPendingWorkerChatPlacements()
-  const unsubscribePlacements = window.api.ui.onPlaceWorkerChat?.((notice) => {
+  const unsubscribePlacements = window.api.ui?.onPlaceWorkerChat?.((notice) => {
     placements.hold(notice)
   })
   let subscriptionGeneration = 0
