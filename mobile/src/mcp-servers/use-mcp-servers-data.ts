@@ -168,19 +168,23 @@ export function useMcpServersData(
   const applyServer = useCallback(
     (server: PhoneMcpServer | null, removedId?: string) => {
       const key = hostQueryKey(hostId, mcpServersQuery.family, target, NO_HOST_LIST_INPUT)
-      queryClient.setQueryData<PhoneMcpServerList>(key, (held) => {
-        if (!held) {
-          return held
-        }
-        const rest = held.servers.filter((entry) => entry.id !== (server?.id ?? removedId))
-        const at = held.servers.findIndex((entry) => entry.id === server?.id)
-        const servers = server
-          ? at === -1
-            ? [...rest, server]
-            : held.servers.map((entry) => (entry.id === server.id ? server : entry))
-          : rest
-        return { ...held, servers }
-      })
+      queryClient.setQueryData<PhoneMcpServerList>(
+        key,
+        (held) => {
+          if (!held) {
+            return held
+          }
+          const rest = held.servers.filter((entry) => entry.id !== (server?.id ?? removedId))
+          const at = held.servers.findIndex((entry) => entry.id === server?.id)
+          const servers = server
+            ? at === -1
+              ? [...rest, server]
+              : held.servers.map((entry) => (entry.id === server.id ? server : entry))
+            : rest
+          return { ...held, servers }
+        },
+        { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt }
+      )
       scheduleRefetch()
     },
     [hostId, queryClient, scheduleRefetch, target]
@@ -193,20 +197,24 @@ export function useMcpServersData(
         return
       }
       const key = hostQueryKey(hostId, mcpServersQuery.family, target, NO_HOST_LIST_INPUT)
-      queryClient.setQueryData<PhoneMcpServerList>(key, (held) => {
-        if (!held) {
-          return held
-        }
-        let servers = held.servers
-        for (const server of added) {
-          const at = servers.findIndex((entry) => entry.id === server.id)
-          servers =
-            at === -1
-              ? [...servers, server]
-              : servers.map((entry) => (entry.id === server.id ? server : entry))
-        }
-        return { ...held, servers }
-      })
+      queryClient.setQueryData<PhoneMcpServerList>(
+        key,
+        (held) => {
+          if (!held) {
+            return held
+          }
+          let servers = held.servers
+          for (const server of added) {
+            const at = servers.findIndex((entry) => entry.id === server.id)
+            servers =
+              at === -1
+                ? [...servers, server]
+                : servers.map((entry) => (entry.id === server.id ? server : entry))
+          }
+          return { ...held, servers }
+        },
+        { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt }
+      )
       scheduleRefetch()
     },
     [hostId, queryClient, scheduleRefetch, target]
@@ -216,8 +224,10 @@ export function useMcpServersData(
   const applyAgentFiles = useCallback(
     (agentFiles: PhoneMcpServerList['agentFiles']) => {
       const key = hostQueryKey(hostId, mcpServersQuery.family, target, NO_HOST_LIST_INPUT)
-      queryClient.setQueryData<PhoneMcpServerList>(key, (held) =>
-        held ? { ...held, agentFiles } : held
+      queryClient.setQueryData<PhoneMcpServerList>(
+        key,
+        (held) => (held ? { ...held, agentFiles } : held),
+        { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt }
       )
     },
     [hostId, queryClient, target]
