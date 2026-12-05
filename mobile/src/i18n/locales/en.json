@@ -1,4 +1,18 @@
 {
+  "queueBatch": {
+    "changed": "The queue changed. Check the latest messages and try again.",
+    "stopping": "Wait for the agent to stop before sending the queue.",
+    "working": "Wait for the agent to finish before sending the queue.",
+    "unavailable": "Wait for the conversation to be ready before sending the queue.",
+    "prompt": "Answer the pending request before sending the queue.",
+    "editing": "Finish editing the queued message before sending the queue.",
+    "held": "A queued message is held and must be sent on its own.",
+    "command": "Queued slash commands must be sent on their own.",
+    "separate": "A queued message must be delivered separately.",
+    "settings": "Queued messages use different settings.",
+    "limits": "The queued messages exceed the limits for one message.",
+    "incomplete": "The full queue must be loaded to send all messages."
+  },
   "settings": {
     "appearance": {
       "theme": {
@@ -261,7 +275,8 @@
       "clearSearch": "Clear search"
     },
     "waitingForHost": "Waiting for host…",
-    "connectingToHost": "Connecting to host…"
+    "connectingToHost": "Connecting to host…",
+    "loading": "Loading…"
   },
   "host": {
     "edit": {
@@ -364,7 +379,9 @@
       "backToHome": "Back to home",
       "pairThisComputer": "Pair with this computer?",
       "onlyYourOwn": "Only pair with a computer you trust.",
-      "pairNamedServer": "Pair with {{server}}?"
+      "pairNamedServer": "Pair with {{server}}?",
+      "addressLabel": "Address",
+      "keyFingerprintLabel": "Key fingerprint"
     },
     "pairScan": {
       "invalidQrCode": "Not a valid Orca QR code",
@@ -1832,7 +1849,8 @@
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
         "permissionFullAccessDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
-        "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings"
+        "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
+        "clearDescription": "Clear conversation context"
       },
       "goal": {
         "sentAsGoal": "Sent as goal"
@@ -1896,6 +1914,14 @@
         "runningCount": "{{count}} running",
         "workersRegion": "Workers",
         "stopOnComputer": "Stop or clear workers on the computer they run on"
+      },
+      "slashCommandDescriptions": {
+        "newChat": "Start a new chat",
+        "compactContext": "Compact conversation context",
+        "mcpManage": "Manage MCP servers",
+        "model": "Choose the model",
+        "effort": "Choose reasoning effort",
+        "planSwitch": "Switch to Plan mode"
       }
     },
     "hostOfflineBanner": {
@@ -2266,8 +2292,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "Open on {{device}}",
-      "openOn": "Open on another computer",
+      "openOnNamed": "Showing on {{device}}",
+      "openOn": "Showing on another computer",
       "offlineNamed": "{{device}} is offline",
       "offline": "The computer showing this page is offline"
     },
@@ -2334,28 +2360,28 @@
       "openFailed": "Couldn't open an app for this {{scheme}} link.",
       "localFiles": "Local files",
       "ask": {
-        "camera": "Use your camera",
-        "microphone": "Use your microphone",
-        "location": "Know your location",
+        "camera": "Use the camera",
+        "microphone": "Use the microphone",
+        "location": "Get the computer’s location",
         "notifications": "Show notifications",
         "clipboard": "See text and images copied to the clipboard",
-        "midi": "Use your MIDI devices",
-        "windowManagement": "Manage windows on all your displays",
-        "idleDetection": "Know when you are actively using this device",
-        "localNetwork": "Access apps on this device and devices on your local network"
+        "midi": "Use connected MIDI devices",
+        "windowManagement": "Manage windows on all connected displays",
+        "idleDetection": "Know when someone is actively using the computer",
+        "localNetwork": "Access apps on the computer and devices on its local network"
       },
-      "fileTitle": "This file wants to",
-      "permissionTitle": "{{site}} wants to",
+      "fileTitle": "All local files in this browser share these permissions on the host computer",
+      "permissionTitle": "On the computer running this page, {{site}} wants to:",
       "block": "Block",
       "allow": "Allow",
       "signInTitle": "Sign in",
       "signInDescription": "{{origin}} is asking for a username and password.",
-      "signInInsecure": "Your connection to this site isn't private.",
+      "signInInsecure": "The computer running this page has an unencrypted connection to this site.",
       "signInRetry": "That username or password didn't work.",
       "signIn": "Sign in",
-      "openLinkTitle": "Open this {{scheme}} link?",
-      "openLinkDescription": "{{origin}} wants to open another application.",
-      "openLinkAnonymous": "A page in the browser wants to open another application.",
+      "openLinkTitle": "Open this {{scheme}} link on this device?",
+      "openLinkDescription": "{{origin}} wants to open another app on this device.",
+      "openLinkAnonymous": "A page in the browser wants to open another app on this device.",
       "openLink": "Open link",
       "username": "Username",
       "password": "Password"
@@ -2444,7 +2470,17 @@
       "updateRequired": "Update Orca Mobile to open PDFs",
       "opening": "Opening PDF...",
       "open": "Open PDF",
-      "needsNewerOrca": "Opening PDFs needs a newer version."
+      "needsNewerOrca": "Opening PDFs needs a newer version.",
+      "noViewer": "No app on this phone can open PDFs"
+    },
+    "documentPreview": {
+      "openFailed": "Unable to open this document",
+      "updateRequired": "Update Orca Mobile to open Office documents",
+      "opening": "Opening document...",
+      "open": "Open document",
+      "needsNewerOrca": "Opening Office documents needs a newer version.",
+      "noViewer": "No app on this phone can open this document",
+      "tooLarge": "Files larger than 256 MB can’t be opened on the phone"
     },
     "fileExplorerRow": {
       "loading": "Loading…",
@@ -3007,6 +3043,7 @@
       "openFailed": "Unable to open in session"
     },
     "useDiffReviewSendActions": {
+      "sending": "Sending…",
       "copyFailed": "Unable to copy the review notes",
       "notesCopied": "Review notes copied",
       "sendFailed": "Failed to send notes",
@@ -3238,6 +3275,7 @@
       "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
       "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
       "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
+      "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
       "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must be a program path or name Orca can find, with no arguments or variables. Change it or reset it.",
       "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
       "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -3505,9 +3543,23 @@
       "unavailable": "{{agent}} chats aren't available on this computer.",
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
       "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+    },
+    "textSizeSheet": {
+      "chatTitle": "Chat text",
+      "size": "Size",
+      "moreChat": "More text settings"
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "Memory edited outside this chat",
+      "soul": "Updated soul applied"
+    },
+    "tidyUp": {
+      "tidiedMemory": "Tidied memory",
+      "changes_one": "{{count}} change",
+      "changes_other": "{{count}} changes"
+    },
     "composer": {
       "addToMessage": "Add to message",
       "attachImage": "Attach image",
@@ -3537,6 +3589,7 @@
       "uploadingImage": "Uploading image"
     },
     "useImageUpload": {
+      "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
       "disconnected": "Attach failed (disconnected)",
       "permissionDenied": "Photo permission denied",
       "imageTooLarge": "Image too large to attach",
@@ -3576,6 +3629,7 @@
     },
     "queuedMessages": {
       "deleteAll": "Delete all",
+      "sendAll": "Send all",
       "resumeSending": "Resume sending the queued messages",
       "resume": "Resume",
       "pausedState": "Paused",
@@ -3584,9 +3638,7 @@
       "deleteMessage": "Delete message",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages",
-      "foldNeedsAttention": "{{more}}, a message needs attention",
-      "foldedNextFrom": "{{summary}}, next from {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, next: {{message}}"
+      "foldNeedsAttention": "{{more}}, a message needs attention"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",
@@ -3662,6 +3714,7 @@
       "mediumShort": "Med",
       "xhighShort": "XHigh",
       "fast": "Fast",
+      "noEffortLevels": "No effort levels",
       "toggleOption": "Toggle {{value0}}",
       "chooseInAgentPicker": "Choose in agent picker…",
       "setWhenSessionStarts": "Set when the session starts.",
@@ -3685,6 +3738,7 @@
       "thinking": "Thinking",
       "working": "Working…",
       "stopping": "Stopping…",
+      "waitingFor": "Waiting for {{agent}}…",
       "queueAfterStop": "Queue a message to run after the stop",
       "sendAfterStop": "Send a message to run after the stop",
       "workingFor": "Working for {{value0}}",
@@ -3726,7 +3780,13 @@
       "signInHint": "Opens a terminal on the computer running this chat",
       "notSignedIn": "{{agent}} isn't signed in.",
       "signInAccountHint": "Signs this account in again on the computer running this chat",
-      "signedInSendAgain": "Signed in. Send again."
+      "signedInSendAgain": "Signed in. Send again.",
+      "verifyGoogleAccount": "Verify Google account",
+      "googleVerificationHelp": "Google verification help"
+    },
+    "lookAroundOff": {
+      "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
     },
     "ciResultLine": {
       "failingLead": "CI failing on",
@@ -3735,8 +3795,9 @@
     },
     "nativeChatProse": {
       "attachedImage": "Attached image",
-      "image": "image",
-      "openImageHint": "Opens the image full size"
+      "openImageHint": "Opens the image full size",
+      "pastedImage": "Pasted image",
+      "imageCount": "{{count}} images"
     },
     "nativeChatToolLine": {
       "durationSeconds": "{{seconds}}s",
@@ -4202,7 +4263,9 @@
         "notOnComputer": "Not on {{computer}}",
         "checkFailed": "Couldn’t check {{computer}}",
         "agentOff": "Off in Agent settings on {{computer}}",
-        "cantRunOn": "Can’t run on {{computer}}"
+        "cantRunOn": "Can’t run on {{computer}}",
+        "remoteDesktop": "Runs on {{host}}. Open this chat on desktop to respond.",
+        "remoteUpdate": "Runs on {{host}}. Update the proposing server and open this chat on desktop."
       },
       "toolAdded": {
         "added": "Added",
@@ -4513,7 +4576,22 @@
       "once": "Allow once",
       "always": "Always allow {{server}}",
       "deny": "Deny",
-      "thisServer": "this server"
+      "thisServer": "this server",
+      "onThisServer": "this server",
+      "serverAccess": "Let agents on {{server}} message bots here?",
+      "allow": "Allow",
+      "notNow": "Not now"
+    },
+    "sharedHeld": {
+      "waiting": "Waiting for {{owner}}’s computer",
+      "notSent": "Not sent",
+      "notHeld": "Couldn’t send it again",
+      "waitingShort": "Waiting",
+      "sendAgain": "Send again"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
+      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
     }
   },
   "sourceControl": {
@@ -6555,7 +6633,8 @@
       "runningCount": "{{count}} running",
       "needsYouCount": "{{count}} needs you",
       "open": "Open",
-      "delete": "Delete chat"
+      "delete": "Delete chat",
+      "noMessages": "No messages yet"
     },
     "row": {
       "replyingIn": "Replying in {{place}}",
@@ -6566,7 +6645,8 @@
       "waitingCount": "Waiting on {{count}} events",
       "waitingFor": "Waiting for {{label}}",
       "waitingForUntil": "Waiting for {{label}} · until {{time}}",
-      "idle": "Idle"
+      "idle": "Idle",
+      "permissionNeeded": "Permission needed"
     },
     "panel": {
       "needYou_one": "{{count}} needs you",
@@ -6670,6 +6750,7 @@
         "setWait": "set wait {{name}}",
         "onPr": "on PR #{{number}}",
         "workerStarted": "Worker started:",
+        "startedAfterActor": "started:",
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
         "noComments": "No comments yet.",
@@ -7673,6 +7754,7 @@
       "previewChanged": "The preview changed. Review it before publishing.",
       "movedHere": "This link was updated somewhere else.",
       "shareBot": "Share bot…",
+      "shareCopy": "Send a copy…",
       "countOf": "{{picked}} of {{all}}",
       "removeSecret": "Remove the secret to publish",
       "title": "Share bot",
@@ -7684,7 +7766,6 @@
       "updatedAt": "Updated {{date}}",
       "upToDate": "Up to date",
       "changedSince": "Bot changed since",
-      "copy": "Copy",
       "copyLink": "Copy link",
       "secretFoundTitle": "Secret found",
       "secretWhere": "{{flag}} in {{where}}, line {{line}}",
@@ -7791,7 +7872,21 @@
       "original": {
         "sharedBy": "Shared by {{who}}",
         "viewOriginal": "View original",
-        "originalGone": "No longer available"
+        "originalGone": "No longer available",
+        "copiedFrom": "Copied from {{who}}"
+      },
+      "sharedBy": "Shared by {{name}}",
+      "requestFailed": "Couldn’t answer the request. Try again.",
+      "accept": "Accept",
+      "decline": "Decline",
+      "invite": {
+        "invitedYou": "{{owner}} invited you",
+        "view": "View invite",
+        "sharedWithYou": "{{owner}} shared it with you",
+        "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
+        "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
+        "pausesThere": "It pauses while that computer is off.",
+        "uses": "Uses"
       },
       "sameLinkShort": "Copies already made stay as they are."
     },
@@ -8188,17 +8283,23 @@
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
     },
-    "pairedServers": {
-      "heading": "Paired servers",
-      "remove": "Remove",
-      "removeServer": "Remove {{server}}",
-      "unnamed": "Paired server",
-      "footer": "Their agents can ask without your approval."
-    },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
       "continues": "Continues {{time}}",
       "hitLimit": "Hit limit · resets {{time}}"
+    },
+    "shared": {
+      "chatOf": "{{name}} · Shared by {{owner}}",
+      "offline": "{{owner}}’s computer is offline. Messages wait and send when it’s back.",
+      "back": "Back to bots",
+      "removedTitle": "You no longer have access to {{name}}",
+      "removedTitleUnnamed": "You no longer have access to this bot",
+      "removedBody": "{{owner}} stopped sharing it with you.",
+      "backToBots": "Back to bots",
+      "newChat": "New chat",
+      "yourChats": "Your chats",
+      "backLabel": "Bots",
+      "reconnecting": "Reconnecting to {{owner}}’s computer…"
     },
     "upcoming": {
       "needsSignIn": "Needs sign-in"
@@ -8873,7 +8974,7 @@
     "workspacesAllBut": "All but {{names}}",
     "workspacesNone": "None",
     "appliesToNew": "Applies to new sessions",
-    "restartSessions": "Restart {{count}} sessions",
+    "restartAction": "Restart",
     "restarted": "Restarted {{count}} sessions",
     "agentFileTitle": "Turn on {{server}} for {{agent}}?",
     "agentFileMessage": "Orca will keep your MCP servers in {{agent}}’s settings file ({{file}}). Your own entries stay as they are.",
@@ -8908,8 +9009,6 @@
     "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
     "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",
     "appliesWithBusy": "Applies to new sessions · {{count}} busy",
-    "restartSessions_one": "Restart {{count}} session",
-    "restartSessions_other": "Restart {{count}} sessions",
     "restartSkippedOnly_one": "Couldn’t restart {{count}} session (busy or closed)",
     "restartSkippedOnly_other": "Couldn’t restart {{count}} sessions (busy or closed)",
     "restartNoneLeft": "No sessions needed a restart",

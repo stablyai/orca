@@ -101,6 +101,14 @@ export const SendParams = lazyZodSchema(() =>
       selection: AgentSessionSelectionSchema.optional(),
       /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v1. */
       optionsAgent: StructuredAgent.optional(),
+      targetSelection: z
+        .object({
+          agent: StructuredAgent,
+          options: AgentSessionOptions.optional(),
+          permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
+        })
+        .strict()
+        .optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
       usageLimitContinuation: z

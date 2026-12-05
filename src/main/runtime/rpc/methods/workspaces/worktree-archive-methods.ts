@@ -6,6 +6,7 @@ import {
   queueWorkspaceArchive,
   queueWorkspaceRestore
 } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
+import { worktreeRemovalTargetHost } from '../../../workspaces/catalog/runtime-worktree-selection'
 import { defineMethod } from '../../core'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 
@@ -14,6 +15,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
   defineMethod({
     name: 'worktree.archive',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorktreeArchive,
     handler: async (params, { runtime }) => {
       const hostId = resolvePairedCallerHostId(
@@ -21,14 +23,18 @@ export const WORKTREE_ARCHIVE_METHODS = [
         params.worktree,
         params.hostId
       )
-      return queueWorkspaceArchive(runtime, params.worktree, hostId, () =>
-        runtime.archiveManagedWorktree(params.worktree, hostId ? { hostId } : {})
+      const target = await runtime.resolveWorktreeRemovalTarget(params.worktree, hostId)
+      const selector = `id:${target.id}`
+      const selectedHost = worktreeRemovalTargetHost(target, hostId)
+      return queueWorkspaceArchive(runtime, target.id, selectedHost, () =>
+        runtime.archiveManagedWorktree(selector, { hostId: selectedHost, resolvedTarget: target })
       )
     }
   }),
   defineMethod({
     name: 'worktree.restore',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorktreeRestore,
     handler: async (params, { runtime }) => {
       const hostId = resolvePairedCallerHostId(

@@ -32,7 +32,7 @@ import { resetSharedControlSupport } from './connections/runtime-environment-sha
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
-import { readSavedRuntimeEnvironmentIds } from './catalog/runtime-environment-saved-ids'
+import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { hasLoadedPairedRuntimeBrowserClientHosts } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   forgetPortForwardsOfRemovedEnvironments,
@@ -133,9 +133,9 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
-/** One registry read proves which servers are gone; their sessions and port forwards go with them. */
+/** The known hosts prove which are gone; their sessions and port forwards go with them. */
 async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
-  const known = await readSavedRuntimeEnvironmentIds(getUserDataPath())
+  const known = await readKnownRuntimeHostIds(getUserDataPath())
   try {
     reconcileOrphanedRuntimeSessions(store, known)
   } catch (error) {
@@ -146,12 +146,20 @@ async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
+let retireRemovedHosts: (() => Promise<void>) | null = null
+
+/** A share ended or was removed: its host's saved session goes now, not at a later restart. */
+export function retireStateOfEndedSharedHosts(): Promise<void> {
+  return retireRemovedHosts?.() ?? Promise.resolve()
+}
 
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
+  readDesktopConnectorAccount: () => string | null,
   hostInitialization?: Promise<void>
 ): Promise<void> {
   stopPreferenceWatch?.()
+  retireRemovedHosts = () => retireStateOfRemovedEnvironments(store)
   stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
     // CLI and recipe removals skip the Settings path; drop their session partitions here too.
     await retireStateOfRemovedEnvironments(store)
@@ -175,6 +183,7 @@ export async function registerRuntimeEnvironmentHandlers(
   registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
+    readDesktopConnectorAccount,
     (environment, method, response) =>
       recordHostRepoCatalogAnswer(store, environment, method, response),
     store

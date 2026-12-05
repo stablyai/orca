@@ -91,7 +91,7 @@ async function open(): Promise<void> {
     if (beforeInitialization) {
       await initializeJournalDomainDatabase(stateDirectory)
     }
-    const opened = openJournalDomainDatabase(workerData.filename)
+    const opened = openJournalDomainDatabase(workerData.filename, workerData.measureWriteVolume)
     db = opened.db
     try {
       destinationMain = legacyDestinationMain(workerData.filename)
