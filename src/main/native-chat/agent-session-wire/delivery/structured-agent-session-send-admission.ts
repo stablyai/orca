@@ -20,7 +20,11 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
+import {
+  filterSupportedSwitchOptions,
+  queuedPickApprovalRefusal
+} from '../operations/structured-agent-session-provider-handoff'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
 export type StructuredSendAdmissionParams = {
@@ -96,6 +100,21 @@ export async function admitStructuredAgentSessionSend(
     (await ctx.currentWork?.())?.working() === true
   ) {
     targetSelection = undefined
+  }
+  // Refused now, with a reason the composer words, rather than as a card that can never send.
+  const approvalRefusal =
+    targetSelection && record && targetSelection.agent !== record.provider
+      ? queuedPickApprovalRefusal(targetSelection.agent, record)
+      : undefined
+  if (approvalRefusal) {
+    return {
+      ok: false as const,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'pickDropsApprovals' },
+        approvalRefusal
+      )
+    }
   }
   const staleOptionsAgent = Boolean(
     params.optionsAgent && record && params.optionsAgent !== record.provider
