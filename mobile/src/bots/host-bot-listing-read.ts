@@ -93,6 +93,7 @@ export async function readHostBotListing(
     worktreeLineage: links.lineage,
     ...(createRefusal ? { createRefusal } : {}),
     takesTemplates: bots.takesTemplates,
+    ...(bots.takesPin ? { takesPin: true as const } : {}),
     // Groups read on their own: a failed read leaves them out, and the list reads again.
     ...(groups ? { groups } : {})
   }

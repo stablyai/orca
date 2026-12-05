@@ -1,5 +1,6 @@
 // Reorder the computer's bots and groups, one order shared with its sidebar, when it sorts them Manual.
 // The phone's host list is virtualized, so the drag happens here, on the drag list Terminal shortcuts use.
+// Pinned rows and the rest are two lists: a drag never moves a row across the pin.
 import { useCallback, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 import Animated, {
@@ -15,7 +16,8 @@ import {
   LIST_FACE_INSET,
   LIST_FACE_SLOT,
   LIST_ROW_PADDING,
-  ListGroup
+  ListGroup,
+  SectionHeader
 } from '../components/list/ListGroup'
 import { DragReorderList } from '../components/reorder/DragReorderList'
 import { setDragReorderScrollEnabled } from '../components/reorder/drag-reorder-scroll-lock'
@@ -40,29 +42,38 @@ type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
   id: string
   name: string
   kind: 'bot' | 'group'
+  pinned: boolean
   faces: { id: string; avatar: ReturnType<typeof mobileBotAvatarSource> }[]
 }
 
-/** The listing's bots and groups in their saved order, as the Bots section lists them in Manual. */
+/** The listing's bots and groups in their saved order, pinned ones first, as the Bots section
+ *  lists them in Manual. */
 export function botsReorderEntries(listing: ListedHostBots): Entry[] {
   const face = (bot: ListedHostBots['bots'][number]) => ({
     id: bot.id,
     avatar: mobileBotAvatarSource(bot)
   })
-  return sortBotsBySidebarOrder<Entry>([
+  const saved = sortBotsBySidebarOrder<Entry>([
     ...listing.bots.map((bot) => ({
       ...bot,
       key: `bot:${bot.id}`,
       kind: 'bot' as const,
+      pinned: bot.pinnedAt !== undefined,
       faces: [face(bot)]
     })),
     ...(listing.groups ?? []).map((group) => ({
       ...group,
       key: `group:${group.id}`,
       kind: 'group' as const,
+      pinned: group.pinnedAt !== undefined,
       faces: botGroupMemberBots(group, listing.bots).map(face)
     }))
   ])
+  return pinnedFirst(saved)
+}
+
+function pinnedFirst(entries: readonly Entry[]): Entry[] {
+  return [...entries.filter((entry) => entry.pinned), ...entries.filter((entry) => !entry.pinned)]
 }
 
 /** `entries` in the order of `keys`; a row not in it (made since) leads, as a new row does. */
@@ -134,7 +145,9 @@ function Content({
   ) {
     setDropped(null)
   }
-  const entries = dropped ? orderByKeys(live, dropped) : live
+  // A row pinned since the drop keeps to its part.
+  const entries = pinnedFirst(dropped ? orderByKeys(live, dropped) : live)
+  const parts = [entries.filter((entry) => entry.pinned), entries.filter((entry) => !entry.pinned)]
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
   const scrollOffsetY = useSharedValue(0)
   const scrollContentHeight = useSharedValue(0)
@@ -146,13 +159,15 @@ function Content({
     (active: boolean) => setDragReorderScrollEnabled(scrollRef, !active),
     [scrollRef]
   )
-  const reorder = (keys: string[]) => {
-    const next = orderByKeys(live, keys)
-    const slots = orderSlots(live)
-    // Every row is written: a second drop can land before the host's re-read says what the first
-    // saved, and a full write leaves no two rows in one place.
+  const reorder = (pinned: boolean, keys: string[]) => {
+    const part = live.filter((entry) => entry.pinned === pinned)
+    const next = orderByKeys(part, keys)
+    const slots = orderSlots(part)
+    // Every row of the part is written: a second drop can land before the host's re-read says what
+    // the first saved, and a full write leaves no two rows in one place.
     const moved = next.map((entry, index) => ({ entry, order: slots[index]! }))
-    setDropped(keys)
+    const others = entries.filter((entry) => entry.pinned !== pinned).map((entry) => entry.key)
+    setDropped(pinned ? [...keys, ...others] : [...others, ...keys])
     if (!client) {
       return
     }
@@ -198,37 +213,48 @@ function Content({
           scrollContentHeight.value = height
         }}
       >
-        <ListGroup>
-          <DragReorderList
-            items={entries}
-            itemKey={(entry) => entry.key}
-            rowHeight={ROW_HEIGHT}
-            separatorInset={LIST_FACE_INSET}
-            scrollRef={scrollRef}
-            scrollOffsetY={scrollOffsetY}
-            scrollContentHeight={scrollContentHeight}
-            onDragActiveChange={onDragActiveChange}
-            onReorder={reorder}
-            renderRow={(entry) => (
-              <View style={styles.row}>
-                {entry.kind === 'group' ? (
-                  <MobileBotFaceStack
-                    faces={entry.faces}
-                    slot={FACE}
-                    ringColor={colors.sheetGroup}
-                  />
-                ) : entry.faces[0] ? (
-                  <MobileBotAvatar avatar={entry.faces[0].avatar} size={FACE} />
-                ) : (
-                  <View style={styles.face} />
-                )}
-                <Text style={styles.name} numberOfLines={1}>
-                  {entry.name}
-                </Text>
-              </View>
-            )}
-          />
-        </ListGroup>
+        {parts.map((part, index) =>
+          part.length === 0 ? null : (
+            <View key={index === 0 ? 'pinned' : 'rest'}>
+              {index === 0 ? (
+                <SectionHeader title={t('bots.row.pinned', 'Pinned')} first />
+              ) : parts[0]!.length > 0 ? (
+                <View style={styles.partGap} />
+              ) : null}
+              <ListGroup>
+                <DragReorderList
+                  items={part}
+                  itemKey={(entry) => entry.key}
+                  rowHeight={ROW_HEIGHT}
+                  separatorInset={LIST_FACE_INSET}
+                  scrollRef={scrollRef}
+                  scrollOffsetY={scrollOffsetY}
+                  scrollContentHeight={scrollContentHeight}
+                  onDragActiveChange={onDragActiveChange}
+                  onReorder={(keys) => reorder(index === 0, keys)}
+                  renderRow={(entry) => (
+                    <View style={styles.row}>
+                      {entry.kind === 'group' ? (
+                        <MobileBotFaceStack
+                          faces={entry.faces}
+                          slot={FACE}
+                          ringColor={colors.sheetGroup}
+                        />
+                      ) : entry.faces[0] ? (
+                        <MobileBotAvatar avatar={entry.faces[0].avatar} size={FACE} />
+                      ) : (
+                        <View style={styles.face} />
+                      )}
+                      <Text style={styles.name} numberOfLines={1}>
+                        {entry.name}
+                      </Text>
+                    </View>
+                  )}
+                />
+              </ListGroup>
+            </View>
+          )
+        )}
       </Animated.ScrollView>
     </View>
   )
@@ -246,5 +272,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: LIST_ROW_PADDING
   },
   face: { width: FACE },
+  partGap: { height: spacing.lg },
   name: { ...type.rowTitle, flex: 1, fontWeight: '500', color: colors.textPrimary }
 }))

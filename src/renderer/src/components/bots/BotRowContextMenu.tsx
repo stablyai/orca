@@ -7,6 +7,8 @@ import {
   Copy,
   Pause,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   Settings,
   Trash2,
@@ -21,6 +23,9 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -30,12 +35,32 @@ import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
 
+/** Pin or Unpin a Bots row: pinned rows lead the list whatever the sort. */
+export type BotSidebarRowPin = { pinned: boolean; onToggle: () => void }
+
+/** A bot's pin, saved on its record as its place is; none for a teammate's agent (its record is its
+ *  owner's) or on a host too old to keep one. */
+export function useBotRowPin(bot: Bot): BotSidebarRowPin | undefined {
+  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const takesPin = useBotHostHas(bot.hostId, BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY)
+  return shared || !takesPin
+    ? undefined
+    : {
+        pinned: bot.pinnedAt !== undefined,
+        onToggle: () =>
+          void updateBot(bot, { pinnedAt: bot.pinnedAt === undefined ? Date.now() : null }).catch(
+            (error: unknown) => toast.error(botErrorMessage(error))
+          )
+      }
+}
+
 export function BotSidebarRowMenuContent({
   workspaceId,
   hostId,
   isUnread,
   actionsDisabled = false,
   onRename,
+  pin,
   menuItems,
   menuFooter
 }: {
@@ -44,6 +69,7 @@ export function BotSidebarRowMenuContent({
   isUnread: boolean
   actionsDisabled?: boolean
   onRename: () => void
+  pin?: BotSidebarRowPin
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
 }): React.JSX.Element {
@@ -56,6 +82,12 @@ export function BotSidebarRowMenuContent({
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
       </ContextMenuItem>
+      {pin ? (
+        <ContextMenuItem disabled={actionsDisabled} onSelect={pin.onToggle}>
+          {pin.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+          {pin.pinned ? t('bots.row.unpin', 'Unpin') : t('bots.row.pin', 'Pin')}
+        </ContextMenuItem>
+      ) : null}
       {menuItems}
       <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
@@ -145,6 +177,7 @@ export function BotRowContextMenuContent({
   onRename: () => void
 }): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
+  const pin = useBotRowPin(bot)
   const workspaceId = folderWorkspaceKey(home.id)
   const isUnread = home.isUnread && !offline
   return (
@@ -154,6 +187,7 @@ export function BotRowContextMenuContent({
       isUnread={isUnread}
       actionsDisabled={offline}
       onRename={onRename}
+      pin={pin}
       menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
       menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
     />

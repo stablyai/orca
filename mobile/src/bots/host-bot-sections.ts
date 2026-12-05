@@ -163,10 +163,12 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
   const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
   const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
+  // A search ranks its matches without the pins, as the desktop's does.
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
     view,
-    ({ drawn: entry }) => entry.activity
+    ({ drawn: entry }) => entry.activity,
+    { pinnedFirst: !searching }
   ).map(({ drawn: entry }) => entry)
   // Matching paused bots the options hide are counted, as the desktop's search does.
   const pausedMatches =

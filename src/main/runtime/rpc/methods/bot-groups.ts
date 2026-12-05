@@ -76,7 +76,12 @@ export const BOT_GROUP_METHODS = [
       context.runtime.bots.assertEnabled()
       const groups = runtimeBotGroups(context.runtime)
       groups.store.get(params.groupId)
-      groups.store.setSidebarOrder(params.groupId, params.sidebarOrder)
+      if (params.sidebarOrder !== undefined) {
+        groups.store.setSidebarOrder(params.groupId, params.sidebarOrder)
+      }
+      if (params.pinnedAt !== undefined) {
+        groups.store.setPinnedAt(params.groupId, params.pinnedAt)
+      }
       groups.changed()
       return { ok: true }
     }

@@ -53,6 +53,8 @@ export const phoneBotSchema = z.looseObject({
   // The link a bot was made from, so opening that link again offers it.
   sharedFrom: BotSchema.shape.sharedFrom,
   createdAt: salvagedOptional('createdAt', z.number()),
+  // Pinned rows lead the Bots list, as on the desktop.
+  pinnedAt: salvagedOptional('pinnedAt', z.number()),
   // Most recent first where Connect Slack lists the host's other workspaces.
   updatedAt: salvagedOptional('updatedAt', z.number())
 })
@@ -64,7 +66,7 @@ export type ListedBot = Pick<
   PhoneBot,
   'id' | 'name' | 'folderWorkspaceId' | 'avatar' | 'paused' | 'chatSessionId'
 > &
-  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt'>>
+  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt' | 'pinnedAt'>>
 
 /** The bot's saved state as a phone edit returns it. */
 export const phoneBotReply = z.looseObject({ bot: phoneBotSchema })
