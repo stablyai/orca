@@ -101,13 +101,13 @@ export function MobileNativeChatComposer({
   onNeedSkills,
   stop = null,
   sendFollowUp = null,
-  fitScreenCorners = false,
-  widthToggle = null,
-  steerHead
+  steerHead,
+  ...corner
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
-  const styles = composerCornerStyles(useThemedStyles(stylesSheet), fitScreenCorners)
-  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: widthToggle }
+  const styles = composerCornerStyles(useThemedStyles(stylesSheet), corner.fitScreenCorners)
+  // prettier-ignore
+  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: corner.widthToggle ?? null }
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
