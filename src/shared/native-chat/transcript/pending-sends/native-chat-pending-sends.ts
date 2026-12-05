@@ -29,8 +29,10 @@ export type NativeChatPendingSend = {
   matchingAfterTimestamp?: number
   /** Pathless image rows already claimed by pruned sends, so this send cannot reclaim them. */
   claimedImageRowIds?: readonly string[]
-  /** User rows already claimed by pruned sends, so remaining sends cannot reuse them for glued matches. */
+  /** User rows already claimed by exact-matched pruned sends, excluded from glued reuse. */
   claimedUserRowIds?: readonly string[]
+  /** User rows already claimed by glued pruned sends, excluded from both exact and glued reuse. */
+  claimedGluedRowIds?: readonly string[]
 }
 
 /** Release claims from other provider sessions so resumed history cannot retire a newer identical send. */
@@ -61,7 +63,7 @@ export function releaseEmptyTranscriptClaims(
 
 function carriedRowClaims(
   pending: readonly NativeChatPendingSend[],
-  field: 'claimedImageRowIds' | 'claimedUserRowIds'
+  field: 'claimedImageRowIds' | 'claimedUserRowIds' | 'claimedGluedRowIds'
 ): Set<string> {
   return new Set(pending.flatMap((entry) => entry[field] ?? []))
 }
@@ -75,17 +77,27 @@ export function prunePendingSends<T extends NativeChatPendingSend>(
     return pending
   }
   const claimedImageRows = carriedRowClaims(pending, 'claimedImageRowIds')
-  const claimedUserRows = carriedRowClaims(pending, 'claimedUserRowIds')
+  const claimedExactRows = carriedRowClaims(pending, 'claimedUserRowIds')
+  const claimedGluedRows = carriedRowClaims(pending, 'claimedGluedRowIds')
   const carriedImageCount = claimedImageRows.size
-  const carriedUserCount = claimedUserRows.size
+  const carriedExactCount = claimedExactRows.size
+  const carriedGluedCount = claimedGluedRows.size
   // Lost Enter can glue sends into one transcript row; retire them after the assistant advances.
-  const entries = reconcilePendingSends(pending, messages, claimedImageRows, claimedUserRows, true)
+  const entries = reconcilePendingSends(
+    pending,
+    messages,
+    claimedImageRows,
+    claimedExactRows,
+    claimedGluedRows,
+    true
+  )
   const kept = entries.filter((state) => !state.retired)
   if (kept.length === pending.length) {
     return pending
   }
   const carryImages = claimedImageRows.size !== carriedImageCount ? [...claimedImageRows] : null
-  const carryUsers = claimedUserRows.size !== carriedUserCount ? [...claimedUserRows] : null
+  const carryExact = claimedExactRows.size !== carriedExactCount ? [...claimedExactRows] : null
+  const carryGlued = claimedGluedRows.size !== carriedGluedCount ? [...claimedGluedRows] : null
   return kept.map((state) => {
     const entry = pending[state.index]!
     const nextOccurrence =
@@ -93,14 +105,16 @@ export function prunePendingSends<T extends NativeChatPendingSend>(
         ? Math.max(1, entry.matchingOccurrence - state.gluedReduced)
         : undefined
     const withImageClaims = carryImages !== null && Boolean(entry.imagePaths?.length)
-    const withUserClaims = carryUsers !== null
-    if (!withImageClaims && !withUserClaims && nextOccurrence === undefined) {
+    const withExactClaims = carryExact !== null
+    const withGluedClaims = carryGlued !== null
+    if (!withImageClaims && !withExactClaims && !withGluedClaims && nextOccurrence === undefined) {
       return entry
     }
     return {
       ...entry,
       ...(withImageClaims ? { claimedImageRowIds: carryImages } : {}),
-      ...(withUserClaims ? { claimedUserRowIds: carryUsers } : {}),
+      ...(withExactClaims ? { claimedUserRowIds: carryExact } : {}),
+      ...(withGluedClaims ? { claimedGluedRowIds: carryGlued } : {}),
       ...(nextOccurrence !== undefined ? { matchingOccurrence: nextOccurrence } : {})
     }
   })
@@ -120,6 +134,7 @@ export function visibleNativeChatPendingSends<T extends NativeChatPendingSend>(
     existingMessages,
     carriedRowClaims(pending, 'claimedImageRowIds'),
     carriedRowClaims(pending, 'claimedUserRowIds'),
+    carriedRowClaims(pending, 'claimedGluedRowIds'),
     false
   )
   return entries.flatMap((state) => (state.retired ? [] : [pending[state.index]!]))

@@ -21,6 +21,8 @@ export type GluedPendingPiece = {
   readonly pathPrefixes: readonly string[]
   readonly signature: string
   readonly hash: number
+  readonly lineSignature: string
+  readonly lineHash: number
   readonly firstLines: readonly string[]
   readonly needles: readonly TextNeedle[]
 }
@@ -107,14 +109,17 @@ export function extendMatchState(
   state: MatchState,
   index: number,
   piece: GluedPendingPiece,
-  consumedContinuation = false
+  consumedContinuation = false,
+  byLines = false
 ): MatchState {
   const prev = state.step
-  const hash = (Math.imul(prev?.hash ?? 2166136261, 16777619) ^ piece.hash) >>> 0
+  const signature = byLines ? piece.lineSignature : piece.signature
+  const pieceHash = byLines ? piece.lineHash : piece.hash
+  const hash = (Math.imul(prev?.hash ?? 2166136261, 16777619) ^ pieceHash) >>> 0
   return {
     step: {
       index,
-      signature: piece.signature,
+      signature,
       hash,
       count: (prev?.count ?? 0) + 1,
       continued: Boolean(prev?.continued || consumedContinuation),
@@ -281,7 +286,9 @@ export function prepareGluedPendingPiece(
   const lines =
     continuation !== null ? normalizeNativeChatUserLines(rawText.slice(0, -1)) : literalLines
   const isContinuation = continuation !== null
-  const signature = `${isContinuation ? literal : text}\x1f${pathPrefixes.join('\x1e')}`
+  const prefixKey = pathPrefixes.join('\x1e')
+  const signature = `${isContinuation ? literal : text}\x1f${prefixKey}`
+  const lineSignature = `${(isContinuation ? literalLines : lines).join('\n')}\x1f${prefixKey}`
   return {
     index,
     text,
@@ -292,6 +299,8 @@ export function prepareGluedPendingPiece(
     pathPrefixes,
     signature,
     hash: fnv1a(signature),
+    lineSignature,
+    lineHash: fnv1a(lineSignature),
     firstLines: buildFirstLines(text, literal, lines, literalLines, isContinuation, pathPrefixes),
     needles: buildTextNeedles(text, literal, isContinuation, pathPrefixes)
   }

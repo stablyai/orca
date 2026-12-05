@@ -130,7 +130,8 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
   pending: T[],
   messages: readonly NativeChatMessage[],
   claimedImageRows: Set<string>,
-  claimedUserRows: Set<string>,
+  claimedExactRows: Set<string>,
+  claimedGluedRows: Set<string>,
   advancedOnly: boolean
 ): PendingReconcileEntry[] {
   const limit = advancedOnly
@@ -170,7 +171,12 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
   })
 
   for (const row of userRows) {
+    // A row already claimed by a glued match cannot satisfy any exact or glued send again.
+    if (claimedGluedRows.has(row.id)) {
+      continue
+    }
     let claimedByExact = false
+    let matchedWholeSend = false
     for (const state of entries) {
       if (state.retired) {
         continue
@@ -188,6 +194,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       if (rowKey !== state.contentKey) {
         continue
       }
+      matchedWholeSend = true
       state.exactSeen += 1
       const needed = Math.max(1, state.baseOccurrence - state.gluedReduced)
       if (state.exactSeen >= needed) {
@@ -196,10 +203,10 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       }
     }
     if (claimedByExact) {
-      claimedUserRows.add(row.id)
+      claimedExactRows.add(row.id)
       continue
     }
-    if (!row.normalizedText || claimedUserRows.has(row.id)) {
+    if (!row.normalizedText || matchedWholeSend || claimedExactRows.has(row.id)) {
       continue
     }
     const openPieces: GluedPendingPiece[] = []
@@ -227,7 +234,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
     if (matched.length === 0) {
       continue
     }
-    claimedUserRows.add(row.id)
+    claimedGluedRows.add(row.id)
     for (const openIndex of matched) {
       const piece = openPieces[openIndex]
       if (!piece) {

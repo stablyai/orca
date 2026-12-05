@@ -26,7 +26,7 @@ export type UnconfirmedSend = {
 export type PendingImagePreviewEcho = Pick<
   NativeChatPendingSend,
   'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence'
-> & { images?: string[] }
+> & { images?: string[]; imagePreviewOccurrence?: number }
 
 export type SentImagePreview = {
   messageId: string
@@ -166,9 +166,10 @@ export function findLandedImagePreviewEchoes(
     })
     const tailIndex = foldedBoundaryIndex(readFoldTargets, messageIndexById, entry.afterMessageId)
     // Same boundary-relative occurrence as the shared pending rule, so older identical rows cannot bind.
+    const occurrence = entry.imagePreviewOccurrence ?? nativeChatPendingOccurrence(entry, 0)
     const candidate = candidates.filter(
       (message) => tailIndex === undefined || (messageIndexById.get(message.id) ?? -1) > tailIndex
-    )[nativeChatPendingOccurrence(entry, 0) - 1]
+    )[occurrence - 1]
     if (!candidate || claimedMessageIds.has(candidate.id)) {
       continue
     }

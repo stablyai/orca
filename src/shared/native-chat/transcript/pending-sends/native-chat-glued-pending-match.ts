@@ -41,7 +41,7 @@ function collectPieceLineTransitions(
   out: Transition[]
 ): void {
   const push = (end: number, opens: boolean) => {
-    out.push({ end, state: extendMatchState(state, index, piece, opens), opens })
+    out.push({ end, state: extendMatchState(state, index, piece, opens, true), opens })
   }
   const tryLines = (lines: readonly string[], collapsed: string, opens: boolean): boolean => {
     if (lines.length === 0) {
@@ -285,9 +285,6 @@ export function pendingPiecesRepresentedByUserRow(
       return []
     }
     const byText = matchPendingPiecesByText(pieces, row.text)
-    if (byText.kind === 'ambiguous') {
-      return []
-    }
     if (byText.kind === 'complete' && byText.continued) {
       return byText.indices
     }

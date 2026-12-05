@@ -97,7 +97,7 @@ export function normalizedNativeChatUserMessageLines(message: NativeChatMessage)
     message.blocks
       .filter(isTextBlock)
       .map((block) => unwrapClaudePastedContent(block.text))
-      .join('\n')
+      .join(' ')
   )
 }
 

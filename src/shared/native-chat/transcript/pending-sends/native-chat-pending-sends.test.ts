@@ -201,9 +201,15 @@ describe('merged prompt', () => {
       'ask',
       'tail\\'
     ])
+
+    const lineContinuation = [send('0', 'first'), asks[0]!, send('2', 'ask'), send('3', 'tail\\')]
+    expect(remaining(lineContinuation, row('merged', 'user', 'first ask\ntail\nmore'))).toEqual([
+      'first',
+      'ask'
+    ])
   })
 
-  it('enforces newline boundaries and rejects ambiguous space-glued splits', () => {
+  it('enforces newline boundaries and rejects ambiguous line or space-glued splits', () => {
     const pending = [send('0', 'first'), asks[0]!, send('2', 'ask'), asks[1]!]
     const newlineMerged = row('merged', 'user', 'first ask\nsecond ask')
     expect(remaining(pending, newlineMerged)).toEqual(['first', 'ask'])
@@ -222,6 +228,61 @@ describe('merged prompt', () => {
       'first ask second',
       'ask'
     ])
+
+    const lineShapeAmbiguous = [send('0', 'a\nb'), send('1', 'a b'), send('2', 'c')]
+    expect(remaining(lineShapeAmbiguous, row('merged', 'user', 'a b\nc'))).toEqual([
+      'a\nb',
+      'a b',
+      'c'
+    ])
+  })
+
+  it('does not treat separate text blocks as newlines', () => {
+    const multiBlock: NativeChatMessage = {
+      id: 'merged',
+      role: 'user',
+      source: 'transcript',
+      timestamp: null,
+      blocks: [
+        { type: 'text', text: 'a' },
+        { type: 'text', text: 'b c' }
+      ]
+    }
+    expect(remaining([send('1', 'a b'), send('2', 'c')], multiBlock)).toEqual([])
+  })
+
+  it('does not credit a claimed glued row or incomplete whole send across exact/glued passes', () => {
+    const exactRow = row('m1', 'user', 'alpha\nbeta')
+    const foldedRow = row('m2', 'user', 'alpha\nbeta')
+    const r1 = row('r1', 'assistant', 'r1')
+    const r2 = row('r2', 'assistant', 'r2')
+    const pending = [
+      send('whole-1', 'alpha\nbeta'),
+      send('whole-2', 'alpha\nbeta', undefined, { matchingOccurrence: 2 }),
+      send('a', 'alpha'),
+      send('b', 'beta')
+    ]
+    const afterExact = prunePendingSends(pending, [prompt, busy, exactRow, r1])
+    expect(afterExact.map((e) => e.id)).toEqual(['whole-2', 'a', 'b'])
+    // While exactRow is paged out, whole-2 still needs occurrence 2; foldedRow must not split into a+b.
+    const whilePagedOut = prunePendingSends(afterExact, [busy, foldedRow, r2])
+    expect(whilePagedOut.map((e) => e.id)).toEqual(['whole-2', 'a', 'b'])
+    // Once a glued row retires a+b, it must never later count toward whole-2's exact occurrence.
+    const gluedOnly = prunePendingSends(
+      [send('a', 'alpha'), send('b', 'beta')],
+      [busy, foldedRow, r2]
+    )
+    expect(gluedOnly).toEqual([])
+    const carriedWhole = [
+      send('whole-2', 'alpha\nbeta', undefined, {
+        matchingOccurrence: 2,
+        claimedUserRowIds: ['m1'],
+        claimedGluedRowIds: ['m2']
+      })
+    ]
+    expect(
+      prunePendingSends(carriedWhole, [prompt, busy, exactRow, r1, foldedRow, r2]).map((e) => e.id)
+    ).toEqual(['whole-2'])
   })
 
   it('does not let an older send with an unmatched boundary block newer glued sends', () => {
@@ -230,7 +291,7 @@ describe('merged prompt', () => {
     const timedMerged = row('merged', 'user', 'first ask\nsecond ask', [], 1200)
     const timedReply = row('reply', 'assistant', 'done', [], 1300)
     const pending = [
-      send('0', 'never delivered', undefined, {
+      send('0', 'first ask', undefined, {
         afterMessageId: null,
         afterMessageTimestamp: null,
         sentAt: 5000
@@ -240,13 +301,13 @@ describe('merged prompt', () => {
     ]
     expect(
       prunePendingSends(pending, [timedPrompt, timedBusy, timedMerged, timedReply]).map(
-        (entry) => entry.text
+        (entry) => entry.id
       )
-    ).toEqual(['never delivered'])
+    ).toEqual(['0'])
     expect(
       visibleNativeChatPendingSends(pending, [timedPrompt, timedBusy, timedMerged]).map(
-        (entry) => entry.text
+        (entry) => entry.id
       )
-    ).toEqual(['never delivered'])
+    ).toEqual(['0'])
   })
 })
