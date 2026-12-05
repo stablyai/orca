@@ -146,16 +146,21 @@ function beginAccountSwitch(
           if (auto.isAccountMutationIdle?.(provider) === false) {
             continue
           }
+          let failed = false
           const moved = await switchAccountAfterLimit({
             provider,
             hostId: store.hostId,
             cuts: candidates,
             isCurrent,
             commitAtCut
-          }).catch(warn)
+          }).catch((error) => {
+            failed = true
+            warn(error)
+            return undefined
+          })
           if (moved) {
             skipped.delete(provider)
-          } else if (auto.isAccountMutationIdle?.(provider) !== false) {
+          } else if (!failed && auto.isAccountMutationIdle?.(provider) !== false) {
             skipped.set(provider, { stamp, at: now })
           }
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {

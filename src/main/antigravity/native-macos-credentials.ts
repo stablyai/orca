@@ -299,10 +299,13 @@ export async function writeAntigravityMacOSCredential(
   beforeWrite?.()
   const result = await runSecurity(['-i'], secretWaitMs(), input)
   if (result.code !== 0 || result.timedOut || result.signal || result.outputTruncated) {
-    throw (
+    const error =
       accessFailure(result) ??
       new Error('The Antigravity macOS credential store could not be updated.')
-    )
+    // Timeout/signal/truncation after `security -i` started may already have updated the keychain item.
+    throw result.timedOut || result.signal || result.outputTruncated
+      ? markPublishedError(error)
+      : error
   }
   try {
     const actual = await readAntigravityMacOSCredential(target)

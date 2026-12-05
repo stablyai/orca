@@ -190,7 +190,10 @@ export async function readAntigravityLinuxCredential(options?: {
   return (await resolveAgyCollection(signal)) ? lookup(signal) : null
 }
 
-export async function writeAntigravityLinuxCredential(contents: string): Promise<void> {
+export async function writeAntigravityLinuxCredential(
+  contents: string,
+  beforeWrite?: () => void
+): Promise<void> {
   requireLinux()
   parseAntigravityNativeCredential(contents)
   if (Buffer.byteLength(contents) > MAX_SECRET_BYTES) {
@@ -200,6 +203,7 @@ export async function writeAntigravityLinuxCredential(contents: string): Promise
   if (!collection) {
     throw new Error('The Antigravity Linux keyring is unavailable.')
   }
+  beforeWrite?.()
   // Same attributes and collection as go-keyring, so the store replaces agy's item in place.
   const result = await run(
     'secret-tool',

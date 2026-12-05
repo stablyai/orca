@@ -54,10 +54,7 @@ function hostKeyring(): {
   if (process.platform === 'linux') {
     return {
       read: readAntigravityLinuxCredential,
-      write: async (contents, beforeWrite) => {
-        beforeWrite?.()
-        await writeAntigravityLinuxCredential(contents)
-      }
+      write: (contents, beforeWrite) => writeAntigravityLinuxCredential(contents, beforeWrite)
     }
   }
   throw new Error('Native Antigravity account switching is not supported on this host.')

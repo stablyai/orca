@@ -139,12 +139,7 @@ export async function selectNextHostAccount(input: {
     if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
       continue
     }
-    const failure = reading?.usageMetadata?.failureKind
-    if (
-      failure === 'missing-credentials' ||
-      failure === 'stale-token' ||
-      (await login.checkLogin?.()) !== true
-    ) {
+    if ((await login.checkLogin?.()) !== true) {
       continue
     }
     history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)

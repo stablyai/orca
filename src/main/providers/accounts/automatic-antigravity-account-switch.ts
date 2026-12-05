@@ -258,7 +258,12 @@ export async function switchAntigravityAfterLimit(
               await deps.flushState()
               const personal = await agySignsInWithPersonalGoogle(homePath)
               return () => {
-                if (!personal || !current() || resetAt <= deps.now()) {
+                if (
+                  !personal ||
+                  !current() ||
+                  resetAt <= deps.now() ||
+                  !isAgyCredentialSignedIn(chosen.parsed, deps.now())
+                ) {
                   throw new AntigravitySelectionSuperseded()
                 }
                 releaseWrite = reserveAntigravityAutomaticLoginWrite()
