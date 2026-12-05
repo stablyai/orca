@@ -28,9 +28,11 @@ export function observeRunSession(
   // Orca's own prompt goes in as launch input, so typed input after the run started is a person's.
   const typedByUser = typedAt !== null && typedAt > (run.dispatchedAt ?? run.startedAt ?? 0)
   if (!row) {
-    // No agent report (e.g. right after a restart): a finished run counts as idle.
+    // No agent report (e.g. right after a restart): a saved idle or waiting timer stands; otherwise a
+    // finished run counts as idle.
+    const saved = run.session?.phase === 'idle' || run.session?.phase === 'waiting'
     return {
-      phase: isFinalAutomationRunStatus(run.status) ? 'idle' : null,
+      phase: !saved && isFinalAutomationRunStatus(run.status) ? 'idle' : null,
       since: null,
       typedByUser
     }

@@ -123,12 +123,17 @@ export function automationRunChats(
         return false
       }
       const live = liveSession(run.chatSessionId)
-      // A tab replaced meanwhile is not this run's to close: its session stays tracked.
-      const committed = await closeChatTab(runtime, live, () => host, { onlyIfClosed: true })
-      if (committed) {
+      // A tab replaced meanwhile is not this run's to close: its session stays tracked. A message
+      // or a viewer that arrived while the tab was hidden keeps the agent running.
+      let kept = false
+      const committed = await closeChatTab(runtime, live, () => host, {
+        onlyIfClosed: true,
+        keepAgent: () => (kept = typedSinceFirstSight(live) || runChatViewedNow(run))
+      })
+      if (committed && !kept) {
         runOwnSends.delete(live)
       }
-      return committed
+      return committed && !kept
     },
     closedReason: () => undefined
   }

@@ -19,7 +19,7 @@ export type RunSessionCloseDeps = {
   observeRunSession: (run: AutomationRun) => ObservedRunSession
   /** Someone has the session on screen now; its close waits until they leave. */
   viewedNow: (run: AutomationRun) => boolean
-  /** Stop the process and drop the run's tab and its resume record, as `terminal close --tab`.
+  /** Stop the run's process and close its pane (the tab too when it was the last one).
    *  `observed` is what the close was decided on; a session that changed since keeps running. */
   closeRunTab: (
     run: AutomationRun,

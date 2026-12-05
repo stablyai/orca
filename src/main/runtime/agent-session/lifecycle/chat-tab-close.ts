@@ -13,9 +13,14 @@ import {
 } from './structured-agent-session-close'
 
 /** `onlyIfClosed`: an automatic close stops the agent only once its tab went, so a tab a person
- *  reopened or moved meanwhile keeps a running agent. `person`: whose close it is; a teammate's in
- *  their own Home closes their tab only. */
-export type ChatTabCloseOptions = { onlyIfClosed?: boolean; person?: TabPerson }
+ *  reopened or moved meanwhile keeps a running agent. `keepAgent`: asked once the tab went; true
+ *  leaves the agent running (a person used the chat while the tab was hidden). `person`: whose close
+ *  it is; a teammate's in their own Home closes their tab only. */
+export type ChatTabCloseOptions = {
+  onlyIfClosed?: boolean
+  keepAgent?: () => boolean
+  person?: TabPerson
+}
 
 /** Only provider and in-memory state close; the record and journal stay for a later reopen. A
  *  bot's thread or run keeps working without its tab and waits in the bot's Activity. False when
@@ -61,7 +66,7 @@ export async function closeChatTab(
     }
     return committed
   } finally {
-    if (!keepRunning && (committed || !onlyIfClosed)) {
+    if (!keepRunning && (committed || !onlyIfClosed) && !(committed && options.keepAgent?.())) {
       await host.close(sessionId, 'user-close')
     }
   }

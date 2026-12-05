@@ -85,7 +85,8 @@ export function createRuntimeRunTerminalRetention(
       ) {
         return false
       }
-      await runtime.closeTerminalTab(handle)
+      // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
+      await runtime.closeTerminal(handle)
       return true
     },
     recordRunSession: (run, session, closed) => recordRunSession(service, run, session, closed),

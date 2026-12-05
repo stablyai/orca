@@ -215,7 +215,9 @@ export function AutomationRunDetails(props: {
           {sessionText ? (
             <ListRow
               title={t('automations.mobile.runSession.row', 'Session')}
-              value={sessionText}
+              // A closure reason is a sentence: it wraps under the title instead of cutting.
+              subtitle={sessionText}
+              subtitleLines={4}
             />
           ) : null}
           {workspace ? (
