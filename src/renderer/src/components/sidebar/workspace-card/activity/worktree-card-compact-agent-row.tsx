@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
 import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
 import {
@@ -13,6 +13,7 @@ import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/pres
 import { cn } from '@/lib/class-names'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
+import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
 import './worktree-card-agent-summary'
 import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
@@ -21,13 +22,13 @@ import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
 import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
 import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-order'
 import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 
 function getCompactAgentPrimary(
   agent: DashboardAgentRowData,
@@ -89,9 +90,13 @@ export function getCompactAgentTimestamp(agent: DashboardAgentRowData): number |
   return startedAt > 0 ? startedAt : null
 }
 
-function getCompactAgentTime(agent: DashboardAgentRowData, now: number): string | null {
+function getCompactAgentTime(
+  agent: DashboardAgentRowData,
+  now: number,
+  intlLocale: string
+): string | null {
   const at = getCompactAgentTimestamp(agent)
-  return at === null ? null : formatShortTimeAgo(at, now)
+  return at === null ? null : formatUiShortTimeAgo(at, intlLocale, now)
 }
 
 type CompactAgentRowProps = {
@@ -133,6 +138,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   cacheTimerActive = true,
   isUnvisited = false
 }: CompactAgentRowProps) {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
@@ -148,19 +154,19 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const primary = getCompactAgentPrimary(agent, conversationName)
   const forkNamed = forked && conversationName !== null
   const isLineageChild = agent.lineage?.depth === 1
-  // Hold assistant text per positive turn clock; commit in an effect so discarded renders cannot cache messages.
+  // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
+  // and the hold is never one commit behind the message it replaces.
   const turn = agent.entry.stateStartedAt
   const currentMessage = agent.entry.lastAssistantMessage?.trim() ?? ''
   const turnHoldable = agent.state === 'working' && turn > 0
-  const heldMessageRef = useRef<{ turn: number; message: string } | null>(null)
-  useEffect(() => {
-    if (turnHoldable && currentMessage) {
-      heldMessageRef.current = { turn, message: currentMessage }
-    } else if (!turnHoldable) {
-      heldMessageRef.current = null
+  const [held, setHeld] = useState<{ turn: number; message: string } | null>(null)
+  if (turnHoldable && currentMessage) {
+    if (held?.turn !== turn || held.message !== currentMessage) {
+      setHeld({ turn, message: currentMessage })
     }
-  }, [turnHoldable, turn, currentMessage])
-  const held = heldMessageRef.current
+  } else if (!turnHoldable && held !== null) {
+    setHeld(null)
+  }
   const stableMessage =
     turnHoldable && !currentMessage && held?.turn === turn ? held.message : undefined
   const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
@@ -171,7 +177,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
   const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}`
   const model = agent.entry.model?.trim() ?? ''
-  const shortTime = getCompactAgentTime(agent, now)
+  const shortTime = getCompactAgentTime(agent, now, intlLocale)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
   const handleActivate = useCallback(
@@ -183,31 +189,12 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     },
     [agent, onActivate]
   )
-  const handleSendTargetClickCapture = useCallback(
-    (e: React.MouseEvent) => {
-      if (!sendTargetStatus) {
-        return
-      }
-      const target = e.target
-      if (
-        target instanceof Element &&
-        target.closest('button, a, input, textarea, select, [role="button"]')
-      ) {
-        return
-      }
-      e.preventDefault()
-      e.stopPropagation()
-      if (sendTargetStatus === 'eligible') {
-        onSendTargetClick?.(agent.paneKey)
-      }
-    },
-    [agent.paneKey, onSendTargetClick, sendTargetStatus]
-  )
+  const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const timestamp = shortTime ? (
     <span
       className={cn(
-        'shrink-0 text-[10px] tabular-nums',
-        highlighted ? 'text-foreground/70' : 'text-muted-foreground/60'
+        'min-w-6 shrink-0 text-right text-3xs tabular-nums',
+        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85'
       )}
     >
       {shortTime}
@@ -216,7 +203,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
 
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
-    isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground/90',
+    isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-foreground/80',
     highlighted && !isUnvisited && 'text-foreground'
   )
 
@@ -225,7 +212,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       <span
         className={cn(
           'min-w-0 max-w-24 truncate font-mono text-3xs',
-          highlighted ? 'text-foreground/70' : 'text-muted-foreground/70'
+          highlighted ? 'text-foreground/80' : 'text-muted-foreground'
         )}
         title={model}
       >
@@ -239,12 +226,32 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     >
       <span className={leadClassName}>{shownNode(leadingText)}</span>
       {trailingText && (
-        <span className={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}>
+        <span className={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}>
           {' '}
           - {shownNode(trailingText)}
         </span>
       )}
     </span>
+  )
+
+  // Per-row extras sit left of the model chip so the chip and timestamp stay aligned columns.
+  const rowBadges = (
+    <>
+      {hasChildDisclosure && !childAgentsExpanded && (
+        <span
+          className={cn(
+            'inline-flex shrink-0 items-center gap-0.5 text-3xs tabular-nums',
+            highlighted ? 'text-foreground/80' : 'text-muted-foreground'
+          )}
+        >
+          {collapsedChildAgentsState && (
+            <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
+          )}
+          +{childAgentCount}
+        </span>
+      )}
+      {cacheTimer && <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />}
+    </>
   )
 
   const rowBody = (
@@ -256,13 +263,14 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             row={agent.childRow}
             now={now}
             leadClassName={leadClassName}
-            trailClassName={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}
+            trailClassName={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}
             separator=" - "
             dotTitle={sendTargetDisabledReason ? null : undefined}
             tooltipSide="right"
             lineTitle={!sendTargetDisabledReason}
             lineClassName={modelChip ? AGENT_ROW_TITLE_BESIDE_MODEL_CHIP : undefined}
           />
+          {rowBadges}
           {modelChip}
         </>
       ) : (
@@ -284,27 +292,17 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           {modelChip ? (
             <span className="flex min-w-0 flex-1 items-center gap-1">
               {line}
+              {rowBadges}
               {modelChip}
             </span>
           ) : (
-            line
+            <>
+              {line}
+              {rowBadges}
+            </>
           )}
         </>
       )}
-      {hasChildDisclosure && !childAgentsExpanded && (
-        <span
-          className={cn(
-            'inline-flex shrink-0 items-center gap-0.5 text-[10px] tabular-nums',
-            highlighted ? 'text-foreground/70' : 'text-muted-foreground/70'
-          )}
-        >
-          {collapsedChildAgentsState && (
-            <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
-          )}
-          +{childAgentCount}
-        </span>
-      )}
-      {cacheTimer && <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />}
       {hasChildDisclosure ? (
         <DashboardAgentChildDisclosure
           childAgentCount={childAgentCount}
@@ -331,9 +329,12 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         sendTargetStatus === 'sending' && 'cursor-progress opacity-75',
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
       )}
-      onClickCapture={handleSendTargetClickCapture}
+      onClickCapture={sendTargetRow.onClickCapture}
       onClick={handleActivate}
-      onMouseDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => {
+        e.stopPropagation()
+        sendTargetRow.onMouseDown(e)
+      }}
       onPointerDown={(e) => e.stopPropagation()}
       onDragStart={(e) => e.stopPropagation()}
       data-workspace-agent-row=""

@@ -14,8 +14,7 @@ import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import { mobileWebhookStatus } from '../../session/native-chat/transcript/bot-cards/MobileBotWebhookCard'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { MobileBotWebhookDetail } from './MobileBotWebhookDetail'
@@ -28,10 +27,12 @@ import {
   webhookAgo,
   webhookErrorMessage,
   webhookHostLine,
+  webhookHostNeedsUpdate,
   webhookReplyErrorCode,
   webhookResultsTo,
   type WebhookErrorCode
 } from './mobile-webhook-copy'
+import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import {
   webhookDelete,
   webhookPause,
@@ -107,7 +108,7 @@ export function useMobileBotWebhookSettings(
 
 /** The desktop's Webhooks row face: how many hooks, the last call, and one status. */
 function WebhooksRow(props: { hooks: readonly PhoneWebhook[]; onOpen: () => void }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(30_000)
   const { hooks } = props
@@ -156,7 +157,7 @@ type WebhooksPageProps = {
 
 /** The bot's hooks, and one hook as a page with its ⋯ actions. */
 function WebhooksPage(props: WebhooksPageProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(30_000)
   const { changed } = props
@@ -244,10 +245,14 @@ function HookPages(
   const t = useMobileTranslation()
   const { client, hook, botName } = props
   const [busy, setBusy] = useState(false)
-  const hostLine = props.refreshError
-    ? (webhookHostLine(props.refreshError, botName, t) ??
-      webhookErrorMessage(props.refreshError, botName, t))
-    : webhookHostLine(hook.host, botName, t)
+  const hostUpdate = useHostUpdateToast()
+  const hostNeedsUpdate = webhookHostNeedsUpdate(props.refreshError ?? hook.host)
+  const hostLine = hostNeedsUpdate
+    ? null
+    : props.refreshError
+      ? (webhookHostLine(props.refreshError, botName, t) ??
+        webhookErrorMessage(props.refreshError, botName, t, hostUpdate.message))
+      : webhookHostLine(hook.host, botName, t)
   const ready = props.online && !props.refreshError && hook.host === 'online'
   const back = () => props.setStep('detail')
 
@@ -260,7 +265,14 @@ function HookPages(
     try {
       const reply = await send(client)
       if (!reply.ok) {
-        props.showToast(webhookErrorMessage(webhookReplyErrorCode(reply.error.code), botName, t))
+        props.showToast(
+          webhookErrorMessage(
+            webhookReplyErrorCode(reply.error.code),
+            botName,
+            t,
+            hostUpdate.message
+          )
+        )
         return null
       }
       props.changed()
@@ -272,7 +284,7 @@ function HookPages(
       props.showToast(
         isHostNotConnectedError(error)
           ? t('bots.items.write.offline', '{{host}} is offline.', { host: props.hostName })
-          : webhookErrorMessage('failed', botName, t)
+          : webhookErrorMessage('failed', botName, t, hostUpdate.message)
       )
       return null
     } finally {
@@ -370,6 +382,7 @@ function HookPages(
       version={props.version}
       banner={props.banner}
       hostLine={hostLine}
+      hostNeedsUpdate={hostNeedsUpdate}
       ready={ready}
       busy={busy}
       showToast={props.showToast}

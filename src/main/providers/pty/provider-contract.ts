@@ -62,6 +62,8 @@ export type PtySpawnOptions = {
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
   command?: string
+  /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
+  startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
   /** Minimal allowlisted launch ownership preserved by daemon reattach. */
@@ -78,6 +80,8 @@ export type PtySpawnOptions = {
   isNewSession?: boolean
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
+  /** Host experimental toggle opting new PTY spawns into the Rust terminal host; old owners ignore it. */
+  useRustPtyHost?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
   agentWorkspaceTrust?: AgentWorkspaceTrustSpawnRequest
   /** Attach the named session atomically or fail without creating a process. */
@@ -139,7 +143,7 @@ export type IPtyProvider = {
   supportsAgentSessionClaims?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
   /** Whether missing claim metadata in this PTY's process listing proves absence. */
   providesAgentSessionOwnerListings?: (ptyId: string) => boolean
-  supportsFencedTermination?: (id: string) => boolean
+  supportsFencedTermination?: (id: string, requireIdle?: true) => boolean
   killFenced?: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   /** Whether fresh structured creates can replay one spawn across a lost relay response. */
   supportsAgentSessionCreateOperations?: (options?: PtyProbeOptions) => boolean | Promise<boolean>

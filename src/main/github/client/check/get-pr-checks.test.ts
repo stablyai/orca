@@ -105,3 +105,44 @@ it('returns detailed rows and a complete summary when checks and suites span mul
     neutral: 0
   })
 })
+
+it('keeps only the newest run when cancel-in-progress supersedes a run of the same check', async () => {
+  const run = (databaseId: number, conclusion: string) => ({
+    __typename: 'CheckRun',
+    name: 'PR checks',
+    databaseId,
+    status: 'COMPLETED',
+    conclusion,
+    checkSuite: {
+      databaseId: databaseId + 1000,
+      workflowRun: {
+        databaseId: databaseId + 2000,
+        event: 'pull_request',
+        workflow: { databaseId: 5 }
+      }
+    }
+  })
+  vi.mocked(ghExecFileAsync).mockResolvedValueOnce(
+    response({
+      oid: headSha,
+      statusCheckRollup: {
+        contexts: connection([run(101, 'SUCCESS'), run(100, 'CANCELLED')], null)
+      },
+      checkSuites: connection([], null)
+    })
+  )
+  const result = await getPRChecksObservation('/repo', 42, headSha, {
+    owner: 'acme',
+    repo: 'widgets',
+    host: 'github.com'
+  })
+  expect(result.checks).toMatchObject([
+    { name: 'PR checks', conclusion: 'success', checkRunId: 101 }
+  ])
+  expect(result.summary?.value).toMatchObject({
+    state: 'success',
+    total: 1,
+    failed: 0,
+    cancelled: 0
+  })
+})

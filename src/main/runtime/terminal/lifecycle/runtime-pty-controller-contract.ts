@@ -106,6 +106,8 @@ export type RuntimePtyController = {
     isNewSession?: boolean
     /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
     initiallyHidden?: boolean
+    /** The grid is a default nothing measured; the pane must not save it. */
+    startGridUnmeasured?: true
     persistHostSessionBinding?: boolean
     expectedSourceBinding?: PtyBindingSourceExpectation
     placement?: TerminalPanePlacement
@@ -229,6 +231,7 @@ export type RuntimePtyController = {
     opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
+  canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
   // Probe renderer authority before hydration (docs/mobile-prefer-renderer-scrollback.md).
   hasRendererSerializer?(ptyId: string): boolean
   getRendererSerializerGeneration?(ptyId: string): number

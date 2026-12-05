@@ -5,7 +5,9 @@ import {
   type AgentJournalBotItemNoteItem,
   type BotItemNoteBy
 } from '../../shared/bots/bot-item-note'
-import type { BotItemLinkView } from '../../shared/bots/bot-items'
+import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
+import { botItemEventId, type BotItemLinkView } from '../../shared/bots/bot-items'
+import { botItemAskOf } from '../../shared/bots/bot-item-ask'
 import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
@@ -20,22 +22,39 @@ type Change = {
 export function botItemNote(
   noteId: string,
   by: BotItemNoteBy,
-  changes: readonly Change[]
+  changes: readonly Change[],
+  owner?: BotItemOwner | null
 ): AgentJournalBotItemNoteItem | null {
-  const entries = changes.flatMap(
-    ({ event, item, links }) => botItemNoteEntry(event, item, links) ?? []
-  )
-  return entries.length > 0 ? { kind: 'bot-item-note', noteId, by, entries } : null
+  const entries = changes.flatMap(({ event, item, links }) => noteEntry(event, item, links) ?? [])
+  const normalizedOwner = owner ? normalizeBotItemOwner(owner.botId, owner.name) : null
+  return entries.length > 0
+    ? {
+        kind: 'bot-item-note',
+        noteId,
+        by,
+        entries,
+        ...(normalizedOwner ? { owner: normalizedOwner } : {})
+      }
+    : null
+}
+
+function noteEntry(event: Change['event'], item: Change['item'], links: Change['links']) {
+  const entry = botItemNoteEntry(event, item, links)
+  if (entry?.event !== 'commented' || event.actor.kind === 'owner') {
+    return entry
+  }
+  const question = botItemAskOf(event.data)
+    ?.questions.map(({ prompt }) => prompt)
+    .join('\n')
+  return question ? { ...entry, question: { id: botItemEventId(event.id), text: question } } : entry
 }
 
 /** Draws a note in `sessionId`'s chat, when this host runs it. */
-export function appendBotItemNote(
+export async function appendBotItemNote(
   sessionId: string,
   note: AgentJournalBotItemNoteItem | null
-): void {
-  if (note) {
-    appendOrcaChatCard(sessionId, note, 'showing an item change in its chat')
-  }
+): Promise<boolean> {
+  return note ? appendOrcaChatCard(sessionId, note, 'showing an item change in its chat') : true
 }
 
 /** The events one write made on one item: those up to `lastId` sharing its time and author. */
@@ -67,6 +86,6 @@ export async function noteBotItemWrite(
   const recent = await store.events(item.uid, Math.max(0, eventId - 8), 16)
   const write = eventsOfOneWrite(recent, eventId)
   const changes = write.map((event) => ({ event, item, links }))
-  appendBotItemNote(sessionId, botItemNote(`w${eventId}`, 'bot', changes))
+  await appendBotItemNote(sessionId, botItemNote(`w${eventId}`, 'bot', changes))
   return write
 }

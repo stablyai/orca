@@ -5,13 +5,18 @@ import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '../../shared/tool-outp
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
   attachmentsOf,
-  bodyText,
   header,
   MessageSchema,
   ThreadSchema,
   type Message
 } from './google-gmail-message'
-import { downloadGmailAttachment, GMAIL } from './google-gmail-read'
+import {
+  downloadGmailAttachment,
+  GMAIL,
+  GMAIL_CALLS_AT_ONCE,
+  gmailBodyText,
+  inBatches
+} from './google-gmail-read'
 import { parseGmailRef } from './google-gmail-ref'
 import { addressOf, type MimeAttachment, type MimeDraft } from './gmail-mime-message'
 import { splitAddresses } from '../../shared/google/email-address-list'
@@ -51,8 +56,7 @@ async function originalMessage(api: GoogleApi, ref: string): Promise<Message> {
   return latest
 }
 
-function quoted(message: Message): string {
-  const said = bodyText(message.payload)
+function quoted(message: Message, said: string): string {
   const when = header(message, 'Date') ?? ''
   const who = header(message, 'From') ?? ''
   return [
@@ -61,7 +65,7 @@ function quoted(message: Message): string {
   ].join('\n')
 }
 
-function forwarded(message: Message): string {
+function forwarded(message: Message, body: string): string {
   return [
     '---------- Forwarded message ---------',
     `From: ${header(message, 'From') ?? ''}`,
@@ -70,7 +74,7 @@ function forwarded(message: Message): string {
     `To: ${header(message, 'To') ?? ''}`,
     ...(header(message, 'Cc') ? [`Cc: ${header(message, 'Cc')}`] : []),
     '',
-    bodyText(message.payload)
+    body
   ].join('\n')
 }
 
@@ -98,16 +102,14 @@ async function savedAttachments(api: GoogleApi, message: Message): Promise<MimeA
       `Its attachments are over ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)} together; forward it from Gmail.`
     )
   }
-  return Promise.all(
-    files.map(async (file) => {
-      const got = await downloadGmailAttachment(api, file.ref)
-      return {
-        name: got.name,
-        ...(got.type ? { type: got.type } : {}),
-        data: Buffer.from(got.data, 'base64')
-      }
-    })
-  )
+  return inBatches(files, GMAIL_CALLS_AT_ONCE, async (file) => {
+    const got = await downloadGmailAttachment(api, file.ref)
+    return {
+      name: got.name,
+      ...(got.type ? { type: got.type } : {}),
+      data: Buffer.from(got.data, 'base64')
+    }
+  })
 }
 
 export type Composed = { mime: MimeDraft; threadId?: string; kind: GmailDraftView['kind'] }
@@ -117,13 +119,17 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const me = api.email.toLowerCase()
   const sender = header(original, 'Reply-To') ?? header(original, 'From') ?? ''
   // Answering your own message goes back to the people it went to.
-  const fromMe = addressOf(header(original, 'From') ?? '') === me
-  const replyTo = fromMe ? splitAddresses(header(original, 'To')) : splitAddresses(sender)
+  const fromAddress = addressOf(header(original, 'From') ?? '')
+  const fromMe = original.labelIds?.includes('SENT') === true || fromAddress === me
+  // Drop the alias it was sent from only where the original supplies recipients, not from --to/--cc.
+  const withoutSender = (entries: string[]) =>
+    fromMe ? entries.filter((entry) => addressOf(entry) !== fromAddress) : entries
+  const replyTo = withoutSender(splitAddresses(fromMe ? header(original, 'To') : sender))
   const everyone = args.replyAll
-    ? [
+    ? withoutSender([
         ...(fromMe ? [] : splitAddresses(header(original, 'To'))),
         ...splitAddresses(header(original, 'Cc'))
-      ]
+      ])
     : []
   const subject = withPrefix(/^re:/i, 'Re: ', header(original, 'Subject') ?? '')
   if (args.subject !== undefined && args.subject.trim() !== subject) {
@@ -141,7 +147,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
       cc: people([...everyone, ...args.cc], new Set([me, ...to.map(addressOf)])),
       bcc: args.bcc,
       subject,
-      body: [args.body ?? '', '', quoted(original)].join('\n'),
+      body: [args.body ?? '', '', quoted(original, await gmailBodyText(api, original))].join('\n'),
       ...(messageId
         ? {
             inReplyTo: messageId,
@@ -165,7 +171,9 @@ export async function composeForward(api: GoogleApi, args: GmailDraftArgs): Prom
       cc: args.cc,
       bcc: args.bcc,
       subject: args.subject ?? withPrefix(/^fwd?:/i, 'Fwd: ', header(original, 'Subject') ?? ''),
-      body: [args.body ?? '', '', forwarded(original)].join('\n'),
+      body: [args.body ?? '', '', forwarded(original, await gmailBodyText(api, original))].join(
+        '\n'
+      ),
       attachments: await savedAttachments(api, original)
     }
   }
@@ -187,7 +195,7 @@ export async function composeRevision(
       cc: args.cc.length > 0 ? args.cc : splitAddresses(header(existing, 'Cc')),
       bcc: args.bcc.length > 0 ? args.bcc : splitAddresses(header(existing, 'Bcc')),
       subject: args.subject ?? header(existing, 'Subject') ?? '',
-      body: args.body ?? bodyText(existing.payload),
+      body: args.body ?? (await gmailBodyText(api, existing, { preserveWhitespace: true })),
       ...(inReplyTo ? { inReplyTo } : {}),
       ...(references ? { references } : {}),
       attachments: await savedAttachments(api, existing)

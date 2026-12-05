@@ -98,7 +98,15 @@ export function attachNodeWebSocketLifecycle(args: {
 }
 
 function toBinaryPayload(data: Exclude<WebSocket.RawData, string>): Uint8Array {
-  return Array.isArray(data) ? Buffer.concat(data) : new Uint8Array(data)
+  if (Buffer.isBuffer(data)) {
+    // Zero-copy view avoids cloning every inbound encrypted binary frame.
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  }
+  if (Array.isArray(data)) {
+    const combined = Buffer.concat(data)
+    return new Uint8Array(combined.buffer, combined.byteOffset, combined.byteLength)
+  }
+  return new Uint8Array(data)
 }
 
 export function clearNodeWebSocketPreAuthTimer(

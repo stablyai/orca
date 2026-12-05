@@ -1,4 +1,5 @@
-const ORDINAL_GAP = 1024
+export const PROFILE_STATE_PART_ORDINAL_GAP = 1024
+const ORDINAL_GAP = PROFILE_STATE_PART_ORDINAL_GAP
 
 /**
  * Order-preserving ordinals that reuse as many existing values as possible, so inserting,

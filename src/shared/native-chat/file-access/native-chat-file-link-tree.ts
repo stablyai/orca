@@ -129,8 +129,13 @@ function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): 
   }
 }
 
-function splitTextSegment(value: string, exists: FileLinkExists): MarkdownNode[] {
-  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(value)
+function appendTextSegment(
+  value: string,
+  exists: FileLinkExists,
+  windowsHost: boolean,
+  out: MarkdownNode[]
+): void {
+  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(value, windowsHost)
   const links = selectExistingLinks(
     [...textLinks, ...guesses]
       .filter((link) => !hasPartialPathBoundary(value, link))
@@ -138,45 +143,54 @@ function splitTextSegment(value: string, exists: FileLinkExists): MarkdownNode[]
     exists
   )
   if (links.length === 0) {
-    return [{ type: 'text', value }]
+    out.push({ type: 'text', value })
+    return
   }
 
-  const children: MarkdownNode[] = []
   let cursor = 0
   for (const link of links) {
     if (link.startIndex > cursor) {
-      children.push({ type: 'text', value: value.slice(cursor, link.startIndex) })
+      out.push({ type: 'text', value: value.slice(cursor, link.startIndex) })
     }
-    children.push(createFileLinkNode(link, { type: 'text', value: link.displayText }))
+    out.push(createFileLinkNode(link, { type: 'text', value: link.displayText }))
     cursor = link.endIndex
   }
   if (cursor < value.length) {
-    children.push({ type: 'text', value: value.slice(cursor) })
+    out.push({ type: 'text', value: value.slice(cursor) })
   }
-  return children
 }
 
-function splitUnquotedText(value: string, exists: FileLinkExists): MarkdownNode[] {
-  const children: MarkdownNode[] = []
+function appendUnquotedText(
+  value: string,
+  exists: FileLinkExists,
+  windowsHost: boolean,
+  out: MarkdownNode[]
+): void {
   let cursor = 0
   for (const match of value.matchAll(SENTENCE_PATH_PUNCTUATION_PATTERN)) {
     const punctuationIndex = (match.index ?? 0) + match[0].length - 1
     if (!isSafeTrailingBoundary(value, punctuationIndex)) {
       continue
     }
-    children.push(...splitTextSegment(value.slice(cursor, punctuationIndex), exists))
-    children.push({ type: 'text', value: value[punctuationIndex] })
+    appendTextSegment(value.slice(cursor, punctuationIndex), exists, windowsHost, out)
+    out.push({ type: 'text', value: value[punctuationIndex] })
     cursor = punctuationIndex + 1
   }
   if (cursor === 0) {
-    return splitTextSegment(value, exists)
+    appendTextSegment(value, exists, windowsHost, out)
+    return
   }
-  children.push(...splitTextSegment(value.slice(cursor), exists))
-  return children
+  appendTextSegment(value.slice(cursor), exists, windowsHost, out)
 }
 
-function exactFileLink(value: string, exists: FileLinkExists): ParsedTerminalFileLink | null {
-  const exactLink = extractTerminalFileLinks(value).find(
+function exactFileLink(
+  value: string,
+  exists: FileLinkExists,
+  windowsHost: boolean
+): ParsedTerminalFileLink | null {
+  const { links, guesses } = extractTerminalFileLinkReadings(value, windowsHost)
+  // Literal paths with an unmatched `)` are returned as guesses so host verification decides.
+  const exactLink = [...links, ...guesses].find(
     (link) => link.startIndex === 0 && link.endIndex === value.length
   )
   if (exactLink && isLinkifiableFile(exactLink, false)) {
@@ -205,52 +219,65 @@ function exactFileLink(value: string, exists: FileLinkExists): ParsedTerminalFil
   return isLinkifiableFile(explicitLink, false) && exists(explicitLink) ? explicitLink : null
 }
 
-function splitTextNode(value: string, exists: FileLinkExists): MarkdownNode[] {
+function appendTextNode(
+  value: string,
+  exists: FileLinkExists,
+  windowsHost: boolean,
+  out: MarkdownNode[]
+): void {
   // Prose paths need a separator (isLinkifiableFile); skip the scans for text that has none.
   if (!/[\\/]/.test(value)) {
-    return [{ type: 'text', value }]
+    out.push({ type: 'text', value })
+    return
   }
-  const children: MarkdownNode[] = []
   let cursor = 0
   for (const match of value.matchAll(QUOTED_TEXT_PATTERN)) {
     const content = match[1] ?? match[2]
-    const link = content ? exactFileLink(content, exists) : null
+    const link = content ? exactFileLink(content, exists, windowsHost) : null
     if (!content || !link) {
       continue
     }
     const matchIndex = match.index ?? 0
     const quote = match[0][0]
-    children.push(...splitUnquotedText(value.slice(cursor, matchIndex), exists))
-    children.push({ type: 'text', value: quote })
-    children.push(createFileLinkNode(link, { type: 'text', value: content }))
-    children.push({ type: 'text', value: quote })
+    appendUnquotedText(value.slice(cursor, matchIndex), exists, windowsHost, out)
+    out.push({ type: 'text', value: quote })
+    out.push(createFileLinkNode(link, { type: 'text', value: content }))
+    out.push({ type: 'text', value: quote })
     cursor = matchIndex + match[0].length
   }
   if (cursor === 0) {
-    return splitUnquotedText(value, exists)
+    appendUnquotedText(value, exists, windowsHost, out)
+    return
   }
-  children.push(...splitUnquotedText(value.slice(cursor), exists))
-  return children
+  appendUnquotedText(value.slice(cursor), exists, windowsHost, out)
 }
 
-function inlineCodeFileLink(node: MarkdownNode, exists: FileLinkExists): MarkdownNode | null {
+function inlineCodeFileLink(
+  node: MarkdownNode,
+  exists: FileLinkExists,
+  windowsHost: boolean
+): MarkdownNode | null {
   const value = node.value?.trim()
   if (!value) {
     return null
   }
   // Dotted bare words still need separators, keeping versions/model names plain.
-  const bare = extractTerminalFileLinks(value).find(
+  const bare = extractTerminalFileLinks(value, windowsHost).find(
     (candidate) =>
       candidate.startIndex === 0 &&
       candidate.endIndex === value.length &&
       !/[\\/]/.test(candidate.pathText) &&
       (!candidate.pathText.includes('.') || looksLikeFilePath(candidate, false))
   )
-  const link = bare ? (exists(bare) ? bare : null) : exactFileLink(value, exists)
+  const link = bare ? (exists(bare) ? bare : null) : exactFileLink(value, exists, windowsHost)
   return link ? createFileLinkNode(link, node) : null
 }
 
-function transformFileLinks(node: MarkdownNode, exists: FileLinkExists): void {
+function transformFileLinks(
+  node: MarkdownNode,
+  exists: FileLinkExists,
+  windowsHost: boolean
+): void {
   if (node.type === 'link') {
     const route = routeNativeChatHref(node.url)
     if (route.kind === 'file') {
@@ -271,20 +298,24 @@ function transformFileLinks(node: MarkdownNode, exists: FileLinkExists): void {
   const children: MarkdownNode[] = []
   for (const child of node.children) {
     if (child.type === 'text' && child.value !== undefined) {
-      children.push(...splitTextNode(child.value, exists))
+      appendTextNode(child.value, exists, windowsHost, children)
       continue
     }
     if (child.type === 'inlineCode') {
-      children.push(inlineCodeFileLink(child, exists) ?? child)
+      children.push(inlineCodeFileLink(child, exists, windowsHost) ?? child)
       continue
     }
-    transformFileLinks(child, exists)
+    transformFileLinks(child, exists, windowsHost)
     children.push(child)
   }
   node.children = children
 }
 
 /** Explicit markdown links stay links; detected paths in an mdast tree link only once `exists` confirms them, in place. */
-export function linkNativeChatFilePaths(tree: MarkdownNode, exists: FileLinkExists): void {
-  transformFileLinks(tree, exists)
+export function linkNativeChatFilePaths(
+  tree: MarkdownNode,
+  exists: FileLinkExists,
+  windowsHost = false
+): void {
+  transformFileLinks(tree, exists, windowsHost)
 }

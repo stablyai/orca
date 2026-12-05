@@ -4,6 +4,7 @@
 // Hosts keep the waiting ask that pairing works out from what this file reads, writes or limits: any change
 // to it bumps WAITING_ASK_RULES (src/main/bots/bot-item-waiting-ask-keep.ts).
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { markdownPlainLine } from '../markdown/markdown-plain-line'
 import { BOT_ITEM_LIMITS, type BotItem } from './bot-items'
 
@@ -21,42 +22,48 @@ function distinct(values: readonly string[]): boolean {
   return new Set(values).size === values.length
 }
 
-const OptionSchema = z.object({
-  label: z.string().trim().min(1, 'An option needs its label.').max(L.label),
-  detail: z.string().trim().max(L.detail).optional()
-})
-
-const QuestionSchema = z
-  .object({
-    prompt: z.string().trim().min(1, 'A decision needs its question.').max(L.prompt),
-    options: z.array(OptionSchema).max(L.options, `A decision takes up to ${L.options} options.`),
-    /** Index into `options`. */
-    recommended: z.number().int().min(0).optional(),
-    /** Pick several: the phone's ask card sends every pick in one reply; desktop quick replies post one at a time. */
-    multi: z.boolean().optional()
+const OptionSchema = lazyZodSchema(() =>
+  z.object({
+    label: z.string().trim().min(1, 'An option needs its label.').max(L.label),
+    detail: z.string().trim().max(L.detail).optional()
   })
-  .refine(
-    (question) =>
-      question.recommended === undefined || question.recommended < question.options.length,
-    'The recommended option is not one of its options.'
-  )
-  .refine(
-    (question) => distinct(question.options.map((option) => option.label)),
-    'Each option of a decision needs its own label.'
-  )
+)
 
-export const BotItemAskSchema = z.object({
-  /** The agent's own words around the decisions (`--comment`). */
-  context: z.string().trim().max(BOT_ITEM_LIMITS.text).optional(),
-  questions: z
-    .array(QuestionSchema)
-    .min(1)
-    .max(L.questions, `An ask takes up to ${L.questions} decisions.`)
+const QuestionSchema = lazyZodSchema(() =>
+  z
+    .object({
+      prompt: z.string().trim().min(1, 'A decision needs its question.').max(L.prompt),
+      options: z.array(OptionSchema).max(L.options, `A decision takes up to ${L.options} options.`),
+      /** Index into `options`. */
+      recommended: z.number().int().min(0).optional(),
+      /** Pick several: every pick posts in one reply. */
+      multi: z.boolean().optional()
+    })
     .refine(
-      (questions) => distinct(questions.map((question) => question.prompt)),
-      'Each decision needs its own question.'
+      (question) =>
+        question.recommended === undefined || question.recommended < question.options.length,
+      'The recommended option is not one of its options.'
     )
-})
+    .refine(
+      (question) => distinct(question.options.map((option) => option.label)),
+      'Each option of a decision needs its own label.'
+    )
+)
+
+export const BotItemAskSchema = lazyZodSchema(() =>
+  z.object({
+    /** The agent's own words around the decisions (`--comment`). */
+    context: z.string().trim().max(BOT_ITEM_LIMITS.text).optional(),
+    questions: z
+      .array(QuestionSchema)
+      .min(1)
+      .max(L.questions, `An ask takes up to ${L.questions} decisions.`)
+      .refine(
+        (questions) => distinct(questions.map((question) => question.prompt)),
+        'Each decision needs its own question.'
+      )
+  })
+)
 
 export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 
@@ -225,44 +232,117 @@ export function botItemPickedReplies(
   })
 }
 
+/** A pick-several question's checked labels (in agent order) plus any typed words, joined by ", ". */
+export function botItemPicksText(
+  replies: readonly BotItemQuickReply[],
+  checked: ReadonlySet<string>,
+  other?: string
+): string {
+  const parts = replies.filter((reply) => checked.has(reply.label)).map((reply) => reply.label)
+  const extra = other?.trim()
+  if (extra) {
+    parts.push(extra)
+  }
+  return parts.join(', ')
+}
+
+/** Splits a held pick-several answer back into its checked option labels and any trailing Other… words. */
+export function botItemSplitMultiAnswer(
+  replies: readonly BotItemQuickReply[],
+  answer: string
+): { labels: Set<string>; other: string } {
+  const words = answer.trim()
+  if (!words) {
+    return { labels: new Set(), other: '' }
+  }
+  const exact = pickedOptions(replies, words)
+  if (exact) {
+    return { labels: new Set(exact.map((option) => option.label)), other: '' }
+  }
+  const labels = new Set<string>()
+  let at = 0
+  let from = 0
+  while (from < replies.length) {
+    let best = -1
+    for (let i = from; i < replies.length; i++) {
+      const { label } = replies[i]!
+      if (
+        words.startsWith(`${label}, `, at) &&
+        (best === -1 || label.length > replies[best]!.label.length)
+      ) {
+        best = i
+      }
+    }
+    if (best === -1) {
+      break
+    }
+    labels.add(replies[best]!.label)
+    at += replies[best]!.label.length + 2
+    from = best + 1
+  }
+  return { labels, other: words.slice(at) }
+}
+
 /** A pick-several line's picks sent as one answer, "A, B" (what botItemAnswersText writes for them). */
 function multiPicks(
   shape: BotItemQuestionShape,
   index: number,
   lines: readonly string[]
 ): BotItemQuickReply[] {
-  const decision = shape.decisions[index]
+  const decision = shape.decisions[index]!
   const headOf = (at: string): string | undefined => botItemLineHeads(shape, at)[index]
   const line = shape.decisions.length > 1 ? lines.find((at) => headOf(at)) : lines[0]
   const head = line === undefined ? undefined : headOf(line)
   const words = (head ? line?.slice(head.length).trim() : line) ?? ''
-  const picks = words ? labelRun(words, 0, decision.replies, new Set()) : null
+  const picks = words ? pickedOptions(decision.replies, words) : null
   return picks ? decision.replies.filter((option) => picks.includes(option)) : []
 }
 
-/** `words` from `at` as whole option labels joined by ", ", or null: a label may hold ", " itself.
- *  `dead` holds the offsets already known not to read, so labels sharing prefixes stay linear. */
-function labelRun(
-  words: string,
-  at: number,
+/** `words` as distinct option labels joined by ", ", or null; prefers exact match, then agent order. */
+function pickedOptions(
   options: readonly BotItemQuickReply[],
-  dead: Set<number>
+  words: string
 ): BotItemQuickReply[] | null {
-  for (const option of options) {
-    if (words.length - at === option.label.length && words.startsWith(option.label, at)) {
-      return [option]
-    }
-    const next = at + option.label.length + 2
-    const rest =
-      words.startsWith(`${option.label}, `, at) && !dead.has(next)
-        ? labelRun(words, next, options, dead)
-        : null
-    if (rest) {
-      return [option, ...rest]
-    }
+  if (!words) {
+    return null
   }
-  dead.add(at)
-  return null
+  const single = options.find((option) => option.label === words)
+  if (single) {
+    return [single]
+  }
+  const search = (ordered: boolean): BotItemQuickReply[] | null => {
+    const dead = new Set<number>()
+    const match = (at: number, from: number, mask: number): BotItemQuickReply[] | null => {
+      const state = ordered ? (at << 8) | from : (at << 16) | mask
+      if (dead.has(state)) {
+        return null
+      }
+      for (let i = from; i < options.length; i++) {
+        const bit = 1 << i
+        if (!ordered && mask & bit) {
+          continue
+        }
+        const option = options[i]!
+        if (!words.startsWith(option.label, at)) {
+          continue
+        }
+        const end = at + option.label.length
+        if (end === words.length) {
+          return [option]
+        }
+        if (words.startsWith(', ', end)) {
+          const rest = match(end + 2, ordered ? i + 1 : 0, mask | bit)
+          if (rest) {
+            return [option, ...rest]
+          }
+        }
+      }
+      dead.add(state)
+      return null
+    }
+    return match(0, 0, 0)
+  }
+  return search(true) ?? search(false)
 }
 
 /** The open question as views get it with the item, so the hover card never waits on its event's

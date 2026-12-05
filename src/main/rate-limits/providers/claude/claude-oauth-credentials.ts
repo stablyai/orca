@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
 import path from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
@@ -16,6 +17,8 @@ export type ClaudeOAuthCredentialSource =
 export type ClaudeOAuthCredentialReadResult = {
   token: string | null
   hasRefreshableCredentials: boolean
+  /** Epoch ms Claude Code stored for the access token; never decides validity alone. */
+  accessTokenExpiresAt?: number
   /** Epoch ms; Claude Code 2.1.x records it beside the refresh token. */
   refreshTokenExpiresAt?: number
   /** Last plan Claude Code wrote beside this token, e.g. "pro" or "max_20x"; not live billing. */
@@ -30,18 +33,21 @@ type ClaudeOAuthCredentialReadOptions = {
   /** System Default only: a managed profile never reads another login's item. */
   unsuffixedKeychainFallback?: boolean
 }
-const schema = z.object({
-  claudeAiOauth: z
-    .object({
-      accessToken: z.string().optional(),
-      refreshToken: z.string().optional(),
-      refreshTokenExpiresAt: z.unknown().optional(),
-      // Plan metadata never decides whether the token is usable.
-      subscriptionType: z.unknown().optional(),
-      rateLimitTier: z.unknown().optional()
-    })
-    .optional()
-})
+const schema = lazyZodSchema(() =>
+  z.object({
+    claudeAiOauth: z
+      .object({
+        accessToken: z.string().optional(),
+        expiresAt: z.unknown().optional(),
+        refreshToken: z.string().optional(),
+        refreshTokenExpiresAt: z.unknown().optional(),
+        // Plan metadata never decides whether the token is usable.
+        subscriptionType: z.unknown().optional(),
+        rateLimitTier: z.unknown().optional()
+      })
+      .optional()
+  })
+)
 export function parseClaudeOAuthCredentialsJson(
   raw: string,
   source: ClaudeOAuthCredentialSource
@@ -49,10 +55,11 @@ export function parseClaudeOAuthCredentialsJson(
   try {
     const oauth = schema.parse(JSON.parse(raw)).claudeAiOauth
     const planType = readClaudePlanType(oauth?.subscriptionType, oauth?.rateLimitTier)
-    // The usage server, not stored expiresAt, decides token validity.
+    // Stored expiresAt never decides validity alone; it only gates the rejected-token hold.
     return {
       token: oauth?.accessToken || null,
       hasRefreshableCredentials: Boolean(oauth?.refreshToken),
+      ...(typeof oauth?.expiresAt === 'number' ? { accessTokenExpiresAt: oauth.expiresAt } : {}),
       ...(typeof oauth?.refreshTokenExpiresAt === 'number'
         ? { refreshTokenExpiresAt: oauth.refreshTokenExpiresAt }
         : {}),

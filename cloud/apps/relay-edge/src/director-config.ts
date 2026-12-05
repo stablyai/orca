@@ -6,6 +6,13 @@
 //   DIRECTOR_EDGE_URL              the edge's public origin handed to hosts and phones
 //   DIRECTOR_FRONT_DOOR_URL        optional: the front door origin for the countries below
 //   DIRECTOR_FRONT_DOOR_COUNTRIES  optional, comma-separated ISO codes (default 'CN')
+//   DIRECTOR_TAKE_BACK             optional, '1' only once the legacy director places no host: a
+//                                  host whose row still names another cell is then taken back
+//                                  (director-assign.ts), and the legacy director's assign, export
+//                                  and drain calls are refused (host-relay.ts), so a legacy writer
+//                                  still running cannot undo a take-back. Set it only once
+//                                  /v1/assign is served here: a desktop still asking the legacy
+//                                  director would be re-placed on a cell. Anything else: never.
 // A set but malformed setup leaves the endpoints off and reports why (never thrown).
 import { RELAY_REGIONS, type RelayRegion } from '../../../packages/relay-contract/src/relay-regions'
 import type { Env } from './env'
@@ -16,6 +23,7 @@ export type DirectorConfig = {
   edgeUrl: string
   frontDoorUrl: string | null
   frontDoorCountries: readonly string[]
+  takeBack: boolean
 }
 
 // What the client dialled: a trusted ingress hop's origin, else the Worker's own URL.
@@ -33,23 +41,25 @@ function canonicalHttpsOrigin(value: string | undefined): string | null {
   return url.protocol === 'https:' && url.origin === value ? value : null
 }
 
-export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECTOR_EDGE_URL' | 'DIRECTOR_FRONT_DOOR_URL' | 'DIRECTOR_FRONT_DOOR_COUNTRIES'>): { config: DirectorConfig | null; problems: string[] } {
+export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECTOR_EDGE_URL' | 'DIRECTOR_FRONT_DOOR_URL' | 'DIRECTOR_FRONT_DOOR_COUNTRIES' | 'DIRECTOR_TAKE_BACK'>): { config: DirectorConfig | null; problems: string[] } {
   const hostname = env.DIRECTOR_HOSTNAME?.trim().toLowerCase() ?? ''
   if (!hostname) { return { config: null, problems: [] } }
   const edgeUrl = canonicalHttpsOrigin(env.DIRECTOR_EDGE_URL?.trim())
   const frontDoorRaw = env.DIRECTOR_FRONT_DOOR_URL?.trim()
   const frontDoorUrl = frontDoorRaw ? canonicalHttpsOrigin(frontDoorRaw) : null
   const countries = (env.DIRECTOR_FRONT_DOOR_COUNTRIES ?? 'CN').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
+  const takeBackRaw = env.DIRECTOR_TAKE_BACK?.trim() ?? ''
   const problems = [
     HOSTNAME.test(hostname) ? '' : 'hostname_invalid',
     edgeUrl ? '' : 'edge_url_invalid',
     frontDoorRaw && !frontDoorUrl ? 'front_door_url_invalid' : '',
     countries.every((c) => COUNTRY.test(c)) ? '' : 'countries_invalid',
+    ['', '0', '1'].includes(takeBackRaw) ? '' : 'take_back_invalid',
     // Handing out the director's own hostname as a cell would loop the client back here.
     [edgeUrl, frontDoorUrl].some((u) => u !== null && new URL(u).hostname === hostname) ? 'cell_url_is_director' : ''
   ].filter(Boolean)
   if (problems.length > 0 || !edgeUrl) { return { config: null, problems } }
-  return { config: { hostname, edgeUrl, frontDoorUrl, frontDoorCountries: countries }, problems: [] }
+  return { config: { hostname, edgeUrl, frontDoorUrl, frontDoorCountries: countries, takeBack: takeBackRaw === '1' }, problems: [] }
 }
 
 // Validated once per isolate, like edgeConfig.
@@ -75,7 +85,9 @@ export function directorCellUrl(config: DirectorConfig, country: string | undefi
 
 // GET /v1/regions: a static catalog. Shipped desktops require every probe origin to be a subdomain
 // of the director host; each probe host must reach this Worker (its /health) to measure anything.
-// An unreachable probe only makes the desktop's region choice inconclusive (no preferredRegion).
+// Its /health makes a round trip to an object in its region (region-probe.ts), so the probes differ
+// by real distance. An unreachable probe only makes the desktop's region choice inconclusive (no
+// preferredRegion).
 export const DIRECTOR_PROBE_PREFIXES = { 'us-central1': 'us.probe', 'asia-east2': 'asia.probe' } as const satisfies Record<RelayRegion, string>
 
 export function directorRegionCatalog(hostname: string): { v: 1; regions: { region: RelayRegion; probeOrigins: string[] }[] } {

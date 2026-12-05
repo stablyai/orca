@@ -33,7 +33,8 @@ const BOT_TABLES = [
   'bot_requests',
   'bot_request_outcomes',
   'bot_conversation_acts_for',
-  'bot_run_resends'
+  'bot_run_resends',
+  'bot_request_pending_notices'
 ]
 
 describe('v47-v48 bot dispatch migrations', () => {
@@ -66,16 +67,30 @@ describe('v47-v48 bot dispatch migrations', () => {
       .get(name)
   }
 
+  function hasTable(db: OrchestrationDb, name: string): boolean {
+    return !!db.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .get(name)
+  }
+
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(51)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(55)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'acts_for')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'starter_person')).toBe(true)
+      expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'brief_fetched_at')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'brief_context')).toBe(true)
       expect(TAKE_COLUMNS.filter(([table, column]) => !db.hasColumn(table, column))).toEqual([])
       expect(db.hasColumn('dispatch_contexts', 'creator_turn_source')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'origin_ref')).toBe(true)
       expect(db.hasColumn('bot_requests', 'send_key')).toBe(true)
       expect(NEW_INDEXES.filter((name) => !hasIndex(db, name))).toEqual([])
+      expect(BOT_TABLES.filter((table) => !hasTable(db, table))).toEqual([])
       if (seededTaskId) {
         expect(db.getDispatchContext(seededTaskId)?.assignee_handle).toBe('term_seeded')
       }
@@ -115,6 +130,53 @@ describe('v47-v48 bot dispatch migrations', () => {
     }
     raw.exec('DROP TABLE peer_questions_out')
     raw.pragma('user_version = 49')
+    raw.close()
+
+    expectCurrentSchema(path, taskId)
+  })
+
+  it('adds passive progress columns when reopening a v51 database and preserves seeded rows', () => {
+    const path = dbPath()
+    const taskId = seedWithDispatch(path)
+    const raw = new Database(path)
+    raw.exec('DROP TRIGGER trg_peer_run_dispatch_progress')
+    for (const column of ['progress_note', 'progress_updated_at'] as const) {
+      raw.exec(`ALTER TABLE dispatch_contexts DROP COLUMN ${column}`)
+    }
+    raw.pragma('user_version = 51')
+    raw.close()
+
+    expectCurrentSchema(path, taskId)
+  })
+
+  it('reads a chat’s acts-for record written before list holders as it was written', () => {
+    const path = dbPath()
+    new OrchestrationDb(path).close()
+    const raw = new Database(path)
+    raw.exec('ALTER TABLE bot_conversation_acts_for DROP COLUMN list_holder')
+    raw
+      .prepare('INSERT INTO bot_conversation_acts_for (session_id, acts_for) VALUES (?, ?)')
+      .run('chat-before', JSON.stringify([{ kind: 'owner' }]))
+    raw.close()
+
+    const db = new OrchestrationDb(path)
+    try {
+      expect(db.getBotConversationActsFor('chat-before')).toEqual({ actsFor: [{ kind: 'owner' }] })
+      db.recordBotConversationActsFor('chat-after', {
+        actsFor: [{ kind: 'owner' }],
+        listHolder: 'teammate:a:b'
+      })
+      expect(db.getBotConversationActsFor('chat-after')?.listHolder).toBe('teammate:a:b')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('adds the pending-notice table to a current-version database a build before it wrote', () => {
+    const path = dbPath()
+    const taskId = seedWithDispatch(path)
+    const raw = new Database(path)
+    raw.exec('DROP TABLE bot_request_pending_notices')
     raw.close()
 
     expectCurrentSchema(path, taskId)

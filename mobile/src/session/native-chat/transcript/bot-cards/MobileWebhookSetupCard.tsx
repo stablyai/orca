@@ -11,16 +11,18 @@ import type { WebhookAdapterId } from '../../../../../../src/shared/connector-we
 import { webhookSample, WEBHOOK_WRITE } from '../../../../bots/webhooks/mobile-webhook-operations'
 import {
   webhookErrorMessage,
-  webhookReplyErrorCode
+  webhookReplyErrorCode,
+  type WebhookErrorCode
 } from '../../../../bots/webhooks/mobile-webhook-copy'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
-import { colors, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
+import { spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
@@ -29,6 +31,7 @@ import { webhookCardRead } from './mobile-bot-card-operations'
 import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
 import { mobileWebhookStatus } from './MobileBotWebhookCard'
 import { MobileGoogleSetupReceipt } from './MobileGoogleSetupCardParts'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 const MASK = '••••••••'
 
@@ -51,6 +54,8 @@ export function MobileWebhookSetupCard({
   name: string
   fontScale: number
 }): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const client = useMobileBotCardHost()?.client ?? null
   const botName = useContext(MobileNativeChatBotIdentityContext)?.name ?? ''
@@ -59,7 +64,9 @@ export function MobileWebhookSetupCard({
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
   const [busy, setBusy] = useState(false)
   // The last action's outcome, said under the card: a refusal, or that a sample went out.
-  const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null)
+  const [note, setNote] = useState<{ text: string; failed: boolean; hostUpdate?: true } | null>(
+    null
+  )
   const [open, setOpen] = useState(false)
   const [readFailed, setReadFailed] = useState(false)
   const called = hook?.state === 'live' && hook.lastCall !== null
@@ -117,13 +124,21 @@ export function MobileWebhookSetupCard({
     }
   }, [client, hookId, waiting])
 
+  // A computer too old for webhooks is named by the update line, read only when one refuses.
+  const refusalNote = (code: WebhookErrorCode) =>
+    code === 'host_needs_update'
+      ? { text: '', failed: true, hostUpdate: true as const }
+      : { text: webhookErrorMessage(code, botName, t, ''), failed: true }
   // Copy or send, one at a time; a refusal or a sent sample is said under the card.
   const settle = (work: Promise<{ text: string; failed: boolean } | null>): void => {
     setBusy(true)
     setNote(null)
     void work
       .then(setNote, () =>
-        setNote({ text: webhookErrorMessage('failed', botName, t), failed: true })
+        setNote({
+          text: webhookErrorMessage('failed', botName, t, ''),
+          failed: true
+        })
       )
       .finally(() => setBusy(false))
   }
@@ -136,7 +151,7 @@ export function MobileWebhookSetupCard({
       copyPhoneWebhookUrl(client, hookId, clipboard, () => scope === keyScope.current, what).then(
         (result) => {
           if (result.kind === 'refused') {
-            return { text: webhookErrorMessage(result.code, botName, t), failed: true }
+            return refusalNote(result.code)
           }
           if (result.kind === 'dropped') {
             return null
@@ -161,10 +176,7 @@ export function MobileWebhookSetupCard({
         .then((reply) =>
           reply.ok
             ? { text: t('bots.webhooks.sample.sent', 'Sample call sent'), failed: false }
-            : {
-                text: webhookErrorMessage(webhookReplyErrorCode(reply.error.code), botName, t),
-                failed: true
-              }
+            : refusalNote(webhookReplyErrorCode(reply.error.code))
         )
     )
   }
@@ -214,7 +226,7 @@ export function MobileWebhookSetupCard({
           {pending || !hook ? null : (
             <MobileNativeChatNoticePill
               label={t('chat.botCards.webhookSetup.keyAndSecret', 'Key and signing secret')}
-              Icon={open ? ChevronDown : ChevronRight}
+              TrailingIcon={open ? ChevronDown : ChevronRight}
               onPress={() => setOpen((value) => !value)}
             />
           )}
@@ -247,7 +259,9 @@ export function MobileWebhookSetupCard({
           </View>
         ) : null}
         {note ? (
-          <Text style={[note.failed ? styles.error : styles.muted, meta]}>{note.text}</Text>
+          <Text style={[note.failed ? styles.error : styles.muted, meta]}>
+            {note.hostUpdate ? <WebhookHostUpdateLine /> : note.text}
+          </Text>
         ) : null}
       </MobileBotCardFrame>
       {copied ? (
@@ -273,6 +287,7 @@ function Field({
   onPress?: () => void
   fontScale: number
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const meta = scaledType(typography.metaSize, fontScale, 4)
   return (
     <View style={styles.field}>
@@ -293,7 +308,7 @@ function Field({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   wrap: { gap: spacing.xs },
   on: { color: colors.statusGreen },
   muted: { color: colors.textMuted },
@@ -311,3 +326,7 @@ const styles = themedStyleSheet(() => ({
   fieldAction: { color: colors.textPrimary, fontWeight: '600' },
   disabled: { opacity: 0.4 }
 }))
+
+function WebhookHostUpdateLine() {
+  return useHostUpdateToast().message
+}

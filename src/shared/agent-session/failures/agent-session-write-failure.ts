@@ -154,6 +154,20 @@ export function agentSessionRefusalNamesTooOldCli(
   )
 }
 
+/** refused: refused or not sent; goalsDisabled: the agent's own config turns goals off. */
+export type AgentSessionThreadGoalOutcome = 'accepted' | 'refused' | 'goalsDisabled'
+
+/** goalsDisabled stays until the agent's config changes; any other failure is a plain refusal. */
+export function agentSessionThreadGoalFailureOutcome(
+  failure: AgentSessionWriteFailure
+): Exclude<AgentSessionThreadGoalOutcome, 'accepted'> {
+  return failure.kind === 'refused' &&
+    failure.code === 'agent_session_operation_invalid' &&
+    failure.details?.reason === 'goalsDisabled'
+    ? 'goalsDisabled'
+    : 'refused'
+}
+
 /** Read saved details against code; drop newer reasons/verdicts and retain code wording. */
 function agentSessionWriteRefusal(
   code: AgentSessionWireRefusalCode,

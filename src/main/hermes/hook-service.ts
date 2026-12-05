@@ -6,11 +6,6 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  listRemoteDirectory,
-  readTextFileRemote,
-  writeTextFileRemoteAtomic
-} from '../agent-hooks/installation/remote/hook-text-files-remote'
 
 import {
   type HermesConfig,
@@ -26,6 +21,7 @@ import {
 import { getHermesHome } from './hermes-default-home'
 import { ensureHermesGatewayPluginCurrent } from './hermes-gateway-plugin-currency'
 import {
+  getActiveProfileHome,
   getConfigPath,
   getPluginDir,
   getPluginFilesState,
@@ -36,11 +32,11 @@ import {
 } from './hermes-home-filesystem'
 import {
   HERMES_EVENTS,
-  HERMES_PLUGIN_MARKER,
   HERMES_PLUGIN_NAME,
   getPluginInitSource,
   getPluginManifest
 } from './hermes-managed-plugin-source'
+import { installHermesHooksRemote } from './hermes-remote-hook-install'
 
 function buildStatus(configPath: string, config: HermesConfig): AgentHookInstallStatus {
   const pluginFiles = getPluginFilesState()
@@ -76,23 +72,27 @@ function buildStatus(configPath: string, config: HermesConfig): AgentHookInstall
 }
 
 // Why: each named profile loads plugins and client_env_passthrough from its own home, so a copy there must track Orca's.
+// A failed write must not leave orca-status enabled without its plugin: install writes the plugin
+// before the config, remove takes it out after.
 function updateManagedProfiles(
-  update: (content: string | null) => { content: string | null },
-  onUpdated: (pluginDir: string) => void
+  update: (content: string | null, active: boolean) => { content: string | null },
+  plugin: { beforeConfig?: (pluginDir: string) => void; afterConfig?: (pluginDir: string) => void },
+  active: string | null = null
 ): void {
-  for (const home of listManagedProfileHomes()) {
+  for (const home of listManagedProfileHomes(active)) {
     try {
       const configPath = getConfigPath(home)
       const parsed = readConfigFile(configPath)
-      const next = parsed.ok ? update(parsed.content) : { content: null }
+      const next = parsed.ok ? update(parsed.content, home === active) : { content: null }
       if (!parsed.ok || next.content === null) {
         continue
       }
-      // Config first: a failed write must not leave orca-status enabled without its plugin.
+      const pluginDir = getPluginDir(home)
+      plugin.beforeConfig?.(pluginDir)
       if (next.content !== parsed.content) {
         writeConfigFile(configPath, next.content)
       }
-      onUpdated(getPluginDir(home))
+      plugin.afterConfig?.(pluginDir)
     } catch (error) {
       console.warn(`[hermes] skipped profile ${home}:`, error)
     }
@@ -109,52 +109,6 @@ function reloadStaleGateway(home: string): void {
     },
     (error: unknown) => console.warn(`[hermes] could not check the gateway for ${home}:`, error)
   )
-}
-
-async function writeRemoteHome(
-  sftp: SFTPWrapper,
-  home: string,
-  existing: string | null,
-  content: string
-): Promise<void> {
-  const pluginDir = `${home}/plugins/${HERMES_PLUGIN_NAME}`
-  await writeTextFileRemoteAtomic(sftp, `${pluginDir}/plugin.yaml`, getPluginManifest())
-  await writeTextFileRemoteAtomic(sftp, `${pluginDir}/__init__.py`, getPluginInitSource())
-  if (content !== existing) {
-    await writeTextFileRemoteAtomic(sftp, `${home}/config.yaml`, content)
-  }
-}
-
-async function installRemoteManagedProfiles(sftp: SFTPWrapper, profilesDir: string): Promise<void> {
-  const names = await listRemoteDirectory(sftp, profilesDir).catch((error: unknown) => {
-    console.warn(`[hermes] could not list remote profiles in ${profilesDir}:`, error)
-    return null
-  })
-  for (const name of names ?? []) {
-    const home = `${profilesDir}/${name}`
-    const pluginDir = `${home}/plugins/${HERMES_PLUGIN_NAME}`
-    try {
-      const files = await Promise.all(
-        ['plugin.yaml', '__init__.py'].map((file) =>
-          readTextFileRemote(sftp, `${pluginDir}/${file}`)
-        )
-      )
-      if (!files.every((file) => file?.includes(HERMES_PLUGIN_MARKER))) {
-        continue
-      }
-      const existing = await readTextFileRemote(sftp, `${home}/config.yaml`)
-      const next = refreshProfileOrcaStatusContent(existing)
-      if (next.content !== null) {
-        await writeRemoteHome(sftp, home, existing, next.content)
-      }
-    } catch (error) {
-      console.warn(`[hermes] skipped remote profile ${home}:`, error)
-    }
-  }
-}
-
-function stripTrailingSlash(path: string): string {
-  return path.replace(/\/+$/, '')
 }
 
 export class HermesHookService {
@@ -175,15 +129,29 @@ export class HermesHookService {
 
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
+    const pluginFiles = getPluginFilesState()
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
       return {
         agent: 'hermes',
         state: 'error',
         configPath,
-        managedHooksPresent: getPluginFilesState().managed,
+        managedHooksPresent: pluginFiles.managed,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
+    }
+
+    if (pluginFiles.error) {
+      return {
+        agent: 'hermes',
+        state: 'error',
+        configPath,
+        managedHooksPresent: false,
+        detail: pluginFiles.detail
+      }
+    }
+    if (pluginFiles.unmanaged) {
+      return buildStatus(configPath, parsed.config)
     }
 
     const next = installOrcaStatusContent(parsed.content)
@@ -192,7 +160,7 @@ export class HermesHookService {
         agent: 'hermes',
         state: 'error',
         configPath,
-        managedHooksPresent: getPluginFilesState().managed,
+        managedHooksPresent: pluginFiles.managed,
         detail: `Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`
       }
     }
@@ -201,46 +169,20 @@ export class HermesHookService {
       writeConfigFile(configPath, next.content)
     }
     reloadStaleGateway(dirname(configPath))
-    updateManagedProfiles(refreshProfileOrcaStatusContent, (pluginDir) => {
-      writePluginFiles(pluginDir)
-      reloadStaleGateway(dirname(dirname(pluginDir)))
-    })
+    // A root's chats and bots run its active profile, which loads only its own plugins.
+    updateManagedProfiles(
+      refreshProfileOrcaStatusContent,
+      {
+        beforeConfig: writePluginFiles,
+        afterConfig: (pluginDir) => reloadStaleGateway(dirname(dirname(pluginDir)))
+      },
+      getActiveProfileHome()
+    )
     return this.getStatus()
   }
 
-  async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
-    const remoteRoot = stripTrailingSlash(remoteHome)
-    const remoteConfigPath = `${remoteRoot}/.hermes/config.yaml`
-    try {
-      const existing = await readTextFileRemote(sftp, remoteConfigPath)
-      const next = installOrcaStatusContent(existing)
-      if (next.content === null) {
-        return {
-          agent: 'hermes',
-          state: 'error',
-          configPath: remoteConfigPath,
-          managedHooksPresent: false,
-          detail: `Could not parse remote Hermes config.yaml: ${next.detail ?? 'unknown error'}`
-        }
-      }
-      await writeRemoteHome(sftp, `${remoteRoot}/.hermes`, existing, next.content)
-      await installRemoteManagedProfiles(sftp, `${remoteRoot}/.hermes/profiles`)
-      return {
-        agent: 'hermes',
-        state: 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail: null
-      }
-    } catch (error) {
-      return {
-        agent: 'hermes',
-        state: 'error',
-        configPath: remoteConfigPath,
-        managedHooksPresent: false,
-        detail: error instanceof Error ? error.message : String(error)
-      }
-    }
+  installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
+    return installHermesHooksRemote(sftp, remoteHome)
   }
 
   remove(): AgentHookInstallStatus {
@@ -272,9 +214,9 @@ export class HermesHookService {
     if (getPluginFilesState(pluginDir).managed) {
       rmSync(pluginDir, { recursive: true, force: true })
     }
-    updateManagedProfiles(removeOrcaStatusContent, (dir) =>
-      rmSync(dir, { recursive: true, force: true })
-    )
+    updateManagedProfiles(removeOrcaStatusContent, {
+      afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
+    })
     return this.getStatus()
   }
 }

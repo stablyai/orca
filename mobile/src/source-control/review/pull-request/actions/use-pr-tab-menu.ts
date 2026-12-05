@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import { triggerError } from '../../../../platform/haptics/haptics'
 import { openExternalLink as openMobilePrUrl } from '../../../../platform/external-links/external-link'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { canEditPRTitle } from './pr-title-edit'
@@ -50,10 +50,7 @@ export function usePrTabMenuGroups(
             : t('pullRequest.menu.copyLink', 'Copy link'),
           onPress: () => {
             void clipboard.writeText(pr.url).then(
-              () => {
-                triggerSuccess()
-                setCopied(true)
-              },
+              () => setCopied(true),
               () => triggerError()
             )
           }

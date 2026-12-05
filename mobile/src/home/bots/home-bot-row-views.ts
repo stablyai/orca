@@ -2,15 +2,12 @@
 import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
 import { botGroupStatusOf } from '../../../../src/shared/bots/bot-group-status'
 import { foldBotStatus, type BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
-import {
-  botGroupMemberBots,
-  botGroupRowLine
-} from '../../../../src/shared/bots/bot-sidebar-entries'
+import { botGroupMemberBots } from '../../../../src/shared/bots/bot-sidebar-entries'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import type { BotRowLine } from '../../../../src/shared/bots/bot-row-line'
+import type { BotRowLine, BotRowLineChat } from '../../../../src/shared/bots/bot-row-line'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { agentStatusGroup, listedAgentVerdict } from '../../agents/agent-list-rows'
@@ -18,12 +15,16 @@ import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../bots/host-bots-operations'
 import {
+  mobileBotGroupLine,
   mobileBotRowLine,
   mobileBotRowLineText,
-  mobileBotRowNeedsYou
+  mobileBotRowNeedsYou,
+  readersRows
 } from '../../bots/mobile-bot-row-line'
-import { translate } from '../../i18n/mobile-i18n'
+import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
+import { waitsLine } from './home-bot-row-words'
 import {
   agentDotState,
   agentRowTimeAt,
@@ -35,6 +36,7 @@ import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bo
 import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/host-bot-worker-lines'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
+import type { HomeSharedAgentRow } from './use-home-shared-agent-rows'
 
 export type HomeRowBase = {
   /** Unique across computers, and the same whichever computer relays a server's bot. */
@@ -70,6 +72,7 @@ export type HomeBotRow =
       /** `preview` lists what waits on the owner. */
       asking: boolean
     })
+  | HomeSharedAgentRow
   | (HomeRowBase & {
       kind: 'group'
       group: BotGroup
@@ -96,7 +99,7 @@ const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
  *  its own rows only, so a relayed server's bot, and a worker on a server, count none here. */
 export function workersByHome(
   info: HostWorktreeInfo | undefined
-): (homeWorktreeId: string) => BotWorkspaceLiveCounts | undefined {
+): (homeWorktreeId: string, others?: BotOthersWork) => BotWorkspaceLiveCounts | undefined {
   const rows = info?.rows ?? []
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
   const homes = new Map(
@@ -108,9 +111,9 @@ export function workersByHome(
     hostOf,
     new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
   )
-  return (homeWorktreeId) => {
+  return (homeWorktreeId, others) => {
     const home = homes.get(homeWorktreeId)
-    return home && hostBotWorkerCounts(home, lineageOf())
+    return home && hostBotWorkerCounts(home, lineageOf(), others)
   }
 }
 
@@ -147,22 +150,34 @@ export function botRow(
   bot: PhoneBot,
   agents: readonly HomeAgentEntry[],
   now: number,
-  /** Its workers and the people asking for access, as its computer's Bots list reads them. */
-  asks: { workers?: BotWorkspaceLiveCounts; access: readonly ConnectorAccessRequest[] }
+  /** Its workers, the people asking for access, and its own chats and others' work (`bots.chats.own`),
+   *  as its computer's Bots list reads them. */
+  asks: {
+    workers?: BotWorkspaceLiveCounts
+    access: readonly ConnectorAccessRequest[]
+    own?: { chats?: readonly BotRowLineChat[]; others?: BotOthersWork }
+  },
+  t: Translate
 ): HomeBotRow {
   const access = asks.access.filter((request) => request.botId === bot.id).length
+  const othersWork = asks.own?.others
   const facts = {
     paused: bot.paused,
+    ...(othersWork ? { othersWork } : {}),
     line: {
       chatSessionId: bot.chatSessionId ?? null,
       links: [],
+      ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
       waits: answer.waits[bot.id] ?? [],
       ...(asks.workers ? { workers: asks.workers } : {}),
       itemsNeedingYou: (answer.needsYou[bot.id] ?? 0) + access
     }
   }
-  const rows = agents.map((entry) => entry.agent)
-  const line = mobileBotRowLine(facts, rows, now)
+  const rows = readersRows(
+    agents.map((entry) => entry.agent),
+    othersWork
+  )
+  const line = mobileBotRowLine(facts, rows, now, t)
   const lineAt = line?.kind === 'activity' ? line.at : null
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
   // One question says itself; a count of several, or one the line can't name, says what makes it up.
@@ -177,88 +192,48 @@ export function botRow(
     hostLabel: place.hostLabel,
     title: bot.name,
     bot,
-    dot: botDot(agents, bot.paused, now),
+    dot: botDot(
+      agents.filter(({ agent }) => readersRows([agent], othersWork).length > 0),
+      bot.paused,
+      now
+    ),
     line,
     asking,
     preview: asking
-      ? waitsLine({
-          asks: needsYou - (asks.workers?.permission ?? 0) - facts.line.itemsNeedingYou,
-          access,
-          workers: asks.workers?.permission ?? 0,
-          items: answer.needsYou[bot.id] ?? 0
-        })
+      ? waitsLine(
+          {
+            asks: needsYou - (asks.workers?.permission ?? 0) - facts.line.itemsNeedingYou,
+            access,
+            workers: asks.workers?.permission ?? 0,
+            items: answer.needsYou[bot.id] ?? 0
+          },
+          t
+        )
       : line
-        ? mobileBotRowLineText(line, now)
+        ? mobileBotRowLineText(line, now, t)
         : '',
-    age: lineAt === null ? null : formatTimeAgo(lineAt, now),
+    age: lineAt === null ? null : formatTimeAgo(lineAt, now, t),
     unread: agents.some((entry) => listedAgentVerdict(entry.agent)?.unread === true),
     needsYou,
     activityAt: Math.max(lineAt ?? 0, ...rows.map(agentRowTimeAt))
   }
 }
 
-/** What a bot's Needs you count is made of: "Question · access request · worker". */
-function waitsLine(waits: {
-  asks: number
-  access: number
-  workers: number
-  items: number
-}): string {
-  const text = [
-    waits.asks > 0
-      ? translate('home.bots.waits.questions', '{{count}} questions', {
-          count: waits.asks,
-          defaultValue_one: 'question'
-        })
-      : null,
-    waits.access > 0
-      ? translate('home.bots.waits.access', '{{count}} access requests', {
-          count: waits.access,
-          defaultValue_one: 'access request'
-        })
-      : null,
-    waits.workers > 0
-      ? translate('home.bots.waits.workers', '{{count}} workers', {
-          count: waits.workers,
-          defaultValue_one: 'worker'
-        })
-      : null,
-    waits.items > 0
-      ? translate('home.bots.waits.items', '{{count}} items', {
-          count: waits.items,
-          defaultValue_one: 'item'
-        })
-      : null
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  return text.charAt(0).toLocaleUpperCase() + text.slice(1)
-}
-
-/** A room's newest post, else how many are in it; its faces already show who. */
-function groupLine(group: BotGroup, members: number): { text: string; at: number | null } {
-  return group.latest
-    ? botGroupRowLine(group, [], translate('bots.groups.you', 'You'))
-    : {
-        text: translate('bots.groups.memberCount', '{{count}} bots', { count: members }),
-        at: null
-      }
-}
-
 export function groupRow(
   place: Place,
   group: BotGroup,
-  bots: readonly PhoneBot[],
+  bots: readonly PhoneBot[] | ReadonlyMap<string, PhoneBot>,
   agentOf: (paneKey: string) => RuntimeWorktreeAgentRow | undefined,
   unread: boolean,
-  now: number
+  now: number,
+  t: Translate
 ): HomeBotRow {
   const faces = botGroupMemberBots(group, bots).map((bot) => ({
     id: bot.id,
     name: bot.name,
     avatar: mobileBotAvatarSource(bot)
   }))
-  const line = groupLine(group, faces.length + (group.remoteMembers?.length ?? 0))
+  const line = mobileBotGroupLine(group, faces.length + (group.remoteMembers?.length ?? 0), t)
   return {
     kind: 'group',
     key: `${place.placeKey}\ngroup:${group.id}`,
@@ -272,7 +247,7 @@ export function groupRow(
     faces,
     dot: botGroupStatusOf(group, agentOf),
     preview: line.text,
-    age: line.at === null ? null : formatTimeAgo(line.at, now),
+    age: line.at === null ? null : formatTimeAgo(line.at, now, t),
     unread,
     needsYou: 0,
     activityAt: line.at ?? 0
@@ -287,7 +262,8 @@ export function keptRows(
   mode: 'pending' | 'offline',
   groups: readonly BotGroup[],
   lastActivity: Readonly<Record<string, number>>,
-  now: number
+  now: number,
+  t: Translate
 ): HomeBotRow[] {
   const offline = mode === 'offline'
   const kept = (key: string, title: string) => {
@@ -301,8 +277,8 @@ export function keptRows(
       hostLabel: place.hostLabel,
       title,
       // Nothing names the computer on the row, so the line says why it's dimmed.
-      preview: offline ? botsOfflineWord() : '',
-      age: offline && at > 0 ? formatTimeAgo(at, now) : null,
+      preview: offline ? botsOfflineWord(t) : '',
+      age: offline && at > 0 ? formatTimeAgo(at, now, t) : null,
       unread: false,
       needsYou: 0,
       activityAt: at,
@@ -310,6 +286,7 @@ export function keptRows(
     }
   }
   const bots = answer.bots
+  const botsById = groups.length > 0 ? new Map(bots.map((bot) => [bot.id, bot])) : undefined
   return [
     ...bots.map((bot): HomeBotRow => ({
       ...kept(`${place.placeKey}\nbot:${bot.id}`, bot.name),
@@ -323,7 +300,7 @@ export function keptRows(
       ...kept(`${place.placeKey}\ngroup:${group.id}`, group.name),
       kind: 'group',
       group,
-      faces: botGroupMemberBots(group, bots).map((bot) => ({
+      faces: botGroupMemberBots(group, botsById ?? bots).map((bot) => ({
         id: bot.id,
         name: bot.name,
         avatar: mobileBotAvatarSource(bot)

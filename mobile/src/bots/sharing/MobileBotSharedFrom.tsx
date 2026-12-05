@@ -1,4 +1,4 @@
-// Settings' View original, for an agent made from a link: who shared it and when, and the original it was
+// Settings' View original, for an agent made from a copy link: whose copy it is and when, and the original it was
 // made from, read-only while the link still serves it. The desktop's BotSharedFromLine.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
@@ -6,15 +6,17 @@ import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-fi
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
+import { pairedHostIdOfBotsKey } from '../host-bots-read'
+import { useMobileTeamSharingOffered } from '../shared-agents/use-shared-agent-views'
 import type { SettingsFeature, SettingsRootPage } from '../MobileBotSettingsRoot'
 import { botShareErrorMessage } from './bot-share-copy'
 import { reviewPhoneBotShare, type PhoneShareReview } from './bot-share-receive-operations'
@@ -24,11 +26,17 @@ import {
   type ReviewPage
 } from './MobileBotShareReview'
 import { MobileBotShareReviewPage } from './MobileBotShareReviewPages'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 type SharedFrom = NonNullable<PhoneBot['sharedFrom']>
 
 export function useBotSharedFromSettings(
-  settings: { client: RpcClient | null; routeBot: { bot: PhoneBot }; online: boolean },
+  settings: {
+    client: RpcClient | null
+    routeBot: { bot: PhoneBot; hostKey?: string }
+    online: boolean
+  },
   context: {
     banner: ReactNode
     page: SettingsRootPage | null
@@ -36,19 +44,22 @@ export function useBotSharedFromSettings(
   }
 ): SettingsFeature {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const sharingOffered = useMobileTeamSharingOffered(
+    settings.routeBot.hostKey ? pairedHostIdOfBotsKey(settings.routeBot.hostKey) : undefined
+  )
   const from = settings.routeBot.bot.sharedFrom
   if (!from) {
     return { rows: [], page: null }
   }
-  const by = t('bots.share.original.sharedBy', 'Shared by {{who}}', {
-    who: from.sharedBy ?? t('bots.share.review.someone', 'Someone')
-  })
+  const who = from.sharedBy ?? t('bots.share.review.someone', 'Someone')
+  const by = sharingOffered
+    ? t('bots.share.original.copiedFrom', 'Copied from {{who}}', { who })
+    : t('bots.share.original.sharedBy', 'Shared by {{who}}', { who })
   const sharedAt = new Date(from.sharedAt)
   const date = Number.isNaN(sharedAt.getTime())
     ? null
-    : new Intl.DateTimeFormat(getUiIntlLocale(), { month: 'short', day: 'numeric' }).format(
-        sharedAt
-      )
+    : new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(sharedAt)
   return {
     rows: [
       {
@@ -92,6 +103,8 @@ function OriginalPage(props: {
   banner: ReactNode
   onBack: () => void
 }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, online } = props
   const { shareId, versionId } = props.from
@@ -126,58 +139,69 @@ function OriginalPage(props: {
   const review = read.kind === 'read' ? read.review : null
   const spots = useMemo(() => (review ? reviewFlagSpots(review) : []), [review])
   const back = { label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }
-  if (!review) {
+  // Each list or part slides in over the one it opened from.
+  const levelNode = (): ReactNode => {
+    if (!review) {
+      return (
+        <>
+          <SheetHeader title={t('bots.share.receive.sharedBot', 'Shared bot')} onBack={back} />
+          {props.banner}
+          {!online ? null : read.kind === 'loading' ? (
+            <View style={styles.loading}>
+              <LoadingSpinner size={20} color={colors.textMuted} />
+            </View>
+          ) : (
+            <SettingsNote>
+              {read.kind === 'failed'
+                ? read.error
+                : t('bots.share.original.originalGone', 'No longer available')}
+            </SettingsNote>
+          )}
+        </>
+      )
+    }
+    const ctx = {
+      review,
+      spots,
+      open: (page: ReviewPage) => setNav((current) => [...current, page]),
+      consent: null
+    }
+    const page = nav.at(-1)
+    if (page) {
+      const title = (entry: ReviewPage) =>
+        entry.kind === 'part' ? entry.title : reviewListTitle(entry.list, t)
+      return (
+        <>
+          <SheetHeader
+            title={title(page)}
+            subtitle={page.kind === 'part' ? page.detail : undefined}
+            onBack={{
+              label: nav.length > 1 ? title(nav.at(-2)!) : review.bot.name,
+              onPress: () => setNav((current) => current.slice(0, -1))
+            }}
+          />
+          <MobileBotShareReviewPage page={page} ctx={ctx} />
+        </>
+      )
+    }
     return (
       <>
         <SheetHeader title={t('bots.share.receive.sharedBot', 'Shared bot')} onBack={back} />
         {props.banner}
-        {!online ? null : read.kind === 'loading' ? (
-          <View style={styles.loading}>
-            <LoadingSpinner size={20} color={colors.textMuted} />
-          </View>
-        ) : (
-          <SettingsNote>
-            {read.kind === 'failed'
-              ? read.error
-              : t('bots.share.original.originalGone', 'No longer available')}
-          </SettingsNote>
-        )}
-      </>
-    )
-  }
-  const ctx = {
-    review,
-    spots,
-    open: (page: ReviewPage) => setNav((current) => [...current, page]),
-    consent: null
-  }
-  const page = nav.at(-1)
-  if (page) {
-    const title = (entry: ReviewPage) =>
-      entry.kind === 'part' ? entry.title : reviewListTitle(entry.list, t)
-    return (
-      <>
-        <SheetHeader
-          title={title(page)}
-          subtitle={page.kind === 'part' ? page.detail : undefined}
-          onBack={{
-            label: nav.length > 1 ? title(nav.at(-2)!) : review.bot.name,
-            onPress: () => setNav((current) => current.slice(0, -1))
-          }}
-        />
-        <MobileBotShareReviewPage page={page} ctx={ctx} />
+        <MobileBotShareReviewOverview ctx={ctx} choosing={null} />
       </>
     )
   }
   return (
-    <>
-      <SheetHeader title={t('bots.share.receive.sharedBot', 'Shared bot')} onBack={back} />
-      {props.banner}
-      <MobileBotShareReviewOverview ctx={ctx} choosing={null} />
-    </>
+    <PushLevels
+      level={nav.length > 0 ? nav.map((entry) => entry.kind).join('/') : 'original'}
+      depth={nav.length}
+    >
+      {levelNode()}
+    </PushLevels>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   loading: { paddingVertical: spacing.xl, alignItems: 'center' }
 }))

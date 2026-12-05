@@ -53,7 +53,7 @@ describe('GitGraphOpenButton', () => {
   it('opens Git Graph from a labeled button when the host supports it', async () => {
     mocks.support = true
     const button = renderButton()
-    await waitFor(() => expect(button.disabled).toBe(false))
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull())
     fireEvent.click(button)
     expect(mocks.openGitGraph).toHaveBeenCalledWith('wt-1')
   })
@@ -61,7 +61,7 @@ describe('GitGraphOpenButton', () => {
   it('does not open Git Graph on a host without support', () => {
     mocks.support = false
     const button = renderButton()
-    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(button)
     expect(mocks.openGitGraph).not.toHaveBeenCalled()
   })
@@ -69,7 +69,7 @@ describe('GitGraphOpenButton', () => {
   it('probes once for a supported host', async () => {
     mocks.support = true
     const button = renderButton()
-    await waitFor(() => expect(button.disabled).toBe(false))
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull())
     expect(mocks.probes).toBe(1)
   })
 
@@ -81,7 +81,7 @@ describe('GitGraphOpenButton', () => {
       </TooltipProvider>
     )
     await waitFor(() => expect(mocks.probes).toBe(1))
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Graph' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Graph' }).getAttribute('aria-disabled')).toBe('true')
 
     // The filter row hides the button; meanwhile the host is updated with no owner or status change.
     view.rerender(
@@ -96,6 +96,6 @@ describe('GitGraphOpenButton', () => {
       </TooltipProvider>
     )
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Graph' })
-    await waitFor(() => expect(button.disabled).toBe(false))
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull())
   })
 })

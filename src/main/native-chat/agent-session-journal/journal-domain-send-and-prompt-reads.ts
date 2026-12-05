@@ -2,6 +2,16 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { journalDomainContextHead } from './journal-sql-continuation-context'
+import { sendHeads, type Send } from './journal-operation-window-sends'
+import {
+  OPENER_TURN_ROW_SQL,
+  QUEUE_CARD_CONSUMED_AS_SQL,
+  SEND_QUEUED_CARD_SQL,
+  SETTLED_SEND_STATE_SQL
+} from './database/journal-submission-window-indexes'
+import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_ENDED_TURN_COUNTS } from './database/journal-ended-turn-counts'
@@ -127,6 +137,131 @@ export function readJournalDomainOperationSent(
       AND (message_id=? OR (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.queuedMessageId') END)=?) LIMIT 1`)
       .get(...scope.prefix, operationId, operationId) !== undefined
   )
+}
+
+/** Earliest visible sequence of any accepted or rejected send in `operationIds` strictly before
+ *  `beforeSequence` (and above the latest `/clear` floor), found by index without scanning the
+ *  conversation or walking shared-card attribution families. */
+export function readJournalDomainEarliestAcceptedOperationSequence(
+  scope: JournalSqlScope,
+  operationIds: readonly string[],
+  beforeSequence: number,
+  epoch?: string
+): number | null {
+  if (operationIds.length === 0 || beforeSequence <= 1) {
+    return null
+  }
+  if (epoch !== undefined && journalDomainContextHead(scope.db, scope).epoch !== epoch) {
+    return null
+  }
+  const floor = Number(
+    scope.db
+      .prepare(`SELECT MAX(sequence) AS sequence FROM journal_items
+        INDEXED BY journal_items_context_clear WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
+      .get(...scope.prefix)?.sequence ?? 0
+  )
+  if (beforeSequence <= floor + 1) {
+    return null
+  }
+  const uniqueIds = [...new Set(operationIds)]
+  const directIds = new Set<string>(uniqueIds)
+  for (const row of scope.db
+    .prepare(
+      `SELECT ${QUEUE_CARD_CONSUMED_AS_SQL} AS consumed_as FROM journal_queue_cards
+      INDEXED BY journal_queue_consumed_as
+      WHERE session_id=? AND epoch=? AND message_id IN (SELECT value FROM json_each(?))
+      AND ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL`
+    )
+    .all(...scope.prefix, JSON.stringify(uniqueIds))) {
+    const consumedAs = scope.examined(row).consumed_as
+    if (typeof consumedAs === 'string' && consumedAs.length > 0) {
+      directIds.add(consumedAs)
+    }
+  }
+  const byMessageId = new Map<string, Send>()
+  const matchedIds = new Set<string>()
+  for (const send of sendHeads(
+    scope,
+    `AND ${SETTLED_SEND_STATE_SQL} AND message_id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify([...directIds])],
+    'journal_submission_head'
+  )) {
+    byMessageId.set(send.messageId, send)
+    matchedIds.add(send.messageId)
+    if (send.queuedMessageId) {
+      matchedIds.add(send.queuedMessageId)
+    }
+  }
+  for (const operationId of uniqueIds) {
+    if (matchedIds.has(operationId)) {
+      continue
+    }
+    for (const send of sendHeads(
+      scope,
+      `AND ${SETTLED_SEND_STATE_SQL} AND ${SEND_QUEUED_CARD_SQL}=?`,
+      [operationId],
+      'journal_submission_queued_card_settled',
+      1
+    )) {
+      byMessageId.set(send.messageId, send)
+    }
+  }
+  let earliest: number | null = null
+  const note = (sequence: number): void => {
+    if (
+      sequence > floor &&
+      sequence < beforeSequence &&
+      (earliest === null || sequence < earliest)
+    ) {
+      earliest = sequence
+    }
+  }
+  const openerIndex = hasJournalLookupIndex(scope.db, 'journal_items_opener_sequence')
+    ? 'journal_items_opener_sequence'
+    : 'journal_items_opener'
+  const openerStmt = scope.db.prepare(`SELECT sequence FROM journal_items INDEXED BY ${openerIndex}
+    WHERE session_id=? AND epoch=? AND opener_item_id=? AND opener_item_id IS NOT NULL AND ${OPENER_TURN_ROW_SQL}
+    AND sequence>? AND sequence<?
+    ORDER BY sequence ASC LIMIT 1`)
+  const probedKeys = new Set<string>()
+  for (const send of byMessageId.values()) {
+    for (const position of send.positions) {
+      note(position)
+    }
+    if (
+      send.dispatchState === 'rejected' &&
+      send.submittedSequence !== null &&
+      send.submittedSequence >= floor &&
+      send.submittedSequence < beforeSequence
+    ) {
+      note(Math.max(send.submittedSequence, floor + 1))
+    }
+    if (earliest === floor + 1) {
+      return earliest
+    }
+    if (send.dispatchState !== 'accepted') {
+      continue
+    }
+    const upper = earliest ?? beforeSequence
+    const keys = [
+      agentJournalSubmissionKey(send.messageId),
+      ...(send.providerItemId ? [send.providerItemId] : [])
+    ]
+    for (const key of keys) {
+      if (probedKeys.has(key)) {
+        continue
+      }
+      probedKeys.add(key)
+      const row = openerStmt.get(...scope.prefix, key, floor, upper)
+      if (row && row.sequence !== null && row.sequence !== undefined) {
+        note(Number(scope.examined(row).sequence))
+        if (earliest === floor + 1) {
+          return earliest
+        }
+      }
+    }
+  }
+  return earliest
 }
 
 /** Each current send's message id and saved body fingerprint, in send order. */

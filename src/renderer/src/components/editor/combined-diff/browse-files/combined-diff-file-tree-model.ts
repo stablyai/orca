@@ -181,3 +181,32 @@ export function getViewedCombinedDiffTreeVisibility({
   }
   return { rows, visibleFileCount, visibleFileCounts }
 }
+
+export function resolveCombinedDiffTreeView({
+  roots,
+  collapsedDirectoryKeys,
+  includeViewed,
+  mode,
+  viewedSectionKeys
+}: {
+  roots: readonly CombinedDiffTreeNode[]
+  collapsedDirectoryKeys: ReadonlySet<string>
+  includeViewed: boolean
+  mode: CombinedDiffFileTreeMode
+  viewedSectionKeys: ReadonlySet<string>
+}): {
+  rows: CombinedDiffTreeNode[]
+  visibleFileCounts?: ReadonlyMap<string, number>
+  count: number
+} {
+  if (includeViewed) {
+    return { rows: flattenCombinedDiffTreeRoots(roots, collapsedDirectoryKeys), count: 0 }
+  }
+  const { rows, visibleFileCounts, visibleFileCount } = getViewedCombinedDiffTreeVisibility({
+    roots,
+    collapsedDirectoryKeys,
+    mode,
+    viewedSectionKeys
+  })
+  return { rows, visibleFileCounts, count: visibleFileCount }
+}

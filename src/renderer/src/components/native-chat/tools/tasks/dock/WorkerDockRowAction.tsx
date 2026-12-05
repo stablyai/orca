@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { workerDockStateLabel } from './worker-dock-labels'
-import { useContext, useRef, useState } from 'react'
+import { workerDockSpokenTitle, workerDockStateLabel } from './worker-dock-labels'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Square, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
@@ -46,6 +46,17 @@ export function WorkerDockRowAction({
   // the press it came from, not the latest one.
   const releasedPointer = useRef<Press | null>(null)
   const keyPress = useRef<(Press & { key: string }) | null>(null)
+  // Each held pointer press's window release listeners, removed by its release or by unmount, so a
+  // row that leaves mid-press keeps none.
+  const releaseListeners = useRef(new Set<() => void>())
+  useEffect(() => {
+    const listeners = releaseListeners.current
+    return () => {
+      for (const stop of listeners) {
+        stop()
+      }
+    }
+  }, [])
   const readLosses = useContext(WorkerDockFeedLossesContext)
   const [focusedAction, setFocusedAction] = useState<'stop' | 'clear' | null>(null)
   const failed = row.state === 'failed' || row.state === 'unexpected'
@@ -90,13 +101,13 @@ export function WorkerDockRowAction({
                         'Stop {{name}} · {{title}} unavailable · {{reason}}',
                         {
                           name: row.name,
-                          title: row.title,
+                          title: workerDockSpokenTitle(row.kind, row.title),
                           reason: workerDockStateLabel(t, 'stopping')
                         }
                       )
                     : t('components.native-chat.workerDock.stopName', 'Stop {{name}} · {{title}}', {
                         name: row.name,
-                        title: row.title
+                        title: workerDockSpokenTitle(row.kind, row.title)
                       })
               }
               aria-disabled={action === 'stop' ? unavailable : pending}
@@ -114,8 +125,7 @@ export function WorkerDockRowAction({
                   if (released.pointerId !== pointerId) {
                     return
                   }
-                  window.removeEventListener('pointerup', end, true)
-                  window.removeEventListener('pointercancel', end, true)
+                  stop()
                   if (pointerPresses.current.get(pointerId) === press) {
                     pointerPresses.current.delete(pointerId)
                   }
@@ -131,6 +141,12 @@ export function WorkerDockRowAction({
                     }
                   }, 0)
                 }
+                const stop = () => {
+                  window.removeEventListener('pointerup', end, true)
+                  window.removeEventListener('pointercancel', end, true)
+                  releaseListeners.current.delete(stop)
+                }
+                releaseListeners.current.add(stop)
                 window.addEventListener('pointerup', end, true)
                 window.addEventListener('pointercancel', end, true)
               }}

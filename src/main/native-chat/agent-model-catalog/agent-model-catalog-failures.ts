@@ -13,6 +13,14 @@ export function agentModelCatalogCommandRefusal(error: unknown): AgentSessionUna
     : null
 }
 
+export function agentModelCatalogProbeUnavailability(
+  error: unknown
+): AgentSessionUnavailable | null {
+  return error instanceof AgentModelCatalogUnavailableError
+    ? error.unavailable
+    : agentModelCatalogCommandRefusal(error)
+}
+
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
 export class AgentModelCatalogListingStoppedError extends Error {}
 
@@ -75,6 +83,26 @@ export class AgentModelCatalogFailures {
     }
   }
 
+  /** Drop held unavailability whose cause was explicitly fixed (e.g. sign-in or auth switch). */
+  clearUnavailable(fingerprint: string, reason?: AgentSessionUnavailable['reason']): void {
+    const failure = this.failures.get(fingerprint)
+    if (failure?.unavailable && (reason === undefined || failure.unavailable.reason === reason)) {
+      this.failures.delete(fingerprint)
+    }
+  }
+
+  clearAgentUnavailable(agent: string, reason?: AgentSessionUnavailable['reason']): void {
+    for (const [fingerprint, failure] of this.failures) {
+      if (
+        failure.agent === agent &&
+        failure.unavailable &&
+        (reason === undefined || failure.unavailable.reason === reason)
+      ) {
+        this.failures.delete(fingerprint)
+      }
+    }
+  }
+
   /** Only probes replace chat-unavailability verdicts; successful live listings cannot clear them. */
   listed(
     fingerprint: string,
@@ -93,10 +121,7 @@ export class AgentModelCatalogFailures {
 
   /** Failed probes replace prior verdicts; only a reason a chat start would give is held. */
   probeFailed(fingerprint: string, agent: string, error: unknown): void {
-    const unavailable =
-      error instanceof AgentModelCatalogUnavailableError
-        ? error.unavailable
-        : agentModelCatalogCommandRefusal(error)
+    const unavailable = agentModelCatalogProbeUnavailability(error)
     this.failures.set(fingerprint, {
       agent,
       detail: error instanceof Error ? error.message : String(error),

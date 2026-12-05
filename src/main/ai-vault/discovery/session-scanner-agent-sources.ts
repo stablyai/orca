@@ -4,22 +4,22 @@ import { basename, dirname, join } from 'node:path'
 import { pathSegments } from './session-file-discovery'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { resolveGrokSessionsDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { resolveKiroHomeDir } from '../../../shared/agent-launch/environment/kiro-home'
 import { uniqueCodexSessionsDirs } from '../scanners/codex/session-scanner-codex-paths'
-import {
-  clineMessagesPathForMetadata,
-  kiroTranscriptPathForMetadata
-} from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
+import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
 import { cursorChatMetaPath } from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import { DEFAULT_CURSOR_PROJECTS_DIR } from '../scanners/cursor/session-scanner-cursor-desktop-projects'
+import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { devinSessionsDbDependencyPath } from '../scanners/devin/session-scanner-devin-db'
+import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanner-droid-settings'
 import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
 import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
-import { isKiroSessionMetadataPath } from '../scanners/kiro/session-scanner-kiro-parser'
+import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
+import { DSH_AGENT_SOURCE } from '../scanners/dsh/session-scanner-dsh-source'
 import { isOmpConversationDirectory } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import {
   claudeProjectsRootDirs,
@@ -30,19 +30,20 @@ import {
 } from './session-scanner-roots'
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
 import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-transcripts'
-import type { AiVaultScanOptions } from '../session-scanner-types'
+import type { AiVaultScanOptions, FileWithMtime } from '../session-scanner-types'
+import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
   normalizeAgentSessionsDir,
   primeAgentSessionsDirFromEnv
 } from './agent-session-directories'
 
 export const defaultCodexHomeDir = (): string => defaultAgentHomeDir('CODEX_HOME', '.codex')
+const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
 const copilotSessionsDir = (): string =>
   join(
     resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot')),
     'session-state'
   )
-const CURSOR_PROJECTS_DIR = join(homedir(), '.cursor', 'projects')
 const codebuddyProjectsDir = (): string =>
   join(defaultAgentHomeDir('CODEBUDDY_CONFIG_DIR', '.codebuddy'), 'projects')
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
@@ -53,20 +54,6 @@ export function piSessionHistorySessionsDir(): string {
   )
 }
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
-const DEVIN_TRANSCRIPTS_DIR = join(
-  resolveAbsoluteDirOverride(
-    process.env.DEVIN_HOME,
-    process.platform === 'win32'
-      ? join(process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming'), 'devin', 'cli')
-      : join(
-          process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'),
-          'devin',
-          'cli'
-        )
-  ),
-  'transcripts'
-)
-const kiroSessionsDir = (): string => join(resolveKiroHomeDir(), 'sessions', 'cli')
 const DROID_SESSIONS_DIR = join(homedir(), '.factory', 'sessions')
 const DROID_PROJECTS_DIR = join(homedir(), '.factory', 'projects')
 const clineSessionsDir = (): string =>
@@ -79,6 +66,7 @@ export type AiVaultAgentSource = {
   rootDirs: (options: AiVaultScanOptions, wslHomeDirs: readonly string[]) => string[]
   extensions: readonly string[]
   filePredicate?: (filePath: string) => boolean
+  selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
   contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
   // Return false to skip a directory; depth 0 is a child of the root.
@@ -89,7 +77,10 @@ export type AiVaultAgentSource = {
   dedupeRealRootDirs?: boolean
 }
 
-type AiVaultAgentSourceTable = Record<AiVaultDeletableAgent, AiVaultAgentSource> &
+type AiVaultAgentSourceTable = Record<
+  Exclude<AiVaultFileDeletableAgent, 'antigravity'>,
+  AiVaultAgentSource
+> &
   Partial<Record<AiVaultAgent, AiVaultAgentSource>>
 
 // OpenCode and Antigravity use dedicated discovery for their storage layouts.
@@ -140,6 +131,17 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       !filePath.toLowerCase().endsWith('.zst') ||
       /^rollout-.+\.jsonl\.zst$/.test(basename(filePath))
   },
+  gemini: {
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(options.geminiSessionsDir ?? GEMINI_SESSIONS_DIR, wslHomeDirs, [
+        '.gemini',
+        'tmp'
+      ]),
+    extensions: ['.json', '.jsonl'],
+    // Sessions live in each project's chats folder; its logs and checkpoints are not sessions.
+    directoryPredicate: (name, depth) => depth === 0 || (depth === 1 && name === 'chats'),
+    filePredicate: (filePath) => /[\\/]chats[\\/][^\\/]+$/.test(filePath)
+  },
   copilot: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(options.copilotSessionsDir ?? copilotSessionsDir(), wslHomeDirs, [
@@ -150,7 +152,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   cursor: {
     rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.cursorProjectsDir ?? CURSOR_PROJECTS_DIR, wslHomeDirs, [
+      sessionRootDirs(options.cursorProjectsDir ?? DEFAULT_CURSOR_PROJECTS_DIR, wslHomeDirs, [
         '.cursor',
         'projects'
       ]),
@@ -168,18 +170,16 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   devin: {
     rootDirs: (options, wslHomeDirs) => [
-      ...sessionRootDirs(options.devinTranscriptsDir ?? DEVIN_TRANSCRIPTS_DIR, wslHomeDirs, [
-        '.local',
-        'share',
-        'devin',
-        'cli',
-        'transcripts'
-      ]),
-      // Devin 3000.10.31 exports ATIF to agent_logs by default.
-      ...(options.devinTranscriptsDir ? [] : [join(dirname(DEVIN_TRANSCRIPTS_DIR), 'agent_logs')]),
-      ...wslHomeDirs.map((homeDir) =>
-        join(homeDir, '.local', 'share', 'devin', 'cli', 'agent_logs')
-      )
+      ...(options.devinTranscriptsDir
+        ? [options.devinTranscriptsDir]
+        : [
+            join(defaultDevinCliDirectory(), 'transcripts'),
+            join(defaultDevinCliDirectory(), 'agent_logs')
+          ]),
+      ...[
+        ...(options.devinAccountCliDirs ?? []),
+        ...wslHomeDirs.map((home) => join(home, '.local', 'share', 'devin', 'cli'))
+      ].flatMap((cliDir) => ['transcripts', 'agent_logs'].map((dir) => join(cliDir, dir)))
     ],
     mergeRootDiscoveries: true,
     extensions: ['.json'],
@@ -198,20 +198,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Exclude live journals and consolidated backups.
     filePredicate: (filePath) => basename(filePath).startsWith('session_')
   },
-  kiro: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.kiroSessionsDir ?? kiroSessionsDir(), wslHomeDirs, [
-        '.kiro',
-        'sessions',
-        'cli'
-      ]),
-    extensions: ['.json'],
-    filePredicate: isKiroSessionMetadataPath,
-    // Transcript appends must invalidate the cached metadata row.
-    contentDependencyPath: kiroTranscriptPathForMetadata,
-    // Per-session subdirectories hold background task state, not sessions.
-    directoryPredicate: () => false
-  },
+  kiro: KIRO_AGENT_SOURCE,
   rovo: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(options.rovoSessionsDir ?? ROVO_SESSIONS_DIR, wslHomeDirs, [
@@ -259,7 +246,9 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
         'projects'
       ])
     ],
-    extensions: ['.jsonl']
+    extensions: ['.jsonl'],
+    // Settings-only model/token updates must refresh sessions without reparsing the transcript.
+    contentDependencyPath: droidSettingsPathForTranscript
   },
   cline: {
     rootDirs: (options, wslHomeDirs) =>
@@ -296,16 +285,21 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     extensions: ['.jsonl'],
     // Exclude log, SQLite and materialized-projection sidecars.
     filePredicate: (filePath) => basename(filePath) === 'session.jsonl'
-  }
+  },
+  dsh: DSH_AGENT_SOURCE
+}
+
+export function sessionDeleteAgentSource(agent: AiVaultFileDeletableAgent): AiVaultAgentSource {
+  return agent === 'antigravity' ? ANTIGRAVITY_SESSION_SOURCE : AI_VAULT_AGENT_SOURCES[agent]
 }
 
 // The Pi walk labels the OMP transcripts it reads, so an OMP row can sit under Pi's roots too.
 export function sessionRowRootDirs(
-  agent: AiVaultDeletableAgent,
+  agent: AiVaultFileDeletableAgent,
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[]
 ): string[] {
-  const roots = AI_VAULT_AGENT_SOURCES[agent].rootDirs(options, wslHomeDirs)
+  const roots = sessionDeleteAgentSource(agent).rootDirs(options, wslHomeDirs)
   return agent === 'omp'
     ? [...roots, ...AI_VAULT_AGENT_SOURCES.pi.rootDirs(options, wslHomeDirs)]
     : roots

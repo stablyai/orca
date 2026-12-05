@@ -8,6 +8,7 @@ import {
   groupCodexRolloutCopyAliases
 } from '../scanners/codex/codex-session-root-dedup'
 import { antigravityHistoryPathForBrainDir } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { codexHomeForSessionsDir } from '../scanners/codex/session-scanner-codex-paths'
 import { defaultCodexHomeDir } from './session-scanner-agent-sources'
 import type {
@@ -24,26 +25,30 @@ export function discoveryFileCandidates(
   options: AiVaultScanOptions
 ): SessionFileCandidate[] {
   const codexHome =
-    discovery.agent === 'codex'
+    discovery.agent === 'codex' && !discovery.orcaJournal
       ? codexHomeForSessionsDir(
           discovery.rootDir,
           options.defaultCodexHomeDir ?? defaultCodexHomeDir()
         )
       : null
   const antigravityHistoryPath =
-    discovery.agent === 'antigravity'
+    discovery.agent === 'antigravity' && !discovery.orcaJournal
       ? antigravityHistoryPathForBrainDir(discovery.rootDir)
       : undefined
   return files.map((file) => ({
     agent: discovery.agent,
     file,
     codexHome,
-    antigravityHistoryPath
+    antigravityHistoryPath,
+    ...(discovery.orcaJournal && options.folderWorkspacePathsById
+      ? { folderWorkspacePathsById: options.folderWorkspacePathsById }
+      : {})
   }))
 }
 
 const CODEX_ALIAS_ACCESSORS = {
-  isCodex: (candidate: SessionFileCandidate) => candidate.agent === 'codex',
+  isCodex: (candidate: SessionFileCandidate) =>
+    candidate.agent === 'codex' && !isOrcaJournalSessionPath(candidate.file.path),
   getFilePath: (candidate: SessionFileCandidate) => candidate.file.path,
   getCodexHome: (candidate: SessionFileCandidate) => candidate.codexHome,
   getHardlinkIdentity: (candidate: SessionFileCandidate) =>

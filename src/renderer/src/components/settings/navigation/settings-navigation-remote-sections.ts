@@ -10,11 +10,15 @@ import {
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
+import {
+  getSettingsCheckoutsSearchEntry,
+  groupSettingsCheckoutsByHost
+} from './settings-checkout-list'
 import { getSshPaneSearchEntries } from '@/components/settings/ssh/ssh-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { getRepoKindLabel } from '../../../../../shared/repository/repo-kind'
+import { getRepoKindLabel, isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   Blocks,
@@ -30,7 +34,13 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildRemoteSettingsSections(
-  { isMac, isWebClient, isDev }: SettingsNavigationBuildOptions,
+  {
+    isMac,
+    isWebClient,
+    isDev,
+    optInOnlyExperiments,
+    accountSelfDeleteAvailable = false
+  }: SettingsNavigationBuildOptions,
   runtimeEnvironmentsSearchEntry: SettingsNavSection['searchEntries'][number],
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -100,7 +110,9 @@ export function buildRemoteSettingsSections(
               'Low-level compatibility settings for troubleshooting.'
             ),
             icon: Wrench,
-            searchEntries: getAdvancedPaneSearchEntries(),
+            searchEntries: getAdvancedPaneSearchEntries({
+              includeDeleteAccount: accountSelfDeleteAvailable
+            }),
             group: 'advanced'
           }
         ]
@@ -131,7 +143,7 @@ export function buildRemoteSettingsSections(
         'New features that are still taking shape. Give them a try.'
       ),
       icon: FlaskConical,
-      searchEntries: getExperimentalPaneSearchEntries(),
+      searchEntries: getExperimentalPaneSearchEntries(optInOnlyExperiments),
       group: 'experimental'
     },
     ...(showDesktopOnlySettings
@@ -184,26 +196,29 @@ export function buildProjectSettingsSections(
         : []
     }),
     ...buildSettingsProjectList(repos, projectGrouping).map((settingsProject) => {
-      const { project, representativeRepoId, setups, checkoutLabel } = settingsProject
+      const { project, representativeRepoId, setups } = settingsProject
       const representativeRepo = reposById.get(representativeRepoId) ?? repos[0]
+      const hostCount = groupSettingsCheckoutsByHost(setups).length
       const hostSummary =
-        setups.length > 1
+        hostCount > 1
           ? t('auto.hooks.useSettingsNavigationMetadata.projectHostsSummary', '{{value0}} hosts', {
-              value0: setups.length
+              value0: hostCount
             })
           : (setups[0]?.path ?? representativeRepo.path)
+      const searchEntries = getRepositoryPaneSearchEntries(
+        representativeRepo,
+        { windowsRuntimeSupported: isWindowsTerminalHost },
+        t
+      )
+      if (!isFolderRepo(representativeRepo)) {
+        searchEntries.push(getSettingsCheckoutsSearchEntry(setups, t))
+      }
       return {
         id: `repo-${representativeRepoId}`,
-        title: checkoutLabel ?? project.displayName,
+        title: project.displayName,
         description: `${getRepoKindLabel(project)} • ${hostSummary}`,
         icon: SlidersHorizontal,
-        searchEntries: getRepositoryPaneSearchEntries(
-          representativeRepo,
-          {
-            windowsRuntimeSupported: isWindowsTerminalHost
-          },
-          t
-        ),
+        searchEntries,
         group: 'repositories'
       }
     })

@@ -11,12 +11,12 @@ import type {
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
-  reclaimRuntimeReleases,
   resolveInstalledRuntimeRelease,
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
 import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000

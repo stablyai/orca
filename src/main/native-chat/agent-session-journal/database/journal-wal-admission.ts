@@ -19,16 +19,26 @@ export function journalWalGated(state: JournalWalState, urgent: boolean): boolea
   return state.log >= (urgent ? JOURNAL_WAL_URGENT_FRAMES : JOURNAL_WAL_BACKPRESSURE_FRAMES)
 }
 
-/** Writers parked on WAL admission, each resumed once its own class is admitted. */
+/** Writers parked on WAL admission, each resumed once its own class is admitted or released. */
 export class JournalWalWaiters {
-  private readonly parked = new Set<{ urgent: boolean; resume: () => void }>()
+  private readonly parked = new Set<{ urgent: boolean; resume: (released?: boolean) => void }>()
 
   get size(): number {
     return this.parked.size
   }
 
-  park(urgent: boolean, resume: () => void): void {
+  park(urgent: boolean, resume: (released?: boolean) => void): void {
     this.parked.add({ urgent, resume })
+  }
+
+  /** Ends a class's wait with no admission: its writer no longer has work in that class. */
+  release(urgent: boolean): void {
+    for (const waiter of this.parked) {
+      if (waiter.urgent === urgent) {
+        this.parked.delete(waiter)
+        waiter.resume(true)
+      }
+    }
   }
 
   wake(gated: (urgent: boolean) => boolean): void {

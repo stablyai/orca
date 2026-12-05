@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
@@ -28,7 +28,7 @@ export type WorkspaceTrustHost = {
   /** The home the launched agent resolves `~` to, where the per-user trust files live. */
   agentHome: string
   /** The config Claude reads on this host, or null when this host cannot tell. */
-  claudeConfig: () => ClaudeTrustConfigTarget | null
+  claudeConfig: () => ClaudeTrustConfigTarget | null | Promise<ClaudeTrustConfigTarget | null>
   /** Every config.toml the launched Codex may read, in the hook installer's lock order. */
   codexConfigFiles: () => readonly string[]
   /** The workspace as a WSL agent sees it, when it differs from the host path. */
@@ -77,18 +77,25 @@ export const AGENT_TRUST_KEYED_BY_START_FOLDER: Record<AgentTrustPreset, boolean
 }
 
 // Claude stores resolved paths; resolve also collapses .. when realpath fails.
-function withResolvedForm(path: string): string[] {
+async function withResolvedFormAsync(path: string): Promise<string[]> {
   try {
-    return [path, resolve(path), realpathSync.native(path)]
+    return [path, resolve(path), await realpath(path)]
   } catch {
     return [path, resolve(path)]
   }
 }
 
 /** Compare raw and resolved forms because writers store realpaths. */
-function wouldTrustAHome(storedPath: string, homes: readonly string[]): boolean {
-  const homeForms = homes.flatMap(withResolvedForm)
-  return withResolvedForm(storedPath).some((form) => isTooBroadToPreTrust(form, homeForms))
+async function wouldTrustAHomeAsync(
+  storedPath: string,
+  homes: readonly string[]
+): Promise<boolean> {
+  const [storedForms, ...homeFormLists] = await Promise.all([
+    withResolvedFormAsync(storedPath),
+    ...homes.map(withResolvedFormAsync)
+  ])
+  const homeForms = homeFormLists.flat()
+  return storedForms.some((form) => isTooBroadToPreTrust(form, homeForms))
 }
 
 async function writePreset(
@@ -98,7 +105,7 @@ async function writePreset(
 ): Promise<void> {
   switch (preset) {
     case 'claude': {
-      const target = host.claudeConfig()
+      const target = await host.claudeConfig()
       if (target) {
         await grantClaudeWorkspaceTrust(target, storedPath)
       }
@@ -109,7 +116,7 @@ async function writePreset(
     case 'cursor':
       return markCursorWorkspaceTrusted(storedPath, host.agentHome)
     case 'copilot':
-      return markCopilotFolderTrusted(storedPath, host.agentHome)
+      return markCopilotFolderTrusted(storedPath, host.agentHome, host.agentEnv)
     case 'qoder-cn':
       return markQoderWorkspaceTrusted(storedPath, host.agentHome, '.qoder-cn')
     case 'qoder':
@@ -136,7 +143,7 @@ export async function applyWorkspaceTrustOnThisHost(
     const host = describeHost()
     if (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) {
       const homes = host.homes.filter((home): home is string => Boolean(home))
-      if (homes.length === 0 || wouldTrustAHome(workspacePath, homes)) {
+      if (homes.length === 0 || (await wouldTrustAHomeAsync(workspacePath, homes))) {
         return
       }
     }

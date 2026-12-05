@@ -1,6 +1,7 @@
 import type { ConnectorCloudFeature } from '../../../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CLOUD_POST_SCHEDULE_FEATURE,
+  CONNECTOR_CLOUD_REPLY_CARD_FEATURE,
   CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE
 } from '../../../../shared/connector-cloud-features'
@@ -48,7 +49,7 @@ function searchedWorkspace(key: { source: string; externalId: string } | undefin
   if (!workspace) {
     throw new ConnectorActError(
       'connector_invalid_request',
-      'Name the Slack workspace to search: `orca slack find --search "<words>" --workspace <name>` (`orca bot connectors` lists them).'
+      "Name the Slack workspace to search: `orca slack find --search '<words>' --workspace <name>` (`orca bot connectors` lists them)."
     )
   }
   return `slack:${workspace}:workspace`
@@ -88,6 +89,12 @@ export function actFailure(
       return new ConnectorActError(
         'connector_post_unknown',
         `Orca Cloud didn't answer, so the ${verb === 'post' ? 'post' : 'file'} may have gone. Read ${ref ?? (verb === 'reply' ? 'the thread that woke you' : 'the place')} before trying again.`
+      )
+    }
+    if (verb === 'canvas' || verb === 'list') {
+      return new ConnectorActError(
+        'connector_post_unknown',
+        `Orca Cloud didn't answer, so the ${verb} may have been created. Check ${ref ?? 'the channel'} before trying again.`
       )
     }
     return new ConnectorActError(
@@ -134,12 +141,19 @@ export async function actAsBot(
   }
   const cloud = runtime.getConnectorCloud()
   const features = cloud?.cloudFeatures()
+  const cloudStatus = cloud?.status()
   // Signed out, or a sign-in Orca Cloud refused after its hello (features stay cached): say so, and
   // on a headless server how it signs in, before calling a cloud that would refuse it.
-  if (cloud && orcaCloudNeedsSignIn(cloud.status())) {
+  if (orcaCloudNeedsSignIn(cloudStatus)) {
     throw signedOutError({ server: orcaSignInServer(runtime), botName: bot.name })
   }
   if (!cloud || !features) {
+    if (cloudStatus === 'ok' && cloud?.isIdle()) {
+      throw new ConnectorActError(
+        'connector_not_connected',
+        'No bot on this host is connected to Slack, Linear, or GitHub yet. Run `orca bot connectors --offer <slack|linear|github>` to link one.'
+      )
+    }
     throw new ConnectorActError(
       'connector_not_connected',
       "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
@@ -204,6 +218,12 @@ export async function actAsBot(
       "Orca Cloud can't put buttons on a reply yet; nothing was posted. List the options in --text and ask them to answer in words."
     )
   }
+  if (args.card && !features.has(CONNECTOR_CLOUD_REPLY_CARD_FEATURE)) {
+    throw new ConnectorActError(
+      'cloud_lacks_reply_card',
+      "Orca Cloud can't post cards yet; nothing was posted. Put it in --text instead."
+    )
+  }
   // A file's bytes go straight between the CLI and the source; an older cloud took them inline.
   if (
     (args.upload || args.stream || (verb === 'attach' && args.files)) &&
@@ -221,7 +241,7 @@ export async function actAsBot(
   const actsFor = await botTurnFor(
     runtime,
     sessionId,
-    sessionCallerOf(context.orchestrationCaller)?.sessionId,
+    { verifiedSessionId: sessionCallerOf(context.orchestrationCaller)?.sessionId },
     turn
   )
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
@@ -238,12 +258,20 @@ export async function actAsBot(
       "Orca Cloud can't post later yet; nothing was scheduled. Post it now, or try again after Orca Cloud updates."
     )
   }
+  if (args.card && !cloud.cloudFeatures()?.has(CONNECTOR_CLOUD_REPLY_CARD_FEATURE)) {
+    throw new ConnectorActError(
+      'cloud_lacks_reply_card',
+      "Orca Cloud can't post cards yet; nothing was posted. Put it in --text instead."
+    )
+  }
   const toSlack = actionGoesToSlack({ verb, ref, title: args.title, conversation })
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
-  // and a file staged for a later post isn't a post yet.
+  // and a staged file or scheduled post hasn't posted yet.
   const staging = args.upload !== undefined || args.stage === true
+  const scheduled = verb === 'post' && args.postAt !== undefined
   const intoThread =
     !staging &&
+    !scheduled &&
     (verb === 'reply' || ((verb === 'post' || verb === 'attach') && !ref && conversation !== null))
   const refused = intoThread
     ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
@@ -275,7 +303,7 @@ export async function actAsBot(
       botName: bot.name
     })
   }
-  if (verb === 'post' && answer.value.ok) {
+  if (verb === 'post' && !scheduled && answer.value.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>
       console.warn('[bots] could not note a post for a bot request', error)
@@ -291,6 +319,7 @@ export async function actAsBot(
 export const CONNECTOR_ACT_METHOD = defineMethod({
   name: 'connector.act',
   permission: 'workspace',
+  share: 'not-shared',
   params: ConnectorAct,
   handler: (params, context) => actAsBot(params, context)
 })
