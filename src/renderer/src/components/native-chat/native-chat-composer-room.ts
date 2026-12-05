@@ -36,7 +36,10 @@ import {
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
-import { nativeChatChatNameMatches } from './composer/pickers/native-chat-mention-chat-search'
+import {
+  nativeChatChatNameKeepsQuery,
+  nativeChatChatNameMatches
+} from './composer/pickers/native-chat-mention-chat-search'
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
   room?.mentions.find((mention) => nativeChatMentionValue(mention) === value)
@@ -58,9 +61,12 @@ export function useNativeChatMentionNameMatches(
     if (!mentions) {
       return undefined
     }
-    const chats = named?.map((entry) => ({ name: entry.chat.title })) ?? []
+    const botNames = mentions
+      .filter((mention) => !mention.unavailable)
+      .map((mention) => mention.name)
     return (query: string) =>
-      nativeChatRoomNameMatches(mentions, query) || nativeChatRoomNameMatches(chats, query)
+      nativeChatRoomNameMatches(mentions, query) ||
+      nativeChatChatNameKeepsQuery(named ?? [], query, botNames)
   }, [mentions, named])
 }
 
@@ -128,7 +134,8 @@ export function useNativeChatComposerMentions(
   // A query also finds a bot's chat by its name, listed after the bots.
   const searchChats = drillPicker?.search
   const chatQuery = drill.open === null && query?.trim() ? query : null
-  const findsChats = chatQuery !== null
+  // Chat names are read from a bare `@` on, so a space typed later can keep a chat name's query open.
+  const findsChats = drill.open === null && query !== null
   useEffect(() => {
     if (!searchChats || !findsChats) {
       return

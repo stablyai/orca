@@ -48,3 +48,21 @@ export function nativeChatChatNameMatches<Chat extends { id: string; title: stri
       return named ? [{ ...named, value: match.value, hits: match.nameHits }] : []
     })
 }
+
+/** Whether a chat name keeps an `@` query with a space open. A finished bot or chat name plus a
+ *  space is message text, even when a longer chat name starts with it. */
+export function nativeChatChatNameKeepsQuery<Chat extends { id: string; title: string }>(
+  chats: readonly NativeChatNamedChat<Chat>[],
+  query: string,
+  botNames: readonly string[]
+): boolean {
+  const typed = query.trim().toLowerCase()
+  const finished = (name: string) => name.toLowerCase() === typed
+  if (
+    /\s$/.test(query) &&
+    (botNames.some(finished) || chats.some(({ chat }) => finished(chat.title)))
+  ) {
+    return false
+  }
+  return nativeChatChatNameMatches(chats, query).length > 0
+}
