@@ -155,25 +155,6 @@ function leftOut(message: NativeChatMessage): NativeChatMessage {
   return row
 }
 
-/** A slot that draws nothing on its own (no message, bar, receipt, diff, PR, or timed anchor). */
-function slotDrawsNothing(
-  slot: NativeChatTranscriptSlot,
-  timedAnchors: ReadonlySet<string | null>
-): boolean {
-  if (
-    slot.kind !== 'message' ||
-    slot.status !== undefined ||
-    slot.receipt !== undefined ||
-    slot.turnDiff !== undefined ||
-    slot.openedPullRequests !== undefined ||
-    slot.leaving !== undefined ||
-    timedAnchors.has(slot.message.id)
-  ) {
-    return false
-  }
-  return !slot.drawsMessage || nativeChatBotChatRowKind(slot.message) === 'hidden'
-}
-
 /** Slots with each run of two or more updates folded into its first; a lone update stays plain. */
 export function nativeChatBotChatFolds(
   slots: readonly NativeChatTranscriptSlot[],
@@ -205,9 +186,6 @@ export function nativeChatBotChatFolds(
     members = []
   }
   for (const slot of slots) {
-    if (!unfoldBotUpdates && slotDrawsNothing(slot, timedAnchors)) {
-      continue
-    }
     if (nativeChatSlotIsBotUpdate(slot, workers) && !timedAnchors.has(slot.message.id)) {
       if (!unfoldBotUpdates && isHiddenBotRequestMail(slot.message, foldedRequestMail)) {
         // The request card already shows this mail; skip it without splitting surrounding updates.

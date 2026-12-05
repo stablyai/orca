@@ -131,13 +131,19 @@ export function BotItemQuestionLines({
                   question={decision.question}
                   words={shown.words}
                   // Not sent: into the box, its files and skills too, to send as a comment.
-                  onClick={() => {
-                    const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
-                    // Held until the box's draft is saved, so a reload can't lose them.
-                    if (actions.restore({ words: text, images: paths, skills }, true)) {
-                      stored.hold(stored.held.map((entry, index) => (sent?.[index] ? entry : null)))
-                    }
-                  }}
+                  onClick={
+                    actions.restore
+                      ? () => {
+                          const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
+                          // Held until the box's draft is saved, so a reload can't lose them.
+                          if (actions.restore?.({ words: text, images: paths, skills }, true)) {
+                            stored.hold(
+                              stored.held.map((entry, index) => (sent?.[index] ? entry : null))
+                            )
+                          }
+                        }
+                      : undefined
+                  }
                 />
                 <BotItemHeldAnswerAttachments images={shown.images} files={shown.files} />
               </div>
@@ -166,14 +172,14 @@ export function BotItemQuestionLines({
                     multi={decision.multi === true}
                     onPick={(reply, edit) => {
                       const text = botItemQuickReplyText(shape, decision, reply)
-                      if (edit) {
+                      if (edit && actions.edit) {
                         actions.edit(text)
                       } else {
                         actions.send(text)
                       }
                     }}
                     onOther={actions.send}
-                    onAnswerInBox={(words) => actions.type(words)}
+                    onAnswerInBox={(words) => actions.type?.(words)}
                     surface={surface}
                   />
                 </div>

@@ -61,6 +61,7 @@ export function WorkerDockPanel({
   return (
     <div
       ref={cardRef}
+      id={listId}
       data-worker-dock-panel=""
       data-worker-dock-card={expanded ? '' : undefined}
       data-state={expanded ? 'open' : 'closed'}
@@ -105,7 +106,6 @@ export function WorkerDockPanel({
             ) : null}
             <div
               ref={viewportRef}
-              id={listId}
               role="region"
               aria-label={regionLabel}
               className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"

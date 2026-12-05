@@ -194,7 +194,7 @@ it('folds bot item updates and questions, keeps owner item comments and answers,
         noteId: 'n',
         by: 'owner',
         entries: [
-          { ...ITEM, status: 'working', event: 'commented', text: 'CSV', answers: 'e1' },
+          { ...ITEM, status: 'working', event: 'commented', text: 'CSV' },
           { ...ITEM, status: 'working', event: 'status', from: 'needs_you', to: 'working' }
         ]
       }

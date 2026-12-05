@@ -44,11 +44,12 @@ export function useBotChatOpenQuestions(bot: Bot | null): BotChatOpenQuestionsSt
     })
   }, [])
 
+  const readItems = read?.items
   const items = useMemo(() => {
-    if (!bot || !read?.items.length) {
+    if (!bot || !readItems?.length) {
       return []
     }
-    const open = botChatOpenQuestionItems(read.items, now)
+    const open = botChatOpenQuestionItems(readItems, now)
     if (answeredByUid.size === 0) {
       return open
     }
@@ -56,7 +57,7 @@ export function useBotChatOpenQuestions(bot: Bot | null): BotChatOpenQuestionsSt
       const answeredEventId = answeredByUid.get(item.uid)
       return answeredEventId === undefined || answeredEventId !== item.question?.eventId
     })
-  }, [bot, read?.items, now, answeredByUid])
+  }, [bot, readItems, now, answeredByUid])
 
   return { items, markAnswered, clearAnswered }
 }

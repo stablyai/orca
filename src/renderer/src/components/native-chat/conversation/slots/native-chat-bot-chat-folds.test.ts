@@ -156,7 +156,7 @@ it('folds item questions with surrounding updates while owner answers stay visib
   const answer = note('reply', {
     noteId: 'reply',
     by: 'owner',
-    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'CSV', answers: 'e1' }]
+    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'CSV' }]
   })
   expect(shape(slotsOf([mail('m1'), first, legacy, answer, mail('m2'), mail('m3')]))).toEqual([
     'fold:m1,first-ask,ambiguous-ask',

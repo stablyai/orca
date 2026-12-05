@@ -64,7 +64,8 @@ function BotChatOpenQuestionBody({
       skipped,
       intent
     )
-    if (askEventId) {
+    // A partial multi-question send leaves the remaining lines open on the host; keep the item in the pill.
+    if (askEventId && !plain && (!skipped || skipped.length === 0)) {
       onAnswered(item, askEventId)
     }
   }
@@ -75,19 +76,10 @@ function BotChatOpenQuestionBody({
     view.events,
     sendLatest,
     pending.shown,
-    view.eventsRead
+    view.eventsRead,
+    false
   )
-  const quickReplies = useMemo(
-    () => ({
-      send: quick,
-      edit: () => {},
-      restore: () => false,
-      type: () => {},
-      steps,
-      sent
-    }),
-    [quick, steps, sent]
-  )
+  const quickReplies = useMemo(() => ({ send: quick, steps, sent }), [quick, steps, sent])
   const waitingEntry = useMemo(() => {
     if (view.eventsRead) {
       const activity = botItemActivity(liveItem, view.events)

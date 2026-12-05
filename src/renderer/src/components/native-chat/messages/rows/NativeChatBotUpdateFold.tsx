@@ -13,11 +13,11 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { Bot, ChevronRight, UserRound, Zap } from 'lucide-react'
+import { Bot, ChevronRight, Zap } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog'
-import { BotAvatar, BotAvatarTile } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/BotAvatar'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot as BotRecord } from '../../../../../../shared/bot-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -62,15 +62,6 @@ function UpdateMark({
   const { message, kind } = entry
   if (kind === 'agent' && message.from) {
     return <NativeChatAgentMessageMark message={message} from={message.from} />
-  }
-  if (kind === 'owner') {
-    return (
-      <BotAvatarTile
-        src={null}
-        fallback={<UserRound className="size-2.5" />}
-        className="size-3.5 rounded-full border-0 text-muted-foreground"
-      />
-    )
   }
   if (kind === 'automation') {
     return <Zap aria-hidden className="size-3.5 text-chat-foreground-faint" />

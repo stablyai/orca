@@ -18,7 +18,7 @@ export const MAX_BOT_FOLD_MARKS = 3
 export type NativeChatBotFoldMarkEntry = {
   key: string
   message: NativeChatMessage
-  kind: 'agent' | 'bot' | 'owner' | 'automation' | 'request'
+  kind: 'agent' | 'bot' | 'automation' | 'request'
 }
 
 export type NativeChatBotFoldMarkContext = {
@@ -83,9 +83,6 @@ export function nativeChatBotFoldMarkOf(
     return { key: senderMarkKey(message, context), message, kind: 'agent' }
   }
   if (message.botItemNote) {
-    if (message.botItemNote.by === 'owner') {
-      return { key: 'owner', message, kind: 'owner' }
-    }
     const key = context.chatBot ? `bot:${context.chatBot.hostId}:${context.chatBot.id}` : 'bot'
     return { key, message, kind: 'bot' }
   }

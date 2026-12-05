@@ -91,22 +91,6 @@ export function nativeChatBotNoteAskedItems(
   return asked
 }
 
-/** Whether a note records the owner's answer to an item question (new `answers` field, or an
- *  old-format transcript note pairing an owner comment with a move out of Needs you). */
-export function nativeChatBotNoteIsAnswer(note: BotItemNoteView): boolean {
-  if (note.by !== 'owner') {
-    return false
-  }
-  if (note.entries.some((entry) => entry.event === 'commented' && Boolean(entry.answers))) {
-    return true
-  }
-  return byItem(note.entries).some(
-    (entries) =>
-      entries.some((entry) => entry.event === 'commented') &&
-      entries.some((entry) => entry.event === 'status' && entry.from === 'needs_you')
-  )
-}
-
 /** What the bot's chat does with `message`, read from the row alone. A failed worker's mail is
  *  told by the chat's workers, which the fold reads itself. */
 export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChatBotChatRowKind {

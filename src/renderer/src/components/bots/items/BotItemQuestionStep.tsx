@@ -187,16 +187,23 @@ export function BotItemQuestionStep({
     steps.pick(shown, shownWords, true)
     return true
   }
-  const change = (index: number, pick: BotItemHeldAnswer): void => {
+  const needsBoxToChange = (index: number, pick: BotItemHeldAnswer): boolean => {
     const decision = shape.decisions[index]!
     const shownPick = botItemShownAnswer(pick)
     const reply = decision.replies.some((r) => botItemHeldAnswerIsReply(pick, r.label))
+    const hasAttachments =
+      pick.images.length > 0 || shownPick.files.length > 0 || pick.skills.length > 0
+    return (decision.replies.length === 0 && surface !== 'popover') || (!reply && hasAttachments)
+  }
+  const change = (index: number, pick: BotItemHeldAnswer): void => {
+    const decision = shape.decisions[index]!
+    const reply = decision.replies.some((r) => botItemHeldAnswerIsReply(pick, r.label))
     // Typed words with images, files or skills go back into the box, which keeps them all.
-    // So does any answer to a question without replies, whose answer field is the box.
-    if (
-      decision.replies.length === 0 ||
-      (!reply && (pick.images.length > 0 || shownPick.files.length > 0 || pick.skills.length > 0))
-    ) {
+    // So does any answer to a question without replies on surfaces that answer in the comment box.
+    if (needsBoxToChange(index, pick)) {
+      if (!actions.restore) {
+        return
+      }
       // The shown edits are held first; the box takes the answer once that shows, as two writes race.
       if (holdShown()) {
         pendingRestore.current = { index, pick }
@@ -233,9 +240,12 @@ export function BotItemQuestionStep({
     // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
     // answer stays held until the box's draft is saved, so a reload can't lose it.
     if (typeof words !== 'string') {
-      if (actions.restore(words)) {
+      if (actions.restore?.(words)) {
         steps.bind(index)
       }
+      return
+    }
+    if (!actions.edit) {
       return
     }
     steps.bind(index)
@@ -276,7 +286,11 @@ export function BotItemQuestionStep({
               <BotItemFoldedLine
                 question={decision.question}
                 answer={words}
-                onOpen={pick ? () => change(index, pick) : undefined}
+                onOpen={
+                  pick && (!needsBoxToChange(index, pick) || Boolean(actions.restore))
+                    ? () => change(index, pick)
+                    : undefined
+                }
               />
             ) : (
               // Answered by a comment that named no line: the comment shows as itself.
@@ -312,6 +326,9 @@ export function BotItemQuestionStep({
               }
               onOther={(words) => hold(shown, words)}
               onAnswerInBox={(words) => {
+                if (!actions.type) {
+                  return
+                }
                 steps.bind(shown)
                 setDraft(shown, '')
                 setCheck(shown, undefined)

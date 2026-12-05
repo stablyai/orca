@@ -352,7 +352,7 @@ export function WorkerDockRoster(props: {
             botQuestions={props.botQuestions}
             activeQuestionIndex={activeQuestionIndex}
             onActiveQuestionIndexChange={setRawQuestionIndex}
-            onClose={() => props.onExpandedChange(false)}
+            onClose={() => close(true)}
             onScroll={(event) => {
               anchor.current =
                 workerDockScrollAnchorAt(event.currentTarget, small ? null : virtual, listItems) ??

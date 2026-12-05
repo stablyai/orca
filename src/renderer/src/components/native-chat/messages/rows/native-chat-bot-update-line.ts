@@ -11,10 +11,7 @@ import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf
 } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import {
-  nativeChatBotNoteAskedItems,
-  nativeChatBotNoteIsAnswer
-} from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 
@@ -59,21 +56,6 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
           title && question && question !== title
             ? `${title}: ${question}`
             : question || title || '',
-        mark: 'orca'
-      }
-    }
-    if (nativeChatBotNoteIsAnswer(note)) {
-      const comment = note.entries.findLast((entry) => entry.event === 'commented')
-      const title = comment?.title ?? note.entries.at(-1)?.title ?? ''
-      const answer = comment?.event === 'commented' ? firstLine(comment.text) : ''
-      return {
-        sender: null,
-        line: answer
-          ? t('components.native-chat.botFold.answeredItem', 'Answered {{title}}: {{answer}}', {
-              title,
-              answer
-            })
-          : t('components.native-chat.botFold.answeredItemTitle', 'Answered {{title}}', { title }),
         mark: 'orca'
       }
     }

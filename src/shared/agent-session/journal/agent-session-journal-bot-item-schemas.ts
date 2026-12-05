@@ -63,7 +63,6 @@ export const BOT_JOURNAL_ITEM_BODIES = [
         z.object({
           uid: z.string().min(1),
           question: z.object({ id: z.string().min(1), text: z.string().min(1) }).optional(),
-          answers: z.string().min(1).optional(),
           number: z.number().int(),
           title: z.string(),
           status: z.string().min(1),
