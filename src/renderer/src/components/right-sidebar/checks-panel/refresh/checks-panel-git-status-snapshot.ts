@@ -101,6 +101,23 @@ export function buildChecksPanelGitStatusContextKey(
   })
 }
 
+/** Two context keys from `buildChecksPanelGitStatusContextKey` that differ only in push target. */
+export function isChecksPanelPushTargetOnlyContextChange(
+  previousContextKey: string,
+  nextContextKey: string
+): boolean {
+  if (previousContextKey === nextContextKey) {
+    return false
+  }
+  const withoutPushTarget = (contextKey: string): string => {
+    const parsed: unknown = JSON.parse(contextKey)
+    return parsed !== null && typeof parsed === 'object'
+      ? JSON.stringify(Object.entries(parsed).filter(([field]) => field !== 'pushTarget'))
+      : contextKey
+  }
+  return withoutPushTarget(previousContextKey) === withoutPushTarget(nextContextKey)
+}
+
 export function shouldPollChecksPanelRuntimeSshStatus(input: {
   isPanelVisible: boolean
   runtimeEnvironmentId: string | null
