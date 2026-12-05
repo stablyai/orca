@@ -103,6 +103,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   fs.rmSync(root, { recursive: true, force: true })
   for (const path of removedPaths) {
     fs.rmSync(path, { recursive: true, force: true })
@@ -168,4 +169,25 @@ it('reports a copy failure when snapshot cleanup also fails', async () => {
   expect(result).toMatchObject({ ok: false, reasonCode: 'databaseCopyFailed' })
   expect(cleanupOrder).toEqual(['rm'])
   expect(importValidatedCookies).not.toHaveBeenCalled()
+})
+
+it('reads cookie expiry as milliseconds from a Firefox 142 or later profile', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 })
+  const cookiesPath = join(root, 'cookies.sqlite')
+  const source = new sqlite.DatabaseSync(cookiesPath)
+  // Firefox 142 moved to cookie schema 16, which stores expiry in milliseconds.
+  source.exec('PRAGMA user_version = 16')
+  source.exec(
+    'CREATE TABLE moz_cookies (name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER)'
+  )
+  source.exec(
+    "INSERT INTO moz_cookies VALUES ('expired', 'abc', '.example.com', '/', 1799913600000, 1, 1, 0), ('live', 'abc', '.example.com', '/', 1800086400000, 1, 1, 0)"
+  )
+  source.close()
+
+  await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
+
+  expect(importValidatedCookies.mock.calls[0][0]).toMatchObject([
+    { name: 'live', expirationDate: 1_800_086_400 }
+  ])
 })
