@@ -1,13 +1,7 @@
-import {
-  wslDistroForCommand,
-  wslUncDrivePathToWindows
-} from '../../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { routeLocalGitOptions } from './local-git-runtime-route'
 import type { ResolvedCommand } from './wsl-command-resolution'
-import {
-  isWslLinkedWorktreeGitRoutingCandidate,
-  usesHostGitForWslLinkedWorktree
-} from './wsl-linked-worktree-git-routing'
+import { usesHostGitForWslLinkedWorktree } from './wsl-linked-worktree-git-routing'
 
 /** The `git.runs_in` span attribute: which Git a call ran, `host` or `wsl:<distro>`. */
 export function gitRunsIn(resolved: Pick<ResolvedCommand, 'wsl'>): string {
@@ -30,17 +24,4 @@ export function predictLocalGitRunsIn(cwd: string, wslDistro?: string): string {
   }
   const distro = wslDistroForCommand(cwd, routed.wslDistro)
   return distro ? `wsl:${distro.toLowerCase()}` : 'host'
-}
-
-export function getLocalGitRefPathPlatform(cwd: string, wslDistro?: string): NodeJS.Platform {
-  const route = predictLocalGitRunsIn(cwd, wslDistro)
-  if (route === 'host') {
-    return process.platform
-  }
-  const distro = route.slice('wsl:'.length)
-  // A Windows drive can use host Git after the linked-worktree routing probe.
-  return isWslLinkedWorktreeGitRoutingCandidate(cwd, distro) ||
-    wslUncDrivePathToWindows(cwd, distro)
-    ? 'win32'
-    : 'linux'
 }

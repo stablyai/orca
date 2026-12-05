@@ -52,7 +52,6 @@ import { getHostedReviewForBranch } from '../../source-control/hosted-review'
 import type { ForgeProviderId } from '../../source-control/forge-provider'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { getLocalGitRefPathPlatform } from '../../git/command-runner/host-routing/git-runs-in'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
   RemoteFetchResult,
@@ -545,12 +544,7 @@ async function resolveCreateBranchName(
   gitOptions: { wslDistro?: string } = {}
 ): Promise<string> {
   if (!branchNameOverride) {
-    return computeValidatedBranchName(
-      sanitizedName,
-      settings,
-      username,
-      getLocalGitRefPathPlatform(repoPath, gitOptions.wslDistro)
-    )
+    return computeValidatedBranchName(sanitizedName, settings, username)
   }
   if (branchNameOverride.startsWith('-')) {
     throw new Error('Branch name must not start with "-"')

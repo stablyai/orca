@@ -4,7 +4,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { getPRForBranch } from '../../../github/client/lookup/get-pr-for-branch'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { getLocalGitRefPathPlatform } from '../../../git/command-runner/host-routing/git-runs-in'
 import { foldGitRefNameCase } from '../../../git/refs/resolution/repo-branch-conflict'
 import { listWorktrees } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { computeValidatedBranchName } from '../../../ipc/worktrees/creation/worktree-branch-name'
@@ -29,8 +28,7 @@ export async function resolveCreateBranchName(
     return computeValidatedBranchName(
       sanitizedName,
       { ...settings, branchPrefix: settings.branchPrefix as BranchPrefixStrategy },
-      username,
-      getLocalGitRefPathPlatform(repoPath, gitOptions.wslDistro)
+      username
     )
   }
   if (branchNameOverride.startsWith('-')) {

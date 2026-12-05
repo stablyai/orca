@@ -5,6 +5,10 @@ import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { BranchPrefixFeedback } from './BranchPrefixFeedback'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useLocalWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -43,7 +47,8 @@ export function BranchPrefixSetting({
     hostScope.available && strategy.setting.state === 'ready' && custom.setting.state === 'ready'
   const unsupported =
     strategy.setting.state === 'unsupported' || custom.setting.state === 'unsupported'
-  const onServer = hostScope.target.kind === 'environment'
+  const environmentId = runtimeTargetEnvironmentId(hostScope.target)
+  const onServer = environmentId !== null
 
   // Local drafts preserve caret/fast typing through async writes; adopt external reloads but ignore delayed echoes of our own edits.
   const [customPrefixDraft, setCustomPrefixDraft] = useState(savedCustom)
@@ -57,6 +62,14 @@ export function BranchPrefixSetting({
   const usesGitUsername = branchPrefix === 'git-username'
   const inputValue = usesGitUsername ? (onServer ? '' : displayedGitUsername) : customPrefixDraft
   const showInput = branchPrefix !== null && branchPrefix !== 'none'
+  const remoteHostPlatform = useRuntimeHostStatusSelector(
+    hostScope.available ? environmentId : null,
+    (entry) => entry?.status?.hostPlatform ?? null
+  )
+  const { hostPlatform: localHostPlatform } = useLocalWindowsTerminalCapabilities(
+    showInput && hostScope.available && !onServer && !isWebClientLocation()
+  )
+  const hostPlatform = onServer ? remoteHostPlatform : localHostPlatform
 
   return (
     <SearchableSetting
@@ -126,7 +139,7 @@ export function BranchPrefixSetting({
           readOnly={usesGitUsername || !ready}
         />
       )}
-      {showInput && <BranchPrefixFeedback rawPrefix={inputValue} />}
+      {showInput && <BranchPrefixFeedback rawPrefix={inputValue} hostPlatform={hostPlatform} />}
     </SearchableSetting>
   )
 }

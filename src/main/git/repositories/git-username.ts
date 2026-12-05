@@ -1,7 +1,6 @@
 import { extractExecError } from '../command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../command-runner/hosted-cli/gh-exec-file'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
-import { getLocalGitRefPathPlatform } from '../command-runner/host-routing/git-runs-in'
 import { parseHostedRemote } from '../remotes/hosted-remote-url'
 import { getBranchPrefixIssue } from '../../../shared/git/branches/branch-prefix'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
@@ -41,14 +40,14 @@ export function isPlausibleHostedLogin(value: string): boolean {
 const MAX_BRANCH_SAFE_LOGIN_LENGTH = 255
 
 /** Configured logins accept provider-specific characters and lengths beyond GitHub's rules. */
-export function isBranchSafeHostedLogin(value: string, refPathPlatform: NodeJS.Platform): boolean {
+export function isBranchSafeHostedLogin(value: string): boolean {
   if (value.length > MAX_BRANCH_SAFE_LOGIN_LENGTH) {
     return false
   }
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
     return false
   }
-  return getBranchPrefixIssue(value, refPathPlatform) === null
+  return getBranchPrefixIssue(value, process.platform) === null
 }
 
 function normalizeHostedLogin(value: string): string {
@@ -57,9 +56,9 @@ function normalizeHostedLogin(value: string): string {
 }
 
 /** Explicit `github.user`/`user.username` config is provider-agnostic; only reject non-tokens. */
-function normalizeConfiguredLogin(value: string, refPathPlatform: NodeJS.Platform): string {
+function normalizeConfiguredLogin(value: string): string {
   const normalized = normalizeGitUsername(value)
-  return normalized && isBranchSafeHostedLogin(normalized, refPathPlatform) ? normalized : ''
+  return normalized && isBranchSafeHostedLogin(normalized) ? normalized : ''
 }
 
 /** Unknown empty logins preserve persisted values; authoritative empty logins clear them. */
@@ -246,14 +245,13 @@ async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Pro
 export async function resolveLocalGitUsernameDetailed(
   repoPath: string
 ): Promise<ResolvedGitUsername> {
-  const refPathPlatform = getLocalGitRefPathPlatform(repoPath)
   const runGit = createGitConfigSnapshotRunner((args) =>
     gitExecFileAsync(args, { cwd: repoPath, timeout: LOCAL_GIT_READ_TIMEOUT_MS })
   )
   for (const key of EXPLICIT_USERNAME_CONFIG_KEYS) {
     try {
       const { stdout } = await runGit(['config', '--get', key])
-      const username = normalizeConfiguredLogin(stdout, refPathPlatform)
+      const username = normalizeConfiguredLogin(stdout)
       if (username) {
         return { username, authoritative: true }
       }
@@ -266,7 +264,7 @@ export async function resolveLocalGitUsernameDetailed(
     }
   }
   const authorName = (await readGitStdout(runGit, ['config', '--get', 'user.name'])).trim()
-  if (isBranchSafeHostedLogin(authorName, refPathPlatform)) {
+  if (isBranchSafeHostedLogin(authorName)) {
     return { username: authorName, authoritative: true }
   }
   return { username: '', authoritative: true }
