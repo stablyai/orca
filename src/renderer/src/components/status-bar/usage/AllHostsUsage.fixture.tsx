@@ -97,6 +97,7 @@ function unavailable(provider: ProviderRateLimits['provider']): ProviderRateLimi
 const emptyUsage = createEmptyRateLimitState({
   claude: unavailable('claude'),
   codex: unavailable('codex'),
+  gemini: unavailable('gemini'),
   opencodeGo: unavailable('opencode-go'),
   kimi: unavailable('kimi'),
   minimax: unavailable('minimax'),
