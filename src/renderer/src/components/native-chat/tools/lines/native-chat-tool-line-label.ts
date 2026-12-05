@@ -56,5 +56,11 @@ export function nativeChatToolRowVerb(
       return t('components.native-chat.tool.row.searchedWeb', 'Searched the web')
     case 'triedSearchWeb':
       return t('components.native-chat.tool.row.triedSearchWeb', 'Tried to search the web')
+    case 'plan':
+      return t('components.native-chat.tool.row.plan', 'Updated the plan')
+    case 'task':
+      return t('components.native-chat.tool.row.task', 'Task')
+    case 'scheduled':
+      return t('components.native-chat.tool.row.scheduled', 'Scheduled')
   }
 }

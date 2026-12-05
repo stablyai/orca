@@ -16,6 +16,17 @@ describe('summarizeToolInput', () => {
   })
 })
 
+describe('Gemini/agy spellings', () => {
+  it('names the file a capitalised Path points at', () => {
+    expect(describeToolInput({ Path: '/p/README.md', StartLine: 70, EndLine: 120 })).toBe(
+      '/p/README.md'
+    )
+    expect(describeToolInput({ Path: '/p/build.py', Content: 'print(1)', Overwrite: true })).toBe(
+      '/p/build.py'
+    )
+  })
+})
+
 describe('truncateToolDetail', () => {
   it('ends before a split surrogate pair', () => {
     const prefix = 'a'.repeat(3999)

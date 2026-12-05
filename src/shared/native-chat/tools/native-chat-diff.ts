@@ -1,5 +1,6 @@
 import { countLinesLikeSplit } from '../../source-control/diff/large-diff-render-limit'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { aliasToolInputKeys } from './native-chat-tool-input-alias'
 
 export type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
 
@@ -9,7 +10,20 @@ export type NativeChatDiffLine = {
 }
 
 /** Tools whose call carries the edit itself, so its row is a file change. */
-export const EDIT_TOOL_NAMES = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace', 'apply_patch'])
+export const EDIT_TOOL_NAMES = new Set([
+  'Edit',
+  'MultiEdit',
+  'Write',
+  'str_replace',
+  'apply_patch',
+  // dsh / agy spellings, so their edits open the diff card instead of a plain shell row.
+  'write_to_file',
+  'write_file',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'edit_file',
+  'str_replace_editor'
+])
 const MAX_DIFF_CHARS = 32_000
 const DEFAULT_MAX_DIFF_LINES = 120
 const DIFF_TRUNCATED_LINE: NativeChatDiffLine = {
@@ -147,6 +161,35 @@ function patchTextFromToolInput(
   return sections.length > 0 ? { text: sections.join('\n'), headerLineIndices } : null
 }
 
+function isInputRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** The text pairs an edit replaces, one per entry: agy sends several replacements for one file. */
+function editPairs(value: Record<string, unknown>): { old: unknown; new: unknown }[] {
+  const { edits } = value
+  if (Array.isArray(edits)) {
+    return edits.flatMap((entry) => {
+      if (typeof entry !== 'object' || entry === null) {
+        return []
+      }
+      const edit = entry as Record<string, unknown>
+      return [
+        {
+          old: edit.old_string ?? edit.oldString ?? edit.old,
+          new: edit.new_string ?? edit.newString ?? edit.new ?? edit.content ?? edit.file_text
+        }
+      ]
+    })
+  }
+  return [
+    {
+      old: value.old_string ?? value.oldString ?? value.old,
+      new: value.new_string ?? value.newString ?? value.new ?? value.content ?? value.file_text
+    }
+  ]
+}
+
 export function diffFromToolCall(
   name: string,
   input: unknown,
@@ -155,27 +198,39 @@ export function diffFromToolCall(
   if (!EDIT_TOOL_NAMES.has(name) || typeof input !== 'object' || input === null) {
     return null
   }
-  const value = input as Record<string, unknown>
+  const aliased = aliasToolInputKeys(input)
+  if (!isInputRecord(aliased)) {
+    return null
+  }
+  const value = aliased
   const patchText = patchTextFromToolInput(value, maxLines)
   if (patchText !== null) {
     return diffFromText(patchText.text, maxLines, patchText.headerLineIndices)
   }
-  const oldLines = toLines(value.old_string ?? value.oldString ?? value.old, maxLines)
-  const newLines = toLines(
-    value.new_string ?? value.newString ?? value.new ?? value.content ?? value.file_text,
-    maxLines
-  )
-  const deleted = oldLines.lines.map((text): NativeChatDiffLine => ({ kind: 'del', text }))
-  const added = newLines.lines.map((text): NativeChatDiffLine => ({ kind: 'add', text }))
-  if (deleted.length === 0 && added.length === 0) {
+  const sections: NativeChatDiffLine[][] = []
+  let truncated = false
+  for (const pair of editPairs(value)) {
+    const oldLines = toLines(pair.old, maxLines)
+    const newLines = toLines(pair.new, maxLines)
+    truncated ||= oldLines.truncated || newLines.truncated
+    const section = [
+      ...oldLines.lines.map((text): NativeChatDiffLine => ({ kind: 'del', text })),
+      ...newLines.lines.map((text): NativeChatDiffLine => ({ kind: 'add', text }))
+    ]
+    if (section.length > 0) {
+      sections.push(section)
+    }
+  }
+  if (sections.length === 0) {
     return null
   }
   const path = value.file_path ?? value.path
   const prefix: NativeChatDiffLine[] =
     typeof path === 'string' ? [{ kind: 'meta', text: path }] : []
-  const combined = [...prefix, ...deleted, ...added]
-  const truncated = oldLines.truncated || newLines.truncated || combined.length > maxLines
-  return truncated ? [...combined.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE] : combined
+  const combined = [...prefix, ...sections.flat()]
+  return truncated || combined.length > maxLines
+    ? [...combined.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE]
+    : combined
 }
 
 export function diffFromText(
