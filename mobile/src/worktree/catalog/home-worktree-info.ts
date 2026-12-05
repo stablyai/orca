@@ -2,6 +2,7 @@ import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contr
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import type { Worktree } from '../workspace-list/workspace-list-types'
+import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client'
 
 export type HomeWorktreeSummary = {
@@ -28,6 +29,7 @@ export type HomeAgentEntry = Readonly<{
   repo: string
   branch: string
   agent: RuntimeWorktreeAgentRow
+  workspaceSleeping?: true
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
 }>
@@ -63,12 +65,18 @@ export function homeAgentEntries(
       return []
     }
     const bot = botByHomeId.get(worktree.worktreeId)
+    const workspaceSleeping =
+      !isWorktreeActive(worktree) &&
+      (worktree.hasHostSidebarActivity === false ||
+        worktree.status === 'inactive' ||
+        worktree.liveTerminalCount === 0)
     return worktree.agents.map((agent) => ({
       worktreeId: worktree.worktreeId,
       workspaceName: bot?.name || worktree.displayName || worktree.repo,
       repo: worktree.repo,
       branch: worktree.branch,
       agent,
+      ...(workspaceSleeping ? { workspaceSleeping: true } : {}),
       ...(bot ? { bot } : {})
     }))
   })

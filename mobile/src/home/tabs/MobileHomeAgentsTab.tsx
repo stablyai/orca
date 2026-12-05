@@ -154,6 +154,9 @@ export function MobileHomeAgentsTab(props: {
         />
       )
     }
+    if (!view.showSleeping) {
+      return <AgentsEmpty title={t('common.noMatch.title', 'No matches')} />
+    }
     return (
       <AgentsEmpty
         title={t('agents.list.emptyTitle', 'No agents running')}

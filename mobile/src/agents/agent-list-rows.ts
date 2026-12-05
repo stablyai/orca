@@ -88,7 +88,11 @@ export type HostAgents = {
   seenAt?: number
 }
 
-export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
+export function hostAgents(
+  input: AgentListInput,
+  hostId: string,
+  hideSleeping = false
+): HostAgents {
   const info = input.worktreeInfo[hostId]
   const connected = input.hostStates[hostId] === 'connected'
   // Only this connection's own read may show states; anything else is what the agents last were.
@@ -98,7 +102,11 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
     const change = pending(entry.agent.paneKey)
-    return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
+    return (
+      !(hideSleeping && entry.workspaceSleeping) &&
+      entry.agent.activity?.listed !== false &&
+      !(change && 'cleared' in change)
+    )
   })
   const entryByPaneKey = new Map(entries.map((entry) => [entry.agent.paneKey, entry]))
   const toRow = (node: AgentRowNode, depth: number): AgentListRow | null => {
