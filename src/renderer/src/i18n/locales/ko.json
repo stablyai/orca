@@ -893,6 +893,8 @@
       "pictureCurrent": "현재 사진",
       "agent": "에이전트",
       "agentModelDescription": "봇 대화와 자동화에 사용됩니다. 새 모델은 새 대화부터 적용되며, 홈 채팅은 현재 모델을 유지합니다.",
+      "claudeModelOverride": "새 대화에서는 이 봇에 선택한 모델이 Claude Code 작업 공간에 설정된 모델보다 우선합니다.",
+      "claudeChatModelOverride": "새로 여는 채팅은 Claude Code 작업 공간의 모델보다 Orca의 {{model}}을 우선합니다. 백그라운드 실행에는 에이전트 설정이 적용됩니다.",
       "permissions": "권한",
       "permissionsDescription": "새 세션의 시작 권한입니다. 그 이상은 세션에서 묻습니다.",
       "active": "활성",

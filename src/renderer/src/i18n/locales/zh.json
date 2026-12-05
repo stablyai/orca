@@ -1115,6 +1115,8 @@
       "pictureCurrent": "当前头像",
       "agent": "智能体",
       "agentModelDescription": "用于 bot 的对话和自动化。新模型适用于新对话；主聊天会保留当前使用的模型",
+      "claudeModelOverride": "新对话会优先使用为此 bot 选择的模型，覆盖 Claude Code 工作区的模型设置。",
+      "claudeChatModelOverride": "你打开的新聊天会优先使用 Orca 中的 {{model}}，覆盖 Claude Code 工作区的模型设置。后台运行使用你的“智能体”设置",
       "permissions": "权限",
       "permissionsDescription": "新会话的初始权限。超出此权限的操作会在会话中请求批准",
       "active": "已启用",

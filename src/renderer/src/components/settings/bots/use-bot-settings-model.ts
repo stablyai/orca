@@ -17,6 +17,7 @@ export function useBotSettingsModel(
     scope: string
     context: string
     model?: ReturnType<typeof botSettingsModelLabel>
+    fromChatSettings: boolean
   }>()
   const request = useRef<{ scope: string; observedModel?: string }>(null)
   const observeModel = useCallback(
@@ -48,7 +49,7 @@ export function useBotSettingsModel(
       .then(([catalog, seed]) => {
         if (!controller.signal.aborted && context === modelMenuRequestContext(target)) {
           const model = botSettingsModelLabel(agent, catalog, seed?.model, lookup.observedModel)
-          setAnswer({ scope, context, model })
+          setAnswer({ scope, context, model, fromChatSettings: seed?.model !== undefined })
         }
       })
       .catch(() => undefined)
@@ -62,9 +63,11 @@ export function useBotSettingsModel(
       request.current = null
     }
   }, [agent, inherited, scope, target, worktreeId])
-  const model =
+  const current =
     answer?.scope === scope && answer.context === modelMenuRequestContext(target)
-      ? answer.model
+      ? answer
       : undefined
-  return inherited ? { model, observeModel } : undefined
+  return inherited
+    ? { model: current?.model, fromChatSettings: current?.fromChatSettings === true, observeModel }
+    : undefined
 }

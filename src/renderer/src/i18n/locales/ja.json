@@ -1064,6 +1064,8 @@
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
       "agentModelDescription": "ボットの会話とオートメーションで使用します。変更後のモデルは新規の会話に適用されます。ホームチャットでは現在のモデルを使い続けます。",
+      "claudeModelOverride": "新しい会話では、このボットで選んだモデルが Claude Code のワークスペースに設定されたモデルより優先されます。",
+      "claudeChatModelOverride": "新しく開くチャットでは、Claude Code のワークスペースのモデルより Orca の {{model}} が優先されます。バックグラウンド実行には Agent の設定が使われます。",
       "permissions": "権限",
       "permissionsDescription": "新規セッションの初期権限です。それを超える操作はセッション内で確認されます。",
       "active": "アクティブ",

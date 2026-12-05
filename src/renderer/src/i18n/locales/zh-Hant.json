@@ -1488,6 +1488,8 @@
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
       "agentModelDescription": "用於機器人對話與自動化。新模型適用於新的對話；Home Chat 會維持目前的模型。",
+      "claudeModelOverride": "新的對話會優先使用為此機器人選取的模型，覆寫 Claude Code 工作區的模型設定。",
+      "claudeChatModelOverride": "你開啟的新聊天會優先使用 Orca 中的 {{model}}，覆寫 Claude Code 工作區的模型設定。背景執行會使用你的代理程式設定。",
       "permissions": "權限",
       "permissionsDescription": "新工作階段的初始權限。超出此權限的操作會在工作階段中詢問。",
       "active": "使用中",

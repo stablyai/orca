@@ -933,6 +933,8 @@
       "pictureCurrent": "Imagen actual",
       "agent": "Agente",
       "agentModelDescription": "Se usa para las conversaciones de los bots y las automatizaciones. Un modelo nuevo se aplica a las conversaciones nuevas; el Home Chat conserva el actual.",
+      "claudeModelOverride": "El modelo seleccionado para este bot tiene prioridad sobre el modelo del espacio de trabajo de Claude Code en las conversaciones nuevas.",
+      "claudeChatModelOverride": "Los chats que abras usan {{model}} de Orca. Esta elección tiene prioridad sobre el modelo del espacio de trabajo de Claude Code. Las ejecuciones en segundo plano usan tu ajuste de Agentes.",
       "permissions": "Permisos",
       "permissionsDescription": "Permiso inicial de las sesiones nuevas. Si una acción requiere permisos adicionales, el bot pedirá aprobación en esa sesión.",
       "active": "Activo",
