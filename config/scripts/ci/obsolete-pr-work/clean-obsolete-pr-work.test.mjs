@@ -3,96 +3,26 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import {
-  cleanObsoletePrWork,
   main,
   prNumberFromCacheRef,
   runDisposition,
   TARGETS
 } from '../../../../.github/scripts/clean-obsolete-pr-work.mjs'
+import {
+  MUTATIONS,
+  NEW_SHA,
+  OLD_SHA,
+  REPO_ID,
+  cache,
+  closedPr,
+  fakeCore,
+  fakeGithub,
+  openPr,
+  prRun,
+  sweep
+} from './obsolete-pr-work-fakes.mjs'
 
 const projectDir = resolve(import.meta.dirname, '../../../..')
-const REPO_ID = 42
-const SAME_REPO = Object.freeze({ full_name: 'o/r' })
-const OLD_SHA = 'a'.repeat(40)
-const NEW_SHA = 'b'.repeat(40)
-const MUTATIONS = new Set(['cancelWorkflowRun', 'deleteActionsCacheById'])
-
-const httpError = (status) => Object.assign(new Error(`HTTP ${status}`), { status })
-
-function openPr(number, { sha = NEW_SHA, ref = `branch-${number}`, repo = 'o/r' } = {}) {
-  const head = { sha, ref, repo: { full_name: repo } }
-  return { number, state: 'open', merged_at: null, closed_at: null, head }
-}
-
-function closedPr(number, { merged = false, closedAt = '2026-12-05T10:00:00Z', ...head } = {}) {
-  const merged_at = merged ? closedAt : null
-  return { ...openPr(number, head), state: 'closed', merged_at, closed_at: closedAt }
-}
-
-function prRun(id, number, overrides = {}) {
-  const job = { id, event: 'pull_request', path: '.github/workflows/pr.yml', status: 'in_progress' }
-  const head = { head_sha: OLD_SHA, head_branch: `branch-${number}`, head_repository: SAME_REPO }
-  const pull_requests = [{ number, base: { repo: { id: REPO_ID } } }]
-  const created_at = '2026-12-05T09:00:00Z'
-  return { ...job, ...head, created_at, repository: { id: REPO_ID }, pull_requests, ...overrides }
-}
-
-const cache = (id, ref) => ({ id, ref, key: `key-${id}`, size_in_bytes: 10 })
-
-// A GitHub client double: every call is recorded; a failure hook or a missing record throws an HTTP error.
-function fakeGithub({ prs = {}, caches = [], runs = [], groups = {}, failures = {} } = {}) {
-  const calls = []
-  const api = (name, produce) => async (params) => {
-    calls.push({ name, params })
-    const status = failures[name]?.(params)
-    const data = status ? undefined : produce(params)
-    if (data === undefined) {
-      throw httpError(status || 404)
-    }
-    return { status: 200, data }
-  }
-  const actions = {
-    getActionsCacheList: api('getActionsCacheList', ({ ref }) => ({
-      actions_caches: caches.filter((entry) => !ref || entry.ref === ref)
-    })),
-    listWorkflowRunsForRepo: api('listWorkflowRunsForRepo', ({ status }) => ({
-      workflow_runs: runs.filter((run) => run.status === status)
-    })),
-    getWorkflowRun: api('getWorkflowRun', ({ run_id }) => runs.find((run) => run.id === run_id)),
-    cancelWorkflowRun: api('cancelWorkflowRun', () => ({})),
-    deleteActionsCacheById: api('deleteActionsCacheById', () => ({}))
-  }
-  const group = api('concurrencyGroup', ({ name }) =>
-    groups[name] ? { group_name: name, group_members: groups[name] } : undefined
-  )
-  const github = {
-    rest: { actions, pulls: { get: api('pulls.get', ({ pull_number }) => prs[pull_number]) } },
-    request: (_route, params) => group(params),
-    paginate: async (method, params) => {
-      const { data } = await method(params)
-      return data.actions_caches ?? data.workflow_runs
-    }
-  }
-  return { github, calls, named: (name) => calls.filter((call) => call.name === name) }
-}
-
-function fakeCore() {
-  const lines = { info: [], warning: [], error: [], setFailed: [] }
-  const log = Object.keys(lines).map((level) => [level, (line) => lines[level].push(line)])
-  return { lines, ...Object.fromEntries(log) }
-}
-
-async function sweep(fake, options = {}) {
-  const core = fakeCore()
-  const summary = await cleanObsoletePrWork({
-    github: fake.github,
-    core,
-    owner: 'o',
-    repo: 'r',
-    ...options
-  })
-  return { summary, core }
-}
 
 describe('prNumberFromCacheRef', () => {
   it('accepts only refs/pull/<positive number>/merge', () => {
@@ -227,19 +157,20 @@ describe('scheduled sweep: runs', () => {
     expect(listed.map((params) => `${params.event}:${params.status}`).join()).toBe(
       'pull_request:queued,pull_request:in_progress,pull_request:pending,pull_request:waiting'
     )
-    expect(fake.named('pulls.get').map((call) => call.params.pull_number)).toEqual([7])
+    // One lookup for PR 7, one more right before cancelling run 100.
+    expect(fake.named('pulls.get').map((call) => call.params.pull_number)).toEqual([7, 7])
     expect(fake.named('cancelWorkflowRun').map((call) => call.params.run_id)).toEqual([100])
     expect(summary.cancelled).toEqual([100])
   })
 
-  it('looks each PR up once however many caches and runs reference it', async () => {
+  it('looks a PR up once for its caches and once more right before each cancellation', async () => {
     const fake = fakeGithub({
       prs: { 7: closedPr(7) },
       caches: [1, 2, 3].map((id) => cache(id, 'refs/pull/7/merge')),
       runs: ['in_progress', 'queued', 'waiting'].map((status, i) => prRun(100 + i, 7, { status }))
     })
     const { summary } = await sweep(fake)
-    expect(fake.named('pulls.get')).toHaveLength(1)
+    expect(fake.named('pulls.get')).toHaveLength(4)
     expect(summary.deleted).toEqual([1, 2, 3])
     expect(summary.cancelled.toSorted()).toEqual([100, 101, 102])
   })
@@ -266,7 +197,7 @@ describe('caps', () => {
       runs: [prRun(100, 7), prRun(101, 7, { status: 'queued' })]
     })
     const { summary, core } = await sweep(fake, {
-      limits: { maxPrLookups: 10, maxCacheDeletions: 2, maxRunCancellations: 1 }
+      limits: { maxPrLookups: 10, maxHeadResolves: 0, maxCacheDeletions: 2, maxRunCancellations: 1 }
     })
     expect(fake.named('deleteActionsCacheById')).toHaveLength(2)
     expect(fake.named('cancelWorkflowRun')).toHaveLength(1)
@@ -274,13 +205,13 @@ describe('caps', () => {
     expect(core.lines.warning.at(-1)).toContain('3 item(s) exceeded')
   })
 
-  it('caps PR lookups, oldest PR first', async () => {
+  it('checks one window of PRs per sweep, oldest first in slot 0', async () => {
     const fake = fakeGithub({
       prs: { 3: closedPr(3), 5: closedPr(5), 9: closedPr(9) },
       caches: [9, 5, 3].map((n) => cache(n, `refs/pull/${n}/merge`))
     })
     const { summary } = await sweep(fake, {
-      limits: { maxPrLookups: 2, maxCacheDeletions: 10, maxRunCancellations: 10 }
+      limits: { maxPrLookups: 4, maxHeadResolves: 1, maxRunCancellations: 1 }
     })
     expect(fake.named('pulls.get').map((call) => call.params.pull_number)).toEqual([3, 5])
     expect(summary.deferred).toBe(1)
@@ -292,7 +223,7 @@ describe('caps', () => {
       caches: [cache(1, 'refs/pull/1/merge'), cache(2, 'refs/pull/2/merge')]
     })
     await sweep(fake, {
-      limits: { maxPrLookups: 10, maxCacheDeletions: 1, maxRunCancellations: 0 }
+      limits: { maxPrLookups: 10, maxHeadResolves: 0, maxCacheDeletions: 1, maxRunCancellations: 0 }
     })
     expect(fake.named('pulls.get')).toHaveLength(1)
   })
@@ -300,13 +231,13 @@ describe('caps', () => {
 
 describe('dry run', () => {
   it('reports the same plan with zero mutating calls', async () => {
-    const world = {
+    const world = () => ({
       prs: { 1: closedPr(1), 7: openPr(7) },
       caches: [cache(1, 'refs/pull/1/merge')],
       runs: [prRun(100, 7)]
-    }
-    const live = fakeGithub(world)
-    const dry = fakeGithub(world)
+    })
+    const live = fakeGithub(world())
+    const dry = fakeGithub(world())
     const { summary: liveSummary } = await sweep(live)
     const { summary: drySummary } = await sweep(dry, { dryRun: true })
     expect(dry.calls.filter((call) => MUTATIONS.has(call.name))).toEqual([])
@@ -337,7 +268,7 @@ describe('same-repo pull_request fast path', () => {
     expect(fake.named('getActionsCacheList')[0].params.ref).toBe('refs/pull/7/merge')
     expect(fake.named('getWorkflowRun').map((call) => call.params.run_id)).toEqual([100, 101])
     expect(fake.named('listWorkflowRunsForRepo')).toEqual([])
-    expect(fake.named('pulls.get')).toHaveLength(1)
+    expect(fake.named('pulls.get')).toHaveLength(3)
     expect(summary.cancelled).toEqual([100, 101])
     expect(summary.deleted).toEqual([1])
   })
@@ -455,6 +386,13 @@ describe('workflow wiring', () => {
       expect(step.uses).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/)
     }
     expect(job.steps[0].with['persist-credentials']).toBe(false)
+  })
+
+  it('skips the script step only for PR events, so a sweep without it fails', () => {
+    const step = job.steps.find((candidate) => candidate.with?.script)
+    expect(step.if).toBe(
+      "github.event_name != 'pull_request' || hashFiles('.github/scripts/clean-obsolete-pr-work.mjs') != ''"
+    )
   })
 
   it('passes no PR-controlled expression into the script', () => {

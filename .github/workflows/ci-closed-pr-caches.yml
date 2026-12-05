@@ -42,8 +42,8 @@ jobs:
           sparse-checkout: .github/scripts/clean-obsolete-pr-work.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      # Skipped only until the script first reaches the default branch.
-      - if: hashFiles('.github/scripts/clean-obsolete-pr-work.mjs') != ''
+      # PR events skip only until the script reaches the default branch; a sweep without it fails loudly.
+      - if: github.event_name != 'pull_request' || hashFiles('.github/scripts/clean-obsolete-pr-work.mjs') != ''
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
