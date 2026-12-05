@@ -42,6 +42,7 @@ import {
 } from '../../key-input/terminal-direction-pad-placement'
 import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
 import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'
+import { PlacedKey, type KeyLease } from './placed-key'
 import {
   isActiveTerminalBracketedPaste,
   sendTerminalHistoryText
@@ -68,6 +69,7 @@ export function MobileTerminalToolbar({
   touch,
   scrollRef,
   pressProps,
+  retireKey,
   shortcutsOpen,
   onShortcuts,
   trailing,
@@ -79,8 +81,10 @@ export function MobileTerminalToolbar({
   controller: MobileSessionController
   touch: ReturnType<typeof useTerminalKeyRowTouch>
   scrollRef: RefObject<ScrollViewInstance | null>
-  /** A built-in key's press handling: fires on release, ⌫ and arrows repeat while held. */
-  pressProps: (key: TerminalAccessoryKey) => PressableProps
+  /** One placed built-in key's press handling: fires on release, ⌫ and arrows repeat while held. */
+  pressProps: (key: TerminalAccessoryKey, lease: KeyLease) => PressableProps
+  /** Ends what a removed built-in key's control started. */
+  retireKey: (token: string) => void
   shortcutsOpen: boolean
   onShortcuts: () => void
   /** The mic and keyboard keys. */
@@ -240,15 +244,18 @@ export function MobileTerminalToolbar({
       return null
     }
     return (
-      <Pressable
-        key={id}
-        style={itemStyle()}
-        {...pressProps(key)}
-        accessibilityRole="button"
-        accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
-      >
-        {id === 'backspace' ? icon(Delete) : label(key.label)}
-      </Pressable>
+      <PlacedKey key={id} onRetire={retireKey}>
+        {(lease) => (
+          <Pressable
+            style={itemStyle()}
+            {...pressProps(key, lease)}
+            accessibilityRole="button"
+            accessibilityLabel={terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label}
+          >
+            {id === 'backspace' ? icon(Delete) : label(key.label)}
+          </Pressable>
+        )}
+      </PlacedKey>
     )
   }
 
@@ -315,6 +322,7 @@ export function MobileTerminalToolbar({
           width={width}
           maxBottom={maxPadBottom}
           pressProps={pressProps}
+          retireKey={retireKey}
           onPlacementChange={persistPlacement}
         />
       ) : null}

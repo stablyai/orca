@@ -35,11 +35,12 @@ export function createTerminalAccessoryRepeatController<TInput>() {
 
   const cancel = stop
 
+  /** Returns a stop for this start alone: once a later start or stop has run, it does nothing. */
   const start = (
     input: TInput,
     send: TerminalAccessoryRepeatSender<TInput>,
     firstRepeatDelayMs?: number
-  ) => {
+  ): (() => void) => {
     stop()
     const activeGeneration = generation
     const startedAt = Date.now()
@@ -69,6 +70,11 @@ export function createTerminalAccessoryRepeatController<TInput>() {
     }
 
     sendNext()
+    return () => {
+      if (generation === activeGeneration) {
+        stop()
+      }
+    }
   }
 
   return { cancel, start, stop }

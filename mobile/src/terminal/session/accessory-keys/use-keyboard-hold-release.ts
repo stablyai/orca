@@ -4,19 +4,20 @@ import type { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 
 type KeyboardButtonPresses = ReturnType<typeof useKeyboardButtonPresses>
 
+// Ends the hold that one press started, and nothing a later press started. A control passes one
+// per press, a no-op until that press holds; a key with no repeat (the open keys) passes none.
+type StopOwnHold = (() => void) | undefined
+
 type Gesture = {
   element: Element
   key: string
-  owner: number
+  stopOwnHold: StopOwnHold
   abandoned: boolean
   resetting: boolean
   forget: () => void
   detach: () => void
 }
 
-// One session repeat serves every key row it mounts (the phone bar and its ⋯ sheet), so the
-// latest hold is tracked per session, keyed by its stable stop.
-const repeatOwners = new WeakMap<() => void, { latest: number }>()
 // The releases this hook shows react-native-web, which no gesture may take for its own.
 const resetKeyups = new WeakSet<Event>()
 
@@ -24,6 +25,9 @@ const resetKeyups = new WeakSet<Event>()
 // by what they touch, as react-native-web releases a touch press, never by identifier: it folds
 // identifiers, so two fingers can share one.
 type Contact = { mouse: true } | { mouse: false; key: Element }
+// A press that is not a live keyboard gesture: its contact, and the stop for its own hold.
+type PointerPress = { contact: Contact | undefined; stopOwnHold: StopOwnHold }
+type LiftWatch = { unwatch: () => void; stopOwnHold: StopOwnHold }
 // The touch and mouse events react-native-web presses with; a window blur ends a press too.
 const CONTACT_EVENTS = ['touchstart', 'touchend', 'touchcancel', 'mouseup', 'dragstart'] as const
 const isTouchEvent = (event: Event): event is TouchEvent =>
@@ -63,15 +67,8 @@ const isSpace = (key: string) => key === ' ' || key === 'Spacebar'
 const sameKey = (a: string, b: string) => a === b || (isSpace(a) && isSpace(b))
 const inside = (element: Element, target: EventTarget | null) =>
   target instanceof Node && element.contains(target)
-
-function repeatOwner(stopRepeat: () => void) {
-  let owner = repeatOwners.get(stopRepeat)
-  if (!owner) {
-    owner = { latest: 0 }
-    repeatOwners.set(stopRepeat, owner)
-  }
-  return owner
-}
+const isKeyRelease = (event: unknown) =>
+  typeof event === 'object' && event !== null && 'type' in event && event.type === 'keyup'
 
 /**
  * A key held from the keyboard repeats until react-native-web reports its release, but it only
@@ -81,24 +78,25 @@ function repeatOwner(stopRepeat: () => void) {
  * or the window blurs, it is abandoned: the repeat stops and never resumes, the auto-repeats and
  * release of that same physical press send nothing, and the next press is a fresh one. Either way
  * react-native-web is shown a release on the held key, so the key looks and behaves released.
- * A gesture stops the session's repeat only while its hold is the latest one, so it never ends a
- * touch hold or a later keyboard hold, in this row or another.
+ * Every release, recovery and lift ends only the hold of the press it belongs to, through the stop
+ * that press passed in: never a touch hold, a later press or another key's hold.
  */
 export function useKeyboardHoldRelease(
-  stopRepeat: () => void,
   keyboardPresses: KeyboardButtonPresses,
   disarm: (id: string) => void
 ) {
   const gesturesRef = useRef(new Map<string, Gesture>())
-  const contactsRef = useRef(new Map<string, Contact | undefined>())
-  const liftWatchesRef = useRef(new Set<() => void>())
+  const pointerPressesRef = useRef(new Map<string, PointerPress>())
+  const liftWatchesRef = useRef(new Map<string, Set<LiftWatch>>())
   const mountedRef = useRef(false)
-  // Stable, so the ⌫ fit effect that depends on it runs only when ⌫ comes or goes.
+  // Stable, so an effect that depends on it runs only when its keys come or go.
   const drop = useCallback(
     (id: string) => {
       const gesture = gesturesRef.current.get(id)
       gesturesRef.current.delete(id)
       gesture?.detach()
+      // A dropped keyboard press can no longer hear its release, so its own hold ends with it.
+      gesture?.stopOwnHold?.()
       keyboardPresses.end(id)
     },
     [keyboardPresses]
@@ -113,17 +111,14 @@ export function useKeyboardHoldRelease(
         gesture.detach()
       }
       gestures.clear()
-      for (const unwatch of liftWatches) {
-        unwatch()
+      for (const watches of liftWatches.values()) {
+        for (const watch of watches) {
+          watch.unwatch()
+        }
       }
+      liftWatches.clear()
     }
   }, [])
-  const owner = repeatOwner(stopRepeat)
-  const stopIfLatest = (gesture: Gesture) => {
-    if (gesture.owner === owner.latest) {
-      stopRepeat()
-    }
-  }
   // An untrusted keyup has no default action; react-native-web sees a valid release on the key.
   // The gesture stays recorded and marked meanwhile, so the onPressOut it causes stops nothing,
   // and the key is held as a keyboard press through it, so the onPress a row key gets for that
@@ -142,41 +137,47 @@ export function useKeyboardHoldRelease(
       gesture.resetting = false
     }
   }
-  // That release can also end another key's live touch press, through the listener an earlier
-  // keyboard press left on it. react-native-web then ignores that press's own lift, so its hold
-  // ends when that press would have: the mouse comes up, or no finger is left on the key, seen at
-  // the next touch event, so a lift this misses still ends it. A finger lifting elsewhere, or a
-  // newer hold, leaves it be. Removing the key or its row cancels the repeat anyway.
-  const stopAtContactLift = (contact: Contact | undefined) => {
+  // A keyup (that reset, or an older keyboard press's late release) can also end a live touch
+  // press, through the listener an earlier keyboard press left on its key. react-native-web then
+  // ignores that press's own lift, so its hold ends when that press would have: the mouse comes
+  // up, or no finger is left on the key, seen at the next touch event, so a lift this misses still
+  // ends it. The watch keeps the stop of the press it watches, so a later press is never ended by
+  // it; removing the key ends it too.
+  const stopAtContactLift = (id: string, { contact, stopOwnHold }: PointerPress) => {
     if (!contact) {
-      stopRepeat()
+      stopOwnHold?.()
       return
     }
-    const claim = owner.latest
+    const watches = liftWatchesRef.current.get(id) ?? new Set<LiftWatch>()
+    liftWatchesRef.current.set(id, watches)
     const watch = (event: Event) => {
-      if (owner.latest !== claim) {
-        unwatch()
-      } else if (lifts(contact, event)) {
-        unwatch()
-        stopRepeat()
+      if (lifts(contact, event)) {
+        liftWatch.unwatch()
+        stopOwnHold?.()
       }
     }
-    const unwatch = () => {
-      liftWatchesRef.current.delete(unwatch)
-      for (const type of CONTACT_EVENTS) {
-        document.removeEventListener(type, watch, true)
+    const liftWatch: LiftWatch = {
+      stopOwnHold,
+      unwatch: () => {
+        watches.delete(liftWatch)
+        if (watches.size === 0 && liftWatchesRef.current.get(id) === watches) {
+          liftWatchesRef.current.delete(id)
+        }
+        for (const type of CONTACT_EVENTS) {
+          document.removeEventListener(type, watch, true)
+        }
+        window.removeEventListener('blur', watch)
       }
-      window.removeEventListener('blur', watch)
     }
     for (const type of CONTACT_EVENTS) {
       document.addEventListener(type, watch, true)
     }
     window.addEventListener('blur', watch)
-    liftWatchesRef.current.add(unwatch)
+    watches.add(liftWatch)
   }
   // Ends a press that react-native-web lost; the row's stale press was used up by the reset.
   const recover = (id: string, gesture: Gesture) => {
-    stopIfLatest(gesture)
+    gesture.stopOwnHold?.()
     resetResponder(id, gesture)
     keyboardPresses.release(id)
     gesture.forget()
@@ -190,61 +191,96 @@ export function useKeyboardHoldRelease(
   }
   return {
     drop,
-    /** A touch hold is starting: no keyboard gesture may stop its repeat. */
-    claim: () => {
-      owner.latest += 1
+    /**
+     * The control showing `id` left: end exactly what its presses still hold here (a keyboard
+     * gesture, a touch press, a lift watch) and their holds. Safe to call again.
+     */
+    retire: (id: string) => {
+      drop(id)
+      pointerPressesRef.current.get(id)?.stopOwnHold?.()
+      pointerPressesRef.current.delete(id)
+      for (const watch of liftWatchesRef.current.get(id) ?? []) {
+        watch.unwatch()
+        watch.stopOwnHold?.()
+      }
     },
-    /** onPressOut. A row that has gone (its keys' listeners outlive it) stops nothing. */
+    /**
+     * onPressOut. A row that has gone (its keys' listeners outlive it) stops nothing. A keyup ends
+     * the key's keyboard gesture; with none, it ends the touch press at its contact's lift. Any
+     * other release ends the touch press now. Each ends only the hold of the press it ends.
+     */
     end: (id: string, event: unknown) => {
       if (!mountedRef.current) {
         return
       }
-      const gesture = gesturesRef.current.get(id)
-      if (!gesture) {
+      const keyRelease = isKeyRelease(event)
+      const gesture = keyRelease ? gesturesRef.current.get(id) : undefined
+      if (gesture) {
+        if (gesture.resetting || gesture.abandoned) {
+          return
+        }
+        gesturesRef.current.delete(id)
+        gesture.detach()
+        gesture.stopOwnHold?.()
+        keyboardPresses.release(id)
+        return
+      }
+      if (!gesturesRef.current.has(id)) {
         // A touch press, even one a stale keyboard release ended.
         keyboardPresses.release(id)
-        if (event instanceof Event && resetKeyups.has(event)) {
-          stopAtContactLift(contactsRef.current.get(id))
-        } else {
-          stopRepeat()
-        }
+      }
+      const press = pointerPressesRef.current.get(id)
+      if (!press) {
         return
       }
-      if (gesture.resetting || gesture.abandoned) {
-        return
+      pointerPressesRef.current.delete(id)
+      if (keyRelease) {
+        // A keyboard release (an older press's, or a reset) ended this touch press early.
+        stopAtContactLift(id, press)
+      } else {
+        press.stopOwnHold?.()
       }
-      gesturesRef.current.delete(id)
-      gesture.detach()
-      stopIfLatest(gesture)
-      keyboardPresses.release(id)
     },
     /**
      * onPressIn of a held key, read during that event: a keydown starts a keyboard gesture, a touch
-     * takes the key over. `forget` drops the press's prepared sender once a lost press is recovered.
+     * takes the key over. `forget` drops the press's prepared sender once a lost press is
+     * recovered; `stopOwnHold` ends this press's own hold, a no-op until it holds.
      */
-    pressIn: (id: string, event: GestureResponderEvent, forget: () => void) => {
+    pressIn: (
+      id: string,
+      event: GestureResponderEvent,
+      forget: () => void,
+      stopOwnHold?: () => void
+    ) => {
       drop(id)
       if (event.type !== 'keydown') {
-        contactsRef.current.set(id, contactOf(event))
-        return
-      }
-      owner.latest += 1
-      // Keys only press from a keyboard on the page; the native app has no document to listen on.
-      if (!hasDom()) {
+        // The touch press this replaces is over; a hold it left ends with it.
+        pointerPressesRef.current.get(id)?.stopOwnHold?.()
+        if (stopOwnHold) {
+          pointerPressesRef.current.set(id, { contact: contactOf(event), stopOwnHold })
+        } else {
+          // A key with no hold of its own has nothing for its release to end.
+          pointerPressesRef.current.delete(id)
+        }
         return
       }
       const target: unknown = event.currentTarget
-      const element = target instanceof Element ? target : document.activeElement
+      // Keys only press from a keyboard on the page; the native app has no document to listen on.
+      const element = !hasDom() ? null : target instanceof Element ? target : document.activeElement
+      if (!element) {
+        // No gesture can hear this press's release, so whichever release comes ends its hold.
+        if (stopOwnHold) {
+          pointerPressesRef.current.set(id, { contact: undefined, stopOwnHold })
+        }
+        return
+      }
       const native: unknown = event.nativeEvent
       // Enter is a valid release on any target, so it stands in if the key can't be read.
       const key = native instanceof KeyboardEvent ? native.key : 'Enter'
-      if (!element) {
-        return
-      }
       const gesture: Gesture = {
         element,
         key,
-        owner: owner.latest,
+        stopOwnHold,
         abandoned: false,
         resetting: false,
         forget,

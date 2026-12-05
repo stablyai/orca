@@ -4,13 +4,11 @@ import {
   Text,
   ScrollView,
   Pressable,
-  type GestureResponderEvent,
   type HostInstance,
   type ScrollViewInstance
 } from 'react-native'
 import { ClipboardPaste, Ellipsis } from 'lucide-react-native'
 import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
-import { TERMINAL_ACCESSORY_REPEAT_DELAY_MS } from '../../key-input/terminal-accessory-repeat'
 import {
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
   terminalAccessoryKeyAccessibilityLabel
@@ -30,17 +28,15 @@ import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-ke
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
-import {
-  isAccessibilityClick,
-  useTerminalKeyRowTouch,
-  type KeyRowTouch
-} from './use-terminal-key-row-touch'
+import { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 import { sendAgentSmartKey } from './send-agent-smart-key'
 import { MobileSessionRowCustomKeys } from './MobileSessionRowCustomKeys'
 import { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 import { useKeyboardHoldRelease } from './use-keyboard-hold-release'
 import { MobileTerminalPhoneDockKeys } from './MobileTerminalPhoneDockKeys'
 import { MobileTerminalToolbar } from './MobileTerminalToolbar'
+import { PlacedKey, type KeyLease } from './placed-key'
+import { useBuiltInKeyPresses } from './use-built-in-key-presses'
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
 
@@ -49,7 +45,6 @@ const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
 const LEADING_KEYS = [builtIn('escape'), builtIn('tab')]
 const ARROW_KEYS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight'].map(builtIn)
 const BACKSPACE_KEY = builtIn('backspace')
-const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} }
 
 /**
  * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
@@ -88,7 +83,6 @@ export function MobileSessionAccessoryKeys({
   const {
     canPaste,
     canSend,
-    stopAccessoryRepeat,
     cancelAccessoryRepeat,
     prepareAccessoryPress,
     handlePaste,
@@ -97,7 +91,6 @@ export function MobileSessionAccessoryKeys({
     terminals,
     smartRailEnabled
   } = controller
-  const accessoryPresses = useRef(new Map<string, PreparedPress>())
   const keyboardPresses = useKeyboardButtonPresses()
   const scrollRef = useRef<ScrollViewInstance>(null)
   const moreRef = useRef<HostInstance>(null)
@@ -112,7 +105,7 @@ export function MobileSessionAccessoryKeys({
     cancelAccessoryRepeat
   })
   const smartKeys = touch.shown
-  const keyboardHold = useKeyboardHoldRelease(stopAccessoryRepeat, keyboardPresses, touch.disarm)
+  const keyboardHold = useKeyboardHoldRelease(keyboardPresses, touch.disarm)
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
@@ -139,68 +132,38 @@ export function MobileSessionAccessoryKeys({
       },
       hold: (firstRepeatDelayMs) => {
         takeChord()
-        press.hold(firstRepeatDelayMs)
+        return press.hold(firstRepeatDelayMs)
       }
     }
   }
+  const builtInKeys = useBuiltInKeyPresses({
+    phoneBar: variant === 'phoneBar',
+    canSend,
+    touch,
+    keyboardPresses,
+    keyboardHold,
+    prepare: prepareBuiltInPress
+  })
   const sendSmartKey = (key: AgentSmartKey) => sendAgentSmartKey(controller, key)
-  // A key fires on release; ⌫ and the arrows repeat while held. The open keys pass their own touch.
-  const builtInPressProps = (key: TerminalAccessoryKey, keyTouch: KeyRowTouch = touch) => ({
-    disabled: !canSend,
-    onPressIn: (event: GestureResponderEvent) => {
-      keyTouch.arm(key.id)
-      if (!key.repeatable) {
-        return
-      }
-      const prepared = prepareBuiltInPress(key)
-      accessoryPresses.current.set(key.id, prepared)
-      keyboardHold.pressIn(key.id, event, () => accessoryPresses.current.delete(key.id))
-      if (event.type === 'keydown') {
-        if (variant === 'phoneBar') {
-          keyboardPresses.start(key.id)
-        }
-        prepared.hold(TERMINAL_ACCESSORY_REPEAT_DELAY_MS)
-      }
-    },
-    onPressOut: (event: GestureResponderEvent) => {
-      if (key.repeatable) {
-        keyboardHold.end(key.id, event)
-      }
-    },
-    onPress: (event: GestureResponderEvent) => {
-      // Accessibility clicks have no touch-down to prepare a sender. A phone bar key's keyboard press
-      // sent at keydown, and its <button>'s clicks must not send again.
-      const prepared = keyboardPresses.isActive(key.id)
-        ? SENT_AT_KEYDOWN
-        : (key.repeatable &&
-            !isAccessibilityClick(event) &&
-            accessoryPresses.current.get(key.id)) ||
-          prepareBuiltInPress(key)
-      accessoryPresses.current.delete(key.id)
-      keyTouch.fire(key.id, event, () => void prepared.tap())
-    },
-    onLongPress: key.repeatable
-      ? () => {
-          if (keyTouch.stillArmed(key.id)) {
-            keyboardHold.claim()
-            accessoryPresses.current.get(key.id)?.hold()
-          }
-        }
-      : undefined,
-    delayLongPress: TERMINAL_ACCESSORY_REPEAT_DELAY_MS,
-    // The row's held keys stay unroled on the page; the phone bar's are buttons (see onPress).
+  // A key fires on release; ⌫ and the arrows repeat while held, each control owning its presses.
+  const builtInPressProps = (key: TerminalAccessoryKey, lease: KeyLease) => ({
+    ...builtInKeys.pressProps(key, lease),
+    // The row's held keys stay unroled on the page; the toolbar's are buttons (see onPress).
     accessibilityRole: key.repeatable ? undefined : ('button' as const),
     accessibilityLabel: terminalAccessoryKeyAccessibilityLabel(key, t) ?? sendKeyLabel(key.label)
   })
   const builtInKey = (key: TerminalAccessoryKey) => (
-    <Pressable
-      key={key.id}
-      style={keyStyle}
-      hitSlop={TERMINAL_KEY_HIT_SLOP}
-      {...builtInPressProps(key)}
-    >
-      <Text style={styles.keyText}>{key.label}</Text>
-    </Pressable>
+    <PlacedKey key={key.id} onRetire={builtInKeys.retire}>
+      {(lease) => (
+        <Pressable
+          style={keyStyle}
+          hitSlop={TERMINAL_KEY_HIT_SLOP}
+          {...builtInPressProps(key, lease)}
+        >
+          <Text style={styles.keyText}>{key.label}</Text>
+        </Pressable>
+      )}
+    </PlacedKey>
   )
   if (variant === 'phoneBar') {
     const expanded = dockHeight !== null
@@ -224,7 +187,8 @@ export function MobileSessionAccessoryKeys({
           controller={controller}
           touch={touch}
           scrollRef={scrollRef}
-          pressProps={(key) => builtInPressProps(key)}
+          pressProps={builtInPressProps}
+          retireKey={builtInKeys.retire}
           shortcutsOpen={expanded}
           onShortcuts={onMoreKeys ?? (() => {})}
           trailing={toolbar?.trailing}
@@ -273,22 +237,25 @@ export function MobileSessionAccessoryKeys({
         />
         <View style={[styles.arrowCluster, !canSend && styles.disabled]}>
           {ARROW_KEYS.map((key, index) => (
-            <Pressable
-              key={key.id}
-              style={({ pressed }) => [
-                styles.arrowKey,
-                index > 0 && styles.arrowKeyDivided,
-                pressed && styles.arrowKeyPressed
-              ]}
-              hitSlop={{
-                ...TERMINAL_ARROW_HIT_SLOP,
-                left: index === 0 ? TERMINAL_KEY_HIT_SLOP.left : 0,
-                right: index === ARROW_KEYS.length - 1 ? TERMINAL_KEY_HIT_SLOP.right : 0
-              }}
-              {...builtInPressProps(key)}
-            >
-              <Text style={styles.keyText}>{key.label}</Text>
-            </Pressable>
+            <PlacedKey key={key.id} onRetire={builtInKeys.retire}>
+              {(lease) => (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.arrowKey,
+                    index > 0 && styles.arrowKeyDivided,
+                    pressed && styles.arrowKeyPressed
+                  ]}
+                  hitSlop={{
+                    ...TERMINAL_ARROW_HIT_SLOP,
+                    left: index === 0 ? TERMINAL_KEY_HIT_SLOP.left : 0,
+                    right: index === ARROW_KEYS.length - 1 ? TERMINAL_KEY_HIT_SLOP.right : 0
+                  }}
+                  {...builtInPressProps(key, lease)}
+                >
+                  <Text style={styles.keyText}>{key.label}</Text>
+                </Pressable>
+              )}
+            </PlacedKey>
           ))}
         </View>
         {builtInKey(BACKSPACE_KEY)}

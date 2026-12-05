@@ -78,11 +78,10 @@ export function usePhoneDockKeyPresses({
   return (id: string, send: () => void) => ({
     onPressIn: (event: GestureResponderEvent) => {
       touch.arm(id)
-      // A keydown starts a keyboard gesture; a touch takes the key over, as on the bar.
+      // A keydown starts a keyboard gesture; a touch takes the key over, as on the bar. It passes
+      // no stop, having no hold, so its release or loss ends only its own keyboard press.
       keyboardHold.pressIn(id, event, () => {})
       if (event.type === 'keydown') {
-        // As a touch hold does, so this press's end or loss stops no repeat.
-        keyboardHold.claim()
         keyboardPresses.start(id)
         pressedRef.current.add(id)
         send()

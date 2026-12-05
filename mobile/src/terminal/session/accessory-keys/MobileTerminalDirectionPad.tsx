@@ -26,6 +26,7 @@ import {
   TOOLBAR_HEIGHT,
   terminalToolbarStylesSheet
 } from './terminal-toolbar-styles'
+import { PlacedKey, type KeyLease } from './placed-key'
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
 const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
@@ -72,6 +73,7 @@ export function MobileTerminalDirectionPad({
   width,
   maxBottom,
   pressProps,
+  retireKey,
   onPlacementChange
 }: {
   placement: TerminalDirectionPadPlacement
@@ -81,7 +83,9 @@ export function MobileTerminalDirectionPad({
   width: number
   /** How far above the toolbar the pad may go: the terminal's height. */
   maxBottom: number
-  pressProps: (key: TerminalAccessoryKey) => PressableProps
+  pressProps: (key: TerminalAccessoryKey, lease: KeyLease) => PressableProps
+  /** Ends what a cell's control started when the pad or the cell goes. */
+  retireKey: (token: string) => void
   onPlacementChange: (placement: TerminalDirectionPadPlacement, settled: boolean) => void
 }) {
   const styles = useThemedStyles(terminalToolbarStylesSheet)
@@ -157,18 +161,21 @@ export function MobileTerminalDirectionPad({
         <View key={rowIndex} style={styles.padRow}>
           {row.map((cell, cellIndex) =>
             cell ? (
-              <Pressable
-                key={cell.key.id}
-                style={({ pressed }) => [
-                  styles.padKey,
-                  cell.arrow ? styles.padArrow : styles.padAction,
-                  pressed && styles.pressed
-                ]}
-                {...pressProps(cell.key)}
-                accessibilityRole="button"
-              >
-                <cell.Icon size={20} color={colors.textPrimary} strokeWidth={2} />
-              </Pressable>
+              <PlacedKey key={cell.key.id} onRetire={retireKey}>
+                {(lease) => (
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.padKey,
+                      cell.arrow ? styles.padArrow : styles.padAction,
+                      pressed && styles.pressed
+                    ]}
+                    {...pressProps(cell.key, lease)}
+                    accessibilityRole="button"
+                  >
+                    <cell.Icon size={20} color={colors.textPrimary} strokeWidth={2} />
+                  </Pressable>
+                )}
+              </PlacedKey>
             ) : (
               <View key={`spacer-${cellIndex}`} style={styles.padSpacer} />
             )
