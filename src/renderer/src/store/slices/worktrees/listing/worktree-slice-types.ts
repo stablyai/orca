@@ -44,6 +44,8 @@ export type DetectedWorktreeRefreshOptions = BackgroundRuntimeRefreshOptions & {
 export type AdmittedDetectedWorktreeRefresh = {
   status: 'admitted'
   result: DetectedWorktreeListResult
+  /** `performance.now()` when the shared listing behind this result began; joined callers get its start. */
+  listingStartedAt?: number
   repoKind?: RepoKind
   providerResult?: HostQualifiedDetectedWorktreeResult
   executionHostId: ExecutionHostId

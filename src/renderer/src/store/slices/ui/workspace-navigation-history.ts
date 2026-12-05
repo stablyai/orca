@@ -1,21 +1,10 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { findFirstIndexedWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import {
-  getTaskSourceCacheScope,
-  type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
+import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import {
-  automationsPageLocationKey,
-  isAutomationsHistoryEntry,
-  type AutomationsPageLocation
-} from './automations-page-location'
+import { automationsPageLocationKey, isAutomationsHistoryEntry } from './automations-page-location'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -25,49 +14,25 @@ import {
 const MAX_HISTORY = 50
 
 // Why: entries may be page sentinels, not just worktree IDs; names keep the "worktree" prefix for call-site stability.
-export type WorktreeNavHistorySimpleViewEntry = 'tasks' | 'automations' | 'artifacts' | 'skills'
 const SIMPLE_VIEW_ENTRIES: readonly WorktreeNavHistorySimpleViewEntry[] = [
   'tasks',
   'automations',
   'artifacts',
   'skills'
 ]
-export type WorktreeNavHistoryTaskDetailEntry =
-  | {
-      kind: 'task-detail'
-      source: 'github'
-      workItem: GitHubWorkItem
-      sourceContext?: TaskSourceContext | null
-      initialTab?: 'conversation' | 'checks' | 'files'
-    }
-  | {
-      kind: 'task-detail'
-      source: 'linear'
-      issue: LinearIssue
-      sourceContext?: TaskSourceContext | null
-    }
-  | {
-      kind: 'task-detail'
-      source: 'gitlab'
-      workItem: GitLabWorkItem
-      sourceContext?: TaskSourceContext | null
-    }
-  | {
-      kind: 'task-detail'
-      source: 'jira'
-      issue: JiraIssue
-      sourceContext?: TaskSourceContext | null
-    }
-/** One Automations sub-page, so titlebar Back steps through them like any other page. */
-export type WorktreeNavHistoryAutomationsPageEntry = {
-  kind: 'automations-page'
-  location: AutomationsPageLocation
-}
-export type WorktreeNavHistoryViewEntry =
-  | WorktreeNavHistorySimpleViewEntry
-  | WorktreeNavHistoryTaskDetailEntry
-  | WorktreeNavHistoryAutomationsPageEntry
-export type WorktreeNavHistoryEntry = (string & {}) | WorktreeNavHistoryViewEntry
+import type {
+  WorktreeNavHistoryEntry,
+  WorktreeNavHistorySimpleViewEntry,
+  WorktreeNavHistoryViewEntry
+} from './workspace-navigation-history-entries'
+export type {
+  WorktreeNavHistorySimpleViewEntry,
+  WorktreeNavHistoryAutomationsPageEntry,
+  WorktreeNavHistoryEntry,
+  WorktreeNavHistoryOfficeEntry,
+  WorktreeNavHistoryTaskDetailEntry,
+  WorktreeNavHistoryViewEntry
+} from './workspace-navigation-history-entries'
 
 export type WorktreeNavHistorySlice = {
   // Linear history, oldest -> newest.
@@ -123,6 +88,9 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   }
   if (entry.kind === 'automations-page') {
     return `view:automations-page:${automationsPageLocationKey(entry.location)}`
+  }
+  if (entry.kind === 'office') {
+    return `view:office:${entry.officeId}`
   }
   if (entry.source === 'github') {
     const sourceScope =
@@ -242,23 +210,47 @@ export function findNextLiveWorktreeHistoryIndex(state: AppState): number | null
 }
 
 /** Index to park on after closing `view`'s page: the nearest live prior entry, or the current index when there is none. */
-export function rewindHistoryIndexPastView(
-  state: AppState,
-  view: WorktreeNavHistorySimpleViewEntry
-): number {
-  // Why: Automations records one entry per sub-page; closing the page leaves all of them behind.
-  const isView = (entry?: WorktreeNavHistoryEntry): boolean =>
-    view === 'automations' ? isAutomationsHistoryEntry(entry) : entry === view
-  if (!isView(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
+type ClosablePage = WorktreeNavHistorySimpleViewEntry | 'office'
+
+// Why: Automations records one entry per sub-page, Office one per office; closing leaves all of them behind.
+function entryShowsPage(entry: WorktreeNavHistoryEntry | undefined, view: ClosablePage): boolean {
+  return view === 'automations'
+    ? isAutomationsHistoryEntry(entry)
+    : view === 'office'
+      ? typeof entry === 'object' && entry.kind === 'office'
+      : entry === view
+}
+
+export function rewindHistoryIndexPastView(state: AppState, view: ClosablePage): number {
+  if (!entryShowsPage(state.worktreeNavHistory[state.worktreeNavHistoryIndex], view)) {
     return state.worktreeNavHistoryIndex
   }
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
     const entry = state.worktreeNavHistory[i]
-    if (!isView(entry) && isLiveEntry(entry, state)) {
+    if (!entryShowsPage(entry, view) && isLiveEntry(entry, state)) {
       return i
     }
   }
   return state.worktreeNavHistoryIndex
+}
+
+/**
+ * Where closing a page lands in history: the entry before its run of entries, or, when the page
+ * opened first, the first entry after it. The current index when no other entry is live.
+ */
+export function historyIndexLeavingView(state: AppState, view: ClosablePage): number {
+  const index = state.worktreeNavHistoryIndex
+  const before = rewindHistoryIndexPastView(state, view)
+  if (before !== index || !entryShowsPage(state.worktreeNavHistory[index], view)) {
+    return before
+  }
+  for (let i = index + 1; i < state.worktreeNavHistory.length; i++) {
+    const entry = state.worktreeNavHistory[i]
+    if (!entryShowsPage(entry, view) && isLiveEntry(entry, state)) {
+      return i
+    }
+  }
+  return index
 }
 
 export function canGoBackWorktreeHistory(state: AppState): boolean {
@@ -305,7 +297,23 @@ function navigateToIndex(
   if (targetIndex === null) {
     return
   }
-  const targetEntry = state.worktreeNavHistory[targetIndex]
+  goToWorktreeHistoryIndex(get, set, targetIndex, direction)
+}
+
+/**
+ * Shows the history entry at `targetIndex` and moves the cursor there, as Back/Forward do; false
+ * when nothing could show it. A page closed through history uses this so its view and cursor agree.
+ */
+export function goToWorktreeHistoryIndex(
+  get: () => AppState,
+  set: (partial: Partial<AppState>) => void,
+  targetIndex: number,
+  direction: 'back' | 'forward' = 'back'
+): boolean {
+  const targetEntry = get().worktreeNavHistory[targetIndex]
+  if (targetEntry === undefined) {
+    return false
+  }
 
   // Why: capture-and-restore (not force false) so re-entrant navigation doesn't clobber the flag.
   const prevNavigating = get().isNavigatingHistory
@@ -317,25 +325,27 @@ function navigateToIndex(
         console.warn(
           `go${direction === 'back' ? 'Back' : 'Forward'}Worktree: view activator not registered`
         )
-        return
+        return false
       }
       // Why: use setActiveView (not open*Page) so replay doesn't mutate previousViewBefore* or fire page-open side effects.
       viewActivator(targetEntry)
       set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
-    } else {
-      if (!activator) {
-        // Why: warn (not a silent no-op) so a missing activator is diagnosable.
-        console.warn(
-          `go${direction === 'back' ? 'Back' : 'Forward'}Worktree called before worktree activator was registered`
-        )
-        return
-      }
-      // Why: `false` is the activator's only failure signal — advance the index only on success.
-      const result = activator(targetEntry)
-      if (result !== false) {
-        set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
-      }
+      return true
     }
+    if (!activator) {
+      // Why: warn (not a silent no-op) so a missing activator is diagnosable.
+      console.warn(
+        `go${direction === 'back' ? 'Back' : 'Forward'}Worktree called before worktree activator was registered`
+      )
+      return false
+    }
+    // Why: `false` is the activator's only failure signal — advance the index only on success.
+    const result = activator(targetEntry)
+    if (result === false) {
+      return false
+    }
+    set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
+    return true
   } finally {
     set({ isNavigatingHistory: prevNavigating } as Partial<AppState>)
   }

@@ -63,6 +63,7 @@ import {
 } from './settings-advanced-section-renderers'
 import { renderProjectSettingsSections } from './settings-project-section-renderer'
 import { renderBotsSettingsSections } from '../bots/settings-bots-section-renderer'
+import { renderOfficeSettingsSection } from '../office/office-settings-section-renderer'
 import { botIdFromSettingsSectionId, isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 import {
   SettingsHostScopePicker,
@@ -193,6 +194,7 @@ export function renderSettingsPage(
                     {renderBotsSettingsSections(context)}
                     {renderMobileSettingsSection(context, t)}
                     {renderAutomationsSettingsSection(context, t)}
+                    {renderOfficeSettingsSection(context, t)}
                     {renderArtifactsSettingsSection(context, t)}
                     {renderShareSkillsSettingsSection(context, t)}
                     {renderSharedLinksSettingsSection(context, t)}

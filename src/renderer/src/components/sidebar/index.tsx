@@ -33,6 +33,8 @@ import { SidebarActivityBody } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
+import { useSidebarOfficeSection } from '@/components/office/SidebarOfficeSection'
+import { useSidebarSectionOrder } from './use-sidebar-section-order'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragOverlay } from './SidebarSectionDragOverlay'
@@ -205,8 +207,7 @@ function Sidebar({
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
-  const projectsFirst = useAppStore((s) => s.sidebarProjectsFirst)
-  const setProjectsFirst = useAppStore((s) => s.setSidebarProjectsFirst)
+  const { projectsFirst, sectionOrder, swapSections } = useSidebarSectionOrder()
   const sidebarSectionDragSensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } })
@@ -236,6 +237,7 @@ function Sidebar({
       </React.Suspense>
     </SidebarBotsSplit>
   ) : null
+  const officeSection = useSidebarOfficeSection(sidebarBody === 'agents', sectionOrder)
   const projectsSection = (
     <React.Fragment key="projects">
       <SidebarHeader
@@ -246,6 +248,7 @@ function Sidebar({
         activityOptionsTarget={setAgentOptionsTarget}
         activityCountTarget={setActivityCountTarget}
         collapsible={botsShown}
+        reorderable={officeSection !== null}
         projectsCollapseTarget={setProjectsCollapseTarget}
       />
       <SeveredTerminalDaemonBanner />
@@ -280,7 +283,10 @@ function Sidebar({
               <WorktreeCardsIntroNotice />
             </>
           )}
-          <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>
+          <SidebarProjectsListSlot
+            botsShown={botsShown || officeSection !== null}
+            collapsed={projectsCollapsed}
+          >
             <WorktreeList
               scrollOffsetRef={worktreeScrollOffsetRef}
               scrollAnchorRef={worktreeScrollAnchorRef}
@@ -325,16 +331,14 @@ function Sidebar({
                 sensors={sidebarSectionDragSensors}
                 modifiers={sidebarSectionDragModifiers}
                 collisionDetection={pointerWithin}
-                onDragEnd={({ active, over }) => {
-                  if (botsShown && over && active.id !== over.id) {
-                    setProjectsFirst(!projectsFirst)
-                  }
-                }}
+                onDragEnd={({ active, over }) => swapSections(active.id, over?.id)}
               >
                 <SidebarContentViewport>
                   {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
                   {activityInbox && sidebarBody === 'agents' ? null : <SidebarNav />}
-                  {projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]}
+                  {sectionOrder.map((id) =>
+                    id === 'bots' ? botsSection : id === 'office' ? officeSection : projectsSection
+                  )}
                 </SidebarContentViewport>
                 <SidebarSectionDragOverlay sidebarStyle={leftSidebarStyle} />
               </DndContext>

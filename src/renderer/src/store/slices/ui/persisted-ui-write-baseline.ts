@@ -1,3 +1,5 @@
+import type { Office } from '../../../../../shared/offices/office-record'
+import type { AgentTaskGroupsByWorkspace } from '../../../../../shared/agent-task-groups/agent-task-groups'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
@@ -32,6 +34,8 @@ export type PersistedUIWriteBaseline = {
   explorerDisplayRootByWorktree: Record<string, string>
   showDotfilesByWorktree: Record<string, boolean>
   notificationsMutedByWorktree: Record<string, boolean>
+  agentTaskGroupsByWorkspace: AgentTaskGroupsByWorkspace
+  offices: Office[]
   filterRepoIds: readonly string[]
   acknowledgedAgentsByPaneKey: Record<string, number>
   activityClearedAtByPaneKey: Record<string, number>
@@ -68,6 +72,8 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   explorerDisplayRootByWorktree: true,
   showDotfilesByWorktree: true,
   notificationsMutedByWorktree: true,
+  agentTaskGroupsByWorkspace: true,
+  offices: true,
   filterRepoIds: true,
   acknowledgedAgentsByPaneKey: true,
   activityClearedAtByPaneKey: true,
@@ -109,8 +115,13 @@ function stringArrayEqual(a: readonly string[], b: readonly string[]): boolean {
 
 /** Compares collection fields by value so hydration does not produce redundant persistence writes from new identities. */
 function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: unknown): boolean {
-  if (field === 'gitGraphFiltersByWorktree') {
-    // Same equality as hydration, so a key-order-only difference is never unsaved.
+  if (
+    field === 'gitGraphFiltersByWorktree' ||
+    field === 'agentTaskGroupsByWorkspace' ||
+    field === 'offices'
+  ) {
+    // Same equality as hydration, so a key-order-only difference is never unsaved, and a hydrated
+    // copy with new references but the same groups never writes them again.
     return persistedUIValuesEqual(a, b)
   }
   if (

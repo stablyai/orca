@@ -966,6 +966,10 @@
           "foundRepositories_one": "Found {{count}} repository in {{path}}.",
           "foundRepositories_other": "Found {{count}} repositories in {{path}}."
         },
+        "AgentTaskGroupSection": {
+          "chatCount_one": "{{count}} chat",
+          "chatCount_other": "{{count}} chats"
+        },
         "DeleteWorktreeDialog": {
           "removeBatchFolder_one": "Remove <target>{{count}} workspace</target> from Orca. Project folders on disk will not be deleted.",
           "removeBatchFolder_other": "Remove <target>{{count}} workspaces</target> from Orca. Project folders on disk will not be deleted.",
@@ -3630,6 +3634,22 @@
     "toggleFullScreen": "Toggle Full Screen",
     "unhide": "Show All",
     "zoom": "Zoom"
+  },
+  "office": {
+    "row": {
+      "membersWithBot_one": "{{count}} agent · Orca Bot {{mode}}",
+      "membersWithBot_other": "{{count}} agents · Orca Bot {{mode}}",
+      "members_one": "{{count}} agent",
+      "members_other": "{{count}} agents"
+    },
+    "section": {
+      "summary_one": "{{action}}, {{count}} office",
+      "summary_other": "{{action}}, {{count}} offices"
+    },
+    "settings": {
+      "openDescription_one": "{{count}} office on this computer.",
+      "openDescription_other": "{{count}} offices on this computer."
+    }
   },
   "perfNotices": {
     "hiddenTabs": {

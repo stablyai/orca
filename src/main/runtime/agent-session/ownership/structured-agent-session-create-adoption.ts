@@ -38,6 +38,19 @@ export type StructuredAgentSessionCreateIntentInput = {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  /** A folder inside the workspace the new chat runs in. */
+  launchDirectory?: string
+}
+
+/** A create intent's optional sources, leaving out the ones the caller did not give. */
+export function structuredCreateIntentSources(
+  args: Pick<StructuredAgentSessionCreateIntentInput, 'launchDirectory' | 'resumeFrom' | 'forkFrom'>
+): Pick<StructuredAgentSessionCreateIntentInput, 'launchDirectory' | 'resumeFrom' | 'forkFrom'> {
+  return {
+    ...(args.launchDirectory ? { launchDirectory: args.launchDirectory } : {}),
+    ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
+    ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
+  }
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

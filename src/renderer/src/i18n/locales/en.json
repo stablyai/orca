@@ -2745,7 +2745,8 @@
     "toggleFullScreen": "Toggle Full Screen",
     "undo": "Undo",
     "unhide": "Show All",
-    "zoom": "Zoom"
+    "zoom": "Zoom",
+    "showOfficeSection": "Show Office Section"
   },
   "tray": {
     "openOrca": "Open Orca",
@@ -3009,7 +3010,8 @@
                     "pr": {
                       "suppression": "Update the remote runtime to unlink GitHub pull requests"
                     }
-                  }
+                  },
+                  "agentTaskGroups": "Update Orca on the host to share task groups with this device"
                 }
               }
             }
@@ -3084,7 +3086,10 @@
         },
         "ui": {
           "66e3bd7ce6": "Sent to {{value0}}",
-          "53883b7bc3": "Couldn't send to {{value0}}"
+          "53883b7bc3": "Couldn't send to {{value0}}",
+          "agentTaskGroupActions": {
+            "saveRefused": "Couldn't save the task group change on this workspace's host."
+          }
         },
         "jira": {
           "856083302c": "Jira connection was superseded by a newer request."
@@ -9423,6 +9428,49 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "AgentTaskGroupMenuItems": {
+          "newGroup": "New Task Group…",
+          "moveTo": "Move to Task Group",
+          "ungroup": "Remove from Group"
+        },
+        "AgentTaskGroupSection": {
+          "newConversation": "New Conversation",
+          "expand": "Expand {{name}}",
+          "collapse": "Collapse {{name}}",
+          "actions": "Task group actions",
+          "moveUp": "Move Up",
+          "moveDown": "Move Down",
+          "delete": "Remove Group",
+          "chatCount_one": "{{count}} chat",
+          "chatCount_other": "{{count}} chats",
+          "edit": "Edit…"
+        },
+        "AgentTaskGroupDialog": {
+          "defaultName": "New Task Group",
+          "editTitle": "Edit Task Group",
+          "createTitle": "New Task Group",
+          "description": "Task groups organize conversations in this workspace. They share its files and create no branch or worktree.",
+          "name": "Name",
+          "folder": "Folder (optional)",
+          "browse": "Browse…",
+          "outside": "Pick a folder inside this workspace.",
+          "folderHint": "New conversations in this group start here. Leave empty to use the workspace's root.",
+          "cancel": "Cancel",
+          "save": "Save",
+          "create": "Create",
+          "createFailed": "Couldn't create the task group: this workspace has as many as it can hold."
+        },
+        "WorktreeCardTaskGroupsToggle": {
+          "expand": "Show task groups",
+          "collapse": "Hide task groups"
+        },
+        "WorktreeCardNewConversationButton": {
+          "label": "New Conversation"
+        },
+        "AgentTaskGroupDestinationMenu": {
+          "branch": "No task group",
+          "addTo": "Add to: {{value0}}"
         }
       },
       "shared": {
@@ -32766,6 +32814,144 @@
     "changedFile": {
       "openInOrcaBrowserToSide": "Open in Orca Browser to the Side",
       "openMarkdownPreviewToSide": "Open Markdown Preview to the Side"
+    }
+  },
+  "office": {
+    "send": {
+      "noWorkspace": "Choose where this office runs first.",
+      "noAgents": "Turn on at least one agent in this office first.",
+      "empty": "Write something to send."
+    },
+    "composer": {
+      "placeholderBot": "Ask the Orca Bot to plan or hand out work",
+      "placeholder": "Message the office, or pick one agent to send to",
+      "toOne": "To {{agent}}",
+      "toEveryone": "To everyone",
+      "everyone": "Everyone",
+      "bot": "Orca Bot · {{mode}}",
+      "send": "Send",
+      "chooseRunsIn": "Choose where this office runs"
+    },
+    "dialog": {
+      "defaultName": "New Office",
+      "editTitle": "Office Settings",
+      "atLimit": "Orca keeps up to {{count}} offices. Delete one to create another.",
+      "createTitle": "New Office",
+      "description": "Pick the agents that work here and where their sessions run. You can change this later.",
+      "name": "Name",
+      "agents": "Agents",
+      "agentSwitch": "Add {{agent}} to this office",
+      "botAgentDefault": "Default agent",
+      "botMode": "Orca Bot mode",
+      "botAgent": "Orca Bot agent",
+      "botRunsOn": "Runs on {{agent}}",
+      "botDelegateHelp": "The Orca Bot splits each message and hands the parts to the agents above.",
+      "botDiscussHelp": "The Orca Bot suggests who does what and waits for you.",
+      "botOffHelp": "Each message goes straight to the agents that are on.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "create": "Create Office"
+    },
+    "panel": {
+      "bot": "Orca Bot",
+      "title": "Office",
+      "members": "Members",
+      "memberSwitch": "{{agent}} takes work in this office",
+      "addAgent": "Add agent",
+      "runsIn": "Runs in",
+      "sessions": "Office sessions",
+      "noSessions": "Sessions this office starts show up here."
+    },
+    "row": {
+      "delete": "Delete Office",
+      "settings": "Office Settings…",
+      "members_one": "{{count}} agent",
+      "members_other": "{{count}} agents",
+      "membersWithBot_one": "{{count}} agent · Orca Bot {{mode}}",
+      "membersWithBot_other": "{{count}} agents · Orca Bot {{mode}}"
+    },
+    "page": {
+      "empty": "An office lets you send work to several agents from one chat. Their sessions run in the workspace you pick."
+    },
+    "section": {
+      "new": "New office",
+      "expand": "Expand Office",
+      "collapse": "Collapse Office",
+      "title": "Office",
+      "emptyCardTitle": "Your agents, one chat",
+      "summary_one": "{{action}}, {{count}} office",
+      "summary_other": "{{action}}, {{count}} offices",
+      "resize": "Resize office and projects"
+    },
+    "chat": {
+      "emptyMembers": "Send a message and each agent that is on starts a session on it. Their progress and replies show up here.",
+      "emptyBot": "Send a message and the Orca Bot plans it with you or hands the parts to the office’s agents. Its progress shows up here.",
+      "sending": "Starting sessions…",
+      "openFailed": "Could not open this session.",
+      "untitledSession": "New session",
+      "botSpeaker": "Orca Bot · {{agent}}",
+      "openSession": "Open session"
+    },
+    "runsIn": {
+      "gitOnly": "Offices run in a project’s git workspaces. Folder workspaces are not listed.",
+      "project": "Project",
+      "workspace": "Workspace",
+      "taskGroup": "Task group",
+      "noTaskGroup": "No task group",
+      "deletedTaskGroup": "Deleted task group",
+      "choose": "Choose…",
+      "chooseProject": "Choose a project",
+      "chooseWorkspace": "Choose a workspace",
+      "projectGroup": "Project group",
+      "keepGroup": "Keep in {{group}}",
+      "noProjectGroup": "No project group",
+      "newProjectGroup": "New project group…",
+      "projectGroupName": "Project group name",
+      "addProject": "Add project…",
+      "newWorktree": "New worktree…",
+      "worktreeName": "Worktree name",
+      "newTaskGroup": "New task group…",
+      "taskGroupName": "Task group name"
+    },
+    "status": {
+      "starting": "Starting",
+      "working": "Working",
+      "needsYou": "Needs you",
+      "done": "Done",
+      "closed": "Closed"
+    },
+    "bot": {
+      "delegate": "Delegate",
+      "discuss": "Discuss",
+      "off": "Off"
+    },
+    "deleted": "Deleted {{name}}",
+    "deletedDescription": "Its sessions stay in their workspace and in session history.",
+    "undo": "Undo",
+    "settings": {
+      "title": "Office",
+      "description": "Send work to several agents from one chat, and choose whether Office appears in the sidebar.",
+      "stepCreateTitle": "Pick the agents and where they run",
+      "stepCreateDescription": "Choose the agents, the Orca Bot’s part, and a project, workspace and task group — existing or new.",
+      "stepSendTitle": "Send work from the office chat",
+      "stepSendDescription": "Each agent that is on starts its own session, or the Orca Bot plans and hands out the parts.",
+      "stepReviewTitle": "Follow it in one place",
+      "stepReviewDescription": "Status and replies show in the chat; the sessions also sit in their task group in the sidebar.",
+      "showSection": "Show Office section",
+      "showSectionDescription": "Show your offices in the sidebar and in Cmd+J. Hiding them keeps every office and its chat.",
+      "howItWorksTitle": "How Office works",
+      "open": "Open your offices",
+      "newDescription": "Set up your first office.",
+      "openDescription_other": "{{count}} offices on this computer.",
+      "openDescription_one": "{{count}} office on this computer.",
+      "keywordOffice": "office",
+      "keywordAgents": "agents",
+      "keywordDelegate": "delegate",
+      "keywordSidebar": "sidebar"
+    },
+    "palette": {
+      "line": "Office · {{agents}}",
+      "section": "Offices"
     }
   },
   "workspaceCleanup": {

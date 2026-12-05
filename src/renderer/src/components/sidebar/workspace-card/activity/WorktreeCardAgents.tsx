@@ -17,14 +17,12 @@ import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
-import {
-  useIsWorktreePickingSendTarget,
-  useWorktreeAgentSendTargets
-} from './use-worktree-agent-send-targets'
+import { useWorktreeAgentSendTargets } from './use-worktree-agent-send-targets'
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import * as TaskGroups from '../task-groups/TaskGroupedAgentList'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
 type Props = {
@@ -47,7 +45,7 @@ export default React.memo(function WorktreeCardAgents({
     useCallback((p) => p.display.roots(worktreeId), [worktreeId])
   )
   const roots = useHostRootKeys(worktreeId, executionHostId, allRoots)
-  return roots.length ? (
+  return TaskGroups.useShowsAgentList(worktreeId, executionHostId, roots.length > 0) ? (
     <WorktreeCardAgentsGate
       worktreeId={worktreeId}
       executionHostId={executionHostId}
@@ -72,9 +70,8 @@ function WorktreeCardAgentsGate({
   const display = useWorktreeAgentDisplay()
   const compact = display.agentActivityDisplayMode === 'compact'
   const expansion = useWorktreeAgentExpansionState(worktreeId, executionHostId)
-  const pickingSendTarget = useIsWorktreePickingSendTarget(worktreeId, newCardStyle && compact)
-  const foldedInNewStyle =
-    newCardStyle && compact && !pickingSendTarget && !expansion.compactRootListExpanded
+  const held = TaskGroups.useListHeldOpen(worktreeId, executionHostId, newCardStyle && compact)
+  const foldable = newCardStyle && compact && roots.length > 0 && !held
   const rootRef = useRef<HTMLDivElement | null>(null)
   const previousExpanded = useRef(expansion.compactRootListExpanded)
   useLayoutEffect(() => {
@@ -87,7 +84,7 @@ function WorktreeCardAgentsGate({
     }
     return undefined
   }, [compact, expansion.compactRootListExpanded])
-  if (foldedInNewStyle) {
+  if (foldable && !expansion.compactRootListExpanded) {
     return null
   }
   return (
@@ -166,7 +163,8 @@ function WorktreeCardAgentsBody({
       now
     ]
   )
-  const summary = !newCardStyle && compact && roots.length > 1 && !targets
+  const taskGroups = TaskGroups.useTaskGroupedRoots(worktreeId, executionHostId, roots)
+  const summary = !newCardStyle && compact && roots.length > 1 && !targets && !taskGroups
   return (
     <div
       ref={rootRef}
@@ -179,7 +177,11 @@ function WorktreeCardAgentsBody({
       aria-label={t('auto.components.sidebar.WorktreeCardAgents.1b0a156717', 'Agents')}
       data-compact-agent-list={compact || undefined}
     >
-      {summary ? (
+      {taskGroups ? (
+        <TaskGroups.TaskGroupedAgentList
+          {...{ worktreeId, executionHostId, taskGroups, context, Branches: AgentBranches }}
+        />
+      ) : summary ? (
         <div
           className={cn(
             'compact-agent-summary-panel',
@@ -313,7 +315,10 @@ const AgentBranch = React.memo(function AgentBranch({
     />
   )
   return (
-    <div className={compact ? cn('min-w-0', root && 'ms-2') : undefined}>
+    <div
+      {...{ [TaskGroups.AGENT_ROW_TAB_ID_ATTR]: root ? row.tab.id : undefined }}
+      className={compact ? cn('min-w-0', root && 'ms-2') : undefined}
+    >
       {compact ? (
         <CompactAgentRow
           {...common}

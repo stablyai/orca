@@ -12,8 +12,10 @@ import { getTasksPaneSearchEntries } from '@/components/settings/tasks/tasks-sea
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import { getOfficeSettingsSearchEntries } from '@/components/settings/office/office-settings-search'
 import {
   BookOpen,
+  Building2,
   CalendarClock,
   Files,
   History,
@@ -44,6 +46,17 @@ export function buildWorkflowSettingsSections(
       ),
       icon: CalendarClock,
       searchEntries: getAutomationsSettingsSearchEntries(),
+      group: 'workflows'
+    },
+    {
+      id: 'office',
+      title: t('office.settings.title', 'Office'),
+      description: t(
+        'office.settings.description',
+        'Send work to several agents from one chat, and choose whether Office appears in the sidebar.'
+      ),
+      icon: Building2,
+      searchEntries: getOfficeSettingsSearchEntries(),
       group: 'workflows'
     },
     {

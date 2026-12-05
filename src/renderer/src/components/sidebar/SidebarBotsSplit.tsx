@@ -15,8 +15,13 @@ const DEFAULT_CAP = 0
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]'
 
 /** Tallest the Bots section may be dragged right now, from the Projects list's live height. */
+/** The Projects list beside a sidebar section, whose height bounds how tall the section can grow. */
+export function sidebarProjectsListBeside(section: HTMLElement): HTMLElement | null {
+  return section.parentElement?.querySelector<HTMLElement>(PROJECTS_LIST_SELECTOR) ?? null
+}
+
 export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
-  const list = section.parentElement?.querySelector<HTMLElement>(PROJECTS_LIST_SELECTOR)
+  const list = sidebarProjectsListBeside(section)
   return computeSidebarBotsMaxHeight(section.offsetHeight, list?.offsetHeight ?? Infinity)
 }
 

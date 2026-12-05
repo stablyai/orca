@@ -15,7 +15,9 @@ const RIGHT_SIDEBAR_SUPPRESSED_VIEWS = new Set<ActiveView>([
   'skills',
   'artifacts',
   'mobile',
-  'plugins'
+  'plugins',
+  // The office shows its own panel beside its chat.
+  'office'
 ])
 
 export function canShowRightSidebarForView(activeView: ActiveView): boolean {

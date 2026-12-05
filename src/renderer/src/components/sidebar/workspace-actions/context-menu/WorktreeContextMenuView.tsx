@@ -12,6 +12,7 @@ import {
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { agentRowTabIdFromEvent } from '../../workspace-card/task-groups/agent-task-group-workspace-key'
 
 const LazyWorktreeContextMenuPopup = lazyWithRetry(
   () =>
@@ -38,6 +39,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   } = model
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  const [agentRowTabId, setAgentRowTabId] = useState<string | null>(null)
   const hasOpenedPopup = useLatchedOpen(
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
@@ -47,7 +49,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     contextMenuOpenedAtRef.current = Date.now()
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
     setDeveloperMenuRevealed(event.altKey)
-    setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
+    const fromAgentRow = fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target)
+    setOpenedFromAgentRow(fromAgentRow)
+    setAgentRowTabId(fromAgentRow ? agentRowTabIdFromEvent(event.target) : null)
     setContextWorktrees(
       fromPortal ? [worktree] : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     )
@@ -90,7 +94,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       </WorktreeContextMenuPortalScope.Provider>
       {hasOpenedPopup ? (
         <React.Suspense fallback={null}>
-          <LazyWorktreeContextMenuPopup model={model} openedFromAgentRow={openedFromAgentRow} />
+          <LazyWorktreeContextMenuPopup
+            model={model}
+            openedFromAgentRow={openedFromAgentRow}
+            agentRowTabId={agentRowTabId}
+          />
         </React.Suspense>
       ) : null}
     </div>

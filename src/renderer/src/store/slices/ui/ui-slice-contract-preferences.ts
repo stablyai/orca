@@ -1,3 +1,4 @@
+import type { AgentTaskGroupsByWorkspace } from '../../../../../shared/agent-task-groups/agent-task-groups'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -95,6 +96,41 @@ export type UISlicePreferences = {
   /** Per-worktree notification mute. Missing entries inherit the default: not muted. */
   notificationsMutedByWorktree: Record<string, boolean>
   toggleWorktreeNotificationsMuted: (worktreeId: string) => void
+  /** Sidebar task groups for agent conversations, keyed by host-qualified workspace identity. */
+  agentTaskGroupsByWorkspace: AgentTaskGroupsByWorkspace
+  /** Session-only: where the tab bar's + files new sessions, chosen while `activeTabId` was in front. */
+  agentTaskGroupLaunchChoiceByWorkspace: Record<
+    string,
+    { groupId: string | null; activeTabId: string | null }
+  >
+  setAgentTaskGroupLaunchChoice: (
+    workspaceKey: string,
+    groupId: string | null,
+    activeTabId: string | null
+  ) => void
+  /** Returns the new group's id, or null when the name or limit rejects it. */
+  createAgentTaskGroup: (
+    workspaceKey: string,
+    name: string,
+    folderPath?: string | null
+  ) => string | null
+  /** Resolves to the new group's id once its host or this device keeps it; null otherwise. */
+  createAgentTaskGroupWhenSaved: (
+    workspaceKey: string,
+    name: string,
+    folderPath?: string | null
+  ) => Promise<string | null>
+  setAgentTaskGroupFolder: (
+    workspaceKey: string,
+    groupId: string,
+    folderPath: string | null
+  ) => void
+  setAgentTaskGroupsListCollapsed: (workspaceKey: string, collapsed: boolean) => void
+  renameAgentTaskGroup: (workspaceKey: string, groupId: string, name: string) => void
+  deleteAgentTaskGroup: (workspaceKey: string, groupId: string) => void
+  moveAgentTaskGroup: (workspaceKey: string, groupId: string, offset: -1 | 1) => void
+  setAgentTaskGroupCollapsed: (workspaceKey: string, groupId: string, collapsed: boolean) => void
+  assignTabToAgentTaskGroup: (workspaceKey: string, tabId: string, groupId: string | null) => void
   filterRepoIds: readonly string[]
   setFilterRepoIds: (ids: readonly string[]) => void
   /** Agents-view scope filters, independent from workspace navigation filters. */
@@ -144,6 +180,12 @@ export type UISlicePreferences = {
   setSidebarBotsHeight: (height: number | null) => void
   sidebarProjectsFirst: boolean
   setSidebarProjectsFirst: (projectsFirst: boolean) => void
+  /** Dragged cap on the sidebar Office section; null keeps the default cap. */
+  sidebarOfficeHeight: number | null
+  setSidebarOfficeHeight: (height: number | null) => void
+  /** Office's place among Bots, Office and Projects; null keeps it right above Projects. */
+  sidebarOfficeIndex: number | null
+  setSidebarOfficeIndex: (index: number | null) => void
   syncTaskStatusFromWorkspaceBoard: boolean
   setSyncTaskStatusFromWorkspaceBoard: (enabled: boolean) => void
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */

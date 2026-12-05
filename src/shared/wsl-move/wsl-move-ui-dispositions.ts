@@ -25,6 +25,14 @@ export const UI_STATE_DISPOSITIONS = {
   gitGraphFiltersByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   showDotfilesByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   notificationsMutedByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
+  agentTaskGroupsByWorkspace: notApplicableDisposition(
+    38,
+    'Keyed by host-qualified workspace identity; a moved workspace starts ungrouped and its conversations are untouched.'
+  ),
+  offices: notApplicableDisposition(
+    38,
+    'An office names its workspace by id; after a move it asks for a workspace again and keeps its chat.'
+  ),
   filterRepoIds: moveDisposition(38),
   agentsFilterRepoIds: moveDisposition(38),
   setupScriptPromptDismissedRepoIds: moveDisposition(38),
@@ -134,6 +142,8 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'workspaceBoardColumnWidth',
   'sidebarBotsHeight',
   'sidebarProjectsFirst',
+  'sidebarOfficeHeight',
+  'sidebarOfficeIndex',
   'syncTaskStatusFromWorkspaceBoard',
   'statusBarItems',
   'statusBarVisible',

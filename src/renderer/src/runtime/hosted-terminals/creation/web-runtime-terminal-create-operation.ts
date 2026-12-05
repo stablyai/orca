@@ -42,6 +42,7 @@ import {
 } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-selection'
 import {
   createdTerminalLeafId,
+  createdTerminalTabId,
   readCreatedAgentTerminalIdentity
 } from './web-runtime-terminal-identity'
 import {
@@ -204,7 +205,7 @@ export async function createWebRuntimeSessionTerminalResult(
         }
       })
       hostCreated = true
-      createdTabId = created.terminal.tabId
+      createdTabId = createdTerminalTabId(created.terminal)
       createdLeafId = legacyAlreadyPlacedInGroup
         ? created.terminal.leafId
         : createdTerminalLeafId(created.terminal)
