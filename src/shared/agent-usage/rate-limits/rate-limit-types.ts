@@ -51,6 +51,8 @@ export type PrepaidAccountBalance = {
 
 export type RateLimitBucket = RateLimitWindow & {
   name: string
+  /** Stable bucket identifier when supplied by the provider. */
+  id?: string
   /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
   group?: string
   /** Window label reported by the provider when the duration is unknown. */

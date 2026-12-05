@@ -11984,7 +11984,9 @@
                 "github": "github",
                 "aic": "ai credits"
               }
-            }
+            },
+            "antigravityUsageMetricTitle": "Antigravity usage summary",
+            "antigravityUsageMetricDescription": "Choose which quota appears in compact usage summaries and account rows."
           }
         },
         "auto": {
@@ -13957,7 +13959,10 @@
         },
         "AppearanceWindowSidebarSection": {
           "usagePercentageDisplayUsed": "Used",
-          "usagePercentageDisplayRemaining": "Remaining"
+          "usagePercentageDisplayRemaining": "Remaining",
+          "antigravityMetricGemini": "Gemini weekly",
+          "antigravityMetricClaudeGpt": "Claude/GPT weekly",
+          "antigravityMetricFiveHour": "5 hours"
         },
         "TerminalInteractionSection": {
           "567633ff50": "Right-click pastes the clipboard into the terminal. Control-click to open the context menu.",

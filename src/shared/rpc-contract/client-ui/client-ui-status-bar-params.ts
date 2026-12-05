@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_USAGE_METRICS } from '../../agent-usage/display/antigravity-usage-metric'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -64,6 +65,7 @@ export const ClientUiStatusBarFields = {
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
+  antigravityUsageMetric: lazyZodSchema(() => z.enum(ANTIGRAVITY_USAGE_METRICS).optional()),
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
   statusBarUsageMode: lazyZodSchema(() => z.enum(['verbose', 'compact']).optional()),
   statusBarUsageFormat: lazyZodSchema(() => StatusBarUsageFormat.optional())

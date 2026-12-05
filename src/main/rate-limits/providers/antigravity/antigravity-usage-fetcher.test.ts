@@ -67,7 +67,12 @@ it('parses grouped agy /usage envelopes and forwards Settings proxy env', async 
   expect(limits.status).toBe('ok')
   expect(limits.weekly?.usedPercent).toBe(34)
   expect(limits.buckets).toEqual([
-    expect.objectContaining({ name: 'Gemini models', group: 'Gemini models', usedPercent: 34 })
+    expect.objectContaining({
+      id: 'gemini-weekly',
+      name: 'Gemini models',
+      group: 'Gemini models',
+      usedPercent: 34
+    })
   ])
   const usageEnv = spawnedEnvs.at(-1)
   expect(usageEnv?.HTTPS_PROXY).toBe('http://proxy.example:3128')

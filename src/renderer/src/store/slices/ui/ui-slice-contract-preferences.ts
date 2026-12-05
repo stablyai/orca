@@ -1,3 +1,4 @@
+import type { AntigravityUsageMetric } from '../../../../../shared/agent-usage/display/antigravity-usage-metric'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -153,6 +154,8 @@ export type UISlicePreferences = {
   toggleStatusBarItem: (item: StatusBarItem) => void
   statusBarVisible: boolean
   setStatusBarVisible: (v: boolean) => void
+  antigravityUsageMetric: AntigravityUsageMetric
+  setAntigravityUsageMetric: (metric: AntigravityUsageMetric) => void
   usagePercentageDisplay: UsagePercentageDisplay
   setUsagePercentageDisplay: (display: UsagePercentageDisplay) => void
   statusBarUsageMode: StatusBarUsageMode

@@ -35,7 +35,7 @@ export function projectAntigravityUsageLimits(
     provider: 'antigravity',
     session: reading.session,
     weekly: reading.weekly,
-    buckets: reading.buckets.map(({ id: _id, ...bucket }) => bucket),
+    buckets: reading.buckets,
     updatedAt,
     error: null,
     status: 'ok',

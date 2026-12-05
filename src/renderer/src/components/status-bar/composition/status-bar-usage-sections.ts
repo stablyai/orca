@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AntigravityUsageMetric } from '../../../../../shared/agent-usage/display/antigravity-usage-metric'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { isCursorUsageBucket } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
@@ -19,9 +20,13 @@ export type StatusBarUsageSection = {
 
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
-function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
+function getHeadlineSections(
+  p: ProviderRateLimits,
+  t: Translate,
+  antigravityUsageMetric?: AntigravityUsageMetric
+): StatusBarUsageSection[] {
   // Why 'all': the status bar keeps its original headline, Fable included.
-  const headline = getUsageHeadlineSection(p, t, 'all')
+  const headline = getUsageHeadlineSection(p, t, 'all', antigravityUsageMetric)
   if (!headline) {
     return []
   }
@@ -36,7 +41,7 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
     {
       key: 'headline',
       ...headline,
-      label: isTimeWindow ? '' : headline.label,
+      label: isTimeWindow && p.provider !== 'antigravity' ? '' : headline.label,
       labelFirst: isNamedBucket
     }
   ]
@@ -45,13 +50,14 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
-  t: Translate = translate
+  t: Translate = translate,
+  antigravityUsageMetric?: AntigravityUsageMetric
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
   }
   if (mode === 'compact') {
-    return getHeadlineSections(p, t)
+    return getHeadlineSections(p, t, antigravityUsageMetric)
   }
   if (p.buckets?.length) {
     // Antigravity pool names vary by account tier; Gemini's experimental pools stay hidden.
