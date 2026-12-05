@@ -66,13 +66,9 @@ export function ConnectorSetupPill({
         {text}
       </p>
       <Button
-        size="sm"
-        variant={highlightResume ? 'default' : 'ghost'}
-        className={
-          highlightResume
-            ? 'h-auto min-h-8 max-w-[45%] bg-popover-foreground px-2.5 py-1 text-center text-[13px] leading-tight wrap-anywhere whitespace-normal text-popover transition-none hover:bg-popover-foreground hover:underline'
-            : undefined
-        }
+        size={highlightResume ? 'sm-wrap' : 'sm'}
+        variant={highlightResume ? 'notice-primary' : 'ghost'}
+        className={highlightResume ? 'max-w-[45%]' : undefined}
         onClick={onExpand}
       >
         {resumeLabel ??
