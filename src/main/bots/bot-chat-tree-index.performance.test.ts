@@ -189,3 +189,65 @@ it('adds new home sessions incrementally without re-walking historical Dispatche
     db.close()
   }
 })
+
+// Perf contract: a look-around run marked or dropped rebuilds only the bot whose home record it is; any
+// other look-around write (an end, a suggestion, a seen mark) rebuilds no bot.
+it('rebuilds only the bot whose home record became a look-around run', () => {
+  const db = new OrchestrationDb(':memory:')
+  const bots = ['bot-a', 'bot-b'].map((id) => makeTestBot({ id, folderWorkspaceId: `home-${id}` }))
+  const sessions = [
+    testOrcaSessionId('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab'),
+    testOrcaSessionId('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc')
+  ]
+  const records = new Map(
+    bots.map((bot, i) => {
+      const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: sessions[i]! }))
+      const location = { ...base.location, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
+      return [sessions[i]!, agentSessionConversationView({ ...base, location })] as const
+    })
+  )
+  const reader = {
+    getRecord: (id: string) => records.get(id) ?? null,
+    listRecords: () => [...records.values()],
+    onRecordsChanged: () => () => {}
+  }
+  const looks = new Set<string>()
+  const index = createBotChatTreeIndex({
+    bots: () => bots,
+    records: () => reader,
+    db: () => db,
+    backgroundRuns: {
+      botOfLook: (id) => (looks.has(id) ? 'bot-a' : null),
+      botOfTidyUp: () => null
+    },
+    inputs: (bot) => ({
+      bot,
+      workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+      links: [],
+      automationById: new Map(),
+      runs: []
+    }),
+    changed: () => {}
+  })
+  const walkSpy = vi.spyOn(BotDispatchPlacement.prototype, 'walk')
+  try {
+    bots.forEach((bot) => expect(index.base(bot).chats.size).toBe(1))
+    walkSpy.mockClear()
+
+    index.lookAroundChanged(new Set())
+    bots.forEach((bot) => index.base(bot))
+    expect(walkSpy).toHaveBeenCalledTimes(0)
+
+    looks.add(sessions[0]!)
+    index.lookAroundChanged(new Set([sessions[0]!]))
+    expect(index.base(bots[1]!).chats.size).toBe(1)
+    expect(walkSpy).toHaveBeenCalledTimes(0)
+    expect(index.base(bots[0]!).chats.size).toBe(0)
+    expect(walkSpy).toHaveBeenCalledTimes(1)
+    bots.forEach((bot) => expect(index.verify(bot.id).drift).toBe(false))
+  } finally {
+    walkSpy.mockRestore()
+    index.dispose()
+    db.close()
+  }
+})

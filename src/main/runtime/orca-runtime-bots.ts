@@ -156,9 +156,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Each bot's looks and Up next, on this host. */
   readonly lookAround = new BotLookAroundStore(
     lookAroundFileIo(() => lookAroundStoreFile(getProfileUserDataPath())),
-    () => {
+    (runSessions) => {
       // A look or tidy-up marks its run's chat as no chat of the bot's.
-      this.botChatTreeIndex?.lookAroundChanged()
+      this.botChatTreeIndex?.lookAroundChanged(runSessions)
       this.botChangeNotices.changed({ kinds: ['lookAround', 'chats'] })
     }
   )
