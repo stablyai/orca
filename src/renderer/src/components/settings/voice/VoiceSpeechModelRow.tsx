@@ -23,6 +23,7 @@ type VoiceSpeechModelRowProps = VoiceSpeechModelRowActions & {
   recommended: boolean
   setUpPending: boolean
   deletePending: boolean
+  preparationPending: boolean
 }
 
 // Columns shared with the header through subgrid, so every row's button gets the widest label's width.
@@ -36,6 +37,7 @@ export function VoiceSpeechModelRow({
   recommended,
   setUpPending,
   deletePending,
+  preparationPending,
   onUse,
   onDownload,
   onCancelDownload,
@@ -94,7 +96,11 @@ export function VoiceSpeechModelRow({
   )
 
   let action: React.ReactNode
-  if (retired) {
+  if (preparationPending) {
+    action = button(t('components.settings.voice.models.preparing', 'Preparing…'), () => {}, {
+      disabled: true
+    })
+  } else if (retired) {
     action = button(
       t('components.settings.voice.models.delete', 'Delete'),
       () => onDelete(manifest.id),
@@ -113,7 +119,7 @@ export function VoiceSpeechModelRow({
         {t('components.settings.voice.models.inUse', 'In use')}
       </span>
     )
-  } else if (ready) {
+  } else if (ready || manifest.provider === 'macos-native') {
     action = button(t('components.settings.voice.models.use', 'Use'), () => onUse(manifest.id))
   } else if (isCloud) {
     action = button(

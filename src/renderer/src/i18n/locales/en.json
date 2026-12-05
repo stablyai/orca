@@ -24578,7 +24578,8 @@
           "auto": "Auto-detect",
           "rated": "The language you speak. Quality is rated for it.",
           "alwaysUses": "The language you speak. {{model}} always uses {{language}}.",
-          "detectsItself": "The language you speak. {{model}} detects it by itself."
+          "detectsItself": "The language you speak. {{model}} detects it by itself.",
+          "system": "macOS Speech uses the system language."
         },
         "modelUnload": {
           "cloud": "Cloud models run on the provider’s servers, so nothing stays loaded here."
@@ -24655,8 +24656,10 @@
             "whisperTiny": "Smallest download. Good for trying dictation out.",
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
-            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
-          }
+            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese.",
+            "macosNative": "On-device Apple speech recognition using the system language. Managed by macOS."
+          },
+          "preparing": "Preparing…"
         },
         "vocabulary": {
           "title": "Vocabulary",
