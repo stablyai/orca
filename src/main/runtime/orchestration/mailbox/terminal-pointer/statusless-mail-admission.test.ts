@@ -39,7 +39,8 @@ function composer(prompt = '>', footer = '? for shortcuts', title = 'Inspect que
 }
 
 // Vibe's own empty composer: status rows, a rule, a lone `>`, a rule, and the ctx gauge footer.
-function vibeComposer(statusRows: readonly string[] = []): string {
+// `title: null` omits the OSC title a restored pane's run never repeats.
+function vibeComposer(statusRows: readonly string[] = [], title: string | null = 'Vibe'): string {
   const lines = [
     ...statusRows,
     `${'─'.repeat(20)} mistral-medium-3.5[medium] · accept edits ─`,
@@ -47,7 +48,7 @@ function vibeComposer(statusRows: readonly string[] = []): string {
     '─'.repeat(40),
     '← sessions · ~/repo   ctx        0/600k'
   ]
-  return `\x1b[H\x1b[2J\x1b]0;Vibe\x07\x1b[21;1H${lines.join('\r\n')}`
+  return `\x1b[H\x1b[2J${title ? `\x1b]0;${title}\x07` : ''}\x1b[21;1H${lines.join('\r\n')}`
 }
 
 // Codex paints its own empty composer and idle header, but never repeats the idle title.
@@ -148,6 +149,38 @@ it('holds mail for a statusless Vibe pane whose turn is still generating', async
 
     expect(pointerCount(write)).toBe(0)
     expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)?.kind).toBe('unverified')
+  } finally {
+    db.close()
+  }
+})
+
+it('does not take a restored idle title for the screen a statusless Vibe pane still shows', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-vibe-idle-title-over-turn-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'mistral-vibe',
+    foregroundProcess: 'vibe',
+    size: { cols: 80, rows: 24 }
+  })
+  try {
+    await runtime.listTerminals()
+    // A restart restores the pane's persisted title; the Vibe run it hands back never repeats one.
+    runtime.seedTerminalRestoreTail(PTY_ID, { lastTitle: 'claude ready' })
+    runtime.onPtyData(
+      PTY_ID,
+      vibeComposer([' ⡇ Generating… (12s Esc/Ctrl+C to interrupt)'], null),
+      1
+    )
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+
+    const run = createBoundRun(db, 'Idle title over a running turn')
+    const message = insertDirectRunMessage(db, run.id, 'Do not steer a running turn')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(pointerCount(write)).toBe(0)
     expect(runtime.readTerminalMailHold(`run:${run.id}`)?.kind).toBe('unverified')
   } finally {
     db.close()
