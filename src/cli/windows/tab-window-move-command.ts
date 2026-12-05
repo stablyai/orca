@@ -4,6 +4,7 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
 import type {
+  ClaimRefusalCode,
   ClaimResult,
   TabWindowItem,
   WindowMoveTabsRequest,
@@ -90,15 +91,17 @@ async function runTabMove(
   client: RuntimeClient,
   workspace: TabWorkspace,
   tabId: string,
-  target: TabMoveTarget
+  target: TabMoveTarget,
+  focus: boolean
 ): Promise<RuntimeRpcSuccess<ClaimResult>> {
   if (target.kind === 'new-window') {
     const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
+    // An agent's move opens the window behind the user's work unless --focus asks for it.
     return await client.call<ClaimResult>('window.claim', {
       item,
       target: 'new-window',
-      cause: 'user',
-      select: true
+      cause: focus ? 'user' : 'agent',
+      select: focus
     })
   }
   const listed = (await client.call<WindowOwnershipListResult>('window.list')).result
@@ -112,18 +115,32 @@ async function runTabMove(
   return await moveTabsInto(client, workspace, tabId, resolved.windowKey)
 }
 
+function moveFailureMessage(code: ClaimRefusalCode): string {
+  switch (code) {
+    case 'busy':
+      return 'This workspace is already moving between windows. Retry in a moment.'
+    case 'invalid_target':
+      return "That window does not show this tab's workspace. Pick one from `orca window list`."
+    case 'item_not_found':
+      return 'That tab is no longer open.'
+    case 'group_unsupported':
+    case 'workspace_archived':
+    case 'folder_project_unsupported':
+    case 'target_failed':
+    case 'commit_failed':
+      return `Could not move the tab (${code}).`
+  }
+}
+
 export const TAB_WINDOW_MOVE_HANDLERS: Record<string, CommandHandler> = {
   'tab move': async ({ flags, client, json }) => {
     const tabId = copiedTabValue(getRequiredStringFlag(flags, 'tab'))
     const target = readMoveTarget(flags)
     const workspace = await findTabWorkspace(client, tabId)
-    const response = await runTabMove(client, workspace, tabId, target)
+    const response = await runTabMove(client, workspace, tabId, target, flags.get('focus') === true)
     const result = response.result
     if (!result.ok) {
-      throw new RuntimeClientError(
-        result.code,
-        result.message ?? `Could not move tab ${tabId} (${result.code}).`
-      )
+      throw new RuntimeClientError(result.code, result.message ?? moveFailureMessage(result.code))
     }
     printResult(
       { ...response, result: { tabId, windowKey: result.windowKey } },

@@ -150,17 +150,16 @@ export async function moveGroupToWindow(
 ): Promise<ClaimResult> {
   const claim = groupClaimOf(workspace, groupId)
   if (destination.isWorkspaceWindow) {
-    const released = await releaseWindowItem(fromWindowKey, claim)
-    return released
-      ? { ok: true, windowKey: destination.windowKey }
-      : { ok: false, code: 'commit_failed' }
+    // window.release resolves ok or throws.
+    await releaseWindowItem(fromWindowKey, claim)
+    return { ok: true, windowKey: destination.windowKey }
   }
   return await claimWindowItem(claim, { windowKey: destination.windowKey })
 }
 
 /** Move back: every group the tab window holds returns to the workspace's window, and the window closes. */
-export async function moveTabWindowBack(windowKey: string): Promise<boolean> {
-  return await releaseWindowItem(windowKey)
+export async function moveTabWindowBack(windowKey: string): Promise<void> {
+  await releaseWindowItem(windowKey)
 }
 
 /**
@@ -188,24 +187,4 @@ export function splitWindowsChippedInGroup(
     )?.returnTo?.groupId
     return (origin ?? firstVisibleGroupId) === groupId
   })
-}
-
-/**
- * The window drawing a tab of a split workspace when it is not this one; null when this window draws it.
- * undefined when the workspace has no tab windows, so callers keep the workspace-level marker.
- */
-export function splitTabMarkerWindowKey(
-  snapshot: WindowOwnershipSnapshot,
-  workspace: TabWindowWorkspace,
-  tabId: string,
-  thisWindowKey: string
-): string | null | undefined {
-  const splitWindows = splitWindowsOfWorkspace(snapshot, workspace)
-  if (splitWindows.length === 0) {
-    return undefined
-  }
-  const holder =
-    splitWindows.find((entry) => entry.tabIds.includes(tabId))?.windowKey ??
-    workspaceWindowKeyOf(snapshot, workspace)
-  return holder === thisWindowKey ? null : holder
 }

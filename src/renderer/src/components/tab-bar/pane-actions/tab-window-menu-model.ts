@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
@@ -61,7 +62,11 @@ function buildTabWindowMenuModel(
   if (!hasOwnershipBridge || !worktreeId || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return null
   }
-  if (scope === 'tab' && !tabId) {
+  // A desktop-only tab in a server-drawn workspace is not in main's layout, so main cannot move it.
+  if (
+    scope === 'tab' &&
+    (!tabId || isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tabId))
+  ) {
     return null
   }
   const hostId = getResolvedExecutionHostIdForWorktree(state, worktreeId)

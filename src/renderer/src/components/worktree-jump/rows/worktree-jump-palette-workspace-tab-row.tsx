@@ -19,7 +19,7 @@ import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-co
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
-  getWorkspaceTabMarkerWindowKey,
+  getWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 
@@ -51,9 +51,8 @@ export function WorktreeJumpPaletteWorkspaceTabRow({
     controller.hostFilterActive
   )
   const ownershipIndex = useWindowOwnershipIndex()
-  const markerWindowKey = getWorkspaceTabMarkerWindowKey(
+  const markerWindowKey = getWorkspaceMarkerWindowKey(
     result.worktreeId,
-    result.tabId,
     tabExecutionHostId,
     ownershipIndex
   )

@@ -24,6 +24,8 @@ import {
 } from '@/lib/workspace/ownership/tab-window-moves'
 import type { TabWindowMenuModel } from './tab-window-menu-model'
 
+const SUB_CONTENT_CLASS = 'max-w-[calc(100vw-1rem)] whitespace-nowrap'
+
 function claimFailureMessage(result: ClaimResult, t: Translate): string | null {
   if (result.ok || result.code === 'commit_failed') {
     // commit_failed already raised ownership:moveFailed and its toast.
@@ -77,8 +79,17 @@ export function TabWindowMenuItems({
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Sub = menuKind === 'context' ? ContextMenuSub : DropdownMenuSub
   const SubTrigger = menuKind === 'context' ? ContextMenuSubTrigger : DropdownMenuSubTrigger
-  const SubContent = menuKind === 'context' ? ContextMenuSubContent : DropdownMenuSubContent
   const isGroup = model.scope === 'group'
+  const destinationItems = model.destinations.map((destination) => (
+    <Item
+      key={destination.windowKey}
+      onSelect={() => runMove(() => moveToDestination(model, destination), t)}
+    >
+      <span className="max-w-52 truncate">
+        {formatWindowLabel(destination.windowKey, model.snapshot, t)}
+      </span>
+    </Item>
+  ))
 
   return (
     <>
@@ -108,18 +119,15 @@ export function TabWindowMenuItems({
               ? t('tabWindow.moveGroupToWindow', 'Move Group to Window')
               : t('tabWindow.moveToWindow', 'Move to Window')}
           </SubTrigger>
-          <SubContent className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
-            {model.destinations.map((destination) => (
-              <Item
-                key={destination.windowKey}
-                onSelect={() => runMove(() => moveToDestination(model, destination), t)}
-              >
-                <span className="max-w-52 truncate">
-                  {formatWindowLabel(destination.windowKey, model.snapshot, t)}
-                </span>
-              </Item>
-            ))}
-          </SubContent>
+          {menuKind === 'context' ? (
+            <ContextMenuSubContent animation="none" className={SUB_CONTENT_CLASS}>
+              {destinationItems}
+            </ContextMenuSubContent>
+          ) : (
+            <DropdownMenuSubContent className={SUB_CONTENT_CLASS}>
+              {destinationItems}
+            </DropdownMenuSubContent>
+          )}
         </Sub>
       ) : null}
     </>

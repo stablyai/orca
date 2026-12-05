@@ -1,13 +1,9 @@
 import { useAppStore } from '@/store/index'
 import {
-  currentWindowKey,
   focusWindowByKey,
-  getWindowOwnershipSnapshot,
-  routeWorkspaceSelectionToOwner,
-  workspaceRefForRenderer
+  routeWorkspaceSelectionToOwner
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getProjectMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
-import { splitTabMarkerWindowKey } from '@/lib/workspace/ownership/tab-window-moves'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
@@ -42,29 +38,7 @@ export function routeJumpPaletteItemToOwner(
       'cmd-j-browser-page-open'
     )
   }
-  if (item.type === 'workspace-tab') {
-    const splitWindowKey = splitTabMarkerWindowKey(
-      getWindowOwnershipSnapshot(),
-      workspaceRefForRenderer(item.result.worktreeId, item.result.executionHostId),
-      item.result.tabId,
-      currentWindowKey()
-    )
-    if (splitWindowKey === undefined) {
-      return routeJumpWorkspaceToOwner(
-        item.result.worktreeId,
-        item.result.executionHostId,
-        dismissForSelection
-      )
-    }
-    // In a split workspace the tab's own window is focused; this window draws the rest.
-    if (splitWindowKey === null) {
-      return false
-    }
-    void focusWindowByKey(splitWindowKey)
-    dismissForSelection()
-    return true
-  }
-  if (item.type === 'simulator-tab') {
+  if (item.type === 'simulator-tab' || item.type === 'workspace-tab') {
     return routeJumpWorkspaceToOwner(
       item.result.worktreeId,
       item.result.executionHostId,

@@ -24,6 +24,9 @@ import {
 } from '@/lib/workspace/ownership/tab-window-moves'
 import { getTerminalTabActivityFlags } from '../../tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
+import { getWorktreeIdFromHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import { getEffectiveLayoutForWorktree } from '../../terminal/workspace-mounting/split-group-mount'
 import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-ownership-contracts'
 
 type ChipStatus = 'permission' | 'working' | null
@@ -61,10 +64,8 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
     void focusWindowByKey(split.windowKey)
   }
   const moveBack = (): void => {
-    void moveTabWindowBack(split.windowKey).then((ok) => {
-      if (!ok) {
-        toast.error(t('tabWindow.moveBackFailed', 'Could not move the tabs back.'))
-      }
+    moveTabWindowBack(split.windowKey).catch(() => {
+      toast.error(t('tabWindow.moveBackFailed', 'Could not move the tabs back.'))
     })
   }
   const label = t('tabWindow.chip', '{{count}} tabs in {{window}}', {
@@ -114,8 +115,22 @@ function ChippedSplitWindows({
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
   const layout = useAppStore((state) => state.layoutByWorktree[worktreeId])
+  const groups = useAppStore((state) => state.groupsByWorktree[worktreeId])
+  const activeGroupId = useAppStore((state) => state.activeGroupIdByWorktree[worktreeId])
   const hostId = useAppStore((state) => getResolvedExecutionHostIdForWorktree(state, worktreeId))
-  const visibleGroupIds = useMemo(() => collectTabGroupLayoutGroupIds(layout), [layout])
+  // Same fallback the strips are drawn from, so a workspace without a stored layout still gets its chip.
+  const visibleGroupIds = useMemo(
+    () =>
+      collectTabGroupLayoutGroupIds(
+        getEffectiveLayoutForWorktree(
+          worktreeId,
+          { [worktreeId]: layout },
+          { [worktreeId]: groups ?? [] },
+          { [worktreeId]: activeGroupId }
+        )
+      ),
+    [worktreeId, layout, groups, activeGroupId]
+  )
   const chipped = useMemo(
     () =>
       hostId
@@ -145,6 +160,17 @@ function ChippedSplitWindows({
   )
 }
 
+function hasSplitEntryForWorkspace(snapshot: WindowOwnershipSnapshot, worktreeId: string): boolean {
+  const split = snapshot.splitByWorkspace
+  if (!split) {
+    return false
+  }
+  const workspaceKey = workspaceRefForRenderer(worktreeId, null).workspaceKey
+  return Object.keys(split).some(
+    (identity) => getWorktreeIdFromHostIdentity(identity) === workspaceKey
+  )
+}
+
 /** "1 tab in Window 4" at the end of a strip whose tabs were moved to tab windows. */
 export function TabWindowStripChips({
   worktreeId,
@@ -154,8 +180,8 @@ export function TabWindowStripChips({
   groupId: string
 }): React.JSX.Element | null {
   const snapshot = useWindowOwnershipSnapshot()
-  // Nothing past this check runs until some tab of some workspace is in a tab window.
-  if (!snapshot.splitByWorkspace || Object.keys(snapshot.splitByWorkspace).length === 0) {
+  // Nothing past this check runs until this workspace has a tab in a tab window.
+  if (!hasSplitEntryForWorkspace(snapshot, worktreeId)) {
     return null
   }
   return <ChippedSplitWindows worktreeId={worktreeId} groupId={groupId} />
