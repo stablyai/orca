@@ -120,7 +120,7 @@ const SET = defineMethod({
       status === 'needs_you' && result.eventId !== null ? botItemAskAdvice({ comment, ask }) : null
     // Waiting is still set; the bot only hears that nothing linked will wake it for the item.
     const warning =
-      status === 'waiting' && !botItemHasWake(result.item)
+      status === 'waiting' && result.eventId !== null && !botItemHasWake(result.item)
         ? botItemWaitingNoWakeWarning(result.item.number)
         : null
     return { ...result, ...(advice ? { advice } : {}), ...(warning ? { warning } : {}) }

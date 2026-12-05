@@ -6,20 +6,21 @@ import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import type * as WriteSupport from './bots-items-write-support'
 
 const BOT = { kind: 'bot', botId: 'bot', chatId: 'home' } as const
-const shown = vi.hoisted(() => ({ links: [] as BotItemLinkView[] }))
+const shown = vi.hoisted(() => ({ links: [] as BotItemLinkView[], eventId: 'e2' as string | null }))
 
 vi.mock('./bots-items-write-support', async (actual) => ({
   ...(await actual<typeof WriteSupport>()),
   writerOf: () => ({ bot: { id: BOT.botId }, actor: BOT, sessionId: 'home', source: {} }),
   writeResult: async () => ({
     item: makeTestBotItem(1, { status: 'waiting', links: shown.links }),
-    eventId: 'e2'
+    eventId: shown.eventId
   })
 }))
 
 describe('bots.items.set --status waiting', () => {
-  async function setWaiting(links: BotItemLinkView[]) {
+  async function setWaiting(links: BotItemLinkView[], eventId: string | null = 'e2') {
     shown.links = links
+    shown.eventId = eventId
     const store = BotItemsStore.open(':memory:')
     store.add(
       {
@@ -55,6 +56,10 @@ describe('bots.items.set --status waiting', () => {
     expect(result.warning).toMatch(/^Warning: nothing linked will wake you for this item\./)
     expect(result.warning).toContain('bot item link 1 automation:<id>')
     expect(result.warning).not.toContain('\n')
+  })
+
+  it('says nothing when the write changed nothing', async () => {
+    expect((await setWaiting([], null)).warning).toBeUndefined()
   })
 
   it('says nothing when an active wait or a live worker is linked', async () => {
