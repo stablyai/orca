@@ -47,6 +47,8 @@ export function createOrcaUiSavedStatesHook({
     const [unsaved, setUnsaved] = useState(NO_SURFACES)
     // Each surface asked for, by the reply its revision ended in then: a new anchor asks again.
     const asked = useRef(new Map<string, string>())
+    const readSeq = useRef(0)
+    const latestRead = useRef(new Map<string, number>())
     const pending = useRef(new Map<string, Pending>())
     const repliesRef = useRef({ madeIn, lastIn })
     repliesRef.current = { madeIn, lastIn }
@@ -60,6 +62,7 @@ export function createOrcaUiSavedStatesHook({
       setStates(NONE)
       setUnsaved(NO_SURFACES)
       asked.current = new Map()
+      latestRead.current = new Map()
       const reads = createBackoff()
       readRetry.current = reads
       if (!host || chatKey === null) {
@@ -100,6 +103,8 @@ export function createOrcaUiSavedStatesHook({
       }
       fresh.forEach(([id, at]) => asked.current.set(id, at))
       const ids = fresh.map(([id]) => id)
+      const round = (readSeq.current += 1)
+      ids.forEach((id) => latestRead.current.set(id, round))
       host.readStates(ids).then(
         (result) => {
           if (drain.keeps === null || drain.keeps !== (result?.ok === true)) {
@@ -116,6 +121,10 @@ export function createOrcaUiSavedStatesHook({
             setStates((current) => {
               const next = new Map(current)
               for (const id of ids) {
+                // A slower, older read of the same surface never covers a newer answer.
+                if (latestRead.current.get(id) !== round) {
+                  continue
+                }
                 const state = read.get(id)
                 if (state) {
                   next.set(id, state)
@@ -149,6 +158,7 @@ export function createOrcaUiSavedStatesHook({
       for (const id of asked.current.keys()) {
         if (!surfaces.has(id)) {
           asked.current.delete(id)
+          latestRead.current.delete(id)
         }
       }
     }, [surfaces])
