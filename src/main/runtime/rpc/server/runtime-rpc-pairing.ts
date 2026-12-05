@@ -26,7 +26,8 @@ import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-
 import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
-import { DELEGATED_PHONE_NAME_MAX_CHARS } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { relayedPhoneRoster } from './relayed-device-roster'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import { isStructuredNativeChatDefaultFor } from '../methods/structured-sessions/structured-agent-session-policy'
 import {
@@ -146,7 +147,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.mobileDesktopRelay = hosts
       ? new MobileDesktopRelay({
           hosts,
-          listPhones: () => this.listRelayedPhones(),
+          listPhones: (environmentId) => this.listRelayedDevices(environmentId),
+          runtimeClients: this.relayedRuntimeClients,
           relayedPhoneServers: new RelayedPhoneServers(this.userDataPath),
           // Share local stream allocator so relayed ids cannot collide on phone sockets.
           allocateStreamId: allocateTerminalSubscriptionStreamId,
@@ -205,28 +207,18 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
   }
 
-  // Null when the registry is missing or unreadable: an empty list would revoke every phone.
-  protected listRelayedPhones(): { phoneKey: string; name: string }[] | null {
-    const registry = this.deviceRegistry
-    if (!registry?.isReadable()) {
-      return null
-    }
-    const computerName = this.runtime.readMachineName()
-    const all = registry.listDevices()
-    return all
-      .filter(
-        // Phones delegated by another desktop remain that desktop's relay responsibility.
-        // Keep still-authorized bearer anchors until their bearer is actually retired on keyed sign-in.
-        (device) =>
-          device.scope === 'mobile' &&
-          device.lastSeenAt > 0 &&
-          device.parentDeviceId === undefined &&
-          device.bearerRetired !== true
-      )
-      .map((device) => ({
-        phoneKey: device.deviceId,
-        name: `${device.name} via ${computerName}`.slice(0, DELEGATED_PHONE_NAME_MAX_CHARS)
-      }))
+  protected listRelayedPhones(): DelegatedPhone[] | null {
+    return relayedPhoneRoster(this.deviceRegistry, this.runtime.readMachineName())
+  }
+
+  // Phones first, so the sync cap never drops a phone for a relayed desktop/web client.
+  private listRelayedDevices(environmentId: string): DelegatedPhone[] | null {
+    const phones = this.listRelayedPhones()
+    const devices = this.deviceRegistry?.listDevices() ?? []
+    const name = this.runtime.readMachineName()
+    return (
+      phones && [...phones, ...this.relayedRuntimeClients.listFor(environmentId, devices, name)]
+    )
   }
 
   getWebSocketEndpoint = (): string | null =>

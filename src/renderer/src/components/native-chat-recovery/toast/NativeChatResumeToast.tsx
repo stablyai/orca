@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
 import {
   resumeToastShowsDetails,
@@ -157,6 +157,7 @@ export function NativeChatResumeToast({
   onOpenSettings,
   onClose
 }: NativeChatResumeToastProps): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const [expanded, setExpanded] = useState(defaultExpanded)
   const titleId = useId()
@@ -306,7 +307,7 @@ export function NativeChatResumeToast({
                   key={row.candidate.sessionId}
                   row={row}
                   name={rowName(row)}
-                  age={formatShortTimeAgo(row.candidate.recordedAt, listedAt)}
+                  age={formatUiShortTimeAgo(row.candidate.recordedAt, intlLocale, listedAt)}
                   busy={busy}
                   remote={machineName !== undefined}
                   onAction={onRowAction}

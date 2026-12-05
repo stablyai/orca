@@ -245,6 +245,7 @@
     "@linear/sdk": "^97.0.0",
     "@orca/process-host": "workspace:*",
     "@parcel/watcher": "^2.5.6",
+    "heic-to": "^1.6.7",
     "i18next": "^26.7.2",
     "iconv-lite": "0.7.3",
     "jschardet": "3.1.4",
@@ -255,6 +256,7 @@
     "smol-toml": "1.9.1",
     "ssh2": "^1.17.0",
     "tweetnacl": "^1.0.3",
+    "utif2": "^4.1.0",
     "ws": "^8.23.1",
     "yaml": "^2.9.1",
     "zod": "~4.6.7"

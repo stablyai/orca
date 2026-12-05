@@ -1,88 +1,28 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { getDraggedSplitRatio, measureSplitRatio, readSplitRatio } from './pane-split-drag-ratio'
-import {
-  getThinSeamGrabSegments,
-  sameGrabSegments,
-  type GrabSegment
-} from './thin-seam-grab-segments'
 
-const TAB_ROW_SELECTOR = '[data-tab-group-strip-id]'
-// Matches --divider-grab-reach in main.css, for when the variable can't be read.
-const DEFAULT_GRAB_REACH_PX = 7
-const WHOLE_SEAM: React.CSSProperties[] = [{}]
-
-/**
- * Keeps a vertical thin seam's grab segments off the tab rows rendered at its right edge. Reads real
- * row bounds, so nested 1px seams and live drags of inner splits (which resize groups) stay exact.
- */
-function useTabRowGrabSegments(
-  handleRef: React.RefObject<HTMLDivElement | null>,
-  enabled: boolean,
-  layoutKey: unknown
-): GrabSegment[] | null {
-  const [segments, setSegments] = useState<GrabSegment[] | null>(null)
-  useLayoutEffect(() => {
-    const handle = handleRef.current
-    const secondPane = handle?.nextElementSibling
-    if (!enabled || !handle || !secondPane) {
-      setSegments(null)
-      return
-    }
-    const reachPx =
-      Number.parseFloat(getComputedStyle(handle).getPropertyValue('--divider-grab-reach')) ||
-      DEFAULT_GRAB_REACH_PX
-    const measure = (): void => {
-      const rows = Array.from(secondPane.querySelectorAll(TAB_ROW_SELECTOR), (row) =>
-        row.getBoundingClientRect()
-      )
-      const next = getThinSeamGrabSegments(handle.getBoundingClientRect(), rows, reachPx)
-      setSegments((previous) => (previous && sameGrabSegments(previous, next) ? previous : next))
-    }
-    measure()
-    // Why: an inner split moving a row always resizes the groups around it; the handle covers outer resizes.
-    const observer = new ResizeObserver(measure)
-    observer.observe(handle)
-    for (const row of secondPane.querySelectorAll(TAB_ROW_SELECTOR)) {
-      if (row.parentElement) {
-        observer.observe(row.parentElement)
-      }
-    }
-    return () => observer.disconnect()
-  }, [enabled, handleRef, layoutKey])
-  return segments
-}
-
-/** Shared hover/drag indicator (10px tinted band and 2px accent line) for thin split and panel dividers. */
+/** Shared hover/drag indicator (10px tinted band and 2px accent line) for split gutters and panel dividers. */
 export function PanelDragHandleBand(): React.JSX.Element {
   return <span className="panel-drag-handle-band" aria-hidden="true" />
 }
 
 export function ResizeHandle({
   direction,
-  thin = false,
-  avoidTabRows = false,
-  secondPaneMinWidth,
-  layoutKey,
+  gutter = false,
   onResizeStart,
   onResizeEnd,
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
-  /** A 1px line with an invisible wider grab area instead of the compact 6px gutter (DevTools docks keep 6px). */
-  thin?: boolean
-  /** Vertical thin seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
-  avoidTabRows?: boolean
-  secondPaneMinWidth?: number
-  /** Changes when the layout beside the seam changes, so tab rows are found again. */
-  layoutKey?: unknown
+  /** Fills a card gutter: transparent at rest, the whole gutter is the grab area. */
+  gutter?: boolean
   onResizeStart: () => void
   onResizeEnd?: () => void
   onRatioChange: (ratio: number) => void
 }): React.JSX.Element {
   const isHorizontal = direction === 'horizontal'
   const [dragging, setDragging] = useState(false)
-  const handleRef = useRef<HTMLDivElement>(null)
   const activeResizeCleanupRef = useRef<((updateDragging?: boolean) => void) | null>(null)
 
   useEffect(
@@ -118,36 +58,30 @@ export function ResizeHandle({
       const handleRect = handle.getBoundingClientRect()
       const handleSize = isHorizontal ? handleRect.width : handleRect.height
       const startPos = isHorizontal ? event.clientX : event.clientY
-      const startAvailablePx = (isHorizontal ? startRect.width : startRect.height) - handleSize
       const startRatio =
-        (secondPaneMinWidth === undefined ? readSplitRatio(firstPane, secondPane) : null) ??
+        readSplitRatio(firstPane, secondPane) ??
         measureSplitRatio(firstPane, secondPane, isHorizontal)
       let draggedRatio: number | null = null
 
       const followPointer = (pointerEvent: PointerEvent): void => {
         // Why: read the container each event so a mid-drag move or resize (sidebar, window, dock) keeps the seam under the pointer.
         const rect = container.getBoundingClientRect()
-        const availablePx = (isHorizontal ? rect.width : rect.height) - handleSize
         const clamped = getDraggedSplitRatio({
           startRatio,
           startPos,
           pos: isHorizontal ? pointerEvent.clientX : pointerEvent.clientY,
           startContainerPos: isHorizontal ? startRect.left : startRect.top,
           containerPos: isHorizontal ? rect.left : rect.top,
-          startAvailablePx,
-          availablePx
+          startAvailablePx: (isHorizontal ? startRect.width : startRect.height) - handleSize,
+          availablePx: (isHorizontal ? rect.width : rect.height) - handleSize
         })
         if (clamped === null) {
           return
         }
-        const ratio =
-          secondPaneMinWidth === undefined
-            ? clamped
-            : Math.min(clamped, Math.max(0, 1 - secondPaneMinWidth / availablePx))
-        draggedRatio = ratio
+        draggedRatio = clamped
         // Write pane styles during drag to avoid 60–120 global store updates per second; commit once on release.
-        firstPane.style.flex = `${ratio} 1 0%`
-        secondPane.style.flex = `${1 - ratio} 1 0%`
+        firstPane.style.flex = `${clamped} 1 0%`
+        secondPane.style.flex = `${1 - clamped} 1 0%`
       }
 
       const onPointerMove = (moveEvent: PointerEvent): void => {
@@ -242,29 +176,22 @@ export function ResizeHandle({
       window.addEventListener('pointerdown', onNextPointerDown, true)
       activeResizeCleanupRef.current = cleanup
     },
-    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
+    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd]
   )
-
-  const tabRowSegments = useTabRowGrabSegments(
-    handleRef,
-    thin && isHorizontal && avoidTabRows,
-    layoutKey
-  )
-  // Horizontal seams reach up, away from the tab strip below, so they need no gaps.
-  const grabSegments: React.CSSProperties[] | null = !thin ? null : (tabRowSegments ?? WHOLE_SEAM)
 
   return (
     <div
-      ref={handleRef}
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
-      }${thin ? ' is-thin panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
+      }${gutter ? ' is-gutter panel-drag-handle' : ''}${dragging ? ' is-dragging' : ''}`}
       onPointerDown={onPointerDown}
     >
-      {grabSegments?.map((style, index) => (
-        <div key={index} className="tab-group-split-grab" style={style} />
-      ))}
-      {thin ? <PanelDragHandleBand /> : null}
+      {gutter ? (
+        <>
+          <div className="tab-group-split-grab" />
+          <PanelDragHandleBand />
+        </>
+      ) : null}
     </div>
   )
 }
