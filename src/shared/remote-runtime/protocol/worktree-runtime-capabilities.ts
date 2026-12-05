@@ -56,6 +56,9 @@ export const WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY =
   'worktree.visibility-defaults.v1' as const
 export const WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY =
   'worktree.visibility-source-defaults.v1' as const
+// Clients that enforce the per-project sibling floor for hideDefaultBranchWorkspace; older paired clients hide single-checkout projects if sent true.
+export const DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY =
+  'workspace-view.default-branch-hide-sibling-floor.v1' as const
 // Capable clients wait for deletion and display removing rows. Legacy clients receive acceptance early, so hosts hide those rows to avoid showing them as normal workspaces.
 export const WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY =
   'worktree.background-removal.v1' as const

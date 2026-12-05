@@ -37,16 +37,28 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
+import { DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
-function uiForCaller(
+export function uiForCaller(
   state: PersistedUIState,
-  context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId'>
+  context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId' | 'clientCapabilities'>
 ): PairedUiState & Pick<PersistedUIState, 'hideWorkspacesFromOtherDevices'> {
   const ui = omitPairingLocalUiFields(state)
+  // Older paired clients lack the per-project sibling floor and would hide single-checkout default projects.
+  const hideDefaultBranchForLegacyClient =
+    context.clientKind !== undefined &&
+    state.hideDefaultBranchWorkspace === true &&
+    !context.clientCapabilities?.includes(DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY)
+  const projected = hideDefaultBranchForLegacyClient
+    ? { ...ui, hideDefaultBranchWorkspace: false }
+    : ui
   // Presence tells the phone this host shares the filter; older hosts omit it, preserving the phone's local value.
   return isHostOwnPhone(context)
-    ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
-    : ui
+    ? {
+        ...projected,
+        hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true
+      }
+    : projected
 }
 
 export const CLIENT_UI_METHODS = [

@@ -131,6 +131,21 @@
       "keptBodyWithStyle": "Change Card style or Card display here anytime.",
       "keptBodyDisplayOnly": "Choose what appears under Card display here."
     },
+    "defaultBranchHiddenNotice": {
+      "regionAriaLabel": "Default branch hidden notice",
+      "defaultHidden": "Default branch hidden",
+      "hiddenSuffix": "hidden",
+      "show": "Show",
+      "dismiss": "Dismiss",
+      "shownTitle": "Showing default branch",
+      "shownBody": "Hide it again here, under Filters.",
+      "hideMenuItem": "Hide Default Branch",
+      "hiddenToast": "Default branch hidden",
+      "hiddenToastDescription": "Show it again from Workspace options, under Filters.",
+      "revealedToast": "Showing default branch",
+      "revealedToastDescription": "Hide it again from Workspace options, under Filters.",
+      "undo": "Undo"
+    },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
       "description": "The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.",
