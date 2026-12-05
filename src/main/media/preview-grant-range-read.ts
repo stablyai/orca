@@ -11,13 +11,13 @@ import {
   RemotePreviewPairingChangedError,
   readRemotePreviewRange
 } from './remote-file-preview-reader'
-
-/** pdf.js asks in 256 KiB chunks but may merge neighbours; the renderer splits anything larger. */
-export const PREVIEW_RANGE_READ_MAX_BYTES = 4 * 1024 * 1024
+import { isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
+import { PREVIEW_RANGE_READ_MAX_BYTES } from '../../shared/file-preview/media-preview-scheme'
 
 /**
- * A PDF grant's bytes for the renderer that minted it. pdf.js reads ranges here instead of over
- * fetch, so orca-media needs no fetch or CORS privileges and no other page or frame can read them.
+ * A PDF or image grant's bytes for the renderer that minted it. pdf.js reads ranges and image
+ * copies read the file here instead of over fetch, so orca-media needs no fetch or CORS privileges
+ * and no other page or frame can read them.
  */
 export async function readPreviewGrantRange(
   sender: PreviewSender,
@@ -36,7 +36,7 @@ export async function readPreviewGrantRange(
   }
   // Per window: its iframes share the id, but only its main frame has the preload API.
   const found = previewGrantForSender(url, sender.id)
-  if (!found || found.grant.preview.kind !== 'pdf') {
+  if (!found || !isDocumentPreview(found.grant.preview)) {
     throw new Error('Preview is no longer available')
   }
   const { token, grant } = found

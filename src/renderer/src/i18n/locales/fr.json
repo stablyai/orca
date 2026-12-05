@@ -17954,7 +17954,8 @@
           "d9d2944855": "Échec du chargement de l'aperçu du fichier",
           "fitToView": "Ajuster à la vue",
           "actualSize": "Taille réelle",
-          "expand": "Agrandir l’image"
+          "expand": "Agrandir l’image",
+          "copyImage": "Copier l’image"
         },
         "IpynbViewer": {
           "859bf9fc21": "Exécuter la cellule",

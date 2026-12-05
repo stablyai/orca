@@ -18085,7 +18085,8 @@
           "d9d2944855": "Dateivorschau konnte nicht geladen werden",
           "fitToView": "An Ansicht anpassen",
           "actualSize": "Originalgröße",
-          "expand": "Bild vergrößert anzeigen"
+          "expand": "Bild vergrößert anzeigen",
+          "copyImage": "Bild kopieren"
         },
         "IpynbViewer": {
           "859bf9fc21": "Zelle ausführen",
