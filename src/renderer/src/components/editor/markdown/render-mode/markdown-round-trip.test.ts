@@ -131,6 +131,19 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown('  ```ts\n  const a = 1\n  ```\n')).toBe('```ts\nconst a = 1\n```')
   })
 
+  it('keeps indented, quoted, and list-item reference and footnote definitions in code mode', () => {
+    for (const markdown of [
+      'See [docs].\n\n  [docs]: https://example.com/docs\n',
+      '> See [q].\n>\n> [q]: https://example.com/q\n',
+      '- a\n  - b [r]\n\n    [r]: https://example.com/r\n'
+    ]) {
+      expect(getMarkdownRichModeUnsupportedReason(markdown)).toBe('reference-links')
+    }
+    expect(getMarkdownRichModeUnsupportedReason('Note[^1].\n\n  [^1]: the note\n')).toBe(
+      'footnotes'
+    )
+  })
+
   it('passes later fenced code through verbatim after a fence that directly follows a paragraph', () => {
     const markdown = 'Intro\n```text\na\n```\n\nBetween\n\n```java\nList<T> items;\n```\n'
     expect(encodeRawMarkdownHtmlForRichEditor(markdown, createRichMarkdownEditorCodec())).toBe(

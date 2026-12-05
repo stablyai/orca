@@ -63,7 +63,8 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains footnotes.'
       )
     },
-    pattern: /^\[\^[^\]]+\]:\s+/m
+    // Why: definitions may sit behind indentation, blockquote, or list-item markers.
+    pattern: /^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*\[\^[^\]]+\]:\s+/m
   },
   {
     reason: 'reference-links',
@@ -74,7 +75,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
       )
     },
     // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition.
-    pattern: /^\[[^\]]+\]:\s+\S+/m
+    pattern: /^(?:[ \t>]|[-+*][ \t]|\d{1,9}[.)][ \t])*\[[^\]]+\]:\s+\S+/m
   }
 ]
 
