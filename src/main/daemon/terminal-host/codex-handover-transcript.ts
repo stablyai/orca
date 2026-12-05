@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs'
 import { open, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, sep } from 'node:path'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
@@ -12,9 +11,11 @@ export type CodexHandoverTranscriptProof = {
   ino: number
 }
 
-export function codexHandoverTranscriptUnchanged(proof: CodexHandoverTranscriptProof): boolean {
+export async function codexHandoverTranscriptUnchanged(
+  proof: CodexHandoverTranscriptProof
+): Promise<boolean> {
   try {
-    const current = statSync(proof.path)
+    const current = await stat(proof.path)
     return (
       current.size === proof.size && current.mtimeMs === proof.mtimeMs && current.ino === proof.ino
     )

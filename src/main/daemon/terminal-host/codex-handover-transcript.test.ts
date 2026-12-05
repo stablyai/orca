@@ -34,7 +34,7 @@ it('a completed turn cannot authorize exit after a new, malformed or partial rec
     if (typeof proof === 'string') {
       throw new Error('missing completion proof')
     }
-    expect(codexHandoverTranscriptUnchanged(proof)).toBe(true)
+    expect(await codexHandoverTranscriptUnchanged(proof)).toBe(true)
     await appendFile(
       path,
       `${JSON.stringify({
@@ -42,7 +42,7 @@ it('a completed turn cannot authorize exit after a new, malformed or partial rec
         payload: { type: 'task_started', turn_id: 'turn-two' }
       })}\n`
     )
-    expect(codexHandoverTranscriptUnchanged(proof)).toBe(false)
+    expect(await codexHandoverTranscriptUnchanged(proof)).toBe(false)
     expect(await readCodexHandoverTranscript(identity, new AbortController().signal)).toBe('busy')
     await writeFile(
       path,

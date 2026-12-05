@@ -207,11 +207,11 @@ export class TerminalHostCodexHandover {
       return blocked('unknown')
     }
     if (
+      !(await codexHandoverTranscriptUnchanged(transcript)) ||
       !valid() ||
       !quiet() ||
       session.readForegroundGroup() !== evidence.fence.foregroundPgid ||
-      !codexHandoverComposerReady(session) ||
-      !codexHandoverTranscriptUnchanged(transcript)
+      !codexHandoverComposerReady(session)
     ) {
       return blocked('busy')
     }
@@ -221,12 +221,12 @@ export class TerminalHostCodexHandover {
     const outputChunks = session.outputChunks
     if (
       !(await isSameForegroundAgent(foreground.pid, foreground)) ||
+      !(await codexHandoverTranscriptUnchanged(transcript)) ||
       !valid() ||
       session.inputWrites !== inputWrites ||
       session.readForegroundGroup() !== evidence.fence.foregroundPgid ||
       session.outputChunks !== outputChunks ||
-      !codexHandoverComposerReady(session, '/quit') ||
-      !codexHandoverTranscriptUnchanged(transcript)
+      !codexHandoverComposerReady(session, '/quit')
     ) {
       return blocked('unknown')
     }
