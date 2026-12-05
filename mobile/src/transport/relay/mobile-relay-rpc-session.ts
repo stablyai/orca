@@ -175,6 +175,8 @@ export function connectMobileRelayRpcSession(args: {
     getLastInboundAt: () => livenessWatchdog.getLastInboundAt() || null,
     getTranscriptHashB64: () => link.getTranscriptHashB64(),
     isDeviceKeyAuthenticated: () => link.isDeviceKeyAuthenticated(),
+    getAuthenticatedDeviceKeyId: () =>
+      link.isDeviceKeyAuthenticated() ? (keyAuth?.deviceKeyId ?? null) : null,
     onInbound: (listener) => subscribeToSet(inboundListeners, listener),
     onStateChange: (listener) => subscribeToSet(stateListeners, listener),
     notifyForeground: (reason = 'focus') => {
