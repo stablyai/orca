@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -72,5 +72,25 @@ describe("a replaced bot Chat's Runs", () => {
 
     expect(carryCoordinatorChatRuns(db, OLD_CHAT, NEW_CHAT)).toEqual([run])
     expect(db.getCurrentRunForCoordinator(key(NEW_CHAT))?.id).toBe(run)
+  })
+
+  it('hand the new Chat a report the old one was pointed at but never read, and redrive its bind', () => {
+    const run = runOnOldChat('pointed report')
+    db.createTask({ id: 'task_pointed00001', spec: 'still running', runId: run })
+    const pointed = db.insertMessage({
+      runId: run,
+      from: 'term_worker',
+      to: `run:${run}`,
+      subject: 'done',
+      type: 'worker_done'
+    })
+    db.db.prepare("UPDATE messages SET delivered_at = datetime('now') WHERE id = ?").run(pointed.id)
+    const bound = vi.fn()
+    db.runCoordinatorBoundListener = bound
+
+    expect(carryCoordinatorChatRuns(db, OLD_CHAT, NEW_CHAT)).toEqual([run])
+
+    expect(db.getMessageById(pointed.id)).toMatchObject({ read: 0, delivered_at: null })
+    expect(bound).toHaveBeenCalledWith(run)
   })
 })

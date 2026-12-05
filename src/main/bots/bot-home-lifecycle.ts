@@ -28,14 +28,16 @@ export function botHomeLifecycle(
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
       }
     }
+    let saved: Bot
     try {
       await deps.createChat(bot, sessionId, of)
+      // Saved before anything else can fail, so the agent never loses a Home it made.
+      saved = await deps.bots.setHome(bot.id, of, sessionId)
     } catch (error) {
+      // Not published, so the Runs carried here would report into a Chat nobody sees.
       deps.releaseChatRuns?.(sessionId)
       throw error
     }
-    // Saved before anything else can fail, so the agent never loses a Home it made.
-    const saved = await deps.bots.setHome(bot.id, of, sessionId)
     await carryQueuedMessages(host, replaced, sessionId)
     await deps.dropUnreadMail(bot, replaced)
     await nameNewHome(host, saved, of, sessionId, replaced)

@@ -10,6 +10,7 @@ import {
   type OrchestrationCoordinatorKey
 } from '../../addressing/orchestration-caller-identity'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import { repointUnreadRunMail } from './run-coordinator-handover'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 
 /** One write that changes who coordinates Runs; the mailboxes it changed are announced after. */
@@ -118,6 +119,8 @@ export function carryCoordinatorChatRuns(
         addresses.push(toAddress)
       }
       db.fenceUnacknowledgedMailboxDeliveries(`run:${run.id}`)
+      // A pointer the old Chat was handed but never read points the new one at nothing.
+      repointUnreadRunMail(db, run.id)
       addresses.push(`run:${run.id}`)
       carried.push(run.id)
     }
@@ -125,6 +128,10 @@ export function carryCoordinatorChatRuns(
     addresses.push(...db.unbindOtherRunsForCoordinator(from, ''))
     return addresses
   })
+  // The new coordinator is told of pending escalations and undecided workers, as a bind does.
+  for (const runId of carried) {
+    db.runCoordinatorBoundListener?.(runId)
+  }
   return carried
 }
 
