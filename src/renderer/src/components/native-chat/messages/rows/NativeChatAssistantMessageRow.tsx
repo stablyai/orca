@@ -139,12 +139,17 @@ export function NativeChatAssistantMessageRow({
           timestamp={message.timestamp}
           onScrollToTop={scrollToTop}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
-          // Earlier replies keep the row's space and show it on hover or keyboard focus.
+          // Where a pointer hovers, an earlier reply's row takes no height: a 16px strip in the block
+          // gap below, shown on hover or focus (or while its fork is pending). Its 24px buttons
+          // overhang the strip evenly, so while shown it sits above the next row.
           className={cn(
             'w-fit select-none',
             !latestResponse &&
-              fork?.pendingItemId !== message.id &&
-              'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
+              'can-hover:absolute can-hover:top-full can-hover:left-0 can-hover:h-4 group-hover:z-10 group-focus-within:z-10',
+            !latestResponse &&
+              (fork?.pendingItemId === message.id
+                ? 'z-10'
+                : 'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100')
           )}
         />
       ) : null}

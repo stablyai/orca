@@ -41,6 +41,9 @@ export type NativeChatRowTypography = {
   charsPerLine: number
   /** Spacing and controls relative to the default; bounded separately from message text. */
   spacingScale: number
+  /** No pointer hovers here (touch), so every reply keeps its action row in flow; elsewhere only
+   *  the latest does and earlier ones show theirs over the gap below. */
+  noHover?: boolean
 }
 export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   lineHeightPx: 22,

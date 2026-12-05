@@ -1,5 +1,6 @@
-// Every response that holds its actions draws them in a 20px row right under its words, whatever
-// follows it, so the gap to the next block is the same everywhere.
+// The latest response draws its actions in a 20px row right under its words, whatever follows it.
+// Where a pointer hovers, earlier ones show theirs over the gap below, taking no height; on touch
+// every response keeps the row.
 
 import {
   type NativeChatRowTypography,
@@ -38,6 +39,7 @@ export function chargeNativeChatResponseControls(
       slot.kind === 'message' &&
       slot.drawsMessage &&
       slot.message.role === 'assistant' &&
+      (slot.latestResponse === true || typography?.noHover === true) &&
       slotHoldsControls(slot, typography)
     ) {
       slot.estimatedHeight = nativeChatRowHeightWithControls(slot.estimatedHeight, typography)

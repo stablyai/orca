@@ -5,6 +5,7 @@ import {
   buildNativeChatTranscriptSlots
 } from './native-chat-transcript-slots'
 import { withStreamedRows } from './native-chat-transcript-streamed-slots'
+import { DEFAULT_ROW_TYPOGRAPHY } from '../../viewport/virtualization/native-chat-row-height-estimate'
 
 let clock = 0
 const row = (
@@ -169,13 +170,18 @@ it('builds again when a streamed answer becomes, or stops being, only the marker
   expect(withStreamedRows(build(marker), marker, growing('NO_REPLY then more'))).toBeNull()
 })
 
-it('charges every reply the same action row, whatever follows it', () => {
+it('charges the action row to the latest reply, and to earlier ones only where nothing hovers', () => {
   const reply = say('reply', 'assistant', 'Done, six tests added.')
-  const estimateOf = (rows: NativeChatMessage[], extra: { inSubagentSheet?: boolean } = {}) =>
-    buildNativeChatTranscriptSlots({
-      ...extra,
+  const estimateOf = (
+    rows: NativeChatMessage[],
+    extra: { inSubagentSheet?: boolean; noHover?: boolean } = {}
+  ) => {
+    let turn = ''
+    return buildNativeChatTranscriptSlots({
+      inSubagentSheet: extra.inSubagentSheet,
+      typography: { ...DEFAULT_ROW_TYPOGRAPHY, noHover: extra.noHover },
       messages: rows,
-      turnKeys: rows.map((message) => (message.role === 'user' ? message.id : 'ask')),
+      turnKeys: rows.map((message) => (turn = message.role === 'user' ? message.id : turn)),
       liveTurnKey: undefined,
       receipts: new Map(),
       turnStatuses: { active: null, completedByTurn: {} },
@@ -184,11 +190,16 @@ it('charges every reply the same action row, whatever follows it', () => {
       isWorking: false,
       lifecycleWorking: false
     }).find((slot) => slot.kind === 'message' && slot.message.id === 'reply')!.estimatedHeight
+  }
   const ask = say('ask', 'user', 'Add tests for the date helpers.')
-  const last = estimateOf([ask, reply])
-  expect(estimateOf([ask, reply, say('next', 'user', 'Thanks.')])).toBe(last)
+  const later = [say('next', 'user', 'Thanks.'), say('next-reply', 'assistant', 'You are welcome.')]
   // The one-line reply's 24px minimum and its 20px action row.
-  expect(last).toBe(24 + 20)
+  expect(estimateOf([ask, reply])).toBe(24 + 20)
+  // A prompt alone leaves the reply the latest one.
+  expect(estimateOf([ask, reply, later[0]!])).toBe(24 + 20)
+  // A later reply leaves it showing its row over the gap below, where a pointer hovers.
+  expect(estimateOf([ask, reply, ...later])).toBe(24)
+  expect(estimateOf([ask, reply, ...later], { noHover: true })).toBe(24 + 20)
   // A subagent's sheet draws no action row, so its replies are not charged one.
   expect(estimateOf([ask, reply], { inSubagentSheet: true })).toBe(24)
 })

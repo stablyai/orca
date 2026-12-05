@@ -40,7 +40,6 @@ function opensJoined(
     slot.turnKey === turnKey &&
     slot.itemNotes === undefined &&
     slot.updates === undefined &&
-    slot.needsYou === undefined &&
     nativeChatMetricsDrawOnlyWork(nativeChatRowContentMetrics(slot.message, typography))
   )
 }
