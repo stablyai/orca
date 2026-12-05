@@ -8,9 +8,12 @@ const LOCALES_DIR = resolve('src/renderer/src/i18n/locales')
 const KEY_SOURCE_ROOTS = ['src/main', 'src/shared']
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
+// Main locale imports are subset; language-pack coverage uses flat English entries to avoid startup traversal.
+const ENGLISH_CATALOG_ENTRIES_ID = '\0orca-english-catalog-entries'
+const ENGLISH_CATALOG_ENTRIES_SUFFIX = 'locales/en.json?entries'
 
 type KeyEvidence = { literals: Set<string>; dynamicPrefixes: Set<string> }
-type Catalog = { [key: string]: string | Catalog }
+type Catalog = Record<string, unknown>
 type CatalogScript = { collectSourceFiles: (root: string, dir: string) => Promise<string[]> }
 type ExtractionScript = {
   collectKeyLiterals: (source: string, evidence: KeyEvidence) => KeyEvidence
@@ -20,9 +23,37 @@ function scriptUrl(name: string): string {
   return pathToFileURL(resolve('config/scripts', name)).href
 }
 
+function isEnglishCatalogEntries(id: string): boolean {
+  return id === ENGLISH_CATALOG_ENTRIES_ID || id.endsWith(ENGLISH_CATALOG_ENTRIES_SUFFIX)
+}
+
 function isLocaleCatalog(id: string): boolean {
+  if (isEnglishCatalogEntries(id)) {
+    return false
+  }
   const relativePath = relative(LOCALES_DIR, id)
   return !relativePath.startsWith('..') && !relativePath.includes(sep) && id.endsWith('.json')
+}
+
+function isCatalog(value: unknown): value is Catalog {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function flattenEnglishCatalog(catalog: Catalog): [string, string][] {
+  const entries: [string, string][] = []
+  const pending: [string, Catalog][] = [['', catalog]]
+  while (pending.length > 0) {
+    const [prefix, node] = pending.pop()!
+    for (const [name, value] of Object.entries(node)) {
+      const path = prefix ? `${prefix}.${name}` : name
+      if (typeof value === 'string') {
+        entries.push([path, value])
+      } else if (isCatalog(value)) {
+        pending.push([path, value])
+      }
+    }
+  }
+  return entries
 }
 
 function isNamed(key: string, evidence: KeyEvidence): boolean {
@@ -41,6 +72,9 @@ function pickNamedEntries(catalog: Catalog, evidence: KeyEvidence, prefix = ''):
       if (isNamed(key, evidence)) {
         picked[name] = value
       }
+      continue
+    }
+    if (!isCatalog(value)) {
       continue
     }
     const child = pickNamedEntries(value, evidence, key)
@@ -89,7 +123,19 @@ export function createMainLocaleSubsetPlugin(): Plugin {
       }
       evidence = stripPluralLiterals(collected)
     },
+    resolveId(source) {
+      if (source.endsWith(ENGLISH_CATALOG_ENTRIES_SUFFIX)) {
+        return ENGLISH_CATALOG_ENTRIES_ID
+      }
+      return null
+    },
     async load(id) {
+      if (isEnglishCatalogEntries(id)) {
+        const englishPath = join(LOCALES_DIR, 'en.json')
+        this.addWatchFile(englishPath)
+        const english: Catalog = JSON.parse(await readFile(englishPath, 'utf8'))
+        return `export default ${JSON.stringify(flattenEnglishCatalog(english))}`
+      }
       if (!evidence || !isLocaleCatalog(id)) {
         return null
       }
@@ -132,6 +178,9 @@ export function createMainLocaleSubsetPlugin(): Plugin {
 function catalogKeys(catalog: Catalog, prefix = ''): string[] {
   return Object.entries(catalog).flatMap(([name, value]) => {
     const key = prefix ? `${prefix}.${name}` : name
-    return typeof value === 'string' ? [key] : catalogKeys(value, key)
+    if (typeof value === 'string') {
+      return [key]
+    }
+    return isCatalog(value) ? catalogKeys(value, key) : []
   })
 }

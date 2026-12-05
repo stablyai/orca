@@ -12,18 +12,36 @@ type EnglishSource = { translatablePaths: ReadonlySet<string>; lookup: EnglishSo
 
 let englishSource: Promise<EnglishSource> | null = null
 
-// Why lazy: the English catalog (~1 MB) and protected-copy key table (~100 KB) only matter once a language pack loads.
+const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
+
+// Why lazy: only users who load a language pack need the precomputed English baseline.
 function loadEnglishSource(): Promise<EnglishSource> {
   if (!englishSource) {
     const pending = Promise.all([
-      import('../../../renderer/src/i18n/locales/en.json'),
-      import('../../../shared/plugins/languages/plugin-language-pack-coverage'),
-      import('../../../shared/plugins/languages/plugin-translation-string-policy')
+      import('../../../renderer/src/i18n/locales/en.json?entries'),
+      import('../../../shared/plugins/artifacts/plugin-language-pack-artifact')
     ])
-      .then(([locale, { translatableCatalogPaths }, { englishSourceLookup }]) => ({
-        translatablePaths: translatableCatalogPaths(locale.default),
-        lookup: englishSourceLookup(locale.default)
-      }))
+      .then(([catalog, { isProtectedPluginTranslationPath }]) => {
+        const translatablePaths = new Set<string>()
+        const lookup = new Map<string, string>()
+        for (const [path, value] of catalog.default) {
+          lookup.set(path, value)
+          if (value.length > 0 && !isProtectedPluginTranslationPath(path)) {
+            translatablePaths.add(path)
+          }
+        }
+        return {
+          translatablePaths,
+          lookup: (path: string) => {
+            const exact = lookup.get(path)
+            if (exact !== undefined) {
+              return exact
+            }
+            const base = path.replace(PLURAL_SUFFIX_RE, '')
+            return base === path ? undefined : (lookup.get(`${base}_other`) ?? lookup.get(base))
+          }
+        }
+      })
       .catch((error: unknown) => {
         if (englishSource === pending) {
           englishSource = null
