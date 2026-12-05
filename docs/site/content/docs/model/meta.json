@@ -3,6 +3,7 @@
   "defaultOpen": true,
   "pages": [
     "worktrees",
+    "multi-repo-projects",
     "orca-yaml",
     "secrets-and-environment",
     "tabs-panes-splits",
