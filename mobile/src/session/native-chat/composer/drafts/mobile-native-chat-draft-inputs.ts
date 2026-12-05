@@ -9,7 +9,8 @@ import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-des
 export { MobileNativeChatDraftDestination }
 import type {
   MobileDictationAnchor,
-  MobileDictationPreview
+  MobileDictationPreview,
+  MobileDraftTextPlacement
 } from '../../../../dictation/mobile-dictation-text-insertion'
 
 export type MobileNativeChatDraftInputs = {
@@ -178,7 +179,7 @@ export function pruneMobileNativeChatTabInputs(
 export type MobileNativeChatTextDestination = {
   scope: string | null
   anchor: MobileDictationAnchor | null
-  insert: (text: string) => boolean | void
+  insert: (text: string, place?: MobileDraftTextPlacement) => boolean | void
 }
 // The words heard so far, drawn in grey where the destination will put them.
 export type MobileNativeChatDictationPreview = MobileDictationPreview & { scope: string | null }
@@ -204,10 +205,10 @@ export function blurMobileNativeChatTextDestination(scope: string): void {
     focusedScope = null
   }
 }
-export function captureMobileNativeChatTextDestination():
-  | MobileNativeChatTextDestination
-  | undefined {
-  return focusedScope ? textDestinations.get(focusedScope)?.() : undefined
+export function captureMobileNativeChatTextDestination(
+  scope: string | null = focusedScope
+): MobileNativeChatTextDestination | undefined {
+  return scope ? textDestinations.get(scope)?.() : undefined
 }
 
 const focusedComposerScopes = new Set<string>()

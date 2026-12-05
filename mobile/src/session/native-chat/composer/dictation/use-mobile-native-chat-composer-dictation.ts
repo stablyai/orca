@@ -44,14 +44,14 @@ export function useMobileNativeChatComposerDictation({
       return {
         scope: draftScopeKey,
         anchor,
-        insert: (text) => {
+        insert: (text, place = insertDictationText) => {
           // A retired tab's late dictation must not revive its draft.
           if (!destination.active) {
             return false
           }
           const landed = { caret: 0, text: '' }
           const inserted = write((draft) => {
-            const next = insertDictationText(draft, text, anchor)
+            const next = place(draft, text, anchor)
             landed.caret = next.caret
             landed.text = next.text
             return next.text
