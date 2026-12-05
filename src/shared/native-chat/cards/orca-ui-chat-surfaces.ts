@@ -85,16 +85,21 @@ export function orcaUiChatSurfaces(
   for (const reply of replies) {
     seen.add(reply.id)
     let entry = cache.get(reply.id)
+    // Why: undefined means the bounded file cache dropped it, not that it changed; keep what was read.
     const fileChanged = entry?.files
-      ? [...entry.files].some(([file, contents]) => (files(file) ?? null) !== contents)
+      ? [...entry.files].some(([file, contents]) => {
+          const now = files(file)
+          return now !== undefined && now !== contents
+        })
       : false
     if (!entry || entry.text !== reply.text || entry.final !== reply.final || fileChanged) {
+      const previous = entry
       const read = new Map<string, string | null>()
       const blocks = orcaUiBlocksOf(reply.text).flatMap((block) => {
         if (block.kind === 'inline') {
           return [parseOrcaUiBlock(block.source, reply.final || block.closed).messages]
         }
-        const contents = files(block.file) ?? null
+        const contents = files(block.file) ?? previous?.files.get(block.file) ?? null
         read.set(block.file, contents)
         return contents === null
           ? []
