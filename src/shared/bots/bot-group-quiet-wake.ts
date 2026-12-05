@@ -8,14 +8,16 @@ import type { BotGroupTurn } from './bot-group-schema'
 
 export function isQuietBotGroupWake(
   turn: BotGroupTurn,
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  detached?: true
 ): boolean {
   if (
     turn.answer !== undefined ||
     turn.error !== undefined ||
     turn.revoked ||
     turn.handedOff?.length ||
-    turn.mailed?.length
+    turn.mailed?.length ||
+    (detached && turn.reply?.trim() && !isQuietBotResult(turn.reply))
   ) {
     return false
   }
@@ -34,6 +36,8 @@ export function isQuietBotGroupWake(
       return (
         body.role === 'user' ||
         ((body.role === 'assistant' || (body.role === 'reasoning' && body.state === 'completed')) &&
+          item.turnScope?.kind === 'turn' &&
+          item.turnScope.turnItemId === row.itemId &&
           !item.shortened &&
           body.blocks.every(
             (block) =>

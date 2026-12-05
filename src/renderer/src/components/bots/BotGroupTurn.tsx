@@ -98,7 +98,10 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
   )
   const canHide = Boolean(line || detached)
-  const quiet = useMemo(() => canHide && isQuietBotGroupWake(turn, items), [canHide, turn, items])
+  const quiet = useMemo(
+    () => canHide && isQuietBotGroupWake(turn, items, detached),
+    [canHide, turn, items, detached]
+  )
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const submission = submissions.find(

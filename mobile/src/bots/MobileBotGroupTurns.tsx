@@ -175,7 +175,10 @@ export function MobileBotGroupTurn({
     [turn.frozenItems, session?.groupTurnItems, turn.operationId, turn.workerDispatchIds]
   )
   const canHide = Boolean(line || detached)
-  const quiet = useMemo(() => canHide && isQuietBotGroupWake(turn, items), [canHide, turn, items])
+  const quiet = useMemo(
+    () => canHide && isQuietBotGroupWake(turn, items, detached),
+    [canHide, turn, items, detached]
+  )
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
   const queued = session?.queued.holds(turn.operationId)
