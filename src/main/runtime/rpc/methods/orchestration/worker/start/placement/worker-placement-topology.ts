@@ -1,3 +1,4 @@
+import type { WorkerTabPlacement } from '../../../../../../../../shared/orchestration/workers/worker-tab-placement'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
@@ -78,6 +79,7 @@ export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHand
 }
 
 export async function createExistingWorktreeWorkerTerminal(args: {
+  workerPlacement?: WorkerTabPlacement
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
@@ -99,6 +101,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   }
   const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
   const terminal = await args.runtime.createTerminal(`id:${args.worktreeId}`, {
+    ...(args.workerPlacement ? { workerPlacement: args.workerPlacement } : {}),
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
@@ -124,6 +127,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
 
 /** Return structured workers in the terminal authority shape; registry-backed pane/incarnation getters keep requireWorkerAuthority mode-independent. */
 export async function createStructuredWorkerSessionForWorktree(args: {
+  workerPlacement?: WorkerTabPlacement
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
@@ -169,6 +173,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     runtime: args.runtime,
     worktreeId: args.worktreeId,
     agent: args.agent,
+    ...(args.workerPlacement ? { workerPlacement: args.workerPlacement } : {}),
     dispatchId: args.dispatchId,
     person: args.person,
     ...(options ? { options } : {})

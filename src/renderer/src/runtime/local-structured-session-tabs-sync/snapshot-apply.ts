@@ -1,3 +1,4 @@
+import type { WorkerChatPlacement } from '../../../../shared/orchestration/workers/worker-tab-placement'
 import type {
   RuntimeMobileSessionTabsRemovedResult,
   RuntimeMobileSessionTabsResult
@@ -61,6 +62,7 @@ function isWorktreeRetraction(
 }
 
 export type StructuredSessionSnapshotApplyOptions = {
+  workerChatPlacements?: ReadonlyMap<string, WorkerChatPlacement>
   /** Authority census replies answer a just-issued listAll, so exempt them from retired-epoch fencing of delayed dead-generation stream frames. */
   authoritative?: boolean
   /** Re-applies a publication at the version already applied: the window removed a chat early. */
@@ -246,7 +248,9 @@ export function applyLocalStructuredSessionTabSnapshots<
           owner,
           now,
           batchContext,
-          applyOptions
+          options.workerChatPlacements?.size
+            ? { ...applyOptions, workerChatPlacements: options.workerChatPlacements }
+            : applyOptions
         )
         if (patch !== working) {
           patchApplied = true

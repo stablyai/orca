@@ -10103,6 +10103,8 @@
           "nestedWorkerDepthTitle": "İç içe çalışan derinliği",
           "nestedWorkerDepthDescription": "Gönderilen çalışanların kendi çalışanlarını kaç nesil boyunca oluşturabileceği. 1 değeri ajan ağacını düz tutar: bir koordinatör çalışanlar gönderir ve bu çalışanlar kendileri çalışan göndermez.",
           "7bc082f4de": "Kurulum komutunu kopyala",
+          "workerSplitTitle": "Çalışan sekmelerini koordinatörün yanında aç",
+          "workerSplitDescription": "Çalışanları, aynı sekmenin diğer çalışanlarının bulunduğu bölmede, yoksa onları başlatan sekmenin sağındaki bölmede açar.",
           "workerAutoReleaseTitle": "Tamamlanan çalışanları otomatik kapat",
           "workerAutoReleaseDescription": "Açık tut seçilmediği sürece çalışanın terminalini veya sohbetini tamamlandıktan 2 dakika sonra kapatır. Yeniden çalışmaya başlarsa tamamladığında 2 dakika yeniden başlar.",
           "workerAutoReleaseKeywordClose": "kapat",

@@ -1,3 +1,4 @@
+import type * as WorkerPlacement from '../../../shared/orchestration/workers/worker-tab-placement'
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
@@ -52,10 +53,7 @@ import type {
   BrowserPageTabShortcut
 } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
-import type {
-  AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import type * as AgentResume from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TerminalPaneSplitSource } from '../../../shared/feature-education/feature-education-telemetry'
 import type { RendererTerminalSplitRequest } from '../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { RuntimeMobileSessionTabMove } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -208,11 +206,12 @@ export type UiCommandEventApi = {
       command?: string
       cwd?: string
       env?: Record<string, string>
-      launchConfig?: SleepingAgentLaunchConfig
-      resumeProviderSession?: AgentProviderSessionMetadata
+      launchConfig?: AgentResume.SleepingAgentLaunchConfig
+      resumeProviderSession?: AgentResume.AgentProviderSessionMetadata
       launchToken?: string
       launchAgent?: TuiAgent
       viewMode?: 'terminal' | 'chat'
+      workerPlacement?: WorkerPlacement.WorkerTabPlacement
       targetGroupId?: string
       afterTabId?: string
       shellOverride?: string
@@ -240,6 +239,7 @@ export type UiCommandEventApi = {
   onPublishAgentLaunchTab: (callback: (data: AgentLaunchTabPublishRequest) => void) => () => void
   replyAgentLaunchTabPublish: (reply: AgentLaunchTabPublishReply) => void
   onAgentLaunchPaneVerdict: (callback: (data: AgentLaunchPaneVerdictEvent) => void) => () => void
+  onPlaceWorkerChat?: (callback: (data: WorkerPlacement.WorkerChatPlacement) => void) => () => void
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void) => () => void
   onRevealTerminalPane: (callback: (data: TerminalPaneRevealRequest) => void) => () => void
   replyTerminalPaneReveal: (reply: TerminalPaneRevealReply) => void

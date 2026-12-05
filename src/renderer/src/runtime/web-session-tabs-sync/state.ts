@@ -1,3 +1,4 @@
+import type { WorkerChatPlacement } from '../../../../shared/orchestration/workers/worker-tab-placement'
 import type { PresentationRecordDrafts } from './snapshots/presentation-record-drafts'
 import type { BrowserInitializationPresentation } from './tab-projection/browser-initialization-presentation'
 import type { AppState } from '../../store/types'
@@ -64,6 +65,7 @@ export type SessionTabsRuntimeHistory = RetiredValueHistory
 export type SessionTabsPublicationEpochHistory = RetiredValueHistory
 
 export type WebSessionTabsSnapshotApplyOptions = {
+  workerChatPlacements?: ReadonlyMap<string, WorkerChatPlacement>
   contentScope?: 'all' | 'agent-session'
   requestReceivedFrame?: number
   preserveLocalLayout?: boolean

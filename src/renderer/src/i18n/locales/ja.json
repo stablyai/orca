@@ -9205,6 +9205,8 @@
           "nestedWorkerDepthTitle": "ネストされたワーカーの深さ",
           "nestedWorkerDepthDescription": "起動されたワーカーが、さらに自分のワーカーを起動できる世代数です。1 にすると Agent ツリーはフラットになります。コーディネーターがワーカーを起動し、そのワーカーはワーカーを起動しません。",
           "7bc082f4de": "インストールコマンドのコピー",
+          "workerSplitTitle": "コーディネーターの隣にワーカータブを開く",
+          "workerSplitDescription": "同じタブから起動した他のワーカーがある分割領域にワーカーを開きます。なければ、ワーカーを起動したタブの右側の分割領域に開きます。",
           "workerAutoReleaseTitle": "完了したワーカーを自動的に閉じる",
           "workerAutoReleaseDescription": "「開いたままにする」を選ばない限り、ワーカーの終了から2分後にターミナルまたはチャットを閉じます。再び作業を開始した場合、終了時に2分のカウントがやり直されます。",
           "workerAutoReleaseKeywordClose": "閉じる",

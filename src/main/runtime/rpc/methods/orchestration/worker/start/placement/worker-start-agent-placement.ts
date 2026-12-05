@@ -47,6 +47,7 @@ export type WorkerAgentPlacement = {
 }
 
 type WorkerAgentPlacementArgs = {
+  creatorWorktreeId?: string
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string

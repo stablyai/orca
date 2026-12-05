@@ -78,6 +78,7 @@ export function revealCreatedTerminal(args: {
           activate: presentation === 'focused',
           ...(presentation ? { presentation } : {}),
           ...terminalRevealViewerOptions(opts),
+          ...(opts.workerPlacement ? { workerPlacement: opts.workerPlacement } : {}),
           tabId,
           leafId
         })

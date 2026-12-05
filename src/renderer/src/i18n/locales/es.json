@@ -9476,6 +9476,8 @@
           "nestedWorkerDepthTitle": "Profundidad del trabajador anidado",
           "nestedWorkerDepthDescription": "¿Cuántas generaciones de trabajadores despedidos pueden engendrar sus propios trabajadores? 1 mantiene el árbol de agentes plano: un coordinador envía trabajadores y esos trabajadores no envían.",
           "7bc082f4de": "Copiar comando de instalación",
+          "workerSplitTitle": "Abrir las pestañas de los trabajadores junto al coordinador",
+          "workerSplitDescription": "Abre los trabajadores en el panel que ya tiene otros trabajadores de la misma pestaña o, si no hay, en un panel a la derecha de la pestaña que los inició.",
           "workerAutoReleaseTitle": "Cerrar automáticamente los trabajadores finalizados",
           "workerAutoReleaseDescription": "Cierra el terminal o chat de un trabajador 2 minutos después de que termine, salvo que elijas Mantener abierto. Si vuelve a trabajar, los 2 minutos empiezan de nuevo cuando termina.",
           "workerAutoReleaseKeywordClose": "cerrar",

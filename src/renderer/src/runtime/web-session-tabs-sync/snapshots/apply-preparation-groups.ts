@@ -1,3 +1,4 @@
+import { adoptNewWorkerChat } from '../../local-structured-session-tabs-sync/worker-chat-adoption'
 import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
@@ -9,6 +10,7 @@ import { peekWebSessionTerminalPlacementGroup } from '../../hosted-terminals/pla
 import { reconcileClientOwnedTabPlacement } from '../placement/web-session-client-owned-tab-placement'
 import {
   buildMirroredHostGroups,
+  hostTabPredecessors,
   placeUngroupedLinkedChats,
   retainClientPlacedMirroredTabs
 } from '../placement/layout-groups'
@@ -118,24 +120,22 @@ export function prepareWebSessionTabsSnapshotGroups(
         })
       }
     }
-    // The nearest mirrored tab before each one in its host group, so a new tab keeps the host's place.
-    const hostPredecessor = new Map<string, string>()
-    for (const group of snapshot.tabGroups ?? []) {
-      let previous: string | undefined
-      for (const hostTabId of group.tabOrder) {
-        const localTabId = hostToLocalTabId.get(hostTabId)
-        if (localTabId === undefined) {
-          continue
-        }
-        if (previous !== undefined) {
-          hostPredecessor.set(localTabId, previous)
-        }
-        previous = localTabId
-      }
-    }
+    const hostPredecessor = hostTabPredecessors(snapshot.tabGroups, hostToLocalTabId)
+    let layoutState: Pick<
+      typeof state,
+      'groupsByWorktree' | 'layoutByWorktree' | 'activeGroupIdByWorktree'
+    > = state
     const adoptedTabs = mirroredUnifiedTabs
       .filter((tab) => !knownGroupTabIds.has(tab.id))
       .map((tab) => {
+        const notice = options?.workerChatPlacements?.get(tab.entityId)
+        if (notice && tab.contentType === 'agent-session' && notice.worktreeId === worktreeId) {
+          const adoption = adoptNewWorkerChat(state, layoutState, tab, notice)
+          if (adoption) {
+            layoutState = adoption.layout
+            return { tabId: tab.id, groupId: adoption.groupId }
+          }
+        }
         const afterTabId = hostPredecessor.get(tab.id)
         return {
           tabId: tab.id,
@@ -144,7 +144,7 @@ export function prepareWebSessionTabsSnapshotGroups(
         }
       })
     return reconcileClientOwnedTabPlacement({
-      currentGroups,
+      currentGroups: layoutState.groupsByWorktree[worktreeId] ?? currentGroups,
       worktreeId,
       validUnifiedTabIds,
       adoptedTabs,
@@ -155,7 +155,7 @@ export function prepareWebSessionTabsSnapshotGroups(
         : crossGroupFocusTabId,
       reservedEmptyGroupFallbackTabId: reservedEmptyPreviewFallbackTabId,
       currentActiveGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null,
-      currentLayout: state.layoutByWorktree[worktreeId] ?? null,
+      currentLayout: layoutState.layoutByWorktree[worktreeId] ?? null,
       isGroupReserved: (groupId) =>
         isWebSessionBrowserPlacementGroupReserved({ worktreeId, groupId })
     })

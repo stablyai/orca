@@ -9888,6 +9888,8 @@
           "nestedWorkerDepthTitle": "Profondeur du travailleur imbriqué",
           "nestedWorkerDepthDescription": "Combien de générations de travailleurs détachés peuvent engendrer leurs propres travailleurs. 1 maintient l'arborescence des agents à plat : un coordinateur répartit les travailleurs, et ces travailleurs ne répartissent pas.",
           "7bc082f4de": "Copier la commande d'installation",
+          "workerSplitTitle": "Ouvrir les onglets des agents à côté du coordinateur",
+          "workerSplitDescription": "Ouvre les agents dans le volet qui contient déjà d’autres agents du même onglet, sinon dans un volet à droite de l’onglet qui les a lancés.",
           "workerAutoReleaseTitle": "Fermer automatiquement les workers terminés",
           "workerAutoReleaseDescription": "Ferme le terminal ou le chat d’un worker 2 minutes après sa fin, sauf si vous choisissez Garder ouvert. S’il reprend son travail, le délai de 2 minutes recommence lorsqu’il termine.",
           "workerAutoReleaseKeywordClose": "fermer",

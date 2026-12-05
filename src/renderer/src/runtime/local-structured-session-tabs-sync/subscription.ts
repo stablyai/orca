@@ -16,6 +16,7 @@ import {
 } from './inventory-refresh'
 import { recheckUnconfirmedStructuredAgentLaunches } from '../../lib/agent-session/launch/structured-agent-session-launch-unconfirmed-recheck'
 import { scheduleRetiredEpochRepair } from './retired-epoch-repair'
+import { createPendingWorkerChatPlacements } from './pending-worker-chat-placements'
 import {
   applyStructuredSessionTabSnapshots,
   type StructuredSessionSnapshotApplyOptions
@@ -52,6 +53,10 @@ export async function startLocalStructuredSessionTabsSync(args: {
   const syncGeneration = localStructuredSessionGeneration()
   const isCurrent = (): boolean =>
     !args.isDisposed() && isCurrentLocalStructuredSessionGeneration(syncGeneration)
+  const placements = createPendingWorkerChatPlacements()
+  const unsubscribePlacements = window.api.ui?.onPlaceWorkerChat?.((notice) => {
+    placements.hold(notice)
+  })
   let subscriptionGeneration = 0
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempt = 0
@@ -67,7 +72,9 @@ export async function startLocalStructuredSessionTabsSync(args: {
   >({
     apply: (frames) => {
       if (isCurrent()) {
-        applyStructuredSessionTabSnapshots(frames, undefined, STREAM_UPDATE)
+        placements.applyUpdate(STREAM_UPDATE, (options) =>
+          applyStructuredSessionTabSnapshots(frames, undefined, options)
+        )
       }
     }
   })
@@ -84,6 +91,7 @@ export async function startLocalStructuredSessionTabsSync(args: {
     stopFocusWatch = null
   }
   args.setUnsubscribe(() => {
+    unsubscribePlacements?.()
     updateCoalescer.cancel()
     clearReconnectTimer()
     clearCapabilityWatch()
@@ -240,10 +248,10 @@ export async function startLocalStructuredSessionTabsSync(args: {
           hasSubscribed = true
           connectedAt = Date.now()
           updateCoalescer.cancel()
-          applyStructuredSessionTabSnapshots(event.snapshots, undefined, {
-            ...REPAIR_DROPPED_EPOCHS,
-            authoritative: event.authoritative === true
-          })
+          placements.applyCensus(
+            { ...REPAIR_DROPPED_EPOCHS, authoritative: event.authoritative === true },
+            (options) => applyStructuredSessionTabSnapshots(event.snapshots, undefined, options)
+          )
           // Each subscription opens with one census: the host is reachable again.
           recheckUnconfirmedStructuredAgentLaunches(LOCAL_EXECUTION_HOST_ID)
         } else if (event.type === 'snapshot' || event.type === 'updated') {
