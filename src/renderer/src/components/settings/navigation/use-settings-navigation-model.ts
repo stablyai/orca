@@ -24,6 +24,16 @@ import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-sear
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store/index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  buildSettingsProjectTree,
+  collectRepoLastActivityAt,
+  createSettingsProjectHeaderRepoLookup
+} from './settings-project-tree'
+import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
+
+const readAppStoreState = () => useAppStore.getState()
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
@@ -223,10 +233,71 @@ export function useSettingsNavigationModel(
     ]
   )
 
+  const projectNavSections = useMemo<SettingsProjectNavSection[]>(() => {
+    const projectBySection = new Map(
+      model.settingsProjectList.map((project) => [`repo-${project.representativeRepoId}`, project])
+    )
+    const getHeaderRepo = createSettingsProjectHeaderRepoLookup(model.repos)
+    return navSections.flatMap((section) => {
+      if (section.group !== 'repositories') {
+        return []
+      }
+      const project = projectBySection.get(section.id)
+      if (!project) {
+        return []
+      }
+      const repo = getHeaderRepo(project)
+      return [
+        {
+          ...section,
+          badgeColor: repo?.badgeColor,
+          repoIcon: repo?.repoIcon,
+          upstream: repo?.upstream,
+          project
+        }
+      ]
+    })
+  }, [model.repos, model.settingsProjectList, navSections])
+  // Capture numeric activity timestamps by value once per Settings visit in Recent mode:
+  // worktreeActivityStamps.table is mutated in place, so holding the slot object would drift on later rebuilds.
+  const repoLastActivityAt = useMemo(() => {
+    if (model.projectOrderBy !== 'recent') {
+      return undefined
+    }
+    const state = readAppStoreState()
+    return collectRepoLastActivityAt(
+      state.repos,
+      selectWorktreesByRepo(state),
+      state.worktreeActivityStamps
+    )
+  }, [model.projectOrderBy])
+  // Memoize tree derivation on catalog/group inputs so typing in Settings search never rebuilds it.
+  const projectTree = useMemo(
+    () =>
+      buildSettingsProjectTree({
+        repoSections: projectNavSections,
+        repos: model.repos,
+        projectGroups: model.projectGroups,
+        hookSettingsGroups: model.hookSettingsGroups,
+        projectOrderBy: model.projectOrderBy,
+        repoLastActivityAt
+      }),
+    [
+      model.hookSettingsGroups,
+      model.projectGroups,
+      model.projectOrderBy,
+      model.repos,
+      projectNavSections,
+      repoLastActivityAt
+    ]
+  )
+
   return {
     applyTheme,
     displayedGitUsername,
     navSections,
+    projectNavSections,
+    projectTree,
     getSectionSearchEntries,
     searchCandidates,
     visibleNavSections,

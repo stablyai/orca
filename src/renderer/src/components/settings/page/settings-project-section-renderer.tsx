@@ -12,6 +12,7 @@ import {
   getSettingsProjectHostRepo,
   getSettingsProjectSelectedSetup
 } from '../navigation/settings-project-list'
+import { getSettingsGroupSectionId } from '../navigation/settings-project-tree'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { RepositoryCheckoutsSection } from '../repository/hosts/RepositoryHostSetupsSection'
 import { translate } from '@/i18n/i18n'
@@ -30,7 +31,7 @@ export function renderProjectSettingsSections(
         if (!owner) {
           return null
         }
-        const id = `group-${encodeURIComponent(owner.id)}`
+        const id = getSettingsGroupSectionId(owner.id)
         return (
           <SettingsSection
             key={id}
