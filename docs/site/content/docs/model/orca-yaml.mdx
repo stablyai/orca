@@ -135,7 +135,15 @@ YAML shared paths normalize backslashes to `/`, remove a leading `./` and traili
 .vscode/settings.json
 ```
 
-Use **one literal path per line**, anchored to the repository root. Blank lines and lines starting with `#` are ignored; inline comments are not stripped. Backslashes, a leading `./`, and trailing `/` are normalized and duplicates are removed. Glob patterns containing `*` or `?` and negation starting with `!` are skipped. Use relative paths without traversal or `.git`; only existing, gitignored entries are copied. The include file must be a regular file no larger than 256 KiB; Orca considers at most 1,000 valid literal path candidates.
+Use **one entry per line**. Blank lines and lines starting with `#` are ignored; inline comments are not stripped. A line with no `*` or `?` and no leading `!` is a **literal path** anchored to the repository root: backslashes, a leading `./`, and trailing `/` are normalized and duplicates are removed, exactly as before. Any other line is a `.gitignore`-style **pattern**:
+
+- A leading `/` anchors the pattern to the repository root. Without a `/` (other than a trailing one) it matches at any depth, so `.env*` matches `.env.local` and `apps/web/.env.local`.
+- A trailing `/` matches directories only.
+- `*` matches any run of characters within one path segment and `?` matches one character; neither crosses a `/`. A whole `**` segment matches any number of directories (`out/**/*.json`).
+- A leading `!` excludes what an earlier line included. All lines, literal ones included, are evaluated in order and the last matching line wins.
+- Character classes (`[abc]`) and backslash escapes in a pattern are not supported: the line is skipped with a warning. Absolute paths, `..` segments, and anything under `.git` are rejected.
+
+Patterns are matched against the primary checkout's gitignored paths, and a gitignored directory is only searched when a pattern names it. `**/.env*` does not look inside `node_modules/`, while `.cache/` with `!.cache/vite/` copies `.cache` without its `vite` subdirectory. Searching inside a directory is bounded to 20,000 entries and 32 levels; a directory that exceeds either limit is skipped with a warning. Only existing, gitignored entries are copied, and a directory already included is not copied twice. The include file must be a regular file no larger than 256 KiB; Orca considers at most 1,000 literal path candidates and at most 1,000 returned paths.
 
 Ordinary include copying is limited to **2 GiB total file bytes and 50,000 filesystem entries** per new worktree, measured before copying. APFS clones do not consume the byte budget, but still consume the entry budget; a fallback to ordinary copying must fit the byte budget. An entry that exceeds the remaining budget is skipped and creation reports a warning. Earlier refused entries can also exhaust the bounded sizing walk, leaving later entries unmeasured. These are admission limits, not quotas against files growing during copying.
 
