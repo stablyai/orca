@@ -15,6 +15,7 @@ import {
   isCodexUsageWaitingForCodex,
   isUsageWaitingForCli
 } from './usage-waiting-for-cli'
+import { isUsageRateLimited, usageRetryMinutes } from './usage-rate-limit-retry'
 
 /** The fields the copy reads; strings stay open so a phone can pass a newer host's kind, which gets the generic copy. */
 export type UsageStatusCopySource = {
@@ -23,21 +24,8 @@ export type UsageStatusCopySource = {
   usageMetadata?: Pick<UsageRateLimitMetadata, 'ownerNotSetUp' | 'unverifiableOwner'> & {
     failureKind?: string
     credentialSource?: string
+    retryAtMs?: number
   }
-}
-
-function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
-  const failureKind = p.usageMetadata?.failureKind
-  // Structured failure kinds outrank wording that may only name the unread rate limits.
-  if (failureKind && failureKind !== 'unknown') {
-    return failureKind === 'rate-limited'
-  }
-  const message = p.error
-  // Authentication-required errors describe unread rate limits, not exhausted quota.
-  if (!message || /\bauthentication required\b/i.test(message)) {
-    return false
-  }
-  return /\brate[- ]?limits?\b|\brate[- ]?limited\b/i.test(message)
 }
 
 const USAGE_AUTH_ERROR_PATTERNS = [
@@ -98,7 +86,9 @@ export { isClaudeUsageWaitingForClaude, isCodexUsageWaitingForCodex, isUsageWait
 
 export function getProviderUsageStatusLabel(
   p: UsageStatusCopySource,
-  t: UsageCopyTranslate
+  t: UsageCopyTranslate,
+  /** Clock the caller re-renders on; passing it keeps the retry countdown moving. */
+  nowMs: number = Date.now()
 ): string {
   if (p.usageMetadata?.ownerNotSetUp) {
     return getOwnerNotSetUpLabel(p.usageMetadata.ownerNotSetUp, t)
@@ -172,8 +162,17 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.failureKind === 'no-subscription') {
     return t('auto.components.status.bar.tooltip.usage.noSubscription.label', 'No subscription')
   }
-  if (isUsageRateLimitError(p)) {
-    return t('auto.components.status.bar.tooltip.7ad719c4bf', 'Limited')
+  if (isUsageRateLimited(p)) {
+    // Why: "Limited" read as "this account's quota is used up" when it only meant Orca's check
+    // was throttled; name the check and, when known, when it may retry.
+    const retryMinutes = usageRetryMinutes(p, nowMs)
+    return retryMinutes === null
+      ? t('auto.components.status.bar.tooltip.usageCheckRateLimited.label', 'Usage check limited')
+      : t(
+          'auto.components.status.bar.tooltip.usageCheckRateLimitedRetry.label',
+          'Usage check limited, retry in {{count}}m',
+          { count: retryMinutes }
+        )
   }
   return t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
 }
@@ -292,7 +291,7 @@ export function getProviderUsageErrorMessage(
   if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
-  if (isUsageRateLimitError(p)) {
+  if (isUsageRateLimited(p)) {
     return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {

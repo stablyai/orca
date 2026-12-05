@@ -6234,7 +6234,6 @@
                 "label": "Aucun abonnement"
               }
             },
-            "7ad719c4bf": "Limité",
             "e740f92596": "Échec de l'actualisation",
             "2c35eca8d4": "Impossible de récupérer l'utilisation",
             "d1b7f509ac": "Exécutez grok dans un terminal sur l'ordinateur qui fait tourner Orca et attendez son démarrage. Si demandé, terminez la connexion, puis réessayez l'utilisation. Inutile d'envoyer un message.",

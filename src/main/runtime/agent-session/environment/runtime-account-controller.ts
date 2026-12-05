@@ -178,11 +178,15 @@ export class RuntimeAccountController {
     return getManagedDataAccountService().remove(provider, accountId)
   }
 
+  /**
+   * A person asked for this snapshot (a usage refresh or a phone pull-to-refresh), so the inactive
+   * Claude rows may pass the Retry-After once. The subscriber path below stays automatic.
+   */
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
       rateLimits.refresh(displayedAccounts),
-      rateLimits.fetchInactiveClaudeAccountsOnOpen(),
+      rateLimits.fetchInactiveClaudeAccountsOnOpen(false, 'manual'),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
   }

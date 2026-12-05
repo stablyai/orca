@@ -6234,7 +6234,6 @@
                 "label": "Sem assinatura"
               }
             },
-            "7ad719c4bf": "Limitado",
             "e740f92596": "Falha ao atualizar",
             "2c35eca8d4": "Não foi possível obter o uso",
             "d1b7f509ac": "Execute o grok em um terminal no computador que está executando o Orca e espere ele iniciar. Se solicitado, conclua o login e depois tente o uso novamente. Não é necessário enviar uma mensagem de chat.",
