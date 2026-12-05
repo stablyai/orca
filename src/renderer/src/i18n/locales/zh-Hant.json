@@ -28157,7 +28157,7 @@
       "hostSleeping": "休眠中 · 使用時喚醒",
       "wslWaking": "正在喚醒 {{distro}}…",
       "hostWaking": "正在喚醒…",
-      "offerUnavailable": "無法在 {{host}} 接受這項提議。請在該主機上檢查名稱、代理程式和帳號。",
+      "offerUnavailable": "無法在 {{host}} 接受這項提議。請在該主機上檢查名稱、代理程式和帳戶。",
       "staysBehind": "留在發出提議的主機上"
     },
     "apps": {

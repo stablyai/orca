@@ -28303,7 +28303,7 @@
       "wslWaking": "{{distro}} を復帰中…",
       "hostWaking": "復帰中…",
       "offerUnavailable": "{{host}} で提案を承認できません。ホスト側で名前、Agent、アカウントを確認してください。",
-      "staysBehind": "提案元のホストに残す"
+      "staysBehind": "提案元のホストに残ります"
     },
     "googleSetup": {
       "receipt": {
