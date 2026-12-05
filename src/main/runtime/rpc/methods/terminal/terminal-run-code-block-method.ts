@@ -10,6 +10,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
   defineMethod({
     name: 'terminal.runCodeBlock',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalRunCodeBlock,
     handler: async (params, { runtime }) => {
       const store = runtime.requireStore()
