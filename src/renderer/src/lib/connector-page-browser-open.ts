@@ -7,6 +7,7 @@ import { openBotHostPageOrSay } from './bot-host-page'
 import { readBots } from './bot-catalog-snapshot'
 import { isSameBot, type BotRef } from './bot-hosts'
 import type { BrowserOpenResult } from './browser/navigation/browser-link-destination'
+import { captureBrowserLinkReveal } from './browser/navigation/browser-link-reveal'
 import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-link-routing'
 import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspace-tab-activation'
 import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
@@ -27,10 +28,12 @@ function connectorLinkContext(signal: AbortSignal) {
 async function openInBotWorkspace(
   bot: BotRef,
   url: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onBeforeWorkspaceReveal?: () => void
 ): Promise<BrowserOpenResult | null> {
+  const reveal = captureBrowserLinkReveal(useAppStore.getState)
   const { openWorkspaceBrowserTabForLink } = await loadWorkspaceBrowser()
-  if (signal.aborted) {
+  if (signal.aborted || !reveal.canReveal()) {
     return null
   }
   const listed = readBots().find((candidate) => isSameBot(candidate, bot))
@@ -50,18 +53,22 @@ async function openInBotWorkspace(
     ...(host.kind === 'ssh'
       ? { expectedSshConnectionId: host.targetId, allowSshDeviceBrowser: true }
       : {}),
-    linkContext: { ...connectorLinkContext(signal), foreground: true }
+    linkContext: {
+      ...connectorLinkContext(signal),
+      foreground: true,
+      onBeforeReveal: onBeforeWorkspaceReveal
+    }
   })
   if (opened.status !== 'opened') {
     return null
   }
   const state = useAppStore.getState()
-  const { worktreeId, groupId, browserPageId, browserWorkspaceId } = opened.result
-  return state.activeWorktreeId === worktreeId &&
+  const { worktreeId, groupId, unifiedTabId } = opened.result
+  const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === groupId)
+  return state.activeView === 'terminal' &&
+    state.activeWorktreeId === worktreeId &&
     state.activeGroupIdByWorktree[worktreeId] === groupId &&
-    state.browserTabsByWorktree[worktreeId]?.some(
-      (tab) => tab.id === browserWorkspaceId && tab.activePageId === browserPageId
-    )
+    group?.activeTabId === unifiedTabId
     ? opened.result
     : null
 }
@@ -124,7 +131,13 @@ export async function openConnectorPageIn(
   bot: BotRef,
   url: string,
   signal: AbortSignal,
-  { onOpenedInOrca }: { onOpenedInOrca?: (localPage?: BrowserOpenResult) => void } = {}
+  {
+    onOpenedInOrca,
+    onBeforeWorkspaceReveal
+  }: {
+    onOpenedInOrca?: (localPage?: BrowserOpenResult) => void
+    onBeforeWorkspaceReveal?: () => void
+  } = {}
 ): Promise<boolean> {
   if (signal.aborted) {
     return false
@@ -145,7 +158,7 @@ export async function openConnectorPageIn(
     localPage =
       parseRoutableExecutionHostId(bot.hostId)?.kind === 'runtime'
         ? await openPairedBotPageOnThisComputer(url, signal)
-        : await openInBotWorkspace(bot, url, signal)
+        : await openInBotWorkspace(bot, url, signal, onBeforeWorkspaceReveal)
   } catch (error) {
     if (!signal.aborted) {
       showBrowserOpenFailure(error)

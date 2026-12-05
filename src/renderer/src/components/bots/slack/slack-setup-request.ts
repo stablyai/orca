@@ -15,7 +15,14 @@ type SlackSetupRequest = {
 
 let request: SlackSetupRequest | null = null
 let opened = 0
-let handoff: { key: number; released: boolean } | null = null
+type BrowserHandoff = {
+  key: number
+  cancel: () => void
+  revealing: boolean
+  released: boolean
+}
+
+let handoff: BrowserHandoff | null = null
 const listeners = new Set<() => void>()
 
 function publish(next: SlackSetupRequest | null): void {
@@ -31,6 +38,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function openSlackSetup(bot: Bot, teamId?: string): number {
+  handoff?.cancel()
   handoff = null
   const key = ++opened
   publish({ key, bot, teamId })
@@ -39,13 +47,14 @@ export function openSlackSetup(bot: Bot, teamId?: string): number {
 
 export function closeSlackSetup(key: number): void {
   if (request?.key === key) {
+    handoff?.cancel()
     handoff = null
     publish(null)
   }
 }
 
 function releaseSlackSetup(key: number): void {
-  if (handoff?.key === key) {
+  if (handoff?.key === key && handoff.revealing) {
     handoff.released = true
   } else if (request?.key === key && !request.workspace) {
     closeSlackSetup(key)
@@ -67,25 +76,39 @@ export function useOwnedSlackSetup(bot: Bot): (teamId?: string) => void {
   }
 }
 
-export function transferSlackSetupToBrowserWorkspace(key: number, opening: Promise<boolean>): void {
+export function transferSlackSetupToBrowserWorkspace(
+  key: number,
+  opening: Promise<boolean>,
+  cancel: () => void
+): { beforeWorkspaceReveal: () => void } | void {
   const previous = request
   if (previous?.key !== key) {
     return
   }
-  const pending = { key, released: handoff?.released ?? false }
+  const pending: BrowserHandoff = {
+    key,
+    cancel,
+    revealing: false,
+    released: handoff?.released ?? false
+  }
   handoff = pending
   const settle = (succeeded: boolean): void => {
     if (handoff !== pending) {
       return
     }
     handoff = null
-    if (succeeded) {
+    if (succeeded && pending.revealing) {
       publish({ ...previous, workspace: captureWorkspaceSelection(useAppStore.getState()) })
     } else if (pending.released && !previous.workspace) {
       closeSlackSetup(key)
     }
   }
   void opening.then(settle, () => settle(false))
+  return {
+    beforeWorkspaceReveal: () => {
+      pending.revealing = true
+    }
+  }
 }
 
 export function useSlackSetupRequest(): SlackSetupRequest | null {

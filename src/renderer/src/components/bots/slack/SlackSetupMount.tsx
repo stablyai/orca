@@ -52,8 +52,8 @@ export function SlackSetupMount(): React.JSX.Element | null {
               closeSlackSetup(request.key)
             }
           }}
-          onLocalBrowserOpen={(opening) =>
-            transferSlackSetupToBrowserWorkspace(request.key, opening)
+          onLocalBrowserOpen={(opening, cancel) =>
+            transferSlackSetupToBrowserWorkspace(request.key, opening, cancel)
           }
         />
       </Suspense>

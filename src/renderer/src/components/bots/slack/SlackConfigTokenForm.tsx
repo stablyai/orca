@@ -17,6 +17,11 @@ import {
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 
+export type SlackBrowserHandoff = (
+  opening: Promise<boolean>,
+  cancel: () => void
+) => { beforeWorkspaceReveal: () => void } | void
+
 const SLACK_APPS_URL = 'https://api.slack.com/apps'
 
 /** Paste a workspace's configuration refresh token; it is cleared the moment it is sent. */
@@ -55,7 +60,7 @@ export function SlackConfigTokenForm({
     bot: BotRef
     draft?: string
     clearSavedDraft: () => void
-    onLocalBrowserOpen?: (opening: Promise<boolean>) => void
+    onLocalBrowserOpen?: SlackBrowserHandoff
     stepAside: (token: string, localPage?: BrowserOpenResult) => void
   }
 }): React.JSX.Element {
@@ -116,11 +121,11 @@ export function SlackConfigTokenForm({
       service="Slack"
       label={t('bots.slack.token.open', 'Get config token')}
       choices={connectorBrowserChoices('paste', { hostId: browser.bot.hostId })}
-      onBeforeOpen={(destination, opening) => {
+      onBeforeOpen={(destination, opening, cancel) => {
         reads.current++
         awaitingCopy.current = destination === 'regular' ? opening : null
         if (destination === 'local' && !browser.bot.hostId.startsWith('runtime:')) {
-          browser.onLocalBrowserOpen?.(opening)
+          return browser.onLocalBrowserOpen?.(opening, cancel)
         }
       }}
       onOpened={(destination, localPage) => {

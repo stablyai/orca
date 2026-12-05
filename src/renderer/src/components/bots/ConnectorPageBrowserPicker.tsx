@@ -31,7 +31,11 @@ export function ConnectorPageBrowserPicker({
   label: string
   choices: readonly ConnectorBrowser[]
   onOpened?: (destination: ConnectorBrowser, localPage?: BrowserOpenResult) => void
-  onBeforeOpen?: (destination: ConnectorBrowser, opening: Promise<boolean>) => void
+  onBeforeOpen?: (
+    destination: ConnectorBrowser,
+    opening: Promise<boolean>,
+    cancel: () => void
+  ) => { beforeWorkspaceReveal: () => void } | void
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useBotComputerLabel(bot.hostId) ?? bot.hostId
@@ -47,10 +51,12 @@ export function ConnectorPageBrowserPicker({
     launch.current?.abort()
     const request = new AbortController()
     launch.current = request
+    let beforeWorkspaceReveal: (() => void) | undefined
     // Set up the caller's return handling before a browser can take focus.
     const opening = Promise.resolve().then(async () => {
       let localPage: BrowserOpenResult | undefined
       const opened = await openConnectorPageIn(destination, bot, url, request.signal, {
+        onBeforeWorkspaceReveal: beforeWorkspaceReveal,
         onOpenedInOrca: (page) => {
           localPage = page
         }
@@ -61,7 +67,10 @@ export function ConnectorPageBrowserPicker({
       }
       return false
     })
-    onBeforeOpen?.(destination, opening)
+    const lifecycle = onBeforeOpen?.(destination, opening, () => request.abort())
+    if (lifecycle) {
+      beforeWorkspaceReveal = lifecycle.beforeWorkspaceReveal
+    }
   }
 
   const primary = choices[0] ?? 'regular'
