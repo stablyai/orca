@@ -19,7 +19,7 @@ import {
   type CatalogBlobReader,
   type CatalogBufferMemo
 } from './plugin-catalog-image-extraction'
-import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
+import { monorepoImageReferences } from './plugin-catalog-monorepo-images'
 import {
   CATALOG_BLOB_CACHE_MAX_BYTES,
   CATALOG_BLOB_ROUND_MAX_BYTES,
@@ -182,7 +182,7 @@ async function readMarketplaceAtCommit(
   return extractCatalogImages(
     index,
     readBlob,
-    (entry, read) => fillMonorepoReleaseImages(entry, catalogUrl, read, memo),
+    (entry, read) => monorepoImageReferences(entry, catalogUrl, read, memo),
     memo
   )
 }
@@ -222,7 +222,7 @@ async function extractBatchedMarketplaceImages(
     const extracted = await extractCatalogImages(
       index,
       readBlob,
-      (entry, read) => fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo),
+      (entry, read) => monorepoImageReferences(entry, catalogUrl, read, state.memo),
       state.memo
     )
     if (missing.size === 0) {

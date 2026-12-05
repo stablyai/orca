@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { createCatalogBufferMemo, extractCatalogImages } from './plugin-catalog-image-extraction'
-import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
+import { monorepoImageReferences } from './plugin-catalog-monorepo-images'
 import {
   catalogEntryFixture,
   catalogImageFixture,
@@ -101,7 +101,7 @@ describe('extractCatalogImages', () => {
     const { marketplace } = await extractCatalogImages(
       { name: 'Acme', owner: 'acme', plugins },
       reader(files),
-      (entry, read) => fillMonorepoReleaseImages(entry, CATALOG_URL, read, memo),
+      (entry, read) => monorepoImageReferences(entry, CATALOG_URL, read, memo),
       memo
     )
 
@@ -145,7 +145,7 @@ describe('extractCatalogImages', () => {
     expect(covers).toHaveLength(63)
   })
 
-  it('holds only the images that fit the budget while monorepo manifests name far more', async () => {
+  it('reads only the monorepo images that fit the budget while manifests name far more', async () => {
     // Why generated per read: the test itself must not hold the ~120 MiB a catalog names.
     const specs = new Map<string, { width: number; height: number; size: number; seed: number }>()
     const manifests = new Map<string, Buffer>()
@@ -197,17 +197,21 @@ describe('extractCatalogImages', () => {
     }
     const memo = createCatalogBufferMemo()
 
-    const filled = await fillMonorepoReleaseImages(plugins[0], CATALOG_URL, read, memo)
-    handedOut.clear()
+    const references = await monorepoImageReferences(plugins[0], CATALOG_URL, read, memo)
+    // Discovery reads only the manifest and names eight images without reading any of them.
+    expect(references?.map(({ kind }) => kind)).toEqual([
+      'icon',
+      'cover',
+      ...Array.from({ length: 6 }, () => 'screenshot')
+    ])
+    expect(handedOut.size).toBe(0)
     const { marketplace, images } = await extractCatalogImages(
       { name: 'Acme', owner: 'acme', plugins },
       read,
-      (entry, readBlob) => fillMonorepoReleaseImages(entry, CATALOG_URL, readBlob, memo),
+      (entry, readBlob) => monorepoImageReferences(entry, CATALOG_URL, readBlob, memo),
       memo
     )
 
-    // The fill returns declarations only, with no reader or bytes that could pin a read.
-    expect(JSON.parse(JSON.stringify(filled))).toEqual(filled)
     expect(images.reduce((total, bytes) => total + bytes.byteLength, 0)).toBeLessThanOrEqual(
       64 * MIB
     )
@@ -220,11 +224,15 @@ describe('extractCatalogImages', () => {
       })
     )
     expect(kept.size).toBe(images.length)
-    // A dropped image is read once, to declare it; a kept one is read again when it is checked,
-    // since the fill pinned none of them.
-    for (const [path, count] of handedOut) {
-      expect([path, count]).toEqual([path, kept.has(path) ? 2 : 1])
-    }
-    expect([...handedOut.keys()].filter((path) => !kept.has(path)).length).toBeGreaterThan(0)
+    // Every image read is one that is kept, read once: nothing past the budget is downloaded.
+    expect([...handedOut.keys()].sort()).toEqual([...kept].sort())
+    expect([...handedOut.values()].every((count) => count === 1)).toBe(true)
+    // Icons and covers come first, so every plugin keeps both while screenshots run out.
+    expect(
+      marketplace.plugins.every(
+        (plugin) => plugin.releases?.[0]?.images?.icon && plugin.releases[0].images.cover
+      )
+    ).toBe(true)
+    expect(kept.size).toBeLessThan(12 * 8)
   })
 })

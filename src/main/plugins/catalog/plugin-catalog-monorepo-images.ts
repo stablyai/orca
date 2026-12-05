@@ -2,46 +2,38 @@ import {
   isSameGitRepository,
   type PluginMarketplaceEntry
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { catalogImagesFromManifest } from '../../../shared/plugins/images/plugin-manifest-catalog-images'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
-  catalogImageDigest,
-  catalogImageHeader,
-  type CatalogBlobReader,
-  type CatalogBufferMemo
-} from './plugin-catalog-image-extraction'
+  manifestImageReferences,
+  type ManifestImageReference
+} from '../../../shared/plugins/images/plugin-manifest-catalog-images'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import type { CatalogBlobReader, CatalogBufferMemo } from './plugin-catalog-image-extraction'
 
 const MANIFEST_MAX_BYTES = 256 * 1024
 
 /**
  * A catalog that keeps its plugins in its own repository already holds their images, so a newest
- * release listed without `images` borrows the manifest's from the catalog commit. Only the
- * declarations are kept, not the bytes: extraction re-reads an image when it checks it, so a large
- * catalog holds at most the images that fit its budget rather than every image a manifest names.
+ * release listed without `images` borrows the ones its manifest names at the catalog commit. Only
+ * the manifest is read here; extraction reads each named image when the catalog budget reaches it,
+ * so discovery never reads an image that could not be kept.
  */
-export async function fillMonorepoReleaseImages(
+export async function monorepoImageReferences(
   entry: PluginMarketplaceEntry,
   catalogUrl: string,
   readBlob: CatalogBlobReader,
   memo?: CatalogBufferMemo
-): Promise<PluginMarketplaceEntry> {
-  const [newest, ...older] = entry.releases ?? []
+): Promise<ManifestImageReference[] | null> {
+  const newest = entry.releases?.[0]
   const prefix = entry.source.path
   if (!newest || newest.images || !prefix || !isSameGitRepository(entry.source.url, catalogUrl)) {
-    return entry
+    return null
   }
   const manifestBytes = await readBlob(`${prefix}/orca-plugin.json`, MANIFEST_MAX_BYTES).catch(
     () => null
   )
-  const manifest = manifestBytes ? parseManifest(manifestBytes, memo?.manifests) : null
-  const images = await catalogImagesFromManifest({
-    manifest,
-    prefix,
-    read: readBlob,
-    sha256: (bytes) => catalogImageDigest(bytes, memo),
-    readHeader: (bytes) => catalogImageHeader(bytes, memo)
-  })
-  return images ? { ...entry, releases: [{ ...newest, images }, ...older] } : entry
+  return manifestBytes
+    ? manifestImageReferences(parseManifest(manifestBytes, memo?.manifests), prefix)
+    : null
 }
 
 /** Batched catalog reads rerun extraction over the same buffers; parse each manifest once. */

@@ -6,13 +6,13 @@ import {
 import {
   PLUGIN_IMAGE_RULES,
   pluginImageRuleError,
-  type PluginCatalogImages,
-  type PluginImageKind
+  type PluginCatalogImages
 } from '../../../shared/plugins/images/plugin-image-fields'
 import type {
   PluginMarketplace,
   PluginMarketplaceEntry
 } from '../../../shared/plugins/catalog/plugin-marketplace'
+import type { ManifestImageReference } from '../../../shared/plugins/images/plugin-manifest-catalog-images'
 import { sha256Hex } from '../media/plugin-image-cache'
 
 // Why a catalog-wide cap: a large catalog must not turn one refresh into an unbounded download.
@@ -38,17 +38,21 @@ export function createCatalogBufferMemo(): CatalogBufferMemo {
   return { digests: new WeakMap(), headers: new WeakMap(), manifests: new WeakMap() }
 }
 
-/** Declares an entry's images before they are checked; it keeps no image bytes. */
-export type CatalogEntryImageFill = (
+/** Names images for an entry that declares none, such as a monorepo plugin's manifest images;
+ *  it reads no image, so extraction reads each one only when the budget reaches it. */
+export type CatalogEntryImageDiscovery = (
   entry: PluginMarketplaceEntry,
   readBlob: CatalogBlobReader
-) => Promise<PluginMarketplaceEntry>
+) => Promise<readonly ManifestImageReference[] | null>
 
 type ImageUse = {
   plugin: number
   release: number
-  kind: PluginImageKind
-  image: CatalogImage
+  kind: ManifestImageReference['kind']
+  path: string
+  /** Set for a catalog declaration; absent for a discovered image, built once its bytes check out. */
+  declared?: CatalogImage
+  alt: string
 }
 
 /** Lower spends the budget first: icons, which are small and on every card, then covers, then
@@ -64,50 +68,56 @@ function budgetTier({ kind, release }: ImageUse): number {
 export async function extractCatalogImages(
   marketplace: PluginMarketplace,
   readBlob: CatalogBlobReader,
-  fill?: CatalogEntryImageFill,
+  discover?: CatalogEntryImageDiscovery,
   memo?: CatalogBufferMemo
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
   let budget = CATALOG_IMAGES_MAX_BYTES
-  const check = async ({ image, kind }: ImageUse): Promise<boolean> => {
-    if (verified.has(image.sha256)) {
-      return true
+  const check = async ({ kind, path, declared, alt }: ImageUse): Promise<CatalogImage | null> => {
+    if (declared && verified.has(declared.sha256)) {
+      return declared
     }
-    if (rejected.has(image.sha256)) {
-      return false
+    if (declared && rejected.has(declared.sha256)) {
+      return null
     }
+    // Why the remaining budget caps every read: a discovered image is read here, not ahead of
+    // selection, so an image that could no longer be kept is never downloaded.
     const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
     const bytes =
-      maxBytes > 0 ? await readBlob(image.path, maxBytes, image.sha256).catch(() => null) : null
+      maxBytes > 0 ? await readBlob(path, maxBytes, declared?.sha256).catch(() => null) : null
     const info = bytes ? catalogImageHeader(bytes, memo) : 'missing'
+    const sha256 = bytes ? catalogImageDigest(bytes, memo) : null
+    const image =
+      bytes && sha256 && typeof info !== 'string'
+        ? (declared ?? { path, alt, sha256, width: info.width, height: info.height })
+        : null
     const ok =
+      image !== null &&
       bytes !== null &&
       typeof info !== 'string' &&
-      catalogImageDigest(bytes, memo) === image.sha256 &&
+      sha256 === image.sha256 &&
       info.width === image.width &&
       info.height === image.height &&
       pluginImageRuleError(kind, info, bytes.byteLength) === null
-    if (ok && bytes) {
+    if (ok && image && bytes && !verified.has(image.sha256)) {
       budget -= bytes.byteLength
       verified.set(image.sha256, bytes)
-    } else {
-      rejected.add(image.sha256)
+    } else if (!ok && declared) {
+      rejected.add(declared.sha256)
     }
-    return ok
+    return ok ? image : null
   }
-  // Why the fill is not budgeted: it only declares images, so a catalog's later monorepo plugins
-  // get their covers declared too; every declared image is then checked against the budget below.
-  const entries: PluginMarketplaceEntry[] = []
   const uses: ImageUse[] = []
-  for (const listed of marketplace.plugins) {
-    const entry = fill ? await fill(listed, readBlob) : listed
-    entries.push(entry)
+  for (const [plugin, entry] of marketplace.plugins.entries()) {
+    const discovered = discover ? await discover(entry, readBlob) : null
+    for (const reference of discovered ?? []) {
+      uses.push({ plugin, release: 0, ...reference })
+    }
     entry.releases?.forEach(({ images }, release) => {
-      const plugin = entries.length - 1
-      const use = (kind: PluginImageKind, image: CatalogImage | undefined): void => {
+      const use = (kind: ImageUse['kind'], image: CatalogImage | undefined): void => {
         if (image) {
-          uses.push({ plugin, release, kind, image })
+          uses.push({ plugin, release, kind, path: image.path, declared: image, alt: image.alt })
         }
       }
       use('icon', images?.icon)
@@ -119,34 +129,33 @@ export async function extractCatalogImages(
   }
   // Why by tier: in catalog order, a catalog past the budget spent it on early plugins' screenshots
   // and later cards showed no icon or cover. Array sort is stable, so ties keep catalog order.
-  const kept = new Set<ImageUse>()
+  const kept = new Map<ImageUse, CatalogImage>()
   for (const use of [...uses].sort((left, right) => budgetTier(left) - budgetTier(right))) {
-    if (await check(use)) {
-      kept.add(use)
+    const image = await check(use)
+    if (image) {
+      kept.set(use, image)
     }
   }
   const keptImages = new Map<string, PluginCatalogImages>()
   for (const use of uses) {
-    if (!kept.has(use)) {
+    const image = kept.get(use)
+    if (!image) {
       continue
     }
     const key = `${use.plugin}:${use.release}`
     const images = keptImages.get(key) ?? {}
     if (use.kind === 'screenshot') {
-      images.screenshots = [...(images.screenshots ?? []), use.image]
+      images.screenshots = [...(images.screenshots ?? []), image]
     } else {
-      images[use.kind === 'icon' ? 'icon' : 'cover'] = use.image
+      images[use.kind] = image
     }
     keptImages.set(key, images)
   }
-  const plugins = entries.map((entry, plugin) =>
+  const plugins = marketplace.plugins.map((entry, plugin) =>
     entry.releases
       ? {
           ...entry,
           releases: entry.releases.map((release, index): PluginCatalogRelease => {
-            if (!release.images) {
-              return release
-            }
             const { images: _declared, ...rest } = release
             const images = keptImages.get(`${plugin}:${index}`)
             return images ? { ...rest, images } : rest
