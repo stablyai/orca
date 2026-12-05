@@ -10,11 +10,18 @@ import {
   type PluginCliCatalogsSource
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 
+/** Panel and editor frames: only hosts that draw them (the desktop) pass these. */
+export type PluginRpcFrameServices = {
+  openDevTools: (pluginKey: string) => Promise<number>
+  clearStorage: (pluginKey: string) => Promise<void>
+}
+
 /** Headless RPC resolves these too; consent shares the desktop hash-keyed write path. */
 export function bindPluginRpcServices(
   store: Store,
   pluginService: PluginService,
-  catalogs: PluginCliCatalogsSource
+  catalogs: PluginCliCatalogsSource,
+  frames?: PluginRpcFrameServices
 ): void {
   setPluginServiceForRpc(pluginService, {
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
@@ -24,21 +31,13 @@ export function bindPluginRpcServices(
       store.updateSettings({ pluginSystemEnabled }, { notifyListeners: true }),
     setDevPluginPaths: (devPluginPaths) =>
       store.updateSettings({ devPluginPaths }, { notifyListeners: true }),
-    openFrameDevTools: async (pluginKey) => {
-      const { openPluginFrameGuestDevTools } =
-        await import('../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics')
-      return openPluginFrameGuestDevTools(pluginKey)
-    }
+    ...(frames ? { openFrameDevTools: frames.openDevTools } : {})
   })
   setPluginInstallServicesForRpc({
     pluginService,
     catalogs,
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
     store,
-    afterUninstall: async (pluginKey) => {
-      const { clearPluginFrameStorage } =
-        await import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
-      return clearPluginFrameStorage(pluginKey)
-    }
+    ...(frames ? { afterUninstall: frames.clearStorage } : {})
   })
 }
