@@ -213,8 +213,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   /** Read this runtime's own ownership table (N1; overrides OrcaRuntimeWithSidebarTemporal when active). */
-  protected resolveWorkspaceOwner(ws: WorkspaceIdentity): string {
-    return this.windowOwnership.ownerOf(ws)
+  protected resolveWorkspaceOwner(ws: WorkspaceIdentity, tabId?: string | null): string {
+    return this.windowOwnership.groups.ownerOfTab(ws, tabId)
   }
 
   protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {

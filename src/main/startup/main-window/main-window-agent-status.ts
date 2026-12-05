@@ -8,12 +8,7 @@ import {
   fullAppWindows,
   type AppWindowEntry
 } from '../../window/app-window-registry'
-import {
-  ownerOf,
-  sendToAllFullWindows,
-  sendToMainWindow,
-  sendToOwner
-} from '../../window/app-window-routing'
+import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { mainProcessState as state } from '../main-process-state'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
@@ -94,7 +89,8 @@ export function sendAgentStatusToFullWindows(
 ): void {
   const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
   windowTitleStatus.notifyWindowTitleAgentStatusEvent(statusEvent, ws)
-  const ownerKey = ws ? ownerOf(ws) : MAIN_WINDOW_KEY
+  const tabId = typeof statusEvent.tabId === 'string' ? statusEvent.tabId : null
+  const ownerKey = ws ? ownerOfTab(ws, tabId) : MAIN_WINDOW_KEY
   const paneKey = typeof statusEvent.paneKey === 'string' ? statusEvent.paneKey : null
   const isRealStateChange =
     statusEvent.programStatusOnly !== true && statusEvent.identityOnly !== true
@@ -245,11 +241,9 @@ export function installMainWindowAgentStatusListeners(
         providerSessionOnly: true
       }
       if (worktreeId) {
-        sendToOwner(
-          resolveAgentStatusWorkspace(worktreeId, connectionId),
-          'agentStatus:set',
-          providerSessionPayload
-        )
+        const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
+        const owner = appWindowByKey(ownerOfTab(ws, tabId))
+        owner?.window.webContents.send('agentStatus:set', providerSessionPayload)
       } else {
         sendToMainWindow('agentStatus:set', providerSessionPayload)
       }

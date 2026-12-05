@@ -71,8 +71,8 @@ export class WindowGroupOwnership {
   }
 
   /** The window drawing a tab; reads the layout only when the workspace has a claimed group. */
-  ownerOfTab(ws: WorkspaceIdentity, tabId: string): string {
-    return ownerOfTab(this.state, layoutReaderOf(this.ports()), ws, tabId)
+  ownerOfTab(ws: WorkspaceIdentity, tabId: string | null | undefined): string {
+    return ownerOfTab(this.state, layoutReaderOf(this.ports()), ws, tabId ?? undefined)
   }
 
   /** The window drawing a bound PTY's pane; the workspace's owner unless its tab is in a tab window. */

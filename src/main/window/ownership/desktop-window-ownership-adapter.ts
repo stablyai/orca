@@ -229,9 +229,13 @@ export function installDesktopWindowOwnershipAdapter(
   })
 
   // Wire M1's reveal-routing resolver; WindowOwnershipReader is wired once at runtime creation (H4).
-  setWorkspaceOwnerWindowResolver((worktreeId) =>
-    ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
-  )
+  // R4: a bound PTY in a split workspace reveals in the window drawing its tab.
+  setWorkspaceOwnerWindowResolver((worktreeId, ptyId) => {
+    const ptyOwner = ptyId ? runtime.windowOwnership.groups.ownerOfPty(ptyId) : undefined
+    return ptyOwner
+      ? appWindowByKey(ptyOwner)
+      : ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+  })
 
   // Register P4 restore filter and stage-1 openers BEFORE restoreSecondaryWindowsAfterPrimary (§6.5 step 5).
   const unregisterRestore = registerDesktopWindowOwnershipRestore({

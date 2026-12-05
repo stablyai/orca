@@ -8,7 +8,8 @@ import {
 } from '../host/full-window-broadcast-port'
 import {
   hasNonMainWorkspaceOwners,
-  ownerOfWorkspace
+  ownerOfWorkspace,
+  ownerOfWorkspaceTab
 } from '../runtime/window-ownership/window-ownership-reader'
 import {
   appWindowByKey,
@@ -79,6 +80,11 @@ export function hasNonMainWorkspaceOwner(): boolean {
 /** Workspace-owner: resolve the live window entry that owns a workspace, or null if closed. */
 export function ownerWindow(ws: WorkspaceIdentity): AppWindowEntry | null {
   return appWindowByKey(ownerOf(ws))
+}
+
+/** Tab-owner (R4): the window drawing a tab, which in a split workspace may be a tab window. */
+export function ownerOfTab(ws: WorkspaceIdentity, tabId: string | null | undefined): string {
+  return ownerOfWorkspaceTab(ws, tabId)
 }
 
 /** Workspace-owner: send directly to the live window owning a workspace. */

@@ -4,11 +4,13 @@ import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import {
+  appWindowByKey,
   focusedFullWindow,
   hasFullTrustWindow,
   windowOfSender
 } from '../../window/app-window-registry'
-import { ownerOf, ownerWindow } from '../../window/app-window-routing'
+import { ownerOfTab } from '../../window/app-window-routing'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 
 export type NotificationWorkspaceRuntime = Pick<OrcaRuntimeService, 'resolveWorkspaceIdentity'>
 
@@ -34,7 +36,8 @@ export function findNotificationTargetWindow(
 ): BrowserWindow | null {
   const ws = resolveNotificationWorkspace(request, runtime)
   if (ws) {
-    const owner = ownerWindow(ws)
+    const tabId = request?.paneKey ? parsePaneKey(request.paneKey)?.tabId : undefined
+    const owner = appWindowByKey(ownerOfTab(ws, tabId))
     if (owner) {
       return owner.window
     }
@@ -63,8 +66,10 @@ export function scopeNotificationRequestToOwner(
     return request
   }
   const senderWindow = windowOfSender(sender)
+  // R4: in a split workspace the active-tab check belongs to the window drawing the notified pane.
+  const tabId = request.paneKey ? parsePaneKey(request.paneKey)?.tabId : undefined
   const senderOwnsWorkspace = senderWindow
-    ? senderWindow.windowKey === ownerOf(ws)
+    ? senderWindow.windowKey === ownerOfTab(ws, tabId)
     : !hasFullTrustWindow()
   return senderOwnsWorkspace ? request : { ...request, isActiveWorktree: false }
 }
