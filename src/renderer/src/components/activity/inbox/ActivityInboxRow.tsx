@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,10 +16,12 @@ export type ActivityInboxRowPick = {
 // Seam-straddle offset (-top-3.5 = -14px) plus 2px shadow clearance above the row inside its clip ancestor.
 const SEAM_HEADROOM_PX = 16
 
+const VERTICAL_CLIP_VALUES = new Set(['auto', 'scroll', 'hidden', 'clip'])
+
 function findVerticalClipAncestor(element: HTMLElement): HTMLElement | null {
   let current = element.parentElement
   while (current) {
-    if (getComputedStyle(current).overflowY !== 'visible') {
+    if (VERTICAL_CLIP_VALUES.has(getComputedStyle(current).overflowY)) {
       return current
     }
     current = current.parentElement
@@ -82,41 +84,120 @@ export function ActivityInboxRow({
 }): React.JSX.Element {
   const isPopupRow = popupExpanded !== undefined
   const read = readState === 'read'
+  const hasActions = actions !== undefined
+  const localRowRef = useRef<HTMLDivElement | null>(null)
+  const activeFlagsRef = useRef({ hovered: false, focused: false })
+  const [active, setActive] = useState(false)
   const [nearViewportTop, setNearViewportTop] = useState(false)
   const insetActions = isFirst || nearViewportTop
 
-  const syncViewportHeadroom = (rowEl: HTMLDivElement): void => {
-    if (!actions || isFirst) {
+  const setRowRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      localRowRef.current = node
+      if (typeof ref === 'function') {
+        ref(node)
+      } else if (ref) {
+        ref.current = node
+      }
+    },
+    [ref]
+  )
+
+  const syncViewportHeadroom = useCallback(
+    (rowEl: HTMLDivElement): void => {
+      if (!hasActions || isFirst) {
+        return
+      }
+      const clipAncestor = findVerticalClipAncestor(rowEl)
+      const nextNearTop =
+        clipAncestor !== null &&
+        rowEl.getBoundingClientRect().top - clipAncestor.getBoundingClientRect().top <
+          SEAM_HEADROOM_PX
+      setNearViewportTop((current) => (current === nextNearTop ? current : nextNearTop))
+    },
+    [hasActions, isFirst]
+  )
+
+  // Keep placement fresh if the scroller moves while this single row is hovered or focused; zero listeners when idle.
+  useEffect(() => {
+    if (!active || !hasActions || isFirst) {
+      return
+    }
+    const rowEl = localRowRef.current
+    if (!rowEl) {
       return
     }
     const clipAncestor = findVerticalClipAncestor(rowEl)
-    const nextNearTop =
-      clipAncestor !== null &&
-      rowEl.getBoundingClientRect().top - clipAncestor.getBoundingClientRect().top <
+    if (!clipAncestor) {
+      return
+    }
+    const update = (): void => {
+      const nextNearTop =
+        rowEl.getBoundingClientRect().top - clipAncestor.getBoundingClientRect().top <
         SEAM_HEADROOM_PX
-    setNearViewportTop((current) => (current === nextNearTop ? current : nextNearTop))
-  }
+      setNearViewportTop((current) => (current === nextNearTop ? current : nextNearTop))
+    }
+    update()
+    clipAncestor.addEventListener('scroll', update, { passive: true })
+    return () => {
+      clipAncestor.removeEventListener('scroll', update)
+    }
+  }, [active, hasActions, isFirst])
 
   return (
     <div
-      ref={ref}
+      ref={setRowRef}
       role="listitem"
       data-activity-inbox-key={rowKey}
       data-activity-inbox-item-row-controls={isPopupRow ? 'true' : undefined}
       onPointerEnter={
-        actions && !isFirst ? (event) => syncViewportHeadroom(event.currentTarget) : undefined
-      }
-      onFocus={
-        actions && !isFirst
+        hasActions && !isFirst
           ? (event) => {
-              // Portaled popovers bubble React focus events through the row; ignore focus outside the row DOM.
-              if (event.currentTarget.contains(event.target)) {
-                syncViewportHeadroom(event.currentTarget)
+              activeFlagsRef.current.hovered = true
+              syncViewportHeadroom(event.currentTarget)
+              setActive(true)
+            }
+          : undefined
+      }
+      onPointerLeave={
+        hasActions && !isFirst
+          ? () => {
+              activeFlagsRef.current.hovered = false
+              if (!activeFlagsRef.current.focused) {
+                setActive(false)
               }
             }
           : undefined
       }
-      className="group/inbox-row relative pb-0.5 focus-within:z-10 hover:z-20"
+      onFocus={
+        hasActions && !isFirst
+          ? (event) => {
+              // Portaled popovers bubble React focus events through the row; ignore focus outside the row DOM.
+              if (event.currentTarget.contains(event.target)) {
+                activeFlagsRef.current.focused = true
+                syncViewportHeadroom(event.currentTarget)
+                setActive(true)
+              }
+            }
+          : undefined
+      }
+      onBlur={
+        hasActions && !isFirst
+          ? (event) => {
+              if (
+                event.relatedTarget instanceof Node &&
+                event.currentTarget.contains(event.relatedTarget)
+              ) {
+                return
+              }
+              activeFlagsRef.current.focused = false
+              if (!activeFlagsRef.current.hovered) {
+                setActive(false)
+              }
+            }
+          : undefined
+      }
+      className="group/inbox-row relative pb-0.5"
     >
       <button
         type="button"

@@ -186,7 +186,7 @@ export function VirtualizedList<TRow>({
       ref={containerRef}
       data-testid="virtualized-list"
       role={announceListPosition ? 'list' : undefined}
-      className="relative isolate w-full"
+      className="relative w-full"
       style={{ height: virtualizer.getTotalSize() }}
     >
       {virtualizer.getVirtualItems().map((item) => {
@@ -202,7 +202,7 @@ export function VirtualizedList<TRow>({
             role={announceListPosition ? 'listitem' : undefined}
             aria-setsize={announceListPosition ? announcedSetSize : undefined}
             aria-posinset={announceListPosition ? item.index + 1 : undefined}
-            className="absolute top-0 left-0 w-full focus-within:z-10 hover:z-20"
+            className="absolute top-0 left-0 w-full"
             // Item positions include scroller-wide scrollMargin; subtract it for container-relative placement.
             style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
           >
