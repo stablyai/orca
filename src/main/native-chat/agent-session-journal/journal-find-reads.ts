@@ -37,10 +37,13 @@ export type JournalFindTextsResult = {
   /** How many requested IDs this page covered, including IDs that no longer exist. */
   consumed: number
   /** Large projections return their count. Null means the row could not be searched. */
-  texts: ({ itemId: string; revision: number; request?: JournalFindBotRequest } & (
-    | { text: string }
-    | { count: number | null }
-  ))[]
+  texts: ({
+    itemId: string
+    revision: number
+    request?: JournalFindBotRequest
+    /** Searched as it stands now, but not kept: a later read may count it otherwise. */
+    unsettled?: true
+  } & ({ text: string } | { count: number | null }))[]
 }
 
 export type JournalSqlFindReads = {

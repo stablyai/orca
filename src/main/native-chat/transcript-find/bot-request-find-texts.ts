@@ -10,8 +10,17 @@ export function findBotRequestsAsShown(
   reads: JournalSqlFindReads,
   sessionId: string,
   /** What the host's record says of the message, as `bots.request.outcome` reads it. */
-  readRequest: (messageId: string) => BotRequestMailHostReading | null
+  readRequest: (messageId: string) => BotRequestMailHostReading
 ): JournalSqlFindReads {
+  // Unread, the row counts whole, as its card shows it then; Find keeps no count for it, so a later
+  // search reads the record again.
+  const shownHere = (messageId: string, mailbox: string): boolean | undefined => {
+    try {
+      return botRequestMailShownHere({ mailbox }, readRequest(messageId), sessionId)
+    } catch {
+      return undefined
+    }
+  }
   return {
     findRows: (after, signal) => reads.findRows(after, signal),
     findTexts: async (itemIds, foldedQuery, signal) => {
@@ -19,11 +28,12 @@ export function findBotRequestsAsShown(
       return {
         ...result,
         texts: result.texts.map(({ request, ...row }) => {
-          if (
-            !request ||
-            !botRequestMailShownHere(request, readRequest(request.messageId), sessionId)
-          ) {
+          if (!request) {
             return row
+          }
+          const shown = shownHere(request.messageId, request.mailbox)
+          if (!shown) {
+            return shown === undefined ? { ...row, unsettled: true as const } : row
           }
           const { itemId, revision } = row
           return 'text' in request

@@ -81,3 +81,22 @@ it('searches mail no chat confirms as it always has', async () => {
   })
   expect(whole.totalMatches).toBe(4)
 })
+
+it("counts a request whole while its record can't be read, and as shown once it can", async () => {
+  chatWithRequests()
+  let unread = true
+  const reads = findBotRequestsAsShown(journal.reads, BOT_REQUEST_FIXTURE_CHAT, (id) => {
+    if (unread) {
+      throw new Error('database is locked')
+    }
+    return { admitted: id !== 'msg_unknown', chatId: null }
+  })
+  // One Find cache across both searches, as one chat's Find keeps it.
+  const find = (query: string) => findInStructuredAgentSession(reads, `unread:${chats}`, { query })
+  // Unread, each request shows whole on its row, so Find counts its notes too.
+  expect((await find('answerAppears')).totalMatches).toBe(4)
+  unread = false
+  // The next search reads the record again and counts only what the rows now show.
+  expect((await find('answerAppears')).totalMatches).toBe(2)
+  expect((await find('tarball')).totalMatches).toBe(3)
+})

@@ -227,13 +227,9 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
         import('../bots-request-outcome')
       ])
       // A request another bot sent counts as the chat shows it: without Orca's notes once confirmed.
-      const reads = findBotRequestsAsShown(await host.journalReads(sessionId), sessionId, (id) => {
-        try {
-          return readBotRequestAdmission(ctx.runtime.getOrchestrationDb(), id)
-        } catch {
-          return null
-        }
-      })
+      const reads = findBotRequestsAsShown(await host.journalReads(sessionId), sessionId, (id) =>
+        readBotRequestAdmission(ctx.runtime.getOrchestrationDb(), id)
+      )
       return findInStructuredAgentSession(reads, sessionId, input, ctx.signal)
     }
   }),

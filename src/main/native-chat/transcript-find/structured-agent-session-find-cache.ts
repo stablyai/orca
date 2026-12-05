@@ -2,13 +2,18 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { unrefTimer } from '../../../shared/timers/unref-timer'
+import { scanNativeChatFindMatches } from '../../../shared/native-chat/find/native-chat-find-match-count'
 import type {
   JournalFindRow,
   JournalSqlFindReads
 } from '../agent-session-journal/journal-find-reads'
 
 type FindText = string | null
-type FindTextPage = Map<string, FindText | { count: number; foldedQuery: string } | undefined>
+/** `unsettled`: this search's count only, kept nowhere (JournalFindTextsResult). */
+type FindTextPage = Map<
+  string,
+  FindText | { count: number; foldedQuery: string; unsettled?: true } | undefined
+>
 type TextBatch = Promise<FindTextPage>
 type RevisionReads = {
   controller: AbortController
@@ -264,7 +269,12 @@ async function loadChunkTexts(
         texts.set(key, undefined)
         continue
       }
-      if ('count' in found && found.count !== null) {
+      if (found.unsettled) {
+        // Counted for this search only, never kept, so a later search reads the row again.
+        const count =
+          'text' in found ? scanNativeChatFindMatches(found.text, foldedQuery).count : found.count
+        texts.set(key, count === null ? undefined : { count, foldedQuery, unsettled: true })
+      } else if ('count' in found && found.count !== null) {
         texts.set(key, { count: found.count, foldedQuery })
       } else {
         const text = 'text' in found ? found.text : null
