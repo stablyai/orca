@@ -52,7 +52,8 @@ function takeGesture() {
   var event = pressing
   pressing = null
   // Event.NONE once dispatch ends: a timer or frame the visual starts from a press gets nothing.
-  return event && phaseOf(event) !== 0 ? key : null
+  // A re-dispatched event is no longer trusted, so a saved press can't be replayed either.
+  return event && event.isTrusted && phaseOf(event) !== 0 ? key : null
 }
 var host = window.parent
 // Nested under the phone shell's relay, the page that hosts the chat sits above it.

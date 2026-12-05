@@ -43,7 +43,7 @@ function bootVisual(channel: string) {
     phase = 2
     constructor(
       readonly name: string,
-      readonly isTrusted: boolean
+      public isTrusted: boolean
     ) {}
     get eventPhase(): number {
       return this.phase
@@ -76,6 +76,7 @@ function bootVisual(channel: string) {
       listeners.get('pointerdown')?.forEach((listener) => listener(event))
       during?.()
       event.phase = 0
+      return event
     },
     reply: (data: unknown) => fire('message', { source: host, data })
   }
@@ -146,7 +147,12 @@ it('carries the gesture key once per trusted press, only while it is dispatched'
   // A timer the visual starts from a press runs after dispatch, without the key.
   visual.press(true)
   await ask()
-  expect(gestures).toEqual([null, null, 'key', null, null])
+  // The visual re-dispatching a press it saved: dispatching again makes it untrusted.
+  const saved = visual.press(true)
+  saved.isTrusted = false
+  saved.phase = 2
+  await ask()
+  expect(gestures).toEqual([null, null, 'key', null, null, null])
 })
 
 it('never hands the gesture key to the visual through accessors it plants', async () => {
