@@ -30,6 +30,15 @@ function formatShortPoolWindowName(bucket: RateLimitBucket, t: Translate = trans
   )
 }
 
+export function antigravitySummaryPoolLabel(
+  p: ProviderRateLimits,
+  window: RateLimitWindow
+): string | null {
+  return p.provider === 'antigravity' && isGroupedUsagePool(window)
+    ? formatPoolGroupLabel(window.group, p.buckets ?? [])
+    : null
+}
+
 export function formatPoolRosterLabel(
   bucket: GroupedUsagePool,
   context: PoolGroupLabelContext,
