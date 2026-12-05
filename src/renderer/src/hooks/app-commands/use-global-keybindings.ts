@@ -20,7 +20,7 @@ import type {
   KeybindingActionId,
   PhysicalModifierToken
 } from '../../../../shared/keybindings/types'
-import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../../shared/plugins/contributions/plugin-command-actions'
+import { APP_COMMAND_LOOP_ACTION_IDS } from '@/lib/app-commands/app-command-loop-action-ids'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
@@ -240,7 +240,7 @@ export function useGlobalKeybindings(args: {
       ) {
         return
       }
-      for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
+      for (const actionId of APP_COMMAND_LOOP_ACTION_IDS) {
         if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
           return
         }
