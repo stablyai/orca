@@ -31147,7 +31147,7 @@
         "why": "Slack n’accepte plus le jeton enregistré de cet espace de travail.",
         "submit": "Reconnecter",
         "about": "À propos des jetons Slack",
-        "kept": "Orca Cloud conserve le nouveau jeton chiffré, vos prochains bots ici ne demanderont donc qu’un clic.",
+        "kept": "Orca Cloud conserve le nouveau jeton chiffré afin que vos prochains bots puissent le réutiliser ici.",
         "mineMac": "Le jeton de ce Mac a expiré. Collez-en un nouveau.",
         "mine": "Le jeton de cet ordinateur a expiré. Collez-en un nouveau.",
         "paste": "Collez un nouveau jeton pour vous reconnecter.",
