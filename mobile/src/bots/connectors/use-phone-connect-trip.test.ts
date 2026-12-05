@@ -5,13 +5,38 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { parseConnectorLinkUrl } from '../../../../src/shared/connectors/connector-return-link-url'
+import {
+  onPageConnectorReturn,
+  publishPageConnectorReturnWaiting
+} from '../../mobile-web-shell/bridge/page-lifecycle/bridge-connector-return'
+import { BRIDGE_CONNECTOR_RETURN_GRANT } from '../../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import {
+  createFakeBridgePortPair,
+  disposeBridgePortPair
+} from '../../mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness'
+import { createBridgeHost } from '../../mobile-web-shell/host-bridge/bridge-host'
+import { MOBILE_WEB_SHELL_GRANTS } from '../../mobile-web-shell/routing/page-route-policy'
+import {
+  clearShellConnectorReturnClaim,
+  forwardConnectorReturnToShell,
+  updateShellConnectorReturnClaim,
+  type ShellConnectorReturnOwner
+} from '../../mobile-web-shell/session/shell-connector-returns'
 import {
   createFakeRpcClient,
   type FakeRpcClient
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { sendHostStatusRead } from '../../query/host-status-query'
-import { usePastedGoogleSignIn } from './connect-in-phone-browser'
-import { publishConnectorReturnReach, takeConnectorReturn } from './connector-return-link'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { CONNECT_UPDATE_MOBILE, usePastedGoogleSignIn } from './connect-in-phone-browser'
+import {
+  deliverConnectorReturn,
+  hasWaitingConnectorReturn,
+  publishConnectorReturnClaimPublisher,
+  publishConnectorReturnReach,
+  takeConnectorReturn
+} from './connector-return-link'
 import { usePhoneConnectTrips } from './use-phone-connect-trip'
 
 const opened = vi.hoisted((): string[] => [])
@@ -33,7 +58,7 @@ let trips: Trips | null = null
 let pasted: Pasted | null = null
 let renderer: ReactTestRenderer | null = null
 
-function Harness({ client }: { client: FakeRpcClient }) {
+function Harness({ client }: { client: RpcClient }) {
   trips = usePhoneConnectTrips(client, 'wt-1', { show: () => {}, reopen: () => {} })
   const here =
     trips.current?.source === 'google' && trips.current.trip.status === 'waiting'
@@ -112,11 +137,11 @@ it("keeps today's not-routed on a host that can't take the sign-in back", async 
   expect(opened).toEqual([])
 })
 
-it("keeps Linear's and GitHub's not-routed where Open Orca's link can't reach the waiting trip", async () => {
+it("asks to update Orca Mobile for Linear and GitHub where Open Orca's link can't reach the waiting trip", async () => {
   const client = await connected([CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY])
   await startLinear(client)
   await answer(client, 'browser.tabCreate', null)
-  expect(trips!.current?.trip).toEqual({ status: 'failed', error: 'not_routed' })
+  expect(trips!.current?.trip).toEqual({ status: 'failed', error: CONNECT_UPDATE_MOBILE })
   await answer(client, 'bots.connect.cancel', { ok: true, value: null })
 
   trips!.shown.current = { source: 'github', refresh: async () => {} }
@@ -128,7 +153,7 @@ it("keeps Linear's and GitHub's not-routed where Open Orca's link can't reach th
   await answer(client, 'browser.tabCreate', null)
   expect(trips!.current).toMatchObject({
     source: 'github',
-    trip: { status: 'failed', error: 'not_routed' }
+    trip: { status: 'failed', error: CONNECT_UPDATE_MOBILE }
   })
   expect(client.requests.slice(answered).map((request) => request.method)).toEqual([
     'bots.connect.cancel'
@@ -290,4 +315,402 @@ it('drops a replaced fallback start that finishes in flight without opening or c
   expect(client.requests.slice(answered)).toEqual([])
   expect(takeConnectorReturn(`orca://linear/link?t=${RESULT}`)).toBe(true)
   expect(client.requests.slice(answered)).toEqual([])
+})
+
+it('routes GitHub Open Orca links strictly to the claiming document, resists stray links, and blocks resume swap through redemption', async () => {
+  const previousDocument = globalThis.document
+  // Minimal idle DOM stub so createPageSwapSafety answers true when no trip is active.
+  const idleDoc = {
+    addEventListener: () => {},
+    querySelectorAll: () => [],
+    querySelector: () => null
+  }
+  Object.defineProperty(globalThis, 'document', {
+    value: idleDoc,
+    configurable: true,
+    writable: true
+  })
+
+  let ownerA!: ShellConnectorReturnOwner
+  let ownerB!: ShellConnectorReturnOwner
+  const hostA = createFakeBridgePortPair({
+    rpc: createFakeRpcClient({ getLastConnectedAt: () => 1, getGeneration: () => 1 }),
+    onConnectorReturnClaim: (sources, reassert) =>
+      updateShellConnectorReturnClaim(ownerA, sources, reassert)
+  })
+  const hostB = createFakeBridgePortPair({
+    onConnectorReturnClaim: (sources, reassert) =>
+      updateShellConnectorReturnClaim(ownerB, sources, reassert)
+  })
+  ownerA = { deliver: (link) => hostA.host.sendConnectorReturn(link) }
+  ownerB = { deliver: (link) => hostB.host.sendConnectorReturn(link) }
+  const stopClaim = publishConnectorReturnClaimPublisher(hostA.client.claimConnectorReturns)
+  const stopListener = onPageConnectorReturn(deliverConnectorReturn)
+  const stopWaiting = publishPageConnectorReturnWaiting(hasWaitingConnectorReturn)
+  try {
+    await hostA.flush()
+    await hostB.flush()
+    const session = hostA.client.getShellSession()
+    expect(session?.grants.native).toContain(BRIDGE_CONNECTOR_RETURN_GRANT)
+    publishConnectorReturnReach(
+      session?.grants.native.includes(BRIDGE_CONNECTOR_RETURN_GRANT) === true
+    )
+
+    // Baseline: an idle document approves resume swap before any trip starts.
+    hostA.host.sendAppFrame({ type: 'appInactive' })
+    hostA.host.sendAppFrame({ type: 'appResumed', round: 1, reloading: true })
+    await hostA.flush()
+    expect(hostA.readToShell()).toContainEqual({
+      v: 1,
+      type: 'notify',
+      name: 'swapSafe',
+      safe: true,
+      round: 1
+    })
+
+    // Unclaimed return links are dropped instead of reaching any WebView.
+    const validLink = parseConnectorLinkUrl(`orca://github/link?t=${RESULT}`)!
+    expect(forwardConnectorReturnToShell(validLink)).toBe(false)
+    expect(hostB.host.sendConnectorReturn(validLink)).toBe(false)
+
+    void sendHostStatusRead(hostA.client)
+    await hostA.flush()
+    await answer(hostA.rpc, 'status.get', {
+      capabilities: [CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY]
+    })
+    await hostA.flush()
+
+    await act(async () => {
+      renderer = create(createElement(Harness, { client: hostA.client }))
+    })
+    trips!.shown.current = { source: 'github', refresh: async () => {} }
+    act(() => trips!.start({ source: 'github', switchAccount: false }))
+    await hostA.flush()
+    await answer(hostA.rpc, 'bots.connect.start', {
+      ok: true,
+      value: { tripId: 't-gh-1', authorizeUrl: 'https://github.com/login/oauth/authorize?state=s1' }
+    })
+    await hostA.flush()
+    await answer(hostA.rpc, 'browser.tabCreate', null)
+    await hostA.flush()
+    expect(
+      await answer(hostA.rpc, 'bots.connect.start', {
+        ok: true,
+        value: {
+          tripId: 't-gh-2',
+          authorizeUrl: 'https://github.com/login/oauth/authorize?state=s2'
+        }
+      })
+    ).toEqual({ source: 'github', switchAccount: false, returnTo: 'client' })
+    await hostA.flush()
+    expect(opened).toEqual(['https://github.com/login/oauth/authorize?state=s2'])
+    expect(hasWaitingConnectorReturn()).toBe(true)
+
+    // While waiting, resume swap must be refused.
+    hostA.host.sendAppFrame({ type: 'appInactive' })
+    hostA.host.sendAppFrame({ type: 'appResumed', round: 2, reloading: true })
+    await hostA.flush()
+    expect(hostA.readToShell()).toContainEqual({
+      v: 1,
+      type: 'notify',
+      name: 'swapSafe',
+      safe: false,
+      round: 2
+    })
+
+    // A malformed code is ignored without hitting the server or ending the trip.
+    const garbageLink = parseConnectorLinkUrl('orca://github/link?t=garbage')!
+    await act(async () => {
+      expect(forwardConnectorReturnToShell(garbageLink)).toBe(true)
+      await hostA.flush()
+    })
+    expect(hostA.rpc.requests).toHaveLength(answered)
+
+    // A stranger's wrong_account result leaves the trip waiting for the real link.
+    const foreignLink = parseConnectorLinkUrl(`orca://github/link?t=${'x'.repeat(43)}`)!
+    await act(async () => {
+      expect(forwardConnectorReturnToShell(foreignLink)).toBe(true)
+      await hostA.flush()
+    })
+    expect(
+      await answer(hostA.rpc, 'bots.connect.redeem', { ok: false, error: 'wrong_account' })
+    ).toEqual({
+      source: 'github',
+      result: 'x'.repeat(43)
+    })
+    await hostA.flush()
+    expect(trips!.current?.trip).toMatchObject({ status: 'waiting' })
+
+    // Deliver the legitimate return link; hostB never receives it, and resume swap stays blocked while redeem is in flight.
+    hostA.host.sendAppFrame({ type: 'appInactive' })
+    await hostA.flush()
+    await act(async () => {
+      expect(forwardConnectorReturnToShell(validLink)).toBe(true)
+      await hostA.flush()
+      await hostB.flush()
+    })
+    expect(hostB.readToPage().some((frame) => frame.type === 'connectorReturn')).toBe(false)
+    expect(hostA.readToPage()).toContainEqual({
+      v: 1,
+      type: 'connectorReturn',
+      source: 'github',
+      token: RESULT
+    })
+    // bots.connect.redeem started after appInactive (not in sentBeforeLeaving) and is still in flight.
+    expect(hostA.rpc.requests[answered]?.method).toBe('bots.connect.redeem')
+    hostA.host.sendAppFrame({ type: 'appResumed', round: 3, reloading: true })
+    await hostA.flush()
+    expect(hostA.readToShell()).toContainEqual({
+      v: 1,
+      type: 'notify',
+      name: 'swapSafe',
+      safe: false,
+      round: 3
+    })
+
+    expect(await answer(hostA.rpc, 'bots.connect.redeem', { ok: true, value: LINKED })).toEqual({
+      source: 'github',
+      result: RESULT
+    })
+    await hostA.flush()
+    expect(trips!.current?.trip).toEqual({ status: 'linked', link: LINKED })
+    // Claim released once linked: replays drop at the shell and resume swap is allowed again.
+    expect(forwardConnectorReturnToShell(validLink)).toBe(false)
+    hostA.host.sendAppFrame({ type: 'appInactive' })
+    hostA.host.sendAppFrame({ type: 'appResumed', round: 4, reloading: true })
+    await hostA.flush()
+    expect(hostA.readToShell()).toContainEqual({
+      v: 1,
+      type: 'notify',
+      name: 'swapSafe',
+      safe: true,
+      round: 4
+    })
+    expect(hostA.diagnostics).toEqual([])
+    expect(hostB.diagnostics).toEqual([])
+  } finally {
+    stopWaiting()
+    stopListener()
+    stopClaim()
+    clearShellConnectorReturnClaim(ownerA)
+    clearShellConnectorReturnClaim(ownerB)
+    await disposeBridgePortPair(hostA)
+    await disposeBridgePortPair(hostB)
+    Object.defineProperty(globalThis, 'document', {
+      value: previousDocument,
+      configurable: true,
+      writable: true
+    })
+  }
+})
+
+it('refuses connectorReturn on legacy pages and preserves claims across host rebuilds', () => {
+  const link = parseConnectorLinkUrl(`orca://github/link?t=${RESULT}`)!
+  const legacyPosts: string[] = []
+  const legacyHost = createBridgeHost({
+    client: createFakeRpcClient(),
+    post: (json) => {
+      legacyPosts.push(json)
+      return Promise.resolve()
+    },
+    buildId: 'build-legacy',
+    sessionId: 'session-legacy',
+    route: { pathname: '/h/host-a' },
+    pageRoutes: ['/h/[hostId]'],
+    routeGrants: MOBILE_WEB_SHELL_GRANTS,
+    sessionEstablished: false,
+    host: { id: 'host-a', name: 'Host A', endpoint: 'ws://host-a', lastConnected: 0 },
+    readClientIdentity: () => 'device-a',
+    readStorage: () => ({ storage: {}, storageOversize: [] }),
+    onStorageWrite: () => {},
+    onNavigate: () => {},
+    serveNativeVerb: () => Promise.resolve({}),
+    onExternalLink: () => {},
+    onHaptic: () => {},
+    onNavigateBack: () => 'popped',
+    onPageFault: () => {},
+    onPageReady: () => {},
+    onPagePainted: () => {},
+    onPageBackClaim: () => {},
+    onPageLocation: () => {},
+    onRouteParamClear: () => {},
+    onRouteRefused: () => {}
+  })
+  legacyHost.receive(JSON.stringify({ v: 1, type: 'ready' }))
+  expect(legacyHost.sendConnectorReturn(link)).toBe(false)
+  expect(legacyPosts.some((json) => JSON.parse(json).type === 'connectorReturn')).toBe(false)
+
+  legacyHost.receive(JSON.stringify({ v: 1, type: 'ready', connectorReturnFrames: true }))
+  // Without an active claim, even a modern document refuses connector return delivery.
+  expect(legacyHost.sendConnectorReturn(link)).toBe(false)
+  legacyHost.receive(
+    JSON.stringify({ v: 1, type: 'notify', name: 'connectorReturnClaim', sources: ['github'] })
+  )
+  const retained = legacyHost.readSessionBack()
+  expect(retained.connectorReturnFrames).toBe(true)
+  expect(retained.connectorReturnSources).toEqual(['github'])
+  legacyHost.dispose()
+
+  const rebuiltPosts: string[] = []
+  const rebuiltHost = createBridgeHost({
+    client: createFakeRpcClient(),
+    post: (json) => {
+      rebuiltPosts.push(json)
+      return Promise.resolve()
+    },
+    buildId: 'build-modern',
+    sessionId: 'session-legacy',
+    route: { pathname: '/h/host-a' },
+    pageRoutes: ['/h/[hostId]'],
+    routeGrants: MOBILE_WEB_SHELL_GRANTS,
+    sessionEstablished: true,
+    sessionBack: retained,
+    host: { id: 'host-a', name: 'Host A', endpoint: 'ws://host-a', lastConnected: 0 },
+    readClientIdentity: () => 'device-a',
+    readStorage: () => ({ storage: {}, storageOversize: [] }),
+    onStorageWrite: () => {},
+    onNavigate: () => {},
+    serveNativeVerb: () => Promise.resolve({}),
+    onExternalLink: () => {},
+    onHaptic: () => {},
+    onNavigateBack: () => 'popped',
+    onPageFault: () => {},
+    onPageReady: () => {},
+    onPagePainted: () => {},
+    onPageBackClaim: () => {},
+    onPageLocation: () => {},
+    onRouteParamClear: () => {},
+    onRouteRefused: () => {}
+  })
+  expect(rebuiltHost.sendConnectorReturn(link)).toBe(true)
+  expect(rebuiltPosts).toEqual([
+    JSON.stringify({ v: 1, type: 'connectorReturn', source: 'github', token: RESULT })
+  ])
+  rebuiltHost.dispose()
+})
+
+it('does not let a keyboard-inset reassert from an earlier claimant steal same-provider ownership', async () => {
+  let ownerA!: ShellConnectorReturnOwner
+  let ownerB!: ShellConnectorReturnOwner
+  const hostA = createFakeBridgePortPair({
+    onConnectorReturnClaim: (sources, reassert) =>
+      updateShellConnectorReturnClaim(ownerA, sources, reassert)
+  })
+  const hostB = createFakeBridgePortPair({
+    onConnectorReturnClaim: (sources, reassert) =>
+      updateShellConnectorReturnClaim(ownerB, sources, reassert)
+  })
+  ownerA = { deliver: (link) => hostA.host.sendConnectorReturn(link) }
+  ownerB = { deliver: (link) => hostB.host.sendConnectorReturn(link) }
+  try {
+    await hostA.flush()
+    await hostB.flush()
+    hostA.client.claimConnectorReturns(['github'])
+    await hostA.flush()
+    hostB.client.claimConnectorReturns(['github'])
+    await hostB.flush()
+
+    // Document A receives a keyboard-inset init and reasserts its claim: B must keep ownership.
+    hostA.host.publishKeyboardInset(280)
+    await hostA.flush()
+
+    const link = parseConnectorLinkUrl(`orca://github/link?t=${RESULT}`)!
+    expect(forwardConnectorReturnToShell(link)).toBe(true)
+    await hostA.flush()
+    await hostB.flush()
+    expect(hostA.readToPage().some((frame) => frame.type === 'connectorReturn')).toBe(false)
+    expect(hostB.readToPage()).toContainEqual({
+      v: 1,
+      type: 'connectorReturn',
+      source: 'github',
+      token: RESULT
+    })
+  } finally {
+    clearShellConnectorReturnClaim(ownerA)
+    clearShellConnectorReturnClaim(ownerB)
+    await disposeBridgePortPair(hostA)
+    await disposeBridgePortPair(hostB)
+  }
+})
+
+it('keeps resume swap protection active if the return-link timeout fires while redemption is still pending', async () => {
+  vi.useFakeTimers()
+  const previousDocument = globalThis.document
+  Object.defineProperty(globalThis, 'document', {
+    value: {
+      addEventListener: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null
+    },
+    configurable: true,
+    writable: true
+  })
+  const pair = createFakeBridgePortPair({
+    rpc: createFakeRpcClient({ getLastConnectedAt: () => 1, getGeneration: () => 1 })
+  })
+  const stopListener = onPageConnectorReturn(deliverConnectorReturn)
+  const stopWaiting = publishPageConnectorReturnWaiting(hasWaitingConnectorReturn)
+  try {
+    await pair.flush()
+    publishConnectorReturnReach(true)
+    void sendHostStatusRead(pair.client)
+    await pair.flush()
+    await answer(pair.rpc, 'status.get', {
+      capabilities: [CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY]
+    })
+    await pair.flush()
+    await act(async () => {
+      renderer = create(createElement(Harness, { client: pair.client }))
+    })
+    trips!.shown.current = { source: 'github', refresh: async () => {} }
+    act(() => trips!.start({ source: 'github', switchAccount: false }))
+    await pair.flush()
+    await answer(pair.rpc, 'bots.connect.start', {
+      ok: true,
+      value: { tripId: 't1', authorizeUrl: 'https://github.com/login/oauth/authorize?state=s1' }
+    })
+    await pair.flush()
+    await answer(pair.rpc, 'browser.tabCreate', null)
+    await pair.flush()
+    await answer(pair.rpc, 'bots.connect.start', {
+      ok: true,
+      value: { tripId: 't2', authorizeUrl: 'https://github.com/login/oauth/authorize?state=s2' }
+    })
+    await pair.flush()
+
+    pair.host.sendAppFrame({ type: 'appInactive' })
+    await pair.flush()
+    await act(async () => {
+      expect(takeConnectorReturn(`orca://github/link?t=${RESULT}`)).toBe(true)
+      await pair.flush()
+    })
+    expect(pair.rpc.requests[answered]?.method).toBe('bots.connect.redeem')
+
+    // Expire the 10-minute return-link deadline while bots.connect.redeem is still in flight.
+    vi.advanceTimersByTime(10 * 60_000 + 1)
+    expect(hasWaitingConnectorReturn()).toBe(true)
+    pair.host.sendAppFrame({ type: 'appResumed', round: 1, reloading: true })
+    await pair.flush()
+    expect(pair.readToShell()).toContainEqual({
+      v: 1,
+      type: 'notify',
+      name: 'swapSafe',
+      safe: false,
+      round: 1
+    })
+
+    await answer(pair.rpc, 'bots.connect.redeem', { ok: true, value: LINKED })
+    await pair.flush()
+    expect(hasWaitingConnectorReturn()).toBe(false)
+  } finally {
+    vi.useRealTimers()
+    stopWaiting()
+    stopListener()
+    await disposeBridgePortPair(pair)
+    Object.defineProperty(globalThis, 'document', {
+      value: previousDocument,
+      configurable: true,
+      writable: true
+    })
+  }
 })

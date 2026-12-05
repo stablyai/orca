@@ -1,3 +1,6 @@
+import { emitPageAppInactive } from './bridge-app-inactive'
+import { isPageConnectorReturnWaiting } from './bridge-connector-return'
+
 type EditableField = Element & { readonly readOnly?: boolean; readonly disabled?: boolean }
 
 const FIELDS = 'textarea, input, [contenteditable]:not([contenteditable="false"])'
@@ -95,5 +98,42 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
     },
     disarm,
     navigated: () => carried.clear()
+  }
+}
+
+export type BridgeAppPresence = {
+  acceptAppInactive: () => void
+  acceptAppResumed: (round: number, reloading: boolean) => void
+  navigated: () => void
+}
+
+/** Tracks in-flight requests across app-backgrounding and answers resume swap-safety rounds. */
+export function createBridgeAppPresence(args: {
+  requestIds: () => readonly string[]
+  hasRequest: (id: string) => boolean
+  notifySwapSafe: (safe: boolean, round: number) => void
+}): BridgeAppPresence {
+  let sentBeforeLeaving: readonly string[] | null = null
+  const pageDocument: Document | undefined = globalThis.document
+  const swapSafety = pageDocument === undefined ? null : createPageSwapSafety(pageDocument)
+  return {
+    acceptAppInactive: () => {
+      sentBeforeLeaving = args.requestIds()
+      swapSafety?.disarm()
+      emitPageAppInactive()
+    },
+    acceptAppResumed: (round, reloading) => {
+      const sent = sentBeforeLeaving
+      const safe =
+        sent !== null &&
+        swapSafety !== null &&
+        !isPageConnectorReturnWaiting() &&
+        swapSafety.answer(
+          sent.some(args.hasRequest),
+          reloading ? () => args.notifySwapSafe(false, round) : null
+        )
+      args.notifySwapSafe(safe, round)
+    },
+    navigated: () => swapSafety?.navigated()
   }
 }

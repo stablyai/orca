@@ -23,9 +23,20 @@ import {
   storageReadResultSchema
 } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import {
+  BRIDGE_CONNECTOR_RETURN_GRANT,
   BRIDGE_HOST_CATALOGS_GRANT,
   bridgeExternalLinkMaxChars
 } from '../src/mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import {
+  onPageConnectorReturn,
+  publishPageConnectorReturnWaiting
+} from '../src/mobile-web-shell/bridge/page-lifecycle/bridge-connector-return'
+import {
+  deliverConnectorReturn,
+  hasWaitingConnectorReturn,
+  publishConnectorReturnClaimPublisher,
+  publishConnectorReturnReach
+} from '../src/bots/connectors/connector-return-link'
 import {
   publishPageStorage,
   refreshPageTerminalSettings
@@ -222,6 +233,13 @@ bootstrapShellPage({
       bridgeExternalLinkMaxChars((grant) => session.grants.native.includes(grant))
     )
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))
+    const canReturnConnectorLinks = session.grants.native.includes(BRIDGE_CONNECTOR_RETURN_GRANT)
+    publishConnectorReturnReach(canReturnConnectorLinks)
+    if (canReturnConnectorLinks) {
+      publishConnectorReturnClaimPublisher(client.claimConnectorReturns)
+      onPageConnectorReturn(deliverConnectorReturn)
+      publishPageConnectorReturnWaiting(hasWaitingConnectorReturn)
+    }
     // Expose shell keyboard height to hooks and plain functions.
     publishShellKeyboardSource({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
