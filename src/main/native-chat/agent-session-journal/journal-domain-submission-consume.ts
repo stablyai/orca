@@ -18,6 +18,7 @@ import {
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
 import { queuePauseHoldingInContext } from './queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail-eligibility'
+import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 
@@ -96,7 +97,7 @@ export function nextJournalDomainQueueCard(
       if (automatic && row.edit_held) {
         return { kind: 'selected', card: null }
       }
-      const { card } = readJournalDomainQueueRow(target.sessionId, row)
+      const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
       after = { position: card.position, messageId: card.messageId }
       if (
         card.state !== 'waiting' ||
@@ -130,7 +131,14 @@ export function nextJournalDomainQueueCard(
           continue
         }
       }
-      return { kind: 'selected', card, owed }
+      return {
+        kind: 'selected',
+        card: {
+          ...card,
+          fingerprint: agentSessionSendBodyFingerprint(target.sessionId, card.body)
+        },
+        owed
+      }
     }
     if (rows.length < 64) {
       return { kind: 'selected', card: null }

@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { structuredAgentSessionMessageSendMutation } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -139,13 +141,15 @@ export async function runAntigravityNotFoundContinue(
     return 'superseded'
   }
   const expectedRuntimeFence = record.lease.runtimeFence
+  const clientOperationId = autoContinueOperationId(dispatch)
   const mutation = structuredAgentSessionMessageSendMutation({
     sessionId: request.sessionId,
-    clientOperationId: autoContinueOperationId(dispatch),
+    clientOperationId,
     expectedRuntimeFence,
     body: CONTINUE_BODY,
     failedTurnContinuationOfTurnItemId: request.id
   })
+  let cancelledAfterAdmit = false
   try {
     const result = await host.send(AUTO_CONTINUE_CALLER, {
       ...mutation,
@@ -161,14 +165,38 @@ export async function runAntigravityNotFoundContinue(
         if (current.lease.runtimeFence !== expectedRuntimeFence) {
           throw new FenceChangedError()
         }
+      },
+      // Re-check before wakeDelivery fires in case a context-only worker-stop committed mid-write.
+      admitted: async () => {
+        if (!input.isDispatchOpen()) {
+          cancelledAfterAdmit = true
+          await host.settleLateDispatch({
+            sessionId: request.sessionId,
+            clientMessageId: clientOperationId,
+            state: 'rejected',
+            unrun: true,
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+              { surface: 'rejection' }
+            )
+          })
+        }
       }
     })
     if (result.ok) {
+      if (cancelledAfterAdmit) {
+        return 'superseded'
+      }
       if (
         input.isDispatchOpen() &&
         (!result.replayed || readAutoContinuedRequestId(db, dispatch.id) === null)
       ) {
-        input.recordContinued()
+        if (!input.recordContinued() && input.isDispatchOpen()) {
+          await new Promise((resolve) => setImmediate(resolve))
+          if (input.isDispatchOpen() && readAutoContinuedRequestId(db, dispatch.id) === null) {
+            input.recordContinued()
+          }
+        }
       }
       return result.replayed ? 'already-continued-this-turn' : 'continued'
     }

@@ -52,7 +52,7 @@ describe('supervised Antigravity NOT_FOUND (code 404) one-shot auto-continue', (
   it('cannot reset the one-shot cap when the first coordinator notice write fails', async () => {
     const h = await createSupervisedHarness()
     const first = await h.appendFailedTurn('turn-1', EXACT_404_WARNING)
-    const insertSpy = vi.spyOn(h.db, 'insertMessage').mockImplementationOnce(() => {
+    const insertSpy = vi.spyOn(h.db, 'insertMessage').mockImplementation(() => {
       throw new Error('SQLITE_BUSY')
     })
     await escalateChatWorkerError(first.failure, h.deps)
@@ -74,7 +74,7 @@ describe('supervised Antigravity NOT_FOUND (code 404) one-shot auto-continue', (
     })
   })
 
-  it('recovers a transient coordinator-notice write failure on duplicate delivery of the same turn', async () => {
+  it('recovers a single transient coordinator-notice write failure automatically without a second failure delivery', async () => {
     const h = await createSupervisedHarness()
     const first = await h.appendFailedTurn('turn-1', EXACT_404_WARNING)
     const insertSpy = vi.spyOn(h.db, 'insertMessage').mockImplementationOnce(() => {
@@ -82,9 +82,7 @@ describe('supervised Antigravity NOT_FOUND (code 404) one-shot auto-continue', (
     })
     await escalateChatWorkerError(first.failure, h.deps)
     insertSpy.mockRestore()
-    expect(h.coordinatorMail()).toHaveLength(0)
 
-    await escalateChatWorkerError(first.failure, h.deps)
     expect(await h.hostContinuations()).toHaveLength(1)
     expect(h.coordinatorMail().map((m) => m.type)).toEqual(['status'])
   })
@@ -333,6 +331,51 @@ describe('supervised Antigravity NOT_FOUND (code 404) one-shot auto-continue', (
     const normal = translateAntigravityTurn([`Note: ${EXACT_404_WARNING}`])
     expect(normal.ending).toMatchObject({ state: 'completed', outcome: 'success' })
     expect(COORDINATOR).not.toBe(WORKER)
+  })
+
+  it('does not let an open draft editor ahead of coordinator mail wedge continuation', async () => {
+    const h = await createSupervisedHarness({
+      queuedAgentMessageOwed: () => 'owed'
+    })
+    await h.appendRunningTurn('turn-1')
+    const draft = await h.rig.send('personal draft being edited', 'queue-if-active').result
+    expect(draft.ok && 'queued' in draft.value).toBe(true)
+    const draftId = draft.ok && 'queued' in draft.value ? draft.value.queued.messageId : ''
+    const card = await h.journal.queuedMessages.get(draftId)
+    expect(card).not.toBeNull()
+    await h.journal.queuedMessages.editLeases.acquire(
+      { callerKey: 'client-1', editId: 'edit-1' },
+      { messageId: draftId, fingerprint: card!.fingerprint }
+    )
+    const mail = await h.rig.send('coordinator mail behind edit-held draft', 'queue-if-active', {
+      internal: true,
+      from: h.coordinatorMailSource()
+    }).result
+    expect(mail.ok && 'queued' in mail.value).toBe(true)
+
+    const failed = await h.appendFailedTurn('turn-1', EXACT_404_WARNING)
+    await escalateChatWorkerError(failed.failure, h.deps)
+
+    expect(await h.hostContinuations()).toHaveLength(1)
+    expect(h.coordinatorMail().map((m) => m.type)).toEqual(['status'])
+  })
+
+  it('cancels admitted continuation before delivery if a context-only worker-stop commits mid-write', async () => {
+    const h = await createSupervisedHarness()
+    const failed = await h.appendFailedTurn('turn-1', EXACT_404_WARNING)
+    const realSend = h.host.send.bind(h.host)
+    h.host.send = (caller, params) =>
+      realSend(caller, {
+        ...params,
+        admitted: async () => {
+          h.db.beginWorkerStop(h.dispatch!.id, 'rt-1')
+          await params.admitted?.()
+        }
+      })
+    await escalateChatWorkerError(failed.failure, h.deps)
+    expect(await h.hostContinuations()).toHaveLength(0)
+    expect(h.dispatchedTexts()).toHaveLength(0)
+    expect(h.coordinatorMail()).toHaveLength(0)
   })
 
   it('does not escalate an exhausted-budget 404 when the chat is closed or Chat-Stopped', async () => {

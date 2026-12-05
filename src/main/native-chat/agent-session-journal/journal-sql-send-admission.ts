@@ -7,11 +7,12 @@ import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { journalDomainLinkedInputs } from './journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
-import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
 import {
-  isJournalSqlLatestFailedTurn,
-  readJournalSqlUsageLimitCut
-} from './journal-sql-status-cuts'
+  readJournalDomainQueuePauseContext,
+  readJournalDomainQueueStopState
+} from './journal-domain-queue-pauses'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
 import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
@@ -156,6 +157,17 @@ export function applyJournalSqlSendAdmission(
   }
   const settleCarried = () =>
     settleJournalDomainCarriedCards(db, scope, id, carried, { fence: input.fence, savedAt })
+  const failedTurn =
+    operation.continuationOfTurnItemId !== undefined && operation.continuationMode === 'failed-turn'
+  if (failedTurn) {
+    const stop = readJournalDomainQueueStopState(db, scope)
+    if (
+      !isJournalSqlLatestFailedTurn(eligibility.context, operation.continuationOfTurnItemId!) ||
+      journalQueueStopHolds(stop.marks, stop.latestAcceptedTurnSequence)
+    ) {
+      return superseded()
+    }
+  }
   let queue = false
   let staleMail = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
@@ -172,7 +184,7 @@ export function applyJournalSqlSendAdmission(
       const next = nextJournalDomainQueueCard(db, scope, {
         reopenFloor: facts.reopenFloor ?? null,
         now: savedAt,
-        automatic: false,
+        automatic: failedTurn,
         steer: false,
         mail: facts.mail
       })
@@ -183,38 +195,29 @@ export function applyJournalSqlSendAdmission(
       staleMail = next.card !== null && next.owed === 'stale'
     }
   }
-  // A message for another agent waits as a card, whose dispatch switches agents right before it.
   if (input.targetSelection) {
     queue = true
   }
-  if (operation.continuationOfTurnItemId !== undefined) {
-    if (operation.continuationMode === 'failed-turn') {
-      const pause = readJournalDomainQueuePauseContext(db, scope, facts.reopenFloor ?? null, [])
-      if (
-        !isJournalSqlLatestFailedTurn(eligibility.context, operation.continuationOfTurnItemId) ||
-        journalQueueStopHolds(pause.marks, pause.latestAcceptedTurnSequence)
-      ) {
-        return superseded()
-      }
-      if (queue) {
-        return staleMail
-          ? empty({
-              kind: 'refused',
-              refusal: refuse(
-                'agent_session_operation_invalid',
-                { reason: 'messagesUnsettled' },
-                'Queued coordinator mail is stale; check the chat before continuing.'
-              )
-            })
-          : superseded()
-      }
-    } else if (
-      queue ||
+  if (failedTurn && queue) {
+    return staleMail
+      ? empty({
+          kind: 'refused',
+          refusal: refuse(
+            'agent_session_operation_invalid',
+            { reason: 'messagesUnsettled' },
+            'Queued coordinator mail is stale; check the chat before continuing.'
+          )
+        })
+      : superseded()
+  }
+  if (
+    !failedTurn &&
+    operation.continuationOfTurnItemId !== undefined &&
+    (queue ||
       readJournalSqlUsageLimitCut(eligibility.context)?.turnItemId !==
-        operation.continuationOfTurnItemId
-    ) {
-      return superseded()
-    }
+        operation.continuationOfTurnItemId)
+  ) {
+    return superseded()
   }
   if (queue) {
     // Cards this message carries leave the queue with it; its own body already holds their text.

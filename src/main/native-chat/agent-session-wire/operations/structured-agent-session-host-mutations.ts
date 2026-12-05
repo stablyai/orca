@@ -78,7 +78,7 @@ export function sendStructuredAgentSessionTurn(
     personsMessage?: true
     beforeRun?: () => void | Promise<void>
     /** The journal has the message: called as soon as its admission commits. */
-    admitted?: () => void
+    admitted?: () => void | Promise<void>
   } & Parameters<typeof sendTellingAdmitted>[2] &
     StructuredSendHostParams,
   arrival?: Parameters<typeof sendPreparation>[2]
@@ -112,7 +112,7 @@ export function sendStructuredAgentSessionTurn(
               admitStructuredAgentSessionSend(context, ctx, params)
             )
             if (sent.ok) {
-              params.admitted?.()
+              await params.admitted?.()
             } else {
               forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
             }
