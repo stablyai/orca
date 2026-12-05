@@ -531,6 +531,7 @@ const ORCA_CLI_MARKDOWN = [
   "- `terminals[].agentIdentity`, when present, is only the agent type (e.g. `codex`), not a session identity, so two Codex panes share it. To find a specific agent's terminal, join `worktree ps --json` `agents[].paneKey` (`<tabId>:<leafId>`) to the `tabId` and `leafId` of a `terminal list` row to get its handle.",
   "- `terminal switch` asks an Orca window to show a terminal, so run it only when the user asked to switch. Commands that act on one terminal take `--terminal <handle>`, so they never need a switch.",
   "- `terminal switch --environment <name>` asks that server's window first, then this machine's desktop app if the server succeeds without confirming; `navigated: false` means neither confirmed it.",
+  "- Add `--here` to `terminal switch` or `worktree activate` with `--environment` when the user is at this computer and wants the server's terminal or worktree shown here: only the Orca window on this computer is asked, never the server's.",
   "- Use `terminal read` before `terminal send` unless the next input is obvious.",
   "- `terminal read` returns accumulated output with escape sequences stripped, not the rendered screen, so anything that repaints (shells, progress bars, TUIs) reads as stacked fragments. Use `--screen` whenever the answer depends on what the terminal actually shows.",
   "- `--screen` and `--cursor` are mutually exclusive: a screen read is the current frame and has no history to page.",

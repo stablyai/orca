@@ -12,6 +12,9 @@ export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
   if (activated === false) {
     return false
   }
+  if (target.tabId === null) {
+    return true
+  }
   activateTabAndFocusPane(target.tabId, target.leafId, { flashFocusedPane: true })
   activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
   return true

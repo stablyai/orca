@@ -60,10 +60,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['worktree', 'activate'],
     summary: 'Ask its host to open a worktree, waking a sleeping recipe VM behind it',
-    usage: 'orca worktree activate --worktree <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    usage: 'orca worktree activate --worktree <selector> [--here] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'here'],
+    booleanFlags: ['here'],
     notes: [
       'With --environment naming a recipe VM that is asleep, Orca on this computer wakes the VM first and waits for it.',
+      "With --environment and --here, Orca asks only the Orca window on this computer to open the server's worktree; the server's window is not asked.",
       'Folder workspaces cannot be activated from the CLI yet; open them from the Orca sidebar.'
     ],
     examples: ['orca worktree activate --worktree branch:fix-login --environment sandbox']
@@ -204,13 +206,18 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     // Preserve the legacy focus verb.
     aliases: [['terminal', 'focus']],
     summary: 'Ask Orca to show a terminal tab',
-    usage: 'orca terminal switch [--terminal <handle>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
+    usage: 'orca terminal switch [--terminal <handle>] [--here] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'here'],
+    booleanFlags: ['here'],
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
+      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
+      "With --environment and --here, Orca asks only the Orca window on this computer to show the server's terminal; the server's window is not asked."
     ],
-    examples: ['orca terminal switch --terminal term_abc123']
+    examples: [
+      'orca terminal switch --terminal term_abc123',
+      'orca terminal switch --terminal term_abc123 --environment build-box --here'
+    ]
   },
   TERMINAL_CLOSE_COMMAND_SPEC,
   {
