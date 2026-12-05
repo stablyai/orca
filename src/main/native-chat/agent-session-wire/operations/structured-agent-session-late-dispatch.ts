@@ -73,7 +73,7 @@ export async function settleStructuredAgentSessionLateDispatch(
         if (
           !handover ||
           !record?.providerHandoff ||
-          (switchFence !== undefined && fence < switchFence)
+          (switchFence !== undefined && (handover.fence ?? fence) < switchFence)
         ) {
           return
         }

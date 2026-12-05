@@ -117,7 +117,6 @@ const ordinaryBatchFields = {
 
 export type QueueBatchRun<TCard extends QueueBatchRow = QueueBatchRow> = {
   cards: TCard[]
-  agent?: string
   options: ReturnType<typeof readAgentSessionExecutionOptions>
   targetSelection?: StructuredAgentSessionTargetSelection
 }
@@ -126,7 +125,8 @@ function batchCardOptions(
   card: QueueBatchRow,
   picksApply: boolean,
   currentAgent: string | undefined,
-  cardAgent: string | undefined
+  cardAgent: string | undefined,
+  switchedAtFence: number | undefined
 ) {
   if (picksApply && cardAgent !== currentAgent) {
     // Once a run moves away from the chat's current agent, pre-switch card.options are stale.
@@ -135,7 +135,10 @@ function batchCardOptions(
       : null
   }
   return readAgentSessionExecutionOptions(
-    queuedCardTurnOptions(card, picksApply, cardAgent ? { provider: cardAgent } : undefined)
+    queuedCardTurnOptions(card, picksApply, {
+      ...(cardAgent ? { provider: cardAgent } : {}),
+      ...(switchedAtFence !== undefined ? { providerSwitchedAtFence: switchedAtFence } : {})
+    })
   )
 }
 
@@ -143,7 +146,8 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
   cards: readonly TCard[],
   currentAgent: string | undefined,
   /** True while switching is released: cards split into contiguous same-agent runs. */
-  picksApply = false
+  picksApply = false,
+  switchedAtFence?: number
 ):
   | {
       options: ReturnType<typeof readAgentSessionExecutionOptions>
@@ -172,14 +176,13 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
     }
     const target = picksApply ? card.targetSelection : undefined
     const cardAgent = target?.agent ?? activeAgent
-    const cardOptions = batchCardOptions(card, picksApply, currentAgent, cardAgent)
+    const cardOptions = batchCardOptions(card, picksApply, currentAgent, cardAgent, switchedAtFence)
     const last = runs.at(-1)
     const sameRunAgent = last !== undefined && (!picksApply || cardAgent === activeAgent)
     if (!sameRunAgent) {
       activeAgent = cardAgent
       runs.push({
         cards: [card],
-        ...(cardAgent ? { agent: cardAgent } : {}),
         options: cardOptions,
         ...(target ? { targetSelection: target } : {})
       })
