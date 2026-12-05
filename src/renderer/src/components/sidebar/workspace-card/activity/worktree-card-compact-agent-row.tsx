@@ -11,6 +11,7 @@ import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/da
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { cn } from '@/lib/class-names'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
@@ -253,12 +254,24 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             { count: childAgentCount, defaultValue_one: 'Show {{count}} child agent' }
           )}
           aria-expanded={false}
+          {...keepPaneFocusPressProps}
           onClick={(event) => {
             event.preventDefault()
             event.stopPropagation()
+            // Why: the count unmounts on expand; a keyboard press continues on the row's chevron.
+            const row =
+              event.detail === 0 ? event.currentTarget.closest('.compact-agent-row') : null
             onToggleChildAgents()
+            if (row) {
+              requestAnimationFrame(() =>
+                row.querySelector<HTMLElement>('[data-agent-child-disclosure-button]')?.focus()
+              )
+            }
           }}
-          onMouseDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => {
+            keepPaneFocusPressProps.onMouseDown(event)
+            event.stopPropagation()
+          }}
           onPointerDown={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
