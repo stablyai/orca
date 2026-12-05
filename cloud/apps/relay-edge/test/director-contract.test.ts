@@ -91,6 +91,12 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
     expect(d.hosts.hints.get(HOST)).toBe('apac')
   })
 
+  it('places a front-door host in apac when its probes were inconclusive', async () => {
+    const d = director()
+    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+    expect(d.hosts.hints.get(HOST)).toBe('apac')
+  })
+
   it('keeps the epoch across asks and bumps it when the caller country moves the host to the front door', async () => {
     const d = director()
     expect((await assign(d)).assignmentEpoch).toBe(1)
