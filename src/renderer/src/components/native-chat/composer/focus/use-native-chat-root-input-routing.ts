@@ -14,6 +14,7 @@ import {
   useNativeChatComposerRevealFocus,
   type NativeChatComposerRevealFocusArgs
 } from './use-native-chat-composer-reveal-focus'
+import { useNativeChatFocusComposerShortcut } from './use-native-chat-focus-composer-shortcut'
 import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
 
 const SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
@@ -25,6 +26,7 @@ function sheetCoversComposer(root: HTMLElement | null): boolean {
 
 // Floating panels can reveal a chat beside the workspace’s chat.
 const revealedChatRoots = new Set<HTMLElement>()
+const isOnlyRevealedChat = (): boolean => revealedChatRoots.size === 1
 
 /** Route revealed-pane typing/dictation to its input when focus is unowned or within that chat. */
 export function useNativeChatRootInputRouting(
@@ -38,6 +40,14 @@ export function useNativeChatRootInputRouting(
   const { rootRef, composerRef, questionAnswerInputRef } = args
   useNativeChatComposerRevealFocus(args)
   const revealed = args.isVisible && args.isFocusedGroup
+  const sheetCoversThisComposer = useCallback(() => sheetCoversComposer(rootRef.current), [rootRef])
+  useNativeChatFocusComposerShortcut({
+    composerRef,
+    revealed,
+    composerReady: args.composerReady,
+    isOnlyRevealedChat,
+    sheetCoversComposer: sheetCoversThisComposer
+  })
   useEffect(() => {
     const root = rootRef.current
     if (!revealed || !root) {
@@ -47,7 +57,7 @@ export function useNativeChatRootInputRouting(
     const ownsUnfocusedInput = (target: EventTarget | null): boolean =>
       target instanceof Node &&
       target.contains(root) &&
-      revealedChatRoots.size === 1 &&
+      isOnlyRevealedChat() &&
       !hasVisibleOverlay({ ignoreDismissed: true })
     const onKeyDown = (event: KeyboardEvent): void => {
       if (
