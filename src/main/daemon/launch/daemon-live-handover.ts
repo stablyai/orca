@@ -8,10 +8,7 @@ import {
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
 } from '../protocol/daemon-protocol-version'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
-import { holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import type { DaemonProcessHandle } from './daemon-spawner'
-
-export { launchStagedHandoverDaemon } from './daemon-staged-handover-launch'
 
 const HANDOVER_CONNECT_TIMEOUT_MS = 3_000
 const HANDOVER_RPC_TIMEOUT_MS = 10_000
@@ -56,6 +53,20 @@ async function rebindCanonicalEndpoint(
   throw lastError instanceof Error
     ? lastError
     : new Error('Timed out rebinding canonical daemon socket after live handover')
+}
+
+export function createSameProtocolHandoverAttempt(params: {
+  runtimeDir: string
+  socketPath: string
+  tokenPath: string
+  pidPath: string
+  launchStaged: StagedDaemonLaunchFn
+  leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle>
+}): () => Promise<DaemonProcessHandle | null> {
+  return async () => {
+    const handle = await trySameProtocolDaemonHandover(params)
+    return handle ? params.leaseHandle(handle) : null
+  }
 }
 
 export type StagedDaemonLaunchFn = (
@@ -156,11 +167,7 @@ export async function trySameProtocolDaemonHandover(params: {
     console.warn(
       `[daemon] Live handover completed (${exported.exportedCount} session${exported.exportedCount === 1 ? '' : 's'} transferred cleanly to updated daemon)`
     )
-    return await holdDaemonAdoptionLease(stagedHandle, {
-      socketPath: params.socketPath,
-      tokenPath: params.tokenPath,
-      pidPath: params.pidPath
-    })
+    return stagedHandle
   } catch (error) {
     // Ambiguous ack recovery: if the staged daemon already adopted sessions, finish retiring
     // incumbent and rebind so PTYs are never stranded on a staging socket.
@@ -179,11 +186,7 @@ export async function trySameProtocolDaemonHandover(params: {
           })
           await cleanupStaging()
           stagedClient.disconnect()
-          return await holdDaemonAdoptionLease(stagedHandle, {
-            socketPath: params.socketPath,
-            tokenPath: params.tokenPath,
-            pidPath: params.pidPath
-          })
+          return stagedHandle
         } catch (recoveryError) {
           console.error('[daemon] Same-protocol handover recovery rebind failed:', recoveryError)
         }

@@ -22,6 +22,16 @@ import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
 
+export type DaemonLaunchPolicy = {
+  macosLoginSessionWatch?: boolean
+  startupTimeoutMs?: number
+  spawnAdmission?: 'observe' | 'enforce'
+  recycleStaleDaemonOnEveryPlatform?: boolean
+  disableRustDaemon?: boolean
+  macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+}
+
 type PreserveDaemon = (mode?: 'degraded-new-pty-fallback') => Promise<DaemonProcessHandle>
 
 type ReplacementPreflightOptions = {

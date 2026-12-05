@@ -3,10 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import net from 'node:net'
 import { dirname, join } from 'node:path'
-import {
-  ensureDaemonSocketDir,
-  resolveDaemonUnixSocketPath
-} from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+import { resolveDaemonUnixSocketPath } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { isRecord } from './rust-pty-wire'
 
 const HOST_READY_TIMEOUT_MS = 5_000
@@ -136,7 +133,9 @@ export async function ensureDetachedRustPtyHostServer(
   binaryPath: string,
   options?: { idleTimeoutMs?: number }
 ): Promise<string> {
-  ensureDaemonSocketDir(endpoint.socketPath)
+  if (process.platform !== 'win32') {
+    await mkdir(dirname(endpoint.socketPath), { recursive: true, mode: 0o700 })
+  }
   const token = await ensureTokenFile(endpoint.tokenPath)
   if (await probeEndpointReachable(endpoint.socketPath)) {
     return token

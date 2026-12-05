@@ -16,8 +16,6 @@ import { DaemonSessionBackgroundRouting } from './daemon-session-background-rout
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonTerminalAdmission } from './daemon-terminal-admission'
-import { checkPtySpawnHealth } from '../pty-subprocess/pty-subprocess'
-import type { DaemonServerOptions } from './daemon-server-options'
 
 export function createDaemonServerRequestRouter(deps: {
   host: TerminalHost
@@ -29,7 +27,7 @@ export function createDaemonServerRequestRouter(deps: {
   historySeedTransfers: TerminalHistorySeedTransferRegistry
   transientFactRelay: BackgroundTransientFactRelay
   streamDataBatcher: DaemonStreamDataBatcher
-  ptySpawnHealthCheck?: DaemonServerOptions['ptySpawnHealthCheck']
+  ptySpawnHealthCheck: () => Promise<void>
   log: DaemonFileLog
   relays: ProviderRelayHost
 }): DaemonRequestRouter {
@@ -40,8 +38,7 @@ export function createDaemonServerRequestRouter(deps: {
       attachments: deps.attachments,
       transientFactRelay: deps.transientFactRelay,
       streamDataBatcher: deps.streamDataBatcher
-    }),
-    ptySpawnHealthCheck: deps.ptySpawnHealthCheck ?? checkPtySpawnHealth
+    })
   })
 }
 

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -78,10 +78,16 @@ describe.skipIf(process.platform === 'win32')(
       shellA.write('export HANDOVER_TOKEN=still_alive_42\n')
       await vi.waitFor(() => expect(outA).toContain('still_alive_42'), { timeout: 5_000 })
 
-      // Spawn a fast-exit command that exits DURING the handover buffering window.
+      const fastGoMarker = join(dir, 'fast.go')
+      const shellDoneMarker = join(dir, 'shell.done')
+
+      // Spawn a fast-exit command that exits strictly DURING the handover buffering window.
       const fastA = await ctrlA.spawnPty(
         '/bin/sh',
-        ['-c', 'sleep 0.15; printf "MID_EXIT_🐳"; exit 7'],
+        [
+          '-c',
+          `while [ ! -f "${fastGoMarker}" ]; do sleep 0.02; done; printf "MID_EXIT_🐳"; exit 7`
+        ],
         {
           cols: 80,
           rows: 24
@@ -90,9 +96,22 @@ describe.skipIf(process.platform === 'win32')(
 
       // Freeze streaming at an exact causal barrier.
       await ctrlA.prepareHandover()
-      // Trigger output on shellA while Rust is buffering.
-      shellA.write('printf "BUFFERED_LINE_99\\n"\n')
-      await new Promise((r) => setTimeout(r, 300))
+      // Trigger output on shellA and release fastA while Rust is buffering.
+      shellA.write(`printf "BUFFERED_LINE_99\\n"; touch "${shellDoneMarker}"\n`)
+      await writeFile(fastGoMarker, 'go')
+      await vi.waitFor(
+        async () => {
+          await access(shellDoneMarker)
+          let alive = true
+          try {
+            process.kill(fastA.pid, 0)
+          } catch {
+            alive = false
+          }
+          expect(alive).toBe(false)
+        },
+        { timeout: 5_000 }
+      )
 
       // Controller B atomically claims ownership (evicting Controller A).
       const ctrlB = await RustPtyHostClient.connectDetached({

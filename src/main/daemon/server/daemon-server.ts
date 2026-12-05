@@ -32,6 +32,7 @@ import {
 } from '../protocol/daemon-protocol-version'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import { sendDaemonTransientFact } from './daemon-transient-fact-delivery'
+import { checkPtySpawnHealth } from '../pty-subprocess/pty-subprocess'
 import { answerDaemonControlRequest } from './daemon-control-request'
 import { DaemonHandoverController } from './daemon-handover-requests'
 import {
@@ -223,7 +224,7 @@ export class DaemonServer {
       historySeedTransfers: this.historySeedTransfers,
       transientFactRelay: this.transientFactRelay,
       streamDataBatcher: this.streamDataBatcher,
-      ptySpawnHealthCheck: options.ptySpawnHealthCheck,
+      ptySpawnHealthCheck: options.ptySpawnHealthCheck ?? checkPtySpawnHealth,
       log: this.log,
       relays: this.relays
     }

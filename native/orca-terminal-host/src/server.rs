@@ -817,7 +817,6 @@ mod win_pipe {
     use std::ptr;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
-    use std::time::Duration;
 
     const PIPE_ACCESS_DUPLEX: u32 = 0x0000_0003;
     const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
@@ -991,8 +990,9 @@ mod win_pipe {
         if needed == 0 || err != ERROR_INSUFFICIENT_BUFFER {
             return Err(format!("GetTokenInformation size failed: {err}"));
         }
-        let mut buf = vec![0u8; needed as usize];
-        // SAFETY: `buf` is at least `needed` bytes and properly writable.
+        let word_count = (needed as usize).div_ceil(std::mem::size_of::<usize>());
+        let mut buf = vec![0usize; word_count];
+        // SAFETY: `buf` is pointer-aligned and at least `needed` bytes writable.
         let ok = unsafe {
             GetTokenInformation(
                 token,
