@@ -4312,7 +4312,11 @@
       "reset": "Texteinstellungen zurücksetzen",
       "previewQuestion": "Warum schlägt der Resume-Test sporadisch fehl?",
       "previewTools": "3 Dateien gelesen · pnpm test ausgeführt",
-      "previewAnswer": "Der Test wartet auf `setTimeout(0)`, während der Stream noch geleert wird, und besteht daher nur, wenn der Flush zuerst fertig ist."
+      "previewAnswer": "Der Test wartet auf `setTimeout(0)`, während der Stream noch geleert wird, und besteht daher nur, wenn der Flush zuerst fertig ist.",
+      "weight": "Schriftstärke",
+      "weightLight": "Leicht",
+      "weightRegular": "Normal",
+      "weightMedium": "Mittel"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Zustellungseinstellungen konnten nicht geladen werden. Für einen neuen Versuch diese Ansicht erneut öffnen.",

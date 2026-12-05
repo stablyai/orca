@@ -4403,7 +4403,11 @@
       "reset": "Metin ayarlarını sıfırla",
       "previewQuestion": "Devam etme testi neden bazen başarısız oluyor?",
       "previewTools": "3 dosya okundu · pnpm test çalıştırıldı",
-      "previewAnswer": "Test, akış arabelleği boşaltılırken `setTimeout(0)` çağrısını bekliyor. Bu yüzden yalnızca arabellek daha önce boşalırsa başarılı oluyor."
+      "previewAnswer": "Test, akış arabelleği boşaltılırken `setTimeout(0)` çağrısını bekliyor. Bu yüzden yalnızca arabellek daha önce boşalırsa başarılı oluyor.",
+      "weight": "Yazı kalınlığı",
+      "weightLight": "İnce",
+      "weightRegular": "Normal",
+      "weightMedium": "Orta"
     },
     "bots": {
       "slackStatus": {

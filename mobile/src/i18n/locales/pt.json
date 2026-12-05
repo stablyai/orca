@@ -4435,7 +4435,11 @@
       "reset": "Restaurar configurações de texto",
       "previewQuestion": "Por que o teste de retomada está instável?",
       "previewTools": "Leu 3 arquivos · Executou pnpm test",
-      "previewAnswer": "O teste aguarda `setTimeout(0)` enquanto o stream ainda está fazendo flush, então só passa quando o flush termina primeiro."
+      "previewAnswer": "O teste aguarda `setTimeout(0)` enquanto o stream ainda está fazendo flush, então só passa quando o flush termina primeiro.",
+      "weight": "Peso do texto",
+      "weightLight": "Leve",
+      "weightRegular": "Normal",
+      "weightMedium": "Médio"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Não foi possível carregar as configurações de entrega. Reabra esta tela para tentar novamente.",

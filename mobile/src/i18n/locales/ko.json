@@ -4320,7 +4320,11 @@
       "reset": "텍스트 설정 초기화",
       "previewQuestion": "재개 테스트가 왜 간헐적으로 실패하나요?",
       "previewTools": "파일 3개 읽음 · pnpm test 실행",
-      "previewAnswer": "스트림이 아직 플러시되는 동안 테스트가 `setTimeout(0)`을 기다리므로, 플러시가 먼저 끝날 때만 통과합니다."
+      "previewAnswer": "스트림이 아직 플러시되는 동안 테스트가 `setTimeout(0)`을 기다리므로, 플러시가 먼저 끝날 때만 통과합니다.",
+      "weight": "글자 굵기",
+      "weightLight": "가는 글씨",
+      "weightRegular": "보통",
+      "weightMedium": "중간"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "알림 전송 설정을 불러오지 못했습니다. 다시 시도하려면 이 화면을 다시 여세요.",
