@@ -15,6 +15,8 @@ import { checkoutIdentityVerdict } from './worktree-removal-path-identity'
 const REGISTRATION_IDENTITY_ENTRY_CAP = 512
 const WORKTREE_HEADER = 'worktree '
 const AMBIENT_GIT_REPOSITORY_ENV = ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE'] as const
+// Windows paths must be drive-rooted or UNC-rooted (`\\?\` namespaces included); drive-relative `C:x` is not.
+const WIN32_HOST_ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/
 
 export type CheckoutRegistrationAfterTrash = 'absent' | 'registered' | 'unknown'
 
@@ -67,6 +69,15 @@ export async function checkoutRegistrationAfterTrash(
   }
 }
 
+/** True only for an absolute path in this host's own syntax, the only kind native fs calls resolve as written. */
+export function isHostNativeAbsolutePath(path: string, platform = process.platform): boolean {
+  if (platform === 'win32') {
+    return WIN32_HOST_ABSOLUTE_PATH.test(path)
+  }
+  // POSIX: rooted at `/`; `//x` would be read as a Windows UNC spelling by path helpers.
+  return path.startsWith('/') && !path.startsWith('//')
+}
+
 /** True for WSL UNC paths in any spelling, including the `\\?\` and `\\?\UNC\` namespaces. */
 export function isWslPathInAnySpelling(path: string): boolean {
   const withoutNamespace = path
@@ -87,7 +98,9 @@ async function readCertifiedWorktreeGraph(
     options.wslDistro ||
     routeLocalGitOptions<{ cwd: string; wslDistro?: string }>({ cwd: record.repoPath }).wslDistro ||
     isWslPathInAnySpelling(record.repoPath) ||
-    isWslPathInAnySpelling(record.worktreePath)
+    isWslPathInAnySpelling(record.worktreePath) ||
+    !isHostNativeAbsolutePath(record.repoPath) ||
+    !isHostNativeAbsolutePath(record.worktreePath)
   ) {
     return null
   }
@@ -104,7 +117,13 @@ async function readCertifiedWorktreeGraph(
   })
   signal.throwIfAborted()
   const worktrees = parseCertifiedWorktreeList(stdout)
-  if (!worktrees || worktrees.some((worktree) => isWslPathInAnySpelling(worktree.path))) {
+  if (
+    !worktrees ||
+    worktrees.some(
+      (worktree) =>
+        isWslPathInAnySpelling(worktree.path) || !isHostNativeAbsolutePath(worktree.path)
+    )
+  ) {
     return null
   }
   return worktrees

@@ -30,12 +30,11 @@ export async function checkoutIdentityVerdict(
   signal: AbortSignal
 ): Promise<'absent' | 'unknown'> {
   const main = worktrees[0]
-  // A non-bare main row that is not the repo and has no `.git` is an admin dir, not a certifiable toplevel.
+  // A non-bare main row that is not the repo and has no real `.git` entry is an admin dir, not a certifiable toplevel.
   if (main && !main.isBare && !areWorktreePathsEqual(main.path, record.repoPath)) {
     signal.throwIfAborted()
-    try {
-      await lstat(getPathOps(main.path).join(main.path, '.git'))
-    } catch {
+    const gitEntry = await lstat(getPathOps(main.path).join(main.path, '.git')).catch(() => null)
+    if (!gitEntry || gitEntry.isSymbolicLink()) {
       return 'unknown'
     }
   }
@@ -45,6 +44,10 @@ export async function checkoutIdentityVerdict(
   }
   signal.throwIfAborted()
   const vacatedStats = vacated.exists ? await lstat(vacated.path, { bigint: true }) : undefined
+  // A resolved path that lstat now sees as a link was swapped after realpath; its inode proves nothing.
+  if (vacatedStats?.isSymbolicLink()) {
+    return 'unknown'
+  }
   // The repo path is a witness: a main checkout moved or linked onto the vacated path counts too.
   const candidates = [...worktrees.map((worktree) => worktree.path), record.repoPath]
   try {
@@ -86,8 +89,9 @@ async function mayBeSameLocation(
   if (vacatedStats && listed.exists) {
     signal.throwIfAborted()
     const listedStats = await lstat(listed.path, { bigint: true })
-    // Only two real, differing inode identities prove distinct locations.
+    // Only two real, differing inode identities prove distinct locations; a link swapped in after realpath does not.
     return (
+      listedStats.isSymbolicLink() ||
       vacatedStats.ino === 0n ||
       listedStats.ino === 0n ||
       (vacatedStats.dev === listedStats.dev && vacatedStats.ino === listedStats.ino)

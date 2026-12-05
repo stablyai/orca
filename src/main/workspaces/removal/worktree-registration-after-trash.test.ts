@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, symlink } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -171,6 +171,77 @@ describe('checkoutRegistrationAfterTrash', () => {
       expect(listed).toBe(false)
     }
   )
+})
+
+/** Resolve `path` for real, then swap it for a link to `target` before identity is read with lstat. */
+function swapToLinkAfterRealpath(path: string, target: string): void {
+  seams.realpath = (requested) => {
+    if (requested !== path) {
+      return undefined
+    }
+    seams.realpath = undefined
+    return realpath(path).then(async (resolved) => {
+      await rename(path, `${path}-moved`)
+      await symlink(target, path)
+      return resolved
+    })
+  }
+}
+
+describe('checkoutRegistrationAfterTrash symlink identity', () => {
+  it('is unknown when the main row checkout has a linked .git entry', async () => {
+    const main = join(scratch, 'main')
+    await mkdir(main)
+    await symlink(join(repo, '.git'), join(main, '.git'))
+    answer(listing(main, other))
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when the vacated path becomes a link between realpath and lstat', async () => {
+    await mkdir(vacated)
+    swapToLinkAfterRealpath(vacated, other)
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when a listed path becomes a link between realpath and lstat', async () => {
+    await mkdir(vacated)
+    const listed = join(scratch, 'listed')
+    await mkdir(listed)
+    answer(listing(repo, listed))
+    swapToLinkAfterRealpath(listed, vacated)
+    expect(await check()).toBe('unknown')
+  })
+})
+
+describe('checkoutRegistrationAfterTrash host path syntax', () => {
+  const posixHost = process.platform !== 'win32'
+
+  it.runIf(posixHost)('is unknown on POSIX for a Windows drive-rooted vacated path', async () => {
+    expect(await check({ repoPath: repo, worktreePath: 'C:\\work\\checkout' })).toBe('unknown')
+  })
+
+  it.runIf(posixHost)('is unknown on POSIX for a backslash UNC repo path', async () => {
+    expect(await check({ repoPath: '\\\\server\\share\\repo', worktreePath: vacated })).toBe(
+      'unknown'
+    )
+  })
+
+  it.runIf(posixHost)('is unknown on POSIX when Git lists Windows-spelled paths', async () => {
+    answer(listing(repo, 'C:/work/other', '//server/share/other'))
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown on Windows for POSIX-spelled paths', async () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    try {
+      expect(await check()).toBe('unknown')
+      answer(listing('C:\\repo', '/home/dev/other'))
+      expect(await check({ repoPath: 'C:\\repo', worktreePath: 'C:\\checkout' })).toBe('unknown')
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform })
+    }
+  })
 })
 
 describe('checkoutRegistrationAfterTrash listing certification', () => {
