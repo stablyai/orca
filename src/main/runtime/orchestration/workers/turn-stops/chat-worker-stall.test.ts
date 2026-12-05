@@ -400,10 +400,17 @@ it.each([false, true])(
     })
     const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
     const fence = (await rig.store.getRecord(SESSION))!.lease.runtimeFence
+    const turnKey = {
+      provider: 'codex',
+      threadId: HOST_TEST_THREAD,
+      turnId: 'turn-1',
+      ordinal: 0
+    } as const
+    const turnContext = { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     const turn = await session.journal.appendItem(
-      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-1', ordinal: 0 },
+      turnKey,
       { kind: 'turn', turnId: 'turn-1', state: 'running' },
-      { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      turnContext
     )
     const toolKey = {
       provider: 'codex',
@@ -425,6 +432,11 @@ it.each([false, true])(
       .mockImplementationOnce(async (signal) => {
         const result = await readRunningTurn(signal)
         await session.journal.appendItem(toolKey, { ...tool, output }, toolContext)
+        await session.journal.appendItem(
+          turnKey,
+          { kind: 'turn', turnId: 'turn-1', state: 'running', providerTurnId: 'provider-turn-1' },
+          turnContext
+        )
         return result
       })
     const visit = vi.spyOn(session.journal.reads, 'visitItems')
