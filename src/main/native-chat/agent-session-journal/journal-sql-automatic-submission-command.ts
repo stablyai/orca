@@ -120,7 +120,10 @@ export function applyJournalSqlAutomaticSubmissionCommand(
           ...(card.body.from?.kind === 'agent' ? { source: { kind: 'agent' as const } } : {}),
           body: card.body,
           payloadFingerprint: card.fingerprint,
-          ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {})
+          ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {}),
+          ...(selection.cardPicksApply && card.targetSelection
+            ? { targetSelection: card.targetSelection }
+            : {})
         }
       },
       facts,
