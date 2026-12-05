@@ -1,3 +1,4 @@
+import { cloudOperation } from '../../transport/rpc/rpc-cloud-operation-schema'
 // Sharing a bot by link from the phone: the desktop's bots.share.* calls, on the bot's own computer,
 // whose Orca account publishes and lists its links.
 import * as z from 'zod'
@@ -131,15 +132,6 @@ export const botShareView = bindDeferredRpcOperation(
     read: rpcResultVariant('bot-share-part', z.looseObject({ files: z.array(PartFileSchema) }))
   })
 )
-
-/** Orca Cloud's answer: a value, or why the computer's account can't give one. */
-function cloudOperation<Schema extends z.ZodType>(value: Schema) {
-  return z.union([
-    z.looseObject({ status: z.literal('ok'), value }),
-    z.looseObject({ status: z.literal('unconfigured') }),
-    z.looseObject({ status: z.literal('reconnect-required') })
-  ])
-}
 
 const PublishedSchema = z.looseObject({
   share: z.looseObject({ id: z.string(), url: z.string(), pinnedVersionId: z.string() }),

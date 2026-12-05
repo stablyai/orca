@@ -9,6 +9,8 @@ import { MOBILE_MANAGED_SERVER_RPC_METHODS } from './runtime-rpc-mobile-host-upd
 
 /** Phone methods the relaying Mac always answers itself, even when the call names a server. */
 export const PAIRED_DESKTOP_METHODS = [
+  'artifacts.getPublishedLink',
+  'artifacts.publish',
   // Device and pairing concerns of the phone's own pairing.
   'mobileWeb.bundle.brotliRange',
   'mobileWeb.bundle.chunk',
