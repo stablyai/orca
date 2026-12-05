@@ -24,8 +24,10 @@ import { isRpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-res
 import { RelayDialStageTracker } from './relay-dial-stage'
 import { RelayPendingRequests } from './relay-pending-requests'
 import { MobileRelayConnectWaiters } from './mobile-relay-connect-waiters'
-import { DECISIVE_PROBE_TIMEOUT_MS } from '../rpc/rpc-session-liveness-watchdog'
-import { createMobileRelayLivenessWatchdog } from './mobile-relay-liveness-watchdog'
+import {
+  createMobileRelayLivenessWatchdog,
+  probeRelayOnForeground
+} from './mobile-relay-liveness-watchdog'
 import { createMobileRelayResumeConfirmationTracker } from './mobile-relay-resume-confirmation'
 import type { RelayHostCloseReason } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 
@@ -181,14 +183,7 @@ export function connectMobileRelayRpcSession(args: {
     onStateChange: (listener) => subscribeToSet(stateListeners, listener),
     notifyForeground: (reason = 'focus') => {
       if (state === 'connected') {
-        if (reason === 'app-resume') {
-          livenessWatchdog.probeAfterBackground(livenessIdentity)
-        } else {
-          livenessWatchdog.probeNow(
-            livenessIdentity,
-            reason === 'network-change' ? DECISIVE_PROBE_TIMEOUT_MS : null
-          )
-        }
+        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason)
       }
     },
     close() {
