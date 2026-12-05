@@ -10,6 +10,7 @@ import {
   pageUnavailableMessageForSession
 } from './agent-browser-command-errors'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
+import { scrubBrowserPasswordText } from '../../../browser-passwords/browser-password-agent-reply-scrub'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
@@ -269,10 +270,12 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
 
   protected createCommandError(
     sessionName: string,
-    message: string,
+    rawMessage: string,
     fallbackCode: string,
     webContentsId?: number
   ): BrowserError {
+    // A failed helper's stderr or error reaches here without translateResult; it can quote the page.
+    const message = scrubBrowserPasswordText(rawMessage)
     // Connection refusal proves page loss only when the target is also gone.
     if (
       fallbackCode === 'browser_error' &&

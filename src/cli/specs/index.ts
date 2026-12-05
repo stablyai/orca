@@ -4,6 +4,7 @@ import { AUTH_COMMAND_SPECS } from './auth'
 import { BROWSER_ADVANCED_COMMAND_SPECS } from './browser-advanced'
 import { BROWSER_BASIC_COMMAND_SPECS } from './browser-basic'
 import { BROWSER_MOUSE_COMMAND_SPECS } from './browser-mouse'
+import { BROWSER_PASSWORD_COMMAND_SPECS } from './browser-password'
 import { BROWSER_TAB_PROFILE_COMMAND_SPECS } from './browser-tab-profile'
 import { AUTOMATION_COMMAND_SPECS } from './automations'
 import { CORE_COMMAND_SPECS } from './core'
@@ -30,6 +31,7 @@ import { WEBHOOK_COMMAND_SPECS } from './webhooks'
 import { AGENT_CONVERSATION_COMMAND_SPECS } from './agent-conversations'
 import { DIAGNOSTICS_COMMAND_SPECS } from './diagnostics'
 import { SPEECH_COMMAND_SPECS } from './speech'
+import { API_KEY_COMMAND_SPECS } from './api-keys'
 import { TERMINAL_DAEMON_COMMAND_SPECS } from './terminal-daemon'
 import { EMULATOR_COMMAND_SPECS } from './emulator'
 import { INTROSPECTION_COMMAND_SPECS } from './introspection'
@@ -61,6 +63,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...AUTOMATION_COMMAND_SPECS,
   ...WORKSPACE_CLEANUP_COMMAND_SPECS,
   ...BROWSER_BASIC_COMMAND_SPECS,
+  ...BROWSER_PASSWORD_COMMAND_SPECS,
   ...BROWSER_TAB_PROFILE_COMMAND_SPECS,
   ...BROWSER_ADVANCED_COMMAND_SPECS,
   ...BROWSER_MOUSE_COMMAND_SPECS,
@@ -83,6 +86,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...WEBHOOK_COMMAND_SPECS,
   ...DIAGNOSTICS_COMMAND_SPECS,
   ...SPEECH_COMMAND_SPECS,
+  ...API_KEY_COMMAND_SPECS,
   ...TERMINAL_DAEMON_COMMAND_SPECS,
   ...INTROSPECTION_COMMAND_SPECS,
   ...ENVIRONMENT_COMMAND_SPECS,

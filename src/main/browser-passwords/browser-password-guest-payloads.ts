@@ -113,7 +113,7 @@ export function readBrowserPasswordSubmitted(value: unknown): BrowserPasswordGue
     return null
   }
   const { source } = value
-  return source === 'submit' || source === 'enter' || source === 'button'
+  return source === 'submit' || source === 'enter' || source === 'button' || source === 'agent'
     ? { ...capture, source }
     : null
 }
