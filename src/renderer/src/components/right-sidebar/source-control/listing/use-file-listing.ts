@@ -135,15 +135,17 @@ export function useSourceControlFileListing({
       worktreeMap
     })
 
+  const scopeCommitOid = changeScope.kind === 'commit' ? changeScope.commit.id : null
+  // The commit scope shows its files in the branch section layout under its own collapse key.
   const visibleBranchRowKeys = useMemo(() => {
-    if (collapsedSections.has('branch') || changeScope.kind === 'commit') {
+    if (collapsedSections.has(scopeCommitOid ? 'commit' : 'branch')) {
       return []
     }
     return sourceControlViewMode === 'tree'
       ? visibleBranchTreeRows.filter((node) => node.type === 'file').map((node) => node.key)
       : filteredBranchEntries.map((entry) => `branch::${entry.path}`)
   }, [
-    changeScope.kind,
+    scopeCommitOid,
     collapsedSections,
     sourceControlViewMode,
     visibleBranchTreeRows,
@@ -158,7 +160,8 @@ export function useSourceControlFileListing({
       worktreePath,
       visibleSelectionEntries,
       visibleBranchRowKeys,
-      branchSummary
+      branchSummary,
+      scopeCommitOid
     })
 
   const shouldOpenAsSplit = useCallback(
