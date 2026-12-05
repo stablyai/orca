@@ -7,6 +7,10 @@ import { FullGitObjectId, WorktreeSelector } from './git-core-params'
 
 export * from './git-core-params'
 
+export const GitWorkingTreeCarry = lazyZodSchema(() =>
+  WorktreeSelector.extend({ sourceWorktree: z.string().min(1) })
+)
+
 export const CommitMessageModelCapability = lazyZodSchema(() =>
   z.object({
     id: z.string(),

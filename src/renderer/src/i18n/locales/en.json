@@ -5878,15 +5878,6 @@
             "2f7b4d1e95": "Take back all",
             "3a9c5f7e12": "Minimize"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Copy context",
-            "0c8a8629b1": "The fork appears as its own workspace, not as a nested child. The new agent receives a bounded transcript as an editable draft.",
-            "620461df22": "Top-level fork",
-            "619b5a35d2": "Create a top-level workspace fork and start a fresh agent tab with captured context.",
-            "64e292e8e3": "Fork Agent Session",
-            "9d25de2920": "Create fork",
-            "2b10412cfc": "Creating..."
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "Clear Screen",
             "resetTerminal": "Reset Terminal",
@@ -6032,11 +6023,6 @@
               "session": {
                 "fork": {
                   "2317900211": "Failed to copy fork context.",
-                  "88e34d00eb": "Top-level session fork opened in a new workspace",
-                  "fd3d12a1e1": "Failed to create fork workspace.",
-                  "38e41edc6e": "This workspace cannot be forked into a git worktree.",
-                  "f867385bb5": "Could not find the source workspace for this fork.",
-                  "046e8d853c": "No terminal context to fork",
                   "c00421d320": "Fork context copied. Launch an agent and paste it to start the fork.",
                   "f62b40e2c7": "No terminal context to copy",
                   "373a3103e7": "Context copied",
@@ -25356,6 +25342,40 @@
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
       }
+    },
+    "agentSessionFork": {
+      "advanced": "Advanced",
+      "alreadyCreating": "A fork is already being created from this workspace.",
+      "asChild": "Nest under the source workspace",
+      "base": "Start from",
+      "cancel": "Cancel",
+      "carry": "Copy uncommitted changes",
+      "carryBaseChanged": "The source moved to a different commit.",
+      "carryCollision": "The destination already contains changes at the same paths.",
+      "carryFailed": "The workspace was created, but its uncommitted changes could not be copied.",
+      "carryNeedsBase": "Copying changes requires the source commit.",
+      "carryNeedsHost": "Copying changes requires a compatible workspace host.",
+      "carryTooLarge": "There are too many untracked files, or they exceed 200 MB.",
+      "carryUncertain": "The workspace was created. Check its changes: the copy may have been partially applied.",
+      "conversation": "Conversation",
+      "copyContext": "Copy context",
+      "copying": "Copying changes…",
+      "create": "Create fork",
+      "creating": "Creating workspace…",
+      "description": "Create a workspace from {{name}}.",
+      "launchFailed": "The workspace was created. The agent did not start.",
+      "menuItem": "Fork Agent Session…",
+      "name": "Workspace name",
+      "noAgent": "Workspace only",
+      "otherBase": "Another branch",
+      "preparing": "Checking source…",
+      "sessionChanged": "The selected conversation changed. Select it again.",
+      "sourceCommit": "Source workspace commit",
+      "sourceUnavailable": "This workspace is no longer available to fork.",
+      "starting": "Opening workspace…",
+      "statusUnavailable": "Could not read the source branch and commit.",
+      "title": "Fork Agent Session",
+      "transcript": "Terminal context as a draft"
     }
   },
   "dashboardPopout": {

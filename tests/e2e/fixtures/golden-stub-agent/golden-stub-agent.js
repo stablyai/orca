@@ -9,6 +9,12 @@ if (process.argv[2] === 'app-server') {
   process.exit(2)
 }
 
+const forkArgs = process.argv.slice(2)
+const forkMarker =
+  forkArgs.includes('--fork-session') || forkArgs.includes('fork')
+    ? `[GOLDEN_STUB_FORK] ${process.cwd()} ${forkArgs.join(' ')}`
+    : null
+
 const ESC = '\x1b'
 const keyboardProtocolMode = process.argv.includes('--keyboard-protocol')
 const keyboardProtocolAgent = process.argv.includes('--grok') ? 'Grok' : 'Codex'
@@ -28,6 +34,7 @@ function render() {
     `${keyboardProtocolMode ? `\x1b]0;\u280b ${keyboardProtocolAgent} is thinking\x07\x1b[>1u` : '\x1b]0;Golden Stub Agent\x07'}${[
       '\x1b[H\x1b[2JGolden Stub Agent',
       `[${READY_MARKER}]`,
+      ...(forkMarker ? [forkMarker] : []),
       '',
       ...renderedComposer,
       '',

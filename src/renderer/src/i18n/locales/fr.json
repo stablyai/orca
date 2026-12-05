@@ -5189,15 +5189,6 @@
             "2f7b4d1e95": "Reprenez tout",
             "3a9c5f7e12": "Minimiser"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Copier le contexte",
-            "0c8a8629b1": "Le fork apparaît comme son propre espace de travail, et non comme un enfant imbriqué. Le nouvel agent reçoit une transcription limitée sous forme de brouillon modifiable.",
-            "620461df22": "Fork de premier niveau",
-            "619b5a35d2": "Créer un fork d'espace de travail au premier niveau et démarrer un nouvel onglet d'agent avec le contexte capturé.",
-            "64e292e8e3": "Forker la session d'agent",
-            "9d25de2920": "Créer un fork",
-            "2b10412cfc": "Création..."
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "Effacer l'écran",
             "resetTerminal": "Réinitialiser le terminal",
@@ -5343,11 +5334,6 @@
               "session": {
                 "fork": {
                   "2317900211": "Échec de la copie du contexte du fork.",
-                  "88e34d00eb": "Fork de session de premier niveau ouvert dans un nouvel espace de travail",
-                  "fd3d12a1e1": "Échec de la création de l'espace de travail fork.",
-                  "38e41edc6e": "Cet espace de travail ne peut pas être forké en worktree Git.",
-                  "f867385bb5": "Impossible de trouver l'espace de travail source de ce fork.",
-                  "046e8d853c": "Aucun contexte de terminal à forker",
                   "c00421d320": "Contexte du fork copié. Lancez un agent et collez-le pour démarrer le fork.",
                   "f62b40e2c7": "Aucun contexte de terminal à copier",
                   "373a3103e7": "Contexte copié",

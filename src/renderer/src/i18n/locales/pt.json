@@ -18461,11 +18461,6 @@
               "session": {
                 "fork": {
                   "2317900211": "Falha ao copiar o contexto do fork.",
-                  "88e34d00eb": "Fork da sessão de nível superior aberto em um novo espaço de trabalho",
-                  "fd3d12a1e1": "Falha ao criar o espaço de trabalho do fork.",
-                  "38e41edc6e": "Este espaço de trabalho não pode ter fork feito em uma worktree git.",
-                  "f867385bb5": "Não foi possível encontrar o espaço de trabalho de origem deste fork.",
-                  "046e8d853c": "Nenhum contexto de terminal para fazer fork",
                   "c00421d320": "Contexto do fork copiado. Inicie um agente e cole-o para começar o fork.",
                   "f62b40e2c7": "Nenhum contexto de terminal para copiar",
                   "373a3103e7": "Contexto copiado",
@@ -18607,15 +18602,6 @@
                 }
               }
             }
-          },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Copiar contexto",
-            "0c8a8629b1": "O fork aparece como seu próprio espaço de trabalho, não como um filho aninhado. O novo agente recebe uma transcrição limitada como um rascunho editável.",
-            "620461df22": "Fork de nível superior",
-            "619b5a35d2": "Crie um fork de espaço de trabalho de nível superior e inicie uma nova aba de agente com o contexto capturado.",
-            "64e292e8e3": "Fazer Fork da Sessão do Agente",
-            "9d25de2920": "Criar fork",
-            "2b10412cfc": "Criando..."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Limite de console do Git Bash atingido",
