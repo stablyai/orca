@@ -118,6 +118,27 @@ export function sessionWorkerRestsOnAsk(
   return Boolean(worker.pendingQuestion) && sessionWorkerAgentState(worker) === 'done'
 }
 
+/** Why a live worker rests: a prompt for a person, its open ask, or a turn that ended with neither a
+ *  report nor an ask. Null while mid-turn, waiting on its background tasks, or not live. */
+export function sessionWorkerRest(
+  worker: Pick<
+    OrchestrationSessionWorker,
+    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+  >
+): 'needs-you' | 'asking-bot' | 'unreported' | null {
+  if (worker.state !== 'working' || worker.backgroundWait) {
+    return null
+  }
+  const state = sessionWorkerAgentState(worker)
+  if (state === 'blocked' || state === 'waiting') {
+    return 'needs-you'
+  }
+  if (state !== 'done') {
+    return null
+  }
+  return worker.pendingQuestion ? 'asking-bot' : 'unreported'
+}
+
 /** Mid-turn: live, with no open question, and its agent has not reported stopping to wait. */
 export function sessionWorkerIsWorking(
   worker: Pick<

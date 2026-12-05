@@ -6718,7 +6718,8 @@
       "needsYouCount": "{{count}} needs you",
       "open": "Open",
       "delete": "Delete chat",
-      "noMessages": "No messages yet"
+      "noMessages": "No messages yet",
+      "unreported": "Stopped without reporting"
     },
     "row": {
       "replyingIn": "Replying in {{place}}",
