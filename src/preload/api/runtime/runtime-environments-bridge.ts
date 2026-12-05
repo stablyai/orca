@@ -147,25 +147,7 @@ export const runtimeEnvironmentsApi = {
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
     cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
-  subscribe: async (
-    args: {
-      subscriptionId?: string
-      selector: string
-      method: string
-      params?: unknown
-      timeoutMs?: number
-      expectedEnvironmentPairingRevision?: number
-      expectedEnvironmentRuntimeId?: string
-      background?: boolean
-      wake?: boolean
-    },
-    callbacks: {
-      onResponse: (response: RuntimeRpcResponse<unknown>) => void
-      onBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
-      onError?: (error: { code: string; message: string }) => void
-      onClose?: () => void
-    }
-  ): Promise<RuntimeEnvironmentSubscriptionHandle> =>
+  subscribe: (args, callbacks): Promise<RuntimeEnvironmentSubscriptionHandle> =>
     subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks),
   managedOrcad: managedOrcadApi,
   portForwards: runtimePortForwardsApi,
