@@ -1,6 +1,7 @@
 import { app, autoUpdater as nativeUpdater } from 'electron'
 import { homedir } from 'node:os'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import { isShowingMacStaging } from '../../../shared/updater/update-staging-status'
 import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { commitServeSupervisorParkOnQuit } from '../lifecycle/serve-supervisor-install-park'
@@ -44,6 +45,7 @@ export function registerMacUpdaterEvents({
       // Commit before MacUpdater's later listener calls app.quit.
       commitStagedMacInstall()
       const hasInstallableVersion = hasInstallableDownloadedVersion()
+      const readyVersion = (): string => stagingVersion ?? getPendingInstallVersion()
       handleMacInstallerReady(
         stagingVersion,
         hasInstallableVersion,
@@ -51,11 +53,12 @@ export function registerMacUpdaterEvents({
         (continuesHeldQuit) => {
           sendStatus({
             state: 'downloaded',
-            version: stagingVersion ?? getPendingInstallVersion(),
+            version: readyVersion(),
             releaseUrl: getKnownReleaseUrl(),
             ...(continuesHeldQuit ? { heldQuitContinued: true } : {})
           })
-        }
+        },
+        () => isShowingMacStaging(getCurrentStatus(), readyVersion())
       )
     })
     // will-quit is past every quit veto; prepend so quit teardown sees the commit it must wait for.
@@ -260,7 +263,8 @@ function handleMacInstallerReady(
   version: string | null,
   hasNewerDownloadedVersion: boolean,
   onReadyToInstall: () => void | Promise<void>,
-  onReadyToReportDownloaded: (continuesHeldQuit: boolean) => void
+  onReadyToReportDownloaded: (continuesHeldQuit: boolean) => void,
+  isStillShowingStaging: () => boolean
 ): void {
   macInstallerReady = { version }
   clearPendingInstallTimeout()
@@ -285,6 +289,9 @@ function handleMacInstallerReady(
           { level: 'warn', message: 'Deferred macOS install handoff failed' }
         )
       })
+      .then(() => {
+        settleStoppedInstallHandoff(quitWasHeld, onReadyToReportDownloaded, isStillShowingStaging)
+      })
     return
   }
 
@@ -296,5 +303,27 @@ function handleMacInstallerReady(
   }
   if (quitWasHeld) {
     app.quit()
+  }
+}
+
+/**
+ * The upgraded install owns a held Quit from readiness on. Committed, the installer's exit carries it. Stopped before
+ * commit, it is declined: once staged, any exit installs the bundle against the refusal, so Orca stays open.
+ */
+function settleStoppedInstallHandoff(
+  quitWasHeld: boolean,
+  onReadyToReportDownloaded: (continuesHeldQuit: boolean) => void,
+  isStillShowingStaging: () => boolean
+): void {
+  if (quitAndInstallInFlight) {
+    return
+  }
+  if (quitWasHeld) {
+    recordUpdaterLifecycle('macos_held_quit_declined')
+  }
+  // Refusals show their own card. A stop that published nothing must not leave staging on screen;
+  // the marked ready status keeps Restart in the user's hands instead of starting another install.
+  if (isStillShowingStaging()) {
+    onReadyToReportDownloaded(true)
   }
 }
