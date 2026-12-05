@@ -179,6 +179,27 @@ orca orchestration gate-resolve --id <gateId> --resolution "yes"
 
 The first resolution is kept. Repeating it succeeds; a different resolution fails with `answer_conflict`.
 
+### Worked example: check a worker's fix before merging
+
+Suppose a CSV exporter splits the name `Lovelace, Ada` into two columns. The worker owns the fix; the coordinator decides whether the branch is ready to merge. In this example the project's export tests run with `node --test test/export.test.mjs`.
+
+From the coordinator in the project's Git workspace, create a Run and two Tasks. Substitute the IDs printed by each command for the placeholders below. Put the gate on the **merge** Task so the worker can start the **fix** Task.
+
+```bash
+orca orchestration run-create --objective "Keep names containing a comma in one CSV field"
+orca orchestration task-create --run <runId> --task-title "Fix CSV export" \
+  --spec 'Quote names containing a comma. Add a regression case for "Lovelace, Ada" and keep "Ada" unchanged. Run node --test test/export.test.mjs, commit the fix, and report the commit ID and test result.'
+orca orchestration task-create --run <runId> --task-title "Merge the verified fix" \
+  --spec "Merge only the commit the coordinator has reviewed and tested."
+orca orchestration gate-create --task <mergeTaskId> --question "Is the tested commit ready to merge?"
+orca orchestration worker-start --task <fixTaskId> --worktree new-child --name csv-export-fix --agent codex
+```
+
+When the worker reports `worker_done`, read the report (run `orca orchestration check --run <runId>` if prompted). In the worker's worktree, confirm `git status --short` is empty and `git rev-parse HEAD` matches the reported commit. Review the diff against the starting branch and rerun `node --test test/export.test.mjs`. Look at the assertions: the exported field should be `"Lovelace, Ada"` (quotes included), and an ordinary name should still be `Ada`.
+
+- If a check fails, leave the gate pending. Give the worker the failing input and expected output in a follow-up Task in the same worktree, then review the new commit.
+- If the checks pass, record the decision with `orca orchestration gate-resolve --id <gateId> --resolution "Approved <commitId>"`. This makes the merge Task ready. Merge that commit through the project's usual review process. Once it lands, finish the Task with `orca orchestration task-update --id <mergeTaskId> --status completed --result "Merged <commitId>"`.
+
 ## Recovery
 
 ```bash
