@@ -100,17 +100,20 @@ export function orcaUiTurnIssues(
     .sort(([a], [b]) => a - b)
     .map(([at, issues]) => ({
       block: at,
-      issues: issues.filter(
-        (issue, index) =>
-          index ===
-          issues.findIndex(
-            (other) =>
-              other.surfaceId === issue.surfaceId &&
-              other.path === issue.path &&
-              other.message === issue.message
-          )
-      )
+      issues: uniqueIssues(issues)
     }))
+}
+
+function uniqueIssues(issues: readonly OrcaUiIssue[]): OrcaUiIssue[] {
+  const seen = new Set<string>()
+  return issues.filter((issue) => {
+    const key = `${issue.surfaceId}\u0000${issue.path}\u0000${issue.message}`
+    if (seen.has(key)) {
+      return false
+    }
+    seen.add(key)
+    return true
+  })
 }
 
 /** The one note sent back for a turn's broken cards. */

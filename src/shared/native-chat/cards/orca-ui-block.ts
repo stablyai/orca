@@ -193,6 +193,10 @@ export function parseOrcaUiBlock(
 ): OrcaUiBlock {
   // Renderers may hand over the fence with a trailing newline the fold's own scan drops.
   const text = source.trimEnd()
+  if (text.length > maxLength) {
+    // Why: rejected without hashing a block that may be megabytes long.
+    return parseUncached(text, final, maxLength)
+  }
   const key = `${final ? 1 : 0}${maxLength}:${textKey(text)}`
   const hit = recent.get(key)
   if (hit) {

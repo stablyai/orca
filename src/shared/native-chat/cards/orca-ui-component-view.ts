@@ -134,11 +134,16 @@ export type OrcaUiInlinePart =
   | { kind: 'text' | 'strong' | 'em' | 'code'; text: string }
   | { kind: 'link'; text: string; href: string }
 
+const INLINE_MARKDOWN_MAX_LENGTH = 4000
+// Why: bounded spans (and a length cap above) keep agent text that never closes a marker linear, not quadratic.
 const INLINE =
-  /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|_[^_\s][^_]*_|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g
+  /(\*\*[^*]{1,500}\*\*|\*[^*\s][^*]{0,500}\*|_[^_\s][^_]{0,500}_|`[^`]{1,500}`|\[[^\]]{1,500}\]\(https?:\/\/[^)\s]{1,2000}\))/g
 
 /** A2UI Text's "simple Markdown": bold, italics, code and http(s) links; never HTML. */
 export function orcaUiInlineMarkdown(text: string): OrcaUiInlinePart[] {
+  if (text.length > INLINE_MARKDOWN_MAX_LENGTH) {
+    return [{ kind: 'text', text }]
+  }
   return text.split(INLINE).map((part, index): OrcaUiInlinePart => {
     if (index % 2 === 0) {
       return { kind: 'text', text: part }
@@ -169,10 +174,12 @@ export function orcaUiKeyValues(
 }
 
 const MAX_TABLE_ROWS = 200
+const MAX_TABLE_COLUMNS = 24
 
 export function orcaUiTable(component: OrcaUiComponent, scope: OrcaUiScope) {
   const columns = (Array.isArray(component.columns) ? component.columns : [])
     .filter(isOrcaUiObject)
+    .slice(0, MAX_TABLE_COLUMNS)
     .map((column) => ({
       key: String(column.key),
       label: resolveOrcaUiString(column.label, scope),
