@@ -1,16 +1,24 @@
-// The item writes sent to a host's store: counted host-wide (`value`, for workspace cleanup's recheck) and per item,
-// so an Activity mark prune's items read is unsettled only by writes that could change the items it read, never by
-// another bot's. Every BotItemsOp is classified exhaustively below so a new op fails typecheck until its reach over
-// `markFacts` rows is decided.
+// The item writes sent to a host's store: counted host-wide (`value`, for workspace cleanup's recheck) and as a
+// bot's read-state snapshot needs them, so another bot's item writes never unsettle it. Every BotItemsOp is
+// classified exhaustively below so a new op fails typecheck until its reach over a snapshot is decided.
 import type { BotItemsOp } from './bot-items-ops'
 import { ProducerRevision } from '../runtime/sidebar-inputs/producer-revision'
 
-/** Which items' `markFacts` rows a call can change, told from its arguments before it is sent:
- *  `none` changes none; `uid` the item its first argument names; `add` only the item it creates, which no mark
- *  names unless the caller chose its uid; `ownerStatus` / `ownerSnooze` the items their input lists; `all` any. */
-type BotItemMarkReach = 'none' | 'uid' | 'add' | 'ownerStatus' | 'ownerSnooze' | 'all'
+/**
+ * What a call can do to a bot's Needs you snapshot (its Needs you rows and the newest event), told from its
+ * arguments before it is sent. A read-state edit moves the cursor no further than that newest event, and every
+ * event by anyone but the owner becomes its item's `others_last_event_id`: a later one is above the cursor, so
+ * the item stays unread whatever the edit saved. Only the owner's own writes keep an item's newest such event
+ * while changing whether it counts, so only they reach a snapshot:
+ * - `ownerSnooze`, `ownerComment`: the items they name, which count again (unsnoozed) only if they were already
+ *   the bot's Needs you rows;
+ * - `ownerStatus`: any bot when it moves items to Needs you, as their bot is not known until the worker runs it;
+ * - `reassign`: by the owner, the item it names (its activity refreshed) and the bot it moves the item to, if any.
+ * `all` reaches any snapshot: a write whose items are not known until the worker runs it.
+ */
+type ReadStateReach = 'none' | 'ownerSnooze' | 'ownerComment' | 'ownerStatus' | 'reassign' | 'all'
 
-const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
+const OP_READ_STATE_REACH: Record<BotItemsOp, ReadStateReach> = {
   // Reads
   get: 'none',
   getStatus: 'none',
@@ -28,7 +36,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   workingDispatchItemUids: 'none',
   list: 'none',
   needsYou: 'none',
-  markFacts: 'none',
+  needsYouSnapshot: 'none',
   viewRows: 'none',
   showRows: 'none',
   closes: 'none',
@@ -45,32 +53,33 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   prWatchSync: 'none',
   prWatchForgetBot: 'none',
   markMailSent: 'none',
-  // Writes to one named item. A reassign changes the item's owner, so a read for either bot names it.
-  set: 'uid',
-  comment: 'uid',
-  close: 'uid',
-  link: 'uid',
-  reassign: 'uid',
-  linkStartedWorker: 'uid',
-  usageLimitWait: 'uid',
-  orcaComment: 'uid',
-  ownerComment: 'uid',
-  add: 'add',
-  ownerStatus: 'ownerStatus',
+  // A bot's or Orca's writes: each item change appends that actor's event.
+  add: 'none',
+  set: 'none',
+  comment: 'none',
+  close: 'none',
+  link: 'none',
+  linkStartedWorker: 'none',
+  usageLimitWait: 'none',
+  orcaComment: 'none',
+  // The owner's writes.
   ownerSnooze: 'ownerSnooze',
+  ownerComment: 'ownerComment',
+  ownerStatus: 'ownerStatus',
+  reassign: 'reassign',
   // Writes to whichever items link an automation: not known until the worker reads them.
   waitEnded: 'all'
 }
 
-/** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */
+/** Fixed, so nothing here grows with items or bots: two sharing a slot only cost a read-state edit a retry. */
 const SLOTS = 1024
 
-/** The slot an item's writes count in; exported so tests can pick items that share one, or don't. */
-export function botItemWriteSlot(uid: string): number {
+/** The slot an item's (or a bot's) writes count in; exported so tests can pick ones that share one, or don't. */
+export function botItemWriteSlot(id: string): number {
   // FNV-1a.
   let hash = 0x811c9dc5
-  for (let index = 0; index < uid.length; index += 1) {
-    hash = Math.imul(hash ^ uid.charCodeAt(index), 0x01000193)
+  for (let index = 0; index < id.length; index += 1) {
+    hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193)
   }
   return (hash >>> 0) % SLOTS
 }
@@ -81,72 +90,118 @@ function hasUid(entry: unknown): entry is { uid: string } {
   )
 }
 
-/** The items a call names, or `all` when it names none it can be held to. */
-function reachedUids(reach: BotItemMarkReach, args: readonly unknown[]): readonly string[] | 'all' {
-  const [first] = args
-  switch (reach) {
+/** The argument field a reach reads, undefined when the argument is no object or lacks it. */
+function field(value: unknown, key: 'items' | 'to' | 'kind' | 'botId'): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  switch (key) {
+    case 'items':
+      return 'items' in value ? value.items : undefined
+    case 'to':
+      return 'to' in value ? value.to : undefined
+    case 'kind':
+      return 'kind' in value ? value.kind : undefined
+    case 'botId':
+      return 'botId' in value ? value.botId : undefined
+  }
+}
+
+type Reached = 'none' | 'all' | { items: readonly string[]; bots: readonly string[] }
+
+/** The items and bots a call reaches, `all` when it reaches any or names none it can be held to. */
+function reached(op: BotItemsOp, args: readonly unknown[]): Reached {
+  const [first, second, third] = args
+  switch (OP_READ_STATE_REACH[op]) {
     case 'none':
-      return []
-    case 'uid':
-      return typeof first === 'string' ? [first] : 'all'
-    case 'add':
-      // Without a uid the store makes a fresh one, which no device has seen to mark.
-      return hasUid(first) ? [first.uid] : []
-    case 'ownerStatus': {
-      const uids =
-        typeof first === 'object' && first !== null && 'uids' in first ? first.uids : null
-      return Array.isArray(uids) && uids.every((uid) => typeof uid === 'string') ? uids : 'all'
-    }
+      return 'none'
     case 'ownerSnooze': {
-      const items =
-        typeof first === 'object' && first !== null && 'items' in first ? first.items : null
-      return Array.isArray(items) && items.every(hasUid) ? items.map((item) => item.uid) : 'all'
+      const items = field(first, 'items')
+      return Array.isArray(items) && items.every(hasUid)
+        ? { items: items.map((item) => item.uid), bots: [] }
+        : 'all'
+    }
+    case 'ownerComment':
+      return typeof first === 'string' ? { items: [first], bots: [] } : 'all'
+    case 'ownerStatus': {
+      // Any other move leaves an item out of Needs you, which a snapshot that still counts it only undercounts.
+      // A destination it cannot read could be Needs you.
+      const to = field(first, 'to')
+      return typeof to !== 'string' || to === 'needs_you' ? 'all' : 'none'
+    }
+    case 'reassign': {
+      if (field(third, 'kind') !== 'owner') {
+        return field(third, 'kind') === 'bot' ? 'none' : 'all'
+      }
+      // The owner's event refreshes the item's activity wherever it goes: a Needs you item assigned to the owner
+      // stays its bot's, and one moved to a bot counts there.
+      const kind = field(second, 'kind')
+      const botId = field(second, 'botId')
+      if (typeof first !== 'string') {
+        return 'all'
+      }
+      if (kind === 'owner') {
+        return { items: [first], bots: [] }
+      }
+      return kind === 'bot' && typeof botId === 'string' ? { items: [first], bots: [botId] } : 'all'
     }
     case 'all':
       return 'all'
   }
 }
 
-/** What an items read was sent against: the shared revision, and each named item's slot. */
-export type BotItemsRevision = {
-  readonly all: number
-  readonly slots: readonly (readonly [number, number])[]
-}
+/** What a bot's snapshot read was sent against. */
+export type BotItemsReadStateRevision = { readonly all: number; readonly sequence: number }
 
 export class BotItemWriteRevisions extends ProducerRevision {
-  private readonly slots = new Float64Array(SLOTS)
+  /** Per slot, the last write sent that reached it, numbered in send order. */
+  private readonly items = new Float64Array(SLOTS)
+  private readonly bots = new Float64Array(SLOTS)
+  private sequence = 0
   private all = 0
 
   /** Every call, before it is sent: the worker answers calls in the order they were sent. Host-wide `bump` stays
    *  the caller's, for writes. */
   sent(op: BotItemsOp, args: readonly unknown[] = []): void {
-    const uids = reachedUids(OP_MARK_REACH[op], args)
-    if (uids === 'all') {
+    const reach = reached(op, args)
+    if (reach === 'none') {
+      return
+    }
+    if (reach === 'all') {
       this.all += 1
       return
     }
-    for (const uid of uids) {
-      this.slots[botItemWriteSlot(uid)] += 1
+    this.sequence += 1
+    for (const uid of reach.items) {
+      this.items[botItemWriteSlot(uid)] = this.sequence
+    }
+    for (const botId of reach.bots) {
+      this.bots[botItemWriteSlot(botId)] = this.sequence
     }
   }
 
-  /** The store closed: no read sent before stands, host-wide or per item. */
+  /** The store closed: no read sent before stands. */
   closed(): void {
     this.all += 1
     this.bump()
   }
 
-  /** Taken before a read of `uids` is sent. */
-  itemsRevision(uids: readonly string[]): BotItemsRevision {
-    const slots = [...new Set(uids.map(botItemWriteSlot))]
-    return { all: this.all, slots: slots.map((slot) => [slot, this.slots[slot]!] as const) }
+  /** Taken before a bot's snapshot read is sent. */
+  readStateRevision(): BotItemsReadStateRevision {
+    return { all: this.all, sequence: this.sequence }
   }
 
-  /** True while nothing that could change the read's items was sent since `itemsRevision`. */
-  itemsUnchanged(revision: BotItemsRevision): boolean {
+  /** True while nothing sent since `revision` could make one of `botId`'s items count in Needs you below the newest
+   *  event its snapshot saw; `uids` are the snapshot's rows. */
+  readStateUnchanged(
+    revision: BotItemsReadStateRevision,
+    botId: string,
+    uids: readonly string[]
+  ): boolean {
     return (
       revision.all === this.all &&
-      revision.slots.every(([slot, value]) => this.slots[slot] === value)
+      this.bots[botItemWriteSlot(botId)]! <= revision.sequence &&
+      uids.every((uid) => this.items[botItemWriteSlot(uid)]! <= revision.sequence)
     )
   }
 }

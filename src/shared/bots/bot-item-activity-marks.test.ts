@@ -4,8 +4,13 @@ import {
   BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
   BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
   mergeBotItemActivityMarks,
-  prunedBotItemActivityMark
+  mergeBotItemActivityMarksUnbounded,
+  normalizeBotItemActivityMarksByUid,
+  ownBotItemMark,
+  prunedBotItemActivityMark,
+  retainBotItemActivityMarks
 } from './bot-item-activity-marks'
+import { BotSchema } from './bot-record-schemas'
 
 it('keeps a read forward-only unless the bot cursor covers it and the write drops it', () => {
   const stored = { a: { seen: 200 }, b: { seen: 50 } }
@@ -127,4 +132,100 @@ it("keeps another device's concurrent clear and newer unread under a stale devic
     seen: 250,
     cleared: 300
   })
+})
+
+it('salvages a host record mark by mark, and reads an absent or malformed record as unsupported (P1)', () => {
+  const record = {
+    'u-1': { seen: 5 },
+    'u-2': { cleared: 7, extra: 1 },
+    'u-3': { seen: -1 }
+  }
+  expect(normalizeBotItemActivityMarksByUid(record)).toEqual({
+    'u-1': { seen: 5 },
+    'u-2': { cleared: 7 }
+  })
+  for (const value of [undefined, null, 'marks', 3, [{ seen: 5 }]]) {
+    expect(normalizeBotItemActivityMarksByUid(value)).toBeUndefined()
+  }
+  const bot = BotSchema.parse({
+    id: 'b1',
+    name: 'Bot',
+    hostId: 'local',
+    folder: 'bot',
+    folderWorkspaceId: 'fw',
+    agent: 'codex',
+    avatar: null,
+    paused: false,
+    notifications: {
+      needsPermission: true,
+      taskComplete: true,
+      couldNotFinish: true
+    },
+    members: [],
+    slack: null,
+    createdAt: 1,
+    updatedAt: 1,
+    itemActivityMarks: record
+  })
+  expect(bot.itemActivityMarks).toEqual({
+    'u-1': { seen: 5 },
+    'u-2': { cleared: 7 }
+  })
+})
+
+it('treats any uid as a plain key, never reaching a prototype (P1)', () => {
+  // JSON.parse keeps `__proto__` as an own key, as a record or a call from another device may carry it.
+  const record = normalizeBotItemActivityMarksByUid(
+    JSON.parse('{"__proto__": {"seen": 3}, "constructor": {"seen": 4}}')
+  )
+  expect(Object.keys(record ?? {})).toEqual(['__proto__', 'constructor'])
+  expect(ownBotItemMark(record, '__proto__')).toEqual({ seen: 3 })
+  // A uid with no mark of its own reads as none, never as what a plain object inherits.
+  expect(ownBotItemMark({}, 'constructor')).toBeUndefined()
+  expect(ownBotItemMark({}, 'toString')).toBeUndefined()
+
+  const changes = JSON.parse('{"__proto__": {"unread": 9}, "toString": {"cleared": 2}}')
+  for (const merged of [
+    mergeBotItemActivityMarksUnbounded(record, changes, 0),
+    mergeBotItemActivityMarks(record, changes)
+  ]) {
+    expect(Object.keys(merged).sort()).toEqual(['__proto__', 'constructor', 'toString'])
+    expect(merged['__proto__']).toEqual({ seen: 3, unread: 9 })
+    expect(merged.toString).toEqual({ cleared: 2 })
+  }
+  const live = new Map([
+    ['__proto__', 9],
+    ['constructor', 4]
+  ])
+  expect(Object.keys(retainBotItemActivityMarks(record ?? {}, live, new Set()))).toEqual([
+    'constructor'
+  ])
+  expect(Object.prototype).not.toHaveProperty('seen')
+  expect(Object.prototype).not.toHaveProperty('unread')
+})
+
+it('reads a saved bot with `__proto__` keys without touching a prototype, keeping every item mark (P1)', () => {
+  // Written as JSON text: an object literal would set a prototype instead of keeping the key.
+  const saved = `{"id":"b1","name":"Bot","hostId":"local","folder":"bot","folderWorkspaceId":"fw",
+    "agent":"codex","avatar":null,"paused":false,"members":[],"slack":null,"createdAt":1,"updatedAt":1,
+    "notifications":{"needsPermission":true,"taskComplete":true,"couldNotFinish":true},
+    "itemActivityMarks":{"__proto__":{"seen":3},"u-1":{"seen":5},"constructor":{"cleared":2}},
+    "itemIntentFence":[["__proto__",2],["1",1],["win",4]]}`
+  const bot = BotSchema.parse(JSON.parse(saved))
+  const marks = bot.itemActivityMarks ?? {}
+  // Item uids are UUIDs: a `__proto__` key names no item, and is dropped rather than read as a prototype.
+  expect(ownBotItemMark(marks, '__proto__')).toBeUndefined()
+  expect(ownBotItemMark(marks, 'u-1')).toEqual({ seen: 5 })
+  expect(ownBotItemMark(marks, 'constructor')).toEqual({ cleared: 2 })
+  expect(Object.keys(marks).sort()).toEqual(['constructor', 'u-1'])
+  expect(marks).not.toHaveProperty('seen')
+  // A client id is any string: the fence keeps every entry, in order.
+  expect(bot.itemIntentFence).toEqual([
+    ['__proto__', 2],
+    ['1', 1],
+    ['win', 4]
+  ])
+  expect(BotSchema.parse(JSON.parse(JSON.stringify(bot)))).toEqual(bot)
+  expect(Object.prototype).not.toHaveProperty('seen')
+  expect(Object.prototype).not.toHaveProperty('cleared')
 })

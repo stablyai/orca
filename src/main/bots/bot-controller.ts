@@ -1,8 +1,10 @@
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
+  type BotControllerDependencies,
   type BotEdit,
   type BotStore,
+  type BotUpdateOptions,
   persistBotStore,
   requireBotStore,
   requireStoredBot
@@ -21,9 +23,8 @@ import {
   type BotCreateParams,
   type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
-import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
-import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { assertBotOwnsHome, botHomeFolder, writeBotHome } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
@@ -33,39 +34,15 @@ import {
   readBotHomePicture,
   writeBotAvatarImage
 } from './bot-avatar-revision'
-import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
+import { allocateBotHome, makeBotsHome } from './bot-home-workspace'
 import { newBotRecord } from './bot-new-record'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { isHostOnlyBotUpdate } from './bot-host-only-fields'
+
+export type { BotControllerDependencies } from './bot-controller-store'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
-
-export type BotControllerDependencies = {
-  getStore: () => RuntimeStore | null
-  /** A bot record was saved or removed; `catalogChanged` when its home workspace was added, renamed
-   *  or removed with it, which the project catalog also announces. */
-  notifyBotsWritten: (catalogChanged: boolean) => void
-  /** The project-group controller's own create, so path checks match any folder workspace's. */
-  createFolderWorkspace: (input: BotsHomeCreateInput) => Promise<FolderWorkspace>
-  /** Ends the work held in the workspace (terminals, agent status) before it is forgotten. */
-  deleteFolderWorkspace: (folderWorkspaceId: string) => Promise<unknown>
-  /** Removes the automations that run as the bot, as their own delete does. */
-  deleteBotAutomations: (botId: string) => Promise<void>
-  /** Saved on another agent: its automations that follow it record that agent. */
-  botAgentChanged?: (bot: Bot) => void
-  /** Takes the bot out of every group room, as removing it from each would. */
-  leaveBotGroups?: (botId: string) => Promise<void>
-  botsRoot: () => string
-  /** App-owned folder for the bots' drawn Slack icons, outside their homes. */
-  slackIconsRoot: () => string
-  filesystem: BotHomeFilesystem
-  /** The Orca account signed in now, recorded on the links a bot gets. */
-  accountUserId?: () => string | null
-  /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
-   *  the delete answers after it, so teammates' devices are ended by then. */
-  forgetBot?: (botId: string) => Promise<void>
-}
 
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
@@ -200,11 +177,13 @@ export class BotController {
     )
   }
 
-  /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotEdit): Promise<Bot> {
+  /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. `stillCurrent` runs
+   *  after the home write, just before the save: false saves nothing and answers the bot as it was. */
+  update(botId: string, edit: BotEdit, options: BotUpdateOptions = {}): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const stored = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -221,7 +200,13 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      // Host-only bookkeeping (the read-state intent fence) leaves the bot as clients see it unchanged, unless the
+      // home's newer picture is adopted with it.
+      const hostOnly = isHostOnlyBotUpdate(updates) && bot === stored
+      const updated: Bot = {
+        ...applyBotUpdates(bot, updates),
+        updatedAt: hostOnly ? bot.updatedAt : Date.now()
+      }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {
@@ -232,12 +217,17 @@ export class BotController {
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
       }
+      if (options.stillCurrent?.() === false) {
+        return home.bot
+      }
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
       this.shareNames.saved(bot, next)
-      this.deps.notifyBotsWritten(next.name !== bot.name)
+      if (!hostOnly) {
+        this.deps.notifyBotsWritten(next.name !== bot.name)
+      }
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
       }

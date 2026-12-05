@@ -245,7 +245,7 @@ export async function rig(
     const frames: Tabs[] = []
     // As a desktop reads its stream: a frame's tabs may come as a delta of the one before.
     const tabDelta = createSessionTabsTabDeltaDecoder()
-    void dispatcher.dispatchStreamingObjects(
+    await dispatcher.dispatchStreamingObjects(
       {
         id: `sub-${deviceId}-${all}-${randomUUID()}`,
         authToken: '',
@@ -264,7 +264,7 @@ export async function rig(
       },
       context(deviceId, clientKind)
     )
-    await vi.waitFor(() => expect(frames.length).toBeGreaterThan(0))
+    expect(frames.length).toBeGreaterThan(0)
     return frames
   }
   /** A device's stream of any method, open while the test runs; its raw replies. */
