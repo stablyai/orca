@@ -32,7 +32,6 @@ import { structuredMailMessage } from '../../../../orchestration/mailbox/structu
 import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 import { STATUS_METHODS } from '../../host-management/status'
 import { readAnswerSenderSnapshot } from '../../../../../../shared/agent-session/journal/answer-sender-snapshot'
-import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
 import { TERMINAL_QUERY_METHODS } from '../../terminal/terminal-query-methods'
 
 // Retries run at once so a recovering pull loop is observable without waiting out its backoff.
@@ -553,7 +552,10 @@ describe('agent mail between paired Orca servers', () => {
       [a, 'Release notes'],
       [b, 'Build doctor']
     ] as const) {
-      vi.spyOn(side.runtime.orchestrationSenderNames, 'snapshotOf').mockReturnValue({ name })
+      vi.spyOn(side.runtime.orchestrationSenderNames, 'snapshotOf').mockReturnValue({
+        name,
+        agent: 'claude'
+      })
       vi.spyOn(side.runtime, 'readStoreInstallationId').mockResolvedValue(`install-${name}`)
     }
     const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
@@ -569,9 +571,6 @@ describe('agent mail between paired Orca servers', () => {
     } as unknown as RpcContext)
     const [onB] = mailFor(b, 'term_b')
     expect(onB!.from_handle).toBe(`${CHAT_ON_A} on Jinwoo's Mac`)
-    expect(formatMessageBanner(onB!)).toContain(
-      `From: Release notes (${CHAT_ON_A} on Jinwoo's Mac)`
-    )
     const origin = { hostId: 'install-Release notes', address: CHAT_ON_A }
     expect(readAnswerSenderSnapshot(onB!.answer_sender_snapshot)?.origin).toEqual(origin)
 

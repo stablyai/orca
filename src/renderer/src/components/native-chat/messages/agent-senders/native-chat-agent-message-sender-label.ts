@@ -38,6 +38,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
@@ -114,7 +115,14 @@ export function agentMessageSenderOwner(
       : null
 }
 
-type LabelSource = { host: string | null; tab?: Tab; sessionId?: string; worktreeId: string | null }
+type LabelSource = {
+  host: string | null
+  tab?: Tab
+  sessionId?: string
+  worktreeId: string | null
+  /** The other Orca's host, so a bot home is that host's bot and never a local one. */
+  botHost?: ExecutionHostId
+}
 const NO_ROWS: readonly [] = []
 
 /** The chat a label names its sender by; the same object until its host, tab or session moves. */
@@ -168,7 +176,7 @@ function originSourceSelector(
 ): (state: AppState) => LabelSource {
   let previous: LabelSource = { host: null, worktreeId: null }
   let hostInputs: unknown[] = []
-  let host: string | null = null
+  let host: ExecutionHostId | null = null
   return (state) => {
     const inputs = [state.ownLineageInstallationId, state.removedRuntimeEnvironmentIds]
     if (inputs.some((value, index) => value !== hostInputs[index])) {
@@ -181,7 +189,7 @@ function originSourceSelector(
       previous = {
         host,
         tab,
-        ...(host ? { sessionId } : {}),
+        ...(host ? { sessionId, botHost: host } : {}),
         worktreeId: tab?.worktreeId ?? null
       }
     }
@@ -253,9 +261,8 @@ export function useAgentMessageSenderBot(
   target?: RuntimeClientTarget,
   dispatchId?: string
 ): Bot | null {
-  return useBotForWorkspace(
-    useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId).worktreeId
-  )
+  const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
+  return useBotForWorkspace(chat.worktreeId, chat.botHost)
 }
 
 /** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */
@@ -266,7 +273,7 @@ export function useAgentMessageSenderName(
   dispatchId?: string
 ): string | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  const bot = useBotForWorkspace(chat.worktreeId)
+  const bot = useBotForWorkspace(chat.worktreeId, chat.botHost)
   const conversationName = useStructuredConversationName(chat.host, chat.sessionId)
   if (!sender) {
     return null
