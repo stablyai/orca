@@ -75,6 +75,7 @@ async function readCodexHistoryNotice(
     if (tracking.codexHistoryConsumerId !== consumerId) {
       return null
     }
+    tracking.codexHistoryFailures = 0
     if (usage.bytes < CODEX_HISTORY_NOTICE_BYTES || freeableBytes <= 0) {
       tracking.codexHistoryChecked = true
       return null
@@ -87,9 +88,6 @@ async function readCodexHistoryNotice(
   } catch {
     if (tracking.codexHistoryConsumerId === consumerId) {
       tracking.codexHistoryFailures += 1
-      if (tracking.codexHistoryFailures >= CODEX_HISTORY_MAX_FAILURES) {
-        tracking.codexHistoryChecked = true
-      }
     }
     return null
   } finally {
@@ -133,6 +131,7 @@ async function nextNotice(
   if (
     !isWindowsDesktopClient() &&
     !tracking.codexHistoryChecked &&
+    tracking.codexHistoryFailures < CODEX_HISTORY_MAX_FAILURES &&
     !useAppStore.getState().codexHistoryCleanupNoticeSeen &&
     useAppStore.getState().settings?.deleteAgentTranscriptsWithWorkspace !== true &&
     mayShow('codex-history', now)
@@ -220,7 +219,12 @@ function startPerfNoticeLoop(): () => void {
   const onKey = (): void => {
     lastKeyAt = Date.now()
   }
-  window.addEventListener('blur', clear)
+  const onBlur = (): void => {
+    // The next focused period gets a fresh retry budget for a failed read.
+    tracking.codexHistoryFailures = 0
+    clear()
+  }
+  window.addEventListener('blur', onBlur)
   window.addEventListener('keydown', onKey, { capture: true, passive: true })
   const unsubscribe = subscribeAutoAckPresenceSignals(onActivity, onActivity)
   onActivity()
@@ -228,7 +232,7 @@ function startPerfNoticeLoop(): () => void {
     disposed = true
     clear()
     unsubscribe()
-    window.removeEventListener('blur', clear)
+    window.removeEventListener('blur', onBlur)
     window.removeEventListener('keydown', onKey, { capture: true })
   }
 }

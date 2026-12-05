@@ -1,9 +1,5 @@
-import { createReadStream } from 'node:fs'
-import {
-  isZstdTranscriptPath,
-  readZstdTranscriptSlice,
-  zstdTranscriptStream
-} from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
+import { readAdmittedZstdRollout } from '../../../codex/history/cleanup/codex-rollout-zstd-admission'
+import { isZstdTranscriptPath } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import {
   checkStillIdleInGoneFolder,
   isStillIdleInGoneFolder,
@@ -11,8 +7,6 @@ import {
   type IdleInGoneFolderVerdict
 } from './transcript-last-cwd'
 
-// Archived rollouts measured up to 32 MB unpacked; a larger one is kept rather than held in memory.
-const MAX_UNPACKED_BYTES = 64 * 1024 * 1024
 const NEWLINE = 0x0a
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -41,26 +35,19 @@ function codexRecordCwd(line: Buffer): string | null {
 
 /** `.jsonl.zst` can't be read from its end, so it is unpacked whole and read back from there. */
 async function readLastArchivedRolloutCwd(filePath: string): Promise<string | null> {
-  const raw = createReadStream(filePath)
-  const unpacked = zstdTranscriptStream(raw)
-  try {
-    const text = await readZstdTranscriptSlice(unpacked, MAX_UNPACKED_BYTES + 1)
-    if (text.length > MAX_UNPACKED_BYTES) {
-      return null
-    }
-    for (let end = text.length; end > 0;) {
-      const start = text.lastIndexOf(NEWLINE, end - 1) + 1
-      const cwd = codexRecordCwd(text.subarray(start, end))
-      if (cwd !== null) {
-        return cwd
-      }
-      end = start - 1
-    }
+  const text = await readAdmittedZstdRollout(filePath)
+  if (text === null) {
     return null
-  } finally {
-    unpacked.destroy()
-    raw.destroy()
   }
+  for (let end = text.length; end > 0; ) {
+    const start = text.lastIndexOf(NEWLINE, end - 1) + 1
+    const cwd = codexRecordCwd(text.subarray(start, end))
+    if (cwd !== null) {
+      return cwd
+    }
+    end = start - 1
+  }
+  return null
 }
 
 function readLastRolloutCwd(filePath: string): Promise<string | null> {

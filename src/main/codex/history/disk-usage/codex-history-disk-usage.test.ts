@@ -10,9 +10,11 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { createZstdCompress, zstdCompressSync } from 'node:zlib'
+import { constants as zlibConstants, zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BigIntStats } from 'node:fs'
+import { checkCodexRolloutStillIdleInGoneFolder } from '../../../workspaces/cleanup/chat-history/codex-rollout-last-cwd'
+import { goneFolderKey, goneFolderOf } from '../../../workspaces/cleanup/chat-history/deleted-workspace-folders'
 import { measureCodexHistoryDiskUsage } from './codex-history-disk-usage-worker-entry'
 import { createCodexHistoryCwdTally } from './codex-history-cwd-tally'
 import { createCodexHistoryDiskUsageReader } from './codex-history-disk-usage-reader'
@@ -193,29 +195,6 @@ describe('codex history disk usage cwd tally invariants', () => {
     // 14. Nested protected root inside an owned home (must NEVER count).
     const nestedProtected = join(homeA, 'sessions', '2025', '11', '02')
     writeRollout(join(nestedProtected, rolloutName('02', 14)), sessionMetaLine(goneCwd), true)
-    // 15. Multi-frame .zst: tiny header frame + second frame >64 MiB (sweep keeps it; must NEVER count).
-    writeRollout(
-      join(homeA, 'sessions', '2025', '11', '01', rolloutName('01', 15, '.jsonl.zst')),
-      Buffer.concat([
-        zstdCompressSync(sessionMetaLine(goneCwd)),
-        zstdCompressSync(Buffer.alloc(65 * 1024 * 1024, 32))
-      ]),
-      true
-    )
-    // 16. Streaming .zst without Frame_Content_Size (small; MUST count).
-    const streamedZstBuf = await new Promise<Buffer>((resolve, reject) => {
-      const enc = createZstdCompress()
-      const chunks: Buffer[] = []
-      enc.on('data', (c: Buffer) => chunks.push(c))
-      enc.on('error', reject)
-      enc.on('end', () => resolve(Buffer.concat(chunks)))
-      enc.end(sessionMetaLine(goneCwd))
-    })
-    const streamedZstBytes = writeRollout(
-      join(homeA, 'sessions', '2025', '11', '01', rolloutName('01', 16, '.jsonl.zst')),
-      streamedZstBuf,
-      true
-    )
 
     const result = await measureCodexHistoryDiskUsage(
       [homeA, homeB, importHome],
@@ -233,7 +212,6 @@ describe('codex history disk usage cwd tally invariants', () => {
     expect(byCwd.get(goneCwd)).toBe(
       plainBytes +
         zstBytes +
-        streamedZstBytes +
         ownedLinkBytes +
         archivedLinkBytes +
         twinSessionBytes +
@@ -322,46 +300,6 @@ describe('codex history disk usage cwd tally invariants', () => {
     expect(cappedWide.usage.complete).toBe(false)
     expect(cappedWide.usage.rollouts).toBeLessThan(12)
 
-    // Committed + staged key overlap must count the union size (never double-count shared keys).
-    const overlapHome = join(root, 'overlap-home')
-    mkdirSync(join(overlapHome, 'thread-writer-locks'), { recursive: true })
-    const bA1 = writeRollout(
-      join(overlapHome, 'sessions', '2025', '11', '01', rolloutName('01', 201)),
-      sessionMetaLine('/tmp/overlap-a'),
-      true
-    )
-    const bB1 = writeRollout(
-      join(overlapHome, 'sessions', '2025', '11', '01', rolloutName('01', 202)),
-      sessionMetaLine('/tmp/overlap-b'),
-      true
-    )
-    const bA2 = writeRollout(
-      join(overlapHome, 'sessions', '2025', '11', '02', rolloutName('02', 203)),
-      sessionMetaLine('/tmp/overlap-a'),
-      true
-    )
-    const bC1 = writeRollout(
-      join(overlapHome, 'sessions', '2025', '11', '02', rolloutName('02', 204)),
-      sessionMetaLine('/tmp/overlap-c'),
-      true
-    )
-    const overlapRes = await measureCodexHistoryDiskUsage(
-      [overlapHome],
-      { maxEntries: 100_000, timeMs: 30_000 },
-      process.platform,
-      {
-        sweepHomes: [overlapHome],
-        protectedRoots: [],
-        graceCutoffMs: GRACE_CUTOFF_MS,
-        caps: { maxDistinctCwds: 3 }
-      }
-    )
-    expect(overlapRes.usage.complete).toBe(true)
-    const overlapMap = new Map(overlapRes.bytesByCwd)
-    expect(overlapMap.get('/tmp/overlap-a')).toBe(bA1 + bA2)
-    expect(overlapMap.get('/tmp/overlap-b')).toBe(bB1)
-    expect(overlapMap.get('/tmp/overlap-c')).toBe(bC1)
-
     const budgeted = await measureCodexHistoryDiskUsage(
       [homeA],
       { maxEntries: 12, timeMs: 30_000 },
@@ -373,6 +311,81 @@ describe('codex history disk usage cwd tally invariants', () => {
       }
     )
     expect(budgeted.usage.complete).toBe(false)
+  })
+
+  it.each([
+    { name: 'multiple frames that exceed the unpacked limit', expected: 'unreadable' },
+    { name: 'a small frame without a declared content size', expected: 'eligible' }
+  ] as const)('matches the sweep for $name', async ({ expected }) => {
+    const home = makeTempDir('orca-codex-zstd-admission-')
+    const cwd = join(home, 'gone')
+    const gone = await goneFolderOf(cwd)
+    if (gone === null) {
+      throw new Error('Expected a missing workspace folder')
+    }
+    mkdirSync(join(home, 'thread-writer-locks'))
+    const path = join(home, 'sessions', '2025', '11', '01', rolloutName('01', 1, '.jsonl.zst'))
+    const meta = sessionMetaLine(cwd)
+    let archive: Buffer
+    if (expected === 'unreadable') {
+      const paddingFrame = zstdCompressSync(Buffer.alloc(1024 * 1024, 32))
+      archive = Buffer.concat([zstdCompressSync(meta), ...Array<Buffer>(64).fill(paddingFrame)])
+    } else {
+      archive = zstdCompressSync(meta, {
+        params: { [zlibConstants.ZSTD_c_contentSizeFlag]: 0 }
+      })
+      expect(archive[4] & 0xe0).toBe(0)
+    }
+    const bytes = writeRollout(path, archive, true)
+
+    expect(await checkCodexRolloutStillIdleInGoneFolder(path, goneFolderKey(gone), Date.now())).toBe(
+      expected
+    )
+    const result = await measureCodexHistoryDiskUsage(
+      [home],
+      { maxEntries: 100, timeMs: 30_000 },
+      process.platform,
+      { sweepHomes: [home], protectedRoots: [], graceCutoffMs: GRACE_CUTOFF_MS }
+    )
+    expect(result.usage.complete).toBe(true)
+    expect(result.bytesByCwd).toEqual(expected === 'eligible' ? [[cwd, bytes]] : [])
+  })
+
+  it('admits a third distinct cwd when the staged and committed keys overlap', () => {
+    const home = makeTempDir('orca-codex-tally-overlap-')
+    mkdirSync(join(home, 'thread-writer-locks'))
+    const tally = createCodexHistoryCwdTally(
+      {
+        sweepHomes: [home],
+        protectedRoots: [],
+        graceCutoffMs: GRACE_CUTOFF_MS,
+        caps: { maxDistinctCwds: 3 }
+      },
+      () => false,
+      (error) => {
+        throw error
+      }
+    )
+    const [a, b, c] = ['a', 'b', 'c'].map((name) => join(home, name))
+    const stages = [[a, b], [a, c]]
+    for (const [index, cwds] of stages.entries()) {
+      const stage = tally.beginFolder()
+      for (const [offset, cwd] of cwds.entries()) {
+        const name = rolloutName('01', index * 2 + offset)
+        const path = join(home, name)
+        writeRollout(path, sessionMetaLine(cwd), true)
+        tally.observe(stage, 'sessions', path, name, null, lstatSync(path, { bigint: true }), 1)
+      }
+      expect(tally.commitFolder(stage)).toBe(true)
+    }
+    expect(tally.finalize()).toEqual({
+      bytesByCwd: [
+        [a, 2],
+        [b, 1],
+        [c, 1]
+      ],
+      capped: false
+    })
   })
 
   it('recovers after helper worker dies mid-operation and stops on last release', async () => {
