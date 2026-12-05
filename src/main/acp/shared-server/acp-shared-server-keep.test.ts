@@ -30,10 +30,13 @@ async function makeTempDir(): Promise<string> {
 
 const reqCtx = (id: number, signal = new AbortController().signal) => ({ id, signal })
 
-const readNumberProp = (params: unknown, key: string): number =>
-  typeof params === 'object' && params !== null && key in params
-    ? Number(Reflect.get(params, key))
-    : -1
+const readNumberProp = (params: unknown, key: 'n' | 'seq'): number => {
+  if (typeof params !== 'object' || params === null) {
+    return -1
+  }
+  const entry = Object.entries(params).find(([k]) => k === key)
+  return typeof entry?.[1] === 'number' ? entry[1] : -1
+}
 
 afterEach(async () => {
   vi.useRealTimers()
@@ -69,7 +72,12 @@ describe('AcpSharedServerUnclaimedBuffer', () => {
     })
 
     expect(await reqPromise).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
-    expect(order).toEqual(['notif:1', 'req:session/request_permission', 'prompt-settled', 'notif:2'])
+    expect(order).toEqual([
+      'notif:1',
+      'req:session/request_permission',
+      'prompt-settled',
+      'notif:2'
+    ])
     expect(floor.floor()).toBeNull()
   })
 
@@ -97,7 +105,13 @@ describe('AcpSharedServerUnclaimedBuffer', () => {
     buf.drop('ps-drop')
     await expect(droppedReq).rejects.toBeInstanceOf(AcpConnectionClosedError)
 
-    const timedOutPerm = buf.parkRequest('ps-timeout', 'session/request_permission', {}, reqCtx(3), 3)
+    const timedOutPerm = buf.parkRequest(
+      'ps-timeout',
+      'session/request_permission',
+      {},
+      reqCtx(3),
+      3
+    )
     const timedOutElicit = buf.parkRequest('ps-timeout', 'elicitation/create', {}, reqCtx(4), 4)
     const exitReq = buf.parkRequest('ps-exit', 'elicitation/create', {}, reqCtx(5), 5)
 

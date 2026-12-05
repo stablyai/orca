@@ -104,8 +104,13 @@ export class AcpSharedServerKeep {
       return false
     }
     const ids = [...this.host.leases].flatMap((l) => (l.sessionId ? [l.sessionId] : []))
-    if (ids.length > 0 && !(await Promise.all(ids.map((id) => providerRelayChatDurable(id, force)))).every(Boolean)) {
-      return false
+    if (ids.length > 0) {
+      const ok = (await Promise.all(ids.map((id) => providerRelayChatDurable(id, force)))).every(
+        Boolean
+      )
+      if (!ok) {
+        return false
+      }
     }
     this.state.pruneAckedPrompts(this.ackFloor.safeAckedSeq())
     return true
