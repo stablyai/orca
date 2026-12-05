@@ -127,15 +127,22 @@ export function hasStatuslessReadyComposer(
     readTerminalWaitText(pty)
   )
   // A rule that needs quiet (agy, Codex) waits for the paint to settle; an immediate one reads rest itself.
-  // Neither may take a title's word for a screen it cannot see.
-  return hasQuietReadyRules(agent)
-    ? hasQuietReadyScreen(
-        evidence.record,
-        agent,
-        evidence.readQuietReadyBodyEvidence,
-        evidence.quiescenceMs
-      )
-    : evidence.readPaintedBodyEvidence?.() === true
+  // Only the pane's own rule may settle it: the shared text fallback also reads other agents' ready screens.
+  if (hasQuietReadyRules(agent)) {
+    return hasQuietReadyScreen(
+      evidence.record,
+      agent,
+      evidence.readQuietReadyBodyEvidence,
+      evidence.quiescenceMs
+    )
+  }
+  const ruled = evidence.readAgentRuleVerdict()
+  return (
+    ruled?.state === 'idle' &&
+    ruled.strength === 'strong' &&
+    !ruled.requiresQuiet &&
+    evidence.readPaintedBodyEvidence?.() === true
+  )
 }
 
 /** Admit deliverable mail once the pane's own ready composer settles, or arm a recheck / discovery. */

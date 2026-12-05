@@ -155,6 +155,42 @@ it('holds mail for a statusless Vibe pane whose turn is still generating', async
   }
 })
 
+it('does not take another agent’s ready header in the tail for a generating Vibe pane', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-vibe-foreign-ready-text-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'mistral-vibe',
+    foregroundProcess: 'vibe',
+    size: { cols: 80, rows: 24 }
+  })
+  try {
+    await runtime.listTerminals()
+    // A reused pane keeps Codex's loaded header above Vibe's generating composer.
+    runtime.onPtyData(
+      PTY_ID,
+      vibeComposer([
+        'openai codex (v0.158)',
+        'model: gpt',
+        'directory: /repo',
+        ' ⡇ Generating… (12s Esc/Ctrl+C to interrupt)'
+      ]),
+      1
+    )
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+
+    const run = createBoundRun(db, 'Foreign ready text')
+    const message = insertDirectRunMessage(db, run.id, 'Do not steer a running turn')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)?.kind).toBe('unverified')
+  } finally {
+    db.close()
+  }
+})
+
 it('does not take a restored idle title for the screen a statusless Vibe pane still shows', async () => {
   vi.useFakeTimers()
   const db = createDatabase('orca-vibe-idle-title-over-turn-')
