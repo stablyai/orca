@@ -97,10 +97,7 @@ export type WindowOwnershipSnapshot = {
   readonly splitByWorkspace?: Readonly<Record<string, readonly WorkspaceSplitWindow[]>>
 }
 
-export type WorkspaceSplitWindow = {
-  readonly windowKey: string
-  readonly tabIds: readonly string[]
-}
+export type WorkspaceSplitWindow = Readonly<{ windowKey: string; tabIds: readonly string[] }>
 
 export type WorkspaceIdentity = HostScopedWorktreeKey
 
