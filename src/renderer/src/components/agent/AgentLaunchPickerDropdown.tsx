@@ -82,6 +82,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   )
   // A typed-in query seeds only the first pane; switching agents starts a clean search.
   const [switched, setSwitched] = useState(false)
+  const [searching, setSearching] = useState(() => Boolean(props.initialQuery?.trim()))
   const pane =
     entries.find((entry) => entry.agent === paneAgent) ??
     entries.find((entry) => entry.agent === agent) ??
@@ -90,6 +91,9 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const showPane = (next: Agent) => {
     setPaneAgent(next)
     setSwitched(true)
+    if (next !== pane.agent) {
+      setSearching(false)
+    }
     onPaneChange(next)
   }
   if (!pane) {
@@ -132,7 +136,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   return (
     <div
       // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
-      className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
+      className="scrollbar-sleek flex min-h-0 flex-col overflow-x-hidden overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
       // Room for the rows around the rail: leading and trailing choices, effort, permission, Open as.
       style={{
         height: agentPickerBodyHeight(
@@ -158,7 +162,12 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           }
         />
       ) : null}
-      <AgentPickerAgentRail {...rail} paneRef={railPane.paneRef} />
+      <AgentPickerAgentRail
+        {...rail}
+        paneRef={railPane.paneRef}
+        searchRef={terminalPane && blankTerminal ? undefined : railPane.searchRef}
+        searching={searching}
+      />
       {terminalPane && blankTerminal ? (
         railPane.frame(
           <AgentPickerBlankTerminalPane
@@ -177,7 +186,9 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
           onShowAgent={showPane}
+          onSearchQueryChange={(query) => setSearching(query.trim().length > 0)}
           frame={railPane.frame}
+          searchSlot={railPane.searchSlot}
         />
       )}
     </div>
@@ -201,13 +212,17 @@ function AgentLaunchPickerPane({
   onPick,
   onClose,
   onShowAgent,
-  frame
+  onSearchQueryChange,
+  frame,
+  searchSlot
 }: AgentLaunchPickerDropdownProps & {
   leadingChoices?: readonly AgentPickerChoice[]
   entry: AgentPickerEntry
   /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
   onShowAgent: (agent: Agent) => void
+  onSearchQueryChange: (query: string) => void
   frame: (search: ReactNode) => ReactNode
+  searchSlot: HTMLElement | null
 }) {
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
@@ -307,7 +322,9 @@ function AgentLaunchPickerPane({
       autoFocus={false}
       initialQuery={initialQuery}
       searchInputRef={searchInputRef}
+      onSearchQueryChange={onSearchQueryChange}
       frame={frame}
+      searchSlot={searchSlot}
       search={{
         entries,
         current: agent ? { agent, model: currentModel } : undefined,
@@ -376,7 +393,7 @@ function AgentLaunchOpenAs({
   // A surface the agent lacks stays as a disabled button that says why.
   const missing = (['chat', 'terminal'] as const).filter((surface) => !order.includes(surface))
   return (
-    <div className="flex flex-col gap-1.5 border-t border-border px-2 py-2">
+    <div className="flex flex-col gap-1.5">
       <div className="flex items-center">
         <AgentLaunchSurfaceButtons
           entry={entry}

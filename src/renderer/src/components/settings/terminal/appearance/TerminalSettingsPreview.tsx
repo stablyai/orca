@@ -22,7 +22,6 @@ import { resolveTerminalFontWeights } from '../../../../../../shared/terminal/ap
 import { resolveTerminalLigaturesEnabled } from '../../../../../../shared/terminal/appearance/terminal-ligatures'
 import { normalizeTerminalLineHeight } from '../../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { PREVIEW_BUFFER } from './terminal-preview-content'
-import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
@@ -83,7 +82,6 @@ export function TerminalSettingsPreview({
   const [togglePreviewMode, setTogglePreviewMode] = useState<PreviewMode>(() =>
     resolveAppMode(settings, systemPrefersDark)
   )
-  const [previewPaneDividerVisible, setPreviewPaneDividerVisible] = useState(false)
 
   const effectiveMode: PreviewMode =
     modeOverride ??
@@ -104,8 +102,6 @@ export function TerminalSettingsPreview({
       settings.terminalThemeLight,
       settings.terminalCustomThemes,
       settings.terminalUseSeparateLightTheme,
-      settings.terminalDividerColorDark,
-      settings.terminalDividerColorLight,
       settings.terminalColorOverrides,
       settings.terminalColorOverridesLight,
       systemPrefersDark,
@@ -125,7 +121,6 @@ export function TerminalSettingsPreview({
     [appearance, visualSettings.terminalBackgroundOpacity, visualSettings.terminalCursorOpacity]
   )
 
-  const dividerThicknessPx = clampNumber(settings.terminalDividerThicknessPx, 1, 32)
   const inactivePaneOpacity = clampNumber(visualSettings.terminalInactivePaneOpacity, 0, 1)
   const paneBackground = composedTheme?.background ?? '#000'
 
@@ -272,19 +267,6 @@ export function TerminalSettingsPreview({
             {description ? <CardDescription>{description}</CardDescription> : null}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-            <div className="flex items-center gap-2 rounded-md border border-border/50 bg-background/40 px-2 py-1">
-              <span className="text-xs font-medium text-muted-foreground">
-                {t('auto.components.settings.TerminalSettingsPreview.50419052fe', 'Pane divider')}
-              </span>
-              <Switch
-                checked={previewPaneDividerVisible}
-                onCheckedChange={() => setPreviewPaneDividerVisible((visible) => !visible)}
-                aria-label={t(
-                  'auto.components.settings.TerminalSettingsPreview.f8931d407d',
-                  'Show pane divider in preview'
-                )}
-              />
-            </div>
             {showToggle ? (
               <div
                 className="flex gap-0.5 rounded-md border border-border/50 p-0.5"
@@ -325,24 +307,18 @@ export function TerminalSettingsPreview({
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4">
-        {/* Keep opacity visible in the stub pane; opt-in dividers leave the default preview uncluttered. */}
+        {/* The stub pane shows inactive-pane opacity across a muted card gap, visible on white themes too. */}
         <div className="flex h-[300px] flex-col overflow-hidden rounded-md border border-border/50">
-          <div className="flex min-h-0 flex-1 overflow-hidden" aria-hidden="true">
+          <div
+            className="flex min-h-0 flex-1 gap-pane-card-gap overflow-hidden bg-muted"
+            aria-hidden="true"
+          >
             <div
               ref={containerRef}
               className="min-w-0 flex-1 overflow-hidden p-2"
               style={{ backgroundColor: paneBackground }}
               tabIndex={-1}
             />
-            {previewPaneDividerVisible ? (
-              <div
-                className="shrink-0"
-                style={{
-                  width: `${dividerThicknessPx}px`,
-                  backgroundColor: appearance.dividerColor
-                }}
-              />
-            ) : null}
             <div
               className="shrink-0"
               style={{
