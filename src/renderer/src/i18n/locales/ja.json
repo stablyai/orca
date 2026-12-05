@@ -8488,7 +8488,8 @@
           "c5a273a809": "{{value0}} から",
           "80bffd32bf": "Cookie のインポート",
           "bd7d68f138": "ファイルから…",
-          "removeProfile": "プロファイルを削除"
+          "removeProfile": "プロファイルを削除",
+          "removeFailed": "プロファイル「{{value0}}」を削除できませんでした。"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Cookie のインポートが適切でない場合、コンピュータ操作はローカルアプリを制御し、該当する場合は既存のログインブラウザセッションを使用することがあります。Orca Computer Use スキルをインストールします。 macOS ではプライバシー許可も必要です。",

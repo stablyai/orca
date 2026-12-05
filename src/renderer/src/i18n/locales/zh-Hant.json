@@ -9213,7 +9213,8 @@
           "c5a273a809": "從 {{value0}}",
           "80bffd32bf": "匯入 Cookie",
           "bd7d68f138": "從檔案…",
-          "removeProfile": "刪除設定檔"
+          "removeProfile": "刪除設定檔",
+          "removeFailed": "無法刪除設定檔「{{value0}}」。"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "如果 Cookie 匯入不合適，「電腦使用」可以控制本機應用程式，並可視情況使用瀏覽器現有的已登入工作階段。安裝 Orca Computer Use 技能；macOS 還需要隱私權限。",
