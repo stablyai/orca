@@ -7,7 +7,7 @@ import {
 } from './structured-agent-session-message-params'
 import { Identifier, SessionId } from './structured-agent-session-identifiers'
 import { AGENT_SESSION_ID_MAX_LENGTH as MAX_ID_LENGTH } from '../../agent-session/agent-session-wire'
-import { CREATE_TAB_FIELDS } from './structured-agent-session-create-tab-params'
+import { createTabFields } from './structured-agent-session-create-tab-params'
 import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { normalizeExecutionHostId } from '../../execution-host/execution-host'
 import { AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH as MAX_RESPONSE_OPTION_ID_LENGTH } from '../../agent-session/requests/prompts/agent-session-question-answer'
@@ -135,7 +135,7 @@ export const CreateIntentParams = lazyZodSchema(() =>
       worktree: Identifier('Invalid worktree selector'),
       agent: StructuredAgent,
       ...SOURCE_FIELDS,
-      ...CREATE_TAB_FIELDS,
+      ...createTabFields(),
       /** Both fields require `agentSession.create.message.v1` on the executing host. */
       firstMessage: z
         .object({

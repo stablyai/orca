@@ -1,4 +1,7 @@
-import { terminalLaunchOpened } from './new-tab/launch-agent-in-new-tab-host-agents'
+import {
+  reportedTerminalTab,
+  terminalLaunchOpened
+} from './new-tab/launch-agent-in-new-tab-host-agents'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -246,7 +249,9 @@ export function beginHostAdmittedStructuredLaunch(args: {
         }
         const delivery = terminal.promptDeliveryResult ?? (opened ? DELIVERED : NOT_DELIVERED)
         void Promise.resolve(delivery).then(resolveDelivery, () => resolveDelivery(NOT_DELIVERED))
-        return opened ? { kind: 'terminal' } : { kind: 'cancelled', sessionId: null }
+        return opened
+          ? { kind: 'terminal', ...(await reportedTerminalTab(terminal)) }
+          : { kind: 'cancelled', sessionId: null }
       }
       // A host that would run the chat with more access than asked for gets nothing to start.
       const permission = paired

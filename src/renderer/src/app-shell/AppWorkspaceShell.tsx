@@ -41,6 +41,10 @@ const ActivityPrototypePage = lazy(() => import('../components/activity/Activity
 const Settings = lazy(() => import('../components/settings/Settings'))
 const SkillsPage = lazy(() => import('../components/skills/SkillsPage'))
 const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage'))
+const OfficePage = lazy(() => import('../components/office/OfficePage'))
+const OfficeDialog = lazy(() =>
+  import('../components/office/OfficeDialog').then((module) => ({ default: module.OfficeDialog }))
+)
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const PluginsPage = lazy(() => import('../components/plugins/PluginsPage'))
@@ -131,6 +135,15 @@ function BotTemplatesMount(): React.JSX.Element | null {
   ) : null
 }
 
+function OfficeDialogMount(): React.JSX.Element | null {
+  const open = useAppStore((s) => s.officeDialog !== null)
+  return open ? (
+    <Suspense fallback={null}>
+      <OfficeDialog />
+    </Suspense>
+  ) : null
+}
+
 function HandToBotMount(): React.JSX.Element | null {
   const request = useHandToBotRequest()
   return request ? (
@@ -153,6 +166,8 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
+      {activeView === 'office' ? <OfficePage /> : null}
+      <OfficeDialogMount />
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />

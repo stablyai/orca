@@ -13,6 +13,7 @@ import { createAppWindowMenu } from './app-menu-window'
 export type AppearanceMenuState = {
   showTasksButton: boolean
   showAutomationsButton: boolean
+  showOfficeSection: boolean
   showMobileButton: boolean
   showTitlebarAppName: boolean
   statusBarVisible: boolean
@@ -228,6 +229,12 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
         type: 'checkbox',
         checked: appearance.showAutomationsButton,
         click: () => onToggleAppearance('showAutomationsButton')
+      },
+      {
+        label: translateMain('menu.showOfficeSection', 'Show Office Section'),
+        type: 'checkbox',
+        checked: appearance.showOfficeSection,
+        click: () => onToggleAppearance('showOfficeSection')
       },
       {
         label: translateMain('menu.showMobileButton', 'Show Orca Mobile Button'),

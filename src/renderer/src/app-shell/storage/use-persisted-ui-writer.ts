@@ -228,6 +228,8 @@ export function usePersistedUIWriter(): void {
       explorerDisplayRootByWorktree: s.explorerDisplayRootByWorktree,
       showDotfilesByWorktree: s.showDotfilesByWorktree,
       notificationsMutedByWorktree: s.notificationsMutedByWorktree,
+      agentTaskGroupsByWorkspace: s.agentTaskGroupsByWorkspace,
+      offices: s.offices,
       filterRepoIds: s.filterRepoIds,
       // Persist focus/visibility acknowledgements and close/dismiss cleanup by map identity so live history keeps its read state after restart.
       acknowledgedAgentsByPaneKey: s.acknowledgedAgentsByPaneKey,

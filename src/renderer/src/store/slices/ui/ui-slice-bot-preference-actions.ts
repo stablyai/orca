@@ -1,3 +1,4 @@
+import { normalizeSidebarOfficeIndex } from '../../../../../shared/sidebar-section-order'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
@@ -86,6 +87,18 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
     setSidebarProjectsFirst: (sidebarProjectsFirst) => {
       set({ sidebarProjectsFirst })
       window.api.ui.set({ sidebarProjectsFirst }).catch(console.error)
+    },
+    sidebarOfficeHeight: null,
+    setSidebarOfficeHeight: (height) => {
+      const normalized = normalizeSidebarBotsHeight(height)
+      window.api.ui.set({ sidebarOfficeHeight: normalized }).catch(console.error)
+      set({ sidebarOfficeHeight: normalized })
+    },
+    sidebarOfficeIndex: null,
+    setSidebarOfficeIndex: (index) => {
+      const sidebarOfficeIndex = normalizeSidebarOfficeIndex(index)
+      set({ sidebarOfficeIndex })
+      window.api.ui.set({ sidebarOfficeIndex }).catch(console.error)
     }
   }
 }
