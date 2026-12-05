@@ -682,19 +682,38 @@ function mountTurningBar(controller: MobileSessionController, log: string[]) {
   }
 }
 
+// A pointer press reaches onPressIn only after react-native-web's 50 ms press delay, and its
+// long press at 450 ms. In between, ↑ is armed with its prepared sender, so its long press holds.
+async function pressUpPastPressIn(controller: MobileSessionController, log: string[]) {
+  const bar = mountTurningBar(controller, log)
+  const up = key('Arrow Up', bar.container)
+  // react-native-web clears this long press timer only in passive cleanup.
+  const lateLongPress = componentProp<() => void>(up, 'onLongPress')
+  mouseDown(up)
+  await holdFor(100)
+  return { bar, lateLongPress }
+}
+
 describe('the commit that removes a control, before passive cleanup', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
 
+  it('sends at once on that long press while ↑ is still placed [positive control]', async () => {
+    const { sent, controller, fields } = session()
+    const { lateLongPress } = await pressUpPastPressIn(controller, [])
+    expect(fields.prepareAccessoryPress).toHaveBeenCalledTimes(1)
+    expect(sent).toEqual([])
+    act(() => lateLongPress())
+    expect(sent).toEqual(['\x1b[A'])
+  })
+
   it("has already fenced the removed control's long press [layout retirement]", async () => {
-    const { sent, controller } = session()
+    const { sent, controller, fields } = session()
     const log: string[] = []
-    const bar = mountTurningBar(controller, log)
-    const up = key('Arrow Up', bar.container)
-    // react-native-web clears this long press timer only in passive cleanup.
-    const lateLongPress = componentProp<() => void>(up, 'onLongPress')
-    mouseDown(up)
+    const { bar, lateLongPress } = await pressUpPastPressIn(controller, log)
+    expect(fields.prepareAccessoryPress).toHaveBeenCalledTimes(1)
+    expect(sent).toEqual([])
     bar.turn(() => {
       const before = sent.length
       lateLongPress()
