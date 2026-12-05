@@ -19,9 +19,11 @@ export type WorkerThreadProviderOwnerSpec = {
 export type WorkerThreadChildRequest =
   | { type: 'spawn'; id: number; spec: WorkerThreadChildSpec }
   | { type: 'spawn-provider-owner'; id: number; spec: WorkerThreadProviderOwnerSpec }
-  | { type: 'stdin-write'; id: number; data: string | Uint8Array }
+  // 'ack': answered with 'stdin-written' once the child's pipe took the write.
+  | { type: 'stdin-write'; id: number; data: string | Uint8Array; ack?: number }
   | { type: 'stdin-end'; id: number }
-  | { type: 'output-consumed'; id: number; bytes: number }
+  // Credit is per stream, so a reader that holds one stream back never pauses the other.
+  | { type: 'output-consumed'; id: number; stream: 'stdout' | 'stderr'; bytes: number }
   | { type: 'stop-owned-group'; id: number }
   // Sent only for a close marked 'retained'.
   | { type: 'release'; id: number }
@@ -50,6 +52,10 @@ export type WorkerThreadChildEvent =
   | { type: 'group-stop-unverified'; id: number }
   // Structured clone turns a Buffer into a plain Uint8Array.
   | { type: 'stdout' | 'stderr'; id: number; chunk: Uint8Array }
+  // After the stream's last chunk: the child closed it, whether or not it still runs.
+  | { type: 'output-end'; id: number; stream: 'stdout' | 'stderr' }
+  // The native write's callback ran; 'error' is what it failed with (a pipe error also arrives as the child's stdin error).
+  | { type: 'stdin-written'; id: number; ack: number; error?: WorkerThreadChildErrorPayload }
   // 'spawn-error': process creation threw, so no exit or close will follow.
   | { type: 'error' | 'spawn-error'; id: number; error: WorkerThreadChildErrorPayload }
   | { type: 'exit'; id: number; code: number | null; signal: NodeJS.Signals | null }

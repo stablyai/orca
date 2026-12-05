@@ -14,12 +14,19 @@ import type {
   WorkerThreadProviderOwnerSpec
 } from './worker-thread-child-process-protocol'
 import {
+  isAbandonedWorkerChildError,
   isWorkerChildStdinWriteError,
   toWorkerChildError,
+  WORKER_CHILD_ABANDONED_CODE,
   WorkerThreadChildProcess
 } from './worker-thread-child-stdin'
 
-export { isWorkerChildStdinWriteError, WorkerThreadChildProcess }
+export {
+  isAbandonedWorkerChildError,
+  isWorkerChildStdinWriteError,
+  WORKER_CHILD_ABANDONED_CODE,
+  WorkerThreadChildProcess
+}
 
 // #27362: Windows code-integrity hashing can block CreateProcessW for seconds on the calling loop. Spawn in a worker and fail closed if unavailable (#11161).
 
@@ -27,15 +34,6 @@ export { isWorkerChildStdinWriteError, WorkerThreadChildProcess }
 export const IDLE_TEARDOWN_MS = 45_000
 
 const WORKER_ENTRY_FILENAME = 'worker-thread-child-process-entry.js'
-
-/** Error code for a child whose worker died: its pipes closed with the worker, but no close event will arrive. */
-export const WORKER_CHILD_ABANDONED_CODE = 'ERR_ORCA_WORKER_CHILD_ABANDONED'
-
-export function isAbandonedWorkerChildError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error
-    ? error.code === WORKER_CHILD_ABANDONED_CODE
-    : false
-}
 
 export class WorkerThreadChildProcessHost {
   private readonly host: LazyWorkerThreadHost<WorkerThreadChildEvent>
@@ -259,7 +257,7 @@ export class WorkerThreadChildProcessHost {
   }
 }
 
-function defaultWorkerFactory(): Worker {
+export function defaultWorkerFactory(): Worker {
   const workerPath = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     WORKER_ENTRY_FILENAME
