@@ -222,6 +222,13 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       },
       { preflightRuntimeId }
     )
+    const handle = result.result?.terminal?.handle
+    if (typeof handle !== 'string' || !handle.trim()) {
+      throw new RuntimeClientError(
+        'invalid_response',
+        'Terminal creation returned no usable handle. Check terminal list before creating another terminal.'
+      )
+    }
     printResult(result, json, formatTerminalCreate)
   },
   'terminal switch': terminalFocusHandler,
