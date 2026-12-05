@@ -72,9 +72,10 @@ export function useLookAroundEdit(
     [bot, update]
   )
 
-  // A completed host read or committed zone releases the pending schedule edit.
+  // A completed host read or committed zone releases the pending schedule edit, while it still asks:
+  // one put aside with Not now is never saved by a zone that lands later.
   useEffect(() => {
-    if (!held || held.state.key !== key) {
+    if (!held || held.state.key !== key || !held.asking) {
       return
     }
     const current = lookEditState(key, held.state)
@@ -132,15 +133,15 @@ export function useLookAroundEdit(
   }
 
   const visibleHeld = held?.state.key === key ? held : null
+  // Only an open question's answer saves the edit it holds; a zone chosen after Not now is its own.
+  const asked = visibleHeld?.asking ? visibleHeld : null
   return {
     change,
     heldEdit: visibleHeld?.patch ?? null,
-    asking: visibleHeld?.asking ?? false,
+    asking: asked !== null,
     answerZone: (timezone: string | null) =>
       change({
-        ...(visibleHeld
-          ? currentLookEdit(visibleHeld.state, visibleHeld.intent, visibleHeld.patch)
-          : {}),
+        ...(asked ? currentLookEdit(asked.state, asked.intent, asked.patch) : {}),
         timezone
       }),
     dismissZone: () => {

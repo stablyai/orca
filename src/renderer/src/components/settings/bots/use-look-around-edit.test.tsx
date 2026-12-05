@@ -168,3 +168,55 @@ it('releases a newer unzoned preset after the independent pending zone commits',
   await act(async () => first.resolve(true))
   expect(saved).toMatchObject({ every: 'mornings', timezone: 'UTC' })
 })
+
+/** An unzoned bot on a host whose clock differs from the viewer's, so a schedule edit asks for a zone;
+ *  `saveElsewhere` lands a save from another device, as reopening Settings re-reads it. */
+function askingEditor() {
+  let saved: BotLookAround = { ...base.lookAround!, every: 'every-4h', timezone: undefined }
+  const update = vi.fn(async ({ lookAround }: BotUpdateParams['updates']) => {
+    saved = patchLookAround(saved, lookAround ?? {}, 0, 'UTC')
+    return null
+  })
+  const view = renderHook(
+    ({ lookAround }) =>
+      useLookAroundEdit(
+        { ...base, lookAround },
+        update,
+        { setting: lookAround, upNext: { running: false, seenAt: 0, hostTimeZone: 'UTC' } },
+        null
+      ),
+    { initialProps: { lookAround: saved } }
+  )
+  return {
+    view,
+    update,
+    saved: () => saved,
+    saveElsewhere: (next: Partial<BotLookAround>) => {
+      saved = { ...saved, ...next }
+      view.rerender({ lookAround: saved })
+    }
+  }
+}
+
+it('never saves a schedule edit dismissed with Not now when a zone is saved elsewhere', async () => {
+  const e = askingEditor()
+  act(() => e.view.result.current.change({ every: 'mornings' }))
+  expect(e.view.result.current.asking).toBe(true)
+  act(() => e.view.result.current.dismissZone())
+
+  act(() => e.saveElsewhere({ timezone: 'Asia/Tokyo' }))
+  await act(async () => {})
+
+  expect(e.update).not.toHaveBeenCalled()
+  expect(e.saved()).toMatchObject({ every: 'every-4h', timezone: 'Asia/Tokyo' })
+})
+
+it('saves only the zone chosen after Not now, not the dismissed schedule edit', async () => {
+  const e = askingEditor()
+  act(() => e.view.result.current.change({ every: 'mornings' }))
+  act(() => e.view.result.current.dismissZone())
+
+  await act(async () => e.view.result.current.answerZone('Asia/Tokyo'))
+
+  expect(e.saved()).toMatchObject({ every: 'every-4h', timezone: 'Asia/Tokyo' })
+})
