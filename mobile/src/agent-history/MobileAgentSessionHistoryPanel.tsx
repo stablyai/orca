@@ -1,14 +1,7 @@
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import {
-  Bookmark,
-  ChevronLeft,
-  History,
-  MessageSquarePlus,
-  Play,
-  RefreshCw
-} from 'lucide-react-native'
+import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
 import { triggerSelection } from '../platform/haptics/haptics'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -19,6 +12,7 @@ import * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
 import { useMobileAgentHistoryBookmarks } from './use-mobile-agent-history-bookmarks'
 import { agentHistoryBookmarkAction } from './agent-history-bookmark-action'
+import { AgentHistoryBookmarksState } from './AgentHistoryBookmarksState'
 import { useAgentHistoryWorkspaceContext } from './use-agent-history-workspace-context'
 import { useRefreshHint } from '../query/refresh-hint'
 import { buildMobileAgentHistorySections } from './agent-history-sections'
@@ -104,7 +98,7 @@ function MobileAgentSessionHistoryPanelContent({
   const {
     scope,
     screenState,
-    refreshing,
+    refreshing: refreshingSessions,
     revalidating,
     activeWorktreePath,
     scopeFilterPaths,
@@ -119,10 +113,17 @@ function MobileAgentSessionHistoryPanelContent({
     projectSetups,
     bookmarks: bookmarks.snapshot.bookmarks
   })
-  // A refresh re-reads the desktop's bookmarks too, so ones made there since show up.
+  const [refreshingBookmarks, setRefreshingBookmarks] = useState(false)
+  const refreshing = refreshingSessions || refreshingBookmarks
+  // A refresh re-reads the desktop's bookmarks too, so ones made there since show up; it stays
+  // busy until both reads are in.
   const onRefresh = async (): Promise<void> => {
-    void bookmarks.refresh()
-    await onRefreshSessions()
+    setRefreshingBookmarks(true)
+    try {
+      await Promise.all([bookmarks.refresh(), onRefreshSessions()])
+    } finally {
+      setRefreshingBookmarks(false)
+    }
   }
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
@@ -274,26 +275,7 @@ function MobileAgentSessionHistoryPanelContent({
                 bottomInset={searchBarHeight}
               />
             ) : scope === 'bookmarks' ? (
-              <MobileStateView
-                icon={Bookmark}
-                title={
-                  bookmarks.snapshot.bookmarks.length === 0
-                    ? t('agentHistory.bookmarks.emptyTitle', 'No bookmarked sessions')
-                    : t('agentHistory.bookmarks.notFoundTitle', 'Bookmarked sessions not found')
-                }
-                message={
-                  bookmarks.snapshot.bookmarks.length === 0
-                    ? t(
-                        'agentHistory.bookmarks.emptyMessage',
-                        'Long-press a session and tap Bookmark to keep it here.'
-                      )
-                    : t(
-                        'agentHistory.bookmarks.notFoundMessage',
-                        'They may be on a computer that is offline, or deleted.'
-                      )
-                }
-                bottomInset={searchBarHeight}
-              />
+              <AgentHistoryBookmarksState bookmarks={bookmarks} bottomInset={searchBarHeight} />
             ) : (
               <MobileStateView
                 icon={History}

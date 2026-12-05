@@ -145,6 +145,13 @@ export type MobileAgentHistoryStateParams = {
   bookmarks: readonly AiVaultBookmark[]
 }
 
+function bookmarkFolderList(encoded: string | null): string[] {
+  const folders: unknown = encoded === null ? [] : JSON.parse(encoded)
+  return Array.isArray(folders)
+    ? folders.filter((folder): folder is string => typeof folder === 'string')
+    : []
+}
+
 export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams) {
   const t = useMobileTranslation()
   const { hostId, worktreeId, worktrees, worktreesLoaded, projectSetups, bookmarks } = params
@@ -159,19 +166,20 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     () => worktrees.find((worktree) => worktree.worktreeId === worktreeId) ?? null,
     [worktrees, worktreeId]
   )
-  // Keyed by the folder list, not the bookmarks: toggling a bookmark in a folder already listed scans nothing new.
+  // Keyed by the folder list and scan mode, not the bookmarks: toggling a bookmark in a folder
+  // already listed scans nothing new. JSON keeps any folder name intact.
   const bookmarkScan = useMemo(
     () => aiVaultBookmarkScanScope(bookmarks, AI_VAULT_SCOPE_PATHS_MAX_COUNT),
     [bookmarks]
   )
-  const bookmarkFolders = scope === 'bookmarks' ? bookmarkScan.scopePaths.join('\n') : null
+  const bookmarkFolders = scope === 'bookmarks' ? JSON.stringify(bookmarkScan.scopePaths) : null
   const bookmarksScopeOnly = scope === 'bookmarks' && bookmarkScan.scopeOnly
   const liveScan = useMemo(
     (): ScanScope => ({
       // Reuse host hint prefixes for client narrowing: host union only widens; All is not narrowed.
       scopeFilterPaths:
         scope === 'bookmarks'
-          ? (bookmarkFolders ?? '').split('\n').filter(Boolean)
+          ? bookmarkFolderList(bookmarkFolders)
           : deriveMobileAiVaultScopePaths(scope, activeWorktree, worktrees, projectSetups),
       activeWorktreePath: activeWorktree?.path ?? null,
       bookmarksScopeOnly
@@ -205,8 +213,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     [liveScan, startRevision]
   )
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
-  // Bookmarks' folders join the key: a new bookmark's folder needs its own scan, and needs no worktree.ps.
-  const input = useMemo(() => ({ scope, bookmarkFolders }), [scope, bookmarkFolders])
+  // Bookmarks' folders and scan mode join the key: a new bookmark's folder needs its own scan, a
+  // folder-only scan is not a recency scan, and neither needs worktree.ps.
+  const input = useMemo(
+    () => ({ scope, bookmarkFolders, bookmarksScopeOnly }),
+    [scope, bookmarkFolders, bookmarksScopeOnly]
+  )
   const host = useMemo(() => ({ hostId, client }), [hostId, client])
   // Wait for worktree list before fetching to avoid unrelated history; once loaded, proceed even if workspace is missing.
   // Not gated on the connection: the query keeps its connected-edge watcher, and a read while down fails fast.

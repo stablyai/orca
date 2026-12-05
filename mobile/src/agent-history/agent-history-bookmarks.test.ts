@@ -3,6 +3,7 @@ import {
   AI_VAULT_AGENTS,
   type AiVaultSession
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultBookmarkKey } from '../../../src/shared/ai-vault/bookmarks/ai-vault-bookmarks'
 import { translate } from '../i18n/mobile-i18n'
 import { buildMobileAgentHistorySections } from './agent-history-sections'
 import { mobileAiVaultScanScopeArgs } from './agent-history-scope-paths'
@@ -48,7 +49,9 @@ function listedIds(scope: 'workspace' | 'bookmarks'): string[] {
       scope,
       scopeFilterPaths: ['/repos/app'],
       activeWorktreePath: '/repos/app',
-      bookmarkKeys: new Set(['claude:here', 'claude:elsewhere']),
+      bookmarkKeys: new Set(
+        ['here', 'elsewhere'].map((sessionId) => aiVaultBookmarkKey({ agent: 'claude', sessionId }))
+      ),
       now: Date.parse('2026-06-30T00:00:00.000Z')
     },
     translate

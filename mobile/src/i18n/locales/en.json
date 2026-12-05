@@ -643,7 +643,11 @@
       "removeFailed": "Couldn't remove this bookmark.",
       "addFailed": "Couldn't bookmark this session.",
       "unavailable": "Bookmarks are unavailable",
-      "limitReached": "You have reached the bookmark limit. Remove a bookmark to add another."
+      "limitReached": "You have reached the bookmark limit. Remove a bookmark to add another.",
+      "loadFailedTitle": "Couldn't load bookmarks",
+      "loadFailedMessage": "Check the connection to your computer, then try again.",
+      "retry": "Try again",
+      "loading": "Loading bookmarks…"
     }
   },
   "diagnostics": {
