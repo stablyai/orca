@@ -43,28 +43,8 @@ const pluginStatusBarMeterSchema = lazyZodSchema(() =>
   })
 )
 
-/** The fields a worker may change at runtime; the manifest declares their first values. */
-export const pluginStatusBarItemDisplayFields = {
-  text: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH))
-    .optional()
-    .meta(pluginFieldDoc('Short label shown in the status bar.', SINCE, ['3 blocked'])),
-  icon: z
-    .enum(PLUGIN_PANEL_ICONS)
-    .optional()
-    .meta(pluginFieldDoc('Icon shown before the text, from the panel icon set.', SINCE, ['bell'])),
-  tone: z
-    .enum(PLUGIN_DECLARATIVE_TONES)
-    .optional()
-    .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning'])),
-  tooltip: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
-    .optional()
-    .meta(pluginFieldDoc('Shown on hover. Defaults to the plugin name.', SINCE))
-}
-
 const METERS_DOC = `Bars shown after the icon and before the text, drawn like the bars of Orca usage items. Each is \`{ value, label? }\`: \`value\` from 0 (empty) to 1 (full), \`label\` names the bar for screen readers and defaults to the tooltip. 1 to ${PLUGIN_STATUS_BAR_METER_LIMIT} in the manifest; \`statusBar.update\` also takes \`[]\`, which removes them.`
 
-// Why a manifest needs one: an older Orca refuses the key even when empty, and the engine floor
-// ignores empty lists, so an empty `meters` would slip past `engines.orca`.
 function pluginStatusBarMetersField(minimum: 0 | 1) {
   return z
     .array(pluginStatusBarMeterSchema)
@@ -81,6 +61,25 @@ function pluginStatusBarMetersField(minimum: 0 | 1) {
     )
 }
 
+/** The fields a worker may change at runtime; the manifest declares their first values. */
+export const pluginStatusBarItemDisplayFields = {
+  text: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH))
+    .optional()
+    .meta(pluginFieldDoc('Short label shown in the status bar.', SINCE, ['3 blocked'])),
+  icon: z
+    .enum(PLUGIN_PANEL_ICONS)
+    .optional()
+    .meta(pluginFieldDoc('Icon shown before the text, from the panel icon set.', SINCE, ['bell'])),
+  tone: z
+    .enum(PLUGIN_DECLARATIVE_TONES)
+    .optional()
+    .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning'])),
+  tooltip: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
+    .optional()
+    .meta(pluginFieldDoc('Shown on hover. Defaults to the plugin name.', SINCE)),
+  meters: lazyZodSchema(() => pluginStatusBarMetersField(0))
+}
+
 export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
   z
     .object({
@@ -92,6 +91,7 @@ export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
         )
       ),
       ...pluginStatusBarItemDisplayFields,
+      // Why at least 1: an older Orca refuses even an empty `meters`, which the engine floor skips.
       meters: pluginStatusBarMetersField(1),
       command: pluginCommandIdSchema
         .optional()
@@ -119,7 +119,6 @@ export type PluginStatusBarItemContribution = z.infer<typeof pluginStatusBarItem
 export const pluginStatusBarItemPatchSchema = lazyZodSchema(() =>
   z.strictObject({
     ...pluginStatusBarItemDisplayFields,
-    meters: pluginStatusBarMetersField(0),
     visible: z.boolean().optional()
   })
 )
