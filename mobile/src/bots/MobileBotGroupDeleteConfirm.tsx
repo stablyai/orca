@@ -6,6 +6,9 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupDelete } from './bot-group-operations'
 import { botFailureMessage } from './bot-failure-message'
+import { isHostNotConnectedError } from '../query/host-query-errors'
+import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { closeMobileNativeChatTabDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
 
@@ -18,7 +21,8 @@ export function MobileBotGroupDeleteConfirm({
   group,
   onClose,
   onDeleted,
-  onError
+  onError,
+  hostName
 }: {
   client: RpcClient
   /** The paired host used in local draft keys; the client owns deletion on the execution host. */
@@ -29,6 +33,8 @@ export function MobileBotGroupDeleteConfirm({
   onClose: () => void
   onDeleted: () => void
   onError: (message: string) => void
+  /** The computer the group runs on, for "Studio Mac is offline." */
+  hostName: string
 }) {
   const t = useMobileTranslation()
   // The name stays while the drawer slides away.
@@ -60,8 +66,25 @@ export function MobileBotGroupDeleteConfirm({
             }
             onDeleted()
           })
-          .catch((error: unknown) => onError(botFailureMessage(error) ?? String(error)))
+          .catch((error: unknown) =>
+            onError(
+              botFailureMessage(error) ??
+                (wasNeverSent(error)
+                  ? t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
+                  : String(error))
+            )
+          )
       }}
     />
+  )
+}
+
+// Only a request that never left the phone is "offline": a refusal came from the host, and a sent
+// request whose reply was lost may have deleted the group.
+function wasNeverSent(error: unknown): boolean {
+  return (
+    !(error instanceof RpcRefusedError) &&
+    !isRpcDeliveryUnknown(error) &&
+    isHostNotConnectedError(error)
   )
 }
