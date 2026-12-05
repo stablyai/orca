@@ -551,6 +551,7 @@
       "reason": "Neden: "
     },
     "promptCard": {
+      "queueLabel": "Bekleyen {{total}} öğe arasında {{position}}. sırada",
       "answerInTerminal": "Terminalde yanıtla",
       "asks": "{{name}} soruyor",
       "queue": "{{position}}/{{total}}",
