@@ -224,6 +224,7 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
       { id: dbErrChild.id, instanceId: 'db-err-child' }
     )
     runtime.registerPty('pty-db-err-child', dbErrChild.id)
+    await runtime.listTerminals(`id:${dbErrChild.id}`, 10)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(runtime, 'getExistingOrchestrationDb').mockImplementation(() => {
       throw new Error('unable to open database file')
@@ -415,10 +416,16 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
 it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and deleteLostContact', async () => {
   const { store, db, runtime, addWorktree } = await setupFixture()
   try {
-    // 1. Folder workspace parent (including cross-host SSH folder & project-group delete) refused until child worker exits.
+    // 1. Folder workspace parent (including cross-host SSH folder & ancestor project-group delete) refused until child worker exits.
+    const ancestorGroup = store.createProjectGroup({
+      name: 'Ancestor Group',
+      parentPath: testState.dir,
+      createdFrom: 'manual'
+    })
     const group = store.createProjectGroup({
       name: 'Group',
       parentPath: testState.dir,
+      parentGroupId: ancestorGroup.id,
       connectionId: 'ssh-folder-box',
       createdFrom: 'manual'
     })
@@ -459,6 +466,9 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       'Cannot remove Parent Folder: child workspace folder-child has a running worker (task task-folder).'
     )
     await expect(runtime.deleteProjectGroup(group.id)).rejects.toThrow(
+      'Cannot remove Parent Folder: child workspace folder-child has a running worker (task task-folder).'
+    )
+    await expect(runtime.deleteProjectGroup(ancestorGroup.id)).rejects.toThrow(
       'Cannot remove Parent Folder: child workspace folder-child has a running worker (task task-folder).'
     )
     const botFolder = store.createFolderWorkspace({
@@ -530,6 +540,31 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       instanceId: 'win-parent-2'
     })
     expect(() => runtime.assertNoLiveChildWorker('repo::c:/liveparent', 'local')).not.toThrow()
+
+    // Windows PTY filed with lowercase drive/path still matches canonical lineage & dispatch.
+    const winPtyParent = 'repo::C:/PtyCaseParent'
+    const winPtyChild = 'repo::C:/PtyCaseChild'
+    store.setWorktreeMeta(hostWorktreeTarget({ id: winPtyParent, hostId: 'local' }), {
+      instanceId: 'win-pty-parent'
+    })
+    linkChild(
+      store,
+      { id: winPtyParent, instanceId: 'win-pty-parent' },
+      { id: winPtyChild, instanceId: 'win-pty-child' }
+    )
+    runtime.registerPty('pty-win-lower', 'repo::c:/ptycasechild')
+    const winLowerHandle = (await runtime.listTerminals('id:repo::c:/ptycasechild', 10))
+      .terminals[0]!.handle
+    insertWorker(db, {
+      dispatchId: 'win-lower-ctx',
+      taskId: 'task-win-lower',
+      state: 'ready',
+      worktreeId: winPtyChild,
+      handle: winLowerHandle
+    })
+    expect(() => runtime.assertNoLiveChildWorker(winPtyParent, 'local')).toThrow(
+      LiveChildWorkerRemovalRefusalError
+    )
 
     // Legacy upgraded profile with only worktreeLineageById (no workspaceLineageByChildKey mirror) still refuses.
     const legacyParent = addWorktree('legacy-parent')

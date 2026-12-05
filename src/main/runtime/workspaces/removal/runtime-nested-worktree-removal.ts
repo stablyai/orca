@@ -151,18 +151,11 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
 
 export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemoveManagedWorktree {
   assertNoLiveChildWorker(targetIds: string | readonly string[], hostId?: ExecutionHostId): void {
-    const getDb = () => this.getExistingOrchestrationDb()
-    const probe = (h: string) =>
-      this.getLivePtyForHandle(h)?.pty ??
-      this.getRetainedHandlePty(h) ??
-      (this.handles.get(h)?.runtimeId === this.runtimeId
-        ? this.ptysById.get(this.getLiveLeafForHandle(h).leaf.ptyId ?? '')
-        : undefined)
     assertNoLiveChildWorkerForRuntime(
       this.store,
       this.ptysById.values(),
-      getDb,
-      probe,
+      (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
+      () => this.getExistingOrchestrationDb(),
       targetIds,
       hostId
     )

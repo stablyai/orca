@@ -7,6 +7,7 @@ import type {
   RuntimeRepositoryIssueCommandSurface
 } from './lazy-runtime-repository-review-commands'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeNestedRepoImport } from './runtime-nested-repo-import'
 import type { RuntimeProjectGroupController } from './runtime-project-group-controller'
@@ -145,9 +146,10 @@ export function installRuntimeRepositoryCommandSurface(
     updateProjectGroup: groups.updateGroup.bind(groups),
     updateProjectGroups: groups.updateGroups.bind(groups),
     deleteProjectGroup: async (groupId) => {
+      const deleted = getProjectGroupSubtreeIds(groups.listGroups(), groupId)
       const ids = groups
         .listFolderWorkspaces()
-        .filter((f) => f.projectGroupId === groupId)
+        .filter((f) => deleted.has(f.projectGroupId))
         .map((f) => folderWorkspaceKey(f.id))
       if (ids.length > 0) {
         target.assertNoLiveChildWorker(ids)

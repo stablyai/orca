@@ -1,3 +1,4 @@
+import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -105,9 +106,10 @@ export function registerProjectGroupHandlers(
       rawArgs,
       'invalid_project_group_delete_args'
     )
+    const deletedGroups = getProjectGroupSubtreeIds(store.getProjectGroups(), args.groupId)
     const folderIds = store
       .getFolderWorkspaces()
-      .filter((f) => f.projectGroupId === args.groupId)
+      .filter((f) => deletedGroups.has(f.projectGroupId))
       .map((f) => folderWorkspaceKey(f.id))
     if (folderIds.length > 0) {
       runtime.assertNoLiveChildWorker(folderIds)

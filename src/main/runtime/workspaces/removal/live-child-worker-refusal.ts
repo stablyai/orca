@@ -4,6 +4,7 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   parseWorkspaceKey,
@@ -11,7 +12,8 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   getWorktreePathBasenameFromId,
-  rewriteWorktreeIdPath
+  rewriteWorktreeIdPath,
+  splitWorktreeId
 } from '../../../../shared/worktree/id'
 import { canonicalWorktreePath } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
@@ -26,6 +28,20 @@ import { worktreePtyBelongsToHost, type WorktreePtyHostFence } from './worktree-
 export class LiveChildWorkerRemovalRefusalError extends Error {
   override readonly name = 'LiveChildWorkerRemovalRefusalError'
 }
+
+type ActiveHandleWorkerRow = {
+  task_id: string
+  process_incarnation: string | null
+  worktree_id: string | null
+  agent_terminal_handle: string | null
+}
+
+const ACTIVE_WORKERS_BY_HANDLES_SQL = `SELECT dc.task_id, dc.process_incarnation, wd.worktree_id, wd.agent_terminal_handle
+FROM worker_dispatches wd
+JOIN dispatch_contexts dc ON dc.id = wd.dispatch_id
+WHERE wd.agent_terminal_handle IS NOT NULL
+  AND wd.agent_terminal_handle IN (SELECT value FROM json_each(?))
+  AND wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')`
 
 const normKey = (key: string): string => {
   const p = parseWorkspaceKey(key)
@@ -58,8 +74,8 @@ const labelOf = (store: RuntimeStore, id: string, hostId?: ExecutionHostId): str
 export function assertNoLiveChildWorkerForRuntime(
   store: RuntimeStore | null,
   ptys: Iterable<RuntimePtyWorktreeRecord>,
+  getHandles: (ptyId: string) => readonly string[],
   getDb: () => OrchestrationDb | null,
-  probe: (handle: string) => RuntimePtyWorktreeRecord | undefined,
   targetIds: string | readonly string[],
   hostId?: ExecutionHostId
 ): void {
@@ -88,20 +104,7 @@ export function assertNoLiveChildWorkerForRuntime(
       })
     )
   }
-  // Filter connected PTYs in memory first so childless/unrelated removals never open or query SQLite.
-  const candidates = new Map<
-    string,
-    {
-      target: { id: string; owner?: ExecutionHostId }
-      childId: string
-      childOwner?: ExecutionHostId
-    }
-  >()
-  for (const pty of ptys) {
-    if (!pty.connected) {
-      continue
-    }
-    const childId = physicalWorkspaceOf(pty.worktreeId)
+  const matchChild = (childId: string, pty: RuntimePtyWorktreeRecord) => {
     const lineage = lineageOf(childId)
     const target = lineage ? byKey.get(normKey(lineage.parentWorkspaceKey)) : undefined
     if (
@@ -109,7 +112,7 @@ export function assertNoLiveChildWorkerForRuntime(
       !target ||
       !worktreePtyBelongsToHost(pty.ptyId, pty.connectionId, target.fence)
     ) {
-      continue
+      return null
     }
     const parent = parseWorkspaceKey(lineage.parentWorkspaceKey)
     const targetInst = target.isFolder
@@ -118,7 +121,7 @@ export function assertNoLiveChildWorkerForRuntime(
         (parent?.type === 'worktree'
           ? metaFor(store, parent.worktreeId, target.owner)?.instanceId
           : undefined))
-    const childOwner = pty.connectionId
+    const childOwner: ExecutionHostId | undefined = pty.connectionId
       ? toSshExecutionHostId(pty.connectionId)
       : pty.ptyId.startsWith('remote:')
         ? undefined
@@ -128,39 +131,64 @@ export function assertNoLiveChildWorkerForRuntime(
       (lineage.parentInstanceId && targetInst && lineage.parentInstanceId !== targetInst) ||
       (lineage.childInstanceId && childInst && lineage.childInstanceId !== childInst)
     ) {
+      return null
+    }
+    return { target, childId, childOwner }
+  }
+  // Collect minted handles of candidate connected PTYs in memory first (zero DB open/scan for unrelated work).
+  const byHandle = new Map<
+    string,
+    { pty: RuntimePtyWorktreeRecord; match: ReturnType<typeof matchChild> }
+  >()
+  for (const pty of ptys) {
+    if (!pty.connected) {
       continue
     }
-    candidates.set(pty.ptyId, { target, childId, childOwner })
+    const handles = getHandles(pty.ptyId)
+    if (handles.length === 0) {
+      continue
+    }
+    const childId = physicalWorkspaceOf(pty.worktreeId)
+    const match = matchChild(childId, pty)
+    const winCaseFallback =
+      !match &&
+      !lineageOf(childId) &&
+      isWindowsAbsolutePathLike(splitWorktreeId(childId)?.worktreePath ?? '')
+    if (!match && !winCaseFallback) {
+      continue
+    }
+    for (const handle of handles) {
+      byHandle.set(handle, { pty, match })
+    }
   }
-  if (candidates.size === 0) {
+  if (byHandle.size === 0) {
     return
   }
-  let rows
+  let rows: ActiveHandleWorkerRow[]
   try {
-    rows = getDb()?.listLegacyWorkerTerminalRecoveryRows() ?? []
+    const db = getDb()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Static SQL column aliases match ActiveHandleWorkerRow.
+    rows = (db?.db
+      .prepare(ACTIVE_WORKERS_BY_HANDLES_SQL)
+      .all(JSON.stringify([...byHandle.keys()])) ?? []) as ActiveHandleWorkerRow[]
   } catch (error) {
     console.warn('Workspace removal could not read child worker activity', error)
     return
   }
   for (const row of rows) {
-    if (!row.worktree_id || !row.agent_terminal_handle) {
-      continue
-    }
-    let pty: RuntimePtyWorktreeRecord | undefined
-    try {
-      pty = probe(row.agent_terminal_handle)
-    } catch {
-      continue
-    }
-    const hit = pty ? candidates.get(pty.ptyId) : undefined
+    const entry = row.agent_terminal_handle ? byHandle.get(row.agent_terminal_handle) : undefined
     if (
-      !hit ||
-      !pty ||
-      !ptyFiledIn(pty.worktreeId, row.worktree_id, 'every') ||
+      !entry ||
+      !row.worktree_id ||
+      !ptyFiledIn(entry.pty.worktreeId, row.worktree_id, 'every') ||
       (row.process_incarnation &&
-        pty.incarnationId &&
-        row.process_incarnation !== pty.incarnationId)
+        entry.pty.incarnationId &&
+        row.process_incarnation !== entry.pty.incarnationId)
     ) {
+      continue
+    }
+    const hit = entry.match ?? matchChild(row.worktree_id, entry.pty)
+    if (!hit) {
       continue
     }
     throw new LiveChildWorkerRemovalRefusalError(
