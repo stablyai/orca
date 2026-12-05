@@ -281,7 +281,10 @@ export function acpStructuredLaunchPart(
     const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
     const { mcpServers, toolsKey } = await acpLaunchServers(tools, ownServers, toolsOff, ownRead, {
       agent: spec.agent,
-      dataDirectory: deps.dataDirectory
+      dataDirectory: deps.dataDirectory,
+      absoluteCommandsIn: spec.absoluteMcpCommands
+        ? { env: childEnvironmentView(launched.env, inherited, launched.envToDelete), cwd }
+        : undefined
     })
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
