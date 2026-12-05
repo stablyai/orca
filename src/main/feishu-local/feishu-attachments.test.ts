@@ -238,8 +238,11 @@ it('does not read attachments sent in an allowlisted member’s DM', async () =>
       await load(
         'post',
         JSON.stringify({
-          title: 'Member note',
-          content: [[{ tag: 'text', text: 'hello' }], [{ tag: 'img', image_key: 'img_member' }]]
+          title: 'Member\u202e note',
+          content: [
+            [{ tag: 'text', text: '\u001b[31mhello\u001b[0m\u0007' }],
+            [{ tag: 'img', image_key: 'img_member' }]
+          ]
         })
       )
     ).prompt

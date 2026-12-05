@@ -5,6 +5,7 @@ import type { FeishuTransport } from './feishu-transport'
 import type { FeishuStore } from './feishu-store-ops'
 import { feishuInput } from './feishu-resources'
 import { acknowledgeFeishuMessage, notifyFeishuBusy } from './feishu-replies'
+import { cleanFeishuText } from './feishu-text'
 
 export async function deliverFeishuInboxRow(
   runtime: OrcaRuntimeService,
@@ -23,9 +24,11 @@ export async function deliverFeishuInboxRow(
     return null
   }
   const { group } = row
-  const { prompt, storedImages } = group
+  const input = group
     ? { prompt: row.body, storedImages: [] }
     : await feishuInput(api, inbox, binding, row, agent, signal)
+  const prompt = cleanFeishuText(input.prompt)
+  const { storedImages } = input
   if (signal.aborted || !active()) {
     return null
   }

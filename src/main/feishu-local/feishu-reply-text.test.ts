@@ -11,6 +11,7 @@ it('strips ANSI OSC and CSI sequences and control characters', () => {
   )
   expect(stripAnsi('\u001b]8;;https://example.org\u001b\\link\u001b]8;;\u001b\\')).toBe('link')
   expect(stripAnsi('tabs\tand\nnewlines\rstay')).toBe('tabs\tand\nnewlines\rstay')
+  expect(stripAnsi('a\u202eb\u202cc\u2066d\u2069e')).toBe('abcde')
 })
 
 it('leaves a short reply as one unprefixed part', () => {

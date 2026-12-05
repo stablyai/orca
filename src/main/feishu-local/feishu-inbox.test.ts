@@ -28,6 +28,10 @@ const event = {
 
 it('drops unsupported streams and rejects an alias that shadows a pinned app', () => {
   expect(readFeishuMessage(JSON.stringify(event))).toEqual(event)
+  expect(
+    readFeishuMessage(JSON.stringify({ ...event, content: '\u001b[31mHello\u001b[0m\u0007\u202e' }))
+      ?.content
+  ).toBe('Hello')
   expect(readFeishuMessage(JSON.stringify({ ...event, chat_type: 'group' }))).toBeNull()
   expect(readFeishuMessage(JSON.stringify({ ...event, message_type: 'post' }))).toBeNull()
   expect(readFeishuMessage(JSON.stringify({ ...event, sender_id: '' }))).toBeNull()
