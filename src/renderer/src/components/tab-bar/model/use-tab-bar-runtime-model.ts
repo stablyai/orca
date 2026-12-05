@@ -38,6 +38,8 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { createTabGroupItemSelectors } from '../../tab-group/workspace-model/useTabGroupItemProjections'
 
 const isWindows = navigator.userAgent.includes('Windows')
 export const isMacOs = navigator.userAgent.includes('Mac')
@@ -116,10 +118,23 @@ export function useTabBarRuntimeModel({
       hostId && findIndexedRepoOwnerForHost(s.repos, getRepoIdFromWorktreeId(worktreeId), hostId)
     return repo && isFolderRepo(repo) ? EMPTY_GIT_STATUS_ENTRIES : entries
   })
-  const unifiedTabs = useAppStore((s) => s.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS)
+  const activeGroupIdForWorktree = useAppStore((s) => s.activeGroupIdByWorktree[worktreeId])
+  const resolvedGroupId = groupId ?? activeGroupIdForWorktree ?? worktreeId
+  // Floating strips share the group index with their header projections on every tab publication.
+  const selectFloatingGroupTabs = useMemo(
+    () =>
+      isFloatingWorkspaceId(worktreeId)
+        ? createTabGroupItemSelectors(worktreeId, resolvedGroupId).selectGroupTabs
+        : null,
+    [resolvedGroupId, worktreeId]
+  )
+  const unifiedTabs = useAppStore((s) =>
+    selectFloatingGroupTabs
+      ? selectFloatingGroupTabs(s)
+      : (s.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS)
+  )
   const pinTab = useAppStore((s) => s.pinTab)
   const unpinTab = useAppStore((s) => s.unpinTab)
-  const activeGroupIdForWorktree = useAppStore((s) => s.activeGroupIdByWorktree[worktreeId])
   const defaultWindowsShell = useAppStore(
     (s) => s.settings?.terminalWindowsShell ?? 'powershell.exe'
   )
@@ -244,15 +259,14 @@ export function useTabBarRuntimeModel({
     worktreesByRepo
   ])
   const projectRuntimeShellMenuMode = getProjectRuntimeShellMenuMode(localProjectRuntime)
-  const resolvedGroupId = groupId ?? activeGroupIdForWorktree ?? worktreeId
   const statusByRelativePath = useMemo(() => buildStatusMap(gitStatusEntries), [gitStatusEntries])
   const unifiedTabByVisibleId = useMemo(
     () => createUnifiedTabLookup(unifiedTabs, resolvedGroupId),
     [resolvedGroupId, unifiedTabs]
   )
   const workspaceHasSimulatorTab = useMemo(
-    () => unifiedTabs.some((tab) => tab.contentType === 'simulator'),
-    [unifiedTabs]
+    () => !selectFloatingGroupTabs && unifiedTabs.some((tab) => tab.contentType === 'simulator'),
+    [selectFloatingGroupTabs, unifiedTabs]
   )
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {

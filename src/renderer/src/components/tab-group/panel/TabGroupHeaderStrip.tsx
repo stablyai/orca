@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { useAppStore } from '../../../store/index'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
@@ -23,6 +24,7 @@ type TabGroupHeaderStripProps = {
   worktreeId: string
   isFocused: boolean
   hasSplitGroups: boolean
+  reserveFloatingControlsSpace: boolean
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
@@ -34,10 +36,12 @@ export function TabGroupHeaderStrip({
   worktreeId,
   isFocused,
   hasSplitGroups,
+  reserveFloatingControlsSpace,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   hoveredTabInsertion
 }: TabGroupHeaderStripProps): React.JSX.Element {
+  const floating = isFloatingWorkspaceId(worktreeId)
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
@@ -88,7 +92,7 @@ export function TabGroupHeaderStrip({
       ) : null}
       <div
         className="flex min-w-0 flex-1 items-stretch pr-1"
-        data-terminal-focus-release-surface="true"
+        data-terminal-focus-release-surface={floating ? undefined : 'true'}
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
         <div className="@container/tab-strip group/tab-strip-row flex min-w-0 flex-1 items-stretch">
@@ -142,8 +146,11 @@ export function TabGroupHeaderStrip({
               onNewTerminalWithShell={commands.newTerminalWithShell}
               onNewBrowserTab={commands.newBrowserTab}
               onNewSimulatorTab={commands.newSimulatorTab}
-              onOpenEntry={commands.openEntry}
+              onOpenEntry={floating ? undefined : commands.openEntry}
               onNewFileTab={commands.newFileTab}
+              onOpenFileTab={commands.openFileTab}
+              newTabMenuSurface={floating ? 'floating-panel' : undefined}
+              tabStripChrome={floating ? 'floating-panel' : undefined}
               onSetCustomTitle={commands.setTabCustomTitle}
               onSetTabColor={commands.setTabColor}
               onTogglePaneExpand={commands.toggleTerminalPaneExpand}
@@ -224,6 +231,7 @@ export function TabGroupHeaderStrip({
           />
         ) : null}
       </div>
+      {reserveFloatingControlsSpace ? <div className="w-40 shrink-0" aria-hidden /> : null}
     </div>
   )
 }

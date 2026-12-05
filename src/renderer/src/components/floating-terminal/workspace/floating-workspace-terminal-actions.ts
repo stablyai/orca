@@ -55,7 +55,9 @@ type EmptyFloatingWorkspaceCloseShortcutEvent = Pick<
   | 'stopPropagation'
 >
 
-function getActiveFloatingWorkspaceGroup(store: FloatingWorkspaceTabSwitchStore): TabGroup | null {
+export function getActiveFloatingWorkspaceGroup(
+  store: FloatingWorkspaceTabSwitchStore
+): TabGroup | null {
   const groups = store.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []
   const activeGroupId = store.activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
   if (activeGroupId) {
@@ -67,7 +69,7 @@ function getActiveFloatingWorkspaceGroup(store: FloatingWorkspaceTabSwitchStore)
   return groups.find((group) => group.activeTabId != null) ?? groups[0] ?? null
 }
 
-function getFloatingWorkspaceVisibleTabs(
+export function getFloatingWorkspaceVisibleTabs(
   store: FloatingWorkspaceTabSwitchStore,
   group: TabGroup
 ): TypeCyclableTab[] {
@@ -158,6 +160,17 @@ export function activateFloatingWorkspaceCyclableTab(
     if (workspace?.activePageId && typeof window !== 'undefined' && window.api?.browser) {
       void window.api.browser.notifyActiveTabChanged({ browserPageId: workspace.activePageId })
     }
+  }
+}
+
+export function selectFloatingWorkspaceTabByIndex(
+  store: FloatingWorkspaceTabSwitchStore,
+  index: number
+): void {
+  const group = getActiveFloatingWorkspaceGroup(store)
+  const next = group ? getFloatingWorkspaceVisibleTabs(store, group)[index] : undefined
+  if (next) {
+    activateFloatingWorkspaceCyclableTab(store, next)
   }
 }
 

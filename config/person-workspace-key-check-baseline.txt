@@ -12,7 +12,7 @@
 1 src/renderer/src/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt.ts # device-scoped send: a teammate's device skips the owner's runtime fence read
 1 src/renderer/src/components/native-chat/session/structured/use-structured-agent-session-hold.ts # device-scoped hold: a teammate's device never holds the host's session open
 2 src/renderer/src/components/tab-group/TabGroupSplitLayout.tsx # view chrome: the viewing row above the tab strips
-2 src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx # view chrome: strip corners under the viewing row
+1 src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx # view chrome: strip corners under the viewing row
 1 src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory.ts # own-workspaces filter: this window holds none of their terminals
 1 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts # own-workspaces filter: this window names none of their terminal sessions
 2 src/renderer/src/lib/agent-session/identity/pane-agent-conversations.ts # main's split of the pane index (#54488): its walks skip a viewed teammate's tabs, as ownWorkspaceEntries did

@@ -8,6 +8,7 @@ import { resolveUnifiedTabLabel } from '../../../../../shared/workspace-layout/t
 import type { useAppStore } from '../../../store/index'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 
 type TabGroupAppState = ReturnType<typeof useAppStore.getState>
 
@@ -128,7 +129,11 @@ export function useTabGroupItemProjections({
   const terminalTabs = useMemo<TerminalTabItem[]>(
     () =>
       groupTabs
-        .filter((item) => item.contentType === 'terminal')
+        .filter(
+          (item) =>
+            item.contentType === 'terminal' &&
+            (!isFloatingWorkspaceId(worktreeId) || terminalTabById.has(item.entityId))
+        )
         .map((item) => {
           const terminalTab = terminalTabById.get(item.entityId)
           return {

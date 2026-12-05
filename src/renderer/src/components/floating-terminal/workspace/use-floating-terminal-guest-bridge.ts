@@ -1,21 +1,14 @@
 import { useEffect } from 'react'
+import { useAppStore } from '@/store/index'
+import { closeFloatingGuestTab } from './floating-terminal-close-actions'
+import { selectFloatingWorkspaceTabByIndex } from './floating-workspace-terminal-actions'
 import {
   FLOATING_WORKSPACE_GUEST_CLOSE_EVENT,
   FLOATING_WORKSPACE_GUEST_SELECT_INDEX_EVENT,
   type FloatingWorkspaceGuestCloseDetail,
   type FloatingWorkspaceGuestSelectIndexDetail
 } from '@/components/floating-terminal/workspace/floating-workspace-guest-bridge'
-import type { FloatingTerminalPanelShortcuts } from '../shortcuts/use-floating-terminal-panel-shortcuts'
-
-type FloatingTerminalGuestBridgeInput = Pick<
-  FloatingTerminalPanelShortcuts,
-  'floatingShortcutListenersRef'
-> & { open: boolean }
-
-export function useFloatingTerminalGuestBridge({
-  floatingShortcutListenersRef,
-  open
-}: FloatingTerminalGuestBridgeInput): void {
+export function useFloatingTerminalGuestBridge(open: boolean): void {
   useEffect(() => {
     if (!open || typeof window === 'undefined') {
       return
@@ -23,17 +16,13 @@ export function useFloatingTerminalGuestBridge({
     const handleGuestClose = (event: Event): void => {
       const detail = (event as CustomEvent<FloatingWorkspaceGuestCloseDetail>).detail
       if (detail) {
-        floatingShortcutListenersRef.current.closeFloatingItemConfirmed(detail.sourceId, {
-          guestOwned: true
-        })
+        closeFloatingGuestTab(detail.sourceId)
       }
     }
     const handleGuestSelectIndex = (event: Event): void => {
       const detail = (event as CustomEvent<FloatingWorkspaceGuestSelectIndexDetail>).detail
-      const listeners = floatingShortcutListenersRef.current
-      const visibleId = detail ? listeners.visibleFloatingTabOrder[detail.index] : undefined
-      if (visibleId) {
-        listeners.activateFloatingItem(visibleId)
+      if (detail) {
+        selectFloatingWorkspaceTabByIndex(useAppStore.getState(), detail.index)
       }
     }
     window.addEventListener(FLOATING_WORKSPACE_GUEST_CLOSE_EVENT, handleGuestClose)
@@ -45,5 +34,5 @@ export function useFloatingTerminalGuestBridge({
         handleGuestSelectIndex
       )
     }
-  }, [floatingShortcutListenersRef, open])
+  }, [open])
 }
