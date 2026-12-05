@@ -32,6 +32,7 @@ import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-cre
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
+import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from './messages/approval-reason-mail'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
 class OrchestrationDbCore {
@@ -210,6 +211,7 @@ class OrchestrationDbCore {
         ON worker_dispatches(dispatch_id, worktree_id);
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner_worktree
         ON worker_terminal_resources(owner_dispatch_id, worktree_id);
+      ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
