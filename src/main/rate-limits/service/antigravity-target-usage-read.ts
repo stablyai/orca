@@ -42,7 +42,6 @@ export type AntigravityTargetUsageExecutionContext = {
   fetchLiveLane: (force: boolean) => Promise<void>
   readLiveLaneSnapshot: () => AntigravityTargetUsageRead
   recorder: AntigravityAccountUsageRecorder | null
-  accountSwitchingEnabled: () => boolean
   networkProxySettings?: NetworkProxySettings
 }
 
@@ -140,7 +139,6 @@ export async function executeAntigravityTargetUsageRead(
       target: ctx.target,
       targetKey: ctx.targetKey,
       networkProxySettings: ctx.networkProxySettings,
-      accountSwitchingEnabled: ctx.accountSwitchingEnabled,
       isStillValid: () => !isAborted() && !timeoutSignal.aborted
     }),
     combinedSignal

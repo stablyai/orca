@@ -136,7 +136,8 @@ export function isTransientReconnectError(err: Error): boolean {
   if (isAuthError(err) || isPassphraseError(err)) {
     return false
   }
-  if (isTransientError(err)) {
+  // ssh2's ENOTFOUND is OpenSSH's "could not resolve hostname": a known host's DNS is not back yet.
+  if (isTransientError(err) || ('code' in err && err.code === 'ENOTFOUND')) {
     return true
   }
   const message = err.message.toLowerCase()

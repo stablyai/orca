@@ -30,6 +30,12 @@ export function nativeChatPendingContentKey(
   return imagePaths.length > 0 ? `images:${JSON.stringify(imagePaths)}` : 'empty'
 }
 
+// Some CLIs retain pasted attachment paths as prompt text, space-separated or glued.
+function pastedImagePathPrefixes(imagePaths: readonly string[] | undefined): string[] {
+  const paths = imagePaths?.map(normalizeNativeChatPendingText).filter(Boolean) ?? []
+  return paths.length === 0 ? [] : [...new Set([paths.join(' '), paths.join('')])]
+}
+
 function nativeChatUserMessageContentKey(
   message: NativeChatMessage,
   sentImagePaths?: readonly string[]
@@ -38,14 +44,11 @@ function nativeChatUserMessageContentKey(
     return null
   }
   let text = normalizedNativeChatUserMessageText(message) ?? ''
-  // Some CLIs retain pasted attachment paths as prompt text instead of image markers.
-  const paths = sentImagePaths?.filter(Boolean) ?? []
-  const normalizedPaths = paths.map(normalizeNativeChatPendingText)
-  for (const prefix of [normalizedPaths.join(' '), normalizedPaths.join('')]) {
-    if (prefix && (text === prefix || text.startsWith(`${prefix} `))) {
+  for (const prefix of pastedImagePathPrefixes(sentImagePaths)) {
+    if (text === prefix || text.startsWith(`${prefix} `)) {
       text = text.slice(prefix.length).trimStart()
       if (!text) {
-        return nativeChatPendingContentKey({ text: '', imagePaths: paths })
+        return nativeChatPendingContentKey({ text: '', imagePaths: sentImagePaths })
       }
       break
     }
@@ -160,34 +163,61 @@ export function countLeadingPendingTextsGluedToUserText(
   return 0
 }
 
-// Continuations can finish outside this queue, so only their prefix must be represented.
-function countLeadingPendingTextsRepresentedByUserText(
-  pieces: readonly { text: string; literal: string; continuation: boolean }[],
+type GluedPendingPiece = {
+  text: string
+  literal: string
+  continuation: boolean
+  pathPrefixes: readonly string[]
+}
+
+function pieceEndAt(
+  piece: GluedPendingPiece,
+  userText: string,
+  at: number
+): { end: number; literal: boolean } | undefined {
+  const literal = piece.continuation && userText.startsWith(piece.literal, at)
+  const text = literal ? piece.literal : piece.text
+  return userText.startsWith(text, at) ? { end: at + text.length, literal } : undefined
+}
+
+// Pieces the row carries, in send order; skipped ones stay open, continuations need only their prefix.
+function pendingPiecesRepresentedByUserText(
+  pieces: readonly GluedPendingPiece[],
   userText: string
-): number {
+): number[] {
   let cursor = 0
-  let opened = 0
+  const matched: number[] = []
+  let opened: number[] = []
   for (let index = 0; index < pieces.length; index += 1) {
     const piece = pieces[index]
     if (!piece?.text) {
       return opened
     }
-    const at = index > 0 && userText[cursor] === ' ' ? cursor + 1 : cursor
-    const literal = piece.continuation && userText.startsWith(piece.literal, at)
-    const text = literal ? piece.literal : piece.text
-    if (!userText.startsWith(text, at)) {
-      return opened
+    const spaced = matched.length > 0 && userText[cursor] === ' ' ? cursor + 1 : cursor
+    let hit = pieceEndAt(piece, userText, spaced)
+    if (!hit) {
+      // An image send's pasted paths may stay in the row ahead of its text.
+      const pathPrefix = piece.pathPrefixes.find((prefix) =>
+        userText.startsWith(`${prefix} `, spaced)
+      )
+      if (pathPrefix !== undefined) {
+        hit = pieceEndAt(piece, userText, spaced + pathPrefix.length + 1)
+      }
     }
-    cursor = at + text.length
+    if (!hit) {
+      continue
+    }
+    cursor = hit.end
+    matched.push(index)
     if (
       piece.continuation &&
-      !literal &&
+      !hit.literal &&
       (cursor === userText.length || userText[cursor] === ' ')
     ) {
-      opened = index + 1
+      opened = [...matched]
     }
     if (cursor === userText.length) {
-      return index > 0 ? index + 1 : opened
+      return matched.length > 1 ? matched : opened
     }
   }
   return opened
@@ -212,7 +242,8 @@ export function selectPendingIndicesRepresentedByUserRows(
       index,
       literal: normalizeNativeChatPendingText(entry.text),
       text: continuation ?? normalizeNativeChatPendingText(entry.text),
-      continuation: continuation !== null
+      continuation: continuation !== null,
+      pathPrefixes: pastedImagePathPrefixes(entry.imagePaths)
     }
   })
   if (rows.length === 0 || (pending.length < 2 && !remaining.some((entry) => entry.continuation))) {
@@ -230,11 +261,7 @@ export function selectPendingIndicesRepresentedByUserRows(
       }
       open.push(entry)
     }
-    const matched = countLeadingPendingTextsRepresentedByUserText(open, row.text)
-    if (matched === 0) {
-      continue
-    }
-    for (let i = 0; i < matched; i += 1) {
+    for (const i of pendingPiecesRepresentedByUserText(open, row.text)) {
       const entry = open[i]
       if (!entry) {
         continue
