@@ -14,8 +14,18 @@ const BOT_NEEDS_YOU_PREFIX = 'bot-needs-you/'
 
 export type BotWindowTitleNeedsYouRuntime = Pick<
   OrcaRuntimeService,
-  'bots' | 'botItems' | 'onBotsWritten' | 'onClientEvent' | 'windowOwnership'
->
+  'onBotsWritten' | 'onClientEvent'
+> & {
+  readonly bots: {
+    enabled(): boolean
+    list(): readonly { readonly id: string; readonly folderWorkspaceId: string }[]
+  }
+  readonly botItems: Pick<OrcaRuntimeService['botItems'], 'needsYouCounts'>
+  readonly windowOwnership: Pick<
+    OrcaRuntimeService['windowOwnership'],
+    'claimsSnapshot' | 'ownerOf' | 'hasSecondaryClaims'
+  >
+}
 
 /** Keep popped-out bot window OS titles synced with bot renames and Needs-you attention counts.
  * Never sets a bot Needs-you glyph on the main window. */

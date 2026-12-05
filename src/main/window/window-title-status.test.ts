@@ -185,7 +185,7 @@ describe('bot window Needs-you title sync (REVIEW-57707)', () => {
           ]
         : []
 
-    const fakeRuntime = {
+    const fakeRuntime: BotWindowTitleNeedsYouRuntime = {
       bots: {
         enabled: () => botsEnabled,
         list: () => [{ id: 'bot-1', folderWorkspaceId: 'bot-home-1' }]
@@ -197,13 +197,17 @@ describe('bot window Needs-you title sync (REVIEW-57707)', () => {
         return () => clientListeners.delete(listener)
       },
       windowOwnership: {
-        claimsSnapshot: () => ({ claims: currentClaims(), ownerByWorkspace: {} }),
+        claimsSnapshot: () => ({
+          version: 1,
+          claims: currentClaims(),
+          ownerByWorkspace: {},
+          ownerByGroup: {}
+        }),
         ownerOf: (ws: WorkspaceIdentity) =>
           botWindowOpen && ws === BOT_HOME_ID ? WIN_BOT : MAIN_WINDOW_KEY,
         hasSecondaryClaims: () => botWindowOpen
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double covering only members read by installBotWindowTitleNeedsYouSync
-    } as unknown as BotWindowTitleNeedsYouRuntime
+    }
 
     const sync = installBotWindowTitleNeedsYouSync(fakeRuntime, coordinator)
     coordinator.invalidateBaseTitles()
