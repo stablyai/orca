@@ -36,6 +36,23 @@ const PREVIEW_TURNS = 12
 const VISIBLE_MESSAGE_WHERE =
   "session_id = ? AND epoch = ? AND hidden = 0 AND root = 1 AND kind = 'message' AND message_role IN ('user', 'assistant')"
 
+/** Rows before the newest `/clear` divider belong to a context the chat no longer shows. */
+function latestContextClearSequence(
+  db: SyncDatabase,
+  orcaSessionId: string,
+  epoch: string
+): number {
+  const row = asRecord(
+    db
+      .prepare(
+        `SELECT MAX(sequence) AS sequence FROM journal_items
+         WHERE session_id = ? AND epoch = ? AND hidden = 0 AND context_clear = 1`
+      )
+      .get(orcaSessionId, epoch)
+  )
+  return Number(row?.sequence ?? 0)
+}
+
 function decodeStoredJournalMessage(
   db: SyncDatabase,
   hasTailTable: boolean,
@@ -147,10 +164,13 @@ function readOrcaJournalSessionSync(args: {
       if (!parsedRecord || !provider || !isAiVaultAgent(provider)) {
         return null
       }
+      const contextFloor = latestContextClearSequence(db, args.orcaSessionId, epoch)
       const countRow = asRecord(
         db
-          .prepare(`SELECT COUNT(*) AS n FROM journal_items WHERE ${VISIBLE_MESSAGE_WHERE}`)
-          .get(args.orcaSessionId, epoch)
+          .prepare(
+            `SELECT COUNT(*) AS n FROM journal_items WHERE ${VISIBLE_MESSAGE_WHERE} AND sequence > ?`
+          )
+          .get(args.orcaSessionId, epoch, contextFloor)
       )
       const messageCount = Number(countRow?.n ?? 0)
       if (messageCount <= 0) {
@@ -200,10 +220,10 @@ function readOrcaJournalSessionSync(args: {
       if (includeAll) {
         const rows = db
           .prepare(
-            `SELECT payload_json FROM journal_items WHERE ${VISIBLE_MESSAGE_WHERE}
+            `SELECT payload_json FROM journal_items WHERE ${VISIBLE_MESSAGE_WHERE} AND sequence > ?
              ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT ?`
           )
-          .all(args.orcaSessionId, epoch, OPENCODE_CAPTURE_RECORD_LIMIT + 1)
+          .all(args.orcaSessionId, epoch, contextFloor, OPENCODE_CAPTURE_RECORD_LIMIT + 1)
         if (rows.length > OPENCODE_CAPTURE_RECORD_LIMIT) {
           throw new Error(
             `Orca journal capture exceeded ${OPENCODE_CAPTURE_RECORD_LIMIT} messages; no partial read was published.`
@@ -227,10 +247,10 @@ function readOrcaJournalSessionSync(args: {
             .prepare(
               `SELECT payload_json FROM journal_items
                WHERE session_id = ? AND epoch = ? AND hidden = 0 AND root = 1
-                 AND kind = 'message' AND message_role = 'user'
+                 AND kind = 'message' AND message_role = 'user' AND sequence > ?
                ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT 5`
             )
-            .all(args.orcaSessionId, epoch)
+            .all(args.orcaSessionId, epoch, contextFloor)
           for (const row of userRows) {
             const decoded = decodeRow(asRecord(row)?.payload_json)
             const parts = decoded ? decodedTextParts(decoded) : []
@@ -246,10 +266,10 @@ function readOrcaJournalSessionSync(args: {
         }
         const tailRows = db
           .prepare(
-            `SELECT payload_json FROM journal_items WHERE ${VISIBLE_MESSAGE_WHERE}
+            `SELECT payload_json FROM journal_items WHERE ${VISIBLE_MESSAGE_WHERE} AND sequence > ?
              ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT ?`
           )
-          .all(args.orcaSessionId, epoch, PREVIEW_TURNS)
+          .all(args.orcaSessionId, epoch, contextFloor, PREVIEW_TURNS)
         if (messageCount > tailRows.length) {
           accumulator.previewMessagesTruncated = true
         }
