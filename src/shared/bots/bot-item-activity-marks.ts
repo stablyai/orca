@@ -212,24 +212,18 @@ function mergeOneMark(
   // Read is forward-only, as for agent rows: neither a stale item's lower `seen` nor a write without one (a
   // clear or unread from a device that never adopted it) can lower it. A `seen` the bot's cursor covers is
   // dropped by a write without one: that is the device pruning it.
-  const merged: BotItemActivityMark = {}
   const seen = Math.max(previous?.seen ?? 0, normalized.seen ?? 0)
-  if (seen > 0 && (normalized.seen !== undefined || seen > cursor)) {
-    merged.seen = seen
-  }
   // Clear is forward-only too: nothing un-clears, so a write without it is a device that hasn't adopted it.
   const cleared = Math.max(previous?.cleared ?? 0, normalized.cleared ?? 0)
-  if (cleared > 0) {
-    merged.cleared = cleared
-  }
   // A stored unread on an event newer than any this write saw is another device's, unseen here, so it stays.
   const observed = Math.max(normalized.seen ?? 0, normalized.cleared ?? 0, normalized.unread ?? 0)
-  const storedUnread =
-    previous?.unread !== undefined && previous.unread > observed ? previous.unread : 0
-  const unread = Math.max(normalized.unread ?? 0, storedUnread)
-  // Clearing drops a manual unread at or before it, as it does locally: a hidden row must not light the bell.
-  if (unread > cleared) {
-    merged.unread = unread
+  const kept = previous?.unread !== undefined && previous.unread > observed ? previous.unread : 0
+  const unread = Math.max(normalized.unread ?? 0, kept)
+  const merged: BotItemActivityMark = {
+    ...(seen > 0 && (normalized.seen !== undefined || seen > cursor) ? { seen } : {}),
+    ...(cleared > 0 ? { cleared } : {}),
+    // Clearing drops a manual unread at or before it, as it does locally: a hidden row must not light the bell.
+    ...(unread > cleared ? { unread } : {})
   }
   return Object.keys(merged).length > 0 ? merged : null
 }
@@ -245,9 +239,8 @@ export function mergeBotItemActivityMarks(
   /** What this call writes: past the cap it goes last, so a new write (a Read included) is never what drops. */
   const incomingWrites = new Set<string>()
   for (const uid of Object.keys(changes)) {
-    const previous = next[uid]
+    const merged = mergeOneMark(next[uid], changes[uid], cursor)
     delete next[uid]
-    const merged = mergeOneMark(previous, changes[uid], cursor)
     if (merged) {
       next[uid] = merged
       incomingWrites.add(uid)

@@ -467,16 +467,6 @@ describe('the share guard', () => {
       expect(await reassign(ownersUid, { kind: 'bot', botId: SHARED.id })).toBeNull()
       expect(await reassign(otherBotsUid, { kind: 'owner' })).toBe('not_found')
       expect(await reassign(ownersUid, { kind: 'bot', botId: OTHER.id })).toBe('not_found')
-      // Her seen mark is her own; the owner's stays.
-      const update = vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, change) => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mark's update is a function of the bot
-        const next = (change as (bot: Bot) => Partial<Bot>)(makeTestBot(SHARED))
-        return { ...makeTestBot(SHARED), ...next }
-      })
-      expect(errorCode(await call('bots.items.owner.opened', { botId: SHARED.id }))).toBeNull()
-      const written = await update.mock.results[0]?.value
-      expect(written?.itemsSeenBy?.['acct-alice']).toBeGreaterThan(0)
-      expect(written?.itemsSeen).toBeUndefined()
     } finally {
       store.dispose()
     }

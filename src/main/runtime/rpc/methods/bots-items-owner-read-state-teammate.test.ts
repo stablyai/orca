@@ -1,7 +1,7 @@
 // A teammate's read state on a shared bot (the real items store, bots DB worker, bot controller and owner
 // methods): their calls move only their own cursor, marks and fence, over their own items, judged by the
 // events they didn't make; the owner's calls never touch theirs.
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import { parseBotItemEventId } from '../../../../shared/bots/bot-items'
 import {
@@ -26,8 +26,16 @@ const SHARES: Bot['shares'] = [
   }
 ]
 
+const NOW = 1_800_000_000_000
 const hosts: ReadStateHost[] = []
-afterEach(() => hosts.splice(0).forEach((host) => host.dispose()))
+beforeEach(() => {
+  // A fixed clock for item activity and comments, with timers left real for the store's worker.
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  hosts.splice(0).forEach((host) => host.dispose())
+})
 
 function host(): ReadStateHost {
   const opened = openReadStateHost()
@@ -81,6 +89,7 @@ it("keeps a teammate's read state and the owner's apart, each call writing only 
     .mark({ marks: { [theirs.uid]: { seen: theirs.ol } }, intent: { client: 'win-1', seq: 1 } })
   expect(reply.marks).toEqual({ [theirs.uid]: { seen: theirs.ol } })
   await h.as(MATE).opened({})
+  expect(h.bot().itemsSeenBy?.[MATE]).toBeGreaterThan(0)
   expect(ownerState(h.bot())).toBe(owner)
   expect(h.bot().itemIntentFenceBy?.[MATE]).toEqual([['win-1', 1]])
   expect(h.bot().itemActivityMarksBy?.[MATE]).toEqual({ [theirs.uid]: { seen: theirs.ol } })
@@ -108,7 +117,7 @@ it("keeps a teammate's item unread to them after the owner's reply, never after 
     'Noting',
     MATE_ACTOR,
     [],
-    Date.now(),
+    NOW,
     undefined,
     undefined,
     true
@@ -121,7 +130,7 @@ it("keeps a teammate's item unread to them after the owner's reply, never after 
     'Done?',
     OWNER,
     [],
-    Date.now(),
+    NOW,
     undefined,
     undefined,
     true
