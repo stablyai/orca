@@ -26,6 +26,15 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('intro\n| a |\n| - |\n| 1 |^')).toBe('intro\n| a |\n| - |\n| 1 |\n| ^ |')
   })
 
+  it('ends the table on an empty last row, past a blank line', () => {
+    expect(lineBreak('| a | b |\n| --- | --- |\n| 1 | 2 |\n| ^ |  |')).toBe(
+      '| a | b |\n| --- | --- |\n| 1 | 2 |\n\n^'
+    )
+    expect(lineBreak('- x\n\n  | a |\n  | --- |\n  |  |^')).toBe('- x\n\n  | a |\n  | --- |\n\n  ^')
+    // With rows below it, an empty row is still inside the table.
+    expect(lineBreak('| a |\n| --- |\n|  |^\n| 2 |')).toBe('| a |\n| --- |\n|  |\n| ^ |\n| 2 |')
+  })
+
   it('takes the column count from the header, not from a ragged row', () => {
     expect(lineBreak('| a | b | c |\n|---|---|---|\n| 1 |^')).toBe(
       '| a | b | c |\n|---|---|---|\n| 1 |\n| ^ |  |  |'

@@ -90,22 +90,36 @@ function inHtml(text: string, line: { start: number; text: string }): boolean {
 }
 
 /** Shift+Enter at the end of a table line: an empty row with the caret in its first cell, preceded
- *  by the separator row when the line is a header that has none. Null leaves a plain newline. */
+ *  by the separator row when the line is a header that has none; on an empty last row it ends the
+ *  table instead. Null leaves a plain newline. */
 export function tableLineBreak(text: string, caret: number) {
   const line = lineAt(text, caret)
-  if (text.slice(caret, line.end).trim() !== '' || !canBeRow(line.text) || inHtml(text, line)) {
+  if (!canBeRow(line.text) || inHtml(text, line)) {
     return null
   }
   const above = rowsAbove(text, line.start)
   const block = [...above, line.text]
   const delimiter = block.findIndex((row, at) => at > 0 && isDelimiterFor(block[at - 1], row))
   const indent = leadingSpace(line.text)
+  const below = line.end < text.length ? lineAt(text, line.end + 1).text : ''
+  const empty = splitTableCells(line.text).every((cell) => cell === '')
+  if (delimiter !== -1 && empty && !canBeRow(below)) {
+    // A blank line stays between, or the next text typed would be a row of the table.
+    const insert = `\n${indent}`
+    const after = line.start + insert.length
+    return {
+      changes: [{ from: line.start, to: line.end, text: insert }],
+      selection: { start: after, end: after }
+    }
+  }
+  if (text.slice(caret, line.end).trim() !== '') {
+    return null
+  }
   const emptyRow = (count: number): string => indent + renderTableRow(Array<string>(count).fill(''))
   let rows: string[]
   if (delimiter !== -1) {
     rows = [emptyRow(splitTableCells(block[delimiter - 1]).length)]
   } else {
-    const below = line.end < text.length ? lineAt(text, line.end + 1).text : ''
     if (!OUTER_ROW.test(line.text) || isDelimiterFor(line.text, below)) {
       return null
     }
