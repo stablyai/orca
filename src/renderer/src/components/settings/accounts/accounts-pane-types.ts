@@ -100,6 +100,7 @@ export type AccountsPaneSectionModel = {
   claudeAction: ProviderAccountAction
   visibleClaudeAccounts: ClaudeRateLimitAccountsState['accounts']
   systemClaudeActive: boolean
+  claudeSignInPoll?: readonly [boolean, ProviderRateLimits | null, RateLimitRuntimeTarget]
   setRemoveClaudeTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>
   setRenameTarget: Dispatch<SetStateAction<RenameAccountTarget | null>>
   renameAccount: (target: RenameAccountTarget, displayName: string) => Promise<void>
