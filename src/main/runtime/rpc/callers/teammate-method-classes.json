@@ -710,6 +710,8 @@
     "agentCliUpdate.run",
     "agentCliUpdate.subscribe",
     "agentHooks.prepareCodexForWslPane",
+    "agentPrompt.listPending",
+    "agentPrompt.respond",
     "agentSession.restartContinue",
     "agentSession.restartLaunchSettled",
     "agentSession.restartResumable",
