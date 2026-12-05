@@ -30406,7 +30406,7 @@
       "emptySubtitle": "Спрашивайте {{name}} о чём угодно. Он помнит важное между чатами.",
       "nothingToReport": "Сообщать нечего",
       "mentionPaused": "Приостановлен",
-      "mentionPlaceholder": "Спросите что угодно, @ или /",
+      "mentionPlaceholder": "Спросите о чём угодно, @ или /",
       "mentionLabel": "Упомянут бот: {{name}}",
       "mentionMissing": "Этого бота больше нет; сообщение до него не дойдёт",
       "mentionStateTitle": "{{name}}: {{why}}",
