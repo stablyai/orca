@@ -13,6 +13,7 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
+  getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -209,11 +210,13 @@ export function serverEnvironmentIndex(
   return index
 }
 
-/** Where a new bot goes: `initialHostId` (this app's own computer) until the owner picks another; `only` limits the list. */
+/** Where a new bot goes: `initialHostId`, else the default host for new projects (a WSL host for an
+ *  owner who works in WSL, so the bot runs the agent signed in there, not this computer's own), until
+ *  the owner picks another; `only` limits the list. */
 export function useBotCreateHost(
   open: boolean,
   only?: readonly ExecutionHostId[],
-  initialHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
+  initialHostId?: ExecutionHostId,
   offerHost?: BotCreateHost
 ): BotCreateHostChoice {
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
@@ -221,6 +224,7 @@ export function useBotCreateHost(
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const wslHostStatuses = useAppStore((s) => s.wslHostStatuses)
   const settings = useAppStore((s) => s.settings?.hostSettingOverrides)
+  const defaultHostId = useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
   const ownEmail = useAppStore((s) =>
     s.orcaProfileAuthStatus?.state === 'connected'
       ? s.orcaProfileAuthStatus.cloud?.email
@@ -254,9 +258,11 @@ export function useBotCreateHost(
     onlyKey,
     t
   ])
-  const [hostId, setHostId] = useState<ExecutionHostId>(initialHostId)
+  // Null follows the starting host, so settings that load (or change) while closed still count.
+  const [picked, setHostId] = useState<ExecutionHostId | null>(null)
+  const hostId = picked ?? initialHostId ?? defaultHostId
   // The pick a WSL setup started from, given back when that setup is cancelled.
-  const pickedBeforeSetup = useRef<ExecutionHostId>(initialHostId)
+  const pickedBeforeSetup = useRef<ExecutionHostId | null>(null)
   const pickAddedWslHost = useCallback(
     (environmentId: string) => setHostId(toRuntimeExecutionHostId(environmentId)),
     []
@@ -307,7 +313,7 @@ export function useBotCreateHost(
     wslSetup: {
       ...wslSetup,
       start: (distro) => {
-        pickedBeforeSetup.current = host.hostId
+        pickedBeforeSetup.current = picked
         wslSetup.start(distro)
       }
     },
@@ -315,7 +321,7 @@ export function useBotCreateHost(
     reset: () => {
       wslSetup.finish()
       wakes.reset()
-      setHostId(initialHostId)
+      setHostId(null)
       setListing(false)
     }
   }
