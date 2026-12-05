@@ -75,10 +75,20 @@ describe('useMcpServers checks', () => {
   })
 
   it('lets go of only its own check when the page closes', async () => {
-    const { unmount } = await settingsWithCheck('a')
+    const { useMcpServers } = await import('./use-mcp-servers')
+    host.lists.push({ checkBasis: 'a' })
+    const { unmount } = renderHook(() => useMcpServers({ kind: 'local' }, true))
     const [check] = host.checks
     expect(check?.requestId).toEqual(expect.any(String))
     unmount()
     expect(host.cancels).toEqual([check?.requestId])
+  })
+
+  it('does not cancel a resolved check when the page closes', async () => {
+    const { unmount } = await settingsWithCheck('a')
+    const [check] = host.checks
+    expect(check?.requestId).toEqual(expect.any(String))
+    unmount()
+    expect(host.cancels).toEqual([])
   })
 })
