@@ -8,6 +8,7 @@ import type {
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getHostKimiHome, type KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
 import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
@@ -91,9 +92,12 @@ function getTextRead(path: string): SharedAuthFilesystemOperation<TextReadResult
   return read
 }
 
-async function readCredentials(kimiHome: string): Promise<CredentialsReadResult> {
+async function readCredentials(
+  kimiHome: string,
+  requestSignal?: AbortSignal
+): Promise<CredentialsReadResult> {
   // Bound both stopped-distro UNC reads so one WSL account cannot stall the poll cycle.
-  const signal = AbortSignal.timeout(CREDENTIALS_READ_TIMEOUT_MS)
+  const signal = abortSignalWithTimeout(requestSignal, CREDENTIALS_READ_TIMEOUT_MS)
   try {
     const config = await getTextRead(kimiHomePath(kimiHome, 'config.toml')).wait(signal)
     const auth = resolveKimiCodeRuntimeAuth(config.status === 'ok' ? config.raw : '')
@@ -155,7 +159,12 @@ function result(
  * Use GET /usages, never the completion endpoint. */
 export async function fetchKimiRateLimits(options?: {
   home?: KimiHomeResolution
+  signal?: AbortSignal
 }): Promise<ProviderRateLimits> {
+  const signal = options?.signal
+  if (signal?.aborted) {
+    return result('unavailable', null)
+  }
   const home: KimiHomeResolution = options?.home ?? {
     runtime: 'host',
     wslDistro: null,
@@ -164,7 +173,10 @@ export async function fetchKimiRateLimits(options?: {
   if (home.path === null) {
     return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`)
   }
-  const readResult = await readCredentials(home.path)
+  const readResult = await readCredentials(home.path, signal)
+  if (signal?.aborted) {
+    return result('unavailable', null)
+  }
   if (readResult.status === 'missing') {
     return result('unavailable', 'Not signed in to Kimi Code')
   }
@@ -187,7 +199,7 @@ export async function fetchKimiRateLimits(options?: {
     const res = await getMainHttpClient().fetch(readResult.usageUrl, {
       // Match CLI fetchManagedUsage headers; this token-authenticated endpoint needs no custom User-Agent.
       headers: { Authorization: `Bearer ${creds.access_token}`, Accept: 'application/json' },
-      signal: AbortSignal.timeout(API_TIMEOUT_MS)
+      signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
     })
     if (res.status === 401 || res.status === 403) {
       return result('error', `Kimi usage request unauthorized (HTTP ${res.status})`)
@@ -198,6 +210,9 @@ export async function fetchKimiRateLimits(options?: {
     const data: unknown = await res.json()
     return mapKimiUsageResponse(typeof data === 'object' && data !== null ? data : {})
   } catch (err) {
+    if (signal?.aborted) {
+      return result('unavailable', null)
+    }
     return result('error', err instanceof Error ? err.message : 'Kimi usage request failed', {
       failureKind: classifyThrownUsageRequestError(err)
     })

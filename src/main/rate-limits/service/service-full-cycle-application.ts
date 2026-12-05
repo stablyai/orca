@@ -76,6 +76,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       opencodeConfigChanged,
       opencodeGeneration,
       opencodeSkipped,
+      kimiDisabled,
       miniMaxConfigChanged,
       miniMaxGeneration,
       miniMaxDisabled,
@@ -146,6 +147,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       !opencodeSkipped &&
       isCurrent('opencode-go') &&
       opencodeGeneration === this.opencodeFetchGeneration
+    const shouldApplyKimi = !kimiDisabled && isCurrent('kimi')
     const shouldApplyMiniMax =
       !miniMaxDisabled && isCurrent('minimax') && miniMaxGeneration === this.minimaxFetchGeneration
 
@@ -162,7 +164,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyOpencode) {
       this.trackActiveFailureStreak('opencode-go', opencodeGo)
     }
-    this.trackActiveFailureStreak('kimi', kimi)
+    if (shouldApplyKimi) {
+      this.trackActiveFailureStreak('kimi', kimi)
+    }
     if (shouldApplyMiniMax) {
       this.trackActiveFailureStreak('minimax', miniMax)
     }
@@ -183,7 +187,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? opencodeGo
           : this.applyStalePolicy(opencodeGo, previousState.opencodeGo)
         : this.state.opencodeGo,
-      kimi: this.applyStalePolicy(kimi, previousState.kimi),
+      kimi: shouldApplyKimi ? this.applyStalePolicy(kimi, previousState.kimi) : this.state.kimi,
       minimax: shouldApplyMiniMax
         ? miniMaxConfigChanged
           ? miniMax

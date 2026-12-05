@@ -6,7 +6,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { ManagedRuntimeInstallation } from './managed-runtime-installation'
+import {
+  ManagedRuntimeInstallation,
+  type ManagedRuntimeInstallationDeps
+} from './managed-runtime-installation'
+import { followLatestRelease } from './managed-runtime-latest-release'
 import { noteRuntimeReleaseUser } from './managed-runtime-release-users'
 import {
   ManagedRuntimeStartError,
@@ -96,6 +100,7 @@ function installation(
   options: {
     runtime?: ManagedRuntime
     updatesEnabled?: () => boolean
+    watchUpdatesEnabled?: ManagedRuntimeInstallationDeps['watchUpdatesEnabled']
     external?: boolean
   } = {}
 ) {
@@ -105,7 +110,8 @@ function installation(
     findExternal: async () => options.external === true,
     fence: (work) => work(),
     fetcher,
-    ...(options.updatesEnabled ? { updatesEnabled: options.updatesEnabled } : {})
+    updatesEnabled: options.updatesEnabled,
+    watchUpdatesEnabled: options.watchUpdatesEnabled
   })
 }
 
@@ -424,20 +430,74 @@ describe('the managed CLI, which follows its latest release', () => {
     const subject = installation(serve(), {
       runtime: runtime({ updatesToPin: undefined, refreshPin, pin: () => null })
     })
+    await subject.updateIfBehind()
     const state = await subject.status()
     expect(refreshPin).not.toHaveBeenCalled()
     // Install still offers itself; it looks the release up when it runs.
     expect(state).toMatchObject({ available: true, version: null, installedVersion: null })
   })
 
-  it('looks up the latest release once Orca has a copy installed', async () => {
+  it('reads an installed copy from disk and only asks for the latest release during an update', async () => {
     await seedRelease(OLD)
-    const refreshPin = vi.fn(async () => undefined)
-    const subject = installation(serve(), {
-      runtime: runtime({ updatesToPin: undefined, refreshPin })
+    let version: ManagedRuntimePin | null = null
+    const refreshPin = vi.fn(async () => {
+      version = PINNED.pin
     })
-    await subject.status()
-    expect(refreshPin).toHaveBeenCalledTimes(1)
+    const subject = installation(serve(), {
+      runtime: runtime({ updatesToPin: undefined, refreshPin, pin: () => version })
+    })
+    expect(await subject.status()).toMatchObject({
+      source: 'managed',
+      installedVersion: '1.5.0',
+      installedCurrent: true,
+      version: null
+    })
+    expect(refreshPin).not.toHaveBeenCalled()
+    await subject.updateIfBehind()
+    expect(await settled(subject)).toMatchObject({
+      installedVersion: '1.5.2',
+      operation: { phase: 'succeeded' }
+    })
+  })
+
+  it('stops a release lookup when the agent is disabled and still permits an explicit update', async () => {
+    await seedRelease(OLD)
+    let enabled = true
+    const watchers = new Set<() => void>()
+    const started = Promise.withResolvers<AbortSignal | undefined>()
+    const answer = Promise.withResolvers<ManagedRuntimePin>()
+    const fetchLatest = vi.fn((signal?: AbortSignal) => {
+      if (!enabled) {
+        return Promise.resolve(PINNED.pin)
+      }
+      started.resolve(signal)
+      return answer.promise
+    })
+    const subject = installation(serve(), {
+      runtime: runtime({ updatesToPin: undefined, ...followLatestRelease(fetchLatest) }),
+      updatesEnabled: () => enabled,
+      watchUpdatesEnabled: (listener) => {
+        watchers.add(listener)
+        return () => watchers.delete(listener)
+      }
+    })
+    const checking = subject.updateIfBehind()
+    const signal = await started.promise
+    enabled = false
+    watchers.forEach((listener) => listener())
+    answer.resolve(PINNED.pin)
+    await checking
+    expect(signal?.aborted).toBe(true)
+    expect((await subject.status()).operation).toBeNull()
+
+    fetchLatest.mockClear()
+    await subject.updateIfBehind()
+    expect(fetchLatest).not.toHaveBeenCalled()
+    subject.install()
+    expect(await settled(subject)).toMatchObject({
+      installedVersion: '1.5.2',
+      operation: { phase: 'succeeded' }
+    })
   })
 
   it('offers no Install where the host has no build', async () => {
@@ -454,6 +514,54 @@ describe('the managed CLI, which follows its latest release', () => {
       }
     )
     expect((await subject.status()).available).toBe(false)
+  })
+
+  it('reports a damaged copy from the local receipt before a release lookup', async () => {
+    await seedRelease(OLD)
+    const subject = installation(serve(), {
+      runtime: runtime({ updatesToPin: undefined, refreshPin: async () => {}, pin: () => null })
+    })
+    await rm(join(root, '1.5.0', 'server'))
+    expect(await subject.status()).toMatchObject({
+      damaged: true,
+      installedVersion: null,
+      version: null
+    })
+  })
+
+  it('publishes when an automatic lookup learns that a host build is unavailable', async () => {
+    await seedRelease(OLD)
+    let hostHasBuild = true
+    const subject = new ManagedRuntimeInstallation(
+      'server-agent',
+      runtime({
+        updatesToPin: undefined,
+        pin: () => null,
+        refreshPin: async () => {
+          hostHasBuild = false
+        }
+      }),
+      {
+        dataDirectory: data,
+        program: 'cli',
+        findExternal: async () => false,
+        hostHasBuild: () => hostHasBuild,
+        fence: (work) => work(),
+        fetcher: serve()
+      }
+    )
+    const initial = await subject.status()
+    expect(initial).toMatchObject({ available: true, installedVersion: '1.5.0' })
+    let changed = false
+    const stop = subject.subscribe(() => {
+      changed = true
+    })
+    await subject.updateIfBehind()
+    stop()
+    const next = await subject.status(false)
+    expect(next).toMatchObject({ available: false, installedVersion: '1.5.0' })
+    expect(changed).toBe(true)
+    expect(next.revision).toBeGreaterThan(initial.revision)
   })
 
   it('keeps retrying a failed update hourly, without lengthening the wait', async () => {

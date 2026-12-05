@@ -21,6 +21,7 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ApiKeyFileUnreadableError } from '../../credentials/api-key-file-unreadable-error'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 
 const CODEX_RESET_REFRESH_RETRIES = 3
 const CODEX_RESET_REFRESH_DELAY_MS = 250
@@ -68,12 +69,18 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
   }
 
   // WSL home resolution probes wsl.exe; chain it so other providers start immediately.
-  protected async fetchKimiWithResolvedHome(): Promise<ProviderRateLimits> {
+  protected async fetchKimiWithResolvedHome(signal: AbortSignal): Promise<ProviderRateLimits> {
+    if (signal.aborted) {
+      return providerDisabledUsageSnapshot('kimi')
+    }
     const [home, { fetchKimiRateLimits }] = await Promise.all([
       this.kimiHomeResolver?.(),
       import('../providers/kimi/kimi-fetcher')
     ])
-    return fetchKimiRateLimits({ home })
+    if (signal.aborted) {
+      return providerDisabledUsageSnapshot('kimi')
+    }
+    return fetchKimiRateLimits({ home, signal })
   }
 
   protected isSameCodexTarget(

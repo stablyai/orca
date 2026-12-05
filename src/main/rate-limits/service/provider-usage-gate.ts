@@ -19,6 +19,7 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['claude', 'claude'],
   ['codex', 'codex'],
   ['opencode-go', 'opencodeGo'],
+  ['kimi', 'kimi'],
   ['minimax', 'minimax'],
   ['grok', 'grok'],
   ['antigravity', 'antigravity'],
@@ -93,9 +94,6 @@ export class ProviderUsageGate {
   }
 
   isActiveForPolling(provider: ActiveRateLimitProvider, hasPairedViewer: boolean): boolean {
-    if (provider === 'kimi') {
-      return true
-    }
     const policy = this.getPolicy(provider, hasPairedViewer)
     if (policy === 'disabled') {
       return false
@@ -176,6 +174,7 @@ export class ProviderUsageGate {
       claude: this.signal('claude'),
       codex: this.signal('codex'),
       'opencode-go': this.signal('opencode-go'),
+      kimi: this.signal('kimi'),
       minimax: this.signal('minimax'),
       grok: this.signal('grok'),
       antigravity: this.signal('antigravity'),
@@ -209,17 +208,21 @@ export class ProviderUsageGate {
     reEnabled: boolean
     sharedReEnabled: boolean
     antigravityReEnabled: boolean
+    kimiReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
     const nextState: InternalRateLimitState = { ...state }
     let stateChanged = false
     let sharedReEnabled = false
     let antigravityReEnabled = false
+    let kimiReEnabled = false
     let configuredOnlyChanged = false
 
     const markReEnabled = (provider: GatedUsageProvider): void => {
       if (provider === 'antigravity') {
         antigravityReEnabled = true
+      } else if (provider === 'kimi') {
+        kimiReEnabled = true
       } else {
         sharedReEnabled = true
       }
@@ -275,9 +278,10 @@ export class ProviderUsageGate {
     return {
       nextState,
       stateChanged,
-      reEnabled: sharedReEnabled || antigravityReEnabled,
+      reEnabled: sharedReEnabled || antigravityReEnabled || kimiReEnabled,
       sharedReEnabled,
       antigravityReEnabled,
+      kimiReEnabled,
       configuredOnlyChanged
     }
   }

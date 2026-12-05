@@ -1,12 +1,12 @@
 import { RateLimitServiceFetchQueue } from './service-fetch-queue'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
-  ACTIVE_FAILURE_REFETCH_MS,
+  activeProviderEntries,
   DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
-  INDIVIDUALLY_REFRESHABLE_PROVIDERS,
-  MAX_ACTIVE_FAILURE_REFETCH_MS,
+  isFailureRetryDue,
   MIN_REFETCH_MS,
   normalizePollingInterval,
+  resolveProviderRefreshScope,
   type ActiveProviderState,
   type ActiveRateLimitProvider,
   type ActiveWindowRefreshPlan
@@ -59,40 +59,18 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     if (this.usageViewers > 0) {
       return true
     }
-    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
-      return false
-    }
-    // UI-only polling pauses while inactive to save CLI/API budget; activation refreshes it.
-    if (!this.mainWindow.isVisible() || this.mainWindow.isMinimized()) {
-      return false
-    }
-    return this.mainWindow.isFocused()
+    const win = this.mainWindow
+    return Boolean(
+      win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused()
+    )
   }
 
   protected getActiveProviderState(): ActiveProviderState[] {
-    // Exhaustive provider keys prevent new providers from silently missing startup-error recovery.
-    const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
-      claude: this.state.claude,
-      codex: this.state.codex,
-      'opencode-go': this.state.opencodeGo,
-      kimi: this.state.kimi,
-      minimax: this.state.minimax,
-      grok: this.state.grok,
-      antigravity: this.state.antigravity,
-      cursor: this.state.cursor,
-      copilot: this.state.copilot,
-      zcode: this.state.zcode,
-      muse: this.state.muse,
-      deepseek: this.state.deepseek
-    }
     // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
-    return Object.entries(byProvider)
-      .filter(([provider]) => this.isProviderActiveForPolling(provider as ActiveRateLimitProvider))
+    return activeProviderEntries(this.state)
+      .filter(([provider]) => this.isProviderActiveForPolling(provider))
       .filter(([provider]) => provider !== 'claude' || this.isClaudeOAuthUsageEnabled())
-      .map(([provider, limits]) => ({
-        provider: provider as ActiveRateLimitProvider,
-        limits
-      }))
+      .map(([provider, limits]) => ({ provider, limits }))
   }
 
   /** When a provider's reading was last checked; Claude counts its last completed check. */
@@ -105,15 +83,12 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
 
   /** Whether a failing provider's backoff allows another automatic read now. */
   protected failureRetryDue(provider: ActiveRateLimitProvider, now: number): boolean {
-    const throttleMs = INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)
-      ? Math.min(
-          ACTIVE_FAILURE_REFETCH_MS *
-            2 ** Math.max(0, this.activeFailureStreakByProvider[provider] - 1),
-          MAX_ACTIVE_FAILURE_REFETCH_MS
-        )
-      : MIN_REFETCH_MS
-    const elapsed = now - this.lastActiveFailureRetryAtByProvider[provider]
-    return elapsed < 0 || elapsed >= throttleMs
+    return isFailureRetryDue(
+      provider,
+      this.activeFailureStreakByProvider[provider],
+      this.lastActiveFailureRetryAtByProvider[provider],
+      now
+    )
   }
 
   protected getActiveWindowRefreshPlan(now: number): ActiveWindowRefreshPlan {
@@ -129,31 +104,12 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       if (provider === 'antigravity' && this.isAntigravityLaneBusy()) {
         continue
       }
-      if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
+      const need = this.providerRefreshNeeded(provider, limits, now)
+      if (need === 'full') {
         return { kind: 'full' }
       }
-      if (limits.status === 'ok' || limits.status === 'unavailable') {
-        if (this.shouldSkipAutomatedFetch(provider, limits)) {
-          continue
-        }
-        const checkedAt = this.providerCheckedAt(provider, limits)
-        if (checkedAt === null || now < checkedAt || now - checkedAt >= MIN_REFETCH_MS) {
-          return { kind: 'full' }
-        }
-        continue
-      }
-      // Failed startup reads remain eligible for provider-throttled activation recovery.
-      if (limits.status === 'error') {
-        // Respect server Retry-After rather than spending budget and prolonging 429s.
-        if (this.isRetryAfterActive(limits)) {
-          continue
-        }
-        if (this.failureRetryDue(provider, now)) {
-          if (!INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)) {
-            return { kind: 'full' }
-          }
-          retryableFailures.push(provider)
-        }
+      if (need === 'provider') {
+        retryableFailures.push(provider)
       }
     }
 
@@ -207,6 +163,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
 
     // In-flight work already refreshes this data; preserve retry allowance for the next activation.
     if (sharedProviders.length === 0 || this.isFetching) {
+      if (this.isFetching && sharedProviders.includes('kimi') && this.state.kimi === null) {
+        void this.fetchMissingKimiUsage().catch(() => {})
+      }
       return
     }
 
@@ -225,13 +184,21 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     if (sharedProviders.includes('grok')) {
       await this.fetchGrokOnly()
     }
+    if (sharedProviders.includes('kimi')) {
+      await this.fetchMissingKimiUsage()
+    }
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    return this.reconcileProviderUsageInternal(options).reEnabled
+    return this.reconcileProviderUsageInternal({
+      ...options,
+      queueKimiWhileFetching: false
+    }).reEnabled
   }
 
-  protected reconcileProviderUsageInternal(options: { triggerRefresh?: boolean } = {}): {
+  protected reconcileProviderUsageInternal(
+    options: { triggerRefresh?: boolean; queueKimiWhileFetching?: boolean } = {}
+  ): {
     reEnabled: boolean
     sharedReEnabled: boolean
     antigravityReEnabled: boolean
@@ -242,9 +209,13 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       reEnabled,
       sharedReEnabled,
       antigravityReEnabled,
+      kimiReEnabled,
       configuredOnlyChanged
     } = this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
       this.activeFailureStreakByProvider[provider] = 0
+      if (provider === 'kimi') {
+        this.clearQueuedKimiFetch()
+      }
       if (provider === 'antigravity') {
         this.antigravityFetchQueued = null
         this.antigravityFetchStartedAt = 0
@@ -277,30 +248,51 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
         } else {
           void this.refreshIfWatched()
         }
+      } else if (kimiReEnabled && this.shouldRefreshProviderNow('kimi', now)) {
+        void this.fetchMissingKimiUsage().catch(() => {})
       }
+    } else if (
+      options.queueKimiWhileFetching !== false &&
+      !sharedReEnabled &&
+      kimiReEnabled &&
+      this.isFetching &&
+      this.shouldBackgroundPoll() &&
+      this.shouldRefreshProviderNow('kimi', Date.now())
+    ) {
+      void this.fetchMissingKimiUsage().catch(() => {})
     }
     return { reEnabled, sharedReEnabled, antigravityReEnabled }
   }
 
+  protected override canRunQueuedKimiFetch(): boolean {
+    return this.shouldBackgroundPoll() && this.shouldRefreshProviderNow('kimi', Date.now())
+  }
+
   protected shouldRefreshAntigravityNow(now: number): boolean {
-    if (!this.isProviderActiveForPolling('antigravity')) {
-      return false
-    }
-    const limits = this.state.antigravity
-    if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
-      return true
-    }
-    if (limits.status === 'ok' || limits.status === 'unavailable') {
-      if (this.shouldSkipAutomatedFetch('antigravity', limits)) {
-        return false
-      }
-      const checkedAt = this.providerCheckedAt('antigravity', limits)
-      return checkedAt === null || now < checkedAt || now - checkedAt >= MIN_REFETCH_MS
-    }
-    if (limits.status === 'error') {
-      return !this.isRetryAfterActive(limits) && this.failureRetryDue('antigravity', now)
-    }
-    return false
+    return this.shouldRefreshProviderNow('antigravity', now)
+  }
+
+  private shouldRefreshProviderNow(provider: 'antigravity' | 'kimi', now: number): boolean {
+    return (
+      this.isProviderActiveForPolling(provider) &&
+      this.providerRefreshNeeded(provider, this.state[provider], now) !== 'none'
+    )
+  }
+
+  private providerRefreshNeeded(
+    provider: ActiveRateLimitProvider,
+    limits: ProviderRateLimits | null,
+    now: number
+  ): 'none' | 'provider' | 'full' {
+    return resolveProviderRefreshScope({
+      provider,
+      limits,
+      now,
+      checkedAt: limits ? this.providerCheckedAt(provider, limits) : null,
+      skipAutomated: limits ? this.shouldSkipAutomatedFetch(provider, limits) : false,
+      retryAfterActive: limits ? this.isRetryAfterActive(limits) : false,
+      failureRetryDue: this.failureRetryDue(provider, now)
+    })
   }
 
   // Antigravity runs on its own lane; shared-lane fullFetchQueued drains runFetchAllCycle without it.
