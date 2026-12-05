@@ -13,6 +13,11 @@ import {
 } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmark-store'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
+/** The host that keeps this window's bookmarks: a web client can be re-paired without reloading. */
+export function aiVaultSessionBookmarkHost(): string {
+  return isPairedWebClientWindow() ? (requireActiveEnvironmentOrNull()?.id ?? '') : 'local'
+}
+
 function rendererBackend(): AiVaultBookmarkBackend | null {
   const ui = typeof window === 'undefined' ? undefined : window.api?.ui
   const read = ui?.getAiVaultBookmarks
@@ -27,8 +32,7 @@ function rendererBackend(): AiVaultBookmarkBackend | null {
     // The web client's check of its host's capabilities; the desktop always keeps bookmarks.
     isUnsupported: (error) =>
       error instanceof Error && error.message === AI_VAULT_BOOKMARKS_UPDATE_REQUIRED,
-    // A web client can be re-paired to another host without reloading.
-    hostKey: () => (webClient ? (requireActiveEnvironmentOrNull()?.id ?? '') : 'local'),
+    hostKey: aiVaultSessionBookmarkHost,
     subscribe: (onState, onStale) => {
       // The desktop pushes its UI state on every change, a phone's bookmark included. A web
       // client's host pushes nothing, so it re-reads when it is paired with another host or its

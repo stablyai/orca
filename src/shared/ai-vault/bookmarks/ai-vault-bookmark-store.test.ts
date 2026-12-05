@@ -233,6 +233,37 @@ describe('ai vault session bookmark store', () => {
     expect(store.getSnapshot().keys.size).toBe(0)
   })
 
+  it('keeps every acknowledged bookmark when replies answer out of order and the host then goes quiet', async () => {
+    const host = fakeHost()
+    const store = await readyStore(host.backend)
+
+    const first = store.setBookmarked(session, true)
+    const second = store.setBookmarked(other, true)
+    host.failReads(true)
+    host.writes[0].settle(true)
+    await first
+    host.writes[1].settle(true)
+    await second
+    await store.refresh().catch(() => {})
+    expect([...store.getSnapshot().keys].sort()).toEqual([key, otherKey].sort())
+  })
+
+  it('keeps an acknowledged removal when the earlier add answers first', async () => {
+    const host = fakeHost()
+    const store = await readyStore(host.backend)
+
+    const adding = store.setBookmarked(session, true)
+    const removing = store.setBookmarked(session, false)
+    host.failReads(true)
+    host.writes[0].settle(true)
+    await adding
+    expect(store.getSnapshot().keys.has(key)).toBe(false)
+    host.writes[1].settle(true)
+    await removing
+    await store.refresh().catch(() => {})
+    expect(store.getSnapshot().keys.has(key)).toBe(false)
+  })
+
   it('refuses a new bookmark at the cap without sending it', async () => {
     const full: AiVaultBookmarkState = {
       bookmarks: Array.from({ length: AI_VAULT_BOOKMARKS_MAX_COUNT }, (_, index) => ({
