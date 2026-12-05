@@ -19,10 +19,12 @@ import {
 } from './appearance-sidebar-search'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import {
+  getAntigravityUsageMetricEntry,
   getUsagePercentageDisplayEntry,
   USAGE_PERCENTAGE_DISPLAY_SETTING_ID
 } from './appearance-usage-percentage-search'
 
+import { AntigravityUsageMetricSetting } from './AntigravityUsageMetricSetting'
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
@@ -66,6 +68,7 @@ export function AppearanceWindowSidebarSection({
   const setWorktreeCardMode = useAppStore((state) => state.setWorktreeCardMode)
   const visibleStatusBarToggles = useAvailableStatusBarToggles(getStatusBarToggles())
   const usagePercentageDisplayEntry = getUsagePercentageDisplayEntry()
+  const antigravityUsageMetricEntry = getAntigravityUsageMetricEntry()
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
   const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
   const setStatusBarUsageFormat = useAppStore((state) => state.setStatusBarUsageFormat)
@@ -86,6 +89,7 @@ export function AppearanceWindowSidebarSection({
   })
   const statusBarControlMatches =
     matchesSettingsSearch(searchQuery, usagePercentageDisplayEntry) ||
+    matchesSettingsSearch(searchQuery, antigravityUsageMetricEntry) ||
     matchesSettingsSearch(searchQuery, statusBarUsageFormatEntry) ||
     visibleStatusBarToggles.some((toggle) =>
       matchesSettingsSearch(searchQuery, {
@@ -179,6 +183,8 @@ export function AppearanceWindowSidebarSection({
                 }
               />
             </SearchableSetting>
+
+            <AntigravityUsageMetricSetting entry={antigravityUsageMetricEntry} />
 
             <SearchableSetting
               title={statusBarUsageFormatEntry.title}

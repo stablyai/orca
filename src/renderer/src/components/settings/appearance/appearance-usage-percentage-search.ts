@@ -32,3 +32,18 @@ export const getUsagePercentageDisplayEntry = createLocalizedCatalog(() => ({
     ...translateSearchKeyword('auto.components.settings.appearance.search.896eb53fd4', 'status bar')
   ]
 }))
+
+export const getAntigravityUsageMetricEntry = createLocalizedCatalog(() => ({
+  title: translate(
+    'auto.components.settings.appearance.search.antigravityUsageMetricTitle',
+    'Antigravity usage summary'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.antigravityUsageMetricDescription',
+    'Choose which quota appears in compact usage summaries and account rows.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.896eb53fd4', 'status bar')
+  ]
+}))

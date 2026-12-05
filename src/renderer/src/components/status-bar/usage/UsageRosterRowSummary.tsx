@@ -1,3 +1,4 @@
+import { useAppStore } from '../../../store'
 import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -50,7 +51,8 @@ export function UsageRosterRowSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const headline = getUsageHeadlineSection(p, t)
+  const antigravityUsageMetric = useAppStore((state) => state.antigravityUsageMetric)
+  const headline = getUsageHeadlineSection(p, t, 'primary', antigravityUsageMetric)
   if (!headline && p.prepaidBalance) {
     return (
       <span
@@ -93,7 +95,10 @@ export function UsageRosterRowSummary({
       : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2">
+    <span
+      className="ml-auto flex shrink-0 items-center gap-2"
+      title={p.provider === 'antigravity' ? headline.label : undefined}
+    >
       {showScoped && scoped ? (
         <ScopedUsageFlag p={p} section={scoped} display={display} />
       ) : resetLabel ? (

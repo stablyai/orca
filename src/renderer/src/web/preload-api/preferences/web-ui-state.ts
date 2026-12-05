@@ -1,3 +1,4 @@
+import { normalizeAntigravityUsageMetric } from '../../../../../shared/agent-usage/display/antigravity-usage-metric'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import {
   normalizeWorktreeCardProperties,
@@ -50,6 +51,9 @@ export function mergeWebUIState(
       safeUpdates._worktreeCardModeDefaulted ?? base._worktreeCardModeDefaulted,
     agentActivityDisplayMode: normalizeAgentActivityDisplayMode(
       safeUpdates.agentActivityDisplayMode ?? base.agentActivityDisplayMode
+    ),
+    antigravityUsageMetric: normalizeAntigravityUsageMetric(
+      safeUpdates.antigravityUsageMetric ?? base.antigravityUsageMetric
     ),
     usagePercentageDisplay: normalizeUsagePercentageDisplay(
       safeUpdates.usagePercentageDisplay ?? base.usagePercentageDisplay

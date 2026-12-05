@@ -137,6 +137,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'syncTaskStatusFromWorkspaceBoard',
   'statusBarItems',
   'statusBarVisible',
+  'antigravityUsageMetric',
   'usagePercentageDisplay',
   'statusBarUsageMode',
   'statusBarUsageFormat',

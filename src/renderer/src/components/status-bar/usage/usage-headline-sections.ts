@@ -1,3 +1,7 @@
+import {
+  selectAntigravityUsageWindow,
+  type AntigravityUsageMetric
+} from '../../../../../shared/agent-usage/display/antigravity-usage-metric'
 import type { Translate } from '@/i18n/use-translate'
 import {
   formatRateLimitWindowChipLabel,
@@ -119,8 +123,16 @@ export function getTightestUsageSection(
 export function getUsageHeadlineSection(
   p: ProviderRateLimits,
   t?: Translate,
-  scope: UsageHeadlineScope = 'primary'
+  scope: UsageHeadlineScope = 'primary',
+  antigravityUsageMetric?: AntigravityUsageMetric
 ): UsageSection | null {
+  if (p.provider === 'antigravity') {
+    const window = selectAntigravityUsageWindow(p, antigravityUsageMetric)
+    if (window) {
+      const section = { label: p.buckets?.find((bucket) => bucket === window)?.name ?? '', window }
+      return { ...section, label: shortUsageLabel(p, section, false, t) }
+    }
+  }
   if (p.provider === 'cursor') {
     const primary = headlineSections(p, t, scope).find(
       (section) => section.label === CURSOR_MODELS_BUCKET_NAME

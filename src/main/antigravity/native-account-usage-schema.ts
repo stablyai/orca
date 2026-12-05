@@ -52,6 +52,7 @@ function isBucket(value: unknown): value is RateLimitBucket {
   const record: Record<string, unknown> = value
   return (
     typeof record.name === 'string' &&
+    (record.id === undefined || typeof record.id === 'string') &&
     (record.group === undefined || typeof record.group === 'string') &&
     (record.windowName === undefined || typeof record.windowName === 'string')
   )

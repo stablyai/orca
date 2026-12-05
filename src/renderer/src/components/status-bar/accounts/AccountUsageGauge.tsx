@@ -3,7 +3,11 @@ import { useAppStore } from '../../../store'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useTranslate } from '@/i18n/use-translate'
-import { getTightestUsageSection, usedSections } from '../usage/usage-headline-sections'
+import {
+  getTightestUsageSection,
+  getUsageHeadlineSection,
+  usedSections
+} from '../usage/usage-headline-sections'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { formatUsagePercentageLabel } from '../usage/usage-percentage-label'
@@ -37,7 +41,7 @@ export function isClaudeAccountNotChecked(limits: ProviderRateLimits | null | un
   return usedSections(limits).length === 0 && isClaudeUsageWaitingForClaude(limits)
 }
 
-/** One mini bar and value per account, for its tightest primary window (5h or weekly). */
+/** One mini bar and value for the account’s primary usage window. */
 export function AccountUsageGauge({
   limits,
   isFetching
@@ -49,7 +53,11 @@ export function AccountUsageGauge({
   const display = normalizeUsagePercentageDisplay(
     useAppStore((state) => state.usagePercentageDisplay)
   )
-  const headline = getTightestUsageSection(limits, t)
+  const antigravityUsageMetric = useAppStore((state) => state.antigravityUsageMetric)
+  const isAntigravity = limits.provider === 'antigravity'
+  const headline = isAntigravity
+    ? getUsageHeadlineSection(limits, t, 'primary', antigravityUsageMetric)
+    : getTightestUsageSection(limits, t)
   if (!headline) {
     if (usedSections(limits, t).length > 0 || isClaudeAccountNotChecked(limits)) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
@@ -67,10 +75,13 @@ export function AccountUsageGauge({
       </span>
     )
   }
+  const percentageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
+  const label = isAntigravity ? `${headline.label} ${percentageLabel}` : percentageLabel
   return (
     <div
       role="img"
-      aria-label={formatUsagePercentageLabel(headline.window.usedPercent, display, t)}
+      title={isAntigravity ? label : undefined}
+      aria-label={label}
       className={`flex items-center justify-end gap-2 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       {/* Why health: account rows only render inside a provider's details card. */}

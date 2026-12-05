@@ -1,3 +1,4 @@
+import type { AntigravityUsageMetric } from '../agent-usage/display/antigravity-usage-metric'
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
@@ -184,6 +185,7 @@ export type PersistedUIState = {
   statusBarItems: StatusBarItem[]
   statusBarVisible: boolean
   /** Why: this is client-side presentation, not a provider/account or execution-host setting. */
+  antigravityUsageMetric?: AntigravityUsageMetric
   usagePercentageDisplay?: UsagePercentageDisplay
   /** Client-side footer presentation; verbose preserves the pre-roster all-window default. */
   statusBarUsageMode?: StatusBarUsageMode
