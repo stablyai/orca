@@ -183,10 +183,9 @@ async function settleReply(
   const finished = ended.completed
     ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
     : null
-  const said = finished?.text ? finished : null
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
   const anchor =
-    said && message.mailFollowUp
+    finished && message.mailFollowUp
       ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, () =>
           current(groups)
         )
@@ -209,7 +208,7 @@ async function settleReply(
       const promoted = { ...intent, after: place.after, endedAt: at }
       groups.store.reserveReplyIntent(promoted, ended.turnId)
     }
-    if (place && !groups.store.roomReplies.postBotGroupReply(source, place, said?.text)) {
+    if (place && !groups.store.roomReplies.postBotGroupReply(source, place, finished?.text)) {
       return
     }
     groups.store.update({
@@ -220,16 +219,15 @@ async function settleReply(
           : candidate
       )
     })
-    changed = message.fromItems === true && finished?.text === '' && turn.reply !== ''
-    if (said) {
-      const latest = { authorName: turn.botName, text: said.text, at }
+    if (finished) {
+      const latest = { authorName: turn.botName, text: finished.text, at }
       changed = groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place
     }
   })
   if (changed) {
     groups.changed(groupId)
   }
-  if (said) {
-    await handOffGroupMentions(groups, message, turn, { full: said.full, saved: said.text })
+  if (finished) {
+    await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
   }
 }

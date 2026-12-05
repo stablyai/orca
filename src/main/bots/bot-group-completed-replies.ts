@@ -43,7 +43,7 @@ export async function completedGroupReplies(
       turn.reply === undefined
         ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId) ?? [])
         : turn.reply
-    if (reply !== null) {
+    if (reply) {
       replies.set(turn.operationId, reply)
     }
     // An answer to a member's request went by mail; the room history carries it too.
@@ -73,12 +73,6 @@ export async function completedGroupReplies(
           found(turn) ? { ...turn, reply: settled.get(turn.operationId) } : turn
         )
       })
-      if (
-        message.fromItems &&
-        message.turns.some((turn) => found(turn) && settled.get(turn.operationId) === '')
-      ) {
-        groups.changed(message.groupId)
-      }
     }
   }
   return completed

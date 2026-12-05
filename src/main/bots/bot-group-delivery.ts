@@ -1,7 +1,6 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import {
-  botGroupTranscriptPost,
   isBotGroupMemberSession,
   type BotGroupMessage,
   type BotGroupSend,
@@ -309,7 +308,11 @@ export function readBotGroup(
   settleDeadGroupMailTurns(groups, messages)
   return {
     group,
-    messages: presentPageAnswers(messages).map(botGroupTranscriptPost),
+    // Saved replies feed later posts' context only; the room renders each turn from its chat.
+    messages: presentPageAnswers(messages).map(({ mailFollowUp: _mailFollowUp, ...message }) => ({
+      ...message,
+      turns: message.turns.map(({ reply: _reply, ...turn }) => turn)
+    })),
     hasEarlier:
       messages.length > 0 &&
       groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0
