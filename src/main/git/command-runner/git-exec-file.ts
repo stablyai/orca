@@ -221,7 +221,7 @@ async function gitExecFileAsyncUnlocked(
 export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
   const options = routeLocalGitOptions(callerOptions)
   const releaseMutation = trackGitWorktreeMutation(args, options)
-  const releaseRefMutation = trackGitRefMutation(args)
+  const releaseRefMutation = trackGitRefMutation(args, options.stdin)
   const terminationState: { current: Promise<void> | null } = { current: null }
   const command = resolveGitFetchHeadCommand(args, options.cwd)
   // Missing folders start no child and must not record a git.exec span.

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { chromium, type Browser } from '@playwright/test'
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { mermaidSvgSanitizeConfig } from './mermaid-sanitize'
+import { MERMAID_SVG_SANITIZE_CONFIG } from './mermaid-diagram'
 
 declare global {
   var DOMPurify: { sanitize: (dirty: string, config: unknown) => string } | undefined
@@ -42,19 +42,20 @@ async function sanitizeInChromium(svg: string): Promise<string> {
         root.innerHTML = clean
         return root.innerHTML
       },
-      { svg, cfg: mermaidSvgSanitizeConfig }
+      { svg, cfg: MERMAID_SVG_SANITIZE_CONFIG }
     )
   } finally {
     await page.close()
   }
 }
 
-describe.skipIf(!chromiumAvailable)('sanitizeMermaidSvg (Chromium)', () => {
-  it('removes form controls while preserving HTML and MathML labels', async () => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="300" height="120"><div xmlns="http://www.w3.org/1999/xhtml"><form><input name="probe" /><button>Submit</button></form><b>Safe</b><math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math></div></foreignObject></svg>`
+describe.skipIf(!chromiumAvailable)('MERMAID_SVG_SANITIZE_CONFIG (Chromium)', () => {
+  it('keeps math labels and links but drops scripts, handlers and form controls', async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="pele" style="--_bg:var(--pele-bg,#fff)"><a href="https://example.com/" rel="noopener"><text>Link</text></a><a href="javascript:alert(1)"><text>Bad</text></a><g onclick="alert(1)"><script>alert(1)</script></g><foreignObject class="pele-math" width="300" height="120"><div xmlns="http://www.w3.org/1999/xhtml" style="display:flex"><form><input name="probe" /><button>Submit</button></form><img src="x" onerror="alert(1)"><math><mi>x</mi></math></div></foreignObject></svg>`
     const out = await sanitizeInChromium(svg)
-    expect(out).not.toMatch(/<(?:form|input|button)\b/i)
-    expect(out).toContain('<b>Safe</b>')
-    expect(out).toContain('<math')
+    expect(out).not.toMatch(/<(?:form|input|button|script)\b|onerror|onclick|javascript:/i)
+    expect(out).toContain('href="https://example.com/"')
+    expect(out).toContain('--pele-bg')
+    expect(out).toContain('<math><mi>x</mi></math></div></foreignObject>')
   })
 })
