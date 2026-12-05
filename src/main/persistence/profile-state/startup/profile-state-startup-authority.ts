@@ -67,9 +67,9 @@ export async function createProfileStateStoreForStartup(
   )
   // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones (#57602).
   if (process.platform === 'win32') {
-    const { rekeyStoredWindowsSeparatorWorktreeIds } =
-      await import('../../../workspaces/catalog/windows-separator-worktree-meta')
-    rekeyStoredWindowsSeparatorWorktreeIds(result.store)
+    const { rekeyWindowsSeparatorWorktreesAtStartup } =
+      await import('../../../workspaces/catalog/windows-separator-startup')
+    await rekeyWindowsSeparatorWorktreesAtStartup(result.store)
   }
   return result
 }

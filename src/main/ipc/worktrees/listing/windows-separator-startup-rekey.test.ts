@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
@@ -12,7 +12,8 @@ import {
 } from '../../../persistence/persistence-test-harness'
 import type { Store } from '../../../persistence/loading-store/store'
 import { terminalTab } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
-import { rekeyStoredWindowsSeparatorWorktreeIds } from '../../../workspaces/catalog/windows-separator-worktree-meta'
+import { rekeyWindowsSeparatorWorktreesAtStartup } from '../../../workspaces/catalog/windows-separator-startup'
+import { hashWorktreeId } from '../../../pty/history/terminal-history-id'
 import { buildDetectedGitWorktrees } from './ssh-worktree-fallback'
 
 // An old WSL bridge keyed the main checkout `C:\…`; listings now say `C:/…` (#57602 upgrade QA).
@@ -47,7 +48,12 @@ it('re-keys stored backslash ids with their tabs before the renderer hydrates', 
   const store = await upgradedStore()
 
   // Startup runs first; the renderer then hydrates what the store holds under the C:/ id.
-  rekeyStoredWindowsSeparatorWorktreeIds(store)
+  const historyRoot = join(testState.dir, 'terminal-history')
+  mkdirSync(join(historyRoot, hashWorktreeId(backslashId)), { recursive: true })
+  writeFileSync(join(historyRoot, hashWorktreeId(backslashId), 'bash_history'), 'ls\n')
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [historyRoot])
+  // Up-arrow history is keyed by the id's hash, so it moves with the id.
+  expect(existsSync(join(historyRoot, hashWorktreeId(forwardId), 'bash_history'))).toBe(true)
   expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
   expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toBeUndefined()
 
@@ -68,7 +74,24 @@ it('re-keys stored backslash ids with their tabs before the renderer hydrates', 
 it('leaves an upgraded folder main checkout under repo.path, as its listing keys it', async () => {
   const store = await upgradedStore({ folderUpgradeGitRootPath: 'C:/Users/dev/gitproj' })
 
-  rekeyStoredWindowsSeparatorWorktreeIds(store)
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
   expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toHaveLength(4)
   expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('renamed-main')
+})
+
+// A folder project's id is its repo.path; no Git listing will ever spell it `C:/`.
+it('never re-keys a folder project or its folder workspaces', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj', kind: 'folder' }))
+  const workspaceId = `${backslashId}::workspace:00000000-0000-4000-8000-000000000001`
+  written.setWorktreeMeta(local(backslashId), { displayName: 'localproj' })
+  written.setWorktreeMeta(local(workspaceId), { displayName: 'second' })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  expect((await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])).size).toBe(0)
+  expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('localproj')
+  expect(store.getWorktreeMeta(workspaceId)?.displayName).toBe('second')
+  expect(store.getWorktreeMeta(forwardId)).toBeUndefined()
 })

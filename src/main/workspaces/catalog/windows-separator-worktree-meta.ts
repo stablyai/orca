@@ -3,8 +3,12 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { mergeWorktreeMetaForWrite } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { composeWorktreeId, splitWorktreeId } from '../../../shared/worktree/id'
+import { isFolderRepo, isGitRepoKind } from '../../../shared/repository/repo-kind'
+import {
+  composeWorktreeId,
+  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
+  splitWorktreeId
+} from '../../../shared/worktree/id'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForRepo,
@@ -115,12 +119,13 @@ export function adoptWindowsSeparatorWorktreeMeta(
  *  folder's main checkout keeps repo.path's spelling, as its listing does. */
 export function rekeyStoredWindowsSeparatorWorktreeIds(
   store: AdoptStore & { getRepos: () => Repo[] }
-): boolean {
-  let adopted = false
+): Map<string, string> {
+  const moved = new Map<string, string>()
   for (const repo of store.getRepos()) {
+    // Only ids a local Git listing mints; folder projects and remote hosts key their own way.
     if (
       !store.adoptWorktreeIdentity ||
-      isFolderRepo(repo) ||
+      !isGitRepoKind(repo) ||
       getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
     ) {
       continue
@@ -128,21 +133,24 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
     const keptPathId = repo.folderUpgradeGitRootPath ? composeWorktreeId(repo.id, repo.path) : null
     const listed = Object.keys(readAllWorktreeMetaForRepo(store, repo)).flatMap((id) => {
       const path = splitWorktreeId(id)?.worktreePath ?? ''
-      return id !== keptPathId && /^[A-Za-z]:\\/.test(path)
+      return id !== keptPathId &&
+        !id.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) &&
+        /^[A-Za-z]:\\/.test(path)
         ? [{ path: path.replace(/\\/g, '/') }]
         : []
     })
-    if (listed.length > 0 && adoptListedSpellings(store, repo, listed)) {
-      adopted = true
+    if (listed.length > 0) {
+      adoptListedSpellings(store, repo, listed, moved)
     }
   }
-  return adopted
+  return moved
 }
 
 function adoptListedSpellings(
   store: AdoptStore,
   repo: Repo,
-  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  moved?: Map<string, string>
 ): boolean {
   if (!store.adoptWorktreeIdentity) {
     return false
@@ -191,6 +199,7 @@ function adoptListedSpellings(
     }
     if (store.adoptWorktreeIdentity(staleTarget, listedId, { replaceDestinationMeta: true })) {
       adopted = true
+      moved?.set(staleId, listedId)
       continue
     }
     // Refused (the listed id has session residue): the newer old entry's values still win there.
