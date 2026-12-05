@@ -38,9 +38,10 @@ function beginAccountSwitch(
   const { store, usageLimitAutoContinue: auto, logger, journalDatabase } = context.deps
   const warn = (error: unknown) =>
     logger.warn('automatic account switch failed', { scope: 'usage-limit-continue', error })
-  // Skip re-probing unchanged cuts across 10s sweeps until state changes or 300s elapses.
+  // Skip re-probing unchanged cuts across 10s sweeps until state changes or backoff elapses.
   const UNCHANGED_SKIP_MS = 300_000
-  const skipped = new Map<AutomaticAccountSwitchProvider, { stamp: string; at: number }>()
+  const FAILURE_SKIP_MS = 60_000
+  const skipped = new Map<AutomaticAccountSwitchProvider, { stamp: string; until: number }>()
   return (running: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
     const active = () => running() && auto?.isAccountSwitchingEnabled?.() === true
     if (!auto?.automaticSwitchAfter || !auto.switchAccountAfterLimit || !active()) {
@@ -118,7 +119,7 @@ function beginAccountSwitch(
             .map((c) => automaticSwitchCutIdentity(c.id, c.cut))
             .join(',')}`
           const prior = skipped.get(provider)
-          if (prior && prior.stamp === stamp && now - prior.at < UNCHANGED_SKIP_MS) {
+          if (prior && prior.stamp === stamp && now < prior.until) {
             continue
           }
           const commitAtCut = <T>(trigger: AutomaticAccountSwitchCut, run: () => Promise<T>) =>
@@ -160,8 +161,11 @@ function beginAccountSwitch(
           })
           if (moved) {
             skipped.delete(provider)
-          } else if (!failed && auto.isAccountMutationIdle?.(provider) !== false) {
-            skipped.set(provider, { stamp, at: now })
+          } else if (auto.isAccountMutationIdle?.(provider) !== false) {
+            skipped.set(provider, {
+              stamp,
+              until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
+            })
           }
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
             const { id, cut } = moved

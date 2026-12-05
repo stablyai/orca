@@ -125,10 +125,7 @@ export async function switchAntigravityAfterLimit(
     const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
     const backups: {
       account: AntigravityAccountVault['accounts'][number]
-      parsed: Pick<
-        ReturnType<typeof readDeps.parseCredential>,
-        'refreshToken' | 'accessTokenExpiresAt'
-      >
+      parsed: ReturnType<typeof readDeps.parseCredential>
     }[] = []
     for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
       if (sourceAccount.subject && sourceAccount.subject === account.subject) {
@@ -235,12 +232,9 @@ export async function switchAntigravityAfterLimit(
             prepare: async () => {
               const nowAtCommit = deps.now()
               const chosen = snapshot.backups.find((b) => b.account.id === candidate.accountId)
-              if (
-                !current() ||
-                resetAt <= nowAtCommit ||
-                !chosen ||
-                !isAgyCredentialSignedIn(chosen.parsed, nowAtCommit)
-              ) {
+              const stillEligible = (at: number) =>
+                current() && resetAt > at && chosen && isAgyCredentialSignedIn(chosen.parsed, at)
+              if (!stillEligible(nowAtCommit)) {
                 return undefined
               }
               beforeState = deps.settings()
@@ -258,12 +252,7 @@ export async function switchAntigravityAfterLimit(
               await deps.flushState()
               const personal = await agySignsInWithPersonalGoogle(homePath)
               return () => {
-                if (
-                  !personal ||
-                  !current() ||
-                  resetAt <= deps.now() ||
-                  !isAgyCredentialSignedIn(chosen.parsed, deps.now())
-                ) {
+                if (!personal || !stillEligible(deps.now())) {
                   throw new AntigravitySelectionSuperseded()
                 }
                 releaseWrite = reserveAntigravityAutomaticLoginWrite()
