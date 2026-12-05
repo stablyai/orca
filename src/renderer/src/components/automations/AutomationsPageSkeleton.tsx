@@ -6,10 +6,12 @@ import { cn } from '@/lib/class-names'
 import { automationsTableGridClass } from './listing/automations-table-layout'
 import {
   LIST_TABLE_SCROLL_EDGE_HEADER_CLASS,
+  LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS,
   LIST_TABLE_SCROLL_EDGE_STICKY_HEADER_CELL_CLASS,
   LIST_TABLE_STICKY_ROW_CELL_CLASS
 } from '@/lib/list-interaction/list-table-layout'
 import { useTranslate } from '@/i18n/use-translate'
+import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 
 function SkeletonBar({ className }: { className?: string }): React.JSX.Element {
   return <div className={cn('animate-pulse rounded bg-muted/60', className)} />
@@ -34,6 +36,7 @@ export function AutomationsPageSkeleton({
 }): React.JSX.Element {
   const t = useTranslate()
   const grid = automationsTableGridClass(false)
+  const [sentinel, scrolledUnder] = useScrolledUnder()
   return (
     <>
       {header}
@@ -52,8 +55,12 @@ export function AutomationsPageSkeleton({
             className="scrollbar-sleek min-h-0 flex-1 overflow-auto"
             data-contextual-fix-target="automations-list"
           >
+            <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
             <div className="min-w-full w-fit">
-              <div className={cn(grid, LIST_TABLE_SCROLL_EDGE_HEADER_CLASS)}>
+              <div
+                data-scrolled-under={scrolledUnder ? '' : undefined}
+                className={cn(grid, LIST_TABLE_SCROLL_EDGE_HEADER_CLASS)}
+              >
                 <span className={LIST_TABLE_SCROLL_EDGE_STICKY_HEADER_CELL_CLASS}>
                   <SkeletonBar className="h-2.5 w-12" />
                 </span>

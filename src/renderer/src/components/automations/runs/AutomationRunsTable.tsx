@@ -75,7 +75,7 @@ export function AutomationRunsTable({
     <div className="flex min-h-[15rem] flex-1 flex-col overflow-hidden">
       <RailPageScroll
         ref={scrollRef}
-        className="scrollbar-sleek relative flex min-h-0 flex-1 flex-col overflow-auto"
+        className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-auto"
         onScroll={(event) => {
           const { clientHeight, scrollHeight, scrollTop } = event.currentTarget
           const nearEnd = scrollHeight - scrollTop - clientHeight < RUN_ROW_HEIGHT_PX * 10

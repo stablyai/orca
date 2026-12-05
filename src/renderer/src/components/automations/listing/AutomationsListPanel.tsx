@@ -350,7 +350,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         <RailPageScroll
           ref={listRef}
           data-contextual-tour-target="automations-list"
-          className="scrollbar-sleek relative min-h-0 flex-1 overflow-auto"
+          className="scrollbar-sleek min-h-0 flex-1 overflow-auto"
         >
           <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
           {hasFilteredListItems ? (
