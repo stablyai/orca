@@ -68,7 +68,7 @@ export const SLACK_COMMAND_SPECS: CommandSpec[] = [
       TO_PERSON,
       `A message ref posts in its thread. ${WOKEN}`,
       POSTED_REF,
-      '--card-file <path|-> posts a JSON Slack card (- reads stdin). Optional text becomes its first text block and shares the card limits. Cards post immediately.',
+      '--card-file <path|-> posts a JSON Slack card (- reads stdin). Optional text becomes its first text block and shares the card limits. Use without --at.',
       '--at posts it later, by Slack itself: in a while (+30m, +2h, +3d) or at a time with its zone (2026-12-01T09:00:00-08:00), up to 120 days ahead. A scheduled post has no ref to edit until it posts.',
       TEXT_FILE,
       SLACK_MENTION,
