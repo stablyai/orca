@@ -6,6 +6,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { useAppStore } from '@/store'
 import { isPluginTabPanel } from '@/store/plugins/panel-tabs/plugin-tab-panels'
 import type { AppState } from '@/store/types'
@@ -121,18 +122,28 @@ export function openPluginPanelTabAndWait(
   return new Promise((resolve) => afterPendingTab(tabId, (shownId) => resolve(shownId !== null)))
 }
 
-/** Shows a panel where its manifest places it: a tab of the active workspace, or the right
- *  sidebar. False when a tab panel has no workspace to open in. */
-export function showPluginPanel(panel: ShownPluginPanel): boolean {
-  const state = useAppStore.getState()
-  // Settings covers the workspace, so a panel shown behind it would look like nothing happened.
-  if (state.activeView === 'settings') {
-    state.closeSettingsPage()
-  }
+function revealPluginPanel(panel: ShownPluginPanel): boolean {
   if (isPluginTabPanel(panel)) {
     return openPluginPanelTab(panel)
   }
+  const state = useAppStore.getState()
   state.setRightSidebarTab(panel.tabKey)
   state.setRightSidebarOpen(true)
+  return true
+}
+
+/** Shows a panel where its manifest places it: a tab of the active workspace, or the right
+ *  sidebar. False when a tab panel has no workspace to open in. */
+export function showPluginPanel(panel: ShownPluginPanel): boolean {
+  const onSettings = (): boolean => useAppStore.getState().activeView === 'settings'
+  if (!onSettings()) {
+    return revealPluginPanel(panel)
+  }
+  // Settings covers the workspace, so it is left first: after its discard check, which may ask
+  // the person; Cancel leaves Settings and the panel as they are.
+  void leaveSettingsThen(onSettings, () => {
+    useAppStore.getState().closeSettingsPage()
+    revealPluginPanel(panel)
+  })
   return true
 }

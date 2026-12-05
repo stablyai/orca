@@ -41,7 +41,9 @@ const monotonicNow = (): number => performance.now()
 
 type PluginPanelTabSlotProps = {
   tab: Tab
-  /** The workspace the panel is told, for one scoped to its workspace; null otherwise. */
+  /** Whether the panel's manifest scopes it to its workspace; a global panel is told none. */
+  workspaceScoped: boolean
+  /** The id of the tab's workspace, or null while Orca cannot name it without its path. */
   workspaceId: string | null
   shown: boolean
   /** False once the tab's page is closed while hidden; the slot stays so its place never moves. */
@@ -52,6 +54,7 @@ type PluginPanelTabSlotProps = {
 
 const PluginPanelTabSlot = memo(function PluginPanelTabSlot({
   tab,
+  workspaceScoped,
   workspaceId,
   shown,
   loaded,
@@ -61,9 +64,10 @@ const PluginPanelTabSlot = memo(function PluginPanelTabSlot({
   const slotRef = useRef<HTMLDivElement | null>(null)
   const shownRef = useRef(shown)
   // A page is told its workspace once, so one that loaded before the id was known loads again
-  // with it. Latched: the id never changes, and a workspace list reload must not reload the page.
-  const [toldWorkspaceId, setToldWorkspaceId] = useState(workspaceId)
-  const pageWorkspaceId = workspaceId ?? toldWorkspaceId
+  // with it. Latched while the panel stays scoped: the id never changes, and a workspace list
+  // reload must not reload the page. A panel that becomes global is told none again.
+  const [toldWorkspaceId, setToldWorkspaceId] = useState(workspaceScoped ? workspaceId : null)
+  const pageWorkspaceId = workspaceScoped ? (workspaceId ?? toldWorkspaceId) : null
   if (pageWorkspaceId !== toldWorkspaceId) {
     setToldWorkspaceId(pageWorkspaceId)
   }
@@ -228,7 +232,8 @@ const PluginPanelTabOverlayLayer = memo(function PluginPanelTabOverlayLayer({
           <PluginPanelTabSlot
             key={tab.id}
             tab={tab}
-            workspaceId={workspaceScopedKeys.has(tab.entityId) ? workspaceId : null}
+            workspaceScoped={workspaceScopedKeys.has(tab.entityId)}
+            workspaceId={workspaceId}
             shown={tabVisibility.shown}
             loaded={loadsPluginPanelTabPage(pages, tabVisibility)}
             onFocusOwningGroup={focusOwningGroup}
