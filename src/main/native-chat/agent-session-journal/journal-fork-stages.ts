@@ -148,7 +148,8 @@ export class JournalForkStages {
           ? { kind: 'start' as const }
           : { kind: 'item' as const, itemId: stage.lastItemId },
       // New forks keep their source's name; the mark comes from this link, never a suffix.
-      plainName: true as const
+      plainName: true as const,
+      ...(stage.source.capability === 'portable' ? { portable: true as const } : {})
     }
     let receipt = false
     const effects = command.effects?.map((effect) => {

@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -46,6 +47,8 @@ export function assertWorkspaceAcceptsNewPty(
   passiveWslRestore?: boolean,
   connectionId?: string | null
 ): Promise<void> | void {
+  // A teammate's own workspace runs in its Home's folder.
+  worktreeId = worktreeId && physicalWorkspaceOf(worktreeId)
   const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
   if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {
     return assertReattachesLiveSession(sessionId, worktreeId).then(() =>
@@ -136,7 +139,7 @@ export function resolvePtySpawnStartupCwd(
   connectionId?: string | null
 ): string | undefined {
   return resolveTerminalStartupCwdForWorkspace({
-    workspaceId: worktreeId,
+    workspaceId: worktreeId && physicalWorkspaceOf(worktreeId),
     requestedCwd: cwd,
     missingDirFallback,
     resolveFolderWorkspacePath: (folderWorkspaceId) =>

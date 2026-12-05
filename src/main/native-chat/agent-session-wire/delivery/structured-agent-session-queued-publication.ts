@@ -22,9 +22,11 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalPosition } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 
@@ -157,6 +159,7 @@ const batchMemos = new WeakMap<
   {
     paused: boolean
     switchedAt: AgentSessionJournalPosition | undefined
+    pickAgent: string | undefined
     compatibility: AgentSessionQueueBatchBlock | undefined
     block: AgentSessionQueueBatchBlock | undefined
     list: AgentSessionQueuedMessage[]
@@ -166,17 +169,21 @@ const batchMemos = new WeakMap<
 function publishBatchBlock(
   { list, rows }: ListMemo,
   paused: boolean,
-  switchedAt: AgentSessionJournalPosition | undefined,
+  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAt'> | null,
   currentBlock: AgentSessionQueueBatchBlock | undefined
 ): AgentSessionQueuedMessage[] {
   const first = list[0]
   if (!first?.batchRevision) {
     return list
   }
+  const switchedAt = record?.providerSwitchedAt
+  // Picks keep cards out of a batch only while switching is released.
+  const pickAgent = isAgentSessionProviderSwitchReleased() ? record?.provider : undefined
   const prior = batchMemos.get(list)
   const same =
     prior &&
     prior.paused === paused &&
+    prior.pickAgent === pickAgent &&
     prior.switchedAt?.epoch === switchedAt?.epoch &&
     prior.switchedAt?.sequence === switchedAt?.sequence
   let compatibility = prior?.compatibility
@@ -190,7 +197,8 @@ function publishBatchBlock(
     )
     compatibility = queueBatchCompatibility(
       rows.filter((row) => shown.has(row.messageId)),
-      switchedAt
+      switchedAt,
+      pickAgent
     ).block
   }
   const block = currentBlock ?? compatibility
@@ -205,7 +213,7 @@ function publishBatchBlock(
   if (next !== list) {
     batchSourceLists.set(next, list)
   }
-  batchMemos.set(list, { paused, switchedAt, compatibility, block, list: next })
+  batchMemos.set(list, { paused, switchedAt, pickAgent, compatibility, block, list: next })
   return next
 }
 
@@ -287,12 +295,7 @@ export async function readQueuePublication(
           : journal.queuedMessages.editLeases.hasActiveLease()
             ? 'editing'
             : undefined
-    const queuedMessages = publishBatchBlock(
-      memo,
-      resumable !== null,
-      record?.providerSwitchedAt,
-      batchBlock
-    )
+    const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
     const previous = publications.get(journal)
     if (
       previous &&

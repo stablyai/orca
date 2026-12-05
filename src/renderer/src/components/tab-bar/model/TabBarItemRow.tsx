@@ -30,6 +30,13 @@ import {
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
 import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
+import {
+  botHomeOfSession,
+  botSharePersonName,
+  isOwnBotHome
+} from '../../../../../shared/bots/bot-home-of'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
@@ -127,10 +134,19 @@ function TabBarItemRow({
   // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
   // records own the workspace; the session then names its Home, as the close command tests it.
   const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
-  // Why: Orca names a bot's main chat "Home" in its record; that name reads in the UI language.
-  const conversationName =
-    isBotChat && chatNaming.name === 'Home' ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const homeRule = useBotHomeRuleApplies(bot)
+  const ownHome = item.type === 'agent-session' && isOwnBotHome(bot, item.data.entityId)
+  const teammateOf =
+    item.type === 'agent-session' && bot && !ownHome
+      ? botHomeOfSession(bot, item.data.entityId)
+      : null
+  const teammateName =
+    bot && teammateOf && teammateOf !== 'owner'
+      ? botSharePersonName(bot, teammateOf.accountId)
+      : null
+  const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
+  const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && isBotChat)
   const ruledSideChat = useAppStore(
     (state) =>
@@ -257,13 +273,26 @@ function TabBarItemRow({
         }
         identityDetail={
           isBotChat
-            ? t(
-                'bots.tabs.homeDetail',
-                "Home: the bot's main chat. Its memory, automations and requests from others land here."
-              )
-            : bot
-              ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
-              : undefined
+            ? sharedHost !== null || bot?.shareViewer
+              ? t(
+                  'bots.tabs.teammateHomeDetail',
+                  'Home: your main chat with this agent. Your requests and its replies to you land here.'
+                )
+              : t(
+                  'bots.tabs.homeDetail',
+                  "Home: the bot's main chat. Its memory, automations and requests from others land here."
+                )
+            : teammateName !== null
+              ? t(
+                  'bots.tabs.personHomeDetail',
+                  '{{name}}’s Home: their main chat with this agent.',
+                  {
+                    name: teammateName
+                  }
+                )
+              : bot
+                ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
+                : undefined
         }
       />
     )

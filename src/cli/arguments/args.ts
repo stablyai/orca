@@ -22,7 +22,6 @@ export const LOCAL_COMMAND_FLAGS = GLOBAL_FLAGS.filter((flag) => !GLOBAL_VALUE_F
 const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS
 
 export const REPEATED_FLAG_SEPARATOR = '\u0000'
-const REPEATABLE_STRING_FLAGS = new Set(['label', 'skill'])
 
 function setFlagValue(
   flags: Map<string, string | boolean>,
@@ -114,10 +113,7 @@ export function parseArgs(
     i += 1
   }
 
-  const declared = specForPathPrefix(specs, commandPath)?.repeatableFlags
-  const repeatable = declared
-    ? new Set([...REPEATABLE_STRING_FLAGS, ...declared])
-    : REPEATABLE_STRING_FLAGS
+  const repeatable = new Set(specForPathPrefix(specs, commandPath)?.repeatableFlags)
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
@@ -254,7 +250,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
   }
 
   const pageAllowed = supportsBrowserPageFlag(spec)
-  const repeatable = new Set([...REPEATABLE_STRING_FLAGS, ...(spec.repeatableFlags ?? [])])
+  const repeatable = new Set(spec.repeatableFlags)
   for (const [flag, value] of parsed.flags) {
     const isGlobalFlag = GLOBAL_FLAGS.includes(flag)
     if (GLOBAL_VALUE_FLAGS.has(flag) && (typeof value !== 'string' || value.length === 0)) {

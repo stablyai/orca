@@ -13,6 +13,7 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalWorktreeCardV2: true,
   experimentalAppRail: false,
   experimentalAccountSwitching: false,
+  experimentalRustTerminalHost: false,
   experimentalActivityCenter: false,
   experimentalEphemeralVms: false,
   experimentalWslHosts: false,

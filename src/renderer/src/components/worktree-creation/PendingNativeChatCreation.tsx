@@ -28,6 +28,7 @@ import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appe
 import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
+import { PendingCreationStatusLine } from './PendingCreationStatusLine'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
@@ -79,7 +80,7 @@ export default function PendingNativeChatCreation({
   const handedOff = entry?.chatInputHandedOff === true
   const heldMessage = entry ? pendingCreationHeldChatMessage(entry) : null
   const held = heldMessage !== null
-  // Progress shows only in the steps card after a send, never above the composer.
+  // After a send the steps card owns progress; before it, the empty state's loader line does.
   const now = useWorktreeCreationClock(status === 'creating' && held)
   const suppressFocus = entry?.request.suppressTerminalFocusOnCompletion === true
 
@@ -230,7 +231,12 @@ export default function PendingNativeChatCreation({
               </div>
             </div>
           ) : (
-            <NativeChatEmptyState kind="empty" agent={agent} />
+            // Before the first message the steps card is absent, so the empty chat carries the workspace loader.
+            <NativeChatEmptyState
+              kind="empty"
+              agent={agent}
+              status={<PendingCreationStatusLine entry={entry} />}
+            />
           )}
         </div>
         <PendingCreationQueuedMessages

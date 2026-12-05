@@ -59,6 +59,8 @@ export type OrchestrationCliTarget = {
   runsOnNativeWindows: boolean
   /** Present when the target agent is known; absent when unresolved so launch callers can fall back. */
   runsInAntigravity?: boolean
+  /** Resolved terminal/session agent when known, used to gate Windows pointer sandbox hints. */
+  agent?: string
 }
 
 /** Prefer a live agent observed during admission over cached PTY fields, falling back to launch agent. */
@@ -67,11 +69,16 @@ export function resolveDispatchCliTarget(
   observedAgent: TerminalAgent | null | undefined,
   fallbackAgent?: string | null
 ): OrchestrationCliTarget {
+  const agent = observedAgent ?? target.agent ?? fallbackAgent ?? undefined
   const runsInAntigravity =
     observedAgent != null
       ? observedAgent === 'antigravity'
       : (target.runsInAntigravity ?? (fallbackAgent ? fallbackAgent === 'antigravity' : undefined))
-  return runsInAntigravity === undefined ? target : { ...target, runsInAntigravity }
+  return {
+    ...target,
+    ...(agent ? { agent } : {}),
+    ...(runsInAntigravity !== undefined ? { runsInAntigravity } : {})
+  }
 }
 
 /** Resolve delivery target; re-checks live foreground on reused explicit terminals that may switch provider during readiness wait. */
@@ -144,7 +151,7 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     return {
       cliCommand: localOrchestrationCliCommand(),
       runsOnNativeWindows: process.platform === 'win32',
-      ...(agent ? { runsInAntigravity: agent === 'antigravity' } : {})
+      ...(agent ? { agent, runsInAntigravity: agent === 'antigravity' } : {})
     }
   }
   let pty: RuntimePtyWorktreeRecord | null = null
@@ -177,6 +184,8 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
       (cliCommand === 'orca-dev'
         ? resolveTerminalOrchestrationCliCommand(terminal)
         : cliCommand) === 'orca',
-    ...(terminalAgent ? { runsInAntigravity: terminalAgent === 'antigravity' } : {})
+    ...(terminalAgent
+      ? { agent: terminalAgent, runsInAntigravity: terminalAgent === 'antigravity' }
+      : {})
   }
 }
