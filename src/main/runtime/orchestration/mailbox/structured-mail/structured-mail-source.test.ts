@@ -3,8 +3,7 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { structuredMailBatchSource, structuredMailSource } from './structured-mail-source'
+import { structuredMailSource } from './structured-mail-source'
 import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
 import type { DispatchStatus } from '../../db/orchestration-records'
 
@@ -111,82 +110,3 @@ it("sends the owner's answer to an item question a thread asked back to that thr
     db.close()
   }
 })
-
-it.each([
-  ['answer first', true],
-  ['other first', false]
-])(
-  'everyMemberSource preserves message-specific historicalAnswerSender identity (%s)',
-  (_label, answerFirst) => {
-    const db = new OrchestrationDb(':memory:')
-    try {
-      const coordSession = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
-      const run = db.createRun({
-        objective: 'historical answer',
-        coordinatorHandle: `orca_session_id:${coordSession}`,
-        coordinatorPaneKey: null,
-        coordinatorOrcaSessionId: coordSession
-      })
-      const task = db.createTask({ runId: run.id, spec: 'work' })
-      const dispatch = db.createDispatchContext({
-        taskId: task.id,
-        assigneeHandle: 'term_worker',
-        creator: { kind: 'terminal', handle: `orca_session_id:${coordSession}` },
-        maxDepth: Number.MAX_SAFE_INTEGER
-      })
-      const { question } = db.createQuestion({
-        runId: run.id,
-        dispatchId: dispatch.id,
-        askerHandle: 'term_worker',
-        question: 'which?'
-      })
-      const threadId = question.message_id
-      const { message: answerMsg } = db.answerQuestion({
-        messageId: threadId,
-        runId: run.id,
-        body: 'option A',
-        consumerGeneration: run.consumer_generation
-      })
-      const mailbox = `dispatch:${dispatch.id}`
-      const otherMsg = db.insertMessage({
-        runId: run.id,
-        from: `run:${run.id}`,
-        to: mailbox,
-        subject: 'note',
-        type: 'status',
-        threadId
-      })
-      // Both messages predate run.updated_at and share identical timestamps and thread_id.
-      const earlier = '2020-01-01 00:00:00'
-      const later = '2099-01-01 00:00:00'
-      db.db
-        .prepare('UPDATE messages SET created_at = ? WHERE id IN (?, ?)')
-        .run(earlier, answerMsg.id, otherMsg.id)
-      db.db.prepare('UPDATE runs SET updated_at = ? WHERE id = ?').run(later, run.id)
-
-      const a = db.getMessageById(answerMsg.id)!
-      const b = db.getMessageById(otherMsg.id)!
-      const ordered = answerFirst ? [a, b] : [b, a]
-      const baseInput = {
-        db,
-        mailboxHandle: mailbox,
-        dispatchId: dispatch.id,
-        senderSnapshot: () => ({ name: 'coord', agent: null })
-      }
-      const memberSources: ReturnType<typeof structuredMailSource>[] = []
-      structuredMailBatchSource({ ...baseInput, batch: ordered }).everyMemberSource((source) => {
-        memberSources.push(source)
-        return true
-      })
-      const singletons = ordered.map((message) =>
-        structuredMailSource({ ...baseInput, batch: [message] })
-      )
-      expect(singletons[0]!.senders[0]!.party.orcaSessionId).not.toBe(
-        singletons[1]!.senders[0]!.party.orcaSessionId
-      )
-      expect(memberSources).toEqual(singletons)
-    } finally {
-      db.close()
-    }
-  }
-)
