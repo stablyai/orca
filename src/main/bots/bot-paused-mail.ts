@@ -16,7 +16,9 @@ type BotMailRuntime = {
 /** Whether `sessionId` is one of a paused bot's own chats: its mail waits unread until the bot is
  *  resumed. Workers running in the bot's home keep taking theirs. */
 export function pausedBotChatHoldsMail(runtime: BotMailRuntime, sessionId: string): boolean {
-  if (!botOfSession(runtime.bots, sessionId)?.paused) {
+  const bot = botOfSession(runtime.bots, sessionId)
+  // A bot in a move is paused but takes the questions its mail rule lets through (botMoveMailAllowed).
+  if (!bot?.paused || bot.move) {
     return false
   }
   const store = readAgentSessionRecordStore()

@@ -4,6 +4,7 @@
 import type { Bot } from '../../shared/bot-types'
 import { botAddressArgument, botOfAddress, botSendTarget } from '../../shared/bot-roster'
 import type { CachedPairedBotRoster } from './paired-bot-rosters'
+import { botMoveMailAllowed, botMovedRefusalText } from '../../shared/bots/bot-move'
 
 /** A bot takes these kinds of mail from outside itself; status is information, with no job in it. */
 export const BOT_REQUEST_PURPOSES = ['status', 'handoff', 'question'] as const
@@ -20,11 +21,12 @@ export type BotRequestRefusalCode =
   | 'bot_not_found'
   | 'bot_chat_not_found'
   | 'bot_paused'
+  | 'bot_moved'
   | 'bot_self'
   | 'bot_request_type'
   | 'bot_request_worker'
 
-type TargetBot = Pick<Bot, 'id' | 'name' | 'paused'>
+type TargetBot = Pick<Bot, 'id' | 'name' | 'paused' | 'move'>
 
 export function isBotRequestPurpose(type: string | undefined): type is BotRequestPurpose {
   return BOT_REQUEST_PURPOSES.some((purpose) => purpose === type)
@@ -94,6 +96,8 @@ export type BotRequestCheck = {
   type: string | undefined
   /** Sent by a worker that bot started, acting for it. */
   fromWorker?: boolean
+  /** The sending bot's name on a paired computer, for mail from one. */
+  pairedSenderBot?: string | null
 }
 
 /** Every rule but the duplicate send, which the database checks as it stores. */
@@ -116,6 +120,16 @@ export function botRequestRefusal(check: BotRequestCheck): BotRequestRefusal | n
           message:
             'You are already in that chat; nothing was sent. Do the work here, or send it to another of your chats with --chat <id> (`orca bot chats` lists them) or --chat new.'
         }
+  }
+  // Before paused: a bot in a move is paused, yet still answers the bot on the other side and its owner.
+  if (target.move) {
+    return botMoveMailAllowed(target.move, {
+      type: check.type,
+      senderBotId: check.senderBotId,
+      pairedSenderBot: check.pairedSenderBot ?? null
+    })
+      ? null
+      : { code: 'bot_moved', message: botMovedRefusalText(target.name, target.move) }
   }
   if (target.paused) {
     return {
