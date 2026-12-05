@@ -177,7 +177,7 @@ export async function admitStructuredAgentSessionSend(
           pendingSwitch || switchesAgent || params.delivery === 'queue-if-active'
             ? 'queue'
             : 'steer',
-        ...(switchesAgent && record && context.deps.hasOpenDispatch?.(record)
+        ...(switchesAgent && !queueOnly && record && context.deps.hasOpenDispatch?.(record)
           ? { owesWork: true as const }
           : {}),
         ...(queueOnly ? { queueOnly: true } : {}),

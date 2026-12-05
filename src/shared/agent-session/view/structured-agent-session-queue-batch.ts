@@ -127,12 +127,19 @@ function batchCardOptions(
   card: QueueBatchRow,
   switchedAt: AgentSessionJournalPosition | undefined,
   picksApply: boolean,
-  effectiveAgent: string | undefined
+  currentAgent: string | undefined,
+  cardAgent: string | undefined
 ) {
+  if (picksApply && cardAgent !== currentAgent) {
+    // Once a run moves away from the chat's current agent, pre-switch card.options are stale.
+    return card.targetSelection
+      ? readAgentSessionExecutionOptions(card.targetSelection.options)
+      : null
+  }
   return readAgentSessionExecutionOptions(
     queuedCardTurnOptions(card, picksApply, {
       providerSwitchedAt: switchedAt,
-      ...(effectiveAgent ? { provider: effectiveAgent } : {})
+      ...(cardAgent ? { provider: cardAgent } : {})
     })
   )
 }
@@ -171,7 +178,7 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
     }
     const target = picksApply ? card.targetSelection : undefined
     const cardAgent = target?.agent ?? activeAgent
-    const cardOptions = batchCardOptions(card, switchedAt, picksApply, cardAgent)
+    const cardOptions = batchCardOptions(card, switchedAt, picksApply, currentAgent, cardAgent)
     const last = runs.at(-1)
     const sameRunAgent = last !== undefined && (!picksApply || cardAgent === activeAgent)
     if (!sameRunAgent) {
@@ -183,8 +190,9 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
       })
       continue
     }
+    const inheritsSwitchedRun = picksApply && !target && cardAgent !== currentAgent
     if (
-      !structuralValuesEqual(last.options, cardOptions) ||
+      (!inheritsSwitchedRun && !structuralValuesEqual(last.options, cardOptions)) ||
       (picksApply &&
         target?.permissionMode !== undefined &&
         last.targetSelection?.permissionMode !== target.permissionMode)

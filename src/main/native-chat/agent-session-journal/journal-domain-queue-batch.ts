@@ -31,8 +31,10 @@ import type { JournalDomainSubmissionTarget } from './journal-domain-submission-
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
 import {
   queueBatchRevision,
+  queuePauseHolding,
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
 import {
@@ -192,9 +194,8 @@ export function admitJournalQueueBatch(
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
     refuseBatch('editing')
   }
-  const cards = rows.map(({ card }) => card)
   const compatible = queueBatchCompatibility(
-    cards,
+    rows.map(({ card }) => card),
     work.record.providerSwitchedAt,
     operation.picksApply ? work.record.provider : undefined
   )
@@ -202,13 +203,6 @@ export function admitJournalQueueBatch(
     refuseBatch(compatible.block)
   }
   const rowById = new Map(rows.map((row) => [row.card.messageId, row]))
-  const otherBytes = live.reduce(
-    (total, { card }) =>
-      requested.has(card.messageId) || (card.state !== 'waiting' && card.state !== 'returned')
-        ? total
-        : total + publishedQueuedBodyBytes(card.body),
-    0
-  )
   const runs = compatible.runs.map((run) => ({
     cards: run.cards,
     rows: run.cards.map((card) => rowById.get(card.messageId)!),
@@ -220,31 +214,31 @@ export function admitJournalQueueBatch(
     throw new Error('queue batch produced no submissions')
   }
   const { clientMessageId, fence } = operation
-  const preparedRuns = runs.slice(1).map((run) => ({
-    run,
-    body: run.rows.length === 1 ? run.cards[0]!.body : combinedQueueBody(run.cards)
-  }))
-  if (preparedRuns.length > 0) {
-    const remainingBytes = preparedRuns.reduce(
-      (total, entry) => total + publishedQueuedBodyBytes(entry.body),
-      otherBytes
+  if (runs.length > 1) {
+    const later = runs.slice(1).map((run) => ({
+      run,
+      body: run.rows.length === 1 ? run.cards[0]!.body : combinedQueueBody(run.cards)
+    }))
+    const otherBytes = live.reduce(
+      (t, { card }) =>
+        requested.has(card.messageId) || (card.state !== 'waiting' && card.state !== 'returned')
+          ? t
+          : t + publishedQueuedBodyBytes(card.body),
+      0
     )
-    if (queuedMessagePublishedBytesRefusal(remainingBytes, true)) {
+    const remaining = later.reduce((t, e) => t + publishedQueuedBodyBytes(e.body), otherBytes)
+    if (queuedMessagePublishedBytesRefusal(remaining, true)) {
       refuseBatch('limits')
     }
     const changedIds: string[] = []
     const cleared = { holdReason: null, returnedReason: null, returnedRejection: null } as const
-    for (const [offset, { run, body }] of preparedRuns.entries()) {
+    const waitingBase = { ...cleared, state: 'waiting' as const, consumedAs: null }
+    for (const [offset, { run, body }] of later.entries()) {
+      const first = run.rows[0]!
       if (run.rows.length === 1) {
-        const row = run.rows[0]!
-        if (row.card.state !== 'waiting' || row.card.holdReason !== null) {
-          replaceJournalDomainQueueRow(db, target, row, {
-            ...row.card,
-            ...cleared,
-            state: 'waiting',
-            consumedAs: null
-          })
-          changedIds.push(row.card.messageId)
+        if (first.card.state !== 'waiting' || first.card.holdReason !== null) {
+          replaceJournalDomainQueueRow(db, target, first, { ...first.card, ...waitingBase })
+          changedIds.push(first.card.messageId)
         }
         continue
       }
@@ -260,12 +254,10 @@ export function admitJournalQueueBatch(
       insertJournalDomainQueueRow(db, target, {
         messageId: id,
         body,
-        position: run.rows[0]!.card.position,
+        position: first.card.position,
         fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
-        state: 'waiting',
-        ...cleared,
-        consumedAs: null,
-        queuedAt: run.rows[0]!.card.queuedAt,
+        ...waitingBase,
+        queuedAt: first.card.queuedAt,
         deliveryMode: 'queue',
         unattended: false,
         ...(run.options ? { options: run.options } : {}),
@@ -273,21 +265,23 @@ export function admitJournalQueueBatch(
       })
       changedIds.push(id)
     }
-    if (changedIds.length > 0) {
+    const needsHold = later.some(
+      ({ run }) =>
+        !queuePauseHolding(pauses, { ...run.rows[0]!.card, state: 'waiting', holdReason: null })
+    )
+    if (changedIds.length > 0 || needsHold) {
       const head = db
         .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
         .get(target.sessionId, target.epoch)
       if (!head) {
         throw new Error('queue batch targets a retired chat epoch')
       }
-      appendJournalSqlEvent(
-        db,
-        target,
-        Number(head.last_sequence) + 1,
-        savedAt,
-        { items: [], submissions: [], cards: changedIds },
-        { fence, observedAt: savedAt }
-      )
+      const splitSeq = Number(head.last_sequence) + 1
+      if (needsHold) {
+        writeJournalDomainQueueReopenMark(db, target, splitSeq, splitSeq)
+      }
+      const change = { items: [], submissions: [], cards: changedIds }
+      appendJournalSqlEvent(db, target, splitSeq, savedAt, change, { fence, observedAt: savedAt })
     }
   }
   const firstSingle = firstRun.rows.length === 1
@@ -305,5 +299,5 @@ export function admitJournalQueueBatch(
     ...(firstRun.options ? { options: firstRun.options } : {}),
     ...(firstRun.targetSelection ? { targetSelection: firstRun.targetSelection } : {})
   }
-  return { input, rows: firstSingle ? undefined : firstRun.rows }
+  return { input, rows: firstRun.rows }
 }

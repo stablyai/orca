@@ -127,7 +127,7 @@ export function createHostSwitchHandoverHooks(
   }
 ) {
   const lookups = new Map<string, SwitchLookup>()
-  const inFlight = new Map<string, Promise<void>>()
+  const inFlight = new WeakMap<StructuredAgentSessionHostSession, Map<string, Promise<void>>>()
   let disposed = false
   const wakeIfCurrent = (sessionId: string, session: StructuredAgentSessionHostSession): void => {
     if (!disposed && input.sessions.get(sessionId) === session) {
@@ -162,12 +162,14 @@ export function createHostSwitchHandoverHooks(
     flightKey: string
   ): 'stop' => {
     lookups.set(sessionId, { state: 'pending', flightKey, clientMessageId, session })
-    if (!inFlight.has(flightKey)) {
+    const flights = inFlight.get(session) ?? new Map<string, Promise<void>>()
+    inFlight.set(session, flights)
+    if (!flights.has(flightKey)) {
       const settle = (next: SettledLookup) => {
         const cur = lookups.get(sessionId)
-        if (cur?.state === 'pending' && cur.flightKey === flightKey) {
+        if (cur?.state === 'pending' && cur.session === session && cur.flightKey === flightKey) {
           lookups.set(sessionId, { ...cur, ...next })
-          wakeIfCurrent(sessionId, cur.session)
+          wakeIfCurrent(sessionId, session)
         }
       }
       const flight = resolveQueuedStructuredAgentSessionTarget(ctx, sessionId, target)
@@ -177,11 +179,11 @@ export function createHostSwitchHandoverHooks(
             settle({ state: 'failed', reason: err instanceof Error ? err.message : String(err) })
         )
         .finally(() => {
-          if (inFlight.get(flightKey) === flight) {
-            inFlight.delete(flightKey)
+          if (flights.get(flightKey) === flight) {
+            flights.delete(flightKey)
           }
         })
-      inFlight.set(flightKey, flight)
+      flights.set(flightKey, flight)
     }
     return 'stop'
   }
@@ -202,6 +204,10 @@ export function createHostSwitchHandoverHooks(
       if (!session.child && record.lease.unreconciled && ctx.reconcileLeases) {
         await ctx.reconcileLeases(sessionId)
         await resettleOpenStructuredAgentSessionConversation(ctx.deps, sessionId, session)
+        const current = (await session.journal.reads.input({ kind: 'first-queued' })).submission
+        if (current?.clientMessageId !== submission.clientMessageId) {
+          return 'continue'
+        }
         record = ctx.deps.store.getRecord(sessionId)
         if (!record || target.agent === record.provider) {
           return 'ready'
@@ -234,8 +240,8 @@ export function createHostSwitchHandoverHooks(
       if (existing.state === 'pending') {
         return 'stop'
       }
-      lookups.delete(sessionId)
       if (existing.state === 'failed' || !existing.accountHome) {
+        lookups.delete(sessionId)
         const msg =
           existing.state === 'failed'
             ? existing.reason
@@ -258,12 +264,15 @@ export function createHostSwitchHandoverHooks(
         return 'stop'
       }
       if (target.agent === latest.provider) {
+        lookups.delete(sessionId)
         return 'ready'
       }
       const latestRefusal = refusalFor(ctx, latest, target.agent)
       if (latestRefusal) {
+        lookups.delete(sessionId)
         return failSwitch(session, latest.lease.runtimeFence, submission, latestRefusal)
       }
+      lookups.delete(sessionId)
       const updated = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
@@ -294,7 +303,6 @@ export function createHostSwitchHandoverHooks(
     dispose: () => {
       disposed = true
       lookups.clear()
-      inFlight.clear()
     }
   }
 }

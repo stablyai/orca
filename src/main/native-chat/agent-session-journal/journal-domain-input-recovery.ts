@@ -235,6 +235,7 @@ function holdUnsent(
         }
       }
       if (body && !existingCard) {
+        const hasTargetOpts = Object.keys(submission.targetSelection?.options ?? {}).length > 0
         const card = {
           messageId: submission.clientMessageId,
           body,
@@ -248,25 +249,18 @@ function holdUnsent(
           queuedAt: { epoch: target.epoch, sequence: submission.submittedSequence ?? 0 },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
-          ...(!submission.targetSelection && attempt.admission.options
+          ...(!hasTargetOpts && attempt.admission.options
             ? { options: attempt.admission.options }
             : {}),
           ...(submission.targetSelection ? { targetSelection: submission.targetSelection } : {})
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = step.cursor.sequence + 1
-        appendJournalSqlEvent(
-          db,
-          target,
-          sequence,
-          savedAt,
-          {
-            items: [],
-            submissions: [],
-            cards: [card.messageId]
-          },
-          { fence: operation.fence, observedAt: savedAt }
-        )
+        const change = { items: [], submissions: [], cards: [card.messageId] }
+        appendJournalSqlEvent(db, target, sequence, savedAt, change, {
+          fence: operation.fence,
+          observedAt: savedAt
+        })
         step.cursor = { epoch: target.epoch, sequence }
         step.cards.push(card)
         step.inputChanged = true

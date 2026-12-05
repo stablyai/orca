@@ -80,7 +80,10 @@ export function applyJournalDomainLifecycleDispatches(
           queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
-          ...(!attempt.submission.targetSelection && attempt.admission.options
+          ...(!(
+            attempt.submission.targetSelection?.options &&
+            Object.keys(attempt.submission.targetSelection.options).length > 0
+          ) && attempt.admission.options
             ? { options: attempt.admission.options }
             : {}),
           ...(attempt.submission.targetSelection

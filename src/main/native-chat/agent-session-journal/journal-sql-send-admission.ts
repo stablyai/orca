@@ -278,17 +278,14 @@ export function applyJournalSqlSendAdmission(
     targetSel !== undefined &&
     eligibility.record !== null &&
     targetSel.agent !== eligibility.record.provider
-  const targetOpts =
-    targetSel?.options && Object.keys(targetSel.options).length > 0 ? targetSel.options : undefined
-  const submissionInput = switches ? { ...input, options: targetOpts } : input
-  const result = applyJournalDomainSubmission(
-    db,
-    stateDirectory,
-    target,
-    { kind: 'submission', input: submissionInput },
-    facts,
-    savedAt
-  )
+  const targetOpts = Object.keys(targetSel?.options ?? {}).length ? targetSel?.options : undefined
+  const submissionInput = targetOpts
+    ? { ...input, options: targetOpts }
+    : switches
+      ? { ...input, options: undefined }
+      : input
+  const subOp = { kind: 'submission' as const, input: submissionInput }
+  const result = applyJournalDomainSubmission(db, stateDirectory, target, subOp, facts, savedAt)
   const submission = journalDomainSubmission(scope, id)
   if (!submission) {
     throw new Error('agent_session_submission_lost')

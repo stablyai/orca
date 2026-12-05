@@ -137,8 +137,8 @@ export async function commitProviderSwitchOnRecord(
         })
       : undefined
   let publishedJournal = false
-  // Tombstone before restoring so a crash after restore never leaves a stale divider.
-  if (restorePrevious && hadDividerId) {
+  // Tombstone before restoring or switching back so a crash never leaves a stale divider.
+  if ((restorePrevious || fromProvider === target.provider) && hadDividerId) {
     await session.journal.appendTombstone(
       { provider: 'orca', clientMessageId: hadDividerId },
       { fence: record.lease.runtimeFence }
