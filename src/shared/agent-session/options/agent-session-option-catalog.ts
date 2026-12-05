@@ -16,6 +16,10 @@ import { GROK_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-o
 import { MUSE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-muse'
 import { OMP_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-omp'
 import { PI_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-pi'
+import {
+  QODER_CN_SESSION_OPTION_CATALOG,
+  QODER_SESSION_OPTION_CATALOG
+} from './catalog-providers/agent-session-option-catalog-qoder'
 import type {
   AgentSessionOptionCatalog,
   AgentSessionOptionCatalogMap,
@@ -33,7 +37,9 @@ const CATALOGS: AgentSessionOptionCatalogMap = {
   cursor: CURSOR_SESSION_OPTION_CATALOG,
   grok: GROK_SESSION_OPTION_CATALOG,
   muse: MUSE_SESSION_OPTION_CATALOG,
-  omp: OMP_SESSION_OPTION_CATALOG
+  omp: OMP_SESSION_OPTION_CATALOG,
+  qoder: QODER_SESSION_OPTION_CATALOG,
+  'qoder-cn': QODER_CN_SESSION_OPTION_CATALOG
 }
 
 export function getAgentSessionOptionCatalog(agent: AgentType): AgentSessionOptionCatalog | null {
