@@ -148,6 +148,7 @@ export type RuntimeStore = {
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     codexShareHistoryAcrossAccounts?: GlobalSettings['codexShareHistoryAcrossAccounts']
     experimentalAccountSwitching?: GlobalSettings['experimentalAccountSwitching']
+    experimentalRustTerminalHost?: GlobalSettings['experimentalRustTerminalHost']
     providerAccountOrder?: GlobalSettings['providerAccountOrder']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
