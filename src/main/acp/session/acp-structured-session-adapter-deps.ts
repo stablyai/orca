@@ -50,6 +50,12 @@ export type AcpStructuredSessionAdapterDeps = {
   readProcessStartTime?: (pid: number) => Promise<number | null>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
   onTitleChanged?: (sessionId: string, name: string) => void
+  /** The chat's last provider-reported title, so a relaunched host can tell an unchanged snapshot
+   *  from a rename. */
+  providerTitle?: {
+    read: (sessionId: string) => string | undefined
+    write: (sessionId: string, title: string) => void
+  }
   /** `producer` is the reporting child's sink for durable changes. */
   onChildWorkEvidence?: (
     sessionId: string,

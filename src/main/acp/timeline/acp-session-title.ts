@@ -18,6 +18,16 @@ export class AcpSessionTitleTracker {
     return this.local.has(providerSessionId) || this.shared?.get(providerSessionId) !== undefined
   }
 
+  /** Adopt a baseline observed before this tracker existed, e.g. one persisted by an earlier launch. */
+  seed(providerSessionId: string, title: string): void {
+    this.local.set(providerSessionId, title)
+    this.shared?.set(providerSessionId, title)
+  }
+
+  current(providerSessionId: string): string | undefined {
+    return this.local.get(providerSessionId) ?? this.shared?.get(providerSessionId)
+  }
+
   observe(
     providerSessionId: string,
     update: SessionUpdate,

@@ -259,6 +259,18 @@ function createAcpAdapter(
         naming: deps.conversationNaming,
         logger: deps.logger
       }),
+      providerTitle: {
+        read: (sessionId) => context.store.getRecord(sessionId)?.providerConversationTitle,
+        write: (sessionId, title) => {
+          void context.store.setProviderConversationTitle(sessionId, title).catch((error) => {
+            deps.logger.warn('saving the provider conversation title failed', {
+              scope: 'conversation-name',
+              sessionId,
+              error
+            })
+          })
+        }
+      },
       onEvent: context.deliverLifecycle
     })
   }
