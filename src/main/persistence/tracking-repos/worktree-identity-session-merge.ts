@@ -99,13 +99,13 @@ export function keepDestinationLineage(
   const oldWorkspaceKey = worktreeWorkspaceKey(oldWorktreeId)
   const newWorkspaceKey = worktreeWorkspaceKey(newWorktreeId)
   const ui = state.ui
-  const uiRecords = [
+  const uiRecords: (Record<string, unknown> | undefined)[] = [
     ui?.explorerDisplayRootByWorktree,
     ui?.gitGraphFiltersByWorktree,
     ui?.showDotfilesByWorktree,
     ui?.notificationsMutedByWorktree,
     ...Object.values(state.mobileClientTabSelectionsByDeviceId ?? {})
-  ].filter((record): record is Record<string, unknown> => !!record && newWorktreeId in record)
+  ]
   if (newWorktreeId in state.worktreeLineageById) {
     delete state.worktreeLineageById[oldWorktreeId]
   }
@@ -116,6 +116,8 @@ export function keepDestinationLineage(
     delete state.crossStoreLineageByChildKey[oldWorkspaceKey]
   }
   for (const record of uiRecords) {
-    delete record[oldWorktreeId]
+    if (record && newWorktreeId in record) {
+      delete record[oldWorktreeId]
+    }
   }
 }
