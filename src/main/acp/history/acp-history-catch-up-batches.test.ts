@@ -338,4 +338,100 @@ describe('ACP history catch-up batch splitting', () => {
     expect(await journal.reads.physicalCursor()).toEqual(cursorBeforeOversized)
     expect(await readTestJournalItems(journal)).toHaveLength(itemsAfterMultiChunk.length)
   })
+
+  it('reopens an interrupted >1,024-op native follow-up under the same synthetic turn heading and stays idempotent', async () => {
+    const { journal, sink, warnings, logger } = await openHarness()
+    const followupCount = 1_050
+    const frames: AcpLoadHistoryFrame[] = [
+      chunkFrame('user', 'msg_u1', 'Initial prompt'),
+      chunkFrame('agent', 'msg_initial', 'Initial reply'),
+      ...Array.from({ length: followupCount }, (_, i) =>
+        chunkFrame('agent', `msg_followup_${i}`, `Follow-up ${i}`)
+      )
+    ]
+
+    const abortController = new AbortController()
+    let commits = 0
+    const interruptingSink: typeof sink = {
+      ...sink,
+      tryAppendTransition: (transition) => {
+        if (commits >= 1) {
+          abortController.abort(new Error('simulated-disconnect'))
+          return { accepted: false, reason: 'closed' }
+        }
+        commits++
+        return sink.tryAppendTransition!(transition)
+      }
+    }
+
+    await catchUpAcpHistory({
+      sessionId: SESSION,
+      agent: 'opencode',
+      providerSessionId: PROVIDER_SESSION,
+      dialect: OPENCODE_DIALECT,
+      identity: 'user-message-id',
+      frames,
+      sink: interruptingSink,
+      signal: abortController.signal,
+      assertCurrent: () => {},
+      logger
+    })
+    expect(commits).toBe(1)
+    const partial = await readTestJournalItems(journal)
+    // Native (3) + followup turn (1) + first 1,023 follow-up rows = 1,027.
+    expect(partial).toHaveLength(3 + 1_024)
+    const firstHeading = partial.find((item) =>
+      readAgentJournalTurn(item.body)?.turnId.includes('history-followup%3A')
+    )
+    expect(firstHeading).toBeDefined()
+
+    warnings.length = 0
+    await catchUpAcpHistory({
+      sessionId: SESSION,
+      agent: 'opencode',
+      providerSessionId: PROVIDER_SESSION,
+      dialect: OPENCODE_DIALECT,
+      identity: 'user-message-id',
+      frames,
+      sink,
+      assertCurrent: () => {},
+      logger
+    })
+    expect(warnings).toEqual([])
+    const resumed = await readTestJournalItems(journal)
+    const followupTurns = resumed.filter((item) =>
+      readAgentJournalTurn(item.body)?.turnId.includes('history-followup%3A')
+    )
+    expect(followupTurns).toHaveLength(1)
+    expect(followupTurns[0]!.itemId).toBe(firstHeading!.itemId)
+    expect(resumed).toHaveLength(3 + 1 + followupCount)
+    const followupMessages = resumed.filter(
+      (item) =>
+        item.body.kind === 'message' &&
+        item.body.role === 'assistant' &&
+        item.body.blocks.some((b) => b.type === 'text' && b.text.startsWith('Follow-up '))
+    )
+    expect(followupMessages).toHaveLength(followupCount)
+    expect(
+      followupMessages.every(
+        (item) =>
+          item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === firstHeading!.itemId
+      )
+    ).toBe(true)
+
+    const cursorAfterResume = await journal.reads.physicalCursor()
+    await catchUpAcpHistory({
+      sessionId: SESSION,
+      agent: 'opencode',
+      providerSessionId: PROVIDER_SESSION,
+      dialect: OPENCODE_DIALECT,
+      identity: 'user-message-id',
+      frames,
+      sink,
+      assertCurrent: () => {},
+      logger
+    })
+    expect(warnings).toEqual([])
+    expect(await journal.reads.physicalCursor()).toEqual(cursorAfterResume)
+  })
 })

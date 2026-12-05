@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { BotOwnTool, BotToolInput, BotToolServer } from '../../shared/bot-tools'
 import {
   McpServerWorkspacesSchema,
+  mcpAgentFilesFrom,
   mergeMcpServerWorkspaces,
   type McpAgentFiles,
   type McpFileAgent,
@@ -97,8 +98,7 @@ export async function readHostEntries(folder: string): Promise<HostList> {
 /** The file's `agentFiles`: which agents' own MCP file the user let Orca keep its servers in. */
 export function agentFilesOf(file: Readonly<Record<string, unknown>>): McpAgentFiles {
   const stored = AgentFilesSchema.safeParse(file.agentFiles).data ?? {}
-  const allowed = (agent: McpFileAgent): boolean => stored[agent] === true
-  return { grok: allowed('grok'), cursor: allowed('cursor'), droid: allowed('droid') }
+  return mcpAgentFilesFrom((agent) => stored[agent] === true)
 }
 
 export async function entryById(folder: string, id: string): Promise<HostEntry> {

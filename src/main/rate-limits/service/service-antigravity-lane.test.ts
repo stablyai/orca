@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '../../../shared/ui-chrome/ui-chrome-types'
+import { resolveProviderUsagePolicy } from '../../providers/accounts/provider-usage-policy'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
@@ -49,6 +52,12 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: unavailable('muse')
+}))
+vi.mock('../providers/copilot/copilot-fetcher', () => ({
+  fetchCopilotRateLimits: async () => ({
+    configured: false,
+    rateLimits: await unavailable('copilot')()
+  })
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -111,7 +120,6 @@ function claudeOk(usedPercent: number): ProviderRateLimits {
 
 it('does not block Claude account OAuth refresh or manual refresh behind a slow Antigravity probe', async () => {
   const service = new RateLimitService()
-  service.setAntigravityUsageEnabledResolver(() => true)
   const slowAgy = Promise.withResolvers<ProviderRateLimits>()
   const agyStarted = Promise.withResolvers<void>()
   let claudePercent = 20
@@ -151,7 +159,6 @@ it('does not block Claude account OAuth refresh or manual refresh behind a slow 
 
 it('evicts stale Windows host quota rows on target change and never merges them across provenances', async () => {
   const service = new RateLimitService()
-  service.setAntigravityUsageEnabledResolver(() => true)
   service.setAntigravityFetchTarget({ runtime: 'host', wslDistro: null })
 
   try {
@@ -200,6 +207,194 @@ it('evicts stale Windows host quota rows on target change and never merges them 
     expect(afterDistroError.antigravity?.status).toBe('error')
     expect(afterDistroError.antigravity?.buckets).toBeUndefined()
     expect(afterDistroError.antigravity?.usageMetadata?.authProvenance).toBe('wsl:debian')
+  } finally {
+    service.stop()
+  }
+})
+
+it('triggers Antigravity on its own lane when re-enabled or joined by a paired viewer mid-cycle', async () => {
+  const service = new RateLimitService()
+  const policyState: {
+    statusBarVisible: boolean
+    statusBarItems: StatusBarItem[]
+  } = {
+    statusBarVisible: true,
+    statusBarItems: DEFAULT_STATUS_BAR_ITEMS.filter((item) => item !== 'antigravity')
+  }
+  service.setProviderUsagePolicyResolver((provider, context) =>
+    resolveProviderUsagePolicy(
+      provider,
+      { disabledTuiAgents: [], claudeManagedAccounts: [], codexManagedAccounts: [] },
+      policyState,
+      context
+    )
+  )
+  vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => antigravityOk(15, 'host'))
+
+  try {
+    // 1. Re-enabling Antigravity while a shared-lane refresh is in flight launches Antigravity immediately
+    // without dropping behind fullFetchQueued or forcing a redundant second shared-lane cycle.
+    const releaseViewer = service.addUsageViewer()
+    try {
+      const kimiGate = Promise.withResolvers<ProviderRateLimits>()
+      vi.mocked(fetchKimiRateLimits).mockImplementationOnce(() => kimiGate.promise)
+      const inFlight = service.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+
+      policyState.statusBarItems = [...DEFAULT_STATUS_BAR_ITEMS]
+      service.reconcileProviderUsage()
+      await vi.waitFor(async () => {
+        expect((await service.getState()).antigravity?.weekly?.usedPercent).toBe(15)
+      })
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+
+      kimiGate.resolve(await unavailable('kimi')())
+      await inFlight
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+
+      // 2. Disabling then immediately re-enabling Antigravity while its aborted run is still unwinding
+      // queues a fresh Antigravity fetch once the aborted run settles.
+      vi.mocked(fetchAntigravityRateLimits).mockClear()
+      const abortedStarted = Promise.withResolvers<AbortSignal | undefined>()
+      const abortedHold = Promise.withResolvers<ProviderRateLimits>()
+      vi.mocked(fetchAntigravityRateLimits)
+        .mockImplementationOnce((options) => {
+          abortedStarted.resolve(options?.signal)
+          return abortedHold.promise
+        })
+        .mockImplementationOnce(async () => antigravityOk(61, 'host'))
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      const slowRefresh = service.refresh()
+      const abortedSignal = await abortedStarted.promise
+      policyState.statusBarItems = DEFAULT_STATUS_BAR_ITEMS.filter((item) => item !== 'antigravity')
+      service.reconcileProviderUsage()
+      expect(abortedSignal?.aborted).toBe(true)
+
+      policyState.statusBarItems = [...DEFAULT_STATUS_BAR_ITEMS]
+      service.reconcileProviderUsage()
+      abortedHold.resolve(antigravityOk(99, 'host'))
+      await slowRefresh
+      await vi.waitFor(async () => {
+        expect((await service.getState()).antigravity?.weekly?.usedPercent).toBe(61)
+      })
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2)
+    } finally {
+      releaseViewer()
+    }
+
+    // 3. Connecting a paired viewer while the local status bar is hidden and a shared cycle is in flight
+    // launches Antigravity immediately instead of dropping it behind fullFetchQueued.
+    vi.mocked(fetchAntigravityRateLimits).mockClear()
+    policyState.statusBarVisible = false
+    policyState.statusBarItems = [...DEFAULT_STATUS_BAR_ITEMS]
+    service.reconcileProviderUsage()
+    vi.advanceTimersByTime(5 * 60 * 1000)
+
+    const kimiGate2 = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchKimiRateLimits).mockImplementationOnce(() => kimiGate2.promise)
+    const sharedCycle = service.refresh()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+
+    const releaseSecondViewer = service.addUsageViewer()
+    try {
+      await vi.waitFor(async () => {
+        expect((await service.getState()).antigravity?.weekly?.usedPercent).toBe(15)
+      })
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+      kimiGate2.resolve(await unavailable('kimi')())
+      await sharedCycle
+    } finally {
+      releaseSecondViewer()
+    }
+
+    // 4. Disable during a read, disconnect the last viewer, re-enable with zero viewers, then
+    // reconnect before the aborted read unwinds: Antigravity still refreshes once the old read settles.
+    vi.mocked(fetchAntigravityRateLimits).mockClear()
+    policyState.statusBarVisible = true
+    policyState.statusBarItems = [...DEFAULT_STATUS_BAR_ITEMS]
+    service.reconcileProviderUsage()
+    vi.advanceTimersByTime(5 * 60 * 1000)
+
+    const unwindingStarted = Promise.withResolvers<AbortSignal | undefined>()
+    const unwindingHold = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockImplementationOnce((options) => {
+        unwindingStarted.resolve(options?.signal)
+        return unwindingHold.promise
+      })
+      .mockImplementationOnce(async () => antigravityOk(74, 'host'))
+
+    const releaseThirdViewer = service.addUsageViewer()
+    const startedCycle = service.refresh()
+    const unwindingSignal = await unwindingStarted.promise
+    policyState.statusBarItems = DEFAULT_STATUS_BAR_ITEMS.filter((item) => item !== 'antigravity')
+    service.reconcileProviderUsage()
+    expect(unwindingSignal?.aborted).toBe(true)
+    releaseThirdViewer()
+
+    // Re-enable while zero viewers are attached, then reconnect before the aborted fetch resolves.
+    policyState.statusBarItems = [...DEFAULT_STATUS_BAR_ITEMS]
+    service.reconcileProviderUsage()
+    const releaseReconnectedViewer = service.addUsageViewer()
+    try {
+      await service.refreshIfStale()
+      unwindingHold.resolve(antigravityOk(99, 'host'))
+      await startedCycle
+      await vi.waitFor(async () => {
+        expect((await service.getState()).antigravity?.weekly?.usedPercent).toBe(74)
+      })
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2)
+    } finally {
+      releaseReconnectedViewer()
+    }
+
+    // 5. Re-enable with zero viewers, let the cancelled Antigravity read finish, then reconnect
+    // while a shared fetch is in flight: the cancelled read's start timestamp must not suppress refresh.
+    vi.mocked(fetchAntigravityRateLimits).mockClear()
+    vi.advanceTimersByTime(5 * 60 * 1000)
+    const cancelledStarted = Promise.withResolvers<AbortSignal | undefined>()
+    const cancelledHold = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockImplementationOnce((options) => {
+        cancelledStarted.resolve(options?.signal)
+        return cancelledHold.promise
+      })
+      .mockImplementationOnce(async () => antigravityOk(83, 'host'))
+
+    const releaseFourthViewer = service.addUsageViewer()
+    const fourthCycle = service.refresh()
+    const cancelledSignal = await cancelledStarted.promise
+    policyState.statusBarItems = DEFAULT_STATUS_BAR_ITEMS.filter((item) => item !== 'antigravity')
+    service.reconcileProviderUsage()
+    expect(cancelledSignal?.aborted).toBe(true)
+    releaseFourthViewer()
+
+    policyState.statusBarItems = [...DEFAULT_STATUS_BAR_ITEMS]
+    service.reconcileProviderUsage()
+    cancelledHold.resolve(antigravityOk(99, 'host'))
+    await fourthCycle
+    await vi.advanceTimersByTimeAsync(0)
+    expect((await service.getState()).antigravity?.weekly?.usedPercent).toBe(74)
+
+    const claudeGate = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchActiveClaudeRateLimits).mockImplementationOnce(() => claudeGate.promise)
+    const sharedBusy = service.refreshForClaudeAccountChange()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+    const releaseFifthViewer = service.addUsageViewer()
+    try {
+      await vi.waitFor(async () => {
+        expect((await service.getState()).antigravity?.weekly?.usedPercent).toBe(83)
+      })
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2)
+      claudeGate.resolve(await unavailable('claude')())
+      await sharedBusy
+    } finally {
+      releaseFifthViewer()
+    }
   } finally {
     service.stop()
   }

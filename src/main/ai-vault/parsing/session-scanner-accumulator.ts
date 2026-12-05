@@ -79,19 +79,27 @@ export function cloneSessionAccumulator(accumulator: SessionAccumulator): Sessio
 // Use only when the accumulator contains all parser state; closure state needs a custom resume implementation.
 export function accumulatorFoldResumeState(
   accumulator: SessionAccumulator,
-  consumeRecordLine: (accumulator: SessionAccumulator, line: string) => void
+  consumeRecordLine: (accumulator: SessionAccumulator, line: string) => void,
+  titleKind?: AiVaultSessionTitleKind
 ): ResumableSessionParseState {
   return {
     consumeLine: (line) => consumeRecordLine(accumulator, line),
     identity: () => accumulatorSessionIdentity(accumulator),
     clone: () =>
-      accumulatorFoldResumeState(cloneSessionAccumulator(accumulator), consumeRecordLine),
+      accumulatorFoldResumeState(
+        cloneSessionAccumulator(accumulator),
+        consumeRecordLine,
+        titleKind
+      ),
     touchFile: (file) => {
       accumulator.modifiedAt = file.modifiedAt
     },
     // Snapshot so appends cannot change published previews and sidecar merges stay outside the live fold.
     finalize: (platform, options) =>
-      finalizeSession(cloneSessionAccumulator(accumulator), platform, options)
+      finalizeSession(cloneSessionAccumulator(accumulator), platform, {
+        ...options,
+        ...(titleKind ? { titleKind } : {})
+      })
   }
 }
 

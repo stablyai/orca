@@ -19,6 +19,8 @@ export type AgentSessionRecordReader = {
   senderIdentityRevision?: () => number
   /** The sessions a committed /clear continued into this one, from the store's in-memory index. */
   listClearedFrom?: (sessionId: string) => readonly string[]
+  /** The latest session a committed /clear continued into this one, in O(1) without copying. */
+  latestClearedFrom?: (sessionId: string) => string | null
   /** One session's tab is gone from an index that exists; false while no index exists. */
   isSessionTabRetired?: (sessionId: string) => boolean
   /** Changes identity only when records join or leave or a /clear links them, so lookups derived from
@@ -53,6 +55,7 @@ export function conversationRecordReader(store: {
   senderIdentityRevision?: () => number
   listVisibleSessionIds?: () => string[]
   listClearedFrom?: (sessionId: string) => readonly string[]
+  latestClearedFrom?: (sessionId: string) => string | null
   isSessionTabRetired?: AgentSessionRecordReader['isSessionTabRetired']
   lineageRevision?: AgentSessionRecordReader['lineageRevision']
   onRecordsChanged?: AgentSessionRecordReader['onRecordsChanged']
@@ -71,6 +74,7 @@ export function conversationRecordReader(store: {
       ? { senderIdentityRevision: store.senderIdentityRevision }
       : {}),
     ...(store.listClearedFrom ? { listClearedFrom: store.listClearedFrom } : {}),
+    ...(store.latestClearedFrom ? { latestClearedFrom: store.latestClearedFrom } : {}),
     isSessionTabRetired: store.isSessionTabRetired,
     lineageRevision: store.lineageRevision,
     ...(store.onRecordsChanged ? { onRecordsChanged: store.onRecordsChanged } : {}),

@@ -78,28 +78,28 @@ export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
 
 function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
   // Keep streaming/unclosed Mermaid fences as code; per-tick WebView mounts would reload document up to 20x/sec. Render diagram only once complete.
-  if (isMobileMermaidLanguage(node.lang ?? undefined) && !ctx.growing && codeFenceClosed(node)) {
+  const closed = codeFenceClosed(node)
+  if (!ctx.growing && closed && isMobileMermaidLanguage(node.lang ?? undefined)) {
     const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
     ctx.mermaidOccurrences.set(node.value, occurrence + 1)
     return (
       <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
     )
   }
-  if (!ctx.growing && codeFenceClosed(node)) {
-    const carousel = renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
-    if (carousel) {
-      return carousel
-    }
-  }
   return (
-    <MobileMarkdownCodeBlock
-      key={key}
-      code={node.value}
-      language={node.lang ?? undefined}
-      codeText={ctx.styles.codeText}
-      textScale={ctx.textScale}
-      sourceLine={node.position?.start.line}
-    />
+    (!ctx.growing && closed
+      ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
+      : null) ?? (
+      <MobileMarkdownCodeBlock
+        key={key}
+        code={node.value}
+        language={node.lang ?? undefined}
+        codeText={ctx.styles.codeText}
+        textScale={ctx.textScale}
+        sourceLine={node.position?.start.line}
+        streaming={ctx.growing && !closed}
+      />
+    )
   )
 }
 

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Dimensions, Pressable, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -69,6 +69,8 @@ export type SwipeRowAction = {
  * side by side) behind a left one. Tapping the uncovered action runs it. Rows without either action
  * render as they are; gaining or losing both remounts the row.
  */
+const PASSTHROUGH_GUARD = (onPress: () => void) => onPress
+
 export function SwipeRowActions({
   leading,
   trailing,
@@ -82,6 +84,35 @@ export function SwipeRowActions({
    * Gets a wrapper for the row's press (a tap on a swiped row closes it instead), and one for a
    * control on the row that should still act on an open row but not on a drag's release.
    */
+  children: (
+    guardPress: (onPress: () => void) => () => void,
+    guardDragRelease: (onPress: () => void) => () => void
+  ) => ReactNode
+}) {
+  const trailingActions = useMemo(
+    () => (trailing === undefined ? [] : Array.isArray(trailing) ? trailing : [trailing]),
+    [trailing]
+  )
+  // Skip Reanimated shared values, animated styles, and Gesture.Pan entirely on rows with no swipe actions.
+  if (!leading && trailingActions.length === 0) {
+    return children(PASSTHROUGH_GUARD, PASSTHROUGH_GUARD)
+  }
+  return (
+    <SwipeRowActionsInner leading={leading} trailingActions={trailingActions} enabled={enabled}>
+      {children}
+    </SwipeRowActionsInner>
+  )
+}
+
+function SwipeRowActionsInner({
+  leading,
+  trailingActions,
+  enabled,
+  children
+}: {
+  leading?: SwipeRowAction
+  trailingActions: readonly SwipeRowAction[]
+  enabled: boolean
   children: (
     guardPress: (onPress: () => void) => () => void,
     guardDragRelease: (onPress: () => void) => () => void
@@ -102,74 +133,95 @@ export function SwipeRowActions({
   useEffect(() => {
     reduced.value = reducedMotion
   }, [reduced, reducedMotion])
-  const trailingActions = trailing === undefined ? [] : [trailing].flat()
   const maxRight = leading ? ACTION_WIDTH : 0
   const maxLeft = -ACTION_WIDTH * trailingActions.length
   // From wherever the row is, at the release's speed, so a catch or a reversal never jumps.
-  const settle = (to: number, velocity = 0, flicked = false) => {
-    'worklet'
-    return reduced.value
-      ? withTiming(to, { duration: 0, reduceMotion: ReduceMotion.Never })
-      : withSpring(to, {
-          ...(flicked ? ROW_FLICK : ROW_SETTLE),
-          velocity,
-          reduceMotion: ReduceMotion.Never
-        })
-  }
+  const settle = useCallback(
+    (to: number, velocity = 0, flicked = false) => {
+      'worklet'
+      return reduced.value
+        ? withTiming(to, { duration: 0, reduceMotion: ReduceMotion.Never })
+        : withSpring(to, {
+            ...(flicked ? ROW_FLICK : ROW_SETTLE),
+            velocity,
+            reduceMotion: ReduceMotion.Never
+          })
+    },
+    [reduced]
+  )
   const [row] = useState(() => ({
     shut: () => {
       offset.value = settle(0)
     }
   }))
   // A JS-thread closure, so the worklet hands over no object, only the call.
-  const touched = () => takeLastSwiped(row)
+  const touched = useCallback(() => takeLastSwiped(row), [row])
   useEffect(() => () => forgetLastSwiped(row), [row])
-  const halfLine = (x: number) => {
-    'worklet'
-    return maxLeft < 0 && x < maxLeft / 2 ? -1 : maxRight > 0 && x > maxRight / 2 ? 1 : 0
-  }
+  const halfLine = useCallback(
+    (x: number) => {
+      'worklet'
+      return maxLeft < 0 && x < maxLeft / 2 ? -1 : maxRight > 0 && x > maxRight / 2 ? 1 : 0
+    },
+    [maxLeft, maxRight]
+  )
   // Horizontal only, so the list keeps scrolling under a vertical drag.
-  const pan = Gesture.Pan()
-    .enabled(enabled)
-    .activeOffsetX([-12, 12])
-    .failOffsetY([-10, 10])
-    .onBegin(() => {
-      start.value = offset.value
-      pastHalf.value = halfLine(offset.value)
-      runOnJS(touched)()
-    })
-    .onUpdate((event) => {
-      const x = start.value + event.translationX
-      // Past the actions the row stretches; a side with no action stays put.
-      offset.value =
-        x > maxRight
-          ? maxRight + (maxRight > 0 ? rubberBand(x - maxRight, rowWidth) : 0)
-          : x < maxLeft
-            ? maxLeft - (maxLeft < 0 ? rubberBand(maxLeft - x, rowWidth) : 0)
-            : x
-      const side = halfLine(offset.value)
-      if (side !== pastHalf.value) {
-        pastHalf.value = side
-        if (side !== 0) {
-          runOnJS(triggerEdgeBump)()
-        }
-      }
-    })
-    .onEnd((event) => {
-      // oxlint-disable-next-line react/purity -- runs when the drag ends, never during render.
-      dragEndedAt.value = Date.now()
-      const velocity = event.velocityX
-      const flicked = Math.abs(velocity) > COMMIT_VELOCITY.row
-      // One step per release: a shut row opens either way, an open one only shuts.
-      const lowest = start.value > 0 ? 0 : maxLeft
-      const highest = start.value < 0 ? 0 : maxRight
-      // A slower release goes where the row would coast to at that speed, not where it let go.
-      const heading = flicked
-        ? Math.sign(velocity)
-        : halfLine(projectedRelease(offset.value, velocity))
-      const rest = heading < 0 ? maxLeft : heading > 0 ? maxRight : 0
-      offset.value = settle(Math.min(highest, Math.max(lowest, rest)), velocity, flicked)
-    })
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(enabled)
+        .activeOffsetX([-12, 12])
+        .failOffsetY([-10, 10])
+        .onBegin(() => {
+          start.value = offset.value
+          pastHalf.value = halfLine(offset.value)
+          runOnJS(touched)()
+        })
+        .onUpdate((event) => {
+          const x = start.value + event.translationX
+          // Past the actions the row stretches; a side with no action stays put.
+          offset.value =
+            x > maxRight
+              ? maxRight + (maxRight > 0 ? rubberBand(x - maxRight, rowWidth) : 0)
+              : x < maxLeft
+                ? maxLeft - (maxLeft < 0 ? rubberBand(maxLeft - x, rowWidth) : 0)
+                : x
+          const side = halfLine(offset.value)
+          if (side !== pastHalf.value) {
+            pastHalf.value = side
+            if (side !== 0) {
+              runOnJS(triggerEdgeBump)()
+            }
+          }
+        })
+        .onEnd((event) => {
+          // oxlint-disable-next-line react/purity -- runs when the drag ends, never during render.
+          dragEndedAt.value = Date.now()
+          const velocity = event.velocityX
+          const flicked = Math.abs(velocity) > COMMIT_VELOCITY.row
+          // One step per release: a shut row opens either way, an open one only shuts.
+          const lowest = start.value > 0 ? 0 : maxLeft
+          const highest = start.value < 0 ? 0 : maxRight
+          // A slower release goes where the row would coast to at that speed, not where it let go.
+          const heading = flicked
+            ? Math.sign(velocity)
+            : halfLine(projectedRelease(offset.value, velocity))
+          const rest = heading < 0 ? maxLeft : heading > 0 ? maxRight : 0
+          offset.value = settle(Math.min(highest, Math.max(lowest, rest)), velocity, flicked)
+        }),
+    [
+      dragEndedAt,
+      enabled,
+      halfLine,
+      maxLeft,
+      maxRight,
+      offset,
+      pastHalf,
+      rowWidth,
+      settle,
+      start,
+      touched
+    ]
+  )
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
   // Hidden at rest, so the action can't show through a rounded group's antialiased corners.
@@ -184,28 +236,28 @@ export function SwipeRowActions({
     [offset, maxLeft]
   )
   // The click a drag release produces belongs to the drag, not to the row.
-  const guardDragRelease = (onPress: () => void) => () => {
-    if (Date.now() - dragEndedAt.value >= DRAG_CLICK_WINDOW_MS) {
-      onPress()
-    }
-  }
+  const guardDragRelease = useCallback(
+    (onPress: () => void) => () => {
+      if (Date.now() - dragEndedAt.value >= DRAG_CLICK_WINDOW_MS) {
+        onPress()
+      }
+    },
+    [dragEndedAt]
+  )
   // A tap on an open row closes it rather than pressing the row.
-  const guardPress = (onPress: () => void) => () => {
-    if (Date.now() - dragEndedAt.value < DRAG_CLICK_WINDOW_MS) {
-      return
-    }
-    if (offset.value !== 0) {
-      row.shut()
-      return
-    }
-    onPress()
-  }
-  if (!leading && trailingActions.length === 0) {
-    return children(
-      (onPress) => onPress,
-      (onPress) => onPress
-    )
-  }
+  const guardPress = useCallback(
+    (onPress: () => void) => () => {
+      if (Date.now() - dragEndedAt.value < DRAG_CLICK_WINDOW_MS) {
+        return
+      }
+      if (offset.value !== 0) {
+        row.shut()
+        return
+      }
+      onPress()
+    },
+    [dragEndedAt, offset, row]
+  )
   // `fromRight` counts trailing actions in from the row's right edge.
   const renderAction = (action: SwipeRowAction, fromRight: number | null) => {
     const Icon = action.icon

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'reac
 import { AccessibilityInfo, Animated, Platform, RefreshControl, View } from 'react-native'
 import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import { TransientToast } from '../../components/feedback/TransientToast'
+import { DesktopLinkPairingBanner } from '../../components/host-connection/DesktopLinkPairingBanner'
+import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
 import type { CollapsingTitle } from '../../components/nav-bar/PageTitle'
 import { WorktreeListRow } from '../../worktree/row-presentation/WorktreeListRow'
@@ -79,6 +81,7 @@ export function HostWorkspaceList({
     state
   } = controller
   const { rawSections, sections, repoById } = sectionsResult
+  const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const bots = useMobileBotsListParts(controller)
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered within SLOW_PENDING_MS spins on its header.
@@ -309,9 +312,23 @@ export function HostWorkspaceList({
       />
     )
 
+  // A per-connection fact, not a transient notice: mounted under the title only when shown, with no animation owners.
+  const desktopLinkBanner =
+    chatsHidden && connState === 'connected' ? (
+      <DesktopLinkPairingBanner onRepair={() => router.push('/pair-scan')} />
+    ) : null
+  const listHeader = desktopLinkBanner ? (
+    <>
+      {pageTitle?.element}
+      {desktopLinkBanner}
+    </>
+  ) : (
+    pageTitle?.element
+  )
+
   return (
     <>
-      {hasRows ? null : pageTitle?.element}
+      {hasRows ? null : listHeader}
 
       {controller.feed?.kind === 'reopen' ? (
         <HostWorkspaceListReopen aboveRows={sections.length > 0} />
@@ -322,13 +339,17 @@ export function HostWorkspaceList({
       {hasRows && (
         <Animated.SectionList
           ref={activeWorktreeScroll.sectionListRef}
-          ListHeaderComponent={pageTitle?.element}
+          ListHeaderComponent={listHeader}
           ListFooterComponent={listState ?? undefined}
           onScroll={pageTitle?.collapsing.onScroll}
           {...pageTitle?.collapsing.touchHandlers}
           scrollEventThrottle={16}
           sections={folds.sections}
           extraData={colorScheme}
+          initialNumToRender={16}
+          maxToRenderPerBatch={12}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           keyExtractor={({ row, view }) => view.sectionListKey ?? getWorktreeRowIdentity(row)}
           stickySectionHeadersEnabled={false}
           // Why: keep the search IME up while tapping clear.

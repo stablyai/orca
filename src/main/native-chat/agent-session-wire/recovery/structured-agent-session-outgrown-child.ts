@@ -72,7 +72,7 @@ function picksNewLaunchModel(
 /** Loop-free while a start launches under the account `current` reads; a read that throws is no
  *  answer, so unreadable account evidence replaces nothing. In one home, the account key a start
  *  would record now tells accounts apart (agy swaps its one login there). */
-async function launchedUnderOtherAccount(
+export async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
   currentKey: (() => string | null) | undefined
@@ -175,23 +175,25 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const reason =
     child.phase !== 'starting' && !child.close && facts.signedOut
       ? 'signed-out'
-      : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
-        ? 'model'
-        : (await launchedWithOtherPermissionMode(
-              session.child,
-              deps.launchPermission,
-              deps.permissionRequiresAcquisition
-            ))
-          ? 'permission-mode'
-          : (await launchedUnderOtherAccount(
+      : child.phase !== 'starting' && !child.close && facts.usageLimited
+        ? 'usage-limit'
+        : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
+          ? 'model'
+          : (await launchedWithOtherPermissionMode(
                 session.child,
-                deps.launchAccountHome,
-                deps.launchAccountKey
+                deps.launchPermission,
+                deps.permissionRequiresAcquisition
               ))
-            ? 'account'
-            : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
-              ? 'tools'
-              : null
+            ? 'permission-mode'
+            : (await launchedUnderOtherAccount(
+                  session.child,
+                  deps.launchAccountHome,
+                  deps.launchAccountKey
+                ))
+              ? 'account'
+              : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
+                ? 'tools'
+                : null
   if (
     reason === null ||
     structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||

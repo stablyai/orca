@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest'
+import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import {
   claudeCompactingOnScreen,
   claudeReplyScreen,
-  claudeTurnDoneOnScreen
+  claudeTurnDoneOnScreen,
+  unwrapTerminalLines
 } from './claude-model-wait-screen'
 
 const FOOTER = '  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt'
@@ -62,5 +65,78 @@ it('ignores wrapped footer and spinner rows at narrow widths and still detects w
   expect(claudeReplyScreen(narrow)).toBe(claudeReplyScreen(wide))
   expect(
     claudeTurnDoneOnScreen(['⏺ Reading the config', '✻ Cooked for 8m 52s', '· done 1:31 AM', '❯'])
+  ).toBe(true)
+})
+
+it('preserves spinner tokens across 80 -> 32 -> 80 wrap and detects wrapped done lines at 24 and 35 columns', async () => {
+  const spinner = '✻ Zigzagging… (10m 8s · ↓ 1.2k tokens)'
+  const wide = ['⏺ Reading the config', spinner, '❯', FOOTER]
+  // At 32 columns, "tokens)" splits into "t" + "okens)".
+  const narrow32 = [
+    '⏺ Reading the config',
+    spinner.slice(0, 32),
+    spinner.slice(32),
+    '❯',
+    FOOTER.slice(0, 32),
+    FOOTER.slice(32)
+  ]
+  expect(claudeReplyScreen(narrow32)).toBe(claudeReplyScreen(wide))
+  expect(claudeReplyScreen(narrow32)).toContain('↓ 1.2k')
+
+  // At 24 columns, "· done" splits into "· do" + "ne".
+  const doneLine = '✻ Cooked for 8m 52s · done 1:31 AM · 1 shell still running'
+  const wrapAt = (text: string, cols: number): string[] => {
+    const out: string[] = []
+    for (let i = 0; i < text.length; i += cols) {
+      out.push(text.slice(i, i + cols).trimEnd())
+    }
+    return out
+  }
+  expect(claudeTurnDoneOnScreen(['⏺ Reply', ...wrapAt(doneLine, 24), '❯'])).toBe(true)
+  // At 35 columns, "· 1 shell still running" starts a wrapped continuation row with "· ".
+  expect(claudeTurnDoneOnScreen(['⏺ Reply', ...wrapAt(doneLine, 35), '❯'])).toBe(true)
+
+  // With a real headless emulator, unwrapped logical lines stay identical across 80 -> 32 -> 80 and 24/35 cols.
+  for (const cols of [24, 32, 35, 80]) {
+    const emulator = new HeadlessEmulator({ cols, rows: 20 })
+    try {
+      await emulator.write(`⏺ Reading the config\r\n${spinner}\r\n❯\r\n${FOOTER}\r\n`)
+      const proj = projectTerminalVisibleLines(emulator)
+      const logical = unwrapTerminalLines(proj.lines, proj.tailRows)
+      expect(claudeReplyScreen(logical)).toBe(claudeReplyScreen(wide))
+    } finally {
+      emulator.dispose()
+    }
+  }
+  for (const cols of [24, 35]) {
+    const emulator = new HeadlessEmulator({ cols, rows: 20 })
+    try {
+      await emulator.write(`⏺ Reply\r\n${doneLine}\r\n❯\r\n${FOOTER}\r\n`)
+      const proj = projectTerminalVisibleLines(emulator)
+      const logical = unwrapTerminalLines(proj.lines, proj.tailRows)
+      expect(claudeTurnDoneOnScreen(logical, { logical: true })).toBe(true)
+    } finally {
+      emulator.dispose()
+    }
+  }
+
+  // A distinct active status row after an earlier turn's done line is never read as done.
+  const activeAfterDone = [
+    '✻ Cooked for 8m 52s · done 1:31 AM',
+    '· Waiting for API response · will retry in 3m 32s',
+    '❯'
+  ]
+  expect(claudeTurnDoneOnScreen(activeAfterDone, { logical: true })).toBe(false)
+  expect(claudeTurnDoneOnScreen(activeAfterDone)).toBe(false)
+
+  // A 3-row hard-wrapped done line without wrap metadata still finds "· done".
+  expect(
+    claudeTurnDoneOnScreen([
+      '⏺ Reply',
+      '✻ Cooked for 8m 52s · done',
+      '1:31 AM',
+      '· 1 shell still running',
+      '❯'
+    ])
   ).toBe(true)
 })

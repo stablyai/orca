@@ -41,6 +41,19 @@ export function getInactiveProviderUsage(
   return list.find((u) => u.accountId === accountId) ?? null
 }
 
+function unstampedUsage(limits: ProviderRateLimits | null | undefined): ProviderRateLimits | null {
+  const metadata = limits?.usageMetadata
+  if (
+    metadata &&
+    ('readingAccount' in metadata ||
+      'attemptedAccount' in metadata ||
+      'authFailureAccount' in metadata)
+  ) {
+    return null
+  }
+  return limits ?? null
+}
+
 type UsageAccount = {
   id: string
   managedAuthRuntime?: 'host' | 'wsl'
@@ -72,7 +85,7 @@ export function getAccountUsageReadings(
     target.runtime === 'wsl' ? (target.wslDistro ?? activeSlot?.wslDistro ?? null) : null
   // A host that predates the stamp reads only System default while it has no saved accounts.
   const unstampedSystemDefault =
-    !activeSlot && snapshot[provider].accounts.length === 0 ? active : null
+    snapshot[provider].accounts.length === 0 ? unstampedUsage(active) : null
   return (account) =>
     account
       ? // Saved accounts are read in their own runtime's login, whichever target is shown.
@@ -89,8 +102,7 @@ export function getAccountUsageReadings(
         }))
 }
 
-/** System default's reading from the slot it names; the loading flag is the live one while it is
- *  selected, else the one the host sets on its reserved entry. */
+/** System default usage, including legacy readings that identify the login without a stamp. */
 export function getSystemDefaultProviderUsage(
   snapshot: AccountsSnapshot,
   provider: ProviderKey,
@@ -98,18 +110,31 @@ export function getSystemDefaultProviderUsage(
   readingFor: AccountUsageReadings = getAccountUsageReadings(snapshot, provider)
 ): { limits: ProviderRateLimits | null; isFetching: boolean } {
   const limits = readingFor(null)
+  const target =
+    provider === 'claude' ? snapshot.rateLimits.claudeTarget : snapshot.rateLimits.codexTarget
+  const active = getActiveProviderRateLimits(snapshot, provider)
+  // Older Claude hosts name the native login even when a saved account shares it.
+  const legacyActive =
+    provider === 'claude' &&
+    target.runtime === 'host' &&
+    active?.usageMetadata?.authProvenance === 'system'
+      ? unstampedUsage(active)
+      : null
   if (activeAccountId === null) {
-    const fetching = getActiveProviderRateLimits(snapshot, provider)?.status === 'fetching'
-    return { limits, isFetching: fetching }
+    return { limits: limits ?? legacyActive, isFetching: active?.status === 'fetching' }
   }
-  // A Codex target in WSL selects that distro's own login, which the host keeps no reading for.
-  const usageId = hostSystemDefaultUsageId(
-    provider,
-    provider === 'codex' ? snapshot.rateLimits.codexTarget : undefined
-  )
-  // A host re-reading an unselected login flags the entry, not the reading's status.
+  // The reserved entry identifies the native System default login even on older hosts.
+  const usageId = hostSystemDefaultUsageId(provider, target)
   const entry = usageId ? getInactiveProviderUsage(snapshot, provider, usageId) : null
-  return { limits, isFetching: entry?.isFetching === true }
+  const legacyCached = unstampedUsage(entry?.rateLimits)
+  const legacy =
+    legacyActive && (!legacyCached || legacyActive.updatedAt >= legacyCached.updatedAt)
+      ? legacyActive
+      : legacyCached
+  return {
+    limits: limits ?? legacy,
+    isFetching: entry?.isFetching === true
+  }
 }
 
 // System-default logins still fetch quota without managed accounts. Show successful provider or any window data; empty unavailable/error means no credentials.
@@ -143,13 +168,19 @@ export function getWindowResetLabel(window: RateLimitWindow | null, now: number)
 /** Every other provider the host reports usage for, in the host's order; Claude and Codex have their own sections. */
 export function getOtherUsageProviders(snapshot: AccountsSnapshot): ProviderRateLimits[] {
   const providers: ProviderRateLimits[] = []
+  const seen = new Set<string>(['claude', 'codex'])
   for (const [slot, value] of Object.entries(snapshot.rateLimits)) {
     if (slot === 'claude' || slot === 'codex') {
       continue
     }
     const parsed = ProviderRateLimitsSchema.safeParse(value)
     // Hidden or signed-out providers come back idle or unavailable with no windows.
-    if (parsed.success && (hasUsageData(parsed.data) || parsed.data.status === 'error')) {
+    if (
+      parsed.success &&
+      !seen.has(parsed.data.provider) &&
+      (hasUsageData(parsed.data) || parsed.data.status === 'error')
+    ) {
+      seen.add(parsed.data.provider)
       providers.push(parsed.data)
     }
   }

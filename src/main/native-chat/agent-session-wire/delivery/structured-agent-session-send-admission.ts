@@ -1,10 +1,12 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   USER_MESSAGE_SOURCE,
   AGENT_MESSAGE_SOURCE
 } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
 import type {
   JournalContinuationLaunch,
@@ -18,21 +20,40 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import {
+  filterSupportedSwitchOptions,
+  queuedPickApprovalRefusal
+} from '../operations/structured-agent-session-provider-handoff'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
 export type StructuredSendAdmissionParams = {
-  envelope: { clientOperationId: string }
+  envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
+  optionsAgent?: StructuredAgentId
+  targetSelection?: StructuredAgentSessionTargetSelection
   userSend?: true
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
+  failedTurnContinuationOfTurnItemId?: string
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
+  expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 }
+
+export type StructuredSendHostParams = Pick<
+  StructuredSendAdmissionParams,
+  | 'expectedContinuationLaunch'
+  | 'expectedEpoch'
+  | 'admitting'
+  | 'failedTurnContinuationOfTurnItemId'
+>
 
 type SendContext = Pick<
   AgentSessionTurnContext,
@@ -44,6 +65,7 @@ type SendContext = Pick<
   | 'agents'
   | 'agent'
   | 'persistedOptions'
+  | 'currentWork'
 >
 
 /** Capture only live host authority; the writer decides and persists queue or immediate admission. */
@@ -65,7 +87,68 @@ export async function admitStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams,
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
-  const captured = captureStructuredExecutionOptions(ctx, params.options, params.selection)
+  const record = context.deps.store.getRecord?.(ctx.sessionId)
+  const pendingSwitch = record?.pendingProviderSwitch
+  let targetSelection = params.targetSelection
+  if (
+    targetSelection &&
+    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  ) {
+    ctx.logger.warn('dropping send target selection while provider switching is disabled', {
+      scope: 'send-target-selection',
+      sessionId: ctx.sessionId,
+      agent: targetSelection.agent
+    })
+    targetSelection = undefined
+  }
+  // A steer belongs to the child already running this turn; retain the draft selection for the
+  // next normal send but never route the steer through a different agent.
+  if (
+    targetSelection &&
+    params.delivery !== 'queue-if-active' &&
+    (await ctx.currentWork?.())?.working() === true
+  ) {
+    targetSelection = undefined
+  }
+  // Refused now, with a reason the composer words, rather than as a card that can never send.
+  const approvalRefusal =
+    targetSelection && record && targetSelection.agent !== record.provider
+      ? queuedPickApprovalRefusal(targetSelection.agent, record)
+      : undefined
+  if (approvalRefusal) {
+    return {
+      ok: false as const,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'pickDropsApprovals' },
+        approvalRefusal
+      )
+    }
+  }
+  const staleOptionsAgent = Boolean(
+    params.optionsAgent && record && params.optionsAgent !== record.provider
+  )
+  const staleSwitchFence = Boolean(
+    record?.providerSwitchedAtFence !== undefined &&
+    params.envelope.expectedRuntimeFence !== undefined &&
+    params.envelope.expectedRuntimeFence !== null &&
+    params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
+  )
+  // The card keeps the options it was composed with, as before picks, so turning switching off
+  // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
+  if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+    targetSelection = {
+      ...targetSelection,
+      options:
+        filterSupportedSwitchOptions(ctx.agents, targetSelection.agent, targetSelection.options) ??
+        {}
+    }
+  }
+  // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
+  const captured =
+    pendingSwitch || staleOptionsAgent || staleSwitchFence
+      ? { options: undefined }
+      : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
@@ -87,19 +170,33 @@ export async function admitStructuredAgentSessionSend(
           fence: ctx.fence,
           handoverRecorded: true,
           origin: params.userSend ? 'client' : 'host',
+          ...(params.usageLimitContinuation
+            ? { usageLimitContinuation: params.usageLimitContinuation }
+            : {}),
           ...(source ? { source } : {}),
-          options: captured.options
+          options: captured.options,
+          ...(targetSelection ? { targetSelection } : {})
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
-        deliveryMode: params.delivery === 'queue-if-active' ? 'queue' : 'steer',
+        // Never steer a message meant for a newly selected harness into the old harness's running turn.
+        deliveryMode:
+          pendingSwitch || targetSelection || params.delivery === 'queue-if-active'
+            ? 'queue'
+            : 'steer',
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
-          : {}),
+          : params.failedTurnContinuationOfTurnItemId !== undefined
+            ? {
+                continuationOfTurnItemId: params.failedTurnContinuationOfTurnItemId,
+                continuationMode: 'failed-turn' as const
+              }
+            : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
-          : {})
+          : {}),
+        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
       },
       () => {
         try {

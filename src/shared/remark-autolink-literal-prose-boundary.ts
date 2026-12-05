@@ -95,10 +95,10 @@ export function remarkAutolinkLiteralProseBoundary(
         continue
       }
       const split = pieces.flatMap((piece, index) => {
-        if (index % 2 === 1) {
-          return [{ type: 'text', value: piece }]
+        if (!piece) {
+          return []
         }
-        return piece ? parseInline(piece) : []
+        return index % 2 === 1 ? [{ type: 'text', value: piece }] : parseInline(piece)
       })
       emphasizeCutUrl(children, split, pieces[0], source, literal.start)
       for (const part of split) {

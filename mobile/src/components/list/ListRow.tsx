@@ -6,7 +6,7 @@ import {
   type AccessibilityActionEvent,
   type AccessibilityActionInfo
 } from 'react-native'
-import { Check, ChevronRight } from 'lucide-react-native'
+import { Check, ChevronRight, ChevronsUpDown } from 'lucide-react-native'
 import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/haptics'
 import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -25,10 +25,10 @@ export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
 type ListRowProps = {
   title: string
-  /** Title clamp. One line unless a caller needs more, or wrapTitle lets it run on. */
-  titleLines?: number
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
+  /** With wrapTitle, the most lines it wraps to before it cuts off. */
+  titleLines?: number
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
   titleEllipsis?: 'middle' | 'email'
   subtitle?: string
@@ -62,8 +62,10 @@ type ListRowProps = {
   valueIcon?: ReactNode
   /** Anything after the value: a switch, a badge, a spinner. */
   accessory?: ReactNode
-  /** Draws a chevron: the row opens a picker or another screen. */
+  /** Draws ›: the row pushes another page, or a page inside its sheet. */
   navigates?: boolean
+  /** Draws ⇕: the row opens a picker for its value over this page. */
+  picker?: boolean
   /** Draws a check: the row is the picked option. */
   selected?: boolean
   /** A checkbox row that draws its own tick: its state for screen readers. */
@@ -92,11 +94,11 @@ type ListRowProps = {
   testID?: string
 }
 
-/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron or check. */
+/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
-  titleLines = 1,
   wrapTitle = false,
+  titleLines,
   titleEllipsis,
   subtitle,
   subtitleMono = false,
@@ -115,6 +117,7 @@ export function ListRow({
   valueIcon,
   accessory,
   navigates = false,
+  picker = false,
   selected,
   checked,
   expanded,
@@ -153,7 +156,7 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : titleLines}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}
@@ -219,6 +222,7 @@ export function ListRow({
       {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
       {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
       {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
     </>
   )
   if (onPress === undefined) {

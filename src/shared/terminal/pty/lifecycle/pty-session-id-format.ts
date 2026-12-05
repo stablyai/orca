@@ -1,6 +1,8 @@
 /** Share minted-session parsing across main/renderer hydration and memory attribution; divergent copies caused REMOTE mislabels. */
 
 import { parseWorkspaceKey } from '../../../workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../workspace/identity/person-workspace-key'
+import { parseAppSshPtyId } from '../../../remote-runtime/ssh/ssh-pty-id'
 
 export const PTY_SESSION_ID_SEPARATOR = '@@'
 export const WORKTREE_ID_SEPARATOR = '::'
@@ -13,13 +15,16 @@ export function decodeSavedLocalPtyId(sessionId: string): string {
 }
 
 /** Require @@ plus a valid Git/folder workspace identity; arbitrary UUIDs must not invent memory owners. Return null for unminted IDs. */
-export function parsePtySessionId(sessionId: string): { worktreeId: string | null } {
+export function parsePtySessionId(appPtyId: string): { worktreeId: string | null } {
+  // An SSH host's terminal carries its host's own id inside (`ssh:<conn>@@<id>`); that id is minted.
+  const sessionId = parseAppSshPtyId(appPtyId)?.relayPtyId ?? appPtyId
   const idx = sessionId.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
   if (idx <= 0) {
     return { worktreeId: null }
   }
   const candidate = sessionId.slice(0, idx)
-  if (parseWorkspaceKey(candidate)?.type === 'folder') {
+  // A teammate's own workspace in a shared agent's Home names its terminals as a folder does.
+  if (parseWorkspaceKey(candidate)?.type === 'folder' || isPersonWorkspaceKey(candidate)) {
     return { worktreeId: candidate }
   }
   // Empty halves around :: must not invent owners for memory attribution.

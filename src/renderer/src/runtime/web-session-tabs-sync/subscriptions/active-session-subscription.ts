@@ -48,6 +48,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import * as streamEvents from './session-tabs-stream-events'
 
 type Ref<T> = { current: T }
 
@@ -212,6 +213,11 @@ export function installActiveSessionTabsSubscription({
     return settle
   }
 
+  const streamEnded = (ended: () => void): void => {
+    ended()
+    streamEvents.noteSessionTabsStreamEnded({ environmentId, worktreeId: activeWorktreeId })
+  }
+
   const parking = installWindowVisibilitySubscriptionParking([
     {
       subscribe: (isCurrent, { ended }) =>
@@ -234,11 +240,11 @@ export function installActiveSessionTabsSubscription({
               }
               if (response.ok === false) {
                 console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
-                ended()
+                streamEnded(ended)
                 return
               }
               if (isSessionTabsStreamEnd(response.result)) {
-                ended()
+                streamEnded(ended)
                 return
               }
               const event = response.result as SessionTabsStreamEvent
@@ -259,6 +265,7 @@ export function installActiveSessionTabsSubscription({
                 runtimeId,
                 recoveryOptions
               )
+              streamEvents.noteSessionTabsStreamFrame(environmentId, activeWorktreeId, event)
               visibilitySnapshotReceipt.current(environmentId, event, frame, runtimeId)
               void applySnapshot(event, response, isCurrent, frame, recoveryOptions, runtimeId)
                 .catch((error) => {
@@ -280,20 +287,13 @@ export function installActiveSessionTabsSubscription({
             },
             onClose: () => {
               if (isCurrent()) {
-                ended()
+                streamEnded(ended)
               }
             }
           }
         ),
-      onSubscribeError: (error) => {
-        console.warn(
-          '[web-session-tabs-sync] failed to subscribe:',
-          error instanceof Error ? error.message : String(error)
-        )
-      },
-      onUnsubscribeError: (error) => {
-        console.warn('[web-session-tabs-sync] failed to unsubscribe:', error)
-      }
+      onSubscribeError: streamEvents.warnSessionTabsSubscribeFailed,
+      onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
     }
   ])
   return Object.assign(

@@ -150,6 +150,8 @@ export function combineInnerSigningBatch({
   let dedupedBytes = 0
   let cachedFiles = 0
   let cachedBytes = 0
+  let stagedNodeFiles = 0
+  let smallestCachedNode = null
 
   for (const arch of arches) {
     const listPath = join(inputDir, arch, 'inner-signing-list.txt')
@@ -181,7 +183,8 @@ export function combineInnerSigningBatch({
       const sourceBuf = readFileSync(sourcePath)
       const digest = sha256Buffer(sourceBuf)
       const keepPerArch = ALWAYS_STAGE_PER_ARCH.has(relPath)
-      const cacheFile = keepPerArch ? null : `${digest}${extname(relPath).toLowerCase()}`
+      const ext = extname(relPath).toLowerCase()
+      const cacheFile = keepPerArch ? null : `${digest}${ext}`
 
       if (cacheDir && cacheFile) {
         const cachedPath = join(cacheDir, cacheFile)
@@ -191,6 +194,12 @@ export function combineInnerSigningBatch({
             archEntries[relPath] = { source: 'cache', cacheFile }
             cachedFiles += 1
             cachedBytes += sourceBuf.length
+            if (
+              ext === '.node' &&
+              (smallestCachedNode === null || sourceBuf.length < smallestCachedNode.size)
+            ) {
+              smallestCachedNode = { arch, relPath, sourcePath, cacheFile, size: sourceBuf.length }
+            }
             continue
           }
           // Cached binary does not match this unsigned PE; drop it and re-sign cleanly.
@@ -214,9 +223,26 @@ export function combineInnerSigningBatch({
       }
       archEntries[relPath] = { source: 'signed', stagedPath, cacheFile }
       uniqueFiles += 1
+      if (ext === '.node') {
+        stagedNodeFiles += 1
+      }
     }
 
     entries[arch] = archEntries
+  }
+
+  // SignPath's windows-inner-binaries-zip requires at least one **/*.node match (min-matches="1").
+  // When every .node addon hits the signed PE cache, stage the smallest one so the batch stays valid.
+  if (stagedNodeFiles === 0 && smallestCachedNode !== null) {
+    const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedNode
+    const stagedPath = `${arch}/${relPath}`
+    const destPath = fromPosixPath(outputDir, stagedPath)
+    mkdirSync(dirname(destPath), { recursive: true })
+    copyFileSync(sourcePath, destPath)
+    entries[arch][relPath] = { source: 'signed', stagedPath, cacheFile }
+    uniqueFiles += 1
+    cachedFiles -= 1
+    cachedBytes -= size
   }
 
   writeFileSync(manifestPath, `${JSON.stringify({ version: 2, entries }, null, 2)}\n`)

@@ -1,8 +1,14 @@
 import { statSync } from 'node:fs'
-import { mkdir, stat } from 'node:fs/promises'
+import { lstat, mkdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { deriveCloneOwnerFromUrl, ensureCloneDestination } from './repo-clone-path'
+import {
+  claimCloneTarget,
+  cleanupClaimedCloneTarget,
+  deriveCloneOwnerFromUrl,
+  ensureCloneDestination
+} from './repo-clone-path'
 
 vi.mock('node:fs/promises', () => ({
   lstat: vi.fn(),
@@ -54,5 +60,17 @@ describe('deriveCloneOwnerFromUrl', () => {
         deriveCloneOwnerFromUrl
       )
     ).toEqual(['_git', '_git', '_git'])
+  })
+})
+
+it('reports an inaccessible clone target in strict cleanup', async () => {
+  const target = join(tmpdir(), 'incoming')
+  vi.mocked(lstat)
+    .mockResolvedValueOnce(statSync(tmpdir()))
+    .mockRejectedValueOnce(fsError('EACCES'))
+  const claimed = await claimCloneTarget(target)
+
+  await expect(cleanupClaimedCloneTarget(target, claimed, true)).rejects.toMatchObject({
+    code: 'EACCES'
   })
 })

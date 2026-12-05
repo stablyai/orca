@@ -53,7 +53,7 @@ export function formatDateRange(range: string, intlLocale: string = getIntlLocal
   if (Number.isNaN(days)) {
     return end
   }
-  const start = new Date(now.getTime() - days * 86_400_000)
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1))
   const startStr = start.toLocaleDateString(intlLocale, { month: 'short', day: 'numeric' })
   return `${startStr} – ${end}`
 }

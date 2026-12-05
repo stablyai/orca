@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
@@ -205,4 +205,108 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
     [THREAD, ['helper-old']],
     ['helper-a', ['helper-nested']]
   ])
+})
+
+it('passes remaining rebuild budget to each helper catch-up and stops immediately on abort', async () => {
+  let now = 10_000
+  const dateNow = vi.spyOn(Date, 'now').mockImplementation(() => now)
+  try {
+    const timeouts: [string, number][] = []
+    const spawn = (child: string) => ({
+      type: 'collabAgentToolCall',
+      id: `spawn-${child}`,
+      tool: 'spawnAgent',
+      status: 'completed',
+      receiverThreadIds: [child]
+    })
+    const loadedCalls: string[] = []
+    const connection = {
+      request: async (method: string) => {
+        loadedCalls.push(method)
+        return { data: [], nextCursor: null }
+      }
+    }
+    const { helpers, unrebuilt } = await rebuildKeptCodexHelpers({
+      connection,
+      sessionId: SESSION,
+      primaryThreadId: THREAD,
+      spawned: new Map([
+        ['h-1', { threadId: THREAD, turnId: 't-1', item: spawn('h-1') }],
+        ['h-2', { threadId: THREAD, turnId: 't-1', item: spawn('h-2') }],
+        ['h-3', { threadId: THREAD, turnId: 't-1', item: spawn('h-3') }]
+      ]),
+      followed: [],
+      working: new Map(),
+      primaryTurnIds: ['t-1'],
+      rebuildBudgetMs: 1_000,
+      catchUp: async (threadId, _helper, _onSpawn, _onTurnIds, timeoutMs) => {
+        timeouts.push([threadId, timeoutMs])
+        now += threadId === 'h-1' ? 700 : 400
+        return true
+      },
+      onError: () => {}
+    })
+    expect(timeouts).toEqual([
+      ['h-1', 1_000],
+      ['h-2', 300]
+    ])
+    expect(helpers).toEqual(['h-1', 'h-2', 'h-3'])
+    expect([...unrebuilt]).toEqual(['h-3'])
+
+    // Aborting mid-rebuild stops later helpers and skips loaded-thread discovery.
+    const controller = new AbortController()
+    const seenAfterAbort: string[] = []
+    loadedCalls.length = 0
+    await rebuildKeptCodexHelpers({
+      connection,
+      sessionId: SESSION,
+      primaryThreadId: THREAD,
+      spawned: new Map([
+        ['a-1', { threadId: THREAD, turnId: 't-1', item: spawn('a-1') }],
+        ['a-2', { threadId: THREAD, turnId: 't-1', item: spawn('a-2') }]
+      ]),
+      followed: [],
+      working: new Map(),
+      hadHelpers: true,
+      primaryTurnIds: ['t-1'],
+      signal: controller.signal,
+      catchUp: async (threadId) => {
+        seenAfterAbort.push(threadId)
+        controller.abort()
+        return false
+      },
+      onError: () => {}
+    })
+    expect(seenAfterAbort).toEqual(['a-1'])
+    expect(loadedCalls).toEqual([])
+
+    // Aborting while loaded-thread paging is in flight stops the next page from being requested.
+    const pageAbort = new AbortController()
+    let loadedPages = 0
+    await rebuildKeptCodexHelpers({
+      connection: {
+        request: async (method: string) => {
+          if (method === 'thread/loaded/list') {
+            loadedPages++
+            pageAbort.abort()
+            return { data: ['loaded-1'], nextCursor: 'page-2' }
+          }
+          return { thread: {} }
+        }
+      },
+      sessionId: SESSION,
+      primaryThreadId: THREAD,
+      spawned: new Map(),
+      followed: [],
+      working: new Map(),
+      hadHelpers: true,
+      primaryTurnIds: ['t-1'],
+      signal: pageAbort.signal,
+      catchUp: async () => true,
+      onError: () => {}
+    })
+    expect(loadedPages).toBe(1)
+  } finally {
+    dateNow.mockRestore()
+  }
 })

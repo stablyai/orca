@@ -4,6 +4,7 @@ import {
   formatScheduleRefusal,
   type AutomationScheduleRefusalHints
 } from './automation-schedule-refusal'
+import { canonicalAutomationSchedule } from './automation-schedule-canonical-form'
 
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 import {
@@ -58,7 +59,7 @@ const NO_OP_RRULE_PARTS = new Set([
 function parseRrule(rrule: string): ParsedRrule {
   const entries = new Map<string, string>()
   let ignoredPart: string | null = null
-  for (const part of rrule.split(';')) {
+  for (const part of canonicalAutomationSchedule(rrule).split(';')) {
     if (!part) {
       continue
     }

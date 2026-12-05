@@ -402,11 +402,6 @@ function WorktreeListRowComponent({
                   guardDragRelease(() => onToggleLineage({ row: item, view }))()
                 }}
               >
-                {view.lineageCollapsed ? (
-                  <ChevronRight size={12} color={colors.textSecondary} />
-                ) : (
-                  <ChevronDown size={12} color={colors.textSecondary} />
-                )}
                 <GitBranch size={12} color={colors.textSecondary} />
                 <Text style={styles.lineageToggleText}>
                   {count === 1
@@ -415,6 +410,11 @@ function WorktreeListRowComponent({
                         count
                       })}
                 </Text>
+                {view.lineageCollapsed ? (
+                  <ChevronRight size={12} color={colors.textSecondary} />
+                ) : (
+                  <ChevronDown size={12} color={colors.textSecondary} />
+                )}
               </Pressable>
             ) : null}
           </View>

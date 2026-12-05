@@ -2,7 +2,8 @@ import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspa
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import {
   getSkippedAncestorMessage,
-  type SkippedWorkspaceCleanupAncestor
+  type SkippedWorkspaceCleanupAncestor,
+  type WorkspaceCleanupBlockerIndex
 } from './workspace-cleanup-ancestor-skips'
 
 export type SkippedAncestorReclassification = {
@@ -13,17 +14,13 @@ export type SkippedAncestorReclassification = {
 // Late child settlement must recompute current blockers so provisional ancestor skips harden or lift.
 export function reclassifySkippedWorkspaceCleanupAncestors({
   skippedAncestors,
-  findBlockingDescendants,
+  blockerIndex,
   provisionallyBlocked,
-  failedCandidates,
   failures
 }: {
   skippedAncestors: SkippedWorkspaceCleanupAncestor[]
-  findBlockingDescendants: (
-    candidate: WorkspaceCleanupCandidate
-  ) => readonly WorkspaceCleanupCandidate[]
+  blockerIndex: WorkspaceCleanupBlockerIndex
   provisionallyBlocked: Set<WorkspaceCleanupCandidate>
-  failedCandidates: WorkspaceCleanupCandidate[]
   failures: WorkspaceCleanupFailure[]
 }): SkippedAncestorReclassification {
   const unblocked: WorkspaceCleanupCandidate[] = []
@@ -34,10 +31,10 @@ export function reclassifySkippedWorkspaceCleanupAncestors({
     let index = 0
     while (index < skippedAncestors.length) {
       const entry = skippedAncestors[index]
-      const blockers = findBlockingDescendants(entry.candidate)
+      const blockers = blockerIndex.findBlockingDescendants(entry.candidate)
       if (blockers.length === 0) {
         skippedAncestors.splice(index, 1)
-        removeArrayEntry(failedCandidates, entry.candidate)
+        blockerIndex.remove(entry.candidate)
         removeArrayEntry(failures, entry.failure)
         provisionallyBlocked.delete(entry.candidate)
         unblocked.push(entry.candidate)

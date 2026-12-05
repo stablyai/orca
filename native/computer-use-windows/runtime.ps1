@@ -2321,11 +2321,25 @@ function Get-OrcaPointerPoint($Element, $Record, $X, $Y, [string]$XName, [string
     if ($null -ne $Record) {
         $point = Get-OrcaElementScreenPoint $Element
         if ($null -eq $point) { throw "stale element frame; run get-app-state again and use a fresh element index" }
-        return $point
+        $screenX = [int]$point.x
+        $screenY = [int]$point.y
+    } else {
+        $localX = Get-OrcaRequiredNumber $X $XName
+        $localY = Get-OrcaRequiredNumber $Y $YName
+        $screenX = [int][Math]::Round($WindowFrame.x + $localX)
+        $screenY = [int][Math]::Round($WindowFrame.y + $localY)
+    }
+    if (
+        $screenX -lt $WindowFrame.x -or
+        $screenY -lt $WindowFrame.y -or
+        $screenX -ge ($WindowFrame.x + $WindowFrame.width) -or
+        $screenY -ge ($WindowFrame.y + $WindowFrame.height)
+    ) {
+        throw "point is outside the target window"
     }
     @{
-        x = [int][Math]::Round($WindowFrame.x + (Get-OrcaRequiredNumber $X $XName))
-        y = [int][Math]::Round($WindowFrame.y + (Get-OrcaRequiredNumber $Y $YName))
+        x = $screenX
+        y = $screenY
     }
 }
 

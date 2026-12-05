@@ -1,8 +1,8 @@
-import { spawnProcess } from '@orca/process-host'
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import type { ProviderProcessSpawner } from '../../../provider-process/provider-process-spawn'
 import { readWindowsProcessIdentityTableFresh } from '../../../windows/windows-process-table'
 import { windowsJobObjectApi, type WindowsJobObjectApi } from '../../../windows/windows-job-object'
+import { WindowsKillOnCloseJob } from '../../../windows/windows-kill-on-close-job'
 import { childrenByParent, descendants } from './codex-shared-host-process-reading'
 
 /** Set once a shared server's tree could not be held in its job; Windows chats then keep their
@@ -30,11 +30,8 @@ export function windowsSharedServersAvailable(): boolean {
  *  process a finished command left running stays a member and the server's close ends it. Children
  *  of a packaged (Microsoft Store) shell leave every job, so those it can't reach. */
 export class CodexSharedServerWindowsJob {
-  private ended = false
-
   private constructor(
-    private readonly api: WindowsJobObjectApi,
-    private readonly job: unknown,
+    private readonly job: WindowsKillOnCloseJob,
     private readonly readTable: typeof readWindowsProcessIdentityTableFresh
   ) {}
 
@@ -42,21 +39,13 @@ export class CodexSharedServerWindowsJob {
     api: WindowsJobObjectApi | null = windowsJobObjectApi(),
     readTable = readWindowsProcessIdentityTableFresh
   ): CodexSharedServerWindowsJob | null {
-    const job = api?.createKillOnCloseJob() ?? null
-    return api && job !== null ? new CodexSharedServerWindowsJob(api, job, readTable) : null
+    const job = WindowsKillOnCloseJob.create(api)
+    return job ? new CodexSharedServerWindowsJob(job, readTable) : null
   }
 
   /** Assigns the launcher the moment it exists, before it can start Codex; a launcher that wins
    *  that race is caught by holdsServer. */
-  readonly spawn: ProviderProcessSpawner = (spec) => {
-    const child = spawnProcess(spec)
-    if (child.pid !== undefined) {
-      // Same tick as the spawn: libuv holds the child's handle until the loop reaps its exit, so
-      // Windows can't have reused this pid yet.
-      this.api.assignProcessToJob(this.job, child.pid)
-    }
-    return child
-  }
+  readonly spawn: ProviderProcessSpawner = (spec) => this.job.spawn(spec)
 
   /** Opens the server with its launcher in this job, and ends the job after every close of it. */
   connect(connect: typeof spawnCodexAppServerConnection): typeof spawnCodexAppServerConnection {
@@ -118,7 +107,7 @@ export class CodexSharedServerWindowsJob {
     if (!tree.some((pid) => /^codex/i.test(byPid.get(pid)?.name ?? ''))) {
       return 'inconclusive'
     }
-    const members = tree.map((pid) => this.api.isProcessInJob(this.job, pid))
+    const members = tree.map((pid) => this.job.holds(pid))
     if (members.includes(false)) {
       return 'outside'
     }
@@ -127,14 +116,6 @@ export class CodexSharedServerWindowsJob {
 
   /** Ends every process still in the job, orphans included, and closes it. */
   terminate(): void {
-    if (this.ended) {
-      return
-    }
-    this.ended = true
-    try {
-      this.api.terminateJob(this.job)
-    } catch {
-      // Already closed.
-    }
+    this.job.terminate()
   }
 }

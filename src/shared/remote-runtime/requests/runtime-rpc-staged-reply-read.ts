@@ -9,11 +9,15 @@ import {
   type RuntimeRpcStagedReplyPart
 } from '../rpc/runtime-rpc-staged-reply'
 
+const MAX_PARALLEL_STAGED_PARTS = 6
+
 export type RuntimeRpcStagedReplyReadOptions = {
   /** Parses the joined reply; defaults to the remote-runtime structure budget. */
   parse?: (text: string) => unknown
   /** A longer reply answers `reply_too_large` without reading its parts. */
   maxLength?: number
+  /** The error code that names a kept reply; `reply_staged` unless the caller asked to read parts itself. */
+  code?: string
 }
 
 /** Swaps a `reply_staged` answer for the reply it names, read in parts; other answers pass through. */
@@ -24,7 +28,7 @@ export async function readRuntimeRpcStagedReply<TResult>(
   ) => Promise<RuntimeRpcResponse<RuntimeRpcStagedReplyPart>>,
   options: RuntimeRpcStagedReplyReadOptions = {}
 ): Promise<RuntimeRpcResponse<TResult>> {
-  if (response.ok || response.error.code !== RUNTIME_RPC_REPLY_STAGED_CODE) {
+  if (response.ok || response.error.code !== (options.code ?? RUNTIME_RPC_REPLY_STAGED_CODE)) {
     return response
   }
   const parsedHandle = RuntimeRpcStagedReplyHandleSchema.safeParse(response.error.data)
@@ -45,6 +49,39 @@ export async function readRuntimeRpcStagedReply<TResult>(
   }
   const parts: string[] = []
   let offset = 0
+  const knownOffsets = validatePartOffsets(handle.partOffsets, handle.length)
+  if (knownOffsets && knownOffsets.length > 1) {
+    // Fetch all non-final parts in parallel batches; hold back the final part so the host keeps replyId alive until earlier parts succeed.
+    const nonFinal = knownOffsets.slice(0, -1)
+    let shifted = false
+    for (
+      let cursor = 0;
+      cursor < nonFinal.length && !shifted;
+      cursor += MAX_PARALLEL_STAGED_PARTS
+    ) {
+      const batch = nonFinal.slice(cursor, cursor + MAX_PARALLEL_STAGED_PARTS)
+      const responses = await Promise.all(
+        batch.map((partOffset) => readPart({ replyId: handle.replyId, offset: partOffset }))
+      )
+      for (let index = 0; index < responses.length; index++) {
+        const part = responses[index]!
+        const requestedOffset = batch[index]!
+        if (!part.ok) {
+          return part
+        }
+        if (requestedOffset !== offset) {
+          shifted = true
+          break
+        }
+        const text = part.result?.text
+        if (typeof text !== 'string' || text.length === 0 || offset + text.length > handle.length) {
+          throw invalidStagedReply()
+        }
+        parts.push(text)
+        offset += text.length
+      }
+    }
+  }
   while (offset < handle.length) {
     const part = await readPart({ replyId: handle.replyId, offset })
     if (!part.ok) {
@@ -69,6 +106,23 @@ export async function readRuntimeRpcStagedReply<TResult>(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the envelope is validated; its result type is the caller's claim, as for a one-frame reply.
   return parsed.data as RuntimeRpcResponse<TResult>
+}
+
+function validatePartOffsets(
+  offsets: readonly number[] | undefined,
+  length: number
+): readonly number[] | null {
+  if (!offsets || offsets.length === 0 || offsets[0] !== 0) {
+    return null
+  }
+  for (let index = 1; index < offsets.length; index++) {
+    const prev = offsets[index - 1]!
+    const current = offsets[index]!
+    if (current <= prev || current >= length) {
+      return null
+    }
+  }
+  return offsets
 }
 
 function invalidStagedReply(): RemoteRuntimeClientError {
