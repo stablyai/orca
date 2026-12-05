@@ -27,6 +27,7 @@ export const AI_VAULT_AGENTS = [
   'kimi',
   'muse',
   'jcode',
+  'coda',
   'kiro',
   'dsh'
 ] as const satisfies readonly TuiAgent[]
@@ -90,6 +91,7 @@ export const AI_VAULT_AGENT_LABELS = {
   kimi: 'Kimi',
   muse: 'Muse',
   jcode: 'Jcode',
+  coda: 'Coda',
   kiro: 'Kiro',
   dsh: 'DeepSeek Harness'
 } as const satisfies Record<AiVaultAgent, string>

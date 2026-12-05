@@ -141,6 +141,12 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'dsh',
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
+  },
+  // Coda reads its own skill folders and expands slash commands in its TUI composer.
+  coda: {
+    skillPrefix: '/',
+    skillSourceOwner: 'coda',
+    expandsSlashCommandsFromText: true
   }
 }
 

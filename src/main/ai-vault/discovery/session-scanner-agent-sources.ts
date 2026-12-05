@@ -181,6 +181,15 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Exclude live journals and consolidated backups.
     filePredicate: (filePath) => basename(filePath).startsWith('session_')
   },
+  coda: {
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(
+        options.codaSessionsDir ?? join(process.env.CODA_HOME?.trim() || join(homedir(), '.coda'), 'sessions'),
+        wslHomeDirs,
+        ['.coda', 'sessions']
+      ),
+    extensions: ['.json']
+  },
   kiro: KIRO_AGENT_SOURCE,
   rovo: {
     rootDirs: (options, wslHomeDirs) =>

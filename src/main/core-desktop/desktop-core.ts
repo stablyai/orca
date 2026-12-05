@@ -56,6 +56,7 @@ export class DesktopCore {
   starNag: StarNagService | null = null
   uninstallRepoMaintenanceIdleGate: (() => Promise<void>) | null = null
   uninstallHookStatusRepublish: (() => void) | null = null
+  uninstallCodaSessionTitleWatcher: (() => void) | null = null
   repoMaintenanceShutdown: Promise<void> = Promise.resolve()
   watcherShutdownDone = false
   automations: AutomationService | null = null

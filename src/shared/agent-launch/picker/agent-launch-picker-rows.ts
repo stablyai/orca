@@ -172,6 +172,19 @@ export function buildNewTabAgentMenuRows(args: {
   ]
 }
 
+/** Why: coda's chat is terminal-backed (transcript read from its own store), not a structured
+ *  session, so the structured chat-program machinery never answers for it. Its CLI row carries
+ *  the chat surface directly when the local host detected the CLI. */
+export function withTerminalBackedChatRows(
+  rows: readonly NewTabAgentMenuRow[],
+  args: { local: boolean; detected: readonly TuiAgent[] | null }
+): NewTabAgentMenuRow[] {
+  const codaChatReady = args.local && (args.detected?.includes('coda') ?? false)
+  return rows.map((row) =>
+    row.kind === 'cli' && row.agent === 'coda' && codaChatReady ? { ...row, chat: true } : row
+  )
+}
+
 export function agentPickerHydrationQueue(
   entries: readonly AgentPickerEntry[],
   selected: () => TuiAgent | undefined
