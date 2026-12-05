@@ -27574,7 +27574,13 @@
         "linearTeam": "{{count}} Linear-Teams",
         "people": "{{count}} Personen",
         "linearProject_one": "einem Linear-Projekt",
-        "linearProject_other": "{{count}} Linear-Projekten"
+        "linearProject_other": "{{count}} Linear-Projekten",
+        "githubAccount_one": "einem GitHub-Konto",
+        "githubAccount_other": "{{count}} GitHub-Konten",
+        "slackWorkspace_one": "einem Slack-Workspace",
+        "slackWorkspace_other": "{{count}} Slack-Workspaces",
+        "linearWorkspace_one": "einem Linear-Arbeitsbereich",
+        "linearWorkspace_other": "{{count}} Linear-Arbeitsbereichen"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
