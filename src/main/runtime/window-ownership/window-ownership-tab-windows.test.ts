@@ -760,6 +760,7 @@ describe('tab windows (stage 2 §11 file 3)', () => {
         agentSessionIds: ['side-reopened']
       }
     ])
+    expect(h.service.groups.ownerOfTab(WS_ID, 'agent-session:side-reopened')).toBe(tabWindow)
     h.assertInvariants()
   })
 
@@ -816,6 +817,8 @@ describe('tab windows (stage 2 §11 file 3)', () => {
 
     expect(h.service.groups.ownerOfTab(WS_ID, homeTabId!)).toBe(MAIN_WINDOW_KEY)
     expect(h.service.groups.ownerOfTab(WS_ID, sideTabId!)).toBe(tabWindow)
+    expect(h.service.groups.ownerOfTab(WS_ID, 'agent-session:home-session')).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.groups.ownerOfTab(WS_ID, 'agent-session:side-session')).toBe(tabWindow)
     h.assertInvariants()
   })
 })

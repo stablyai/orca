@@ -1,5 +1,6 @@
 // Main's group level beside the workspace level: who draws each tab of a split workspace, and whose PTYs follow.
 
+import { isStructuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   filterWindowClaims,
   type WindowClaimMutationResult
@@ -75,7 +76,13 @@ export function ownerOfTab(
   if (tabId === undefined || !state.appliedGroups.has(ws)) {
     return owner
   }
-  const groupId = groupOfTab(read(ws), tabId)
+  const layout = read(ws)
+  let groupId = groupOfTab(layout, tabId)
+  if (groupId === undefined && layout && isStructuredAgentSessionHostTabId(tabId)) {
+    const sid = tabId.slice('agent-session:'.length)
+    const chat = layout.tabs.find((t) => t.kind === 'agent-session' && t.entityId === sid)
+    groupId = chat ? groupOfTab(layout, chat.id) : undefined
+  }
   return groupId === undefined ? owner : ownerOfGroup(ownershipLevelsOf(state), ws, groupId)
 }
 
