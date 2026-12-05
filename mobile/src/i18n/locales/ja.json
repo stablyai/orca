@@ -651,6 +651,7 @@
       "speed": "速度",
       "standard": "標準",
       "thinking": "思考",
+      "noEffortLevels": "利用できる推論レベルがありません",
       "toggleOption": "{{value0}}を切り替える",
       "ultra": "ウルトラ",
       "xhigh": "最高",
@@ -794,6 +795,7 @@
       "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
       "interruptedAfter": "{{value0}} 後に中断",
       "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
+      "waitingFor": "{{agent}} の応答を待っています…",
       "queueAfterStop": "停止後に実行するメッセージをキューに追加",
       "responding": "Agent が応答中です",
       "seconds_one": "{{count}}秒",
@@ -828,6 +830,7 @@
     },
     "useImageUpload": {
       "attachFailed": "添付に失敗しました。",
+      "imageCountLimit": "1 メッセージにつき画像は {{max}} 枚までです。他の画像を削除するか、スクリーンショットを分割してください。",
       "disconnected": "添付に失敗しました（接続切断）。",
       "imageTooLarge": "画像が大きすぎて添付できません。",
       "permissionDenied": "写真へのアクセスが拒否されました。"
