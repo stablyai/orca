@@ -51,6 +51,12 @@ describe('a chat-lineage start on a paired server', () => {
     expect(serverStartOptions(params)).toMatchObject({ spec: 'work' })
   })
 
+  it('forwards an inherited launch preference to the server that settles the mode', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the option filter reads only these fields.
+    const inherited = { spec: 'work', on: 'server', inheritedLaunchPreferences: true } as Params
+    expect(serverStartOptions(inherited)).toMatchObject({ inheritedLaunchPreferences: true })
+  })
+
   it('is honoured on the server only from the paired Orca coordinating the Run', () => {
     const runtime = runtimeWith([])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the caller kind is read for a paired claim.
