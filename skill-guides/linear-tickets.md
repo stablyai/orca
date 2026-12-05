@@ -73,6 +73,8 @@ ORCA linear project list --query <project-name> --workspace <workspaceId> --json
 
 Prefer IDs for automation. Names are accepted only when they exactly and uniquely match in the relevant team or workspace.
 
+Create a project with `ORCA linear project create --name <name> --team <key-or-id> --json`; repeat `--team` for a project shared by several teams in one workspace.
+
 `save-issue` matches Linear MCP's create-or-update shape: omit an issue target to create, or pass an id/`--current` to update. Repeated labels replace the complete label set. Use the literal `null` to clear assignee, estimate, due date, project, or parent.
 
 SSH/remoting note: when running through an SSH-backed remote Orca CLI, body files are only supported via stdin (`--body-file -`), not arbitrary remote file paths. Pipe or redirect the body content explicitly.

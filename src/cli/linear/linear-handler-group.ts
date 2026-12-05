@@ -15,6 +15,7 @@ export const LINEAR_HANDLER_GROUP: HandlerGroup = {
     'linear team states',
     'linear team labels',
     'linear project list',
+    'linear project create',
     'linear list',
     'linear status set',
     'linear assignee set',

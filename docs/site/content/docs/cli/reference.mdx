@@ -421,6 +421,7 @@ orca linear label add --current --label backend --json
 orca linear comment add --current --body "Investigating regression" --json
 orca linear attach --current --url https://example.com/repro --title "Repro" --json
 orca linear create --title "Flaky login test" --team ENG --priority high --json
+orca linear project create --name "Launch" --team ENG --target-date 2026-09-30 --json
 ```
 
 Run `orca linear --help` or `orca skills get orca-linear` for the version-matched list. Pass an explicit issue id (e.g. `ENG-123`) when a script may run outside an Orca-linked worktree.
