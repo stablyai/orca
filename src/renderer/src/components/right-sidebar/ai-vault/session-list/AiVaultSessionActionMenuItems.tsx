@@ -1,4 +1,6 @@
 import {
+  BookmarkMinus,
+  BookmarkPlus,
   Copy,
   FileJson,
   FolderOpen,
@@ -6,6 +8,7 @@ import {
   MessageSquarePlus,
   PanelTopOpen,
   Play,
+  StickyNote,
   Trash2
 } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -36,7 +39,11 @@ export function SessionActionMenuItems({
   onOpenCwd,
   onRevealArtifacts,
   deleteBlockedReason,
-  onDelete
+  onDelete,
+  bookmarked = false,
+  onToggleBookmark,
+  hasNote = false,
+  onEditNote
 }: {
   menuKind?: 'dropdown' | 'context'
   resumeDisabled: boolean
@@ -62,6 +69,11 @@ export function SessionActionMenuItems({
   // Null when Delete is offered; otherwise the tooltip explaining why it isn't.
   deleteBlockedReason: string | null
   onDelete?: () => void
+  bookmarked?: boolean
+  onToggleBookmark?: () => void
+  hasNote?: boolean
+  /** Offered on bookmarked rows only: the note belongs to the bookmark. */
+  onEditNote?: () => void
 }) {
   const t = useTranslate()
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
@@ -74,7 +86,8 @@ export function SessionActionMenuItems({
     !resumeHidden ||
     onResumeInNewChat ||
     onResumeInNewCli ||
-    onCopyResume
+    onCopyResume ||
+    onToggleBookmark
   )
   const deleteLabel = t('auto.components.right.sidebar.AiVaultSessionRow.delete', 'Delete')
   return (
@@ -122,6 +135,26 @@ export function SessionActionMenuItems({
             'auto.components.right.sidebar.AiVaultSessionRow.copyResumeCommand',
             'Copy Resume Command'
           )}
+        </Item>
+      ) : null}
+      {onToggleBookmark ? (
+        <Item onSelect={onToggleBookmark}>
+          {bookmarked ? (
+            <BookmarkMinus className="size-3.5" />
+          ) : (
+            <BookmarkPlus className="size-3.5" />
+          )}
+          {bookmarked
+            ? t('aiVault.bookmarks.remove', 'Remove Bookmark')
+            : t('aiVault.bookmarks.add', 'Add Bookmark')}
+        </Item>
+      ) : null}
+      {onEditNote ? (
+        <Item onSelect={onEditNote}>
+          <StickyNote className="size-3.5" />
+          {hasNote
+            ? t('aiVault.bookmarks.editNote', 'Edit Note…')
+            : t('aiVault.bookmarks.addNote', 'Add Note…')}
         </Item>
       ) : null}
       {onContinueInNewSession ? (

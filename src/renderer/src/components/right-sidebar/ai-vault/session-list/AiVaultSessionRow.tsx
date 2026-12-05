@@ -39,6 +39,14 @@ import { AiVaultSearchEvidence } from '../search/AiVaultSearchEvidence'
 import { useAiVaultSessionDisplayTitle } from './use-ai-vault-session-display-title'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
+import {
+  useAiVaultSessionBookmarkNote,
+  useAiVaultSessionBookmarks
+} from '../scope/ai-vault-session-bookmarks'
+import { aiVaultBookmarkKey } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
+import { toggleAiVaultSessionBookmark } from '../session-actions/ai-vault-session-bookmark-toggle'
+import { openAiVaultBookmarkNoteDialog } from '../session-actions/AiVaultBookmarkNoteDialog'
+import { SessionBookmarkNoteLine } from './SessionBookmarkNoteLine'
 
 export function VaultSessionRow({
   session,
@@ -114,6 +122,17 @@ export function VaultSessionRow({
   onPick?: () => void
 }) {
   const t = useTranslate()
+  const bookmarkSnapshot = useAiVaultSessionBookmarks()
+  const bookmarked = bookmarkSnapshot.keys.has(aiVaultBookmarkKey(session))
+  // Offered once the host's list is in: an older paired host keeps none, and a click before the
+  // list loads would have nothing to change.
+  const toggleBookmark =
+    bookmarkSnapshot.status === 'ready'
+      ? (): void => toggleAiVaultSessionBookmark(session)
+      : undefined
+  const bookmarkNote = useAiVaultSessionBookmarkNote(session)
+  const editNote =
+    bookmarked && toggleBookmark ? (): void => openAiVaultBookmarkNoteDialog(session) : undefined
   const resumeLabel = isAntigravityReferenceSession(session)
     ? t('aiVault.continueInCli', 'Continue in CLI')
     : defaultResumeLabel
@@ -241,9 +260,14 @@ export function VaultSessionRow({
           onRevealArtifacts={onRevealArtifacts}
           deleteBlockedReason={deleteBlockedReason}
           onRequestDelete={requestDelete}
+          bookmarked={bookmarked}
+          onToggleBookmark={toggleBookmark}
+          hasNote={bookmarkNote !== undefined}
+          onEditNote={editNote}
           actionsHidden={Boolean(onPick)}
         />
       </div>
+      {bookmarked && bookmarkNote ? <SessionBookmarkNoteLine note={bookmarkNote} /> : null}
       {searchHit ? <AiVaultSearchEvidence hit={searchHit} /> : null}
       {!detailsExpanded && !searchHit ? (
         <div className="mt-0.5 min-w-0 line-clamp-2 text-[12px] leading-4 text-muted-foreground">
@@ -321,6 +345,10 @@ export function VaultSessionRow({
           onRevealArtifacts={onRevealArtifacts}
           deleteBlockedReason={deleteBlockedReason}
           onDelete={requestDelete}
+          bookmarked={bookmarked}
+          onToggleBookmark={toggleBookmark}
+          hasNote={bookmarkNote !== undefined}
+          onEditNote={editNote}
         />
       </ContextMenuContent>
     </ContextMenu>

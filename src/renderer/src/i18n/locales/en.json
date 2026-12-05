@@ -17091,7 +17091,9 @@
             "currentProjectLower": "current project",
             "project": "Project",
             "hostScopeAriaLabel": "Session History host: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "bookmarksScope": "Bookmarks",
+            "bookmarkedSessionsLower": "bookmarked sessions"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Latest turns",
@@ -26243,6 +26245,43 @@
       "scannerBusy": "Too many session scans in flight. Wait a moment, then refresh.",
       "scannerMissing": "The session scanner is missing from this Orca install. Reinstalling Orca restores it.",
       "scannerStopped": "The session scanner stopped unexpectedly. Refresh to try again."
+    },
+    "bookmarks": {
+      "removed": "Bookmark removed",
+      "undo": "Undo",
+      "remove": "Remove Bookmark",
+      "add": "Add Bookmark",
+      "emptyTitle": "No bookmarked sessions",
+      "emptyDescription": "Hover a session and click its bookmark to keep it here.",
+      "notFoundTitle": "Bookmarked sessions not found",
+      "notFoundDescription": "They may be on a host that is offline or filtered out, or deleted.",
+      "bookmarked": "Bookmarked",
+      "addFailed": "Couldn't bookmark this session.",
+      "removeFailed": "Couldn't remove this bookmark.",
+      "limitReached": "You have reached the bookmark limit. Remove a bookmark to add another.",
+      "loadFailedTitle": "Couldn't load bookmarks",
+      "loadFailedDescription": "Check the connection to this host, then try again.",
+      "retry": "Try again",
+      "unavailableTitle": "Bookmarks need a newer host",
+      "unavailableDescription": "Update Orca on the computer this client is paired with to bookmark sessions.",
+      "paletteTitle": "Toggle Bookmark for This Chat",
+      "paletteDescription": "Keep the active chat in Session History’s Bookmarks, or remove it.",
+      "noSavedConversation": "This chat has no saved conversation in Session History yet.",
+      "addNote": "Add Note…",
+      "editNote": "Edit Note…",
+      "noteTitle": "Bookmark note",
+      "noteLabel": "Note",
+      "notePlaceholder": "Why you kept this session",
+      "noteCancel": "Cancel",
+      "noteSave": "Save",
+      "noteFailed": "Couldn't save the note.",
+      "noteNeedsNewerHost": "Update Orca on the computer this client is paired with to add notes.",
+      "verbs": {
+        "bookmark": "bookmark",
+        "bookmarkChat": "bookmark chat",
+        "unbookmark": "remove bookmark",
+        "save": "save chat"
+      }
     }
   },
   "common": {

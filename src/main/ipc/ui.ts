@@ -18,6 +18,11 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:mutateJiraSavedFilters'
 ] as const
 
+const UI_AI_VAULT_BOOKMARK_IPC_CHANNELS = [
+  'ui:getAiVaultBookmarks',
+  'ui:mutateAiVaultBookmarks'
+] as const
+
 let trustedUIRendererWebContentsId: number | null = null
 
 export function setTrustedUIRendererWebContentsId(webContentsId: number | null): void {
@@ -68,6 +73,10 @@ export function registerUIHandlers(
   registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
     registerUiJiraFilterHandlers(store, ipc)
+  })
+  registerLazyIpcHandleGroup(UI_AI_VAULT_BOOKMARK_IPC_CHANNELS, async (ipc) => {
+    const { registerUiAiVaultBookmarkHandlers } = await import('./ui-ai-vault-bookmarks-ipc')
+    registerUiAiVaultBookmarkHandlers(store, ipc)
   })
   ipcMain.handle('ui:get', () => {
     return store.getUI()
