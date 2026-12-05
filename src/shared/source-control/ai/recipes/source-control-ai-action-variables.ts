@@ -17,6 +17,7 @@ export const SOURCE_CONTROL_ACTION_VARIABLES: Record<AiActionId, SourceControlAc
   branchName: ['basePrompt', 'firstPrompt', 'assistantMessage'],
   conversationName: ['basePrompt', 'firstPrompt'],
   dictationCleanup: ['basePrompt'],
+  promptSuggestion: ['basePrompt', 'lastUserPrompt', 'lastAssistantMessage'],
   fixCommitFailure: ['basePrompt'],
   fixPushFailure: ['basePrompt'],
   fixChecks: ['basePrompt'],
@@ -80,6 +81,14 @@ export const SOURCE_CONTROL_ACTION_VARIABLE_INFO = {
   assistantMessage: {
     description: 'The initial agent response, when Orca has one available.',
     example: 'I will inspect the failing check, patch the issue, and run tests.'
+  },
+  lastUserPrompt: {
+    description: 'The user message that started the latest turn.',
+    example: 'Add retry handling to the upload client'
+  },
+  lastAssistantMessage: {
+    description: 'The agent reply from the latest completed turn.',
+    example: 'Added exponential backoff in uploader.ts and unit tests.'
   },
   linkedIssue: {
     description:

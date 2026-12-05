@@ -43,6 +43,8 @@ export type NativeChatGlobalSettings = {
   nativeChatComposerMarkdown?: boolean
   /** The agent's suggested next prompt in an empty composer. Absent means on. */
   nativeChatPromptSuggestions?: boolean
+  /** Opt-in fallback prompt suggestions for Antigravity and other agents without native prediction. Absent means off. */
+  nativeChatPromptSuggestionsFallback?: boolean
   /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
   nativeChatComposerDetails?: boolean
 }
@@ -207,4 +209,20 @@ export function nativeChatShowsPromptSuggestions(
   settings: { readonly nativeChatPromptSuggestions?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatPromptSuggestions !== false
+}
+
+/** Fallback prompt suggestions for Antigravity and other non-native agents require explicit opt-in. */
+export function nativeChatUsesPromptSuggestionFallback(
+  settings:
+    | {
+        readonly nativeChatPromptSuggestions?: unknown
+        readonly nativeChatPromptSuggestionsFallback?: unknown
+      }
+    | null
+    | undefined
+): boolean {
+  return (
+    nativeChatShowsPromptSuggestions(settings) &&
+    settings?.nativeChatPromptSuggestionsFallback === true
+  )
 }

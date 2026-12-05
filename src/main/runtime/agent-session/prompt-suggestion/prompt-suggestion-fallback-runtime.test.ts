@@ -1,0 +1,165 @@
+import { describe, expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { createPromptSuggestionFallbackController } from './prompt-suggestion-fallback-runtime'
+
+function makeSummary(
+  overrides: Partial<AgentSessionStatusSummary> = {}
+): AgentSessionStatusSummary {
+  return {
+    sessionId: 'chat-1',
+    workspaceId: 'ws-1',
+    agent: 'antigravity',
+    status: 'idle',
+    turnOutcome: 'success',
+    latestPrompt: 'Add unit tests for the uploader',
+    lastAssistantMessage: 'I added tests for retries and timeouts in uploader.test.ts.',
+    updatedAt: 1000,
+    ...overrides
+  }
+}
+
+describe('prompt suggestion fallback runtime', () => {
+  it('never runs without opt-in or for native suggestion providers', async () => {
+    const generateWithAdapter = vi.fn(async () => 'Run the full test suite')
+    const generateWithTextAgent = vi.fn(async () => 'Run the full test suite')
+    const publish = vi.fn()
+    const settings: {
+      nativeChatPromptSuggestions?: boolean
+      nativeChatPromptSuggestionsFallback?: boolean
+    } = {}
+
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => settings,
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isBotHome: () => false,
+      isWanted: () => true,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter,
+      generateWithTextAgent
+    })
+
+    await controller.observeStatus(makeSummary())
+    expect(generateWithAdapter).not.toHaveBeenCalled()
+    expect(generateWithTextAgent).not.toHaveBeenCalled()
+    expect(publish).not.toHaveBeenCalled()
+
+    settings.nativeChatPromptSuggestionsFallback = true
+    await controller.observeStatus(makeSummary({ agent: 'claude' }))
+    await controller.observeStatus(makeSummary({ agent: 'codex' }))
+    expect(generateWithAdapter).not.toHaveBeenCalled()
+    expect(publish).not.toHaveBeenCalled()
+  })
+
+  it('publishes once per settled turn for opted-in Antigravity sessions with interested readers', async () => {
+    const generateWithAdapter = vi.fn(async () => 'Suggestion: "Check typecheck next"')
+    const publish = vi.fn()
+    let wanted = false
+
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => ({
+        nativeChatPromptSuggestions: true,
+        nativeChatPromptSuggestionsFallback: true
+      }),
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isBotHome: () => false,
+      isWanted: () => wanted,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter,
+      generateWithTextAgent: vi.fn(async () => null)
+    })
+
+    await controller.observeStatus(makeSummary())
+    expect(generateWithAdapter).not.toHaveBeenCalled()
+
+    wanted = true
+    await controller.observeStatus(makeSummary())
+    expect(generateWithAdapter).toHaveBeenCalledTimes(1)
+    expect(publish).toHaveBeenCalledWith(
+      'chat-1',
+      expect.objectContaining({ text: 'Check typecheck next' })
+    )
+
+    // Unrelated status updates on the same turn do not re-generate.
+    await controller.observeStatus(makeSummary({ updatedAt: 2000 }))
+    expect(generateWithAdapter).toHaveBeenCalledTimes(1)
+  })
+
+  it('discards stale generation results if a new user turn starts while generating', async () => {
+    const deferred: { resolve: ((value: string | null) => void) | null } = { resolve: null }
+    const publish = vi.fn()
+    let controller!: ReturnType<typeof createPromptSuggestionFallbackController>
+
+    controller = createPromptSuggestionFallbackController({
+      getSettings: () => ({
+        nativeChatPromptSuggestionsFallback: true
+      }),
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isBotHome: () => false,
+      isWanted: () => true,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter: () =>
+        new Promise<string | null>((resolve) => {
+          deferred.resolve = resolve
+        }),
+      generateWithTextAgent: vi.fn(async () => null)
+    })
+
+    const pending = controller.observeStatus(makeSummary())
+    await vi.waitFor(() => expect(deferred.resolve).not.toBeNull())
+    await controller.observeStatus(makeSummary({ status: 'working' }))
+    deferred.resolve?.('Stale suggestion')
+    await pending
+
+    expect(publish).not.toHaveBeenCalled()
+  })
+
+  it('regenerates on repeated identical turns while suppressing duplicate idle projections after a null result', async () => {
+    const generateWithAdapter = vi.fn(async () => null)
+    const publish = vi.fn()
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => ({
+        nativeChatPromptSuggestionsFallback: true
+      }),
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isBotHome: () => false,
+      isWanted: () => true,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter,
+      generateWithTextAgent: vi.fn(async () => null)
+    })
+
+    await controller.observeStatus(makeSummary())
+    await controller.observeStatus(makeSummary({ updatedAt: 2000 }))
+    expect(generateWithAdapter).toHaveBeenCalledTimes(1)
+
+    await controller.observeStatus(makeSummary({ status: 'working' }))
+    await controller.observeStatus(makeSummary({ updatedAt: 3000 }))
+    expect(generateWithAdapter).toHaveBeenCalledTimes(2)
+    expect(publish).not.toHaveBeenCalled()
+  })
+})

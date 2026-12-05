@@ -129,7 +129,10 @@ export function prepareSourceControlReadOnlyPlan(input: {
   async function prepare(): Promise<CommitMessagePlan<GenerationArgument>> {
     const { plan, target, signal } = input
     const naming = input.operation === 'conversation-name'
-    const toolFree = plan.toolFree === true || input.operation === 'dictation-cleanup'
+    const toolFree =
+      plan.toolFree === true ||
+      input.operation === 'dictation-cleanup' ||
+      input.operation === 'prompt-suggestion'
     if (isNamingOnlyTextAgent(input.agentId)) {
       if (naming) {
         return plan

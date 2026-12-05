@@ -126,8 +126,10 @@ export class StructuredAgentSessionClientDelivery {
       readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
-      onPromptSuggestionInterest: (sessionId, wanted) =>
+      onPromptSuggestionInterest: (sessionId, wanted) => {
         this.deps().adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
+        this.deps().onPromptSuggestionInterest?.(sessionId, wanted)
+      }
     })
   }
 
@@ -162,9 +164,7 @@ export class StructuredAgentSessionClientDelivery {
     visit: Parameters<StructuredAgentSessionStatusFeed['publishSavedGroup']>[0]
   ): void => this.statusFeed.publishSavedGroup(visit)
 
-  publishStatus = (sessionId: string): void => {
-    this.statusFeed.publish(sessionId)
-  }
+  publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
 
   publishConversationName = (sessionId: string): void =>
     this.statusFeed.publishConversationName(sessionId)
