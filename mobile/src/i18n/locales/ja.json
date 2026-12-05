@@ -429,7 +429,9 @@
     "message": {
       "copyMessage": "メッセージをコピーする",
       "forkFromResponse": "この応答から分岐",
-      "moreActions": "その他の操作"
+      "moreActions": "その他の操作",
+      "readAloud": "読み上げ",
+      "stopReadingAloud": "読み上げを停止"
     },
     "messageActionsSheet": {
       "clipboardRejected": "クリップボードがテキストを受け付けませんでした。",

@@ -767,7 +767,9 @@
     "message": {
       "copyMessage": "메시지 복사",
       "forkFromResponse": "이 응답에서 분기",
-      "moreActions": "추가 작업"
+      "moreActions": "추가 작업",
+      "readAloud": "소리 내어 읽기",
+      "stopReadingAloud": "소리 내어 읽기 중지"
     },
     "messageActionsSheet": {
       "clipboardRejected": "클립보드에서 텍스트를 거부했습니다.",

@@ -436,7 +436,9 @@
     "message": {
       "copyMessage": "Copiar mensagem",
       "forkFromResponse": "Criar ramificação a partir desta resposta",
-      "moreActions": "Mais ações"
+      "moreActions": "Mais ações",
+      "readAloud": "Ler em voz alta",
+      "stopReadingAloud": "Parar de ler em voz alta"
     },
     "messageActionsSheet": {
       "clipboardRejected": "A área de transferência rejeitou o texto.",

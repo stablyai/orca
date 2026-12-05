@@ -436,7 +436,9 @@
     "message": {
       "copyMessage": "Copier le message",
       "forkFromResponse": "Créer une branche à partir de cette réponse",
-      "moreActions": "Plus d’actions"
+      "moreActions": "Plus d’actions",
+      "readAloud": "Lire à voix haute",
+      "stopReadingAloud": "Arrêter la lecture à voix haute"
     },
     "messageActionsSheet": {
       "clipboardRejected": "Le presse-papiers a refusé le texte.",

@@ -443,7 +443,9 @@
     "message": {
       "copyMessage": "Копировать сообщение",
       "forkFromResponse": "Создать ответвление от этого ответа",
-      "moreActions": "Другие действия"
+      "moreActions": "Другие действия",
+      "readAloud": "Прочитать вслух",
+      "stopReadingAloud": "Остановить чтение вслух"
     },
     "messageActionsSheet": {
       "clipboardRejected": "Не удалось записать текст в буфер обмена.",

@@ -10,6 +10,7 @@ import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { MobileNativeChatReadAloudButton } from './MobileNativeChatReadAloudButton'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
 /** Copy, then ⋯ for the rest (time, select, fork), under an agent's reply. */
@@ -33,6 +34,9 @@ export function MobileNativeChatResponseActions({
           padded
           accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
         />
+      ) : null}
+      {message.role === 'assistant' && copyText.length > 0 ? (
+        <MobileNativeChatReadAloudButton messageId={message.id} markdown={copyText} />
       ) : null}
       <Pressable
         style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
