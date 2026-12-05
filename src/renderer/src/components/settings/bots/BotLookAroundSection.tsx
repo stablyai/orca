@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useBotActivity } from '@/components/bots/use-bot-activity'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
@@ -41,6 +41,7 @@ import {
 } from '../../../../../shared/bots/bot-look-around-times'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
+import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { lookAroundLine } from '@/components/bots/bot-settings-row-states'
 import {
   SettingsRow,
@@ -52,7 +53,6 @@ import { BotLookAroundStatus } from './BotLookAroundStatus'
 import { BotLookAroundTimes } from './BotLookAroundTimes'
 import { BotLookAroundZone } from './BotLookAroundZone'
 import { useLookAroundEdit } from './use-look-around-edit'
-import { lookEditScheduleKey } from './look-around-edit-intent'
 
 const CUSTOM = 'custom'
 
@@ -81,6 +81,11 @@ export function BotLookAroundSection({
   const readError = useLookAroundReadError(bot)
   const failing = useLookAroundFailing(bot)
   const hostLabel = useBotHostLabel(bot.hostId)
+  const { hostId } = bot
+  // Edits here start from the host's saved schedule, not a copy from before a save elsewhere.
+  useEffect(() => {
+    void refreshBotHost(hostId)
+  }, [hostId])
   const [focus, setFocus] = useState(setting.focus)
   const [savedFocus, setSavedFocus] = useState(setting.focus)
   // Unsaved Custom times, `sent` once handed to a save: a newer save from elsewhere then replaces
@@ -93,8 +98,7 @@ export function BotLookAroundSection({
     status,
     readError
   )
-  const schedule = lookEditScheduleKey(setting)
-  const [savedSchedule, setSavedSchedule] = useState(schedule)
+  const [savedTimes, setSavedTimes] = useState(setting.times)
   // The draft a landed save acknowledged or replaced: close never sends it again, so a later save
   // from elsewhere wins. A sent draft no save has landed since is tried again on close.
   const [clearedDraft, setClearedDraft] = useState<TimesDraft | null>(null)
@@ -109,9 +113,9 @@ export function BotLookAroundSection({
     }
     change({ times })
   }
-  if (schedule !== savedSchedule) {
+  if (setting.times !== savedTimes && !sameTimes(setting.times ?? [], savedTimes)) {
     // A save landed: it acknowledges a matching draft, and replaces one already sent.
-    setSavedSchedule(schedule)
+    setSavedTimes(setting.times)
     if (draft && (draft.sent || sameTimes(draft.times, setting.times))) {
       setDraft(null)
       setClearedDraft(draft)

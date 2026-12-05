@@ -80,14 +80,13 @@ export function useLookAroundFailing(bot: Bot | null): number {
   return failing.useCount(bot)
 }
 
-/** Reads the host's saved setting before an edit that needs custom times or a zone. */
-export async function probeLookAroundSetting(bot: Bot): Promise<BotLookAround | null> {
+/** Asks the bot's host, before an edit that needs it, whether it keeps custom times and a zone.
+ *  Says why not, and saves nothing, when it can't or doesn't answer. */
+export async function lookAroundHostTakesCustom(bot: Bot): Promise<boolean> {
   try {
     statusRead.request(bot)
-    const { setting } = await callBotRpc<LookAroundStatus>(bot, 'bots.lookAround.get', {
-      botId: bot.id
-    })
-    return setting
+    await callBotRpc(bot, 'bots.lookAround.get', { botId: bot.id })
+    return true
   } catch (error) {
     toast.error(
       hasRuntimeRpcErrorCode(error, 'method_not_found')
@@ -100,7 +99,7 @@ export async function probeLookAroundSetting(bot: Bot): Promise<BotLookAround | 
             'Couldn’t reach this bot’s computer. Nothing was saved.'
           )
     )
-    return null
+    return false
   }
 }
 

@@ -2,17 +2,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import {
-  botLookAround,
-  patchLookAround,
-  type BotLookAround
-} from '../../../../../shared/bots/bot-look-around'
+import { patchLookAround, type BotLookAround } from '../../../../../shared/bots/bot-look-around'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { lookAroundEditorBot as base } from './look-around-editor.test-fixture'
 
 const probe = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('@/components/bots/use-look-around-status', () => ({
-  probeLookAroundSetting: async (bot: typeof base) => ((await probe()) ? botLookAround(bot) : null),
+  lookAroundHostTakesCustom: probe,
   refreshLookAroundStatus: vi.fn()
 }))
 vi.mock('@/components/bots/bot-look-around-copy', () => ({
