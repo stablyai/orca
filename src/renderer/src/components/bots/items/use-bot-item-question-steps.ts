@@ -126,8 +126,9 @@ export function useBotItemQuestionSteps(
       ? [oneLine]
       : []
   // A draft started on a picked line stays its answer, even once the line folds or the app restarts.
+  // Surfaces without a comment box pass null so they never read or overwrite the Items page's target.
   const target = useBotItemReplyTarget(
-    boxScope,
+    hasCommentBox ? boxScope : null,
     open,
     boxEmpty,
     botItemWaitsOnNoQuestion(item, asked, eventsRead),

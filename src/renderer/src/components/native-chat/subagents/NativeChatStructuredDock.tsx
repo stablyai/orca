@@ -14,7 +14,6 @@ export function NativeChatStructuredDock(props: {
   part: 'chip' | 'approvals'
   hasWork: boolean
   bot?: Bot | null
-  strip?: React.ReactNode
   renderStrip?: (botQuestions?: BotChatOpenQuestionsProp) => React.ReactNode
   target: RuntimeClientTarget
   party: string | null
@@ -25,7 +24,6 @@ export function NativeChatStructuredDock(props: {
       hasWork={props.hasWork}
       bot={props.bot ?? null}
       isVisible={props.isVisible}
-      strip={props.strip}
       renderStrip={props.renderStrip}
     />
   ) : (
@@ -37,13 +35,11 @@ function WorkerChip({
   hasWork,
   bot,
   isVisible,
-  strip,
   renderStrip
 }: {
   hasWork: boolean
   bot: Bot | null
   isVisible: boolean
-  strip?: React.ReactNode
   renderStrip?: (botQuestions?: BotChatOpenQuestionsProp) => React.ReactNode
 }) {
   // Subscribe inside the dock leaf so item updates re-render only the dock, never the chat pane root.
@@ -59,9 +55,7 @@ function WorkerChip({
       : undefined
   return hasWork || botQuestions ? (
     <WorkerChipPortal>
-      <NativeChatWorkerDockFrame overlay>
-        {renderStrip ? renderStrip(botQuestions) : strip}
-      </NativeChatWorkerDockFrame>
+      <NativeChatWorkerDockFrame overlay>{renderStrip?.(botQuestions)}</NativeChatWorkerDockFrame>
     </WorkerChipPortal>
   ) : null
 }
