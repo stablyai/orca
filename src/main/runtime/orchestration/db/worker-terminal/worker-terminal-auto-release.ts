@@ -5,7 +5,6 @@ import {
   WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
-import type Database from '../../../../sqlite/sync-database'
 import type { OrchestrationDb } from '../orchestration-db'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 
@@ -48,41 +47,6 @@ export function armWorkerTerminalAutoReleaseStatement(
   if (changes > 0) {
     this.workerTerminalAutoReleaseListener?.()
   }
-}
-
-const ARMED_CACHE_INVALIDATE_FN = 'orca_armed_auto_release_changed'
-
-/** Invalidate the armed-pane cache only when armed membership or pane keys change (never on auto_release_at ticks or other tables). */
-export function installArmedAutoReleaseCacheInvalidation(
-  db: Database.Database,
-  onInvalidate: () => void
-): void {
-  db.function(ARMED_CACHE_INVALIDATE_FN, () => {
-    onInvalidate()
-    return null
-  })
-  db.exec(`
-    CREATE TEMP TRIGGER IF NOT EXISTS orca_armed_auto_release_insert
-    AFTER INSERT ON main.worker_terminal_resources
-    WHEN NEW.auto_release_dispatch_id = NEW.owner_dispatch_id
-      AND NEW.ownership_state = 'owned'
-      AND NEW.release_state = 'not_requested'
-    BEGIN SELECT ${ARMED_CACHE_INVALIDATE_FN}(); END;
-    CREATE TEMP TRIGGER IF NOT EXISTS orca_armed_auto_release_delete
-    AFTER DELETE ON main.worker_terminal_resources
-    WHEN OLD.auto_release_dispatch_id = OLD.owner_dispatch_id
-      AND OLD.ownership_state = 'owned'
-      AND OLD.release_state = 'not_requested'
-    BEGIN SELECT ${ARMED_CACHE_INVALIDATE_FN}(); END;
-    CREATE TEMP TRIGGER IF NOT EXISTS orca_armed_auto_release_update
-    AFTER UPDATE ON main.worker_terminal_resources
-    WHEN OLD.pane_key IS NOT NEW.pane_key
-      OR OLD.owner_dispatch_id IS NOT NEW.owner_dispatch_id
-      OR OLD.auto_release_dispatch_id IS NOT NEW.auto_release_dispatch_id
-      OR OLD.ownership_state IS NOT NEW.ownership_state
-      OR OLD.release_state IS NOT NEW.release_state
-    BEGIN SELECT ${ARMED_CACHE_INVALIDATE_FN}(); END;
-  `)
 }
 
 function queryArmedAutoReleasePaneKeys(db: OrchestrationDb): Set<string> {
