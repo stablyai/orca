@@ -116,6 +116,8 @@ export function eventLabel(trigger: AutomationEventKind): string {
       return translate('bots.automations.on.gmailNewEmail', 'On a new email')
     case 'calendar':
       return translate('bots.automations.on.calendarStartingSoon', 'Before a meeting starts')
+    case 'item':
+      return translate('bots.automations.on.itemNeedsYou', 'When an item needs you')
   }
 }
 

@@ -23,6 +23,7 @@ import {
 } from './automation-event-words'
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
+import { ITEM_TRIGGER_OPTIONS } from './automation-item-trigger-spec'
 import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
@@ -31,6 +32,7 @@ const ALL_SOURCES: readonly AutomationEventSource[] = [
   'github',
   'linear',
   ...GOOGLE_EVENT_SOURCES,
+  'item',
   'webhook'
 ]
 
@@ -55,6 +57,9 @@ export function formatAutomationTriggerOptions(
   const sources = offeredEventSources(only, bot).map((source) => {
     if (source === 'webhook') {
       return WEBHOOK_TRIGGER_OPTIONS
+    }
+    if (source === 'item') {
+      return ITEM_TRIGGER_OPTIONS
     }
     if (isGoogleTrigger({ source })) {
       return bot && !heard?.includes(source)
@@ -113,7 +118,7 @@ export function formatAutomationTriggerOptions(
     ...(bot?.cloudSignedOut ? [signedOutTriggerOptionsNote(bot)] : []),
     ...sources,
     'Besides these, only a time starts one: `--trigger` for a schedule, or `--once --by <ISO time>` alone for a one-time reminder ("in 10 minutes"). For an event that isn\'t listed, tell your owner instead of polling for it on a schedule. This list grows as connectors and Orca update: run this again before saying an event can\'t start one.',
-    "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. `orca skills get orca-cli --reference automations` has each source's fields."
+    "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only Slack, GitHub or Linear events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. Gmail, Calendar, webhook and item events have no thread, so their results go to the Chat (--results-to chat) or a channel. `orca skills get orca-cli --reference automations` has each source's fields."
   ].join('\n\n')
 }
 
