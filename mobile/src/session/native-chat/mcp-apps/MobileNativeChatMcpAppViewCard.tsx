@@ -139,7 +139,7 @@ export const MobileNativeChatMcpAppViewCard = memo(function MobileNativeChatMcpA
         style={({ pressed }) => [styles.card, pressed && pressedStyle]}
       >
         {header}
-        <Text style={styles.notice}>{mobileNativeChatMcpAppViewFailureText(state.error)}</Text>
+        <Text style={styles.notice}>{mobileNativeChatMcpAppViewFailureText(state.error, t)}</Text>
       </Pressable>
     )
   }
@@ -193,7 +193,9 @@ export const MobileNativeChatMcpAppViewCard = memo(function MobileNativeChatMcpA
         </Pressable>
       </View>
       {callFailure ? (
-        <Text style={styles.notice}>{mobileNativeChatMcpAppViewCallFailureText(callFailure)}</Text>
+        <Text style={styles.notice}>
+          {mobileNativeChatMcpAppViewCallFailureText(callFailure, t)}
+        </Text>
       ) : null}
       {fullscreen ? (
         <MobileNativeChatMcpAppViewSheet
@@ -278,7 +280,7 @@ function MobileNativeChatMcpAppViewSheet({
         </View>
         {callFailure ? (
           <Text style={[styles.notice, styles.sheetNotice]}>
-            {mobileNativeChatMcpAppViewCallFailureText(callFailure)}
+            {mobileNativeChatMcpAppViewCallFailureText(callFailure, t)}
           </Text>
         ) : null}
       </View>
