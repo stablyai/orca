@@ -635,6 +635,7 @@
     "terminal.unsubscribe"
   ],
   "refused": [
+    "agentSession.releaseIdleProvider",
     "bots.composio.removeKey",
     "bots.github.unlink",
     "bots.linear.unlink",

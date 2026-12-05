@@ -5,9 +5,13 @@
 import { defineMethod } from '../../../core'
 import {
   requireInstalledStructuredHost,
-  requireStructuredCleanupHost
+  requireStructuredCleanupHost,
+  requireStructuredSessionHost
 } from '../creation/structured-agent-session-gate'
-import { HoldParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import {
+  HoldParams,
+  ReleaseIdleProviderParams
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
@@ -31,6 +35,17 @@ export const STRUCTURED_AGENT_SESSION_HOLD_METHODS = [
     handler: async (_params, ctx) => {
       requireStructuredCleanupHost(ctx)
       return { released: true as const }
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.releaseIdleProvider',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ReleaseIdleProviderParams,
+    handler: async ({ sessionId, expectedRuntimeFence }, ctx) => {
+      const host = requireStructuredSessionHost(ctx, sessionId)
+      const released = await host.releaseIdleSession(sessionId, { expectedRuntimeFence })
+      return { released: released === true }
     }
   })
 ]

@@ -186,6 +186,10 @@ export const HoldParams = lazyZodSchema(() =>
   z.object({ sessionId: SessionId, holderId: Identifier('Invalid holder id') }).strict()
 )
 
+export const ReleaseIdleProviderParams = lazyZodSchema(() =>
+  z.object({ sessionId: SessionId, expectedRuntimeFence: z.number().int().nonnegative() }).strict()
+)
+
 /** Host-derived restart offers; dismiss listed session IDs, or all when absent.
  * Clients only name sessions the host listed, avoiding unknown-key requests to older hosts. */
 export const RestartResumableParams = lazyZodSchema(() =>

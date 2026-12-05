@@ -117,11 +117,35 @@ export class StructuredAgentSessionIdleSweep {
 
   /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps
    *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
-  async release(sessionId: string, anyway = false, onlyAccountKey?: string): Promise<void> {
-    const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
+  async release(
+    sessionId: string,
+    request: boolean | { expectedRuntimeFence: number } = false,
+    onlyAccountKey?: string
+  ): Promise<boolean | void> {
+    if (typeof request !== 'boolean') {
+      return this.releaseProviderAtFence(sessionId, request.expectedRuntimeFence)
+    }
+    const window = (): 0 | null => (request ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
       await this.sweepSession(sessionId, 0, window, onlyAccountKey)
     }
+  }
+
+  private async releaseProviderAtFence(
+    sessionId: string,
+    expectedRuntimeFence: number
+  ): Promise<boolean> {
+    const child = this.deps.sessions.get(sessionId)?.child
+    if (
+      this.deps.isDisposed() ||
+      child?.phase !== 'ready' ||
+      child.fence !== expectedRuntimeFence
+    ) {
+      return false
+    }
+    const window = (): 0 | null => (this.deps.sessions.get(sessionId)?.child === child ? 0 : null)
+    await this.sweepSession(sessionId, 0, window)
+    return !this.deps.sessions.get(sessionId)?.child
   }
 
   private idleWindow(): number | null {

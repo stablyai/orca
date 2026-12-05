@@ -146,6 +146,35 @@ it('stops an idle chat agent on the outgoing account at the switch, then resumes
   expect(chat.conversation()).toEqual(conversation)
 })
 
+it('releases only the exact idle provider and preserves its conversation', async () => {
+  const chat = await idleClaudeChat()
+  const child = chat.child()!
+  const conversation = chat.conversation()
+  expect(
+    await chat.rig.host.releaseIdleSession(SESSION, { expectedRuntimeFence: child.fence + 1 })
+  ).toBe(false)
+  expect(chat.child()).toBe(child)
+
+  expect(
+    await chat.rig.host.releaseIdleSession(SESSION, { expectedRuntimeFence: child.fence })
+  ).toBe(true)
+  expect(chat.child()).toBeUndefined()
+  await chat.sendAfterStop()
+  expect(chat.child()).not.toBe(child)
+  expect(chat.conversation()).toEqual(conversation)
+})
+
+it('keeps a provider with an active turn on an exact idle release request', async () => {
+  const chat = await idleClaudeChat()
+  await chat.rig.workingSend()
+  await chat.openTurn()
+  const child = chat.child()!
+  expect(
+    await chat.rig.host.releaseIdleSession(SESSION, { expectedRuntimeFence: child.fence })
+  ).toBe(false)
+  expect(chat.child()).toBe(child)
+})
+
 it('lets a running turn finish on its account', async () => {
   const chat = await idleClaudeChat()
   await chat.rig.workingSend()
