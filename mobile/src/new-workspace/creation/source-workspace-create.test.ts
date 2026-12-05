@@ -32,7 +32,7 @@ const workItemSelection = {
 
 describe('createWorkspaceFromComposerSource work-item launch routing', () => {
   it('routes task-backed creates through agent.launchReplay when the host advertises draft-prompt support', async () => {
-    const calls: Array<{ method: string; params: unknown }> = []
+    const calls: { method: string; params: unknown }[] = []
     const client: RpcClient = {
       ...createFakeRpcClient(),
       sendRequest: async (method, params) => {
@@ -114,7 +114,7 @@ describe('createWorkspaceFromComposerSource work-item launch routing', () => {
   })
 
   it('keeps legacy worktree.create with startupDraft on hosts that lack draft-prompt capability', async () => {
-    const calls: Array<{ method: string; params: unknown }> = []
+    const calls: { method: string; params: unknown }[] = []
     const client: RpcClient = {
       ...createFakeRpcClient(),
       sendRequest: async (method, params) => {

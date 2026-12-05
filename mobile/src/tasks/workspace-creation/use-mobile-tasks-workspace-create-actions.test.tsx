@@ -140,7 +140,7 @@ function mountCreateActions(overrides: {
 
 describe('useMobileTasksWorkspaceCreateActions agent.launch routing', () => {
   it('routes Tasks workspace creation through agent.launchReplay for Pi and seeds the structured chat draft', async () => {
-    const calls: Array<{ method: string; params: unknown }> = []
+    const calls: { method: string; params: unknown }[] = []
     const navigated: string[] = []
     const client: RpcClient = {
       ...createFakeRpcClient(),
@@ -223,7 +223,7 @@ describe('useMobileTasksWorkspaceCreateActions agent.launch routing', () => {
   })
 
   it('scopes capability reads and agent.launchReplay to a remote server repo execution host', async () => {
-    const calls: Array<{ method: string; executionHost?: unknown }> = []
+    const calls: { method: string; executionHost?: unknown }[] = []
     const navigated: string[] = []
     const client: RpcClient = {
       ...createFakeRpcClient(),
