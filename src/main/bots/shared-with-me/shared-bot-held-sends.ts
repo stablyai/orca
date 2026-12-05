@@ -89,6 +89,13 @@ export class SharedBotHeldSends {
     }
   }
 
+  /** Drops per-account in-memory held states when switching accounts; persisted rows stay on disk. */
+  reset(): void {
+    this.states.clear()
+    this.heldAtRead.clear()
+    this.uploads.clear()
+  }
+
   /** A cloud read begins; its answer settles the holds taken before it began. */
   beginRead(): number {
     return ++this.reads

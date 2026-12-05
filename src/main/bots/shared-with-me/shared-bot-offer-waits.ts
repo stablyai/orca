@@ -30,6 +30,12 @@ export class SharedBotOfferWaits {
     return link !== 'live' && this.accepting.has(shareId)
   }
 
+  /** Drops pending offer waits when switching away from an account. */
+  clear(): void {
+    this.accepting.clear()
+    this.owed.length = 0
+  }
+
   /** The next read's delay: at once while an accept is owed its wait, else the usual pace. */
   nextReadMs(...usual: Parameters<typeof sharedBotsPollMs<SharedBotHostEntry>>): number | null {
     return this.owed.length > 0 ? 0 : sharedBotsPollMs(...usual)

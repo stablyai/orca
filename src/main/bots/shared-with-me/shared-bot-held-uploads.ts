@@ -66,6 +66,12 @@ export class SharedBotHeldUploads {
     }
   }
 
+  /** Drops in-memory uploads when switching away from an account. */
+  clear(): void {
+    this.open.clear()
+    this.kept.clear()
+  }
+
   /**
    * Sends `agentSession.send` live. Attachments kept here while the host was away (a message too
    * large to hold, sent again once it is back) go to the host's store first and the send names them

@@ -12,7 +12,10 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
     deps: SharedBotHostsDeps,
     private readonly switchedOn: () => boolean
   ) {
-    super(deps)
+    super({
+      ...deps,
+      canClaim: () => switchedOn() && (deps.canClaim?.() ?? true)
+    })
   }
 
   override start(before?: Promise<unknown>): void {

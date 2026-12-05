@@ -204,7 +204,12 @@ describe('an account switch while a shares read is out', () => {
       answerLate()
       await outstanding
 
-      // That read was share-1's one wait for its offer, so only its connecting state ends.
+      // Signed in as grace, ada's share is hidden and the late share-2 answer was dropped.
+      expect(hosts.views()).toEqual([])
+      expect(accepted).toHaveLength(keptAccepts)
+
+      // Switching back to ada shows share-1 intact, with share-2 never added.
+      account = 'ada'
       const settled = ({ accepting: _accepting, ...view }: (typeof kept)[number]) => view
       expect(hosts.views().map(settled)).toEqual(kept.map(settled))
       expect(accepted).toHaveLength(keptAccepts)

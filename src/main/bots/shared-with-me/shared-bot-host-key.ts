@@ -88,12 +88,20 @@ export function keptSharedHostRegistry(
     // Those whose host has made its offer, as `host` answers them; none while off.
     environmentIds: () =>
       on() ? listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])) : [],
-    // Off, the kept ones still count as kept, so their saved state survives, and every other
-    // removed host is cleaned up as for anyone with no shares at all.
-    keptEnvironmentIds: () =>
-      store.readEveryShare()
-        ? (on() ? listed() : store.list()).map((entry) => entry.environmentId)
-        : null,
+    // Off, or while another account is signed in, every account's kept shares still count as kept
+    // so their saved sessions and port forwards survive; revoked shares of the current account drop.
+    keptEnvironmentIds: () => {
+      if (!store.readEveryShare()) {
+        return null
+      }
+      const current = on() ? listed() : store.list()
+      return [
+        ...new Set([
+          ...store.otherAccountsEnvironmentIds(),
+          ...current.map((entry) => entry.environmentId)
+        ])
+      ]
+    },
     ready
   }
 }
