@@ -236,7 +236,11 @@ export function NativeChatEffortSlider({
           aria-hidden
           className={cn(
             'absolute inset-x-0 top-1.5 h-4 overflow-hidden rounded-full bg-primary/20 transition-colors duration-150 ease-out',
-            !off && 'group-hover/effort:bg-primary/28'
+            !off && 'group-hover/effort:bg-primary/28',
+            // With no thumb to carry the focus ring, the track carries the same one.
+            unplaced &&
+              !off &&
+              'outline-ring/50 outline-offset-1 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-1 group-focus-visible/effort:ring-primary/65'
           )}
         >
           <span className={cn(GLIDE, unplaced && 'invisible')} style={glide}>

@@ -164,6 +164,38 @@ it('shows and announces the unset text for an unknown value, and steps from no s
   expect(onValueChange).toHaveBeenLastCalledWith('low')
 })
 
+const TRACK_FOCUS_RING = [
+  'outline-ring/50',
+  'outline-offset-1',
+  'group-focus-visible/effort:outline-3',
+  'group-focus-visible/effort:ring-1',
+  'group-focus-visible/effort:ring-primary/65'
+]
+const trackOf = (slider: HTMLElement): HTMLElement => slider.firstElementChild as HTMLElement
+
+it('moves the focus ring to the track while no thumb shows, and keeps it on the thumb otherwise', () => {
+  for (const props of [
+    { value: undefined, unsetText: 'Default' },
+    { value: 'arguments', unsetLabel: 'Set by Arguments' }
+  ]) {
+    const { slider } = renderSlider(props)
+    expect(thumbOf(slider).className).toContain('invisible')
+    for (const cls of TRACK_FOCUS_RING) {
+      expect(trackOf(slider).classList.contains(cls), cls).toBe(true)
+    }
+    cleanup()
+  }
+  const { slider } = renderSlider({ value: 'high' })
+  for (const cls of TRACK_FOCUS_RING) {
+    expect(trackOf(slider).classList.contains(cls), cls).toBe(false)
+  }
+  expect(
+    slider
+      .querySelector('[data-effort-thumb]')!
+      .classList.contains('group-focus-visible/effort:outline-3')
+  ).toBe(true)
+})
+
 it('places the thumb and fill on a known level', () => {
   const { slider } = renderSlider({ value: 'high', unsetText: 'Default' })
   expect(slider.previousElementSibling!.textContent).toBe('high')
