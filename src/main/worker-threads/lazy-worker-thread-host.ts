@@ -8,7 +8,7 @@ export class LazyWorkerThreadHost<TResponse> {
   private cleanupListeners: (() => void) | null = null
   private reportedUnavailable = false
   private lastSpawnFailure: unknown
-  private retiring: { completion: Promise<void>; failure?: unknown } | null = null
+  private readonly retiring = new Set<{ completion: Promise<void>; failure?: unknown }>()
 
   constructor(
     private readonly options: {
@@ -23,6 +23,8 @@ export class LazyWorkerThreadHost<TResponse> {
       onUnavailable: (error: unknown) => void
       /** Native calls can delay termination; wait for exit before spawning another worker (#24572). */
       awaitRetirement?: boolean
+      /** Workers still exiting that a new spawn may run beside; past it, spawning waits (default 0). */
+      retiringSpawnAllowance?: number
       /** Usage ownership fences require exact exit proof after termination fails. */
       strictRetirement?: boolean
     }
@@ -33,7 +35,12 @@ export class LazyWorkerThreadHost<TResponse> {
   }
 
   get isRetiring(): boolean {
-    return this.retiring !== null
+    return this.retiring.size > 0
+  }
+
+  /** Workers still exiting forbid a new spawn. */
+  get blockedByRetirement(): boolean {
+    return this.retiring.size > (this.options.retiringSpawnAllowance ?? 0)
   }
 
   /** Why the last spawn failed, so callers can tell the user (e.g. a paused worker host). */
@@ -46,7 +53,7 @@ export class LazyWorkerThreadHost<TResponse> {
     if (this.worker) {
       return this.worker
     }
-    if (this.retiring) {
+    if (this.blockedByRetirement) {
       return null
     }
     try {
@@ -94,16 +101,14 @@ export class LazyWorkerThreadHost<TResponse> {
     const retirement: { completion: Promise<void>; failure?: unknown } = {
       completion: Promise.resolve()
     }
-    this.retiring = retirement
+    this.retiring.add(retirement)
     let proveExit!: () => void
     const exitProof = new Promise<void>((resolve) => {
       proveExit = resolve
     })
     const onExit = (): void => {
       worker.off('exit', onExit)
-      if (this.retiring === retirement) {
-        this.retiring = null
-      }
+      this.retiring.delete(retirement)
       proveExit()
     }
     worker.on('exit', onExit)
@@ -118,10 +123,13 @@ export class LazyWorkerThreadHost<TResponse> {
   }
 
   async retired(): Promise<void> {
-    const retirement = this.retiring
-    await retirement?.completion
-    if (this.retiring === retirement && retirement?.failure !== undefined) {
-      throw retirement.failure
+    const pending = [...this.retiring]
+    await Promise.all(pending.map((retirement) => retirement.completion))
+    const failed = pending.find(
+      (retirement) => this.retiring.has(retirement) && retirement.failure !== undefined
+    )
+    if (failed) {
+      throw failed.failure
     }
   }
 
