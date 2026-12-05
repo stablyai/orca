@@ -45,6 +45,8 @@ export function MobileHomeAgentsTab(props: {
   onBarHeightChange: (height: number) => void
   /** Absent while no computer is connected to start one on. */
   onNewWorkspace?: () => void
+  /** Grace period tracking for recently-read sessions. */
+  readGrace: { isWithinGracePeriod: (rowKey: string) => boolean }
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -77,13 +79,19 @@ export function MobileHomeAgentsTab(props: {
   // An unpaired computer's filter falls back to every computer.
   const hostFilter = hosts.some((host) => host.id === pickedHost) ? pickedHost : null
   const { now } = data.agentList
-  const list = useMemo(
-    () => buildAgentList(data.agentList, { view, hostFilter, query }),
-    [data.agentList, view, hostFilter, query]
-  )
+  const list = useMemo(() => {
+    // Add readGrace to the agentList input for grace period filtering
+    const agentListWithGrace = {
+      ...data.agentList,
+      readGrace: props.readGrace
+    }
+    return buildAgentList(agentListWithGrace, { view, hostFilter, query })
+  }, [data.agentList, view, hostFilter, query, props.readGrace])
   const nameDesktops = hosts.length > 1 && hostFilter === null
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
-  const unreadRows = listed.filter((row) => row.unread === true)
+  const unreadRows = listed.filter(
+    (row) => row.unread === true || props.readGrace.isWithinGracePeriod(row.key)
+  )
   const clearableRows = listed.filter((row) => row.clearable)
   const clearFinished = () => props.handlers.onClear(clearableRows)
   // The Done heading's Clear acts on Done alone; a failed agent under Failed stays.

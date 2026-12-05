@@ -10,6 +10,7 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
 import type { AgentActivityFailure } from './use-agent-activity-writes'
+import { useAgentListReadGrace } from './agent-list-read-grace'
 
 /**
  * Tap opens the agent's tab and marks it read; long-press offers it, its workspace, its title and
@@ -21,7 +22,8 @@ export function useAgentListRowActions(
   applyActivity: (
     rows: readonly AgentListRow[],
     change: AgentActivityChange
-  ) => Promise<AgentActivityFailure[]>
+  ) => Promise<AgentActivityFailure[]>,
+  readGrace: ReturnType<typeof useAgentListReadGrace>
 ) {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
@@ -70,6 +72,8 @@ export function useAgentListRowActions(
         // Like desktop opening a pane; a refusal here isn't worth interrupting the open.
         if (row.unread) {
           void applyActivity([row], { unread: false })
+          // Mark as gracefully read for the 5-minute grace period
+          readGrace.markRead(row.key)
         }
         open(row, true)
       },
@@ -86,7 +90,7 @@ export function useAgentListRowActions(
           { cleared: true }
         )
     }),
-    [applyActivity, change, open]
+    [applyActivity, change, open, readGrace]
   )
 
   const title = target?.title
