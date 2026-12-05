@@ -146,6 +146,13 @@ export const ProjectGroupHooksCheck = lazyZodSchema(() =>
   })
 )
 
+/** `projectGroup.setParent`: a null parent moves the group to the sidebar's top level. */
+export const ProjectGroupSetParent = lazyZodSchema(() =>
+  ProjectGroupSelector.extend({
+    parentGroupId: z.string().min(1).nullable()
+  })
+)
+
 export const ProjectGroupUpdateMany = lazyZodSchema(() =>
   z.object({
     mutations: z.array(ProjectGroupUpdate)
