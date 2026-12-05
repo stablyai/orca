@@ -8,6 +8,7 @@ import { spawnSuspendedChildInJob } from './windows-job-suspended-child'
  *  whose handle then closes) ends all of them. */
 export class WindowsKillOnCloseJob {
   private ended = false
+  private terminated = false
   /** The last spawn's root could not be put in the job, so its tree has no owner here. */
   unassigned = false
 
@@ -62,22 +63,26 @@ export class WindowsKillOnCloseJob {
    *  closing it would end them. */
   release(): boolean {
     if (this.ended) {
-      return true
+      return !this.terminated
     }
     this.ended = this.api.releaseJob?.(this.job) === true
     return this.ended
   }
 
   /** Ends every process still in the job, orphans included, and closes it. */
-  terminate(): void {
+  terminate(): boolean {
+    if (this.terminated) {
+      return true
+    }
     if (this.ended) {
-      return
+      return false
     }
     this.ended = true
     try {
-      this.api.terminateJob(this.job)
+      this.terminated = this.api.terminateJob(this.job) === true
     } catch {
-      // Already closed.
+      this.terminated = false
     }
+    return this.terminated
   }
 }
