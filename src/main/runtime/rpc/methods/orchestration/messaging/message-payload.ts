@@ -15,22 +15,17 @@ export function parseRemoteWorkerPayload(payload: string | undefined): Record<st
   }
 }
 
-export function parseMessageTaskId(payload: string | undefined): string | undefined {
-  if (!payload) {
-    return undefined
-  }
+export function readMessagePayload(payload: string | undefined): Record<string, unknown> {
   try {
-    const parsed: unknown = JSON.parse(payload)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? // SAFETY: JSON is narrowed to a non-array object before inspecting this optional field.
-        typeof (parsed as { taskId?: unknown }).taskId === 'string'
-        ? // SAFETY: The preceding check confirms this field is a string.
-          (parsed as { taskId: string }).taskId
-        : undefined
-      : undefined
+    return parseRemoteWorkerPayload(payload)
   } catch {
-    return undefined
+    return {}
   }
+}
+
+export function parseMessageTaskId(payload: string | undefined): string | undefined {
+  const { taskId } = readMessagePayload(payload)
+  return typeof taskId === 'string' ? taskId : undefined
 }
 
 /** The payload with its taskId replaced; only called for a payload parseMessageTaskId read a taskId from. */
