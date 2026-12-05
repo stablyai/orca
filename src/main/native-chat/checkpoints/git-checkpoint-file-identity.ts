@@ -2,61 +2,14 @@ import { constants as fsConstants } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
+export {
+  isSafeWslHostPosixPath,
+  resolveContainedHostTarget
+} from './git-checkpoint-path-containment'
 
 const CHUNK_BYTES = 64 * 1024
-
-function toHostFsPath(filePath: string, wslDistro: string | undefined): string {
-  return wslDistro && process.platform === 'win32'
-    ? toWindowsWslUncPath(filePath, wslDistro)
-    : filePath
-}
-
-/** Resolve `relPath` under `baseDir` with strict lexical workspace containment across POSIX, Windows, and WSL. */
-export function resolveContainedHostTarget(
-  baseDir: string,
-  relPath: string,
-  wslDistro?: string | null
-): { hostBaseDir: string; hostPath: string } | null {
-  const cleanRel = relPath.replace(/\/+$/, '')
-  if (!cleanRel || cleanRel === '.') {
-    return null
-  }
-  const parsedWsl = parseWslUncPath(baseDir)
-  if (parsedWsl) {
-    const joined = path.posix.resolve(parsedWsl.linuxPath, cleanRel)
-    const rel = path.posix.relative(parsedWsl.linuxPath, joined)
-    if (!rel || rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) {
-      return null
-    }
-    return {
-      hostBaseDir: toHostFsPath(parsedWsl.linuxPath, parsedWsl.distro),
-      hostPath: toHostFsPath(joined, parsedWsl.distro)
-    }
-  }
-  const distro = checkpointWslDistro(baseDir, wslDistro)
-  if (distro && baseDir.startsWith('/')) {
-    const rootPosix = path.posix.resolve(baseDir)
-    const joined = path.posix.resolve(rootPosix, cleanRel)
-    const rel = path.posix.relative(rootPosix, joined)
-    if (!rel || rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) {
-      return null
-    }
-    return {
-      hostBaseDir: toHostFsPath(rootPosix, distro),
-      hostPath: toHostFsPath(joined, distro)
-    }
-  }
-  const rootAbs = path.resolve(baseDir)
-  const targetAbs = path.resolve(rootAbs, cleanRel)
-  const rel = path.relative(rootAbs, targetAbs)
-  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-    return null
-  }
-  return { hostBaseDir: rootAbs, hostPath: targetAbs }
-}
 
 /** Lossless bigint stat tuple (`dev:ino:mode:size:mtimeNs:ctimeNs`) for file-identity checks. */
 export async function pathStatFingerprint(hostPath: string): Promise<string> {

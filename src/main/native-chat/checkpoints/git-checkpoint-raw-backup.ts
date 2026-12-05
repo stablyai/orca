@@ -19,26 +19,15 @@ type EntryLocation = {
   hostPath: string
   wslDistro?: string | null
   commitOid?: string
+  expectedBlobOid?: string
+  blockingAncestor?: boolean
 }
 
 type BackupEntry =
-  | (EntryLocation & { kind: 'absent'; expectedBlobOid?: string })
-  | (EntryLocation & {
-      kind: 'file'
-      backupPath: string
-      mode: number
-      preFingerprint: string
-      expectedBlobOid?: string
-      blockingAncestor?: boolean
-    })
-  | (EntryLocation & { kind: 'moved'; backupPath: string; expectedBlobOid?: string })
-  | (EntryLocation & {
-      kind: 'symlink'
-      target: string
-      preFingerprint: string
-      expectedBlobOid?: string
-      blockingAncestor?: boolean
-    })
+  | (EntryLocation & { kind: 'absent' })
+  | (EntryLocation & { kind: 'file'; backupPath: string; mode: number; preFingerprint: string })
+  | (EntryLocation & { kind: 'moved'; backupPath: string })
+  | (EntryLocation & { kind: 'symlink'; target: string; preFingerprint: string })
 
 function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
@@ -73,10 +62,14 @@ export class RawWorkspaceBackup {
     wslDistro?: string | null,
     expectedBlobOid?: string,
     commitOid?: string,
-    blockingAncestor = false
+    blockingAncestor = false,
+    approvedDirectoryIds?: ReadonlyMap<string, string>
   ): Promise<void> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
-    if (!resolved || this.entries.has(resolved.hostPath)) {
+    if (!resolved) {
+      throw new Error(`Unsafe or out-of-workspace path during restore backup: ${relPath}`)
+    }
+    if (this.entries.has(resolved.hostPath)) {
       return
     }
     const { hostBaseDir, hostPath } = resolved
@@ -87,6 +80,10 @@ export class RawWorkspaceBackup {
       hostPath,
       wslDistro,
       ...(commitOid ? { commitOid } : {})
+    }
+    const extra = {
+      ...(expectedBlobOid ? { expectedBlobOid } : {}),
+      ...(blockingAncestor ? { blockingAncestor: true } : {})
     }
     if (!blockingAncestor && (await this.captureBlockingAncestor(baseDir, relPath, wslDistro))) {
       this.entries.set(hostPath, {
@@ -114,19 +111,17 @@ export class RawWorkspaceBackup {
     const preFingerprint = `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
     if (info.isSymbolicLink()) {
       const target = await readlink(hostPath)
-      this.entries.set(hostPath, {
-        ...loc,
-        kind: 'symlink',
-        target,
-        preFingerprint,
-        ...(expectedBlobOid ? { expectedBlobOid } : {}),
-        ...(blockingAncestor ? { blockingAncestor: true } : {})
-      })
+      this.entries.set(hostPath, { ...loc, kind: 'symlink', target, preFingerprint, ...extra })
       return
     }
     if (info.isDirectory()) {
-      const moved = await this.moveOutPath(baseDir, relPath, wslDistro, expectedBlobOid, commitOid)
-      if (moved !== 'moved') {
+      if (approvedDirectoryIds?.get(hostPath) !== `${info.dev}:${info.ino}`) {
+        throw new Error(`Refused to replace unverified directory during restore: ${relPath}`)
+      }
+      if (
+        (await this.moveOutPath(baseDir, relPath, wslDistro, expectedBlobOid, commitOid)) !==
+        'moved'
+      ) {
         throw new Error(`Could not move directory before restore: ${relPath}`)
       }
       return
@@ -135,14 +130,14 @@ export class RawWorkspaceBackup {
       await assertParentContainedInRoot(hostBaseDir, hostPath)
       const backupPath = path.join(this.backupDir, `blob-${++this.counter}`)
       await copyFileNoFollow(hostPath, backupPath)
+      const mode = Number(info.mode & 0o7777n)
       this.entries.set(hostPath, {
         ...loc,
         kind: 'file',
         backupPath,
-        mode: Number(info.mode & 0o7777n),
+        mode,
         preFingerprint,
-        ...(expectedBlobOid ? { expectedBlobOid } : {}),
-        ...(blockingAncestor ? { blockingAncestor: true } : {})
+        ...extra
       })
       return
     }
@@ -160,7 +155,7 @@ export class RawWorkspaceBackup {
       current = current ? `${current}/${segments[i]}` : segments[i]!
       const ancestor = resolveContainedHostTarget(baseDir, current, wslDistro)
       if (!ancestor) {
-        continue
+        throw new Error(`Unsafe or out-of-workspace ancestor path during restore: ${current}`)
       }
       try {
         const info = await lstat(ancestor.hostPath)
@@ -207,9 +202,9 @@ export class RawWorkspaceBackup {
         relPath,
         hostPath,
         wslDistro,
-        ...(commitOid ? { commitOid } : {}),
         kind: 'moved',
         backupPath,
+        ...(commitOid ? { commitOid } : {}),
         ...(expectedBlobOid ? { expectedBlobOid } : {})
       })
     }
@@ -244,7 +239,7 @@ export class RawWorkspaceBackup {
     if (entry.kind === 'moved' && !entry.expectedBlobOid) {
       return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
     }
-    if ('blockingAncestor' in entry && entry.blockingAncestor) {
+    if ((entry.kind === 'file' || entry.kind === 'symlink') && entry.blockingAncestor) {
       if (currentFingerprint === entry.preFingerprint) {
         return 'already-original'
       }
