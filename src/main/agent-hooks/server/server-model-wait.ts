@@ -15,8 +15,7 @@ export type TerminalModelWait = {
   /** The pane's last hook: the stopwatch's start. */
   since: number
   turnKey: string
-  /** A lead tool looks open, but this Claude never sent PostToolBatch, which closes tools whose
-   *  PostToolUse never came (older Claude, or one long run): only the screen can say it still runs. */
+  /** An open tool or incomplete hook history needs a live screen check for tool activity. */
   toolMaybeOpen: boolean
   /** False once a hook moved the stopwatch, or the turn ended, after this look began. */
   stillWaiting: () => boolean
@@ -80,26 +79,51 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
   }
 
-  protected observeRemoteModelWaitHook(
-    event: ModelWaitHookEvent & {
-      source?: AgentHookSource
-      hookEventName?: string
-      isReplay?: boolean
-    }
-  ): void {
+  protected observeRemoteModelWaitHook(event: IncomingAgentHookEvent): void {
     if (event.source !== 'claude' || !event.hookEventName) {
       return
     }
-    const paneKey = this.resolvePaneKeyAlias(event.paneKey)
-    // A cached replay after relay reconnect must not clear an active stall or reset `since`.
-    if (
-      event.isReplay === true &&
-      !TURN_ENDS.has(event.hookEventName) &&
-      this.modelWaits.has(paneKey)
+    if (!event.isReplay) {
+      this.observeModelWaitHook(event, event.hookEventName)
+    } else if (
+      event.payload.state === 'working' &&
+      event.payload.workingMode !== 'monitoring' &&
+      !TURN_ENDS.has(event.hookEventName)
     ) {
-      return
+      const wait = this.modelWaits.get(event.paneKey)
+      if (wait?.clearStall) {
+        // A cached permission settlement can resume a paused watch without moving its clock.
+        this.startModelWait(event.paneKey, Date.now())
+      } else if (!wait && event.toolAgentId === undefined) {
+        // A turn started during the outage still needs a full live observation.
+        this.startModelWait(event.paneKey, Date.now()).session = event.providerSession?.id
+      }
     }
-    this.observeModelWaitHook(event, event.hookEventName)
+  }
+
+  protected isReplayedModelWaitEnd(event: IncomingAgentHookEvent): boolean {
+    // A cached turn end must not retire the live watch, including via the cached status row.
+    return (
+      event.isReplay === true &&
+      event.payload.agentType === 'claude' &&
+      this.modelWaits.has(event.paneKey) &&
+      (event.agentPresence?.ended === true || TURN_ENDS.has(event.hookEventName ?? ''))
+    )
+  }
+
+  protected restartRemoteModelWaitClocks(connectionId: string): void {
+    const now = Date.now()
+    for (const [paneKey, wait] of this.modelWaits) {
+      const paneConnection =
+        this.state.lastStatusByPaneKey.get(paneKey)?.connectionId ??
+        this.terminalPaneLifecycle?.wslRelayConnectionId?.(paneKey)
+      if (paneConnection === connectionId) {
+        wait.since = now
+        this.modelWaitTimers.defer(paneKey, TERMINAL_MODEL_WAIT_MS, (key) => {
+          void this.modelWaitElapsed(key, now)
+        })
+      }
+    }
   }
 
   protected observeModelWaitHook(event: ModelWaitHookEvent, name: string): void {
@@ -239,14 +263,14 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     this.modelWaitTimers.cancel(paneKey)
   }
 
-  private async modelWaitElapsed(paneKey: string): Promise<void> {
+  private async modelWaitElapsed(paneKey: string, reconnectSince?: number): Promise<void> {
     const wait = this.modelWaits.get(paneKey)
     if (!wait) {
       return
     }
     const rearm = (delayMs: number) =>
       this.modelWaitTimers.deferUnlessPending(paneKey, delayMs, (key) => {
-        void this.modelWaitElapsed(key)
+        void this.modelWaitElapsed(key, reconnectSince)
       })
     const remaining = wait.since + TERMINAL_MODEL_WAIT_MS - Date.now()
     if (remaining > 0) {
@@ -255,11 +279,16 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
     // Waiting on a person, or at rest: the next hook starts the stopwatch again.
     // A background task keeps the row working (monitoring) after the lead's turn is done.
-    const status = this.state.lastStatusByPaneKey.get(paneKey)?.payload
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    const status = row?.payload
     if (status?.state !== 'working' || status.workingMode === 'monitoring') {
-      return this.endModelWait(paneKey)
+      if (!row?.isReplay || !wait.clearStall) {
+        this.endModelWait(paneKey)
+      }
+      return
     }
-    if (wait.tools.size > 0 && this.batchingPanes.has(paneKey)) {
+    const incompleteToolHistory = row?.isReplay === true || reconnectSince === wait.since
+    if (!incompleteToolHistory && wait.tools.size > 0 && this.batchingPanes.has(paneKey)) {
       rearm(TERMINAL_MODEL_WAIT_MS)
       return
     }
@@ -269,11 +298,16 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       ? await check(paneKey, {
           since,
           turnKey: wait.turnKey,
-          toolMaybeOpen: wait.tools.size > 0,
+          toolMaybeOpen: incompleteToolHistory || wait.tools.size > 0,
           stillWaiting: () => this.modelWaits.get(wait.paneKey) === wait && wait.since === since,
           toolSeenRunning: () => {
             clearWaitStall(wait)
-            wait.since = Date.now()
+            if (this.modelWaits.get(wait.paneKey) === wait && wait.since === since) {
+              wait.since = Date.now()
+              if (incompleteToolHistory) {
+                reconnectSince = wait.since
+              }
+            }
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
           firstTranscriptLook: () => {
@@ -297,7 +331,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     // No worker on the pane: nothing to tell anyone until its next hook.
     if (keep) {
       rearm(TERMINAL_MODEL_WAIT_MS)
-    } else {
+    } else if (wait.since === since) {
       this.endModelWait(paneKey)
     }
   }

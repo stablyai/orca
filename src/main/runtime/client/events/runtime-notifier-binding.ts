@@ -47,7 +47,9 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
   protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
 
   /** The terminal a pane's status is about, live or kept after it ended, for where it goes. */
-  ptyOfStatusPane(paneKey: string): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId'> | null {
+  ptyOfStatusPane(
+    paneKey: string
+  ): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId' | 'wslDistro'> | null {
     return this.getPtyRecordForPaneKey(paneKey)
   }
 
