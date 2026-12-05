@@ -180,6 +180,7 @@ export type ManagedPaneInternal = {
   paneDragCleanup?: (() => void) | null
   imeCandidateAnchorCleanup: (() => void) | null
   focusClassSyncCleanup?: (() => void) | null
+  domCursorBlinkIdleCleanup?: (() => void) | null
   domBlockFillCleanup?: (() => void) | null
   terminalScrollIntentDisposable?: IDisposable | null
   mouseEncodingTrackerDisposable?: IDisposable | null

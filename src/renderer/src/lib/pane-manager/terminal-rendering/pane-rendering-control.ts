@@ -76,7 +76,7 @@ export function suspendPaneRendering(
     pane.ligaturesAddon?.clearCache?.()
     // Live WebGL needs blink suspension; DOM blink stops on blur without rewriting xterm's stylesheet.
     if (pane.webglAddon) {
-      suspendTerminalCursorBlink(pane.terminal)
+      suspendTerminalCursorBlink(pane.terminal, 'hidden')
     }
   }
   // Retain recent hidden WebGL for immediate switch-back; evicted/over-cap owners dispose.
@@ -98,7 +98,7 @@ export function resumePaneRendering(
   for (const pane of panes) {
     clearTerminalWebglAttachBackoff(pane)
     // Restore blink before constructing WebGL so its first frame samples the right option.
-    resumeTerminalCursorBlink(pane.terminal)
+    resumeTerminalCursorBlink(pane.terminal, 'hidden')
     const rebuildDeferred = pane.webglRebuildDeferred === true
     pane.webglAttachmentDeferred = false
     // Reveal can retry before the next resume, so both paths share the bounded loss policy.

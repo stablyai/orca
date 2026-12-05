@@ -16,6 +16,7 @@ import {
 } from './terminal-input/terminal-linkifier-hover-reset-on-mouseleave'
 import { installTerminalLinkifierHoverResetOnWrite } from './terminal-input/terminal-linkifier-hover-reset-on-write'
 import { attachDomRendererFocusClassSync } from './pane-focus/pane-dom-focus-class-sync'
+import { attachDomCursorBlinkIdleSuspension } from './pane-focus/pane-cursor-blink-suspension'
 import { attachDomBlockFill } from './terminal-rendering/terminal-dom-block-fill'
 import { detachHiddenDomRenderer } from './terminal-rendering/terminal-hidden-dom-renderer'
 import {
@@ -113,6 +114,7 @@ export function openTerminal(
   } else if (pane.webglAttachmentDeferred) {
     detachHiddenDomRenderer(pane.terminal)
   }
+  pane.domCursorBlinkIdleCleanup = attachDomCursorBlinkIdleSuspension(pane)
 
   attachPaneFitResizeObserver(pane)
 
@@ -214,6 +216,8 @@ export function disposePane(
   pane.paneDragCleanup = null
   pane.focusClassSyncCleanup?.()
   pane.focusClassSyncCleanup = null
+  pane.domCursorBlinkIdleCleanup?.()
+  pane.domCursorBlinkIdleCleanup = null
   pane.domBlockFillCleanup?.()
   pane.domBlockFillCleanup = null
   pane.terminalScrollIntentDisposable?.dispose()
