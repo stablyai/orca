@@ -1,14 +1,11 @@
-// `orca bot reply --card-file <path|->`: reads and validates a Slack reply card before anything posts.
 import { open } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { validateSlackCard, type SlackCard } from '../../shared/connector-slack-card'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
-import type { HandlerContext } from '../dispatch/dispatch'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { refuseForwardedShell } from '../slack/slack-action-files'
+import { refuseForwardedShell } from './slack-action-files'
 
 // Well above any valid card (~45 KiB), preventing unbounded file/stdin reads before JSON parsing.
 export const MAX_CARD_FILE_BYTES = 256 * 1024
@@ -143,29 +140,11 @@ async function readCardInput(
   return readBoundedFile(resolved, MAX_CARD_FILE_BYTES)
 }
 
-/** Undefined without --card-file. Checked here before anything posts so an invalid card sends nothing. */
-export async function readReplyCard(
-  flags: HandlerContext['flags'],
+export async function readSlackCardFile(
+  path: string,
   cwd: string,
   stdin: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin
-): Promise<SlackCard | undefined> {
-  if (!flags.has('card-file')) {
-    return undefined
-  }
-  const has = (flag: string) => getOptionalStringFlag(flags, flag) !== undefined
-  if (has('text') || flags.has('text-file') || has('file') || has('choice') || has('note')) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Send the card in a reply of its own; put any words in its text blocks.'
-    )
-  }
-  if (has('react')) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Send the card in a reply of its own; use --react separately.'
-    )
-  }
-  const path = getRequiredStringFlag(flags, 'card-file')
+): Promise<SlackCard> {
   const raw = await readCardInput(path, cwd, stdin)
   let parsed: unknown
   try {
@@ -174,7 +153,16 @@ export async function readReplyCard(
     const issues = [describeJsonParseError(raw, error)]
     throw new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
   }
-  const result = validateSlackCard(parsed)
+  return checkedCard(parsed)
+}
+
+// The service takes a card on its own, so a post's optional text goes inside it.
+export function withSlackCardText(card: SlackCard, text: string): SlackCard {
+  return checkedCard({ ...card, blocks: [{ type: 'text', text }, ...card.blocks] })
+}
+
+function checkedCard(input: unknown): SlackCard {
+  const result = validateSlackCard(input)
   if (!result.ok) {
     throw new RuntimeClientError('invalid_card', formatCardIssues(result.issues), {
       issues: result.issues

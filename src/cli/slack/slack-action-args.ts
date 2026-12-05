@@ -13,6 +13,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import { refuseForwardedShell } from './slack-action-files'
+import { readSlackCardFile, withSlackCardText } from './slack-card-file'
 
 /** A message's words from --text or --text-file <path|->; words that are only blanks post nothing. */
 export function readMessageText(
@@ -156,14 +157,31 @@ export async function actionArgs(
     }
     case 'edit':
       return { text: await readMessageText(flags, cwd, true) }
-    case 'post':
+    case 'post': {
       // Minted once here, so the host's retries after a lost answer post it at most once.
+      const postId = randomUUID()
+      if (flags.has('card-file')) {
+        if (flags.has('at')) {
+          throw new RuntimeClientError('invalid_argument', '--card-file cannot be used with --at.')
+        }
+        const path = getRequiredStringFlag(flags, 'card-file')
+        if (path === '-' && flags.get('text-file') === '-') {
+          throw new RuntimeClientError(
+            'invalid_argument',
+            'Only one of --card-file and --text-file can read from stdin.'
+          )
+        }
+        const card = await readSlackCardFile(path, cwd)
+        const text = await readMessageText(flags, cwd, false)
+        return { card: text === undefined ? card : withSlackCardText(card, text), postId }
+      }
       return {
         text: await readMessageText(flags, cwd, true),
-        postId: randomUUID(),
+        postId,
         // Read with its blank kept: `--at ""` is a mistake to refuse, never a post sent now.
         ...scheduledFor(getOptionalStringFlagAllowingEmpty(flags, 'at'), Date.now())
       }
+    }
     case 'check':
       return flags.get('join') === true ? { join: true } : {}
     case 'find': {

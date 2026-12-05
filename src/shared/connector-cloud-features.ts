@@ -76,6 +76,9 @@ export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
  *  contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
 
+/** The cloud takes a proactive Slack post's `card`. */
+export const CONNECTOR_CLOUD_POST_CARD_FEATURE = 'post.card'
+
 /** The cloud takes the `activity` event and shows what a running turn is doing. Its own constant,
  *  as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
