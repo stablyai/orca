@@ -1,4 +1,5 @@
 import type { JournalRestartCut } from './journal-sql-restart-cut'
+import type { JournalPreviewKind } from './journal-preview-item-projection'
 import type {
   AgentJournalAcceptanceReceipt,
   AgentJournalItemBody,
@@ -34,11 +35,24 @@ import type {
   JournalRestartProgress
 } from './journal-lifecycle-reads'
 
+/** The kinds a visit decodes, whole or (non-card kinds only) as previews. */
+export type JournalItemKindsSelection =
+  | { kinds: readonly AgentJournalItemBody['kind'][]; outputs?: undefined }
+  | {
+      kinds: readonly JournalPreviewKind[]
+      /**
+       * For visitors that read only ids, kinds, linkage, position and turn facts. Each item comes
+       * back as a NON-CANONICAL `JournalPreviewItem` of at most `JOURNAL_PREVIEW_ITEM_MAX_BYTES`
+       * (98,304 B): stored outputs as their inline previews, no text tail joined, and a larger row
+       * as a `shortened: true` skeleton. A skeleton whose identifiers alone pass that comes alone
+       * on its page, with one warning, past both that ceiling and the page budget. Never use its
+       * revision or body as a commit dependency, an expected item, or a copied or saved body.
+       */
+      outputs: 'preview'
+    }
+
 /** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
-export type JournalItemFilter = {
-  kinds: readonly AgentJournalItemBody['kind'][]
-  /** For visitors that read no output or patch text: a compressed one comes back as its preview. */
-  outputs?: 'preview'
+export type JournalItemFilter = JournalItemKindsSelection & {
   /** Only rows still saved as running, found through the unsettled-row index. */
   running?: boolean
   /** Only rows this subagent produced (its own section), so its rows are read without the chat's. */
