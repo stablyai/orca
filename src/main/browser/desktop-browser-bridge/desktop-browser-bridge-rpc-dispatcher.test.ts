@@ -96,7 +96,7 @@ describe('desktop browser bridge restricted dispatcher', () => {
     vi.spyOn(dispatcher, 'ensureMethodLoaded').mockImplementation(async (method) => {
       const loading = load(method)
       revoked.abort()
-      await loading
+      return await loading
     })
     const dispatchAfterLoad = vi.spyOn(dispatcher, 'dispatch')
     const outcome = await execute('browser.tabCreate', revoked.signal)

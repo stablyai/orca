@@ -34,6 +34,7 @@ export type PtySubprocessOptions = {
   terminalShellArgs?: string[]
   terminalWindowsWslDistro?: string | null
   terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
+  useRustPtyHost?: boolean
   onCreationDisposition?: (disposition: PtyCreationDisposition) => void
   assertCreateAllowed?: () => void
   isCanceled?: () => boolean
@@ -79,6 +80,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       validationCwd: launch.validationCwd,
       cwdWasExplicit: opts.cwd !== undefined,
       sessionId: opts.sessionId,
+      ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
       ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
     })
     if (opts.isCanceled?.()) {
@@ -102,6 +104,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         primaryArgsRespawnSafe:
           !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
         onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
+        ...(opts.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })
     } catch (error) {

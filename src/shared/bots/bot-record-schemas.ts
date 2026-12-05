@@ -12,7 +12,11 @@ import { BotOfferAnswerSchema } from './bot-offer-answers'
 import { BotCancelledWaitSchema } from './bot-cancelled-waits'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
-import { BOT_AGENT_SUCCESSORS, BOT_RETIRED_AGENTS, isBotRetiredAgent } from './bot-retired-agents'
+import {
+  BotSharePeopleFields,
+  BotSharesSchema,
+  botItemActivityMarksSchema
+} from './bot-team-shares'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
@@ -37,6 +41,7 @@ export const BOT_AGENTS = [
   'goose',
   'kilo',
   'mimo-code',
+  'gemini',
   'droid',
   'qwen-code',
   'cline',
@@ -48,15 +53,6 @@ export const BOT_AGENTS = [
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
 export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
-)
-
-/** A bot agent as old records and peers name it: a retired agent reads as its successor. */
-export const BotAgentReadSchema = lazyZodSchema(() =>
-  z
-    .enum([...BOT_AGENTS, ...BOT_RETIRED_AGENTS])
-    .transform((agent): BotAgent =>
-      isBotRetiredAgent(agent) ? BOT_AGENT_SUCCESSORS[agent] : agent
-    )
 )
 
 export const BOT_NAME_MAX_LENGTH = 64
@@ -173,6 +169,7 @@ export const BotSchema = lazyZodSchema(() =>
     launch: BotLaunchSchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
+    shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
@@ -209,23 +206,13 @@ export const BotSchema = lazyZodSchema(() =>
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
+    ...BotSharePeopleFields,
     /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
      *  its owner uses. Older hosts drop it. */
-    itemActivityMarks: z
-      .record(
-        z.string().min(1),
-        z
-          .object({
-            seen: z.number().int().positive().optional(),
-            cleared: z.number().int().positive().optional(),
-            unread: z.number().int().positive().optional()
-          })
-          .strict()
-      )
-      .optional()
-      .catch(undefined),
+    itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
+    remoteOfferKickoff: z.literal(true).optional().catch(undefined),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
      *  however the new bot is renamed, and can't create a second one. */
     acceptedOffers: z

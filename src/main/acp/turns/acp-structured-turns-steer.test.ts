@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -66,6 +67,7 @@ async function createHarness(options: { promptSteers: boolean }) {
   let clock = 1_000
   const settlements: AcpDispatchSettlement[] = []
   const sessionLosses: Error[] = []
+  const childWorkEvidence: AgentChildWorkEvidence[] = []
   const withdrawRequests = vi.fn()
   let turns!: AcpStructuredTurns
 
@@ -80,6 +82,7 @@ async function createHarness(options: { promptSteers: boolean }) {
     logger: createStructuredAgentSessionLogger(),
     now: () => ++clock,
     onInputAccepted: (clientMessageId) => turns.accept(clientMessageId),
+    onChildWorkEvidence: (items) => childWorkEvidence.push(...items),
     onFailed: (reason) => {
       throw new Error(`lane failed unexpectedly: ${reason}`)
     }
@@ -92,6 +95,7 @@ async function createHarness(options: { promptSteers: boolean }) {
   turns = new AcpStructuredTurns({
     connection: child,
     withdrawRequests,
+    withdrawPromptRequests: () => {},
     lane,
     agentName: 'Antigravity',
     dialect: options.promptSteers ? ANTIGRAVITY_ACP_DIALECT : CANCEL_STEER_DIALECT,
@@ -116,7 +120,9 @@ async function createHarness(options: { promptSteers: boolean }) {
     trace,
     settlements,
     sessionLosses,
+    childWorkEvidence,
     withdrawRequests,
+    withdrawPromptRequests: () => {},
     send: (clientMessageId: string, text: string, mode: AcpSteerMode = 'mail') => {
       turns.dispatch(
         {
@@ -607,6 +613,81 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
       'prompt:m-steer',
       'prompt:m-steer-2'
     ])
+    expect(h.turns.running).toBe(false)
+  })
+
+  it('keeps running execute tasks in live child work across a concurrent steer until completion or idle', async () => {
+    const h = await createHarness({ promptSteers: true })
+    h.send('m1', 'start background commands')
+    await tick()
+
+    // First command hands off in-turn once the planner speaks; second stays in_progress at yield.
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-in-turn',
+        kind: 'execute',
+        title: 'sleep 10',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'sleep 10' }
+      }
+    })
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'First command is running.' }
+      }
+    })
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call-at-yield',
+        kind: 'execute',
+        title: 'sleep 20',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'sleep 20' }
+      }
+    })
+    await tick()
+
+    h.send('m2', 'status check')
+    await tick()
+    h.agent.reply(h.prompts[0], { stopReason: 'end_turn' })
+    await tick()
+
+    const liveIds = h.childWorkEvidence
+      .filter((item) => item.type === 'live')
+      .map((item) => item.child.handle.id)
+    const removedBeforeM2End = h.childWorkEvidence.filter((item) => item.type === 'removed')
+    expect(liveIds).toEqual(['acp-task:call-in-turn', 'acp-task:call-at-yield'])
+    expect(removedBeforeM2End).toEqual([])
+    expect(h.lane.translator.backgroundTasks.hidesFromChildWork('call-in-turn')).toBe(false)
+    expect(h.lane.translator.backgroundTasks.hidesFromChildWork('call-at-yield')).toBe(false)
+
+    // First command finishes during m2 and clears its live dock entry; second outlives m2 and demotes at idle.
+    h.agent.notify('session/update', {
+      sessionId: PROVIDER_SESSION_ID,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call-in-turn',
+        status: 'completed',
+        rawOutput: { combinedOutput: 'DONE_1', exitCode: 0 }
+      }
+    })
+    await tick()
+    expect(
+      h.childWorkEvidence.filter((item) => item.type === 'removed').map((item) => item.handle.id)
+    ).toEqual(['acp-task:call-in-turn'])
+
+    h.agent.reply(h.prompts[1], { stopReason: 'end_turn' })
+    await tick()
+    expect(
+      h.childWorkEvidence.filter((item) => item.type === 'removed').map((item) => item.handle.id)
+    ).toEqual(['acp-task:call-in-turn', 'acp-task:call-at-yield'])
+    expect(h.lane.translator.backgroundTasks.hidesFromChildWork('call-at-yield')).toBe(true)
     expect(h.turns.running).toBe(false)
   })
 })

@@ -61,6 +61,8 @@ export type AntigravityAccountState = {
   /** Host only: agy launches with AGY_ADC_AUTH, so it signs in with gcloud and leaves its Google
    *  login unrefreshed. Absent when unset and from older hosts. */
   agyAdcAuth?: true
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 export const ANTIGRAVITY_CHAT_SIGN_IN_PHASES = [
@@ -115,6 +117,7 @@ export type AntigravityAccountSelectionChange = {
   terminals: AntigravityRunningTerminal[]
   /** The email of each account named here that has one. */
   accountEmails: Record<string, string>
+  keepRunning?: true
 }
 
 /** `runningTerminals`: for the window that switched, which restarts them itself. `runningSessions`:
