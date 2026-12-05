@@ -213,6 +213,9 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
   it('keeps a same-id re-add written while the kept shares are still loading', async () => {
     fixture.dial('readd')
     await vi.waitFor(() => expect(fixture.held().has('readd')).toBe(true), { timeout: 5_000 })
+    // A pass left by an earlier test may be past its shares load already; it would read the saved
+    // list after the removal below and rightly retire the socket. Let it finish first.
+    await afterPasses()
     let sharesLoaded = (): void => {}
     const loading = new Promise<void>((resolve) => (sharesLoaded = resolve))
     setSharedHosts({ ...NO_SHARED_HOSTS, ready: () => loading })
