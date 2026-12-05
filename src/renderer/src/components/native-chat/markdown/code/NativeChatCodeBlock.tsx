@@ -82,6 +82,8 @@ export function NativeChatCodeBlock({
           ) : (
             <span
               data-code-language={language}
+              // Chrome, not the message's words: Find counts what the message says.
+              data-native-chat-find-skip
               className="min-w-0 font-sans text-xs text-chat-foreground-faint"
             >
               <span className="truncate">{getCodeFenceLanguageLabel(language)}</span>

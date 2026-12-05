@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
@@ -73,5 +74,95 @@ it.each([100, 1000])(
       inactiveClaudeAccounts: [],
       inactiveCodexAccounts: []
     })
+  }
+)
+
+it.each([
+  { cachedWeekly: null, liveWeekly: null, expectedWeekly: 40 },
+  { cachedWeekly: 15, liveWeekly: null, expectedWeekly: 40 },
+  { cachedWeekly: 15, liveWeekly: 65, expectedWeekly: 65 }
+])(
+  'merges overlapping inactive Claude readings with weekly $cachedWeekly → $liveWeekly',
+  async ({ cachedWeekly, liveWeekly, expectedWeekly }) => {
+    const service = new RateLimitService()
+    const home = resolve('fixture-inactive-claude')
+    const account = { accountId: 'team', runtime: 'host' as const, wslDistro: null }
+    const now = Date.parse('2026-06-02T12:00:00Z')
+    const resetsAt = now + 3_600_000
+    const fetchedWindow = (usedPercent: number, windowMinutes: number) => ({
+      usedPercent,
+      windowMinutes,
+      resetsAt,
+      resetDescription: null
+    })
+    const liveWindow = (usedPercent: number) => ({
+      used_percentage: usedPercent,
+      resets_at: resetsAt / 1_000
+    })
+    const started = Promise.withResolvers<void>()
+    const reading = Promise.withResolvers<ProviderRateLimits>()
+    service.setAccountUsageDeltasEnabled(() => true)
+    service.setProviderUsagePolicyResolver(() => 'enabled')
+    service.setInactiveClaudeAccountsResolver(() => [{ id: 'team' }])
+    service.setLiveUsageAccountResolver(() => ({
+      account,
+      credentialRevision: 1,
+      selectedOnHost: false
+    }))
+    vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementationOnce(() => {
+      started.resolve()
+      return reading.promise
+    })
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const report = service.bindClaudeRateLimits(home, 'team')
+      expect(report).toBeTypeOf('function')
+      if (cachedWeekly !== null) {
+        report?.({ configDir: home, fiveHour: null, sevenDay: liveWindow(cachedWeekly) })
+      }
+      clock.mockReturnValue(now + 1_000)
+      const fetch = service.fetchInactiveClaudeAccountsOnOpen()
+      await started.promise
+      clock.mockReturnValue(now + 2_000)
+      report?.({
+        configDir: home,
+        fiveHour: liveWindow(71),
+        sevenDay: liveWeekly === null ? null : liveWindow(liveWeekly)
+      })
+      clock.mockReturnValue(now + 3_000)
+      reading.resolve({
+        provider: 'claude',
+        session: fetchedWindow(20, 300),
+        weekly: fetchedWindow(40, 10_080),
+        fableWeekly: fetchedWindow(50, 10_080),
+        planType: 'max',
+        updatedAt: now + 3_000,
+        error: null,
+        status: 'ok',
+        usageMetadata: {
+          source: 'oauth',
+          authProvenance: 'profile:team',
+          readingAccount: account,
+          attemptedAccount: account
+        }
+      })
+      await fetch
+      expect((await service.getState()).inactiveClaudeAccounts).toMatchObject([
+        {
+          accountId: 'team',
+          isFetching: false,
+          rateLimits: {
+            session: { usedPercent: 71 },
+            weekly: { usedPercent: expectedWeekly },
+            fableWeekly: { usedPercent: 50 },
+            planType: 'max',
+            usageMetadata: { source: 'live-session', readingAccount: account }
+          }
+        }
+      ])
+    } finally {
+      service.stop()
+      clock.mockRestore()
+    }
   }
 )

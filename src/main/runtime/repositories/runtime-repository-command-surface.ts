@@ -53,6 +53,9 @@ export type RuntimeRepositoryCommandSurface = {
   createRepo: RuntimeRepositoryRegistrationController['create']
   getDefaultCreateProjectParent: RuntimeRepositoryRegistrationController['defaultCreateParent']
   cloneRepo: RuntimeRepositoryCloneController['clone']
+  cloneRepoForDevice: RuntimeRepositoryCloneController['cloneForDevice']
+  cancelRepoCloneForDevice: RuntimeRepositoryCloneController['cancelForDevice']
+  cancelRepoCloneForDeviceWithOutcome: RuntimeRepositoryCloneController['cancelForDeviceWithOutcome']
   checkCloneTarget: RuntimeRepositoryCloneController['checkTarget']
   showRepo: RuntimeRepositorySettingsController['show']
   setRepoBaseRef: RuntimeRepositorySettingsController['setBaseRef']
@@ -166,6 +169,13 @@ export function installRuntimeRepositoryCommandSurface(
       void target.repositoryForkBackfill.enqueue([repo])
       return repo
     },
+    cloneRepoForDevice: async (...args: Parameters<typeof clones.cloneForDevice>) => {
+      const repo = await clones.cloneForDevice(...args)
+      void target.repositoryForkBackfill.enqueue([repo])
+      return repo
+    },
+    cancelRepoCloneForDevice: clones.cancelForDevice.bind(clones),
+    cancelRepoCloneForDeviceWithOutcome: clones.cancelForDeviceWithOutcome.bind(clones),
     checkCloneTarget: clones.checkTarget.bind(clones),
     showRepo: settings.show.bind(settings),
     setRepoBaseRef: settings.setBaseRef.bind(settings),

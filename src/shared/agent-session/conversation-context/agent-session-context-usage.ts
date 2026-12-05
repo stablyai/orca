@@ -53,6 +53,8 @@ export type AgentSessionContextUsed =
   /** The newest main-thread response, whatever its blocks: its input is the
    *  live context size. A subagent's measures its own window. */
   | { kind: 'estimate'; usage: AgentSessionTokenUsage; capturedAt: number }
+  /** The provider states only the share of its window in use, e.g. Kiro. */
+  | { kind: 'percentage'; percentage: number; capturedAt: number }
   /** Compaction, a conversation reset or a model change: unknown until a response or report restates it. */
   | { kind: 'unknown'; capturedAt: number }
 
@@ -88,6 +90,9 @@ function sameContextUsed(
       left.usage.cacheReadInputTokens === right.usage.cacheReadInputTokens &&
       left.usage.outputTokens === right.usage.outputTokens
     )
+  }
+  if (left.kind === 'percentage' && right.kind === 'percentage') {
+    return left.percentage === right.percentage
   }
   if (left.kind === 'report' && right.kind === 'report') {
     return (

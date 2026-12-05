@@ -45,7 +45,8 @@ export type RemoteBrowserScreencastControlChannel = {
   noteFrame: (bytes: Uint8Array<ArrayBufferLike>) => void
   updateViewport: (
     viewportSize: RemoteBrowserViewportSize,
-    deviceScaleFactor: number
+    deviceScaleFactor: number,
+    requestId?: number
   ) => Promise<boolean> | null
   dispose: () => void
 }
@@ -123,7 +124,7 @@ export function createRemoteBrowserScreencastControlChannel(args: {
         ackFlushTimer = setTimeout(flushAck, ACK_COALESCE_MS)
       }
     },
-    updateViewport(viewportSize, deviceScaleFactor) {
+    updateViewport(viewportSize, deviceScaleFactor, requestId) {
       if (!canSendBinaryViewportUpdate()) {
         return null
       }
@@ -133,7 +134,8 @@ export function createRemoteBrowserScreencastControlChannel(args: {
         deviceScaleFactor: viewportSize.device?.deviceScaleFactor ?? deviceScaleFactor,
         mobile: viewportSize.device?.mobile === true,
         maxWidth: 3840,
-        maxHeight: 2160
+        maxHeight: 2160,
+        ...(requestId !== undefined ? { requestId } : {})
       })
       if (trySendBinaryControl) {
         return trySendBinaryControl(payload).catch(() => false)

@@ -3,8 +3,13 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import {
+  selectSavedWorktreeCardStyle,
+  worktreeCardStyleSettingsPatch
+} from '@/store/appearance/worktree-card-style'
+import {
   trackWorktreeCardsIntroAction,
-  trackWorktreeCardStyleChanged
+  trackWorktreeCardStyleChanged,
+  type WorktreeCardsIntroFromStyle
 } from './worktree-card-style-telemetry'
 
 // Why module scope: the note unmounts when the sidebar collapses or switches body, but its Keep
@@ -21,10 +26,10 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-async function runKeep(): Promise<void> {
+async function runKeep(fromStyle: WorktreeCardsIntroFromStyle): Promise<void> {
   const store = useAppStore.getState
   try {
-    await store().updateSettingsOrThrow({ experimentalNewWorktreeCardStyle: true })
+    await store().updateSettingsOrThrow(worktreeCardStyleSettingsPatch('v2'))
   } catch {
     toast.error(
       translate(
@@ -35,11 +40,11 @@ async function runKeep(): Promise<void> {
     return
   }
   // Why trust only the published store: it is the settings layer's latest ordered answer. Reading
-  // main or patching the store here could resurrect New over a newer Classic choice.
-  if (store().settings?.experimentalNewWorktreeCardStyle === true) {
-    trackWorktreeCardsIntroAction('kept', 'new')
-    trackWorktreeCardStyleChanged(true, 'intro_note')
-    store().setWorkspaceOptionsHint('cards-kept')
+  // main or patching the store here could resurrect v2 over a newer Classic/v1 choice.
+  if (selectSavedWorktreeCardStyle(store().settings) === 'v2') {
+    trackWorktreeCardsIntroAction('kept', 'v2', fromStyle)
+    trackWorktreeCardStyleChanged('v2', 'intro_note')
+    store().setWorktreeCardsIntroKeptHintOpen(true)
     return
   }
   // A newer settings write answered or fenced this one; close quietly and let publication settle.
@@ -47,9 +52,9 @@ async function runKeep(): Promise<void> {
 }
 
 /** Saves the new cards once; repeat calls while a save is in flight join it. */
-export function keepNewWorktreeCards(): Promise<void> {
+export function keepNewWorktreeCards(fromStyle: WorktreeCardsIntroFromStyle): Promise<void> {
   if (!pendingKeep) {
-    pendingKeep = runKeep().finally(() => {
+    pendingKeep = runKeep(fromStyle).finally(() => {
       pendingKeep = null
       notify()
     })

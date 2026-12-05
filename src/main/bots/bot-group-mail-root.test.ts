@@ -5,6 +5,7 @@ import SyncDatabase from '../sqlite/sync-database'
 import { narrowGroupMailBatch } from './bot-group-peer-requests'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
 const SESSION = 'bot-group-member-scout'
 const itemMail = (id: string) => ({ id, thread_id: null, from_handle: BOT_ITEM_MAIL_SENDER })
@@ -53,6 +54,16 @@ function room(queued: string) {
 }
 
 describe("a room's Stop and item mail", () => {
+  it('uses the orchestration database boundary without a bot-module initialization cycle', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const store = new BotGroupStore(db)
+      expect(store.list()).toEqual([])
+    } finally {
+      db.close()
+    }
+  })
+
   it('retires item mail queued before the Stop instead of redelivering it', () => {
     const { groups, stop } = room('msg_1')
     stop()

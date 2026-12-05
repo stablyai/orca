@@ -238,22 +238,9 @@ export function insertJournalDomainItemRows(
         queue_command_turn,queue_failed_outcome,queue_failed_at,queue_failure_witnessed_through,queue_failure_report_turn_item_id,
         placement_json,${JOURNAL_DOMAIN_ITEM_COLUMNS.join(',')},output_blob,item_owner_json)
         VALUES(${Array.from({ length: 20 + JOURNAL_DOMAIN_ITEM_COLUMNS.length }, () => '?').join(',')}) ${replace ? `ON CONFLICT(session_id,epoch,item_id) DO UPDATE SET ${['ordinal', 'revision', 'sequence', 'sequence_index', 'owner_fence', 'execution_owner', 'payload_json', 'hidden', 'original_stop_note_json', 'queue_command_turn', 'queue_failed_outcome', 'queue_failed_at', 'queue_failure_witnessed_through', 'queue_failure_report_turn_item_id', 'placement_json', ...JOURNAL_DOMAIN_ITEM_COLUMNS].map((column) => `${column}=excluded.${column}`).join(',')},output_blob=CASE WHEN ? THEN journal_items.output_blob ELSE excluded.output_blob END,item_owner_json=excluded.item_owner_json` : 'ON CONFLICT DO NOTHING'}`)
-  for (const {
-    ordinal,
-    ownerFence,
-    executionOwner,
-    hidden,
-    item: given,
-    displayed: shown,
-    originalStopNoteJson,
-    queueCommandTurn,
-    queueFailedOutcome,
-    queueFailedAt,
-    queueFailureWitnessedThrough,
-    queueFailureReportTurnItemId
-  } of rows) {
-    const item = hydrateJournalStoredItem(db, prefix, given)
-    const displayed = shown && hydrateJournalStoredItem(db, prefix, shown)
+  for (const entry of rows) {
+    const item = hydrateJournalStoredItem(db, prefix, entry.item)
+    const displayed = entry.displayed && hydrateJournalStoredItem(db, prefix, entry.displayed)
     const extractedItem = extractJournalItemOwner(item)
     const extractedDisplayed = displayed
       ? displayed === item
@@ -261,8 +248,9 @@ export function insertJournalDomainItemRows(
         : extractJournalItemOwner(displayed)
       : undefined
     const encoded =
-      (extractedItem.item === given && extractedDisplayed?.item === shown ? prepared : undefined) ??
-      prepareJournalDomainItemRow(extractedItem.item, extractedDisplayed?.item)
+      (extractedItem.item === entry.item && extractedDisplayed?.item === entry.displayed
+        ? prepared
+        : undefined) ?? prepareJournalDomainItemRow(extractedItem.item, extractedDisplayed?.item)
     const { metadata, placement } = encoded
     const row = journalStoredItemRow(
       db,
@@ -274,20 +262,20 @@ export function insertJournalDomainItemRows(
     const result = insert.run(
       ...prefix,
       item.itemId,
-      ordinal,
+      entry.ordinal,
       item.revision,
       item.sequence,
       item.sequenceIndex ?? 0,
-      ownerFence,
-      executionOwner,
+      entry.ownerFence,
+      entry.executionOwner,
       row.payload,
-      Number(hidden),
-      originalStopNoteJson,
-      Number(queueCommandTurn),
-      Number(queueFailedOutcome),
-      queueFailedAt,
-      queueFailureWitnessedThrough,
-      queueFailureReportTurnItemId,
+      Number(entry.hidden),
+      entry.originalStopNoteJson,
+      Number(entry.queueCommandTurn),
+      Number(entry.queueFailedOutcome),
+      entry.queueFailedAt,
+      entry.queueFailureWitnessedThrough,
+      entry.queueFailureReportTurnItemId,
       placement,
       ...row.values,
       row.blob,
@@ -296,7 +284,13 @@ export function insertJournalDomainItemRows(
     )
     names = metadata.namedSubagentIds
     if (writeNames && Number(result.changes) > 0) {
-      writeJournalDomainItemNames(db, target, item, { ordinal, hidden }, metadata.namedSubagentIds)
+      writeJournalDomainItemNames(
+        db,
+        target,
+        item,
+        { ordinal: entry.ordinal, hidden: entry.hidden },
+        metadata.namedSubagentIds
+      )
     }
   }
 

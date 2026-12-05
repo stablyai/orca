@@ -8,6 +8,7 @@ export const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   'Claude Code': 'claude',
   OpenClaude: 'openclaude',
   Codex: 'codex',
+  'Gemini CLI': 'gemini',
   'GitHub Copilot': 'copilot',
   Grok: 'grok',
   Devin: 'devin',
@@ -19,6 +20,7 @@ export const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   Droid: 'droid',
   Hermes: 'hermes',
   'DeepSeek Build': 'dsb',
+  'DeepSeek Harness': 'dsh',
   Pi: 'pi',
   OMP: 'omp'
 }

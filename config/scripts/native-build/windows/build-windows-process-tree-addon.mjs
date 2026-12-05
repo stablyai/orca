@@ -14,7 +14,6 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { isSharedPackageDir } from '../node-addons/native-build-entry.cjs'
@@ -22,18 +21,14 @@ import { canReusePreparedAddon } from './windows-process-tree-prepared-addon.mjs
 import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
   ensureWindowsProcessTreeCommandLinePatch,
-  inspectWindowsProcessTreeAddon,
   nodeGypRebuildInvocation,
   stageWindowsProcessTreeNodeAddonApiHeaders,
-  windowsProcessTreeAddonHasBreakawayLauncher,
-  windowsProcessTreeAddonHasWalkCompletion,
+  windowsProcessTreeAddonDefect,
   KILL_ON_CLOSE_JOB_EXPORT,
+  RELEASE_JOB_EXPORT,
+  SPAWN_IN_JOB_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
-
-const { PE_MACHINE, describePeMachine, readPeMachine } = createRequire(import.meta.url)(
-  './windows-pe-machine.cjs'
-)
 
 const ROOT = resolve(import.meta.dirname, '../../..', '..')
 const SUPPORTED_ARCHES = ['x64', 'arm64']
@@ -97,12 +92,13 @@ function assertPatchApplied() {
         'config/patches/@vscode__windows-process-tree@0.8.0.patch; run pnpm install.'
     )
   }
-  // Every string the repair below can write, so a repaired tree cannot be
-  // declared patched while one of the pieces is silently missing.
+  // Every string the repair below can write, plus the src/process.cc patch it cannot
+  // repair, so a repaired tree cannot be declared patched while a piece is missing.
   const requiredCreationTimeSources = [
     ['src/process.h', 'CREATIONTIME = 4'],
     ['src/process.h', 'ULONGLONG creationTimeMs'],
-    ['src/process.cc', 'GetProcessCreationTime(pinfo)'],
+    ['src/process.cc', 'NtQuerySystemInformation'],
+    ['src/process.cc', 'WithholdsCommandLine'],
     ['src/process.cc', 'GetProcessTimes(hProcess, &creationTime'],
     ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
     ['src/addon.cc', 'exports.Set("supportedProcessDataFlags"'],
@@ -140,7 +136,12 @@ function assertPatchApplied() {
     // Shared Codex servers on Windows hold each server's tree in one of these jobs.
     ['binding.gyp', '"src/process_job.cc"'],
     ['src/addon.cc', `exports.Set("${KILL_ON_CLOSE_JOB_EXPORT}"`],
-    ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE']
+    ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE'],
+    // Windows chat relays release a finished agent's job so what it launched keeps running.
+    ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
+    // They start each agent suspended, outside the daemon's own job, in its own job.
+    ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
+    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)
@@ -184,48 +185,6 @@ function repairCreationTimeSources() {
         /void GetProcessMemoryUsage\(ProcessInfo& process_info\);\r?\n/,
         `void GetProcessMemoryUsage(ProcessInfo& process_info);${eol}${eol}` +
           `void GetProcessCreationTime(ProcessInfo& process_info);${eol}`
-      )
-    }
-    return next
-  })
-
-  rewrite('src/process.cc', (source, eol) => {
-    let next = source.replace('ProcessInfo pinfo;', 'ProcessInfo pinfo{};')
-    if (!next.includes('GetProcessCreationTime(pinfo)')) {
-      next = next.replace(
-        /(        if \(COMMANDLINE & process_data_flags\) \{\r?\n          GetProcessCommandLine\(pinfo\);\r?\n        \})/,
-        `$1${eol}${eol}        if (CREATIONTIME & process_data_flags) {${eol}` +
-          `          GetProcessCreationTime(pinfo);${eol}        }`
-      )
-    }
-    if (!next.includes('void GetProcessCreationTime(ProcessInfo& process_info) {')) {
-      const producer = [
-        'void GetProcessCreationTime(ProcessInfo& process_info) {',
-        '  HANDLE hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_info.pid);',
-        '  if (hProcess == NULL) {',
-        '    return;',
-        '  }',
-        '',
-        '  FILETIME creationTime, exitTime, kernelTime, userTime;',
-        '  if (GetProcessTimes(hProcess, &creationTime, &exitTime, &kernelTime, &userTime)) {',
-        '    ULARGE_INTEGER timestamp;',
-        '    timestamp.LowPart = creationTime.dwLowDateTime;',
-        '    timestamp.HighPart = creationTime.dwHighDateTime;',
-        '    constexpr ULONGLONG WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000ULL;',
-        '    constexpr ULONGLONG HUNDRED_NS_PER_MILLISECOND = 10000ULL;',
-        '    if (timestamp.QuadPart >= WINDOWS_EPOCH_OFFSET_100NS) {',
-        '      process_info.creationTimeMs =',
-        '          (timestamp.QuadPart - WINDOWS_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND;',
-        '    }',
-        '  }',
-        '',
-        '  CloseHandle(hProcess);',
-        '}',
-        ''
-      ].join(eol)
-      next = next.replace(
-        'void GetProcessMemoryUsage',
-        `${producer}${eol}void GetProcessMemoryUsage`
       )
     }
     return next
@@ -455,43 +414,11 @@ function main() {
     console.log(`[windows-process-tree] building ${arch} from ${gyp.cwd}`)
     execFileSync(process.execPath, gyp.args, { cwd: gyp.cwd, stdio: 'inherit' })
   }
-  if (!existsSync(built)) {
-    throw new Error(`node-gyp reported success but ${built} is missing.`)
-  }
   // Why check the artifact and not only the source: the source checks above run
   // before node-gyp, and a stale build directory can outlive them.
-  if (inspectWindowsProcessTreeAddon(built) === 'unpatched') {
-    throw new Error(
-      'The built addon still calls ReadProcessMemory, so it did not come from the patched ' +
-        'command-line reader. A relay would get the primitive MDE scores as credential dumping.'
-    )
-  }
-  const machine = readPeMachine(built)
-  if (machine !== PE_MACHINE[arch]) {
-    const cause =
-      machine === null
-        ? 'A truncated or quarantined build output looks like this; a relay would get a binary no host can load.'
-        : 'node-gyp ignored --arch; a relay would get a binary its host cannot load.'
-    throw new Error(
-      `Built binary is ${describePeMachine(machine)}, expected 0x${PE_MACHINE[arch].toString(16)} for ${arch}. ${cause}`
-    )
-  }
-  if (!windowsProcessTreeAddonHasBreakawayLauncher(built)) {
-    throw new Error(
-      'The built addon does not export spawnOutsideJob. A relay would fall back to WMI, ' +
-        'which refuses to launch it for a standard user.'
-    )
-  }
-  if (!readFileSync(built).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
-    throw new Error(
-      `The built addon does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it was built without the job patch.`
-    )
-  }
-
-  if (!windowsProcessTreeAddonHasWalkCompletion(built)) {
-    throw new Error(
-      'The built addon can return a partial process list, so it was built without the walk-completion patch.'
-    )
+  const defect = windowsProcessTreeAddonDefect(built, arch)
+  if (defect !== null) {
+    throw new Error(`The built ${arch} addon at ${built} cannot ship: ${defect}.`)
   }
 
   mkdirSync(outDir, { recursive: true })

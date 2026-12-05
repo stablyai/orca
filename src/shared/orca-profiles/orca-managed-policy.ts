@@ -12,6 +12,7 @@ export type OrcaManagedPolicy = {
   allowedOrgIds?: string[]
   ssoDomainHint?: string
   offlineGraceHours: number
+  disableTelemetry?: boolean
   source: OrcaManagedPolicySource
 }
 
@@ -182,6 +183,22 @@ export function parseRawManagedPolicy(
     offlineGraceHours = parsed
   }
 
+  const telemetryEntry = readCaseInsensitiveKey(entries, 'disableTelemetry')
+  let disableTelemetry: boolean | undefined
+  if (telemetryEntry.found && telemetryEntry.value !== undefined && telemetryEntry.value !== null) {
+    const parsed = parseBooleanValue(telemetryEntry.value)
+    if (parsed === null) {
+      return {
+        status: 'invalid',
+        source,
+        error: 'Invalid disableTelemetry value in managed policy.'
+      }
+    }
+    if (parsed) {
+      disableTelemetry = true
+    }
+  }
+
   const effectiveRequireSignIn = requireSignIn ?? Boolean(allowedOrgIds?.length)
   if (!effectiveRequireSignIn && allowedOrgIds?.length) {
     return {
@@ -190,17 +207,18 @@ export function parseRawManagedPolicy(
       error: 'allowedOrgIds cannot be set when requireSignIn is false.'
     }
   }
-  if (!effectiveRequireSignIn) {
+  if (!effectiveRequireSignIn && !disableTelemetry) {
     return { status: 'none' }
   }
 
   return {
     status: 'active',
     policy: {
-      requireSignIn: true,
+      requireSignIn: effectiveRequireSignIn,
       ...(allowedOrgIds ? { allowedOrgIds } : {}),
       ...(ssoDomainHint ? { ssoDomainHint } : {}),
       offlineGraceHours,
+      ...(disableTelemetry ? { disableTelemetry: true } : {}),
       source
     }
   }

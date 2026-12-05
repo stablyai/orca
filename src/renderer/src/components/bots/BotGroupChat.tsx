@@ -25,7 +25,7 @@ import { useBotGroupComposerRoom } from './use-bot-group-composer-room'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
-import { botGroupRoomOrder } from '../../../../shared/bots/bot-group-room-order'
+import { botGroupRoomTimeline } from '../../../../shared/bots/bot-group-room-order'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
@@ -82,6 +82,9 @@ export function BotGroupChat({
   const report = useCallback(
     (sessionId: string, session: BotGroupSession | null) =>
       setSessions((current) => {
+        if (session ? current.get(sessionId) === session : !current.has(sessionId)) {
+          return current
+        }
         const next = new Map(current)
         if (session) {
           next.set(sessionId, session)
@@ -103,7 +106,10 @@ export function BotGroupChat({
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
-  const messages = useMemo(() => botGroupRoomOrder(loaded), [loaded])
+  const messages = useMemo(
+    () => botGroupRoomTimeline(loaded, data?.replies),
+    [loaded, data?.replies]
+  )
   const readers = useMemo(() => {
     if (!group) {
       return []
@@ -125,10 +131,12 @@ export function BotGroupChat({
     for (const message of messages) {
       for (const turn of message.turns) {
         if (!turn.revoked && !turn.frozenItems && turn.error === undefined) {
+          const operationIds = bySession.get(turn.sessionId)?.operationIds ?? []
+          operationIds.push(turn.operationId)
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
             agent: turn.agent,
-            operationIds: [...(bySession.get(turn.sessionId)?.operationIds ?? []), turn.operationId]
+            operationIds
           })
         }
       }
@@ -318,8 +326,8 @@ export function BotGroupChat({
                   </div>
                 ) : (
                   messages.map((message) => (
-                    <div key={message.id} className="space-y-5">
-                      {ownerRows.has(message.id) ? (
+                    <div key={message.id} className="space-y-5 empty:hidden">
+                      {message.detached ? null : ownerRows.has(message.id) ? (
                         <MessageRow
                           message={ownerRows.get(message.id)!}
                           expandSignal={false}
@@ -327,7 +335,7 @@ export function BotGroupChat({
                           runtimeContext={roomContext?.runtimeContext ?? null}
                           onScrollMessageToTop={follow.scrollMessageToTop}
                         />
-                      ) : (
+                      ) : message.fromItems && message.turns.length === 1 ? null : (
                         <BotGroupPeerRequestLine message={message} />
                       )}
                       {message.turns.map((turn) => (
@@ -335,6 +343,10 @@ export function BotGroupChat({
                           key={turn.operationId}
                           hostId={data.group.hostId}
                           turn={turn}
+                          line={
+                            message.fromItems && message.turns.length === 1 ? message : undefined
+                          }
+                          detached={message.detached}
                           tabId={tabId}
                           isVisible={isVisible}
                           files={fileContexts.get(turn.botId) ?? null}

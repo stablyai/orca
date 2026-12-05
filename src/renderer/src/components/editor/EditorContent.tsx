@@ -50,6 +50,7 @@ export function getMarkdownSourceLineOffset(frontMatterRaw: string): number {
 export function EditorContent({
   activeFile,
   viewStateScopeId,
+  isVisible = true,
   fileContents,
   diffContents,
   editBuffers,
@@ -80,6 +81,7 @@ export function EditorContent({
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
+  isVisible?: boolean
   fileContents: Record<string, FileContent>
   diffContents: Record<string, GitDiffResult>
   editBuffers: Record<string, string>
@@ -201,6 +203,7 @@ export function EditorContent({
       <CombinedDiffViewer
         key={viewStateScopeId}
         file={activeFile}
+        isVisible={isVisible}
         viewStateKey={diffViewStateKey}
         viewStateScopeId={viewStateScopeId}
       />

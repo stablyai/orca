@@ -2,6 +2,7 @@
 // `folder:<id>`. Never a worktree, so a choice holds for every worktree of a repo.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -42,7 +43,7 @@ function selectMcpHostCatalogFlags(
 
 export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorkspace[] {
   const hostId = getRuntimeTargetHostId(target)
-  const repos = useAppStore((state) => state.repos)
+  const repos = useUserManagedRepos()
   const folders = useAppStore(selectFolderWorkspaces)
   return useMemo(
     () => [

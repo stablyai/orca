@@ -17,6 +17,11 @@ MCP (Model Context Protocol) servers give agents extra tools: an issue tracker, 
 
 Each computer or [Remote Orca Server](/docs/remote-servers) that runs agents keeps its own list. Pick the host with the host picker at the top of the page. A host with no servers offers **Copy from** this computer: Orca adds the same addresses and commands there. Saved values and sign-ins aren't copied, so sign in again on that host.
 
+For a machine-readable inventory, run `orca mcp list --json` on the host, or use
+`--environment <name>` to select a paired host. Each entry includes the server name, ID, transport,
+source plugin key when applicable, agent exclusions, and counts of explicit workspace assignments.
+The command reads Orca's host configuration. Applications can also maintain their own MCP settings.
+
 ## Add a server
 
 **Add a server** opens a catalog of popular servers (GitHub, Linear, Sentry, Vercel, Notion and more). Choose **Add**; a server that needs a sign-in opens your browser right away.
@@ -43,7 +48,7 @@ Click a server to open its page.
 - **Launch** (a command server) and **Connection** (a URL server Orca doesn't sign in to): rename the server or edit its details in place. A change saves when you leave the field.
 - **Advanced → Share one process across agents** (command servers): Orca runs one copy and every agent connects to it. It uses less memory, but the server doesn't run inside the workspace folder.
 
-Grok, Cursor and Droid only read their own MCP file. The first time you turn a server on for one of them, Orca asks before it keeps your servers in that file. Your own entries there stay as they are.
+Grok, Cursor, Droid and the Antigravity terminal (`agy`) only read their own MCP file; Antigravity chats get your servers when they start. The first time you turn a server on for one of them, Orca asks before it keeps your servers in that file. Your own entries there stay as they are.
 
 ## Servers already in your agents
 

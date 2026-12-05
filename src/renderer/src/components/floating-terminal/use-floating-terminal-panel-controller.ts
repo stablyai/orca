@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { isFloatingWorkspaceInSettings } from '../../../../shared/settings/floating-workspace-cohort'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
 import { createFloatingTerminalPanelDragActions } from './geometry/floating-terminal-panel-drag-actions'
@@ -38,7 +40,26 @@ export function useFloatingTerminalPanelController({
     wasFeaturePreviouslyInteracted: tourInteractionSnapshot?.wasPreviouslyInteracted
   })
 
-  const geometry = useFloatingTerminalPanelGeometry({ ...storeState, ...localState })
+  // Subscribe by array reference so unrelated store writes never scan floating tabs, and skip scanning while open.
+  const floatingUnifiedTabs = useAppStore((state) =>
+    open ? undefined : state.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
+  )
+  const floatingTerminalTabs = useAppStore((state) =>
+    open ? undefined : state.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
+  )
+  const hasNonBrowserFloatingTab = useMemo(
+    () =>
+      !open &&
+      ((floatingTerminalTabs?.length ?? 0) > 0 ||
+        (floatingUnifiedTabs?.some((tab) => tab.contentType !== 'browser') ?? false)),
+    [open, floatingTerminalTabs, floatingUnifiedTabs]
+  )
+  const geometry = useFloatingTerminalPanelGeometry({
+    ...storeState,
+    ...localState,
+    needsTerminalCwd: open || hasNonBrowserFloatingTab,
+    needsMarkdownCwd: open
+  })
   useFloatingTerminalInitialFocusEffects({ ...items, ...localState, open })
   const orchestrationVisibility = useFloatingTerminalOrchestrationVisibility({
     ...localState,

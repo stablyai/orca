@@ -16,7 +16,9 @@ export type FakeScreencastStream = {
     viewportHeight?: number
     deviceScaleFactor?: number
     mobile?: boolean
+    requestId?: number
   }) => void
+  emitViewportUpdateFailed: (message: string, requestId?: number) => void
   emitEnd: () => void
   emitStreamError: (message: string) => void
   emitMalformedSuccess: () => void

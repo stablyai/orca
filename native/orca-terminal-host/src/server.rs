@@ -1,1481 +1,1414 @@
-#[cfg(unix)]
-use crate::endpoint::{write_pid_record, write_secret_file};
-use crate::endpoint::{DaemonListener, DaemonStream, DaemonStreamCloser, DaemonWriteHalf};
-use crate::framing::{
-    encode_stream_data, encode_stream_event, read_bounded_line, write_ndjson_line, StreamFraming,
-    MAX_FRAME_BYTES, MAX_HELLO_LINE_BYTES,
-};
-use crate::process_inspect;
-use crate::protocol::{
-    AgentSessionEnsureRequest, CreateOrAttachPayload, DaemonEndpointIdentity, HelloMessage,
-    HelloResponse, RpcEnvelope, RpcResponseErr, RpcResponseOk, BINARY_STREAM_FRAMING,
-    MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS, NOTIFY_PREFIX, PROTOCOL_VERSION,
-};
-use crate::session::{ExitCallback, PtySession, StreamEvent, StreamSink};
-use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::io::{self, BufReader, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
-use std::thread;
-use std::time::{Duration, Instant};
-use uuid::Uuid;
+use crate::pty_session::{HostEvent, SessionSummary};
+use crate::wire;
+use serde::Serialize;
+use std::collections::{HashMap, VecDeque};
+use std::io::{self, BufWriter, Read, Stdout, Write};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const STREAM_CLIENT_QUEUE_CAP: usize = 512;
-const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-const MAX_EXITED_TOMBSTONES: usize = 1000;
-const MAX_HISTORY_SEED_BYTES: usize = 8 * 1024 * 1024;
-const MAX_HISTORY_SEED_TRANSFERS: usize = 32;
-const HISTORY_SEED_TRANSFER_TTL: Duration = Duration::from_secs(300);
+const MAX_RECONNECT_BUFFER_BYTES: usize = 4 * 1024 * 1024;
+const UNACKED_EXIT_ORPHAN_TTL: Duration = Duration::from_secs(300);
 
-struct StreamClient {
-    stream_id: u64,
-    framing: StreamFraming,
-    tx: mpsc::SyncSender<Vec<u8>>,
-    closer: Option<DaemonStreamCloser>,
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExitedSessionSummary {
+    pub pty_id: u32,
+    pub exit_code: u32,
+    pub signal: Option<u32>,
 }
 
-impl StreamClient {
-    fn close(&self) {
-        if let Some(ref closer) = self.closer {
-            closer.close();
-        }
-    }
+enum BufferedFrame {
+    Data { fg_pgid: i32, bytes: Vec<u8> },
+    Event(HostEvent),
 }
 
-struct SpawnGate {
-    retiring: bool,
+#[derive(Default)]
+struct SessionReconnectBuffer {
+    frames: VecDeque<BufferedFrame>,
+    data_bytes: usize,
+    dropped_bytes: u64,
 }
 
-struct ExitedTombstone {
-    session_id: String,
-    incarnation_id: String,
-}
-
-struct HistorySeedTransfer {
-    client_id: String,
-    created_at: Instant,
-    chunks: BTreeMap<usize, String>,
-    next_index: usize,
-    total_bytes: usize,
-}
-
-#[derive(Clone)]
-struct AgentSessionOwnerRecord {
-    claim: Value,
-    surface: Value,
-    generation: String,
-    pty_id: String,
-    incarnation_id: String,
-}
-
-struct DaemonState {
-    token: String,
-    identity: DaemonEndpointIdentity,
-    sessions: Mutex<HashMap<String, Arc<PtySession>>>,
-    /// Serializes session creation and idle retirement so createOrAttach and shutdownIfIdle cannot race.
-    spawn_lock: Mutex<SpawnGate>,
-    exited_tombstones: Mutex<VecDeque<ExitedTombstone>>,
-    history_transfers: Mutex<HashMap<String, HistorySeedTransfer>>,
-    /// Live agent session ownership claims keyed by (agent, identityDigest, worktreeScopeDigest).
-    agent_session_owners: Mutex<HashMap<String, AgentSessionOwnerRecord>>,
-    /// Maps client_id -> connection_id so an old closing connection cannot evict a reconnect.
-    control_clients: Mutex<HashMap<String, u64>>,
-    stream_clients: Mutex<HashMap<String, Arc<StreamClient>>>,
-    next_conn_id: AtomicU64,
-    pending_listener: Mutex<Option<DaemonListener>>,
-    shutdown: AtomicBool,
-}
-
-impl DaemonState {
-    fn broadcast(&self, event: StreamEvent) {
-        let clients: Vec<(String, Arc<StreamClient>)> = self
-            .stream_clients
-            .lock()
-            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-            .unwrap_or_default();
-        if clients.is_empty() {
+impl SessionReconnectBuffer {
+    fn push_data(&mut self, fg_pgid: i32, bytes: &[u8]) {
+        if bytes.is_empty() {
             return;
         }
-        let mut dead: Vec<(String, Arc<StreamClient>)> = Vec::new();
-        for (client_id, client) in clients {
-            let encoded = match &event {
-                StreamEvent::Data {
-                    session_id,
-                    data,
-                    seq,
-                    utf16_len,
-                } => encode_stream_data(client.framing, session_id, data, *seq, *utf16_len),
-                StreamEvent::Exit {
-                    session_id,
-                    code,
-                    incarnation_id,
-                } => {
-                    let payload = json!({
-                        "type": "event",
-                        "event": "exit",
-                        "sessionId": session_id,
-                        "payload": {
-                            "code": code,
-                            "incarnationId": incarnation_id
-                        }
-                    });
-                    encode_stream_event(client.framing, &payload)
-                }
-                StreamEvent::SessionBackgroundMarker {
-                    session_id,
-                    background,
-                } => {
-                    let payload = json!({
-                        "type": "event",
-                        "event": "sessionBackgroundMarker",
-                        "sessionId": session_id,
-                        "payload": {
-                            "background": background
-                        }
-                    });
-                    encode_stream_event(client.framing, &payload)
-                }
-            };
-            let Ok(bytes) = encoded else {
-                continue;
-            };
-            // Non-blocking enqueue: a stalled stream client never blocks any PTY reader thread.
-            if client.tx.try_send(bytes).is_err() {
-                dead.push((client_id, client));
-            }
-        }
-        if !dead.is_empty() {
-            let mut evicted = Vec::new();
-            if let Ok(mut map) = self.stream_clients.lock() {
-                for (id, failed_client) in dead {
-                    if map
-                        .get(&id)
-                        .is_some_and(|cur| Arc::ptr_eq(cur, &failed_client))
-                    {
-                        map.remove(&id);
-                        evicted.push(failed_client);
-                    }
-                }
-            }
-            for client in evicted {
-                client.close();
-            }
-        }
-    }
-
-    fn send_host_lost_exit(&self, session_id: &str) {
-        let clients: Vec<Arc<StreamClient>> = self
-            .stream_clients
-            .lock()
-            .map(|m| m.values().cloned().collect())
-            .unwrap_or_default();
-        let payload = json!({
-            "type": "event",
-            "event": "exit",
-            "sessionId": session_id,
-            "payload": {
-                "code": -1,
-                "cause": { "kind": "host_lost" }
-            }
-        });
-        for client in clients {
-            if let Ok(bytes) = encode_stream_event(client.framing, &payload) {
-                let _ = client.tx.try_send(bytes);
-            }
-        }
-    }
-
-    fn record_session_exited(&self, session_id: &str, incarnation_id: &str) {
-        if let Ok(mut map) = self.sessions.lock() {
-            if map
-                .get(session_id)
-                .is_some_and(|s| s.incarnation_id == incarnation_id)
-            {
-                map.remove(session_id);
-            }
-        }
-        if let Ok(mut owners) = self.agent_session_owners.lock() {
-            owners.retain(|_, rec| !(rec.pty_id == session_id && rec.incarnation_id == incarnation_id));
-        }
-        if let Ok(mut tombstones) = self.exited_tombstones.lock() {
-            if tombstones.len() >= MAX_EXITED_TOMBSTONES {
-                tombstones.pop_front();
-            }
-            tombstones.push_back(ExitedTombstone {
-                session_id: session_id.to_string(),
-                incarnation_id: incarnation_id.to_string(),
+        // Keep the newest bytes within the per-PTY cap without ever dropping Event frames.
+        if bytes.len() >= MAX_RECONNECT_BUFFER_BYTES {
+            let keep_from = bytes.len() - MAX_RECONNECT_BUFFER_BYTES;
+            self.dropped_bytes = self
+                .dropped_bytes
+                .saturating_add(self.data_bytes as u64)
+                .saturating_add(keep_from as u64);
+            self.frames
+                .retain(|f| matches!(f, BufferedFrame::Event(_)));
+            self.data_bytes = bytes.len() - keep_from;
+            self.frames.push_back(BufferedFrame::Data {
+                fg_pgid,
+                bytes: bytes[keep_from..].to_vec(),
             });
+            return;
         }
+        while self.data_bytes + bytes.len() > MAX_RECONNECT_BUFFER_BYTES {
+            let Some(pos) = self
+                .frames
+                .iter()
+                .position(|f| matches!(f, BufferedFrame::Data { .. }))
+            else {
+                break;
+            };
+            if let Some(BufferedFrame::Data { bytes: old, .. }) = self.frames.remove(pos) {
+                self.data_bytes = self.data_bytes.saturating_sub(old.len());
+                self.dropped_bytes = self.dropped_bytes.saturating_add(old.len() as u64);
+            }
+        }
+        self.data_bytes += bytes.len();
+        self.frames.push_back(BufferedFrame::Data {
+            fg_pgid,
+            bytes: bytes.to_vec(),
+        });
     }
 
-    fn has_agent_owner_for_pty(&self, session_id: &str, incarnation_id: &str) -> bool {
-        self.agent_session_owners
-            .lock()
-            .ok()
-            .is_some_and(|owners| {
-                owners
-                    .values()
-                    .any(|rec| rec.pty_id == session_id && rec.incarnation_id == incarnation_id)
-            })
-    }
-
-    fn agent_owners_for_session(&self, session_id: &str, incarnation_id: &str) -> Vec<Value> {
-        self.agent_session_owners
-            .lock()
-            .ok()
-            .map(|owners| {
-                owners
-                    .values()
-                    .filter(|rec| rec.pty_id == session_id && rec.incarnation_id == incarnation_id)
-                    .map(agent_session_owner_binding)
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    fn has_exited_tombstone(&self, session_id: &str, incarnation_id: Option<&str>) -> bool {
-        self.exited_tombstones.lock().ok().is_some_and(|q| {
-            q.iter().any(|t| {
-                t.session_id == session_id
-                    && incarnation_id.is_none_or(|inc| t.incarnation_id == inc)
-            })
-        })
-    }
-
-    fn live_session_count(&self) -> usize {
-        self.sessions
-            .lock()
-            .map(|m| m.values().filter(|s| s.is_alive()).count())
-            .unwrap_or(0)
+    fn push_event(&mut self, event: HostEvent) {
+        self.frames.push_back(BufferedFrame::Event(event));
     }
 }
 
-pub fn run_server(
-    mut listener: DaemonListener,
-    token: String,
-    identity: DaemonEndpointIdentity,
+struct ExitedUnackedEntry {
+    summary: ExitedSessionSummary,
+    exited_at: Instant,
+}
+
+struct ActiveController {
+    epoch: u64,
+    writer: BufWriter<Box<dyn Write + Send>>,
+    cancel: Arc<dyn Fn() + Send + Sync>,
+    buffering: bool,
+}
+
+struct ServerHubState {
+    controller_epoch: u64,
+    active: Option<ActiveController>,
+    pending: HashMap<u32, SessionReconnectBuffer>,
+    exited_unacked: HashMap<u32, ExitedUnackedEntry>,
+    last_idle_since: Option<Instant>,
+    shutting_down: bool,
+}
+
+pub struct OutboundHub(HubInner);
+
+enum HubInner {
+    Stdio(Mutex<BufWriter<Stdout>>),
+    Server {
+        state: Mutex<ServerHubState>,
+        shutdown_flag: Arc<AtomicBool>,
+        shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
+    },
+}
+
+pub struct ControllerRegistration<'a> {
+    pub claim_controller: bool,
+    pub start_buffered: bool,
+    pub writer: Box<dyn Write + Send>,
+    pub cancel: Arc<dyn Fn() + Send + Sync>,
+    pub sessions_snapshot: &'a [SessionSummary],
+    pub next_pty_id: u32,
+    pub hello_id: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct CommandReply {
+    id: u64,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payload: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+fn write_reply_to<W: Write>(
+    writer: &mut W,
+    id: Option<u64>,
+    result: Result<serde_json::Value, String>,
 ) -> io::Result<()> {
-    listener.set_nonblocking(true)?;
-    let state = Arc::new(DaemonState {
-        token,
-        identity,
-        sessions: Mutex::new(HashMap::new()),
-        spawn_lock: Mutex::new(SpawnGate { retiring: false }),
-        exited_tombstones: Mutex::new(VecDeque::new()),
-        history_transfers: Mutex::new(HashMap::new()),
-        agent_session_owners: Mutex::new(HashMap::new()),
-        control_clients: Mutex::new(HashMap::new()),
-        stream_clients: Mutex::new(HashMap::new()),
-        next_conn_id: AtomicU64::new(1),
-        pending_listener: Mutex::new(None),
-        shutdown: AtomicBool::new(false),
-    });
-
-    while !state.shutdown.load(Ordering::Acquire) {
-        if let Ok(mut pending) = state.pending_listener.lock() {
-            if let Some(next_listener) = pending.take() {
-                listener = next_listener;
-            }
-        }
-        match listener.wait_readable(100) {
-            Ok(true) => match listener.accept() {
-                Ok(stream) => {
-                    let state_ref = state.clone();
-                    let _ = thread::Builder::new()
-                        .name("orca-daemon-conn".into())
-                        .spawn(move || handle_connection(stream, state_ref));
-                }
-                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {}
-                Err(_) => thread::sleep(Duration::from_millis(25)),
-            },
-            Ok(false) => {}
-            Err(_) => thread::sleep(Duration::from_millis(25)),
-        }
-    }
-
-    // Brief grace window so any final shutdown RPC response finishes flushing to the socket.
-    thread::sleep(Duration::from_millis(25));
-    Ok(())
+    let Some(id) = id else {
+        return Ok(());
+    };
+    let reply = match result {
+        Ok(payload) => CommandReply {
+            id,
+            ok: true,
+            payload: Some(payload),
+            error: None,
+        },
+        Err(error) => CommandReply {
+            id,
+            ok: false,
+            payload: None,
+            error: Some(error),
+        },
+    };
+    wire::write_json_frame(writer, &reply)
 }
 
-fn spawn_stream_writer_thread(
-    client_id: String,
-    stream_id: u64,
-    mut writer: DaemonWriteHalf,
-    rx: mpsc::Receiver<Vec<u8>>,
-    state: Arc<DaemonState>,
-) {
-    let _ = thread::Builder::new()
-        .name(format!("orca-stream-{client_id}"))
-        .spawn(move || {
-            while let Ok(bytes) = rx.recv() {
-                if writer.write_all(&bytes).is_err() || writer.flush().is_err() {
-                    break;
-                }
-            }
-            if let Ok(mut map) = state.stream_clients.lock() {
-                if map
-                    .get(&client_id)
-                    .is_some_and(|cur| cur.stream_id == stream_id)
-                {
-                    map.remove(&client_id);
-                }
-            }
-        });
-}
-
-fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
-    let Ok((read_half, mut writer)) = stream.into_split() else {
-        return;
-    };
-    let mut reader = BufReader::new(read_half);
-    let mut line_buf = Vec::new();
-    let first_line = match read_bounded_line(&mut reader, &mut line_buf, MAX_HELLO_LINE_BYTES) {
-        Ok(Some(l)) if !l.trim().is_empty() => l,
-        _ => return,
-    };
-    let hello = match serde_json::from_str::<HelloMessage>(first_line.trim()) {
-        Ok(h) if h.msg_type == "hello" => h,
-        _ => {
-            let _ = write_ndjson_line(
-                &mut writer,
-                &HelloResponse {
-                    msg_type: "hello",
-                    ok: false,
-                    error: Some("Invalid hello message".into()),
-                    retryable: None,
-                    daemon_identity: None,
-                    stream_framing: None,
-                    visible_projection_snapshots: None,
-                resize_model: None,
-                },
-            );
-            return;
-        }
-    };
-
-    if hello.version != PROTOCOL_VERSION {
-        let _ = write_ndjson_line(
-            &mut writer,
-            &HelloResponse {
-                msg_type: "hello",
-                ok: false,
-                error: Some(format!(
-                    "Protocol version mismatch: expected {PROTOCOL_VERSION}, got {}",
-                    hello.version
-                )),
-                retryable: None,
-                daemon_identity: None,
-                stream_framing: None,
-                visible_projection_snapshots: None,
-                resize_model: None,
-            },
-        );
-        return;
-    }
-    if hello.token != state.token {
-        let _ = write_ndjson_line(
-            &mut writer,
-            &HelloResponse {
-                msg_type: "hello",
-                ok: false,
-                error: Some("Invalid authentication token".into()),
-                retryable: None,
-                daemon_identity: None,
-                stream_framing: None,
-                visible_projection_snapshots: None,
-                resize_model: None,
-            },
-        );
-        return;
+impl OutboundHub {
+    pub fn new_stdio() -> Arc<Self> {
+        Arc::new(Self(HubInner::Stdio(Mutex::new(BufWriter::new(
+            io::stdout(),
+        )))))
     }
 
-    match hello.role.as_str() {
-        "stream" => {
-            let has_control = state
-                .control_clients
-                .lock()
-                .ok()
-                .is_some_and(|map| map.contains_key(&hello.client_id));
-            if !has_control {
-                let _ = write_ndjson_line(
-                    &mut writer,
-                    &HelloResponse {
-                        msg_type: "hello",
-                        ok: false,
-                        error: Some(
-                            "Stream connection requires an authenticated control client".into(),
-                        ),
-                        retryable: Some(true),
-                        daemon_identity: None,
-                        stream_framing: None,
-                        visible_projection_snapshots: None,
-                resize_model: None,
-                    },
-                );
-                return;
+    pub fn new_server(
+        shutdown_flag: Arc<AtomicBool>,
+        shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
+    ) -> Arc<Self> {
+        Arc::new(Self(HubInner::Server {
+            state: Mutex::new(ServerHubState {
+                controller_epoch: 0,
+                active: None,
+                pending: HashMap::new(),
+                exited_unacked: HashMap::new(),
+                last_idle_since: None,
+                shutting_down: false,
+            }),
+            shutdown_flag,
+            shutdown_cvar,
+        }))
+    }
+
+    pub fn is_server(&self) -> bool {
+        matches!(self.0, HubInner::Server { .. })
+    }
+
+    pub fn is_active_epoch(&self, epoch: u64) -> bool {
+        match &self.0 {
+            HubInner::Stdio(_) => true,
+            HubInner::Server { state, .. } => {
+                let guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                guard.active.as_ref().is_some_and(|c| c.epoch == epoch)
             }
-            let use_binary = hello.stream_framing.as_deref() == Some(BINARY_STREAM_FRAMING);
-            let framing = if use_binary {
-                StreamFraming::BinaryV1
-            } else {
-                StreamFraming::Ndjson
-            };
-            let resp = HelloResponse {
-                msg_type: "hello",
-                ok: true,
-                error: None,
-                retryable: None,
-                daemon_identity: Some(state.identity.clone()),
-                stream_framing: if use_binary {
-                    Some(BINARY_STREAM_FRAMING.to_string())
-                } else {
-                    None
-                },
-                visible_projection_snapshots: None,
-                resize_model: None,
-            };
-            // Register StreamClient BEFORE replying to hello so any createOrAttach sent immediately
-            // after the client reads hello is guaranteed to see this stream client (events buffer in tx).
-            let _ = writer.set_write_timeout(Some(STREAM_WRITE_TIMEOUT));
-            let closer = writer.try_clone_closer().ok();
-            let stream_id = state.next_conn_id.fetch_add(1, Ordering::AcqRel);
-            let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(STREAM_CLIENT_QUEUE_CAP);
-            let client = Arc::new(StreamClient {
-                stream_id,
-                framing,
-                tx,
-                closer,
-            });
-            let replaced = state
-                .stream_clients
-                .lock()
-                .ok()
-                .and_then(|mut map| map.insert(hello.client_id.clone(), client.clone()));
-            if let Some(prev) = replaced {
-                prev.close();
-            }
-            if write_ndjson_line(&mut writer, &resp).is_err() {
-                if let Ok(mut map) = state.stream_clients.lock() {
-                    if map
-                        .get(&hello.client_id)
-                        .is_some_and(|cur| cur.stream_id == stream_id)
-                    {
-                        map.remove(&hello.client_id);
-                    }
-                }
-                client.close();
-                return;
-            }
-            // Drop local Arc<StreamClient> so only state.stream_clients owns tx; removing it from
-            // the map then immediately disconnects rx.recv() in the writer thread.
-            drop(client);
-            // Drop read_half immediately so on Windows synchronous named pipes ReadFile never
-            // competes with WriteFile in the dedicated stream writer thread.
-            drop(reader);
-            spawn_stream_writer_thread(hello.client_id, stream_id, writer, rx, state);
         }
-        "control" => {
-            let conn_id = state.next_conn_id.fetch_add(1, Ordering::AcqRel);
-            if let Ok(mut map) = state.control_clients.lock() {
-                map.insert(hello.client_id.clone(), conn_id);
+    }
+
+    pub fn emit_data(&self, pty_id: u32, fg_pgid: i32, bytes: &[u8]) {
+        match &self.0 {
+            HubInner::Stdio(out) => {
+                let mut guard = out.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = wire::write_data_frame(&mut *guard, pty_id, fg_pgid, bytes);
             }
-            let resp = HelloResponse {
-                msg_type: "hello",
-                ok: true,
-                error: None,
-                retryable: None,
-                daemon_identity: Some(state.identity.clone()),
-                stream_framing: None,
-                visible_projection_snapshots: Some(true),
-                resize_model: if cfg!(windows) {
-                    Some("conpty-viewport-v1")
-                } else {
-                    None
-                },
-            };
-            if write_ndjson_line(&mut writer, &resp).is_err() {
-                cleanup_control_client(&state, &hello.client_id, conn_id);
-                return;
-            }
-            while let Ok(Some(line)) =
-                read_bounded_line(&mut reader, &mut line_buf, MAX_FRAME_BYTES)
-            {
-                let trimmed = line.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                let Ok(req) = serde_json::from_str::<RpcEnvelope>(trimmed) else {
-                    continue;
-                };
-                let is_notify = req.id.starts_with(NOTIFY_PREFIX);
-                let (result, should_shutdown) =
-                    dispatch_rpc(&state, &hello.client_id, conn_id, &req.req_type, &req.payload);
-                if !is_notify {
-                    let write_res = match result {
-                        Ok(payload) => write_ndjson_line(
-                            &mut writer,
-                            &RpcResponseOk {
-                                id: req.id,
-                                ok: true,
-                                payload,
-                            },
-                        ),
-                        Err(error) => write_ndjson_line(
-                            &mut writer,
-                            &RpcResponseErr {
-                                id: req.id,
-                                ok: false,
-                                error,
-                            },
-                        ),
-                    };
-                    if write_res.is_err() {
-                        if should_shutdown {
-                            state.shutdown.store(true, Ordering::Release);
-                        }
-                        break;
-                    }
-                }
-                if should_shutdown {
-                    state.shutdown.store(true, Ordering::Release);
-                    break;
-                }
-                if state.shutdown.load(Ordering::Acquire) {
-                    break;
-                }
-            }
-            cleanup_control_client(&state, &hello.client_id, conn_id);
-        }
-        #[cfg(unix)]
-        "handover" => {
-            let resp = HelloResponse {
-                msg_type: "hello",
-                ok: true,
-                error: None,
-                retryable: None,
-                daemon_identity: Some(state.identity.clone()),
-                stream_framing: None,
-                visible_projection_snapshots: None,
-                resize_model: None,
-            };
-            if write_ndjson_line(&mut writer, &resp).is_err() {
-                return;
-            }
-            let mut unix_stream = reader.into_inner().into_unix_stream();
-            let io_timeout = std::time::Duration::from_secs(10);
-            let _ = unix_stream.set_read_timeout(Some(io_timeout));
-            let _ = unix_stream.set_write_timeout(Some(io_timeout));
-            // Stage all received (fd, meta) pairs before committing so a mid-batch error or
-            // disconnect never leaves partial dual ownership across source and target daemons.
-            let mut staged: Vec<(std::os::fd::OwnedFd, crate::handover::HandoverSessionMeta)> =
-                Vec::new();
-            loop {
-                match crate::handover::recv_session_fd(&mut unix_stream) {
-                    Ok(Some((fd, meta))) => {
-                        let sid = meta.session_id.clone();
-                        staged.push((fd, meta));
-                        if write_ndjson_line(&mut writer, &json!({ "ok": true, "sessionId": sid }))
-                            .is_err()
+            HubInner::Server { state, .. } => {
+                let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(ctrl) = guard.active.as_mut() {
+                    if !ctrl.buffering {
+                        if wire::write_data_frame(&mut ctrl.writer, pty_id, fg_pgid, bytes).is_ok()
                         {
                             return;
                         }
-                    }
-                    Ok(None) => {
-                        // (session_id, claim_keys) committed so far; on a later failure the whole
-                        // batch rolls back and the sender keeps sole ownership of every PTY.
-                        let mut adopted: Vec<(String, Vec<String>)> = Vec::new();
-                        let mut failed: Option<(String, String)> = None;
-                        for (fd, meta) in staged {
-                            let sid = meta.session_id.clone();
-                            let inc = meta.incarnation_id.clone();
-                            let agent_owners = meta.agent_owners.clone();
-                            let state_sink = state.clone();
-                            let sink: StreamSink = Arc::new(move |ev| state_sink.broadcast(ev));
-                            let state_exit = state.clone();
-                            let on_exit: ExitCallback =
-                                Arc::new(move |s, inc| state_exit.record_session_exited(s, inc));
-                            match PtySession::adopt_from_fd(fd, meta, sink, on_exit) {
-                                Ok(session) => {
-                                    if let Ok(mut map) = state.sessions.lock() {
-                                        map.insert(sid.clone(), session);
-                                    }
-                                    let mut claim_keys = Vec::new();
-                                    if !agent_owners.is_empty() {
-                                        if let Ok(mut owners) = state.agent_session_owners.lock() {
-                                            for owner in agent_owners {
-                                                let ensure = AgentSessionEnsureRequest {
-                                                    claim: owner.claim.clone(),
-                                                    surface: owner.surface.clone(),
-                                                };
-                                                if let Ok(claim_key) =
-                                                    validate_agent_session_ensure(&ensure)
-                                                {
-                                                    owners.insert(
-                                                        claim_key.clone(),
-                                                        AgentSessionOwnerRecord {
-                                                            claim: owner.claim,
-                                                            surface: owner.surface,
-                                                            generation: owner.generation,
-                                                            pty_id: sid.clone(),
-                                                            incarnation_id: inc.clone(),
-                                                        },
-                                                    );
-                                                    claim_keys.push(claim_key);
-                                                }
-                                            }
-                                        }
-                                    }
-                                    adopted.push((sid, claim_keys));
-                                }
-                                Err(err) => {
-                                    failed = Some((sid, err));
-                                    break;
-                                }
-                            }
+                        // Broken controller stream: preserve live PTYs and capture this chunk.
+                        let old = guard.active.take();
+                        if let Some(old_ctrl) = old {
+                            (old_ctrl.cancel)();
                         }
-                        if let Some((sid, err)) = failed {
-                            // Release already-adopted FDs without signaling children.
-                            if let Ok(mut map) = state.sessions.lock() {
-                                for (adopted_sid, _) in &adopted {
-                                    if let Some(session) = map.remove(adopted_sid) {
-                                        session.finish_handover();
-                                    }
-                                }
-                            }
-                            if let Ok(mut owners) = state.agent_session_owners.lock() {
-                                for (_, claim_keys) in &adopted {
-                                    for key in claim_keys {
-                                        owners.remove(key);
-                                    }
-                                }
-                            }
-                            let _ = write_ndjson_line(
-                                &mut writer,
-                                &json!({ "ok": false, "sessionId": sid, "error": err }),
-                            );
+                    }
+                }
+                guard
+                    .pending
+                    .entry(pty_id)
+                    .or_default()
+                    .push_data(fg_pgid, bytes);
+            }
+        }
+    }
+
+    pub fn emit_event(&self, event: HostEvent) {
+        match &self.0 {
+            HubInner::Stdio(out) => {
+                let mut guard = out.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = wire::write_json_frame(&mut *guard, &event);
+            }
+            HubInner::Server { state, .. } => {
+                let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(ctrl) = guard.active.as_mut() {
+                    if !ctrl.buffering {
+                        if wire::write_json_frame(&mut ctrl.writer, &event).is_ok() {
                             return;
                         }
-                        let _ = write_ndjson_line(
-                            &mut writer,
-                            &json!({ "ok": true, "adopted": adopted.len() }),
-                        );
-                        return;
+                        let old = guard.active.take();
+                        if let Some(old_ctrl) = old {
+                            (old_ctrl.cancel)();
+                        }
                     }
-                    Err(err) => {
-                        let _ = write_ndjson_line(
-                            &mut writer,
-                            &json!({ "ok": false, "error": err.to_string() }),
+                }
+                let pty_id = match &event {
+                    HostEvent::Exit {
+                        pty_id,
+                        exit_code,
+                        signal,
+                    } => {
+                        guard.exited_unacked.insert(
+                            *pty_id,
+                            ExitedUnackedEntry {
+                                summary: ExitedSessionSummary {
+                                    pty_id: *pty_id,
+                                    exit_code: *exit_code,
+                                    signal: *signal,
+                                },
+                                exited_at: Instant::now(),
+                            },
                         );
-                        return;
+                        *pty_id
+                    }
+                    HostEvent::InputClosed { pty_id, .. } => *pty_id,
+                };
+                guard.pending.entry(pty_id).or_default().push_event(event);
+            }
+        }
+    }
+
+    pub fn send_reply(
+        &self,
+        target_epoch: u64,
+        id: Option<u64>,
+        result: Result<serde_json::Value, String>,
+    ) {
+        match &self.0 {
+            HubInner::Stdio(out) => {
+                let mut guard = out.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = write_reply_to(&mut *guard, id, result);
+            }
+            HubInner::Server { state, .. } => {
+                let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(ctrl) = guard.active.as_mut() {
+                    if ctrl.epoch == target_epoch
+                        && write_reply_to(&mut ctrl.writer, id, result).is_err()
+                    {
+                        if let Some(old_ctrl) = guard.active.take() {
+                            (old_ctrl.cancel)();
+                        }
                     }
                 }
             }
         }
-        _ => {
-            let _ = write_ndjson_line(
-                &mut writer,
-                &HelloResponse {
-                    msg_type: "hello",
-                    ok: false,
-                    error: Some(format!("Unsupported role: {}", hello.role)),
-                    retryable: None,
-                    daemon_identity: None,
-                    stream_framing: None,
-                    visible_projection_snapshots: None,
-                resize_model: None,
-                },
+    }
+
+    pub fn prepare_handover(&self, target_epoch: u64, id: Option<u64>) {
+        if let HubInner::Server { state, .. } = &self.0 {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(ctrl) = guard.active.as_mut() {
+                if ctrl.epoch == target_epoch {
+                    ctrl.buffering = true;
+                    let res = Ok(serde_json::json!({
+                        "controllerEpoch": target_epoch,
+                        "buffering": true,
+                    }));
+                    if write_reply_to(&mut ctrl.writer, id, res).is_err() {
+                        if let Some(old_ctrl) = guard.active.take() {
+                            (old_ctrl.cancel)();
+                        }
+                    }
+                }
+            }
+        } else {
+            self.send_reply(
+                target_epoch,
+                id,
+                Err("prepareHandover requires detached server mode".to_string()),
             );
         }
     }
-}
 
-fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
-    let was_current = if let Ok(mut map) = state.control_clients.lock() {
-        if map.get(client_id).copied() == Some(conn_id) {
-            map.remove(client_id);
-            true
+    pub fn flush_and_resume(&self, target_epoch: u64, id: Option<u64>) {
+        if let HubInner::Server { state, .. } = &self.0 {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if !guard
+                .active
+                .as_ref()
+                .is_some_and(|c| c.epoch == target_epoch)
+            {
+                return;
+            }
+            let pending = std::mem::take(&mut guard.pending);
+            let mut dropped_by_pty = serde_json::Map::new();
+            for (pty_id, buf) in &pending {
+                if buf.dropped_bytes > 0 {
+                    dropped_by_pty.insert(
+                        pty_id.to_string(),
+                        serde_json::Value::from(buf.dropped_bytes),
+                    );
+                }
+            }
+            let reply_payload = serde_json::json!({
+                "controllerEpoch": target_epoch,
+                "resumed": true,
+                "droppedBytesByPty": dropped_by_pty,
+            });
+            let Some(ctrl) = guard.active.as_mut() else {
+                return;
+            };
+            let mut write_failed = write_reply_to(&mut ctrl.writer, id, Ok(reply_payload)).is_err();
+            let mut remaining = HashMap::new();
+            let mut delivered_exits = Vec::new();
+            for (pty_id, mut buf) in pending {
+                if write_failed {
+                    remaining.insert(pty_id, buf);
+                    continue;
+                }
+                while let Some(frame) = buf.frames.pop_front() {
+                    let res = match &frame {
+                        BufferedFrame::Data { fg_pgid, bytes } => {
+                            wire::write_data_frame(&mut ctrl.writer, pty_id, *fg_pgid, bytes)
+                        }
+                        BufferedFrame::Event(event) => {
+                            wire::write_json_frame(&mut ctrl.writer, event)
+                        }
+                    };
+                    if res.is_err() {
+                        write_failed = true;
+                        buf.frames.push_front(frame);
+                        remaining.insert(pty_id, buf);
+                        break;
+                    }
+                    if let BufferedFrame::Event(HostEvent::Exit { pty_id, .. }) = frame {
+                        delivered_exits.push(pty_id);
+                    }
+                }
+            }
+            if write_failed {
+                for (pty_id, buf) in remaining {
+                    guard.pending.insert(pty_id, buf);
+                }
+                for pty_id in delivered_exits {
+                    guard.exited_unacked.remove(&pty_id);
+                }
+                let old = guard.active.take();
+                if let Some(old_ctrl) = old {
+                    (old_ctrl.cancel)();
+                }
+            } else {
+                ctrl.buffering = false;
+                for pty_id in delivered_exits {
+                    guard.exited_unacked.remove(&pty_id);
+                }
+            }
         } else {
-            false
-        }
-    } else {
-        false
-    };
-    // Always detach this specific connection's session attachments (never a reconnected conn_id).
-    let sessions: Vec<Arc<PtySession>> = state
-        .sessions
-        .lock()
-        .map(|m| m.values().cloned().collect())
-        .unwrap_or_default();
-    for session in sessions {
-        session.detach_client(client_id, conn_id);
-    }
-    if was_current {
-        // Also close the paired stream writer thread and purge any abandoned history seed transfers.
-        let removed_stream = state
-            .stream_clients
-            .lock()
-            .ok()
-            .and_then(|mut streams| streams.remove(client_id));
-        if let Some(stream) = removed_stream {
-            stream.close();
-        }
-        if let Ok(mut transfers) = state.history_transfers.lock() {
-            transfers.retain(|_, tx| tx.client_id != client_id);
+            self.send_reply(target_epoch, id, Ok(serde_json::json!({ "resumed": true })));
         }
     }
-}
 
-/// Returns `(rpc_result, should_shutdown_after_reply)`.
-fn dispatch_rpc(
-    state: &Arc<DaemonState>,
-    client_id: &str,
-    conn_id: u64,
-    req_type: &str,
-    payload: &Value,
-) -> (Result<Value, String>, bool) {
-    match req_type {
-        "ping" => (Ok(json!({ "pong": true })), false),
-        "systemResolverHealth" => (Ok(json!({ "health": "healthy" })), false),
-        "ptySpawnHealth" => (Ok(json!({ "healthy": true })), false),
-        "asyncIoHealth" => (Ok(json!({ "state": "healthy", "pendingMs": 0 })), false),
-        "fullDiskAccessStatus" => (Ok(json!({ "status": "unknown" })), false),
-        "startHistorySeedTransfer" => {
-            let transfer_id = Uuid::new_v4().to_string();
-            if let Ok(mut map) = state.history_transfers.lock() {
-                let now = Instant::now();
-                map.retain(|_, tx| now.saturating_duration_since(tx.created_at) < HISTORY_SEED_TRANSFER_TTL);
-                if map.len() >= MAX_HISTORY_SEED_TRANSFERS {
-                    return (Err("Too many active history seed transfers".into()), false);
-                }
-                map.insert(
-                    transfer_id.clone(),
-                    HistorySeedTransfer {
-                        client_id: client_id.to_string(),
-                        created_at: now,
-                        chunks: BTreeMap::new(),
-                        next_index: 0,
-                        total_bytes: 0,
-                    },
-                );
-            }
-            (Ok(json!({ "transferId": transfer_id })), false)
-        }
-        "appendHistorySeedTransfer" => {
-            let Some(transfer_id) = payload["transferId"].as_str() else {
-                return (Err("missing transferId".into()), false);
-            };
-            // JS adapter sends `{ transferId, index, data }`; also accept legacy `chunk` key.
-            let Some(chunk) = payload["data"]
-                .as_str()
-                .or_else(|| payload["chunk"].as_str())
-            else {
-                return (Err("missing history seed chunk data".into()), false);
-            };
-            if let Ok(mut map) = state.history_transfers.lock() {
-                let Some(tx) = map.get_mut(transfer_id) else {
-                    return (Err("Unknown history seed transfer".into()), false);
-                };
-                let idx = payload["index"]
-                    .as_u64()
-                    .map(|n| n as usize)
-                    .unwrap_or(tx.next_index);
-                let prev_len = tx.chunks.get(&idx).map_or(0, String::len);
-                let next_total = tx.total_bytes.saturating_sub(prev_len) + chunk.len();
-                if next_total > MAX_HISTORY_SEED_BYTES {
-                    map.remove(transfer_id);
-                    return (Err("History seed transfer exceeds size limit".into()), false);
-                }
-                tx.total_bytes = next_total;
-                tx.chunks.insert(idx, chunk.to_string());
-                tx.next_index = tx.next_index.max(idx + 1);
-            }
-            (Ok(json!({})), false)
-        }
-        "finishHistorySeedTransfer" => {
-            let Some(transfer_id) = payload["transferId"].as_str() else {
-                return (Err("missing transferId".into()), false);
-            };
-            let exists = state
-                .history_transfers
-                .lock()
-                .ok()
-                .is_some_and(|m| m.contains_key(transfer_id));
-            if !exists {
-                return (Err("Unknown history seed transfer".into()), false);
-            }
-            (Ok(json!({ "transferId": transfer_id })), false)
-        }
-        "abortHistorySeedTransfer" => {
-            if let Some(transfer_id) = payload["transferId"].as_str() {
-                if let Ok(mut map) = state.history_transfers.lock() {
-                    map.remove(transfer_id);
-                }
-            }
-            (Ok(json!({})), false)
-        }
-        "createOrAttach" => {
-            let req: CreateOrAttachPayload = match serde_json::from_value(payload.clone()) {
-                Ok(r) => r,
-                Err(err) => return (Err(format!("invalid createOrAttach payload: {err}")), false),
-            };
-            if req.cols == 0
-                || req.rows == 0
-                || req.cols > MAX_TERMINAL_COLS
-                || req.rows > MAX_TERMINAL_ROWS
-            {
-                return (
-                    Err(format!(
-                        "Invalid terminal dimensions: {}x{}",
-                        req.cols, req.rows
-                    )),
-                    false,
-                );
-            }
-            let validated_claim = match req.agent_session_ensure.as_ref() {
-                Some(ensure) => match validate_agent_session_ensure(ensure) {
-                    Ok(claim_key) => Some((claim_key, ensure.clone())),
-                    Err(err) => return (Err(err.to_string()), false),
-                },
-                None => None,
-            };
-            // Serialize check + spawn + insert so concurrent createOrAttach for the same sessionId
-            // or same agentSessionEnsure claim can never orphan a duplicate PTY.
-            let Ok(spawn_gate) = state.spawn_lock.lock() else {
-                return (Err("spawn lock poisoned".into()), false);
-            };
-            if spawn_gate.retiring {
-                return (Err("Daemon is retiring".into()), false);
-            }
-            if let Some((ref claim_key, _)) = validated_claim {
-                let existing_owner = state
-                    .agent_session_owners
-                    .lock()
-                    .ok()
-                    .and_then(|owners| owners.get(claim_key).cloned());
-                if let Some(owner) = existing_owner {
-                    let adopted_session = state
-                        .sessions
-                        .lock()
-                        .ok()
-                        .and_then(|map| map.get(&owner.pty_id).cloned())
-                        .filter(|s| s.is_alive());
-                    if let Some(existing) = adopted_session {
-                        existing.attach_client(client_id, conn_id);
-                        let mut out = existing.create_or_attach_payload(false);
-                        if let Some(obj) = out.as_object_mut() {
-                            obj.insert(
-                                "agentSessionEnsure".into(),
-                                agent_session_ensure_result("adopted", &owner),
-                            );
-                        }
-                        return (Ok(out), false);
-                    }
-                    if let Ok(mut owners) = state.agent_session_owners.lock() {
-                        owners.remove(claim_key);
-                    }
-                }
-            }
-            if let Ok(map) = state.sessions.lock() {
-                if let Some(existing) = map.get(&req.session_id) {
-                    if existing.is_alive() {
-                        existing.attach_client(client_id, conn_id);
-                        let mut out = existing.create_or_attach_payload(false);
-                        if let Some((claim_key, ensure)) = validated_claim {
-                            let owner = AgentSessionOwnerRecord {
-                                claim: ensure.claim,
-                                surface: ensure.surface,
-                                generation: Uuid::new_v4().to_string(),
-                                pty_id: existing.session_id.clone(),
-                                incarnation_id: existing.incarnation_id.clone(),
-                            };
-                            if let Ok(mut owners) = state.agent_session_owners.lock() {
-                                owners.insert(claim_key, owner.clone());
-                            }
-                            if let Some(obj) = out.as_object_mut() {
-                                obj.insert(
-                                    "agentSessionEnsure".into(),
-                                    agent_session_ensure_result("adopted", &owner),
-                                );
-                            }
-                        }
-                        return (Ok(out), false);
-                    }
-                }
-            }
-            if req.attach_only == Some(true) {
-                return (Err(format!("Session {} not found", req.session_id)), false);
-            }
-            let transferred_seed = req.history_seed_transfer_id.as_deref().and_then(|tid| {
-                state
-                    .history_transfers
-                    .lock()
-                    .ok()
-                    .and_then(|mut m| m.remove(tid))
-                    .map(|t| {
-                        let mut assembled = String::with_capacity(t.total_bytes);
-                        for chunk in t.chunks.into_values() {
-                            assembled.push_str(&chunk);
-                        }
-                        assembled
-                    })
-            });
-            let seed_ref = transferred_seed
-                .as_deref()
-                .or(req.history_seed.as_deref());
-            let state_sink = state.clone();
-            let sink: StreamSink = Arc::new(move |ev| state_sink.broadcast(ev));
-            let state_exit = state.clone();
-            let on_exit: ExitCallback =
-                Arc::new(move |sid, inc| state_exit.record_session_exited(sid, inc));
-            let session = match PtySession::spawn(&req, seed_ref, sink, on_exit) {
-                Ok(s) => s,
-                Err(err) => return (Err(err), false),
-            };
-            session.attach_client(client_id, conn_id);
-            let mut out = session.create_or_attach_payload(true);
-            if let Some((claim_key, ensure)) = validated_claim {
-                let owner = AgentSessionOwnerRecord {
-                    claim: ensure.claim,
-                    surface: ensure.surface,
-                    generation: Uuid::new_v4().to_string(),
-                    pty_id: session.session_id.clone(),
-                    incarnation_id: session.incarnation_id.clone(),
-                };
-                if let Ok(mut owners) = state.agent_session_owners.lock() {
-                    owners.insert(claim_key, owner.clone());
-                }
-                if let Some(obj) = out.as_object_mut() {
-                    obj.insert(
-                        "agentSessionEnsure".into(),
-                        agent_session_ensure_result("created", &owner),
+    pub fn detach_controller(&self, target_epoch: u64, id: Option<u64>) {
+        if let HubInner::Server { state, .. } = &self.0 {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(ctrl) = guard.active.as_mut() {
+                if ctrl.epoch == target_epoch {
+                    let _ = write_reply_to(
+                        &mut ctrl.writer,
+                        id,
+                        Ok(serde_json::json!({ "detached": true })),
                     );
+                    let _ = ctrl.writer.flush();
+                    guard.active = None;
                 }
             }
-            if let Ok(mut map) = state.sessions.lock() {
-                map.insert(req.session_id, session);
-            }
-            (Ok(out), false)
         }
-        "cancelCreateOrAttach" => (Ok(json!({ "canceled": false })), false),
-        "write" => {
-            let Ok(session) = get_session(state, payload) else {
-                if let Some(sid) = payload["sessionId"].as_str() {
-                    state.send_host_lost_exit(sid);
-                }
-                return (Err("Session not found".into()), false);
-            };
-            let Some(data) = payload["data"].as_str() else {
-                return (Err("missing write data".into()), false);
-            };
-            (session.write_raw(data.as_bytes()).map(|()| json!({})), false)
-        }
-        "resize" => {
-            let Ok(session) = get_session(state, payload) else {
-                if let Some(sid) = payload["sessionId"].as_str() {
-                    state.send_host_lost_exit(sid);
-                }
-                return (Err("Session not found".into()), false);
-            };
-            let Some(cols_u64) = payload["cols"].as_u64() else {
-                return (Ok(json!({})), false);
-            };
-            let Some(rows_u64) = payload["rows"].as_u64() else {
-                return (Ok(json!({})), false);
-            };
-            if cols_u64 == 0
-                || rows_u64 == 0
-                || cols_u64 > MAX_TERMINAL_COLS as u64
-                || rows_u64 > MAX_TERMINAL_ROWS as u64
-            {
-                return (Ok(json!({})), false);
-            }
-            (
-                session
-                    .resize(cols_u64 as u16, rows_u64 as u16)
-                    .map(|()| json!({})),
-                false,
-            )
-        }
-        "pausePty" => {
-            if let Ok(session) = get_session(state, payload) {
-                session.set_paused(true);
-            }
-            (Ok(json!({})), false)
-        }
-        "resumePty" => {
-            if let Ok(session) = get_session(state, payload) {
-                session.set_paused(false);
-            }
-            (Ok(json!({})), false)
-        }
-        "setSessionBackground" => {
-            if let Ok(session) = get_session(state, payload) {
-                let bg = payload["background"].as_bool().unwrap_or(false);
-                session.set_background_and_emit(bg, |next_bg| {
-                    state.broadcast(StreamEvent::SessionBackgroundMarker {
-                        session_id: session.session_id.clone(),
-                        background: next_bg,
-                    });
-                });
-            }
-            (Ok(json!({})), false)
-        }
-        "kill" => {
-            let Some(session_id) = payload["sessionId"].as_str() else {
-                return (Err("missing sessionId".into()), false);
-            };
-            let expected_inc = payload["expectedIncarnationId"].as_str();
-            let require_no_agent = payload["requireNoAgentOwner"].as_bool() == Some(true);
-            let require_unattached = payload["requireUnattached"].as_bool() == Some(true);
-            let require_idle = payload["requireIdle"].as_bool() == Some(true);
-            let is_fenced = expected_inc.is_some()
-                || payload.get("requireNoAgentOwner").is_some()
-                || payload.get("requireUnattached").is_some()
-                || payload.get("requireIdle").is_some();
-            if (is_fenced && expected_inc.is_none()) || require_idle {
-                return (
-                    Ok(json!({ "outcome": "refused", "reason": "unsupported" })),
-                    false,
-                );
-            }
+    }
 
-            let outcome = if let Ok(mut map) = state.sessions.lock() {
-                if let Some(existing) = map.get(session_id) {
-                    if let Some(exp) = expected_inc {
-                        if existing.incarnation_id != exp {
-                            return (
-                                Ok(json!({ "outcome": "refused", "reason": "replaced" })),
-                                false,
-                            );
-                        }
+    pub fn disconnect_epoch(&self, epoch: u64) {
+        if let HubInner::Server { state, .. } = &self.0 {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.active.as_ref().is_some_and(|c| c.epoch == epoch) {
+                guard.active = None;
+            }
+        }
+    }
+
+    pub fn clear_pending_for_pty(&self, pty_id: u32) {
+        if let HubInner::Server { state, .. } = &self.0 {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            guard.pending.remove(&pty_id);
+            guard.exited_unacked.remove(&pty_id);
+        }
+    }
+
+    pub fn register_controller(&self, mut reg: ControllerRegistration<'_>) -> Result<u64, String> {
+        let HubInner::Server { state, .. } = &self.0 else {
+            return Err("not in server mode".to_string());
+        };
+        let mut evicted_cancel: Option<Arc<dyn Fn() + Send + Sync>> = None;
+        let epoch = {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.shutting_down {
+                let _ = write_reply_to(
+                    &mut reg.writer,
+                    reg.hello_id,
+                    Err("host_shutting_down".to_string()),
+                );
+                return Err("host_shutting_down".to_string());
+            }
+            if guard.active.is_some() && !reg.claim_controller {
+                let _ = write_reply_to(
+                    &mut reg.writer,
+                    reg.hello_id,
+                    Err("controller_already_connected".to_string()),
+                );
+                return Err("controller_already_connected".to_string());
+            }
+            if let Some(old) = guard.active.take() {
+                evicted_cancel = Some(old.cancel);
+            }
+            guard.controller_epoch += 1;
+            let epoch = guard.controller_epoch;
+            guard.last_idle_since = None;
+            let mut buf_writer = BufWriter::new(reg.writer);
+            let exited: Vec<ExitedSessionSummary> = guard
+                .exited_unacked
+                .values()
+                .map(|e| e.summary.clone())
+                .collect();
+            let payload = serde_json::json!({
+                "protocol": crate::PROTOCOL_VERSION,
+                "version": env!("CARGO_PKG_VERSION"),
+                "pid": std::process::id(),
+                "controllerEpoch": epoch,
+                "nextPtyId": reg.next_pty_id,
+                "sessions": reg.sessions_snapshot,
+                "exitedSessions": exited,
+            });
+            if let Err(err) = write_reply_to(&mut buf_writer, reg.hello_id, Ok(payload)) {
+                return Err(format!("write hello reply failed: {err}"));
+            }
+            guard.active = Some(ActiveController {
+                epoch,
+                writer: buf_writer,
+                cancel: reg.cancel,
+                buffering: reg.start_buffered || reg.claim_controller,
+            });
+            epoch
+        };
+        if let Some(cancel_old) = evicted_cancel {
+            cancel_old();
+        }
+        Ok(epoch)
+    }
+
+    pub fn try_begin_idle_shutdown(
+        &self,
+        sessions_empty: bool,
+        in_flight_empty: bool,
+        target_epoch: Option<u64>,
+        reply_id: Option<u64>,
+    ) -> bool {
+        let HubInner::Server {
+            state,
+            shutdown_flag,
+            shutdown_cvar,
+        } = &self.0
+        else {
+            return false;
+        };
+        let should_stop = {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            let is_idle = sessions_empty && in_flight_empty && guard.exited_unacked.is_empty();
+            if is_idle && target_epoch.is_some() {
+                guard.shutting_down = true;
+                if let (Some(epoch), Some(ctrl)) = (target_epoch, guard.active.as_mut()) {
+                    if ctrl.epoch == epoch {
+                        let _ = write_reply_to(
+                            &mut ctrl.writer,
+                            reply_id,
+                            Ok(serde_json::json!({ "retiring": true })),
+                        );
+                        let _ = ctrl.writer.flush();
                     }
-                    if require_no_agent
-                        && (existing.launch_agent.is_some()
-                            || state.has_agent_owner_for_pty(session_id, &existing.incarnation_id))
-                    {
-                        return (
-                            Ok(json!({ "outcome": "refused", "reason": "claimed" })),
-                            false,
+                }
+                true
+            } else if target_epoch.is_some() {
+                if let (Some(epoch), Some(ctrl)) = (target_epoch, guard.active.as_mut()) {
+                    if ctrl.epoch == epoch {
+                        let _ = write_reply_to(
+                            &mut ctrl.writer,
+                            reply_id,
+                            Ok(serde_json::json!({ "retiring": false })),
                         );
                     }
-                    if require_unattached && existing.has_attached_clients() {
-                        return (
-                            Ok(json!({ "outcome": "refused", "reason": "attached" })),
-                            false,
-                        );
-                    }
-                    let removed_inc = existing.incarnation_id.clone();
-                    let removed = map.remove(session_id);
-                    drop(map);
-                    if let Ok(mut owners) = state.agent_session_owners.lock() {
-                        owners.retain(|_, rec| {
-                            !(rec.pty_id == session_id && rec.incarnation_id == removed_inc)
-                        });
-                    }
-                    if let Some(s) = removed {
-                        s.kill();
-                    }
-                    if is_fenced {
-                        Ok(json!({ "outcome": "ended" }))
-                    } else {
-                        Ok(json!({}))
-                    }
-                } else if is_fenced {
-                    let _ = state.has_exited_tombstone(session_id, expected_inc);
-                    Ok(json!({ "outcome": "already_exited" }))
-                } else {
-                    Err(format!("Session {session_id} not found"))
                 }
+                false
             } else {
-                Err("sessions lock poisoned".into())
-            };
-            (outcome, false)
-        }
-        "signal" => {
-            let Ok(session) = get_session(state, payload) else {
-                return (Err("Session not found".into()), false);
-            };
-            if let Some(sig) = payload["signal"].as_str() {
-                session.send_signal(sig);
+                false
             }
-            (Ok(json!({})), false)
+        };
+        if should_stop {
+            shutdown_flag.store(true, Ordering::Release);
+            let (lock, cvar) = &**shutdown_cvar;
+            let mut flag = lock.lock().unwrap_or_else(|e| e.into_inner());
+            *flag = true;
+            cvar.notify_all();
         }
-        "detach" => {
-            if let Ok(session) = get_session(state, payload) {
-                session.detach_client(client_id, conn_id);
-                session.set_paused(false);
-                session.report_focus_lost();
+        should_stop
+    }
+
+    pub fn tick_idle_reaper(
+        &self,
+        sessions_empty: bool,
+        in_flight_empty: bool,
+        idle_timeout: Duration,
+    ) -> bool {
+        let HubInner::Server {
+            state,
+            shutdown_flag,
+            shutdown_cvar,
+        } = &self.0
+        else {
+            return false;
+        };
+        let should_stop = {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.shutting_down {
+                return true;
             }
-            (Ok(json!({})), false)
-        }
-        "listSessions" => {
-            let sessions: Vec<_> = state
-                .sessions
-                .lock()
-                .map(|m| {
-                    m.values()
-                        .map(|s| {
-                            let owners =
-                                state.agent_owners_for_session(&s.session_id, &s.incarnation_id);
-                            s.session_info(owners)
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            (
-                Ok(json!({ "sessions": sessions, "liveRelays": 0, "runningRelays": 0 })),
-                false,
-            )
-        }
-        "getCwd" => {
-            let cwd = get_session(state, payload).ok().and_then(|s| s.cwd());
-            (Ok(json!({ "cwd": cwd })), false)
-        }
-        "getSize" => {
-            let size = get_session(state, payload).ok().map(|s| {
-                let (cols, rows) = s.size();
-                json!({ "cols": cols, "rows": rows })
-            });
-            (Ok(json!({ "size": size })), false)
-        }
-        "getSnapshot" => {
-            let visible_projection = payload["visibleProjection"].as_bool().unwrap_or(false);
-            if visible_projection {
-                let snap = get_session(state, payload)
-                    .ok()
-                    .map(|s| s.get_visible_projection_snapshot());
-                (Ok(json!({ "snapshot": snap })), false)
+            if guard.active.is_some() || !sessions_empty || !in_flight_empty {
+                guard.last_idle_since = None;
+                return false;
+            }
+            // Expire orphaned exited-session records after TTL when no controller is attached.
+            let now = Instant::now();
+            guard
+                .exited_unacked
+                .retain(|_, entry| now.duration_since(entry.exited_at) < UNACKED_EXIT_ORPHAN_TTL);
+            if !guard.exited_unacked.is_empty() {
+                guard.last_idle_since = None;
+                return false;
+            }
+            guard.pending.clear();
+            let since = *guard.last_idle_since.get_or_insert(now);
+            if now.duration_since(since) >= idle_timeout {
+                guard.shutting_down = true;
+                true
             } else {
-                let scrollback_rows = payload["scrollbackRows"].as_u64().map(|n| n as usize);
-                let snap = get_session(state, payload)
-                    .ok()
-                    .map(|s| s.get_snapshot(scrollback_rows));
-                (Ok(json!({ "snapshot": snap })), false)
+                false
             }
+        };
+        if should_stop {
+            shutdown_flag.store(true, Ordering::Release);
+            let (lock, cvar) = &**shutdown_cvar;
+            let mut flag = lock.lock().unwrap_or_else(|e| e.into_inner());
+            *flag = true;
+            cvar.notify_all();
         }
-        "takePendingOutput" => {
-            let Ok(session) = get_session(state, payload) else {
-                return (Err("Session not found".into()), false);
+        should_stop
+    }
+
+    pub fn trigger_shutdown(&self) {
+        if let HubInner::Server {
+            state,
+            shutdown_flag,
+            shutdown_cvar,
+        } = &self.0
+        {
+            let evicted = {
+                let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                guard.shutting_down = true;
+                guard.active.take().map(|c| c.cancel)
             };
-            let include_snapshot = payload["includeSnapshot"].as_bool().unwrap_or(false);
-            let res = session.take_pending_output(include_snapshot);
-            (serde_json::to_value(res).map_err(|e| e.to_string()), false)
-        }
-        "clearScrollback" => {
-            if let Ok(session) = get_session(state, payload) {
-                session.clear_scrollback();
+            if let Some(cancel) = evicted {
+                cancel();
             }
-            (Ok(json!({})), false)
+            shutdown_flag.store(true, Ordering::Release);
+            let (lock, cvar) = &**shutdown_cvar;
+            let mut flag = lock.lock().unwrap_or_else(|e| e.into_inner());
+            *flag = true;
+            cvar.notify_all();
         }
-        "resetInputModes" => {
-            if let Ok(session) = get_session(state, payload) {
-                session.reset_input_modes();
-            }
-            (Ok(json!({})), false)
-        }
-        "reportFocusLost" => {
-            if let Ok(session) = get_session(state, payload) {
-                session.report_focus_lost();
-            }
-            (Ok(json!({})), false)
-        }
-        "requestRepaint" => {
-            if let Ok(session) = get_session(state, payload) {
-                session.send_signal("SIGWINCH");
-            }
-            (Ok(json!({})), false)
-        }
-        "closeStartupQueryAuthority" => {
-            let seq = get_session(state, payload)
-                .map(|s| s.close_startup_query_authority())
-                .unwrap_or(0);
-            (Ok(json!({ "appliedSeq": seq })), false)
-        }
-        "setColorQueryReplyColors" => (Ok(json!({})), false),
-        "setLaunchNote" => {
-            if let Ok(session) = get_session(state, payload) {
-                if let Some(change) = payload.get("change") {
-                    session.apply_launch_note_change(change);
-                }
-            }
-            (Ok(json!({})), false)
-        }
-        "getForegroundProcess" | "confirmForegroundProcess" => {
-            let name = get_session(state, payload)
-                .ok()
-                .and_then(|s| s.foreground_process_name());
-            (Ok(json!({ "foregroundProcess": name })), false)
-        }
-        "confirmShellForeground" => {
-            let session = get_session(state, payload).ok();
-            let actual = session.as_ref().and_then(|s| s.foreground_process_name());
-            let has_children = session.as_ref().is_some_and(|s| s.has_child_processes());
-            let confirmed = !has_children
-                && actual
-                    .as_deref()
-                    .is_some_and(process_inspect::is_known_shell_name);
-            (Ok(json!({ "confirmed": confirmed })), false)
-        }
-        "inspectProcess" => {
-            let Some(session_id) = payload["sessionId"].as_str() else {
-                return (Err("missing sessionId".into()), false);
-            };
-            let expected_inc = payload["expectedIncarnationId"].as_str();
-            let Ok(session) = get_session(state, payload) else {
-                if state.has_exited_tombstone(session_id, expected_inc) {
-                    return (
-                        Ok(json!({
-                            "foregroundProcess": Value::Null,
-                            "hasChildProcesses": false,
-                            "verdict": "exited"
-                        })),
-                        false,
-                    );
-                }
-                return (Err(format!("Session {session_id} not found")), false);
-            };
-            if let Some(exp) = expected_inc {
-                if session.incarnation_id != exp {
-                    return (Err(format!("Session {session_id} incarnation mismatch")), false);
-                }
-            }
-            let fg = session.foreground_process_name();
-            let has_bg_children = session.has_child_processes();
-            let non_shell_fg = fg
-                .as_deref()
-                .is_some_and(|name| !process_inspect::is_known_shell_name(name));
-            let has_child = has_bg_children || non_shell_fg;
-            let idle_shell_proven = !has_child
-                && fg
-                    .as_deref()
-                    .is_some_and(process_inspect::is_known_shell_name);
-            (
-                Ok(json!({
-                    "foregroundProcess": fg,
-                    "hasChildProcesses": has_child,
-                    "idleShellProven": idle_shell_proven,
-                    "runningWork": "unverifiable"
-                })),
-                false,
-            )
-        }
-        "cancelProcessInspection" => (Ok(json!({})), false),
-        #[cfg(unix)]
-        "exportSessions" => {
-            let Some(target_socket) = payload["targetSocketPath"].as_str() else {
-                return (Err("missing targetSocketPath".into()), false);
-            };
-            let Some(target_token) = payload["targetToken"].as_str() else {
-                return (Err("missing targetToken".into()), false);
-            };
-            // Holding the gate across export AND retirement makes the admission fence atomic:
-            // no PTY can be admitted between the session snapshot and the retirement decision.
-            let Ok(mut spawn_gate) = state.spawn_lock.lock() else {
-                return (Err("spawn lock poisoned".into()), false);
-            };
-            let retire = payload["retire"].as_bool() == Some(true);
-            let sessions: Vec<Arc<PtySession>> = state
-                .sessions
-                .lock()
-                .map(|m| m.values().cloned().collect())
-                .unwrap_or_default();
-            let mut prepared = Vec::with_capacity(sessions.len());
-            let mut prepared_sessions = Vec::with_capacity(sessions.len());
-            for s in sessions {
-                if let Some((fd, mut meta)) = s.prepare_handover() {
-                    if let Ok(owners) = state.agent_session_owners.lock() {
-                        meta.agent_owners = owners
-                            .values()
-                            .filter(|rec| {
-                                rec.pty_id == s.session_id && rec.incarnation_id == s.incarnation_id
-                            })
-                            .map(|rec| crate::handover::HandoverAgentOwner {
-                                claim: rec.claim.clone(),
-                                surface: rec.surface.clone(),
-                                generation: rec.generation.clone(),
-                                pty_id: rec.pty_id.clone(),
-                            })
-                            .collect();
-                    }
-                    prepared.push((fd, meta));
-                    prepared_sessions.push(s);
-                }
-            }
-            match crate::handover::push_sessions_to_target(target_socket, target_token, &prepared) {
-                Ok(exported) => {
-                    let ids: Vec<String> = prepared_sessions
-                        .iter()
-                        .map(|s| s.session_id.clone())
-                        .collect();
-                    let transferred_keys: Vec<(String, String)> = prepared_sessions
-                        .iter()
-                        .map(|s| (s.session_id.clone(), s.incarnation_id.clone()))
-                        .collect();
-                    if let Ok(mut map) = state.sessions.lock() {
-                        for id in &ids {
-                            map.remove(id);
-                        }
-                    }
-                    if let Ok(mut owners) = state.agent_session_owners.lock() {
-                        owners.retain(|_, rec| {
-                            !transferred_keys
-                                .iter()
-                                .any(|(sid, inc)| rec.pty_id == *sid && rec.incarnation_id == *inc)
-                        });
-                    }
-                    for s in prepared_sessions {
-                        s.finish_handover();
-                    }
-                    let retiring = retire && state.live_session_count() == 0;
-                    if retiring {
-                        spawn_gate.retiring = true;
-                    }
-                    (
-                        Ok(json!({ "exported": exported, "sessionIds": ids, "retiring": retiring })),
-                        retiring,
-                    )
-                }
-                Err(err) => {
-                    for s in prepared_sessions {
-                        s.abort_handover();
-                    }
-                    (Err(err), false)
-                }
-            }
-        }
-        #[cfg(unix)]
-        "rebindEndpoint" => {
-            let Some(socket_path) = payload["socketPath"].as_str() else {
-                return (Err("missing socketPath".into()), false);
-            };
-            let Some(token_path) = payload["tokenPath"].as_str() else {
-                return (Err("missing tokenPath".into()), false);
-            };
-            let new_listener = match DaemonListener::bind(socket_path) {
-                Ok(l) => l,
-                Err(crate::endpoint::EndpointError::Occupied) => {
-                    return (Err("endpoint occupied".into()), false);
-                }
-                Err(crate::endpoint::EndpointError::Io(err)) => {
-                    return (Err(format!("rebind failed: {err}")), false);
-                }
-            };
-            if let Err(err) = new_listener.set_nonblocking(true) {
-                return (Err(format!("set_nonblocking failed: {err}")), false);
-            }
-            if let Err(err) =
-                write_secret_file(std::path::Path::new(token_path), state.token.as_bytes())
-            {
-                return (Err(format!("write token failed: {err}")), false);
-            }
-            if let Some(pid_path) = payload["pidPath"].as_str() {
-                let (linux_start_ticks, boot_id) = crate::read_linux_incarnation_evidence();
-                let record = crate::protocol::DaemonPidRecord {
-                    pid: state.identity.pid,
-                    started_at_ms: state.identity.started_at_ms,
-                    entry_path: state.identity.entry_path.clone(),
-                    app_version: state.identity.app_version.clone(),
-                    launch_nonce: Some(state.identity.launch_nonce.clone()),
-                    spawner_exec_path: state.identity.spawner_exec_path.clone(),
-                    linux_start_ticks,
-                    boot_id,
-                };
-                if let Err(err) = write_pid_record(std::path::Path::new(pid_path), &record) {
-                    return (Err(format!("write pid record failed: {err}")), false);
-                }
-            }
-            if let Ok(mut pending) = state.pending_listener.lock() {
-                *pending = Some(new_listener);
-            }
-            (Ok(json!({ "rebound": true })), false)
-        }
-        "shutdown" => {
-            let kill_sessions = payload["killSessions"].as_bool().unwrap_or(false);
-            if kill_sessions {
-                if let Ok(mut map) = state.sessions.lock() {
-                    for (_, session) in map.drain() {
-                        session.kill();
-                    }
-                }
-            }
-            (Ok(json!({})), true)
-        }
-        "shutdownIfIdle" => {
-            // Commit retirement while spawn_lock is held so createOrAttach cannot race past it.
-            let retiring = match state.spawn_lock.try_lock() {
-                Ok(mut gate) => {
-                    if state.live_session_count() == 0 {
-                        gate.retiring = true;
-                        true
-                    } else {
-                        false
-                    }
-                }
-                Err(_) => false,
-            };
-            (Ok(json!({ "retiring": retiring })), retiring)
-        }
-        other => (Err(format!("Unsupported daemon request: {other}")), false),
     }
 }
 
-fn validate_agent_session_ensure(req: &AgentSessionEnsureRequest) -> Result<String, &'static str> {
-    let claim = req
-        .claim
-        .as_object()
-        .ok_or("agent_session_identity_required")?;
-    let surface = req
-        .surface
-        .as_object()
-        .ok_or("agent_session_identity_required")?;
-    if claim.get("digestVersion").and_then(Value::as_u64) != Some(1) {
-        return Err("agent_session_identity_required");
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
     }
-    fn non_empty<'a>(obj: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a str> {
-        obj.get(key)
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
     }
-    let agent = non_empty(claim, "agent").ok_or("agent_session_identity_required")?;
-    let _key_id = non_empty(claim, "keyId").ok_or("agent_session_identity_required")?;
-    let identity_digest =
-        non_empty(claim, "identityDigest").ok_or("agent_session_identity_required")?;
-    let scope_digest =
-        non_empty(claim, "worktreeScopeDigest").ok_or("agent_session_identity_required")?;
-    let _wt = non_empty(surface, "worktreeId").ok_or("agent_session_identity_required")?;
-    let _tab = non_empty(surface, "tabId").ok_or("agent_session_identity_required")?;
-    let _leaf = non_empty(surface, "leafId").ok_or("agent_session_identity_required")?;
-    let _handle = non_empty(surface, "terminalHandle").ok_or("agent_session_identity_required")?;
-    Ok(format!("{agent}:{identity_digest}:{scope_digest}"))
+    diff == 0
 }
 
-fn agent_session_owner_binding(owner: &AgentSessionOwnerRecord) -> Value {
-    json!({
-        "claim": owner.claim,
-        "generation": owner.generation,
-        "phase": "live",
-        "ptyId": owner.pty_id,
-        "surface": owner.surface
-    })
+pub fn read_token_file(path: &Path) -> Result<String, String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|err| format!("read token file {}: {err}", path.display()))?;
+    let token = raw.trim().to_string();
+    if token.len() < 16 {
+        return Err(format!(
+            "token file {} must contain at least 16 bytes",
+            path.display()
+        ));
+    }
+    Ok(token)
 }
 
-fn agent_session_ensure_result(disposition: &str, owner: &AgentSessionOwnerRecord) -> Value {
-    json!({
-        "disposition": disposition,
-        "owner": agent_session_owner_binding(owner)
-    })
-}
-
-fn get_session(state: &DaemonState, payload: &Value) -> Result<Arc<PtySession>, String> {
-    let session_id = payload["sessionId"]
-        .as_str()
-        .ok_or_else(|| "missing sessionId".to_string())?;
-    state
-        .sessions
-        .lock()
+pub fn write_pid_record(pid_file: &Path, endpoint: &str) -> Result<(), String> {
+    let started_at_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let binary_path = std::env::current_exe()
         .ok()
-        .and_then(|m| m.get(session_id).cloned())
-        .ok_or_else(|| format!("Session {session_id} not found"))
+        .and_then(|p| p.to_str().map(ToOwned::to_owned));
+    let record = serde_json::json!({
+        "pid": std::process::id(),
+        "protocol": crate::PROTOCOL_VERSION,
+        "version": env!("CARGO_PKG_VERSION"),
+        "endpoint": endpoint,
+        "binaryPath": binary_path,
+        "startedAtMs": started_at_ms,
+    });
+    let payload = serde_json::to_string(&record).map_err(|err| format!("serialize pid: {err}"))?;
+    let tmp_name = format!(
+        "{}.tmp.{}",
+        pid_file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("pty-host.pid"),
+        std::process::id()
+    );
+    let tmp_path = pid_file.with_file_name(tmp_name);
+    std::fs::write(&tmp_path, payload.as_bytes())
+        .map_err(|err| format!("write temp pid file {}: {err}", tmp_path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp_path, pid_file)
+        .map_err(|err| format!("rename pid file {}: {err}", pid_file.display()))
 }
+
+pub struct AcceptedConnection {
+    pub reader: Box<dyn Read + Send>,
+    pub writer: Box<dyn Write + Send>,
+    pub cancel: Arc<dyn Fn() + Send + Sync>,
+    pub set_read_timeout: Box<dyn Fn(Option<Duration>) + Send>,
+}
+
+#[cfg(unix)]
+pub struct PlatformListener {
+    listener: std::os::unix::net::UnixListener,
+    socket_path: std::path::PathBuf,
+}
+
+#[cfg(unix)]
+impl PlatformListener {
+    pub fn bind(endpoint: &str) -> Result<Self, (i32, String)> {
+        use std::ffi::CString;
+        use std::os::unix::net::{UnixListener, UnixStream};
+
+        let socket_path = std::path::PathBuf::from(endpoint);
+        if socket_path.exists() {
+            // Never clobber an already-running detached PTY host.
+            if UnixStream::connect(&socket_path).is_ok() {
+                return Err((2, format!("endpoint {endpoint} is already occupied")));
+            }
+            let _ = std::fs::remove_file(&socket_path);
+        }
+        let listener = UnixListener::bind(&socket_path)
+            .map_err(|err| (1, format!("bind unix socket {endpoint}: {err}")))?;
+        if let Ok(c_path) = CString::new(endpoint) {
+            // SAFETY: c_path is a NUL-terminated path string; chmod restricts socket to owner only.
+            unsafe {
+                libc::chmod(c_path.as_ptr(), 0o600);
+            }
+        }
+        listener
+            .set_nonblocking(true)
+            .map_err(|err| (1, format!("set_nonblocking on {endpoint}: {err}")))?;
+        Ok(Self {
+            listener,
+            socket_path,
+        })
+    }
+
+    pub fn accept_poll(
+        &self,
+        shutdown_flag: &AtomicBool,
+    ) -> Result<Option<AcceptedConnection>, io::Error> {
+        use std::net::Shutdown;
+        use std::os::unix::io::AsRawFd;
+
+        loop {
+            if shutdown_flag.load(Ordering::Acquire) {
+                return Ok(None);
+            }
+            match self.listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    if !verify_unix_peer_uid(stream.as_raw_fd()) {
+                        let _ = stream.shutdown(Shutdown::Both);
+                        continue;
+                    }
+                    let writer_stream = stream.try_clone()?;
+                    let cancel_stream = stream.try_clone()?;
+                    let timeout_stream = stream.try_clone()?;
+                    return Ok(Some(AcceptedConnection {
+                        reader: Box::new(stream),
+                        writer: Box::new(writer_stream),
+                        cancel: Arc::new(move || {
+                            let _ = cancel_stream.shutdown(Shutdown::Both);
+                        }),
+                        set_read_timeout: Box::new(move |dur| {
+                            let _ = timeout_stream.set_read_timeout(dur);
+                        }),
+                    }));
+                }
+                Err(ref err) if err.kind() == io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+                Err(ref err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                Err(err) => return Err(err),
+            }
+        }
+    }
+
+    pub fn cleanup(&self) {
+        let _ = std::fs::remove_file(&self.socket_path);
+    }
+}
+
+#[cfg(unix)]
+fn verify_unix_peer_uid(fd: std::os::unix::io::RawFd) -> bool {
+    // SAFETY: geteuid() is always safe to call.
+    let expected_uid = unsafe { libc::geteuid() };
+    #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
+    {
+        let mut euid: libc::uid_t = 0;
+        let mut egid: libc::gid_t = 0;
+        // SAFETY: getpeereid writes peer credentials for a valid connected Unix domain socket fd.
+        let rc = unsafe { libc::getpeereid(fd, &mut euid, &mut egid) };
+        rc == 0 && euid == expected_uid
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut cred = libc::ucred {
+            pid: 0,
+            uid: 0,
+            gid: 0,
+        };
+        let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+        // SAFETY: getsockopt(SO_PEERCRED) writes a valid libc::ucred for a Unix domain socket fd.
+        let rc = unsafe {
+            libc::getsockopt(
+                fd,
+                libc::SOL_SOCKET,
+                libc::SO_PEERCRED,
+                (&mut cred as *mut libc::ucred).cast::<libc::c_void>(),
+                &mut len,
+            )
+        };
+        rc == 0 && cred.uid == expected_uid
+    }
+}
+
+#[cfg(windows)]
+mod win_pipe {
+    use super::AcceptedConnection;
+    use std::ffi::c_void;
+    use std::io::{self, Read, Write};
+    use std::ptr;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    const PIPE_ACCESS_DUPLEX: u32 = 0x0000_0003;
+    const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
+    const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
+    const PIPE_TYPE_BYTE: u32 = 0x0000_0000;
+    const PIPE_READMODE_BYTE: u32 = 0x0000_0000;
+    const PIPE_WAIT: u32 = 0x0000_0000;
+    const PIPE_REJECT_REMOTE_CLIENTS: u32 = 0x0000_0008;
+    const PIPE_UNLIMITED_INSTANCES: u32 = 255;
+    const ERROR_IO_PENDING: u32 = 997;
+    const ERROR_PIPE_CONNECTED: u32 = 535;
+    const ERROR_BROKEN_PIPE: u32 = 109;
+    const ERROR_ACCESS_DENIED: u32 = 5;
+    const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_USER_INFO_CLASS: u32 = 1;
+    const SDDL_REVISION_1: u32 = 1;
+    const WAIT_OBJECT_0: u32 = 0;
+    const WAIT_TIMEOUT: u32 = 258;
+    const INFINITE: u32 = 0xFFFF_FFFF;
+
+    #[repr(C)]
+    struct SecurityAttributes {
+        n_length: u32,
+        lp_security_descriptor: *mut c_void,
+        b_inherit_handle: i32,
+    }
+
+    #[repr(C)]
+    struct Overlapped {
+        internal: usize,
+        internal_high: usize,
+        offset: u32,
+        offset_high: u32,
+        h_event: *mut c_void,
+    }
+
+    #[repr(C)]
+    struct SidAndAttributes {
+        sid: *mut c_void,
+        attributes: u32,
+    }
+
+    #[repr(C)]
+    struct TokenUser {
+        user: SidAndAttributes,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateNamedPipeW(
+            lp_name: *const u16,
+            dw_open_mode: u32,
+            dw_pipe_mode: u32,
+            n_max_instances: u32,
+            n_out_buffer_size: u32,
+            n_in_buffer_size: u32,
+            n_default_time_out: u32,
+            lp_security_attributes: *mut SecurityAttributes,
+        ) -> *mut c_void;
+        fn ConnectNamedPipe(h_named_pipe: *mut c_void, lp_overlapped: *mut Overlapped) -> i32;
+        fn DisconnectNamedPipe(h_named_pipe: *mut c_void) -> i32;
+        fn ReadFile(
+            h_file: *mut c_void,
+            lp_buffer: *mut c_void,
+            n_number_of_bytes_to_read: u32,
+            lp_number_of_bytes_read: *mut u32,
+            lp_overlapped: *mut Overlapped,
+        ) -> i32;
+        fn WriteFile(
+            h_file: *mut c_void,
+            lp_buffer: *const c_void,
+            n_number_of_bytes_to_write: u32,
+            lp_number_of_bytes_written: *mut u32,
+            lp_overlapped: *mut Overlapped,
+        ) -> i32;
+        fn CreateEventW(
+            lp_event_attributes: *mut c_void,
+            b_manual_reset: i32,
+            b_initial_state: i32,
+            lp_name: *const u16,
+        ) -> *mut c_void;
+        fn WaitForSingleObject(h_handle: *mut c_void, dw_milliseconds: u32) -> u32;
+        fn GetOverlappedResult(
+            h_file: *mut c_void,
+            lp_overlapped: *mut Overlapped,
+            lp_number_of_bytes_transferred: *mut u32,
+            b_wait: i32,
+        ) -> i32;
+        fn CancelIoEx(h_file: *mut c_void, lp_overlapped: *mut Overlapped) -> i32;
+        fn CloseHandle(h_object: *mut c_void) -> i32;
+        fn GetLastError() -> u32;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn LocalFree(h_mem: *mut c_void) -> *mut c_void;
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(
+            process_handle: *mut c_void,
+            desired_access: u32,
+            token_handle: *mut *mut c_void,
+        ) -> i32;
+        fn GetTokenInformation(
+            token_handle: *mut c_void,
+            token_information_class: u32,
+            token_information: *mut c_void,
+            token_information_length: u32,
+            return_length: *mut u32,
+        ) -> i32;
+        fn ConvertSidToStringSidW(sid: *mut c_void, string_sid: *mut *mut u16) -> i32;
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            string_security_descriptor: *const u16,
+            string_sd_revision: u32,
+            security_descriptor: *mut *mut c_void,
+            security_descriptor_size: *mut u32,
+        ) -> i32;
+    }
+
+    fn invalid_handle() -> *mut c_void {
+        -1isize as *mut c_void
+    }
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    struct OwnedSecurityDescriptor(*mut c_void);
+
+    // SAFETY: Windows security descriptors allocated by LocalAlloc are immutable once built.
+    unsafe impl Send for OwnedSecurityDescriptor {}
+    // SAFETY: Windows security descriptors allocated by LocalAlloc are immutable once built.
+    unsafe impl Sync for OwnedSecurityDescriptor {}
+
+    impl Drop for OwnedSecurityDescriptor {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: pointer was allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW.
+                unsafe {
+                    LocalFree(self.0);
+                }
+            }
+        }
+    }
+
+    fn build_owner_only_sd() -> Result<OwnedSecurityDescriptor, String> {
+        let mut token: *mut c_void = ptr::null_mut();
+        // SAFETY: GetCurrentProcess returns pseudo-handle; OpenProcessToken initializes `token`.
+        let ok = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) };
+        if ok == 0 || token.is_null() {
+            return Err("OpenProcessToken failed".to_string());
+        }
+        struct TokenGuard(*mut c_void);
+        impl Drop for TokenGuard {
+            fn drop(&mut self) {
+                // SAFETY: valid handle returned by OpenProcessToken.
+                unsafe {
+                    CloseHandle(self.0);
+                }
+            }
+        }
+        let _token_guard = TokenGuard(token);
+
+        let mut needed: u32 = 0;
+        // SAFETY: querying required buffer size with null buffer returns ERROR_INSUFFICIENT_BUFFER.
+        unsafe {
+            GetTokenInformation(token, TOKEN_USER_INFO_CLASS, ptr::null_mut(), 0, &mut needed);
+        }
+        // SAFETY: GetLastError reads thread-local Win32 error code.
+        let err = unsafe { GetLastError() };
+        if needed == 0 || err != ERROR_INSUFFICIENT_BUFFER {
+            return Err(format!("GetTokenInformation size failed: {err}"));
+        }
+        let word_count = (needed as usize).div_ceil(std::mem::size_of::<usize>());
+        let mut buf = vec![0usize; word_count];
+        // SAFETY: `buf` is pointer-aligned and at least `needed` bytes writable.
+        let ok = unsafe {
+            GetTokenInformation(
+                token,
+                TOKEN_USER_INFO_CLASS,
+                buf.as_mut_ptr().cast::<c_void>(),
+                needed,
+                &mut needed,
+            )
+        };
+        if ok == 0 {
+            return Err("GetTokenInformation failed".to_string());
+        }
+        // SAFETY: buffer begins with TOKEN_USER as populated by GetTokenInformation(TokenUser).
+        let user_sid = unsafe { (*(buf.as_ptr().cast::<TokenUser>())).user.sid };
+        let mut sid_ptr: *mut u16 = ptr::null_mut();
+        // SAFETY: ConvertSidToStringSidW allocates a wide NUL-terminated SID string via LocalAlloc.
+        let ok = unsafe { ConvertSidToStringSidW(user_sid, &mut sid_ptr) };
+        if ok == 0 || sid_ptr.is_null() {
+            return Err("ConvertSidToStringSidW failed".to_string());
+        }
+        let sid_str = {
+            let mut len = 0usize;
+            // SAFETY: sid_ptr is NUL-terminated wide string allocated by Windows.
+            unsafe {
+                while *sid_ptr.add(len) != 0 {
+                    len += 1;
+                }
+                let slice = std::slice::from_raw_parts(sid_ptr, len);
+                let s = String::from_utf16_lossy(slice);
+                LocalFree(sid_ptr.cast::<c_void>());
+                s
+            }
+        };
+        let sddl = to_wide(&format!("D:P(A;;GA;;;{sid_str})"));
+        let mut sd: *mut c_void = ptr::null_mut();
+        // SAFETY: converts valid wide SDDL string into LocalAlloc security descriptor.
+        let ok = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                SDDL_REVISION_1,
+                &mut sd,
+                ptr::null_mut(),
+            )
+        };
+        if ok == 0 || sd.is_null() {
+            return Err("ConvertStringSecurityDescriptorToSecurityDescriptorW failed".to_string());
+        }
+        Ok(OwnedSecurityDescriptor(sd))
+    }
+
+    struct OwnedPipeHandle {
+        raw: *mut c_void,
+        cancelled: AtomicBool,
+    }
+
+    // SAFETY: Win32 overlapped pipe handles can be shared across reader/writer threads.
+    unsafe impl Send for OwnedPipeHandle {}
+    // SAFETY: Win32 overlapped pipe handles can be shared across reader/writer threads.
+    unsafe impl Sync for OwnedPipeHandle {}
+
+    impl OwnedPipeHandle {
+        fn cancel(&self) {
+            if !self.cancelled.swap(true, Ordering::AcqRel) {
+                // SAFETY: CancelIoEx cancels pending overlapped I/O on a valid open pipe handle.
+                unsafe {
+                    CancelIoEx(self.raw, ptr::null_mut());
+                }
+            }
+        }
+    }
+
+    impl Drop for OwnedPipeHandle {
+        fn drop(&mut self) {
+            // SAFETY: DisconnectNamedPipe + CloseHandle release our owned server pipe instance.
+            unsafe {
+                DisconnectNamedPipe(self.raw);
+                CloseHandle(self.raw);
+            }
+        }
+    }
+
+    struct OwnedEvent(*mut c_void);
+
+    // SAFETY: Win32 manual-reset event handles can be moved across threads.
+    unsafe impl Send for OwnedEvent {}
+
+    impl OwnedEvent {
+        fn new() -> io::Result<Self> {
+            // SAFETY: creates an unnamed manual-reset event.
+            let h = unsafe { CreateEventW(ptr::null_mut(), 1, 0, ptr::null()) };
+            if h.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self(h))
+        }
+    }
+
+    impl Drop for OwnedEvent {
+        fn drop(&mut self) {
+            // SAFETY: closes event handle created by CreateEventW.
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+
+    struct OverlappedPipeReader {
+        pipe: Arc<OwnedPipeHandle>,
+        event: OwnedEvent,
+        timeout_ms: Arc<std::sync::atomic::AtomicU32>,
+    }
+
+    impl Read for OverlappedPipeReader {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.pipe.cancelled.load(Ordering::Acquire) {
+                return Ok(0);
+            }
+            let mut ov = Overlapped {
+                internal: 0,
+                internal_high: 0,
+                offset: 0,
+                offset_high: 0,
+                h_event: self.event.0,
+            };
+            let to_read = buf.len().min(u32::MAX as usize) as u32;
+            let mut transferred: u32 = 0;
+            // SAFETY: `buf` stays pinned until GetOverlappedResult completes or I/O is cancelled.
+            let ok = unsafe {
+                ReadFile(
+                    self.pipe.raw,
+                    buf.as_mut_ptr().cast::<c_void>(),
+                    to_read,
+                    &mut transferred,
+                    &mut ov,
+                )
+            };
+            if ok != 0 {
+                return Ok(transferred as usize);
+            }
+            // SAFETY: GetLastError reads thread-local Win32 error code.
+            let err = unsafe { GetLastError() };
+            if err == ERROR_BROKEN_PIPE {
+                return Ok(0);
+            }
+            if err != ERROR_IO_PENDING {
+                return Err(io::Error::from_raw_os_error(err as i32));
+            }
+            let wait_ms = self.timeout_ms.load(Ordering::Acquire);
+            // SAFETY: waits for the overlapped ReadFile event.
+            let wait = unsafe { WaitForSingleObject(self.event.0, wait_ms) };
+            if wait == WAIT_TIMEOUT {
+                // SAFETY: cancel only this specific overlapped read before returning so `buf` is not aliased.
+                unsafe {
+                    CancelIoEx(self.pipe.raw, &mut ov);
+                    let mut dummy: u32 = 0;
+                    GetOverlappedResult(self.pipe.raw, &mut ov, &mut dummy, 1);
+                }
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "pipe read timeout"));
+            }
+            if wait != WAIT_OBJECT_0 {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: overlapped ReadFile completed; retrieve transferred byte count.
+            let res = unsafe { GetOverlappedResult(self.pipe.raw, &mut ov, &mut transferred, 1) };
+            if res == 0 {
+                // SAFETY: GetLastError reads thread-local Win32 error code.
+                let err = unsafe { GetLastError() };
+                if err == ERROR_BROKEN_PIPE {
+                    return Ok(0);
+                }
+                return Err(io::Error::from_raw_os_error(err as i32));
+            }
+            Ok(transferred as usize)
+        }
+    }
+
+    struct OverlappedPipeWriter {
+        pipe: Arc<OwnedPipeHandle>,
+        event: OwnedEvent,
+    }
+
+    impl Write for OverlappedPipeWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.pipe.cancelled.load(Ordering::Acquire) {
+                return Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "pipe controller closed",
+                ));
+            }
+            let mut ov = Overlapped {
+                internal: 0,
+                internal_high: 0,
+                offset: 0,
+                offset_high: 0,
+                h_event: self.event.0,
+            };
+            let to_write = buf.len().min(u32::MAX as usize) as u32;
+            let mut transferred: u32 = 0;
+            // SAFETY: `buf` remains live until GetOverlappedResult completes.
+            let ok = unsafe {
+                WriteFile(
+                    self.pipe.raw,
+                    buf.as_ptr().cast::<c_void>(),
+                    to_write,
+                    &mut transferred,
+                    &mut ov,
+                )
+            };
+            if ok != 0 {
+                return Ok(transferred as usize);
+            }
+            // SAFETY: GetLastError reads thread-local Win32 error code.
+            let err = unsafe { GetLastError() };
+            if err != ERROR_IO_PENDING {
+                return Err(io::Error::from_raw_os_error(err as i32));
+            }
+            // SAFETY: waits for overlapped WriteFile completion.
+            let res = unsafe { GetOverlappedResult(self.pipe.raw, &mut ov, &mut transferred, 1) };
+            if res == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(transferred as usize)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    pub struct PlatformListener {
+        pipe_name_wide: Vec<u16>,
+        sd: OwnedSecurityDescriptor,
+        pending_first: std::sync::Mutex<Option<*mut c_void>>,
+    }
+
+    // SAFETY: `pending_first` holds an owned server pipe handle moved to accept loop on one thread.
+    unsafe impl Send for PlatformListener {}
+
+    impl PlatformListener {
+        pub fn bind(endpoint: &str) -> Result<Self, (i32, String)> {
+            let sd = build_owner_only_sd().map_err(|err| (1, err))?;
+            let pipe_name_wide = to_wide(endpoint);
+            let first = Self::create_instance(&pipe_name_wide, &sd, true)?;
+            Ok(Self {
+                pipe_name_wide,
+                sd,
+                pending_first: std::sync::Mutex::new(Some(first)),
+            })
+        }
+
+        fn create_instance(
+            pipe_name_wide: &[u16],
+            sd: &OwnedSecurityDescriptor,
+            first: bool,
+        ) -> Result<*mut c_void, (i32, String)> {
+            let mut sa = SecurityAttributes {
+                n_length: std::mem::size_of::<SecurityAttributes>() as u32,
+                lp_security_descriptor: sd.0,
+                b_inherit_handle: 0,
+            };
+            let mut open_mode = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
+            if first {
+                open_mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
+            }
+            // SAFETY: creates a named pipe with owner-only DACL and remote clients rejected.
+            let h = unsafe {
+                CreateNamedPipeW(
+                    pipe_name_wide.as_ptr(),
+                    open_mode,
+                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                    PIPE_UNLIMITED_INSTANCES,
+                    64 * 1024,
+                    64 * 1024,
+                    0,
+                    &mut sa,
+                )
+            };
+            if h == invalid_handle() || h.is_null() {
+                // SAFETY: GetLastError reads thread-local Win32 error code.
+                let err = unsafe { GetLastError() };
+                let code = if first && err == ERROR_ACCESS_DENIED {
+                    2
+                } else {
+                    1
+                };
+                return Err((code, format!("CreateNamedPipeW failed: {err}")));
+            }
+            Ok(h)
+        }
+
+        pub fn accept_poll(
+            &self,
+            shutdown_flag: &AtomicBool,
+        ) -> Result<Option<AcceptedConnection>, io::Error> {
+            let handle = {
+                let mut guard = self
+                    .pending_first
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if let Some(first) = guard.take() {
+                    first
+                } else {
+                    Self::create_instance(&self.pipe_name_wide, &self.sd, false)
+                        .map_err(|(_, msg)| io::Error::other(msg))?
+                }
+            };
+            let event = OwnedEvent::new()?;
+            let mut ov = Overlapped {
+                internal: 0,
+                internal_high: 0,
+                offset: 0,
+                offset_high: 0,
+                h_event: event.0,
+            };
+            // SAFETY: overlapped ConnectNamedPipe on valid server pipe handle.
+            let ok = unsafe { ConnectNamedPipe(handle, &mut ov) };
+            let mut connected = ok != 0;
+            if !connected {
+                // SAFETY: GetLastError reads thread-local Win32 error code.
+                let err = unsafe { GetLastError() };
+                if err == ERROR_PIPE_CONNECTED {
+                    connected = true;
+                } else if err == ERROR_IO_PENDING {
+                    loop {
+                        if shutdown_flag.load(Ordering::Acquire) {
+                            // SAFETY: cancel pending ConnectNamedPipe before closing handle.
+                            unsafe {
+                                CancelIoEx(handle, &mut ov);
+                                let mut dummy: u32 = 0;
+                                GetOverlappedResult(handle, &mut ov, &mut dummy, 1);
+                                CloseHandle(handle);
+                            }
+                            return Ok(None);
+                        }
+                        // SAFETY: poll overlapped event every 25ms so shutdown wakes promptly.
+                        let wait = unsafe { WaitForSingleObject(event.0, 25) };
+                        if wait == WAIT_OBJECT_0 {
+                            let mut dummy: u32 = 0;
+                            // SAFETY: ConnectNamedPipe event signaled.
+                            let res = unsafe { GetOverlappedResult(handle, &mut ov, &mut dummy, 1) };
+                            if res != 0 {
+                                connected = true;
+                                break;
+                            }
+                            // SAFETY: close failed handle before returning error.
+                            unsafe {
+                                CloseHandle(handle);
+                            }
+                            return Err(io::Error::last_os_error());
+                        } else if wait != WAIT_TIMEOUT {
+                            // SAFETY: close handle on unexpected wait failure.
+                            unsafe {
+                                CancelIoEx(handle, &mut ov);
+                                CloseHandle(handle);
+                            }
+                            return Err(io::Error::last_os_error());
+                        }
+                    }
+                } else {
+                    // SAFETY: close handle on ConnectNamedPipe failure.
+                    unsafe {
+                        CloseHandle(handle);
+                    }
+                    return Err(io::Error::from_raw_os_error(err as i32));
+                }
+            }
+            if !connected {
+                // SAFETY: handle is unused.
+                unsafe {
+                    CloseHandle(handle);
+                }
+                return Ok(None);
+            }
+            let pipe = Arc::new(OwnedPipeHandle {
+                raw: handle,
+                cancelled: AtomicBool::new(false),
+            });
+            let timeout_ms = Arc::new(std::sync::atomic::AtomicU32::new(INFINITE));
+            let reader = OverlappedPipeReader {
+                pipe: Arc::clone(&pipe),
+                event: OwnedEvent::new()?,
+                timeout_ms: Arc::clone(&timeout_ms),
+            };
+            let writer = OverlappedPipeWriter {
+                pipe: Arc::clone(&pipe),
+                event: OwnedEvent::new()?,
+            };
+            let cancel_pipe = Arc::clone(&pipe);
+            let timeout_setter = Arc::clone(&timeout_ms);
+            Ok(Some(AcceptedConnection {
+                reader: Box::new(reader),
+                writer: Box::new(writer),
+                cancel: Arc::new(move || cancel_pipe.cancel()),
+                set_read_timeout: Box::new(move |dur| {
+                    let ms = dur
+                        .map(|d| d.as_millis().min((INFINITE - 1) as u128) as u32)
+                        .unwrap_or(INFINITE);
+                    timeout_setter.store(ms, Ordering::Release);
+                }),
+            }))
+        }
+
+        pub fn cleanup(&self) {
+            let mut guard = self
+                .pending_first
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some(first) = guard.take() {
+                // SAFETY: closes unused server pipe instance on shutdown.
+                unsafe {
+                    CloseHandle(first);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+pub use win_pipe::PlatformListener;

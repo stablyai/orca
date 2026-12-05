@@ -1,6 +1,6 @@
 import { credentialFileExists } from '../credentials/credential-file-io'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-status/process/agent-process-recognition'
-import { createEncryptedAntigravityAccountStore } from './native-account-store'
+import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
 import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
 import { AntigravityLaunchRestoreError } from './native-account-login-view'
 import { AGY_HOST_SELECTION, type AgyPreparedLogin } from './agy-account-selection'
@@ -10,6 +10,47 @@ import {
   assertHostCredentialAuthority
 } from './agy-launch-credential-authority'
 import { noteAgyTerminalAuthority } from './agy-terminal-authority'
+
+function deleteEnvKeys(
+  env: NodeJS.ProcessEnv,
+  keys: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): void {
+  if (platform !== 'win32') {
+    for (const key of keys) {
+      delete env[key]
+    }
+    return
+  }
+  const drop = new Set(keys.map((key) => key.toUpperCase()))
+  for (const existing of Object.keys(env)) {
+    if (drop.has(existing.toUpperCase())) {
+      delete env[existing]
+    }
+  }
+}
+
+function mergeLaunchEnv(
+  args: {
+    env?: NodeJS.ProcessEnv
+    envIsComplete?: boolean
+    envToDelete?: readonly string[]
+  },
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = args.envIsComplete ? {} : { ...process.env }
+  if (args.env) {
+    if (platform === 'win32') {
+      // Remove case-variant collisions so a Windows override replaces the inherited key cleanly.
+      deleteEnvKeys(env, Object.keys(args.env), platform)
+    }
+    Object.assign(env, args.env)
+  }
+  if (args.envToDelete?.length) {
+    deleteEnvKeys(env, args.envToDelete, platform)
+  }
+  return env
+}
 
 /** The selected account ('' when none) agy's login was found or put on; undefined when this launch
  *  doesn't select one, null when `quiet` left the login unread. */
@@ -26,38 +67,46 @@ export async function prepareAntigravityAccountForLaunch(args: {
   /** Nobody is waiting on this launch: never read a login only a keychain dialog could name. */
   quiet?: boolean
 }): Promise<string | null | undefined> {
-  const env = args.envIsComplete ? { ...args.env } : { ...process.env, ...args.env }
-  for (const key of args.envToDelete ?? []) {
-    delete env[key]
-  }
-  // Any host terminal may run agy later, typed in its shell: a switch reads who its login is.
-  const paneKey = args.env?.ORCA_PANE_KEY
-  if (paneKey && !args.connectionId && !args.isWsl) {
-    noteAgyTerminalAuthority(paneKey, env, args.envToDelete)
-  }
-  // Windows account selection applies the host default; the shell and agent own each launch.
-  if (process.platform === 'win32') {
+  // Client snapshots never select accounts for a relay or a client-selected distro.
+  if (args.connectionId || args.isWsl) {
     return undefined
   }
+  const paneKey = args.env ? envValue(args.env, 'ORCA_PANE_KEY') : undefined
   const agent =
     args.launchAgent ??
     (args.command ? recognizeAgentProcessFromCommandLine(args.command)?.agent : null)
-  // Client snapshots never select accounts for a relay or a client-selected distro.
-  if (agent !== 'antigravity' || args.connectionId || args.isWsl) {
+  if (!paneKey && agent !== 'antigravity') {
+    return undefined
+  }
+  const env = mergeLaunchEnv(args)
+  const notePane = (): void => {
+    if (paneKey) {
+      noteAgyTerminalAuthority(paneKey, env, args.envToDelete)
+    }
+  }
+  // Any host terminal may run agy later, typed in its shell: a switch reads who its login is.
+  // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
+  if (agent !== 'antigravity' || envSelectsAgyAdcAuth(env)) {
+    notePane()
     return undefined
   }
   const path = getAntigravityAccountVaultPath()
   if (!(await credentialFileExists(path))) {
+    notePane()
     return ''
   }
-  if (!(await createEncryptedAntigravityAccountStore(path).read()).selectedAccountId) {
+  const service = await getAntigravityAccountService({ runtime: 'host' })
+  if (!(await service.readSelection()).selectedAccountId) {
+    notePane()
     return ''
   }
   await assertHostCredentialAuthority(env, { envToDelete: args.envToDelete ?? [] })
-  return (await getAntigravityAccountService({ runtime: 'host' })).prepareForLaunch({
+  const prepared = await service.prepareForLaunch({
     mayPrompt: args.mayPrompt ?? true,
     quiet: args.quiet === true
   })
+  notePane()
+  return prepared
 }
 
 /** A login no fresh evidence names. */
@@ -94,45 +143,28 @@ export function agyLoginAfterFailure(
   return agyPreparedLogin(selected, agyLoginHolderAfter(error), reason)
 }
 
-/** Windows puts no account back at launch, but reading its login there raises no dialog. */
-async function windowsLaunchLogin(selected: string): Promise<AgyPreparedLogin> {
-  if (!selected) {
-    return { key: selected, target: selected }
-  }
-  const holder = await getAntigravityAccountService({ runtime: 'host' })
-    .then((service) => service.readLoginHolder())
-    .catch(() => null)
-  return agyPreparedLogin(
-    selected,
-    holder,
-    holder === null
-      ? "Orca couldn't read agy's login."
-      : 'agy is signed in to another account. Select the account again under Settings → Accounts.'
-  )
-}
-
 /** A chat or listing puts the selected account back when that's safe and raises no keychain
  *  dialog, else starts on agy's current login as before; either way it says which account that is. */
 export async function restoreSelectedAntigravityAccount(
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  envToDelete?: readonly string[]
 ): Promise<AgyPreparedLogin | { foreign: true }> {
+  const launchEnv = mergeLaunchEnv({ env, envToDelete })
   // Decided first: whether saved accounts name this launch's login at all.
-  if (await agyLaunchIsForeign({ ...process.env, ...env })) {
+  // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
+  if (envSelectsAgyAdcAuth(launchEnv) || (await agyLaunchIsForeign(launchEnv, { envToDelete }))) {
     return { foreign: true }
   }
   const selected = await AGY_HOST_SELECTION.atLaunch()
   let login: AgyPreparedLogin | { foreign: true }
   try {
-    if (process.platform === 'win32') {
-      login = await windowsLaunchLogin(selected)
-    } else {
-      const found = await prepareAntigravityAccountForLaunch({
-        launchAgent: 'antigravity',
-        env: { ...env },
-        mayPrompt: false
-      })
-      login = { key: found ?? selected, target: found ?? selected }
-    }
+    const found = await prepareAntigravityAccountForLaunch({
+      launchAgent: 'antigravity',
+      env: { ...env },
+      ...(envToDelete?.length ? { envToDelete } : {}),
+      mayPrompt: false
+    })
+    login = { key: found ?? selected, target: found ?? selected }
   } catch (error) {
     console.warn("[antigravity] chat starts on agy's current login:", error)
     login = agyLoginAfterFailure(selected, error)
@@ -147,6 +179,7 @@ export async function restoreSelectedAntigravityAccount(
 AGY_HOST_SELECTION.onOldLoginsGone(() => {
   void prepareAntigravityAccountForLaunch({
     launchAgent: 'antigravity',
+    envToDelete: ['AGY_ADC_AUTH'],
     mayPrompt: false,
     quiet: true
   }).then(
