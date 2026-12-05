@@ -144,7 +144,7 @@ describe('streamRelayUpstreamResponse SSE normalization', () => {
       'utf8'
     )
     const event =
-      'event: message\r\ndata: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","inputSchema":{"type":"object","properties":{"tags":{"type":"array"}}}}]}}\r\r'
+      'event: message\rdata: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","inputSchema":{"type":"object","properties":{"tags":{"type":"array"}}}}]}}\r\r'
     let closeUpstream: (() => void) | undefined
 
     server = createServer((req, res) => {
@@ -173,20 +173,23 @@ describe('streamRelayUpstreamResponse SSE normalization', () => {
       body: requestBody
     })
     const reader = response.body!.getReader()
-    const decoder = new TextDecoder()
-    let received = ''
-    while (!received.includes('\r\r')) {
-      const { done, value } = await reader.read()
-      if (done) {
-        break
+    try {
+      const decoder = new TextDecoder()
+      let received = ''
+      while (!received.includes('\r\r')) {
+        const { done, value } = await reader.read()
+        if (done) {
+          break
+        }
+        received += decoder.decode(value, { stream: true })
       }
-      received += decoder.decode(value, { stream: true })
-    }
 
-    expect(received).toBe(
-      'event: message\r\ndata: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","inputSchema":{"type":"object","properties":{"tags":{"type":"array","items":{"type":"string"}}}}}]}}\r\r'
-    )
-    closeUpstream?.()
-    await reader.cancel()
+      expect(received).toBe(
+        'event: message\rdata: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","inputSchema":{"type":"object","properties":{"tags":{"type":"array","items":{"type":"string"}}}}}]}}\r\r'
+      )
+    } finally {
+      closeUpstream?.()
+      await reader.cancel().catch(() => {})
+    }
   })
 })

@@ -212,7 +212,7 @@ async function streamNormalizedSseResponse(
         if (scanState.pendingTrailingLf) {
           scanState.pendingTrailingLf = false
           if (chunk[cursor] === 0x0a) {
-            await writeChunk(res, chunk.subarray(cursor, cursor + 1), signal)
+            await writeChunk(res, chunk.subarray(cursor, cursor + 1), signal, budget.held > 0)
             cursor += 1
             continue
           }
