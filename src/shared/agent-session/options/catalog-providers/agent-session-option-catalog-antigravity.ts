@@ -59,7 +59,7 @@ const ANTIGRAVITY_EFFORT: CatalogOption = {
       [
         {
           kind: 'value',
-          names: ['--effort'],
+          names: ['--effort', '-effort'],
           lift: 'separate-and-long-equals'
         }
       ],
@@ -79,7 +79,7 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       [
         {
           kind: 'value',
-          names: ['--model'],
+          names: ['--model', '-model'],
           lift: 'separate-and-long-equals'
         }
       ],
