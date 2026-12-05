@@ -6,6 +6,8 @@ import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './dae
 import { killStaleDaemon } from './daemon-stale-kill'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 
@@ -24,7 +26,9 @@ export async function cleanupDaemonForProtocol(
   /** When set, stop only if the authenticated endpoint owner is this pid; never fall back to a pid kill. */
   expectedOwnerPid?: number,
   options?: {
-    /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
+    /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */
+    idleOnly?: boolean
+    expectedIdleOwner?: DaemonEndpointIdentity
   }
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
@@ -59,6 +63,13 @@ export async function cleanupDaemonForProtocol(
       )
     }
     if (idleOnly) {
+      const identity = client.getDaemonIdentity()
+      if (
+        options?.expectedIdleOwner &&
+        (!identity || !sameEndpointIdentity(identity, options.expectedIdleOwner))
+      ) {
+        return { cleaned: false, killedCount: 0 }
+      }
       const result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
       if (result?.retiring !== true) {
         return { cleaned: false, killedCount: 0 }

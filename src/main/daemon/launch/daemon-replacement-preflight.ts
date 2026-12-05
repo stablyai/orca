@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
@@ -11,13 +12,18 @@ import {
 } from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
-import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
+import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
@@ -42,10 +48,32 @@ type ReplacementPreflightOptions = {
   /** Absolute deadline for the whole adopt-or-replace decision; see DAEMON_RECOVERY_BUDGET_MS. */
   recoveryDeadlineMs: number
   attributedReason: DaemonReplaceReason | null
+  adoptedIdentity?: DaemonEndpointIdentity | null
   releaseAdoptionClient: () => void
   preserveDaemon: PreserveDaemon
   tryLiveHandover?: () => Promise<DaemonProcessHandle | null>
   launchNonce: string
+}
+
+async function preserveStaleBundle(
+  options: ReplacementPreflightOptions
+): Promise<DaemonProcessHandle | null> {
+  const { runtimeDir, socketPath, preserveDaemon } = options
+  try {
+    return await preserveDaemon()
+  } catch (error) {
+    // A clean exit leaves the socket name for the next publisher to replace after its own probe.
+    const missingPidRecord = await lstat(getDaemonPidPath(runtimeDir)).then(
+      () => false,
+      (failure: NodeJS.ErrnoException) => failure.code === 'ENOENT'
+    )
+    if (missingPidRecord && endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+      return null
+    }
+    throw new DaemonEndpointOwnershipError('Stale terminal daemon could not be safely replaced', {
+      cause: error
+    })
+  }
 }
 
 export async function prepareDaemonReplacement(
@@ -58,11 +86,17 @@ export async function prepareDaemonReplacement(
     entryPath,
     recoveryDeadlineMs,
     attributedReason,
+    adoptedIdentity,
     releaseAdoptionClient,
     preserveDaemon,
     tryLiveHandover,
     launchNonce
   } = options
+  const staleBundleOnly = attributedReason === 'stale_bundle'
+  // Freshness must never enter the health-recovery path that can signal a live host.
+  if (staleBundleOnly && !adoptedIdentity) {
+    return preserveStaleBundle(options)
+  }
   let pendingReplacement:
     | {
         reason: Parameters<typeof trackDaemonReplaced>[0]
@@ -70,21 +104,30 @@ export async function prepareDaemonReplacement(
       }
     | undefined
   let confirmedReplacement = false
-  const health = await checkDaemonHealth(socketPath, tokenPath)
+  const health = staleBundleOnly ? 'healthy' : await checkDaemonHealth(socketPath, tokenPath)
   if (health === 'healthy') {
-    const pidRecord = readDaemonPidRecord(getDaemonPidPath(runtimeDir))
-    if (pidRecord && migrateLegacyDaemonScope(pidRecord.pid, launchNonce)) {
+    const pidRecord = await readDaemonPidRecordAsync(getDaemonPidPath(runtimeDir))
+    const adoptedPidRecord =
+      pidRecord &&
+      adoptedIdentity &&
+      pidRecord.pid === adoptedIdentity.pid &&
+      pidRecord.startedAtMs === adoptedIdentity.startedAtMs &&
+      pidRecord.launchNonce === adoptedIdentity.launchNonce
+        ? pidRecord
+        : null
+    const scopeOwner = staleBundleOnly ? adoptedPidRecord : pidRecord
+    if (scopeOwner && migrateLegacyDaemonScope(scopeOwner.pid, launchNonce)) {
       console.warn(
-        `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
+        `[daemon] Migrated adopted daemon PID ${scopeOwner.pid} out of legacy app scope into a durable scope`
       )
     }
     // Check image loss before path mismatch can preserve it as a normal target for fresh terminals.
-    const hostImage = inspectDaemonHostImage(pidRecord)
+    const hostImage = staleBundleOnly ? null : inspectDaemonHostImage(pidRecord)
     const resolverHealth =
-      hostImage.verdict === 'severed'
+      staleBundleOnly || hostImage?.verdict === 'severed'
         ? null
         : await getMacDaemonSystemResolverHealth(socketPath, tokenPath)
-    if (hostImage.verdict === 'severed') {
+    if (hostImage?.verdict === 'severed') {
       const liveSessionCount = await getAliveDaemonSessionCount(
         socketPath,
         tokenPath,
@@ -123,15 +166,20 @@ export async function prepareDaemonReplacement(
       confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)).cleaned
     } else {
       // Protocol health does not prove the launching app bundle still exists or matches.
-      const identity = await getDaemonLaunchIdentity(runtimeDir, socketPath, tokenPath, entryPath)
-      const stalePackagedBundle =
-        getAppEnvironment().isPackaged() &&
-        (await isDaemonStaleForCurrentBundle(
-          runtimeDir,
-          socketPath,
-          tokenPath,
-          getAppEnvironment().getVersion()
-        ))
+      const environment = getAppEnvironment()
+      const identity = staleBundleOnly
+        ? 'unknown'
+        : await getDaemonLaunchIdentity(runtimeDir, socketPath, tokenPath, entryPath)
+      const adoptedAppVersion = adoptedIdentity?.appVersion ?? adoptedPidRecord?.appVersion
+      const stalePackagedBundle = staleBundleOnly
+        ? adoptedAppVersion !== undefined && adoptedAppVersion !== environment.getVersion()
+        : environment.isPackaged() &&
+          (await isDaemonStaleForCurrentBundle(
+            runtimeDir,
+            socketPath,
+            tokenPath,
+            environment.getVersion()
+          ))
       if (identity === 'mismatch' || stalePackagedBundle) {
         // Code freshness must not cost live PTYs; release our own adoption probe connection first
         // so the incumbent sees only cleanupDaemonForProtocol's client during shutdownIfIdle.
@@ -144,7 +192,8 @@ export async function prepareDaemonReplacement(
           PROTOCOL_VERSION,
           undefined,
           {
-            idleOnly: true
+            idleOnly: true,
+            expectedIdleOwner: adoptedIdentity ?? undefined
           }
         )
         if (!cleaned) {
@@ -155,44 +204,43 @@ export async function prepareDaemonReplacement(
           console.warn(
             `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
           )
-          return preserveDaemon()
+          return staleBundleOnly ? preserveStaleBundle(options) : preserveDaemon()
         }
         console.warn(
           stalePackagedBundle
             ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
             : '[daemon] Replaced idle daemon launched from a different app path'
         )
-        pendingReplacement = {
-          reason: stalePackagedBundle ? 'stale_bundle' : 'different_app_path',
-          liveSessionCount: 0
-        }
-        confirmedReplacement = true
-      } else {
-        const attributionHealth = await getMacDaemonTccAttributionHealth(
-          runtimeDir,
+        trackDaemonReplaced(stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
+        return null
+      }
+      if (staleBundleOnly) {
+        return preserveStaleBundle(options)
+      }
+      const attributionHealth = await getMacDaemonTccAttributionHealth(
+        runtimeDir,
+        socketPath,
+        tokenPath
+      )
+      if (attributionHealth === 'severed') {
+        // Preserve live or unverified sessions; users can explicitly restart from Manage Sessions.
+        const liveSessionCount = await getAliveDaemonSessionCount(
           socketPath,
-          tokenPath
+          tokenPath,
+          recoveryDeadlineMs
         )
-        if (attributionHealth === 'severed') {
-          // Preserve live or unverified sessions; users can explicitly restart from Manage Sessions.
-          const liveSessionCount = await getAliveDaemonSessionCount(
-            socketPath,
-            tokenPath,
-            recoveryDeadlineMs
+        if (liveSessionCount === 0) {
+          console.warn(
+            '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
           )
-          if (liveSessionCount === 0) {
-            console.warn(
-              '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
-            )
-            pendingReplacement = { reason: 'severed_tcc_attribution', liveSessionCount }
-            confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
-              .cleaned
-          } else {
-            return preserveDaemon()
-          }
+          pendingReplacement = { reason: 'severed_tcc_attribution', liveSessionCount }
+          confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
+            .cleaned
         } else {
           return preserveDaemon()
         }
+      } else {
+        return preserveDaemon()
       }
     }
   } else {
