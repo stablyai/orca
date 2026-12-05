@@ -1,0 +1,92 @@
+export const FILE_URL_PREFIX = /^file:\/\//i
+export const WSL_FILE_URL = /^file:\/\/wsl(?:\$|\.localhost)(?:[\\/]|$)/i
+
+const LOCAL_FILE_URL = /^file:\/\/(?:localhost(?=\/|$))?(?=\/|$)/i
+const LEADING_DRIVE_SLASH = /^\/(?=[A-Za-z]:)/
+
+function decodePercentSequences(value: string): string {
+  if (!value.includes('%')) {
+    return value
+  }
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value.replace(/%[0-9a-fA-F]{2}/g, (seq) => {
+      try {
+        return decodeURIComponent(seq)
+      } catch {
+        return seq
+      }
+    })
+  }
+}
+
+/** Keeps line breaks escaped so single-line display text cannot inject newlines. */
+export function escapeDisplayLineBreaks(path: string): string {
+  return path.replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+}
+
+/** Fully decoded filesystem path from a `file://` URL, used for root classification. */
+export function decodedPathOf(target: string): string {
+  if (!FILE_URL_PREFIX.test(target)) {
+    return target
+  }
+  if (LOCAL_FILE_URL.test(target)) {
+    const decoded = decodePercentSequences(target.replace(LOCAL_FILE_URL, ''))
+    return decoded.replace(LEADING_DRIVE_SLASH, '')
+  }
+  return decodePercentSequences(target.replace(FILE_URL_PREFIX, '//'))
+}
+
+/** Splits raw `?query`/`#fragment` before decoding so encoded `%23`/`%3F` stay inside path segments. */
+export function splitFileUrlParts(target: string): { path: string; suffix: string } {
+  const match = /[?#]/.exec(target)
+  if (!match) {
+    return { path: decodedPathOf(target), suffix: '' }
+  }
+  return {
+    path: decodedPathOf(target.slice(0, match.index)),
+    suffix: decodePercentSequences(target.slice(match.index))
+  }
+}
+
+/** Extracts a readable single-line filesystem path from a `file://` URL, keeping line breaks escaped. */
+export function displayPathOf(target: string): string {
+  if (!FILE_URL_PREFIX.test(target)) {
+    return target
+  }
+  return escapeDisplayLineBreaks(decodedPathOf(target))
+}
+
+function basenameOfPath(path: string): string {
+  const withoutFragment = path.replace(/#[^#]*$/, '')
+  return withoutFragment.split(/[\\/]+/).findLast(Boolean) ?? path
+}
+
+function formatInlinePath(path: string, wrapCode: boolean): string {
+  return !wrapCode || path.includes('`') || /[\r\n]/.test(path) ? path : `\`${path}\``
+}
+
+/** Renders a `file://` or folded home link for Slack so the path stays visible instead of dropping. */
+export function formatLocalReference(
+  path: string,
+  rawLabel?: string,
+  options?: { rawTarget?: string; wrapCode?: boolean }
+): string {
+  const wrapCode = options?.wrapCode ?? true
+  const codePath = formatInlinePath(path, wrapCode)
+  const label = rawLabel?.trim() ?? ''
+  if (!label) {
+    return codePath
+  }
+  const plainLabel = label.replace(/^`+|`+$/g, '').trim()
+  if (
+    !plainLabel ||
+    plainLabel === path ||
+    plainLabel === options?.rawTarget ||
+    plainLabel === basenameOfPath(path)
+  ) {
+    return codePath
+  }
+  return `${label} (${codePath})`
+}

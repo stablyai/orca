@@ -162,8 +162,10 @@ it.each([
     ])
     expect(formatted).toMatchObject([
       {
-        text: reply('file.ts'),
-        review: { comments: [{ path: 'file.ts', line: 7, body: 'Open file.ts' }] }
+        text: reply('~/project/file.ts'),
+        review: {
+          comments: [{ path: '~/project/file.ts', line: 7, body: 'Open ~/project/file.ts' }]
+        }
       }
     ])
   }
@@ -176,7 +178,7 @@ it('routes an opt-in with a script and its matching handler inline immediately',
   await call('connector.reply', { sessionId: SESSION, replyId: 'direct', text, pagesAsFiles: true })
 
   expect(inline).toMatchObject([{ replyId: 'direct', text }])
-  expect(formatted).toMatchObject([{ text: fence(scriptPage('file.ts', PRIVATE_PATH)) }])
+  expect(formatted).toMatchObject([{ text: fence(scriptPage('~/project/file.ts', PRIVATE_PATH)) }])
 })
 
 it('uploads eligible pages with their original bytes and distinct title-based names', async () => {
