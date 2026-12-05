@@ -31,11 +31,6 @@ export type AgentSessionPendingProviderSwitch = {
   forSubmission?: string
 }
 
-export type AgentSessionJournalPosition = {
-  epoch: string
-  sequence: number
-}
-
 /** Records that this chat switched harnesses with prior history, so the next ordinary turn carries
  *  budgeted conversation context into the new harness until accepted. */
 export type AgentSessionProviderHandoff = {
@@ -133,25 +128,9 @@ export function isAgentSessionPendingProviderSwitch(
   )
 }
 
-export function isAgentSessionJournalPosition(
-  position: unknown
-): position is AgentSessionJournalPosition {
-  if (!isProviderSwitchObject(position)) {
-    return false
-  }
-  return (
-    typeof position.epoch === 'string' &&
-    position.epoch.length > 0 &&
-    position.epoch.length <= MAX_DIVIDER_ID_LENGTH &&
-    typeof position.sequence === 'number' &&
-    Number.isSafeInteger(position.sequence) &&
-    position.sequence >= 0
-  )
-}
-
 /** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
  *  empty set: none). Otherwise the card's own, unless its saved `optionsAgent` differs from the
- *  chat's current agent (legacy cards without `optionsAgent` keep their options on the current agent). */
+ *  chat's current agent (legacy untagged cards drop stale options once the chat has switched). */
 export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>>(
   card: {
     readonly options?: T | null
@@ -159,7 +138,7 @@ export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>
     readonly targetSelection?: { readonly agent: string; readonly options?: T }
   },
   picksApply: boolean | undefined = isAgentSessionProviderSwitchReleased(),
-  chat?: { readonly provider?: string }
+  chat?: { readonly provider?: string; readonly providerSwitchedAtFence?: number }
 ): T | undefined {
   const pick = card.targetSelection
   if (picksApply && pick) {
@@ -173,11 +152,12 @@ export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>
   if (!card.options) {
     return undefined
   }
-  return card.optionsAgent !== undefined &&
-    chat?.provider !== undefined &&
-    card.optionsAgent !== chat.provider
-    ? undefined
-    : card.options
+  if (card.optionsAgent !== undefined) {
+    return chat?.provider !== undefined && card.optionsAgent !== chat.provider
+      ? undefined
+      : card.options
+  }
+  return chat?.providerSwitchedAtFence !== undefined ? undefined : card.options
 }
 
 export function isAgentSessionProviderHandoff(

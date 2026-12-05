@@ -87,29 +87,36 @@ export function hasAcceptedOrdinarySubmissionAfter(
 ): boolean {
   const rows = db
     .prepare(
-      `SELECT item_id, dispatch_fence, admission_body_json FROM journal_submission_attempts
-        INDEXED BY journal_submission_acceptance
+      `SELECT item_id, COALESCE(handover_fence, dispatch_fence) AS effective_fence
+        FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
         WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
           AND accepted_sequence IS NOT NULL AND item_id<>?
         ORDER BY accepted_sequence DESC`
     )
     .iterate(target.sessionId, target.epoch, excludeItemId)
-  const itemBodyStmt = db.prepare(
-    `SELECT json_extract(payload_json, '$.body') AS body_json FROM journal_items
-      WHERE session_id=? AND epoch=? AND item_id=? LIMIT 1`
-  )
+  let attemptBodyStmt: ReturnType<Database.Database['prepare']> | undefined
+  let itemBodyStmt: ReturnType<Database.Database['prepare']> | undefined
   for (const row of rows) {
-    const rowFence = Number(row.dispatch_fence)
-    if (rowFence < minFence) {
-      break
-    }
-    if (rowFence >= beforeFence) {
+    const rowFence = Number(row.effective_fence)
+    if (rowFence < minFence || rowFence >= beforeFence) {
       continue
     }
-    const rawBody =
-      typeof row.admission_body_json === 'string'
-        ? row.admission_body_json
-        : itemBodyStmt.get(target.sessionId, target.epoch, String(row.item_id))?.body_json
+    const itemId = String(row.item_id)
+    attemptBodyStmt ??= db.prepare(
+      `SELECT admission_body_json FROM journal_submission_attempts
+        WHERE session_id=? AND epoch=? AND item_id=? AND current=1 LIMIT 1`
+    )
+    const bodyRow = attemptBodyStmt.get(target.sessionId, target.epoch, itemId)
+    let rawBody =
+      typeof bodyRow?.admission_body_json === 'string' ? bodyRow.admission_body_json : undefined
+    if (rawBody === undefined) {
+      itemBodyStmt ??= db.prepare(
+        `SELECT json_extract(payload_json, '$.body') AS body_json FROM journal_items
+          WHERE session_id=? AND epoch=? AND item_id=? LIMIT 1`
+      )
+      const itemBody = itemBodyStmt.get(target.sessionId, target.epoch, itemId)?.body_json
+      rawBody = typeof itemBody === 'string' ? itemBody : undefined
+    }
     if (typeof rawBody !== 'string') {
       continue
     }

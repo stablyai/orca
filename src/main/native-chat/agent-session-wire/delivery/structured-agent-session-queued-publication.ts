@@ -156,9 +156,7 @@ export function queueBatchSourceList(cards: AgentSessionQueuedMessage[]) {
 const batchMemos = new WeakMap<
   AgentSessionQueuedMessage[],
   {
-    paused: boolean
-    currentAgent: string | undefined
-    picksApply: boolean
+    key: string
     compatibility: AgentSessionQueueBatchBlock | undefined
     block: AgentSessionQueueBatchBlock | undefined
     list: AgentSessionQueuedMessage[]
@@ -168,7 +166,7 @@ const batchMemos = new WeakMap<
 function publishBatchBlock(
   { list, rows }: ListMemo,
   paused: boolean,
-  record: Pick<AgentSessionRecord, 'provider'> | null,
+  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null,
   currentBlock: AgentSessionQueueBatchBlock | undefined
 ): AgentSessionQueuedMessage[] {
   const first = list[0]
@@ -177,12 +175,10 @@ function publishBatchBlock(
   }
   const currentAgent = record?.provider
   const picksApply = isAgentSessionProviderSwitchReleased()
+  const switchedAtFence = record?.providerSwitchedAtFence
+  const key = `${Number(paused)}:${currentAgent ?? ''}:${Number(picksApply)}:${switchedAtFence ?? ''}`
   const prior = batchMemos.get(list)
-  const same =
-    prior &&
-    prior.paused === paused &&
-    prior.currentAgent === currentAgent &&
-    prior.picksApply === picksApply
+  const same = prior?.key === key
   let compatibility = prior?.compatibility
   if (!same) {
     const shown = new Set(
@@ -195,7 +191,8 @@ function publishBatchBlock(
     compatibility = queueBatchCompatibility(
       rows.filter((row) => shown.has(row.messageId)),
       currentAgent,
-      picksApply
+      picksApply,
+      switchedAtFence
     ).block
   }
   const block = currentBlock ?? compatibility
@@ -210,7 +207,7 @@ function publishBatchBlock(
   if (next !== list) {
     batchSourceLists.set(next, list)
   }
-  batchMemos.set(list, { paused, currentAgent, picksApply, compatibility, block, list: next })
+  batchMemos.set(list, { key, compatibility, block, list: next })
   return next
 }
 
