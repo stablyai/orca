@@ -1,3 +1,5 @@
+import { relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { ipcMain } from 'electron'
@@ -83,6 +85,9 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   )
   ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
     getRuntimeEnvironmentStatusSnapshots()
+  )
+  ipcMain.handle('runtimeEnvironments:listRelayedWslHosts', () =>
+    listRelayedWslHosts(getUserDataPath())
   )
   ipcMain.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(
@@ -244,7 +249,8 @@ function registerPassiveCallHandler(
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> =>
       isTeammateViewSelector(args.selector)
         ? answerTeammateViewCall(args, isHostWindowDocument(event))
-        : // A shared agent's share answers first, before its host is resolved (an ended one isn't).
+        : (relayedWslHostCall(getUserDataPath(), args) ??
+          // A shared agent's share answers first, before its host is resolved (an ended one isn't).
           answerSharedHostFirst(args.selector, args.method, args.params, (method, params) =>
             callFromWindow(
               getUserDataPath,
@@ -253,6 +259,6 @@ function registerPassiveCallHandler(
               settingsReader,
               readDesktopConnectorAccount
             )
-          )
+          ))
   )
 }

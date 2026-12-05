@@ -168,4 +168,30 @@ export function clearRelayDialHolds(environmentId?: string): void {
 export function releaseRemoteRuntimeOneLink(environmentId: string): void {
   clearRemoteRuntimeOneLink(environmentId)
   dialMemories.delete(environmentId)
+  // Its relayed WSL hosts' socket goes with the machine's own control connection.
+  releaseListeners.forEach((listener) => listener(environmentId))
+}
+
+const releaseListeners = new Set<(environmentId: string) => void>()
+
+/** Hears each host whose control connection closed (relayed-wsl-host-connection.ts). */
+export function onRemoteRuntimeOneLinkReleased(listener: (environmentId: string) => void): void {
+  releaseListeners.add(listener)
+}
+
+/** How a paired machine's relayed-host socket dials: its Relay link for a Relay pairing (with a dial
+ *  memory of its own), else directly; always with binary channels, which relayed streams ride. */
+export function relayedHostLinkOptions(
+  environmentId: string,
+  connection: PairedRuntimeConnection,
+  platform = NODE_RELAY_CLIENT_PLATFORM
+): Pick<RemoteRuntimeSharedControlConnectionOptions, 'binaryChannels' | 'openChannel'> {
+  const openChannel = relayControlChannelOpener(
+    connection,
+    () => remoteRuntimeOneLinkAllowed(environmentId, connection),
+    new RelayRuntimeDialMemory(),
+    platform,
+    sharedHostKey(environmentId)?.relay
+  )
+  return { binaryChannels: true, ...(openChannel ? { openChannel } : {}) }
 }

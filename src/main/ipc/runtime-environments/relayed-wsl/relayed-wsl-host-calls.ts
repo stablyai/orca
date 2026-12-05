@@ -1,0 +1,157 @@
+// A paired machine's own WSL host, reached through that machine (runtime.client-relay.v1): each call
+// goes on the machine's own control socket, naming the host in `executionHost`.
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import {
+  parseRelayedWslHostEnvironmentId,
+  relayedWslExecutionHost,
+  type RelayedWslHostTarget
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
+import { relayedWslHostConnection } from './relayed-wsl-host-connection'
+import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import type {
+  RemoteRuntimeSharedSubscription,
+  SharedControlSubscriptionCallbacks
+} from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
+import {
+  runtimeEnvironmentChangedFailure,
+  runtimeEnvironmentRevisionFailure
+} from '../requests/runtime-environment-revision-guard'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
+
+const DEFAULT_TIMEOUT_MS = 15_000
+
+/** Why a call to a relayed host may not go out; null when it may. An older paired machine ignores
+ *  `executionHost` and would run the call on itself, so a relay it never vouched for is refused. */
+export function relayedWslHostRefusal(
+  pairedEnvironmentId: string
+): { code: string; message: string } | null {
+  if (isRuntimeEnvironmentManuallyDisconnected(pairedEnvironmentId)) {
+    return {
+      code: 'runtime_manually_disconnected',
+      message: 'The computer this WSL host runs on is disconnected.'
+    }
+  }
+  const snapshot = getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)
+  const relays =
+    snapshot?.verification === 'verified' &&
+    !snapshot.retired &&
+    snapshot.status?.capabilities?.includes(RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY) === true
+  return relays
+    ? null
+    : {
+        code: 'remote_runtime_unavailable',
+        message: 'The computer this WSL host runs on needs an Orca update to open it from here.'
+      }
+}
+
+// The team update policy gates a host's updates in the window that owns that host; this one
+// never updates a host it reaches through another computer.
+const UPDATER_WRITES: ReadonlySet<string> = new Set([
+  'updater.check',
+  'updater.download',
+  'updater.install'
+])
+
+type RelayedCall = {
+  method: string
+  params?: unknown
+  timeoutMs?: number
+  /** The paired machine's pairing the window read the host through; a re-pair since refuses. */
+  expectedEnvironmentPairingRevision?: number
+  /** A window can't have verified a relayed host's own runtime: any expectation is refused. */
+  expectedEnvironmentRuntimeId?: string
+  background?: boolean
+  orchestrationRequestId?: string
+  signal?: AbortSignal
+}
+
+export async function callRelayedWslHost(
+  userDataPath: string,
+  target: RelayedWslHostTarget,
+  call: RelayedCall
+): Promise<RuntimeRpcResponse<unknown>> {
+  const { method } = call
+  const refusal = UPDATER_WRITES.has(method)
+    ? {
+        code: 'forbidden',
+        message: 'Update this WSL host from Orca on the computer it runs on.'
+      }
+    : relayedWslHostRefusal(target.pairedEnvironmentId)
+  if (refusal) {
+    return { id: method, ok: false, error: refusal }
+  }
+  const environment = await resolveEnvironment(userDataPath, target.pairedEnvironmentId)
+  const changed =
+    call.expectedEnvironmentRuntimeId !== undefined
+      ? runtimeEnvironmentChangedFailure(environment, method)
+      : runtimeEnvironmentRevisionFailure(
+          environment,
+          call.expectedEnvironmentPairingRevision,
+          method
+        )
+  if (changed) {
+    return changed
+  }
+  const { orchestrationRequestId } = call
+  const connection = relayedWslHostConnection(
+    environment.id,
+    getPreferredPairedRuntimeConnection(environment)
+  )
+  return await connection.request(
+    method,
+    call.params,
+    call.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    {
+      executionHost: relayedWslExecutionHost(target),
+      ...(orchestrationRequestId ? { orchestrationRequestId } : {})
+    },
+    call.signal,
+    { idlePassive: call.background }
+  )
+}
+
+/** A window's call to a relayed WSL host, sent through its paired machine; null for any other host. */
+export function relayedWslHostCall(
+  userDataPath: string,
+  args: { selector: string } & RelayedCall
+): Promise<RuntimeRpcResponse<unknown>> | null {
+  const target = parseRelayedWslHostEnvironmentId(args.selector)
+  return target ? callRelayedWslHost(userDataPath, target, args) : null
+}
+
+/** A relayed stream, always on a binary channel of the paired machine's relay socket. */
+export function subscribeRelayedWslHost(
+  pairedConnection: PairedRuntimeConnection,
+  pairedEnvironmentId: string,
+  executionHost: `runtime:${string}`,
+  stream: {
+    method: string
+    params: unknown
+    timeoutMs: number
+    callbacks: SharedControlSubscriptionCallbacks<unknown>
+    idlePassive?: boolean
+    signal?: AbortSignal
+  }
+): Promise<RemoteRuntimeSharedSubscription> {
+  return relayedWslHostConnection(pairedEnvironmentId, pairedConnection).subscribe(
+    stream.method,
+    stream.params,
+    stream.timeoutMs,
+    stream.callbacks,
+    stream.signal,
+    {
+      binaryChannel: true,
+      executionHost,
+      channelCapabilities: remoteRuntimeClientCapabilities(
+        desktopRuntimeClientCapabilities(pairedEnvironmentId)
+      ),
+      idlePassive: stream.idlePassive
+    }
+  )
+}
