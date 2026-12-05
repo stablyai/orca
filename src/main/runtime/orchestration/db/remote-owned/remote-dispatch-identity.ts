@@ -16,6 +16,9 @@ export type RemoteDispatchIdentity = {
   agent?: string | null
   worktreeId?: string | null
   earlierDispatchId?: string | null
+  /** The server's Dispatch this one continues as a follow-up; null for a helper. Left out, the
+   *  earlier Dispatch is taken as the one it follows up (a send's answer naming its follow-up). */
+  followUpOf?: string | null
 }
 
 /** Identity only: which server runs the Dispatch, for which Task, in which workspace, and who started
@@ -47,13 +50,15 @@ export function ensureRemoteDispatchRecord(
        )
        INSERT INTO remote_dispatches (
          dispatch_id, conversation_id, run_id, environment_id, task_id, agent,
-         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source, worktree_id
+         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source, worktree_id,
+         follow_up_of
        )
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, (SELECT session FROM chosen), (SELECT pane FROM chosen),
-         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7
+         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7, NULLIF(?9, ?1)
        WHERE true
        ON CONFLICT(dispatch_id) DO UPDATE SET
          agent = COALESCE(remote_dispatches.agent, excluded.agent),
+         follow_up_of = COALESCE(remote_dispatches.follow_up_of, excluded.follow_up_of),
          worktree_id = COALESCE(remote_dispatches.worktree_id, excluded.worktree_id),
          creator_orca_session_id = CASE
            WHEN remote_dispatches.creator_orca_session_id IS NULL
@@ -76,7 +81,8 @@ export function ensureRemoteDispatchRecord(
       identity.taskId,
       identity.agent ?? null,
       identity.worktreeId ?? null,
-      identity.earlierDispatchId ?? null
+      identity.earlierDispatchId ?? null,
+      (identity.followUpOf === undefined ? identity.earlierDispatchId : identity.followUpOf) ?? null
     )
   return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }
