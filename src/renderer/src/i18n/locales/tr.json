@@ -31694,6 +31694,7 @@
     "caughtUp": "Her şey güncel",
     "caughtUpDetail": "Sizi bekleyen ajanlar, sizin için görevi olan botlar ve tamamlanan işler burada görünür. Çalışan ajanlar çalışma alanı kartlarında kalır.",
     "itemNeedsYou": "Sizi bekliyor",
+    "itemNoLongerNeedsYou": "Artık sizi beklemiyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
     "toDo": "Yapılacak",
     "rowCount_one": "{{count}} öğe",

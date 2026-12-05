@@ -59,6 +59,7 @@ export function fakeCodex(
     const held: (() => void)[] = []
     const loadedThreads = new Set<string>()
     const materializedThreads = new Set<string>()
+    const ephemeralThreads = new Set<string>()
     const closingThreads = new Set<string>()
     const server: FakeServer = {
       pid: 5000 + servers.length,
@@ -170,6 +171,12 @@ export function fakeCodex(
           return result
         }
         if (method === 'thread/turns/list') {
+          if (ephemeralThreads.has(threadId)) {
+            throw toCodexAppServerResponseError('thread/turns/list', {
+              code: -32600,
+              message: 'ephemeral threads do not support thread/turns/list'
+            })
+          }
           if (loadedThreads.has(threadId) && !materializedThreads.has(threadId)) {
             throw toCodexAppServerResponseError('thread/turns/list', {
               code: -32600,
@@ -181,7 +188,15 @@ export function fakeCodex(
           return result
         }
         if (method === 'thread/read') {
-          const result = { thread: { id: threadId, source: null } }
+          const result = {
+            thread: {
+              id: threadId,
+              source: null,
+              ...(ephemeralThreads.has(threadId)
+                ? { ephemeral: true, status: { type: 'idle' } }
+                : {})
+            }
+          }
           options?.onReply?.(result)
           return result
         }
@@ -201,9 +216,12 @@ export function fakeCodex(
         if (method === 'thread/start') {
           const id = `thread-${nextThread++}`
           loadedThreads.add(id)
+          if (params?.ephemeral === true) {
+            ephemeralThreads.add(id)
+          }
           // Codex announces the thread before it answers the start.
           handlers.onNotification?.('thread/started', { thread: { id } })
-          result = { thread: { id } }
+          result = { thread: { id, ...(params?.ephemeral === true ? { ephemeral: true } : {}) } }
         } else if (method === 'thread/resume') {
           if (typeof params?.threadId === 'string') {
             loadedThreads.add(params.threadId)
