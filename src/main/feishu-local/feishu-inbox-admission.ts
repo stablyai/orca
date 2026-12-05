@@ -32,7 +32,7 @@ function accepts(binding: Binding, message: FeishuInboundMessage): message is Ad
     binding.profile === null &&
     group !== undefined &&
     group.chatIds.includes(message.chat_id) &&
-    (group.senders.length === 0 || group.senders.includes(message.sender_id)) &&
+    group.senders.includes(message.sender_id) &&
     message.group.chatId === message.chat_id &&
     message.group.sender === message.sender_id &&
     message.message_type === 'text'

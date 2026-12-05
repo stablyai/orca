@@ -1,9 +1,6 @@
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { OrcaRuntimeService } from './orca-runtime'
-import {
-  findLinksForSession,
-  sessionRepliesInSlack
-} from '../external-conversations/external-conversation-links'
+import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
@@ -42,13 +39,6 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     return this.store?.getBots?.() ?? []
   }
 
-  isFeishuGroupSession(sessionId: string): boolean {
-    return (
-      this.store !== null &&
-      findLinksForSession(this.store, sessionId).some(({ link }) => link.source === 'feishu-group')
-    )
-  }
-
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
     return {
@@ -61,7 +51,6 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         chats: botChatJournal(),
         work: this.botWork,
         lookAround: this.lookAround,
-        isFeishuGroupSession: (sessionId) => this.isFeishuGroupSession(sessionId),
         requestTurnEnded: (sessionId, turnId, ended) =>
           this.botSessions.turnEnded(sessionId, turnId, ended),
         turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),

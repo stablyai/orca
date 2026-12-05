@@ -30,7 +30,7 @@ const dm = (sender_id: string, chat_id = 'oc_private'): FeishuMessage => ({
   content: 'Hello'
 })
 
-it('reads the current group policy shape and deduplicates its IDs', () => {
+it('reads the current group policy shape and treats a missing sender list as no trusted senders', () => {
   expect(
     readFeishuGroupPolicy(
       JSON.stringify({ chatIds: ['oc_a', 'oc_b', 'oc_a'], senders: ['ou_one', 'ou_one'] })
@@ -40,18 +40,25 @@ it('reads the current group policy shape and deduplicates its IDs', () => {
     chatIds: ['oc_a'],
     senders: []
   })
+  expect(readFeishuGroupPolicy({ chatIds: ['oc_a'] })).toEqual({
+    chatIds: ['oc_a'],
+    senders: []
+  })
 })
 
-it('converts the legacy single-group policy without changing its meaning', () => {
+it('converts the legacy single-group policy, including an empty member list', () => {
   expect(
     readFeishuGroupPolicy(JSON.stringify({ chatId: 'oc_group', members: ['ou_member', 'ou_two'] }))
   ).toEqual({ chatIds: ['oc_group'], senders: ['ou_member', 'ou_two'] })
+  expect(readFeishuGroupPolicy({ chatId: 'oc_group', members: [] })).toEqual({
+    chatIds: ['oc_group'],
+    senders: []
+  })
 })
 
 it('fails closed on missing or malformed policy data', () => {
   expect(readFeishuGroupPolicy(undefined)).toBeUndefined()
   expect(readFeishuGroupPolicy('{')).toBeUndefined()
-  expect(readFeishuGroupPolicy(JSON.stringify({ chatId: 'oc_group', members: [] }))).toBeUndefined()
   expect(
     readFeishuGroupPolicy(JSON.stringify({ chatIds: [], senders: ['ou_member'] }))
   ).toBeUndefined()

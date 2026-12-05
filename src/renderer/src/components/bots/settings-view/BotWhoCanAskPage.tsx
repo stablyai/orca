@@ -94,11 +94,11 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             {feishu.state.group
               ? t(
                   'bots.feishu.whoGroup',
-                  'The owner and anyone on the DM allowlist can ask from a direct message. In allowed groups, members can @mention the bot, limited to the group sender allowlist when it is set.'
+                  'Your DM, DM allowlist members, and trusted senders in allowed groups can ask the bot. They use the bot’s normal tools and permissions; everyone else gets no response. Everyone in a group can see the bot’s replies.'
                 )
               : t(
                   'bots.feishu.who',
-                  'The owner and anyone on the DM allowlist can ask from a direct message.'
+                  'Your DM and DM allowlist members can ask the bot. They use the bot’s normal tools and permissions; everyone else gets no response.'
                 )}
           </p>
         </section>

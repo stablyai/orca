@@ -1,6 +1,4 @@
 // Where a connector conversation for a bot runs: a native chat in the bot's home, while the bot takes conversations.
-import { mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import {
   CONNECTOR_MAX_WORK_LINKS,
@@ -8,9 +6,6 @@ import {
 } from '../../shared/connector-work-link-contract'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { ConversationBots } from '../external-conversations/external-conversation-bots'
-import type { ConversationKey } from '../external-conversations/external-conversation-types'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeBotChats, startBotSession } from './bot-chat-session'
 import type { BotController } from './bot-controller'
@@ -23,7 +18,7 @@ export function botConversations(deps: {
   /** The bot's Chat, created on first use. */
   ensureChat: (botId: string) => Promise<string>
   /** A new native chat in the bot's home, acting for whom it is opened for. */
-  startSession: (bot: Bot, actsFor: BotRequestAsker[], key?: ConversationKey) => Promise<string>
+  startSession: (bot: Bot, actsFor: BotRequestAsker[]) => Promise<string>
   botWork: Pick<BotWorkRecord, 'pullRequests'>
 }): ConversationBots {
   const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
@@ -41,7 +36,7 @@ export function botConversations(deps: {
       const sessionId =
         kind === 'bot-chat'
           ? await deps.ensureChat(botId)
-          : await deps.startSession(bot, connectorOpenerActsFor(opener), opener.key)
+          : await deps.startSession(bot, connectorOpenerActsFor(opener))
       return { worktreeId: folderWorkspaceKey(bot.folderWorkspaceId), sessionId, agent: bot.agent }
     },
     workLinks: async ({ bot, source, externalId }) =>
@@ -70,26 +65,8 @@ export function runtimeBotConversations(runtime: OrcaRuntimeService): Conversati
     bots: runtime.bots,
     ensureChat: (botId) => chats.ensure(botId, 'owner'),
     // Stamped as it is made, so whose its work is never waits on its first message being read.
-    startSession: async (bot, actsFor, key) => {
-      const sessionId = await startBotSession(runtime, bot, {
-        background: true,
-        actsFor: { actsFor }
-      })
-      if (key?.source === 'feishu-group') {
-        const host = getStructuredAgentSessionHost()
-        if (!host) {
-          throw new Error('Feishu group chat session host is unavailable')
-        }
-        // Group agents must not auto-load instructions from the bot's workspace.
-        const directory = join(getProfileUserDataPath(), 'feishu-group-chat', sessionId)
-        await mkdir(directory, { recursive: true, mode: 0o700 })
-        const record = await host.deps.store.pinLaunchDirectory(sessionId, directory)
-        if (record.launchDirectory !== directory) {
-          throw new Error('Could not pin the Feishu group chat launch directory')
-        }
-      }
-      return sessionId
-    },
+    startSession: (bot, actsFor) =>
+      startBotSession(runtime, bot, { background: true, actsFor: { actsFor } }),
     botWork: runtime.botWork
   })
 }

@@ -774,6 +774,8 @@
     "bots.feishu.groupChatIdsPlaceholder",
     "bots.feishu.groupHelp",
     "bots.feishu.groupInvalid",
+    "bots.feishu.groupNoSenders",
+    "bots.feishu.groupRepliesVisible",
     "bots.feishu.groupSenders",
     "bots.feishu.groupSendersPlaceholder",
     "bots.feishu.groupSettings",

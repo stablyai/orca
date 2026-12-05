@@ -13,7 +13,7 @@ import type { FeishuMessage } from './feishu-message'
 const legacyGroupPolicy = lazyZodSchema(() =>
   z.strictObject({
     chatId: FeishuChatId,
-    members: z.array(FeishuOpenId).min(1).max(50)
+    members: z.array(FeishuOpenId).max(50)
   })
 )
 
