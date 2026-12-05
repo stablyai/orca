@@ -1,6 +1,6 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
-import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
+import { Badge } from '@/components/ui/badge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 
 type WorktreeCardHoverIdentityHeaderProps = {
@@ -75,7 +75,14 @@ export function WorktreeCardHoverIdentityHeader({
       {identityOrder === 'branch-first' ? branchIdentity : workspaceIdentity}
       {identityOrder === 'branch-first' ? workspaceIdentity : branchIdentity}
       {hostName ? (
-        <WorktreeHostContextBadge label={hostName} className="mt-1.5 max-w-full" />
+        // Names the host in full, so a long one wraps instead of truncating like the card's badge.
+        <Badge
+          variant="hostContext"
+          className="mt-1.5 h-auto max-w-full whitespace-normal"
+          title={hostName}
+        >
+          <span className="min-w-0 wrap-anywhere">{hostName}</span>
+        </Badge>
       ) : null}
     </div>
   )
