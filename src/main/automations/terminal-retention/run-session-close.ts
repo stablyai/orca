@@ -19,8 +19,13 @@ export type RunSessionCloseDeps = {
   observeRunSession: (run: AutomationRun) => ObservedRunSession
   /** Someone has the session on screen now; its close waits until they leave. */
   viewedNow: (run: AutomationRun) => boolean
-  /** Stop the process and drop the run's tab and its resume record, as `terminal close --tab`. */
-  closeRunTab: (run: AutomationRun, reason: AutomationRunSessionClosedReason) => Promise<boolean>
+  /** Stop the process and drop the run's tab and its resume record, as `terminal close --tab`.
+   *  `observed` is what the close was decided on; a session that changed since keeps running. */
+  closeRunTab: (
+    run: AutomationRun,
+    reason: AutomationRunSessionClosedReason,
+    observed: ObservedRunSession
+  ) => Promise<boolean>
   /** Save the timer state, or the closed state with the terminal references cleared. */
   recordRunSession: (
     run: AutomationRun,
@@ -45,9 +50,10 @@ function sameSession(
 async function closeRunSession(
   deps: RunSessionCloseDeps,
   run: AutomationRun,
-  reason: AutomationRunSessionClosedReason
+  reason: AutomationRunSessionClosedReason,
+  observed: ObservedRunSession
 ): Promise<boolean> {
-  if (!(await deps.closeRunTab(run, reason))) {
+  if (!(await deps.closeRunTab(run, reason, observed))) {
     return false
   }
   await deps.recordRunSession(
@@ -66,13 +72,14 @@ export async function applyRunSessionTimers(
   const now = deps.now()
   const automation = deps.findAutomation(run.automationId)
   const policy = resolveRunSessionClose(automation?.runSessionClose, deps.closeDefaults())
-  const next = nextRunSessionState(run.session, deps.observeRunSession(run), now)
+  const observed = deps.observeRunSession(run)
+  const next = nextRunSessionState(run.session, observed, now)
   const limitMs = runSessionLimitMs(next.phase, policy)
   // Clients show the limit the host acts on; the timer's start never moves for it.
   const state = next.phase === 'idle' || next.phase === 'waiting' ? { ...next, limitMs } : next
   const decision = decideRunSessionClose(state, policy, now, deps.viewedNow(run))
   if (decision.close) {
-    return closeRunSession(deps, run, decision.reason)
+    return closeRunSession(deps, run, decision.reason, observed)
   }
   if (!sameSession(run.session, state)) {
     await deps.recordRunSession(run, state, false)
@@ -92,7 +99,8 @@ export async function closePreviousRunSessions(
 ): Promise<number> {
   let closed = 0
   for (const run of previousRuns) {
-    const session = nextRunSessionState(run.session, deps.observeRunSession(run), deps.now())
+    const observed = deps.observeRunSession(run)
+    const session = nextRunSessionState(run.session, observed, deps.now())
     // One on screen waits for its own timer, which closes it once nobody watches.
     if (!closesPreviousRunSessions(automation, session) || deps.viewedNow(run)) {
       if (session.phase === 'interactive' && !sameSession(run.session, session)) {
@@ -103,7 +111,7 @@ export async function closePreviousRunSessions(
       continue
     }
     try {
-      if (await closeRunSession(deps, run, 'next_run')) {
+      if (await closeRunSession(deps, run, 'next_run', observed)) {
         closed += 1
       }
     } catch (error) {

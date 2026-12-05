@@ -55,7 +55,7 @@ export function createRuntimeRunTerminalRetention(
       isChatRun(run)
         ? chats.viewedNow(run)
         : Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId)),
-    closeRunTab: async (run, reason) => {
+    closeRunTab: async (run, reason, observed) => {
       if (isChatRun(run)) {
         return chats.close(run, reason)
       }
@@ -73,10 +73,14 @@ export function createRuntimeRunTerminalRetention(
           outputSnapshot
         })
       }
-      // A person may have opened or typed in it while the snapshot was read.
+      // A person may have opened or typed in it while the snapshot was read, or a reused run may
+      // have sent it a new prompt.
+      const current = observeRunSession(runtime, run)
       if (
         runOwnHandle(runtime, run) !== handle ||
-        observeRunSession(runtime, run).typedByUser ||
+        current.typedByUser ||
+        current.phase !== observed.phase ||
+        current.since !== observed.since ||
         Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId))
       ) {
         return false
