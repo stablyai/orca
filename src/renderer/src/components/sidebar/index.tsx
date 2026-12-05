@@ -177,12 +177,6 @@ function Sidebar({
   }, [repoCount, startupWorktreeRefreshCompleted, fetchAllWorktrees])
 
   useEffect(() => {
-    if (!sidebarOpen && workspaceBoardRenderedOpen) {
-      closeWorkspaceBoard()
-    }
-  }, [closeWorkspaceBoard, sidebarOpen, workspaceBoardRenderedOpen])
-
-  useEffect(() => {
     if (!showAgentDashboard && agentDashboardDrawerOpen) {
       setAgentDashboardDrawerOpen(false)
     }
@@ -384,17 +378,15 @@ function Sidebar({
       </div>
 
       <SidebarModalHost activeModal={activeModal} />
-      {sidebarOpen ? (
-        <WorkspaceKanbanDrawer
-          leftSidebarStyle={leftSidebarStyle}
-          open={workspaceBoardRenderedOpen}
-          statusBarVisible={statusBarVisible}
-          dragPreview={workspaceBoardDragPreviewOpen}
-          preserveOpenForMenu={workspaceBoardMenuOpen}
-          onOpenChange={handleWorkspaceBoardOpenChange}
-          onMenuOpenChange={setWorkspaceBoardMenuOpen}
-        />
-      ) : null}
+      <WorkspaceKanbanDrawer
+        leftSidebarStyle={leftSidebarStyle}
+        open={workspaceBoardRenderedOpen}
+        statusBarVisible={statusBarVisible}
+        dragPreview={workspaceBoardDragPreviewOpen}
+        preserveOpenForMenu={workspaceBoardMenuOpen}
+        onOpenChange={handleWorkspaceBoardOpenChange}
+        onMenuOpenChange={setWorkspaceBoardMenuOpen}
+      />
       {showAgentDashboard ? (
         <React.Suspense fallback={null}>
           <AgentDashboardSidebarHost
