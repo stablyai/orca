@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { AppState } from '@/store/types'
 import { useTranslate } from '@/i18n/use-translate'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
@@ -70,7 +71,11 @@ function createVisibleSessionsSelector() {
   const selectEntries = createNativeChatSurfaceEntriesSelector()
   return (state: AppState): Set<string> => {
     const { activeWorktreeId, activeView } = state
-    if (!activeWorktreeId || activeView !== 'terminal') {
+    if (
+      !activeWorktreeId ||
+      activeView !== 'terminal' ||
+      selectWorktreeCreationSurfaceShown(state)
+    ) {
       return new Set()
     }
     const layout = getEffectiveLayoutForWorktree(

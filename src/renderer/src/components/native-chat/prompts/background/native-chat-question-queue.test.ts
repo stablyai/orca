@@ -63,6 +63,18 @@ it('keeps the displayed question stable and retires dismissals only on host evid
     revised
   )
 
+  const covered = { ...options, overlayOpen: true }
+  const unseen = reconcileNativeChatQuestionQueue(
+    EMPTY_NATIVE_CHAT_QUESTION_QUEUE,
+    [local],
+    covered
+  )
+  const unseenWithOlder = reconcileNativeChatQuestionQueue(unseen.state, [local, oldest], covered)
+  expect(unseenWithOlder.queue).toEqual([])
+  expect(
+    reconcileNativeChatQuestionQueue(unseenWithOlder.state, [local, oldest], options).queue
+  ).toEqual([oldest, local])
+
   const later = dismissNativeChatQuestions(updated.state, [revised])
   const disconnected = reconcileNativeChatQuestionQueue(later, [local], options)
   expect(disconnected.queue).toEqual([local])

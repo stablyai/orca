@@ -74,7 +74,8 @@ export function reconcileNativeChatQuestionQueue<T extends NativeChatQuestionRef
   if (retainedIndex > 0) {
     queue.unshift(...queue.splice(retainedIndex, 1))
   }
-  const headKey = queue[0] ? nativeChatQuestionKey(queue[0]) : null
+  const retainedHeadKey = retainedIndex >= 0 ? state.headKey : null
+  const headKey = !overlayOpen && queue[0] ? nativeChatQuestionKey(queue[0]) : retainedHeadKey
   return {
     state:
       dismissed === state.dismissed && headKey === state.headKey ? state : { headKey, dismissed },

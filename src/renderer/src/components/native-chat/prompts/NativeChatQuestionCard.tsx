@@ -13,7 +13,6 @@ import { NativeChatQuestionAnswerField } from './NativeChatQuestionAnswerField'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
-import { useNativeChatPromptCardFocus } from './use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
 import { useNativeChatQuestionKeys } from './use-native-chat-question-keys'
 import { useNativeChatQuestionStepHeight } from './use-native-chat-question-step-height'
@@ -67,8 +66,7 @@ export function NativeChatQuestionCard({
   const waitsOnFiles = attachments?.pending === true
   const autoAdvance = useNativeChatQuestionAutoAdvance(blocked)
   const { index, setIndex, selections, setSelections, otherText, setOtherText } =
-    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey })
-  useNativeChatPromptCardFocus(cardRef, shouldFocus, index)
+    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey, cardRef, shouldFocus })
   useNativeChatQuestionStepHeight(surfaceRef, index)
   // Holds a sent answer until the next commit, which carries the caller's own pending state;
   // after it, isSubmitting decides, so a refused, thrown or failed send leaves the card retryable.
@@ -145,7 +143,10 @@ export function NativeChatQuestionCard({
   const anyAnswered = prompt.questions.some((_, i) => answeredAt(i))
   // For an item that needs a complete answer, Submit waits for every step.
   const partialAnswers = allowPartialAnswers ?? Boolean(onCancel)
-  const nothingToSend = !partialAnswers && isLast && prompt.questions.some((_, i) => !answeredAt(i))
+  const nothingToSend =
+    isLast &&
+    ((!onCancel && !anyAnswered) ||
+      (!partialAnswers && prompt.questions.some((_, i) => !answeredAt(i))))
   const waitsForAnswer = q.required === true && !currentAnswered
   const unansweredRequired = askUnansweredRequired(prompt.questions, (i) => answeredAt(i))
   const confirmLabel = askConfirmLabel(
@@ -196,7 +197,7 @@ export function NativeChatQuestionCard({
         setIndex(unanswered)
       }
     } else {
-      setIndex((i) => Math.min(i + 1, total - 1))
+      setIndex(index + 1)
     }
   }
 
