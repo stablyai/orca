@@ -4,6 +4,7 @@
   "pages": [
     "worktrees",
     "orca-yaml",
+    "secrets-and-environment",
     "tabs-panes-splits",
     "agents-sessions",
     "session-restore",

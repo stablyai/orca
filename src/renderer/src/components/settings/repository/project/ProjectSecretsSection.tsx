@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { KeyRound, Plus, RefreshCw } from 'lucide-react'
+import { ExternalLink, KeyRound, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -19,6 +20,8 @@ import {
 } from './ProjectSecretBindingDialog'
 import { ProjectSecretRow } from './ProjectSecretRow'
 import { useProjectSecretsState } from './use-project-secrets-state'
+
+const SECRETS_DOCS_URL = 'https://orca.dev/docs/model/secrets-and-environment'
 
 type ProjectSecretsSectionProps = {
   project: Project | null
@@ -139,19 +142,25 @@ export function ProjectSecretsSection({
           </span>
         }
         description={
-          hasChecked ? (
-            <>
-              {baseDescription}{' '}
+          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span>{baseDescription}</span>
+            {hasChecked ? (
               <span className="text-foreground">
                 {t('settings.project.secrets.readySummary', '{{ready}} of {{total}} ready', {
                   ready: readyCount,
                   total: state.declarations.length
                 })}
               </span>
-            </>
-          ) : (
-            baseDescription
-          )
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void openSystemHttpLink(SECRETS_DOCS_URL)}
+              className="inline-flex items-center gap-0.5 text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
+            >
+              {t('settings.project.secrets.docsLink', 'Docs')}
+              <ExternalLink className="size-3" />
+            </button>
+          </span>
         }
         wrapAction
         action={
