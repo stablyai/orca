@@ -2,6 +2,7 @@
   "title": "Recipes",
   "defaultOpen": true,
   "pages": [
+    "from-vs-code",
     "parallel-agents",
     "review-ai-diff",
     "jump-worktrees",

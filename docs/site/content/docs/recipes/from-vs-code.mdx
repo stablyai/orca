@@ -1,0 +1,24 @@
+---
+title: From VS Code to your first Orca worktree
+description: Use a familiar coding agent in one worktree before working on multiple tasks in parallel.
+---
+
+If you use Codex or Claude Code through a VS Code extension, you don't have to move your whole editor setup to try Orca. Start with the agent's command-line tool, one Git worktree, and one small task. Orca launches the agent CLI; it doesn't run the VS Code extension or import its settings.
+
+## Start with one task
+
+1. [Install and sign in to your agent CLI](/docs/agents/supported) on the machine where the work will run. For this first local session, use the same machine as your desktop app.
+1. Add your existing Git checkout as a project. Open **Create Workspace**, choose the project and a starting branch, and give the task a name. A new [worktree](/docs/model/worktrees) gets its own directory and branch. It starts from the selected ref, not your checkout's uncommitted edits; save those separately if you need them.
+1. For an Orca-managed **Codex** or **Claude Code** launch, open **Settings → Agents** and choose **Ask for approval** under **Permissions**. This sets the default; if your agent has its own permission choice, set that agent to **Ask for approval** too. Check any custom permission flags, then choose the agent in the **Agent** picker. For other agents, check the launch mode and the agent's own approval settings instead of assuming Orca adds approval prompts. If you use **Blank Terminal** to run `codex` or `claude` yourself, check that CLI's approval settings. A worktree is a separate checkout, not a security sandbox. See [Chat UI and terminal modes](/docs/agents/native-chat) for the difference.
+1. Ask for something you can verify. For example: “Fix the outdated command in the README, then tell me how you checked it.” Open the worktree's [diff view](/docs/recipes/review-ai-diff), review the changes, and run the check yourself before [committing and pushing](/docs/review/commit-push).
+
+## Pick the right setup for the next task
+
+- **Fix a bug:** Keep the agent and a test terminal side by side in one worktree; both see the same files.
+- **Review a pull request:** [Create a workspace from its PR](/docs/model/worktrees#create-dialog-project-run-on-agent-and-task-links). Ask the agent to explain a diff hunk, then verify it against the code or tests before posting a review.
+- **Work on two independent tasks:** Give each task a separate worktree, such as a documentation update and an unrelated test fix. When you want to compare multiple approaches to the same task instead, follow [Your first 3-agent session](/docs/first-session).
+
+## Watch the workflow
+
+- [Split a tab to keep the terminal and diff side by side](/docs/model/tabs-panes-splits). The [short demo video](https://github.com/stablyai/orca/blob/main/docs/site/public/docs/videos/tab-split.mp4) shows how to drag a tab to a pane edge.
+- [Use Design Mode to point out a browser UI change](/docs/browser/design-mode). The [short demo video](https://github.com/stablyai/orca/blob/main/docs/site/public/docs/videos/orca-design-mode.mp4) shows how to mark a change for your agent.
