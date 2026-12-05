@@ -21,6 +21,7 @@ import {
   installEditorSaveShortcut,
   installMonacoEditorFindShortcut
 } from '../../commands/editor-shortcuts'
+import { installMonacoDiffCommandPaletteShortcuts } from '../../commands/monaco-diff-command-palette-shortcuts'
 import { diffEditorScrollbarOptions } from './diff-editor-scrollbar-options'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
@@ -270,6 +271,7 @@ export default function DiffViewer({
 
       const originalEditor = diffEditor.getOriginalEditor()
       const modifiedEditor = diffEditor.getModifiedEditor()
+      diffEditor.onDidDispose(installMonacoDiffCommandPaletteShortcuts(diffEditor))
       modifiedEditor.onDidDispose(() => {
         if (diffEditorRef.current !== diffEditor) {
           return
@@ -302,9 +304,7 @@ export default function DiffViewer({
       if (editable) {
         const cleanupSaveShortcut = installEditorSaveShortcut(
           modifiedEditor.getContainerDomNode(),
-          () => {
-            onSaveRef.current?.(modifiedEditor.getValue())
-          }
+          () => onSaveRef.current?.(modifiedEditor.getValue())
         )
         const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(originalEditor)
         const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modifiedEditor)
