@@ -3,14 +3,20 @@ valid:
   - "spawnBundledRipgrep(['--files'], { cwd })"
   - "splitSearchGlobPatterns(opts.includePattern, 'rg')"
   - "spawn(command, ['rg'])"
+  - "runProcess({ program: rgPath, args: ['rg'] })"
+  - "const option = { label: 'rg' }"
 invalid:
   - "spawn('rg', ['--files'], { cwd })"
   - "execFileSync('rg.exe', args)"
   - "childProcess.spawn('rg', args)"
-  - "runProcess('rg', args, options)"
+  - 'execFilePromise(`rg`, args)'
+  - "runProcess({ program: 'rg', args })"
+  - 'runProcessSync({ program: "RG.exe" })'
+  - "const spec = { program: 'rg', args }"
 ---
 id: no-bare-ripgrep-spawn-tsx
 valid:
   - 'spawnBundledRipgrep([])'
 invalid:
   - 'spawn("rg", [])'
+  - "spawnProcess({ program: 'rg', args: [] })"

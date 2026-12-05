@@ -9,17 +9,31 @@ files:
 ignores:
   - '**/*.test.*'
   - '**/__tests__/**'
+utils:
+  bare-rg:
+    any:
+      - kind: string
+      - kind: template_string
+    regex: '^.(?i:rg(\.exe)?).$'
 rule:
-  kind: string
-  regex: '^.(?i:rg(\.exe)?).$'
-  nthChild: 1
-  inside:
-    kind: arguments
-    inside:
-      kind: call_expression
-      has:
-        field: function
-        regex: '(^|\.)(spawn|spawnSync|execFile|execFileSync|execFileAsync|runProcess|spawnProcess)$'
+  matches: bare-rg
+  any:
+    # spawn('rg', args), execFile(`rg`, args)
+    - nthChild: 1
+      inside:
+        kind: arguments
+        inside:
+          kind: call_expression
+          has:
+            field: function
+            regex: '(^|\.)(spawn|spawnSync|execFile\w*|execa\w*)$'
+    # runProcess({ program: 'rg' }) and specs built ahead of the call
+    - inside:
+        kind: pair
+        field: value
+        has:
+          field: key
+          regex: '^(program|command|file)$'
 ---
 id: no-bare-ripgrep-spawn-tsx
 language: tsx
@@ -30,14 +44,28 @@ files:
 ignores:
   - '**/*.test.*'
   - '**/__tests__/**'
+utils:
+  bare-rg:
+    any:
+      - kind: string
+      - kind: template_string
+    regex: '^.(?i:rg(\.exe)?).$'
 rule:
-  kind: string
-  regex: '^.(?i:rg(\.exe)?).$'
-  nthChild: 1
-  inside:
-    kind: arguments
-    inside:
-      kind: call_expression
-      has:
-        field: function
-        regex: '(^|\.)(spawn|spawnSync|execFile|execFileSync|execFileAsync|runProcess|spawnProcess)$'
+  matches: bare-rg
+  any:
+    # spawn('rg', args), execFile(`rg`, args)
+    - nthChild: 1
+      inside:
+        kind: arguments
+        inside:
+          kind: call_expression
+          has:
+            field: function
+            regex: '(^|\.)(spawn|spawnSync|execFile\w*|execa\w*)$'
+    # runProcess({ program: 'rg' }) and specs built ahead of the call
+    - inside:
+        kind: pair
+        field: value
+        has:
+          field: key
+          regex: '^(program|command|file)$'
