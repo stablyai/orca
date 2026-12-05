@@ -7,7 +7,7 @@ import {
   type CombinedDiffTreeNode
 } from './combined-diff-file-tree-model'
 
-export type CombinedDiffTreeView = ReturnType<typeof resolveCombinedDiffTreeView>
+type CombinedDiffTreeView = ReturnType<typeof resolveCombinedDiffTreeView>
 
 export function useCombinedDiffTreeViews({
   uncommittedTreeGroups,

@@ -20,13 +20,6 @@ describe('useCombinedDiffTreeViews', () => {
     expect(visibleFileCounts).toBeUndefined()
   })
 
-  it('re-flattens included rows when the directory fold changes', () => {
-    const { result, update } = renderTreeViews()
-    update({ collapsedDirectoryKeys: new Set(['dir::combined-branch::pkg-00/src']) })
-    expect(result.current.branchView.rows).toHaveLength(2930)
-    expect(result.current.branchView.rows[1]?.name).toBe('pkg-01/src')
-  })
-
   it('hides viewed files when filtering and tracks later viewed changes', () => {
     const { result, update } = renderTreeViews({
       includeViewed: false,

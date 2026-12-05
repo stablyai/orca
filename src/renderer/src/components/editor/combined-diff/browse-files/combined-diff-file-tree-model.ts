@@ -182,7 +182,7 @@ export function getViewedCombinedDiffTreeVisibility({
   return { rows, visibleFileCount, visibleFileCounts }
 }
 
-/** Null `hiddenSectionKeys` shows every file, so viewed-state changes cannot reach the plain flatten. */
+/** Null `hiddenSectionKeys` flattens every file; a set hides the files whose section keys it holds. */
 export function resolveCombinedDiffTreeView({
   roots,
   collapsedDirectoryKeys,
