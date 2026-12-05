@@ -1,0 +1,117 @@
+import { create } from 'zustand'
+import type { AppState } from '@/store/types'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import {
+  sameStructuredAgentSessionOwnerInputs,
+  snapshotStructuredAgentSessionOwnerInputs,
+  structuredAgentSessionOwnerForTab,
+  structuredAgentSessionTargetForHost
+} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { getActiveSidebarWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
+
+export type WorkspaceChatSplitPane = {
+  worktreeId: string
+  tabId: string
+  owner: ExecutionHostId
+}
+
+export type WorkspaceChatSplit = {
+  panes: readonly [WorkspaceChatSplitPane, WorkspaceChatSplitPane]
+  direction: 'horizontal' | 'vertical'
+}
+
+export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | null }>()(() => ({
+  split: null
+}))
+
+export function selectedWorkspaceChat(
+  state: AppState,
+  worktreeId: string
+): WorkspaceChatSplitPane | null {
+  const tab = selectActiveTabForWorktree(state, worktreeId)
+  if (
+    tab?.contentType !== 'agent-session' ||
+    !tab.agentSessionAgent ||
+    tab.worktreeId !== worktreeId ||
+    tab.groupId !== state.activeGroupIdByWorktree[worktreeId]
+  ) {
+    return null
+  }
+  const owner = structuredAgentSessionOwnerForTab(state, tab)
+  return owner && structuredAgentSessionTargetForHost(owner)
+    ? { worktreeId, tabId: tab.id, owner }
+    : null
+}
+
+export function createWorkspaceChatSplitSelector(split: WorkspaceChatSplit | null) {
+  let inputs: unknown[] | undefined
+  let ownerInputs: WorktreeRuntimeOwnerState | null = null
+  let entries: readonly ShownNativeChatSurfaceEntry[] | null = null
+  return (state: AppState): readonly ShownNativeChatSurfaceEntry[] | null => {
+    if (!split) {
+      return null
+    }
+    const activeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
+    const activePane = split.panes.find((pane) => pane.worktreeId === activeId)
+    if (
+      state.activeView !== 'terminal' ||
+      state.activePendingCreationId ||
+      !activePane ||
+      (state.activeWorkspaceExecutionHostId &&
+        state.activeWorkspaceExecutionHostId !== activePane.owner)
+    ) {
+      return null
+    }
+    const nextInputs = [
+      activeId,
+      ...split.panes.flatMap(({ worktreeId }) => [
+        state.unifiedTabsByWorktree[worktreeId],
+        state.groupsByWorktree[worktreeId],
+        state.activeGroupIdByWorktree[worktreeId]
+      ])
+    ]
+    if (
+      inputs &&
+      nextInputs.every((input, index) => input === inputs?.[index]) &&
+      ownerInputs &&
+      sameStructuredAgentSessionOwnerInputs(ownerInputs, state)
+    ) {
+      return entries
+    }
+    inputs = nextInputs
+    ownerInputs = snapshotStructuredAgentSessionOwnerInputs(state)
+    const next: ShownNativeChatSurfaceEntry[] = []
+    for (const pane of split.panes) {
+      const tab = selectActiveTabForWorktree(state, pane.worktreeId)
+      if (
+        tab?.id !== pane.tabId ||
+        tab.worktreeId !== pane.worktreeId ||
+        tab.groupId !== state.activeGroupIdByWorktree[pane.worktreeId] ||
+        tab.contentType !== 'agent-session' ||
+        !tab.agentSessionAgent ||
+        structuredAgentSessionOwnerForTab(state, tab) !== pane.owner ||
+        !structuredAgentSessionTargetForHost(pane.owner)
+      ) {
+        entries = null
+        return entries
+      }
+      next.push({
+        worktreeId: pane.worktreeId,
+        tab: { ...tab, contentType: 'agent-session', agentSessionAgent: tab.agentSessionAgent },
+        groupId: tab.groupId,
+        anchorGroupId: `workspace-chat-split:${JSON.stringify([pane.owner, pane.worktreeId, pane.tabId])}`,
+        owner: pane.owner,
+        isActive: true,
+        isFocusedGroup: activeId === pane.worktreeId,
+        preparingHandoff: false,
+        hasSplitGroups: true,
+        handoffId: null
+      })
+    }
+    entries = next
+    return entries
+  }
+}

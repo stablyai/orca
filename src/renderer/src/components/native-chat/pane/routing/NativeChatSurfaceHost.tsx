@@ -132,15 +132,17 @@ function resolveShownEntries(
 }
 
 export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
-  entry
+  entry,
+  onFocusEntry
 }: {
   entry: ShownNativeChatSurfaceEntry
+  onFocusEntry?: (entry: ShownNativeChatSurfaceEntry) => void
 }): React.JSX.Element | null {
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
   const focusGroup = useAppStore((state) => state.focusGroup)
   const focusOwningGroup = useCallback(
-    (targetGroupId: string) => focusGroup(worktreeId, targetGroupId),
-    [focusGroup, worktreeId]
+    () => (onFocusEntry ? onFocusEntry(entry) : focusGroup(worktreeId, groupId)),
+    [onFocusEntry, entry, focusGroup, worktreeId, groupId]
   )
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   const effectsConnected = isActive || preparingHandoff
@@ -159,12 +161,13 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   }
   return (
     <RetainedPaneHost
-      groupId={groupId}
+      groupId={entry.anchorGroupId ?? groupId}
       isVisible={isActive}
       // Why not over a backdrop: dimming the translucent chat also dims its text.
       dimmed={entry.hasSplitGroups && !isFocusedGroup && !backdropActive}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={focusOwningGroup}
+      onPointerDownCapture={onFocusEntry ? focusOwningGroup : undefined}
       onShown={takeChatPaneFlash}
     >
       <NativeChatViewTabContext value={viewTab}>
@@ -200,6 +203,7 @@ function sameEntry(a: ShownNativeChatSurfaceEntry, b: ShownNativeChatSurfaceEntr
     a.worktreeId === b.worktreeId &&
     a.tab === b.tab &&
     a.groupId === b.groupId &&
+    a.anchorGroupId === b.anchorGroupId &&
     a.owner === b.owner &&
     a.isActive === b.isActive &&
     a.isFocusedGroup === b.isFocusedGroup &&
@@ -363,14 +367,18 @@ export function createNativeChatSurfaceEntriesSelector(): (
  */
 export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   activeWorktreeId,
-  isTerminalViewActive
+  isTerminalViewActive,
+  entriesOverride,
+  onFocusEntry
 }: {
   activeWorktreeId: string | null
   isTerminalViewActive: boolean
+  entriesOverride?: readonly ShownNativeChatSurfaceEntry[] | null
+  onFocusEntry?: (entry: ShownNativeChatSurfaceEntry) => void
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
-  const shownEntries = useAppStore((state) =>
-    selectEntries(state, activeWorktreeId, isTerminalViewActive)
+  const shownEntries = useAppStore(
+    (state) => entriesOverride ?? selectEntries(state, activeWorktreeId, isTerminalViewActive)
   )
 
   const [heldSlots, setHeldSlots] = useState<{
@@ -391,7 +399,7 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   return (
     <>
       {slotState.slots.map((slot) => (
-        <NativeChatSurfaceSlot key={slot.slotId} entry={slot.entry} />
+        <NativeChatSurfaceSlot key={slot.slotId} entry={slot.entry} onFocusEntry={onFocusEntry} />
       ))}
     </>
   )
