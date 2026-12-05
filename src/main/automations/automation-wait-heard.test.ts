@@ -92,6 +92,16 @@ describe('a re-made pull request wait', () => {
     expect(takingAutomation(store, next.id, event('review', 'review-1'))?.id).toBe(next.id)
   })
 
+  it('still runs on state a refused run never woke the bot on', () => {
+    const passed = event('ci_finished', `ci-finished:1:${HEAD}:1`)
+    const last = watch()
+    const refused = store.createAutomationRun(last, passed.occurredAt, 'event', passed)
+    store.updateAutomationRun({ runId: refused.id, status: 'skipped_unavailable' })
+    const next = watch()
+
+    expect(takingAutomation(store, next.id, passed)?.id).toBe(next.id)
+  })
+
   it("still runs on state only another bot's wait heard", () => {
     const passed = event('ci_finished', `ci-finished:1:${HEAD}:1`)
     const other = watch('b2')

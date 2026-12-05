@@ -12,11 +12,12 @@ function isPrState(event: Pick<AutomationRunEvent, 'source' | 'event'>): boolean
   return event.source === 'github' && HEARD_KINDS.includes(event.event)
 }
 
-/** The keys of the CI and conflict events the bot's other waits on the same pull request got. */
+/** The keys of the CI and conflict events the bot's other waits on the same pull request started a
+ *  run on; a refused or missed one never woke the bot, so it isn't heard. */
 export function heardPrState(
   wait: Pick<Automation, 'bot' | 'on' | 'once'>,
   automations: readonly Pick<Automation, 'id' | 'bot' | 'once'>[],
-  runs: readonly Pick<AutomationRun, 'automationId' | 'event'>[]
+  runs: readonly Pick<AutomationRun, 'automationId' | 'event' | 'status'>[]
 ): string[] {
   const botId = wait.bot?.botId
   const subjects = new Set(
@@ -30,8 +31,9 @@ export function heardPrState(
   const waits = new Set(
     automations.filter((entry) => entry.once && entry.bot?.botId === botId).map(({ id }) => id)
   )
-  return runs.flatMap(({ automationId, event }) =>
+  return runs.flatMap(({ automationId, event, status }) =>
     waits.has(automationId) &&
+    !status.startsWith('skipped_') &&
     event &&
     isPrState(event) &&
     subjects.has(event.subject?.toLowerCase() ?? '')
