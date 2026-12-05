@@ -1,9 +1,10 @@
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import { isAntigravityIdleComposerBody } from '../../../../shared/terminal/input/antigravity-composer'
+import { hasAntigravityPermissionDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
-const IDLE_CARET_RE = /^>$|^>\s+[a-z][a-z-]*\s+mode:\s/i
 const COMPOSER_CARET_RE = /^>(?:$|\s)/
 const BRAILLE_SPINNER_RE = new RegExp(String.raw`^[\u2800-\u28ff]`)
 const SIGNING_IN_LINE_RE = new RegExp(String.raw`^(?:[\u2800-\u28ff]\s*)?signing in\.\.\.$`, 'i')
@@ -28,6 +29,7 @@ const SIGN_IN_SUPERSEDED_RE = new RegExp(
   'i'
 )
 const MAX_FOOTER_ROWS = 8
+const MAX_WRAPPED_MODE_HINT_ROWS = 5
 const MAX_COMPOSER_DRAFT_ROWS = 20
 const SIGNING_IN_TAIL_LINES = 3
 
@@ -81,7 +83,7 @@ export function isAntigravitySigningInTail(tail: string): boolean {
 
 /** Row index of the announcement dismiss line immediately above an idle agy composer, or -1 if none. */
 function findAnnouncementLineInRows(rows: readonly string[]): number {
-  const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + 6))
+  const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_WRAPPED_MODE_HINT_ROWS + 5))
   const rules: number[] = []
   for (let i = start; i < rows.length; i += 1) {
     if (COMPOSER_RULE_RE.test(rows[i])) {
@@ -91,12 +93,17 @@ function findAnnouncementLineInRows(rows: readonly string[]): number {
   for (let pair = rules.length - 1; pair >= 1; pair -= 1) {
     const top = rules[pair - 1]
     const bottom = rules[pair]
-    // Idle composer has exactly one caret row (`>` or `> <mode> mode: ...`) between its rules.
-    if (bottom - top !== 2 || rows.length - 1 - bottom > MAX_FOOTER_ROWS) {
+    const innerRows = bottom - top - 1
+    // Idle composer has `>` or `> <mode> mode: ... (shift+tab to cycle)` (up to 5 wrapped rows at 20 cols).
+    if (innerRows < 1 || !COMPOSER_CARET_RE.test(rows[top + 1])) {
       continue
     }
-    if (!IDLE_CARET_RE.test(rows[top + 1])) {
-      continue
+    if (
+      innerRows > MAX_WRAPPED_MODE_HINT_ROWS ||
+      rows.length - 1 - bottom > MAX_FOOTER_ROWS ||
+      !isAntigravityIdleComposerBody(rows.slice(top + 1, bottom))
+    ) {
+      return -1
     }
     if (
       rows
@@ -210,9 +217,11 @@ export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
   return false
 }
 
-/** Screen-level input veto for Antigravity: blocks settling during sign-in or over an announcement banner. */
+/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, or permission prompts. */
 export function isAntigravityScreenInputVeto(screen: RuledScreen): boolean {
   return (
-    isAntigravitySigningInScreen(screen.lines) || hasAntigravityAnnouncementBanner(screen.lines)
+    isAntigravitySigningInScreen(screen.lines) ||
+    hasAntigravityAnnouncementBanner(screen.lines) ||
+    hasAntigravityPermissionDialog(screen.lines)
   )
 }

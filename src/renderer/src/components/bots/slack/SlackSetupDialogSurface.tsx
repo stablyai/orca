@@ -8,7 +8,7 @@ import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-de
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../orca-cloud-sign-in'
-import type { SlackConfigTokenForm } from './SlackConfigTokenForm'
+import type { SlackBrowserHandoff, SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { forgetOpenedSlackPages } from './slack-opened-pages'
 
 const SLACK = { id: 'slack', Icon: SlackIcon } as const
@@ -19,6 +19,7 @@ export type SlackSetupDialogProps = {
   teamId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  onLocalBrowserOpen?: SlackBrowserHandoff
 }
 
 export type SlackSetupFlowProps = {
@@ -37,7 +38,8 @@ export function SlackSetupDialogSurface({
   bot,
   teamId,
   open,
-  onOpenChange
+  onOpenChange,
+  onLocalBrowserOpen
 }: SlackSetupDialogProps & { Flow: ComponentType<SlackSetupFlowProps> }): React.JSX.Element {
   const t = useTranslate()
   const [tokenPage, setTokenPage] = useState<{ local?: BrowserOpenResult } | null>(null)
@@ -89,6 +91,7 @@ export function SlackSetupDialogSurface({
   const tokenBrowser = {
     bot: { hostId, id },
     draft: tokenDraft,
+    onLocalBrowserOpen,
     clearSavedDraft: () => {
       if (tokenDraft) {
         setTokenDraft('')
