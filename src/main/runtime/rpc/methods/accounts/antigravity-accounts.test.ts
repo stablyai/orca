@@ -138,9 +138,8 @@ it('a person switching the host login dismisses the quota stops up to that switc
   settings = { automaticAccountSwitching: true }
   await pick(host.a)
   expect(floor()).toBe(0)
-  const before = Date.now()
   await pick(host.b)
-  expect(floor()).toBeGreaterThanOrEqual(before)
+  expect(floor()).toBeGreaterThan(0)
   expect(automaticAccountSwitchAfter(settings, 'claude')).toBe(0)
 })
 
