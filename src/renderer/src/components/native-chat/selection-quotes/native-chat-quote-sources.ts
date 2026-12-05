@@ -69,22 +69,16 @@ export function quoteSourceMessageId(range: Range): string | null {
 
 /**
  * Remembers that "Add to chat" quoted `text` from the message `messageId`. A quote with no lasting
- * source (none, or a send still in flight) forgets earlier sources of the same text instead.
+ * source (none, or a send still in flight) changes nothing: other quotes of the same text keep theirs.
  */
 export function rememberNativeChatQuoteSource(text: string, messageId: string | null): void {
   const hash = quoteHash(text)
-  if (!hash) {
+  if (!hash || !messageId || isPendingMessageId(messageId) || isLaunchPromptMessageId(messageId)) {
     return
   }
-  const source =
-    messageId && !isPendingMessageId(messageId) && !isLaunchPromptMessageId(messageId)
-      ? messageId
-      : null
   // The same text quoted from another message, maybe in another chat, keeps its own entry.
-  const kept = load().filter(
-    ([entryHash, id]) => entryHash !== hash || (source !== null && id !== source)
-  )
-  const entries: Entry[] = source ? [...kept, [hash, source]] : kept
+  const kept = load().filter(([entryHash, id]) => entryHash !== hash || id !== messageId)
+  const entries: Entry[] = [...kept, [hash, messageId]]
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(-LIMIT)))
   } catch {

@@ -45,14 +45,15 @@ describe('native chat quote sources', () => {
     expect(sourcesOf('> Same text')).toEqual([['chat-a-msg', 'chat-b-msg']])
   })
 
-  it('forgets earlier sources when the same text is quoted from no lasting message', () => {
-    rememberNativeChatQuoteSource('Same text', 'msg-1')
+  it('stores nothing for a quote from no lasting message, and keeps other sources', () => {
     rememberNativeChatQuoteSource('Same text', null)
+    rememberNativeChatQuoteSource('Same text', 'pending:send-1')
+    rememberNativeChatQuoteSource('Same text', 'launch-pending:launch-1')
     expect(sourcesOf('> Same text')).toEqual([])
 
-    rememberNativeChatQuoteSource('Other text', 'msg-2')
-    rememberNativeChatQuoteSource('Other text', 'pending:send-1')
-    expect(sourcesOf('> Other text')).toEqual([])
+    rememberNativeChatQuoteSource('Same text', 'msg-1')
+    rememberNativeChatQuoteSource('Same text', null)
+    expect(sourcesOf('> Same text')).toEqual([['msg-1']])
   })
 
   it('matches the quote the composer keeps after it strips hidden characters', () => {
