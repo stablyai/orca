@@ -57,6 +57,7 @@ export class JournalSqlConversions {
   private retryAt = 0
   private retryDelay = 60_000
   private closed = false
+  private readonly copiedListeners = new Set<(sessionId: string) => void>()
 
   constructor(
     private readonly writer: Pick<JournalSqlOwner, 'maintain'>,
@@ -108,6 +109,9 @@ export class JournalSqlConversions {
         this.skippedSizes.delete(sessionId)
         if (epoch !== null) {
           this.rememberReady(sessionId, epoch)
+        }
+        for (const listener of this.copiedListeners) {
+          listener(sessionId)
         }
         return epoch
       })
@@ -177,6 +181,12 @@ export class JournalSqlConversions {
     void this.writer
       .maintain({ kind: 'legacy-copy-failed', sessionId, error: message })
       .catch((failure: unknown) => warnLegacy('recording', sessionId, failure))
+  }
+
+  /** Told each chat an older Orca saved once its copy is done, so work waiting on it needn't poll. */
+  onCopied(listener: (sessionId: string) => void): () => void {
+    this.copiedListeners.add(listener)
+    return () => this.copiedListeners.delete(listener)
   }
 
   /** A ready physical epoch survives context changes for the lifetime of the database owner. */

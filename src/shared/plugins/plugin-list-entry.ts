@@ -20,6 +20,9 @@ export type PluginHostPanel = {
    *  hosts; older clients ignore it and show `puzzle`. */
   iconImage?: string
   tabKey: `plugin:${string}`
+  /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
+   *  hosts, which close a hidden panel as before. */
+  retainWhenHidden?: true
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */

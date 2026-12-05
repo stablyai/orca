@@ -10,13 +10,8 @@ import { recoverInterruptedOrcadActivation } from '../../managed-server/activati
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
-import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../../managed-server/activation/orcad-installed-activation'
 import { orcadBoundPort } from '../../managed-server/lifecycle/orcad-managed-bound-port'
-import {
-  isForceableOrcadDeferral,
-  managedOrcadDeployPolicy,
-  managedOrcadSlot
-} from '../../managed-server/lifecycle/orcad-managed-runtime-context'
+import { managedOrcadSlot } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/orcad-managed-auto-update'
 import { clearOrcadUpdateFailedThisLaunch } from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
 import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/orcad-managed-update-decision'
@@ -55,8 +50,9 @@ import {
   admitWslOrcadLaunch,
   readRestoredWslOrcadRecord,
   recordWslOrcadUpdateFailure,
-  wslOrcadDeferralCode,
-  wslOrcadDeferralFailure
+  wslOrcadDeferredUpdate,
+  wslOrcadDeferralFailure,
+  wslOrcadDeployPolicy
 } from './wsl-orcad-update-admission'
 import { withOwnBuildLaunchEnv } from './wsl-orcad-own-build-launch-env'
 import { WSL_NODE_RUNTIME_DOWNLOAD_BUDGET } from '../execution/wsl-node-runtime-download-budget'
@@ -102,8 +98,8 @@ async function launchOverTransport(
   // Read GUID alongside deploy; failure leaves the record without one.
   const distroId = (options.readRegistryId ?? readWslDistroRegistryIdShared)(name).catch(() => null)
   options.onStage?.('starting-distro')
-  const first = await holdWslDistroWithContext(name, target, conn, holder, signal)
-  const { held, connectState } = first
+  const first = await holdWslDistroWithContext(name, target, conn, holder, options)
+  const { connectState, launchIdentity } = first
   let context = first.context
   const hints = wslOrcadConnectStateHints(connectState, context.activationRecord)
   const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, signal)
@@ -170,7 +166,7 @@ async function launchOverTransport(
       conn,
       localOrcadDir,
       target: context.serverTarget,
-      ...managedOrcadDeployPolicy(context, appVersion, intent, options.pastUncountedTerminals),
+      ...wslOrcadDeployPolicy(context, appVersion, intent, options.pastLiveTerminals),
       ...(incumbent
         ? {
             census: incumbent.census,
@@ -178,8 +174,6 @@ async function launchOverTransport(
             releaseIncumbentAdmission: incumbent.releaseAdmission
           }
         : {}),
-      // Only a confirmed Update anyway passes an uncounted census; plain Force defers it back to that confirm.
-      force: options.pastUncountedTerminals ? true : intent === 'force' && 'live-terminals',
       appVersion,
       recordedNodeRuntimeProbe: true,
       localWslHost: true,
@@ -213,14 +207,10 @@ async function launchOverTransport(
         return retried
       }
     }
-    const deferredUpdate: WslHostDeferredUpdate = {
-      candidateVersion: deployed.fullVersion,
-      code: await wslOrcadDeferralCode(slot, deployed, appVersion),
-      reason: deployed.reason,
-      incumbentVersion,
-      forceable:
-        isForceableOrcadDeferral(deployed) || deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
-    }
+    const deferredUpdate = await wslOrcadDeferredUpdate(slot, deployed, appVersion, {
+      version: incumbentVersion,
+      census: incumbent?.census
+    })
     // Live-terminal deferrals keep the incumbent serving until Update/Force.
     if (
       incumbentVersion &&
@@ -313,7 +303,7 @@ async function launchOverTransport(
       fullVersion: serving.fullVersion,
       pid,
       readiness: serving.readiness,
-      holder: held.outcome,
+      ...launchIdentity,
       ...(adoption.outcome === 'adopted'
         ? { adoptedInstance: { version: adoption.version, pid: adoption.pid } }
         : {})

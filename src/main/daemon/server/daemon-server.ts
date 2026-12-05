@@ -15,7 +15,7 @@ import { answerProviderRelayRequest } from '../provider-relay/provider-relay-req
 import { createDaemonProviderRelays } from '../provider-relay/daemon-provider-relays'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonServerOptions } from './daemon-server-options'
-import { DaemonSessionAttachments } from './daemon-session-attachments'
+import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
 import {
   daemonClientBacklogSampler,
@@ -87,12 +87,12 @@ export class DaemonServer {
           kind: 'foreground-changed'
         })
     })
-    this.attachments = new DaemonSessionAttachments(this.host)
     const streams = createDaemonSessionStreams({
-      host: () => this.host,
-      attachments: () => this.attachments,
-      connections: () => this.connections
+      host: this.host,
+      connections: () => this.connections,
+      log: this.log
     })
+    this.attachments = streams.attachments
     this.transientFactRelay = streams.transientFactRelay
     this.streamDataBatcher = streams.streamDataBatcher
     this.preparations = new DaemonPtySpawnPreparations(
@@ -121,6 +121,16 @@ export class DaemonServer {
       log: this.log
     })
     this.relays = relays.relays
+    const clearClient = (clientId: string, dropTransfers: boolean, detach: boolean): void => {
+      this.preparations.cancelForClient(clientId)
+      if (dropTransfers) {
+        this.historySeedTransfers.clearOwner(clientId)
+      }
+      this.streamDataBatcher.clear(clientId)
+      if (detach) {
+        this.attachments.detachClientSessions(clientId)
+      }
+    }
     this.connections = new DaemonClientConnections({
       token,
       protocolVersion,
@@ -152,22 +162,9 @@ export class DaemonServer {
           })
         })
       },
-      onControlReplaced: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.historySeedTransfers.clearOwner(clientId)
-        this.streamDataBatcher.clear(clientId)
-      },
-      onClientDisconnected: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.historySeedTransfers.clearOwner(clientId)
-        this.streamDataBatcher.clear(clientId)
-        this.attachments.detachClientSessions(clientId)
-      },
-      onStreamDisconnected: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.streamDataBatcher.clear(clientId)
-        this.attachments.detachClientSessions(clientId)
-      }
+      onControlReplaced: (clientId) => clearClient(clientId, true, false),
+      onClientDisconnected: (clientId) => clearClient(clientId, true, true),
+      onStreamDisconnected: (clientId) => clearClient(clientId, false, true)
     })
     this.endpoint = new DaemonEndpointLifecycle({
       socketPath: options.socketPath,
@@ -181,7 +178,7 @@ export class DaemonServer {
       onOwnershipLost: () => this.lifecycle.onEndpointOwnershipLost()
     })
     const lifecycleClock = options.initialAdoptionTestConfig?.clock ?? {
-      setTimeout: (callback: () => void, delayMs: number) => setTimeout(callback, delayMs).unref(),
+      setTimeout: (cb: () => void, ms: number) => setTimeout(cb, ms).unref(),
       clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
       now: () => Date.now()
     }
@@ -261,8 +258,8 @@ export class DaemonServer {
     return (
       this.admission.inFlight === 0 &&
       !this.host.hasLiveSessions() &&
-      this.relays.liveCount === 0 &&
-      (this.endpoint.lost || noClients)
+      (this.endpoint.lost || noClients) &&
+      this.relays.idle()
     )
   }
 
@@ -295,6 +292,7 @@ export class DaemonServer {
     clientId: string,
     request: DaemonRequest
   ): Promise<void> {
+    const client = this.connections.get(clientId)
     return answerDaemonControlRequest(
       socket,
       request,
@@ -305,8 +303,8 @@ export class DaemonServer {
           this.terminalPolicyNonce,
           this.providerWork.acceptsProviderWork
         ) ??
-        answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
-        answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
+        answerProviderRequest(request, client, socket, this.providerWork) ??
+        answerProviderRelayRequest(request, client, socket, this.relays) ??
         answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
         this.requestRouter.route(clientId, request),
       () => this.lifecycle.startPendingShutdownReply(clientId, request.id)

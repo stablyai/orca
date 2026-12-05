@@ -6,6 +6,7 @@ import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
 import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-preview-components'
+import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
@@ -82,7 +83,7 @@ export default function MarkdownPreview({
     content: displayedContent,
     markdownAnnotationsEnabled
   })
-  const components = useMarkdownPreviewComponents({
+  const { components, previewImageContext } = useMarkdownPreviewComponents({
     foundation,
     viewport,
     filePath,
@@ -95,20 +96,22 @@ export default function MarkdownPreview({
 
   return (
     <MarkdownPreviewAnnotationContext value={annotationRenderers}>
-      <MarkdownPreviewSurface
-        largePreview={largePreview}
-        documentState={documentState}
-        documentSearch={documentSearch}
-        largeNavigationRef={largeNavigationRef}
-        scrollCacheKey={scrollCacheKey}
-        foundation={foundation}
-        viewport={viewport}
-        reviewActions={reviewActions}
-        components={components}
-        filePath={filePath}
-        showTableOfContents={showTableOfContents}
-        onCloseTableOfContents={onCloseTableOfContents}
-      />
+      <MarkdownPreviewImageContext value={previewImageContext}>
+        <MarkdownPreviewSurface
+          largePreview={largePreview}
+          documentState={documentState}
+          documentSearch={documentSearch}
+          largeNavigationRef={largeNavigationRef}
+          scrollCacheKey={scrollCacheKey}
+          foundation={foundation}
+          viewport={viewport}
+          reviewActions={reviewActions}
+          components={components}
+          filePath={filePath}
+          showTableOfContents={showTableOfContents}
+          onCloseTableOfContents={onCloseTableOfContents}
+        />
+      </MarkdownPreviewImageContext>
       <SelectionAddToChatPopover
         rootRef={foundation.rootRef}
         enabled={chatWorktreeId !== null && chatRelativePath !== null}

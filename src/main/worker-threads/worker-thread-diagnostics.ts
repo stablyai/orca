@@ -20,9 +20,9 @@ import { readSubscriberRetention } from '../native-chat/agent-session-wire/publi
 import {
   journalReaderRequestData,
   onJournalReaderRequest,
-  readJournalReaderRequests,
-  type JournalReaderRunningRequest
+  readJournalReaderRequests
 } from '../native-chat/agent-session-journal/journal-sql-reader-requests'
+import { ReaderRequestAnnotator } from './reader-request-annotator'
 import { liveTextCapReachedCount } from '../native-chat/retention/subscriber-live-text-cap'
 import { observeWorkerThreads } from './worker-thread-spawn'
 import {
@@ -52,7 +52,8 @@ const live = new Set<LiveWorker>()
 
 export function installWorkerThreadDiagnostics(): void {
   let largeSendLogSet = false
-  onJournalReaderRequest(annotateReaderRequest)
+  const readerAnnotations = new ReaderRequestAnnotator()
+  onJournalReaderRequest((reader, request) => readerAnnotations.record(reader, request))
   let sampling: ReturnType<typeof setTimeout> | undefined
   const schedule = (delayMs: number): void => {
     sampling = setTimeout(() => {
@@ -262,23 +263,6 @@ function workerAnnotation(sample: WorkerHeap, slot: WorkerSendLedgerEntry | unde
   const maxKB = Math.round(slot.maxBytes / 1024)
   const producedMB = Math.round(slot.producedBytes / MB)
   return `${heap} prod=${producedMB}MB last=${slot.lastKind}/${slot.lastItems}/${lastKB}KB max=${slot.maxKind}/${maxKB}KB`
-}
-
-/** Written before the reader gets the request, so an abort mid-read still names it. */
-function annotateReaderRequest(reader: number, request: JournalReaderRunningRequest | null): void {
-  const key = `orca-reader-${reader}`
-  try {
-    if (request) {
-      const value =
-        `${request.operation} chat=${request.chat ?? '-'} queued=${request.queued} ` +
-        `tid=${request.threadId ?? '-'} at=${new Date(request.startedAt).toISOString()}`
-      crashReporter.addExtraParameter(key, value.slice(0, ANNOTATION_MAX_LENGTH))
-    } else {
-      crashReporter.removeExtraParameter(key)
-    }
-  } catch {
-    // Crash reporting may be off; diagnostics only.
-  }
 }
 
 function ledgerData(prefix: string, slot: WorkerSendLedgerEntry): CrashReportBreadcrumbData {

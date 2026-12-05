@@ -5,6 +5,7 @@ import type { NativeChatEmptyStateCopy } from '../../../../../../src/shared/nati
 import { isRootAgentJournalItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
 import { stripNoiseMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-noise'
 import { nativeChatStreamingMessage } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isWordlessProviderFrameMessage } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import {
   foldToolMessages,
@@ -52,6 +53,9 @@ function mobileNativeChatEmptyStateCopy(
   }
 }
 
+/** An empty chat's copy, and the agent whose mark heads a new chat. */
+export type MobileNativeChatEmptyState = NativeChatEmptyStateCopy & { agent?: string }
+
 export function mobileNativeChatEmptyState(
   status: MobileNativeChatStatus,
   agent: string | null | undefined,
@@ -60,19 +64,24 @@ export function mobileNativeChatEmptyState(
   sessionLive = false,
   /** A sent /clear hid the old rows: a blank list until its divider lands, not new-chat copy. */
   clearing = false
-): NativeChatEmptyStateCopy | null {
+): MobileNativeChatEmptyState | null {
   const agentLabel = agent
     ? formatAgentTypeLabel(agent)
     : t('session.nativeChatRenderData.defaultAgentLabel', 'the agent')
+  // A new chat shows who it is with.
+  const newChat = () => ({
+    ...mobileNativeChatEmptyStateCopy('empty', agentLabel, t),
+    agent: agent ?? undefined
+  })
   switch (status) {
     // Missing history may mean new or unreadable; promise neither in the waiting copy.
     case 'waiting-session':
       return mobileNativeChatEmptyStateCopy('notFound', agentLabel, t)
     // A session the running agent just reported has no file until its first prompt.
     case 'awaiting-transcript':
-      return mobileNativeChatEmptyStateCopy(sessionLive ? 'empty' : 'notFound', agentLabel, t)
+      return sessionLive ? newChat() : mobileNativeChatEmptyStateCopy('notFound', agentLabel, t)
     case 'ready':
-      return clearing ? null : mobileNativeChatEmptyStateCopy('empty', agentLabel, t)
+      return clearing ? null : newChat()
     case 'error': {
       const copy = mobileNativeChatEmptyStateCopy('error', agentLabel, t)
       return error ? { ...copy, subtitle: describeLoadError(error, t).message } : copy
@@ -125,7 +134,8 @@ export function finishMobileNativeChatMessages(
 ): NativeChatMessage[] {
   // Plan frames must not consume another call's result.
   return projectNativeChatTaskListFrames(stripNoiseMessages(messages)).filter(
-    (message) => !isWordlessProviderFrameMessage(message)
+    // A reply boundary draws nothing but still ends the answer before it in the turn fold.
+    (message) => !isWordlessProviderFrameMessage(message) || isAgentSessionReplyBoundary(message)
   )
 }
 

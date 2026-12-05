@@ -49,12 +49,13 @@ function panelIconIssue(icon: unknown): string | null {
   return isObjectIcon(icon) ? pluginPanelPathIconIssue(icon) : null
 }
 
-function panelLabel(title: unknown): string {
+/** `Panel "<title>"`, safe to log on one line; starts every panel warning. */
+export function pluginPanelWarningLabel(title: unknown): string {
   return `Panel "${typeof title === 'string' ? loggable(title) : ''}"`
 }
 
 export function pluginPanelIconWarning(title: unknown, reason: string): string {
-  return `${panelLabel(title)}: icon isn't used (${loggable(reason)}). Showing the puzzle icon instead.`
+  return `${pluginPanelWarningLabel(title)}: icon isn't used (${loggable(reason)}). Showing the puzzle icon instead.`
 }
 
 /** A stroke icon drawn in a large viewBox: Lucide's 2-unit stroke assumes about 24 units. */
@@ -67,7 +68,7 @@ function thinStrokeWarning(title: unknown, icon: unknown): string | null {
   if (Math.max(width ?? 0, height ?? 0) <= PLUGIN_PANEL_PATH_ICON_STROKE_VIEW_BOX_MAX) {
     return null
   }
-  return `${panelLabel(title)}: icon strokes are 2 units wide, sized for a viewBox of about 24, so they look thin in "${resolved.viewBox}". Scale the path to a 24-unit viewBox or use mode "fill".`
+  return `${pluginPanelWarningLabel(title)}: icon strokes are 2 units wide, sized for a viewBox of about 24, so they look thin in "${resolved.viewBox}". Scale the path to a 24-unit viewBox or use mode "fill".`
 }
 
 function rawPanels(raw: unknown): unknown[] {

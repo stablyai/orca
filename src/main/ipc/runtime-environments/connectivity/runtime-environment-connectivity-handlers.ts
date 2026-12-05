@@ -1,9 +1,18 @@
-import {
-  manuallyDisconnectedResponse,
-  runtimeEnvironmentCallFailure
-} from '../requests/runtime-environment-call-failure'
-import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
+import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { ipcMain } from 'electron'
+import {
+  bindPairedTeammateView,
+  clearPairedTeammateViews
+} from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { onTeamSharingSwitched, teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
+import {
+  callFromWindow,
+  type RecordRuntimeEnvironmentAnswer,
+  type WindowCallArgs
+} from './runtime-environment-window-call'
+import { manuallyDisconnectedResponse } from '../requests/runtime-environment-call-failure'
+import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import {
   addEnvironmentFromPairingCode,
   listEnvironments,
@@ -29,36 +38,46 @@ import {
   registerRuntimeEnvironmentRemoveHandler,
   type ConnectivityHandlerOptions
 } from './runtime-environment-remove-handler'
-import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
-import { rendererOrchestrationEnvelope } from '../connections/runtime-environment-shared-control-envelope'
+import {
+  answerSharedHostFirst,
+  sharedHostEndedAnswer
+} from '../requests/runtime-environment-shared-hosts'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
+import {
+  answerTeammateViewCall,
+  answerTeammateViewStatus,
+  isHostWindowDocument
+} from '../teammate-view/teammate-view-channel'
+import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
-import { withWslOrcadAccountEnv } from '../../../wsl/orcad/wsl-orcad-account-env'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
   disconnectRuntimeEnvironmentForUser,
   liftSshUserDisconnectForEnvironment
 } from '../../ssh/ssh-host-user-disconnect'
-import {
-  observeWslOrcadHostResponse,
-  wslOrcadHostSupports
-} from '../../../wsl/orcad/wsl-orcad-host-environments'
+import { observeWslOrcadHostResponse } from '../../../wsl/orcad/wsl-orcad-host-environments'
 import {
   assertWslHostReachable,
   isGatedOffWslHost
 } from '../../../wsl/host-lifecycle/wsl-host-gate'
-import {
-  isHostSpawnFencedForWslMoveUndo,
-  wslMoveUndoSpawnFencedResponse
-} from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
+import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
+
+let stopPairedTeammateViewSwitch: (() => void) | null = null
 
 export function registerRuntimeEnvironmentConnectivityHandlers({
   store,
   getUserDataPath,
   invalidateTransport
 }: ConnectivityHandlerOptions): void {
+  stopPairedTeammateViewSwitch?.()
+  stopPairedTeammateViewSwitch = onTeamSharingSwitched((on) => {
+    if (!on) {
+      clearPairedTeammateViews()
+    }
+  })
   ipcMain.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
     desktopChatCreationHistory(getUserDataPath()).sessionIds()
   )
@@ -79,7 +98,10 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       args: { name: string; pairingCode: string }
     ): Promise<{ environment: PublicKnownRuntimeEnvironment }> => {
       // An unverified code must not replace a working pairing.
-      const environment = await addEnvironmentFromPairingCode(getUserDataPath(), args)
+      const environment = await addEnvironmentFromPairingCode(getUserDataPath(), {
+        ...args,
+        pairingCode: withTestRelayReach(args.pairingCode)
+      })
       clearRuntimeEnvironmentManualDisconnect(environment.id)
       return { environment: redactRuntimeEnvironment(environment) }
     }
@@ -96,6 +118,14 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
         )
       }
       return result
+    }
+  )
+  ipcMain.handle(
+    'runtimeEnvironments:bindTeammateView',
+    (_event, args: { view: unknown; environmentId: unknown }) => {
+      if (teamSharingOn()) {
+        bindPairedTeammateView(args.view, args.environmentId)
+      }
     }
   )
   ipcMain.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
@@ -120,13 +150,22 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   ipcMain.handle(
     'runtimeEnvironments:connect',
     async (
-      _event,
+      event,
       args: { selector: string; timeoutMs?: number }
     ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
+      if (isTeammateViewSelector(args.selector)) {
+        return answerTeammateViewStatus(args.selector, isHostWindowDocument(event))
+      }
+      // An ended share answers as one, before its host is resolved (it no longer resolves).
+      const ended = await sharedHostEndedAnswer(args.selector, 'status.get')
+      if (ended && !ended.ok) {
+        return ended
+      }
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
       assertWslHostReachable(environment)
       clearRuntimeEnvironmentManualDisconnect(environment.id)
       noteRuntimeEnvironmentConnectRequested(environment.id)
+      clearRelayDialHolds(environment.id)
       clearSshCredentialDeclinedForEnvironment(environment)
       await liftSshUserDisconnectForEnvironment(environment)
       await connectThroughOwningService(environment)
@@ -139,19 +178,33 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
 
 export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  readDesktopConnectorAccount: () => string | null = () => null,
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   registerPassiveStatusHandler(getUserDataPath)
-  registerPassiveCallHandler(getUserDataPath, recordAnswer)
+  registerPassiveCallHandler(
+    getUserDataPath,
+    readDesktopConnectorAccount,
+    recordAnswer,
+    settingsReader
+  )
 }
 
 function registerPassiveStatusHandler(getUserDataPath: () => string): void {
   ipcMain.handle(
     'runtimeEnvironments:getStatus',
     async (
-      _event,
+      event,
       args: { selector: string; timeoutMs?: number; observeOnly?: true; force?: true }
     ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
+      if (isTeammateViewSelector(args.selector)) {
+        return answerTeammateViewStatus(args.selector, isHostWindowDocument(event))
+      }
+      const ended = await sharedHostEndedAnswer(args.selector, 'status.get')
+      if (ended && !ended.ok) {
+        return ended
+      }
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         return manuallyDisconnectedResponse(environment)
@@ -163,105 +216,43 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
         { observeOnly: args.observeOnly, force: args.force }
       )
       observeWslOrcadHostResponse(environment.id, 'status.get', response)
-      return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-        ? manuallyDisconnectedResponse(environment)
-        : response
+      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        return manuallyDisconnectedResponse(environment)
+      }
+      if (
+        response.ok &&
+        response.result.remoteUpdateSupport?.automatic &&
+        getActiveTeamCapabilities()?.teamPolicy !== undefined
+      ) {
+        const { gateStatusResponseWithClientPolicy } =
+          await import('../../../updater/releases/remote-server-release-policy')
+        return gateStatusResponseWithClientPolicy(response)
+      }
+      return response
     }
   )
 }
 
-type RecordRuntimeEnvironmentAnswer = (
-  environment: Awaited<ReturnType<typeof resolveEnvironment>>,
-  method: string,
-  response: RuntimeRpcResponse<unknown>
-) => void
-
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  readDesktopConnectorAccount: () => string | null,
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
-    async (
-      _event,
-      args: {
-        selector: string
-        method: string
-        params?: unknown
-        timeoutMs?: number
-        expectedEnvironmentPairingRevision?: number
-        expectedEnvironmentRuntimeId?: string
-        background?: boolean
-        wake?: boolean
-      }
-    ): Promise<RuntimeRpcResponse<unknown>> => {
-      const environment = await resolveEnvironment(getUserDataPath(), args.selector)
-      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-        return manuallyDisconnectedResponse(environment)
-      }
-      if (isHostSpawnFencedForWslMoveUndo(environment.id, args.method)) {
-        return wslMoveUndoSpawnFencedResponse(environment, args.method)
-      }
-      void desktopChatCreationHistory(getUserDataPath()).recordCreate(
-        environment.id,
-        args.method,
-        args.params
-      )
-      // Every renderer request to a paired host passes this account environment boundary.
-      const accounts = await withWslOrcadAccountEnv({
-        environmentId: environment.id,
-        method: args.method,
-        params: args.params,
-        hostSupports: (capability) =>
-          wslOrcadHostSupports(environment.id, capability, () =>
-            callRuntimeEnvironment(
-              getUserDataPath(),
-              environment.id,
-              'status.get',
-              undefined,
-              undefined,
-              undefined,
-              undefined,
-              { wake: args.wake === true }
+    async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> =>
+      isTeammateViewSelector(args.selector)
+        ? answerTeammateViewCall(args, isHostWindowDocument(event))
+        : // A shared agent's share answers first, before its host is resolved (an ended one isn't).
+          answerSharedHostFirst(args.selector, args.method, args.params, (method, params) =>
+            callFromWindow(
+              getUserDataPath,
+              recordAnswer,
+              { ...args, method, params },
+              settingsReader,
+              readDesktopConnectorAccount
             )
           )
-      })
-      if (!accounts.ok) {
-        return {
-          id: args.method,
-          ok: false,
-          error: { code: 'account_preparation_failed', message: accounts.message },
-          _meta: { runtimeId: environment.runtimeId }
-        }
-      }
-      let response: RuntimeRpcResponse<unknown>
-      try {
-        response = await callRuntimeEnvironment(
-          getUserDataPath(),
-          environment.id,
-          args.method,
-          accounts.params,
-          args.timeoutMs,
-          args.expectedEnvironmentPairingRevision,
-          rendererOrchestrationEnvelope(args.method, accounts.params),
-          {
-            expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
-            background: args.background === true,
-            wake: args.wake === true
-          }
-        )
-      } catch (error) {
-        const failure = runtimeEnvironmentCallFailure(environment, args.method, error)
-        if (failure) {
-          return failure
-        }
-        throw error
-      }
-      observeWslOrcadHostResponse(environment.id, args.method, response)
-      recordAnswer?.(environment, args.method, response)
-      return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-        ? manuallyDisconnectedResponse(environment)
-        : response
-    }
   )
 }

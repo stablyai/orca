@@ -24,6 +24,14 @@ export function projectPluginPanelIcon(
   return iconPath ? { iconPath } : {}
 }
 
+/** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
+ *  a components panel ignores it. */
+export function projectPluginPanelRetention(
+  panel: Pick<PluginPanelContribution, 'whenHidden' | 'ui'>
+): Pick<PluginHostPanel, 'retainWhenHidden'> {
+  return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}
+}
+
 /** The panels clients see. `imageUrl(slot, path)` is the URL main serves a contribution image
  *  under, or null when it serves none. */
 export function projectPluginPanels(
@@ -39,7 +47,8 @@ export function projectPluginPanels(
       id: panel.id,
       title: panel.title,
       ...projectPluginPanelIcon(panel.icon, image),
-      tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id)
+      tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
+      ...projectPluginPanelRetention(panel)
     }
   })
 }
