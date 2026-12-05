@@ -16,7 +16,8 @@ import {
   workspaceIdentityOf,
   type WindowClaim,
   type WindowClaims,
-  type WorkspaceIdentity
+  type WorkspaceIdentity,
+  type WorkspaceSplitWindow
 } from '../../../shared/window-ownership/window-claims'
 import {
   ownerOfGroup,
@@ -217,16 +218,32 @@ export function ptysInClaimedGroups(
 export function splitByWorkspaceOf(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader
-): Record<string, { windowKey: string; tabIds: string[] }[]> {
-  const split: Record<string, { windowKey: string; tabIds: string[] }[]> = {}
+): Record<string, WorkspaceSplitWindow[]> {
+  const split: Record<string, WorkspaceSplitWindow[]> = {}
   for (const [ws, groups] of state.appliedGroups) {
     const layout = read(ws)
-    const byWindow = new Map<string, string[]>()
+    const tabById = layout ? new Map(layout.tabs.map((tab) => [tab.id, tab])) : null
+    const byWindow = new Map<string, { tabIds: string[]; agentSessionIds: string[] }>()
     for (const [groupId, windowKey] of groups) {
       const tabIds = layout?.groups.find((group) => group.id === groupId)?.tabOrder ?? []
-      byWindow.set(windowKey, [...(byWindow.get(windowKey) ?? []), ...tabIds])
+      let bucket = byWindow.get(windowKey)
+      if (!bucket) {
+        bucket = { tabIds: [], agentSessionIds: [] }
+        byWindow.set(windowKey, bucket)
+      }
+      for (const tabId of tabIds) {
+        bucket.tabIds.push(tabId)
+        const tab = tabById?.get(tabId)
+        if (tab?.kind === 'agent-session' && tab.entityId) {
+          bucket.agentSessionIds.push(tab.entityId)
+        }
+      }
     }
-    split[ws] = [...byWindow].map(([windowKey, tabIds]) => ({ windowKey, tabIds }))
+    split[ws] = [...byWindow].map(([windowKey, { tabIds, agentSessionIds }]) => ({
+      windowKey,
+      tabIds,
+      ...(agentSessionIds.length > 0 ? { agentSessionIds } : {})
+    }))
   }
   return split
 }
@@ -253,12 +270,20 @@ export function closedWindowRecordOf(
   // W11: Reopen must not steal the floating terminal back from whichever window opened it since.
   const persistentClaims = claims.filter((claim) => !isFloatingTerminalWindowClaim(claim))
   const primary = persistentClaims[0]
-  if (!primary || primary.kind === 'bot' || (primary.kind === 'group' && !tabIds?.length)) {
+  if (
+    !primary ||
+    persistentClaims.some((claim) => claim.kind === 'bot') ||
+    (primary.kind === 'group' && !tabIds?.length)
+  ) {
+    return null
+  }
+  const kind = primary.kind === 'group' ? 'tab' : primary.kind
+  if (kind === 'bot') {
     return null
   }
   return {
     ...(windowKey ? { windowKey } : {}),
-    kind: primary.kind === 'group' ? 'tab' : primary.kind,
+    kind,
     claims: persistentClaims.map(cloneWindowClaim),
     bounds,
     ...(primary.kind === 'group' && tabIds ? { tabIds: [...tabIds] } : {})

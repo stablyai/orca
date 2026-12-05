@@ -20,6 +20,7 @@ import {
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
+  type GeminiCliOAuthEnabledResolver,
   type InactiveCodexAccountInfo
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -88,6 +89,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
   ): void {
     this.zcodePlanConfigResolver = resolver
+  }
+
+  setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
+    this.geminiCliOAuthEnabledResolver = resolver
   }
 
   setDeepSeekConfigResolver(

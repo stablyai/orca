@@ -59,11 +59,7 @@ const SidebarBotsSection = lazyWithRetry(() =>
   }))
 )
 
-const BotWindowSidebar = lazyWithRetry(() =>
-  import('@/components/bots/BotWindowSidebar').then((module) => ({
-    default: module.BotWindowSidebar
-  }))
-)
+const BotWindowSidebar = lazyWithRetry(() => import('@/components/bots/BotWindowSidebar'))
 
 const AgentDashboardSidebarHost = lazyWithRetry(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
@@ -132,6 +128,7 @@ function Sidebar({
   const setAgentGroupBy = useAppStore((s) => s.setAgentsGroupBy)
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
+  const [activityCountTarget, setActivityCountTarget] = React.useState<HTMLSpanElement | null>(null)
   const [projectsCollapseTarget, setProjectsCollapseTarget] = React.useState<HTMLDivElement | null>(
     null
   )
@@ -256,6 +253,7 @@ function Sidebar({
         activityTooltipTarget={setAgentBadgeTooltipTarget}
         onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
         activityOptionsTarget={setAgentOptionsTarget}
+        activityCountTarget={setActivityCountTarget}
         collapsible={botsShown}
         projectsCollapseTarget={setProjectsCollapseTarget}
         projectScoped={projectScoped}
@@ -277,6 +275,7 @@ function Sidebar({
               query={agentQuery}
               setQuery={setAgentQuery}
               optionsTarget={agentOptionsTarget}
+              countTarget={activityCountTarget}
               badgeTarget={agentBadgeTarget}
               badgeTooltipTarget={agentBadgeTooltipTarget}
               scrollTopRef={agentsScrollTopRef}
@@ -311,6 +310,7 @@ function Sidebar({
       )}
     </React.Fragment>
   )
+  const sections = projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]
 
   return (
     <TooltipProvider>
@@ -351,9 +351,7 @@ function Sidebar({
                       {activityInbox && sidebarBody === 'agents' ? null : (
                         <SidebarNav projectScoped={projectScoped} />
                       )}
-                      {projectsFirst
-                        ? [projectsSection, botsSection]
-                        : [botsSection, projectsSection]}
+                      {sections}
                     </>
                   )}
                 </SidebarContentViewport>

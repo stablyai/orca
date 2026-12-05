@@ -1,6 +1,13 @@
 import { MAIN_WINDOW_KEY } from './window-claims'
 
-export type PreloadWindowKind = 'main' | 'project' | 'workspace' | 'tab' | 'dashboard' | 'space'
+export type PreloadWindowKind =
+  | 'main'
+  | 'project'
+  | 'bot'
+  | 'workspace'
+  | 'tab'
+  | 'dashboard'
+  | 'space'
 
 const WINDOW_KEY_PREFIX = '--orca-window-key='
 const WINDOW_KIND_PREFIX = '--orca-window-kind='
@@ -8,6 +15,7 @@ const WINDOW_KIND_PREFIX = '--orca-window-kind='
 const VALID_WINDOW_KINDS: ReadonlySet<string> = new Set<PreloadWindowKind>([
   'main',
   'project',
+  'bot',
   'workspace',
   'tab',
   'dashboard',

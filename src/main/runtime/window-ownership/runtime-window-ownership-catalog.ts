@@ -25,6 +25,7 @@ import {
 import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
 import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -33,6 +34,11 @@ import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-pa
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
+import {
+  collectLocalBotIdsByHome,
+  hasCatalogBot,
+  isCatalogBotHome
+} from './runtime-window-ownership-bot-catalog'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getStore: () => RuntimeStore | null
@@ -42,6 +48,8 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly refreshResolvedWorktrees?: () => Promise<void>
   readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly getOwnInstallationId: () => string | undefined
+  readonly areBotsEnabled?: () => boolean
+  readonly getPairedBotRosters?: () => readonly CachedPairedBotRoster[]
 }
 
 const rowHostOf = (hostId?: string | null): ExecutionHostId =>
@@ -131,6 +139,7 @@ export function createRuntimeWindowOwnershipCatalog(
   const titleContext = () => ({
     store: deps.getStore(),
     pairedServerRows: deps.getPairedServerRows(),
+    pairedBotRosters: deps.getPairedBotRosters?.(),
     collectRows: () => collectUnfilteredRows().rows
   })
 
@@ -141,15 +150,13 @@ export function createRuntimeWindowOwnershipCatalog(
       const lineageById = store?.getAllWorktreeLineage?.() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
+      const pairedMetaOf = (row: Worktree) =>
+        pairedMetaByIdentity.get(workspaceIdentityOf(rowHostOf(row.hostId), row.id))
       const crossStoreLineage = buildCrossStoreLineageViewOfRows(
         rows,
         (row) => {
-          const hostId = normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
-          const paired = pairedMetaByIdentity.get(workspaceIdentityOf(hostId, row.id))
-          if (paired) {
-            return paired.crossStoreParent
-          }
-          return ownCrossStore[row.id]
+          const paired = pairedMetaOf(row)
+          return paired ? paired.crossStoreParent : ownCrossStore[row.id]
         },
         installationIdByStoreKey
       )
@@ -158,12 +165,11 @@ export function createRuntimeWindowOwnershipCatalog(
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {
-          const hostId = normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
-          const paired = pairedMetaByIdentity.get(workspaceIdentityOf(hostId, row.id))
-          if (paired) {
-            return folderLineageEdgeOf(paired.workspaceLineage ?? null, row.instanceId)
-          }
-          return folderLineageEdgeOf(ownWorkspaceLineage[row.id] ?? null, row.instanceId)
+          const paired = pairedMetaOf(row)
+          return folderLineageEdgeOf(
+            (paired ? paired.workspaceLineage : ownWorkspaceLineage[row.id]) ?? null,
+            row.instanceId
+          )
         }
       }
     },
@@ -183,8 +189,10 @@ export function createRuntimeWindowOwnershipCatalog(
           repoHostIds.add(hostId)
         }
         for (const folder of store.getFolderWorkspaces?.() ?? []) {
-          const hostId = normalizeExecutionHostId(folder.executionHostId) ?? LOCAL_EXECUTION_HOST_ID
-          const identity = workspaceIdentityOf(hostId, folderWorkspaceKey(folder.id))
+          const identity = workspaceIdentityOf(
+            rowHostOf(folder.executionHostId),
+            folderWorkspaceKey(folder.id)
+          )
           existingFolderWorkspaces.add(identity)
           if (folder.isArchived) {
             archivedWorkspaces.add(identity)
@@ -207,8 +215,7 @@ export function createRuntimeWindowOwnershipCatalog(
 
       const { rows } = collectUnfilteredRows()
       for (const row of rows) {
-        const hostId = normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
-        const identity = workspaceIdentityOf(hostId, row.id)
+        const identity = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
         if (row.instanceId) {
           knownInstanceIdByWorkspace.set(identity, row.instanceId)
         }
@@ -221,7 +228,9 @@ export function createRuntimeWindowOwnershipCatalog(
         registeredProjects,
         existingFolderWorkspaces,
         knownInstanceIdByWorkspace,
-        archivedWorkspaces
+        archivedWorkspaces,
+        existingBotIdsByHome: collectLocalBotIdsByHome(store),
+        botsDisabled: deps.areBotsEnabled?.() === false
       }
     },
 
@@ -243,6 +252,18 @@ export function createRuntimeWindowOwnershipCatalog(
           ) ?? false
       )
     },
+
+    hasBot: (hostId, homeWorkspaceKey, botId) =>
+      hasCatalogBot(
+        deps.getStore(),
+        deps.areBotsEnabled?.() !== false,
+        hostId,
+        homeWorkspaceKey,
+        botId
+      ),
+
+    isBotHome: (hostId, workspaceKey) =>
+      isCatalogBotHome(deps.getStore(), deps.areBotsEnabled?.() !== false, hostId, workspaceKey),
 
     findWorkspaceRow(hostId, workspaceKey) {
       if (workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
@@ -282,20 +303,10 @@ export function createRuntimeWindowOwnershipCatalog(
       return deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null
     },
 
-    describeClaimTitle(claim, options) {
-      return describeWindowClaimTitle({
-        claim,
-        ...titleContext(),
-        options
-      })
-    },
-    describeClaimTitles(claims, options) {
-      return describeWindowClaimTitles({
-        claims,
-        ...titleContext(),
-        options
-      })
-    },
+    describeClaimTitle: (claim, options) =>
+      describeWindowClaimTitle({ claim, ...titleContext(), options }),
+    describeClaimTitles: (claims, options) =>
+      describeWindowClaimTitles({ claims, ...titleContext(), options }),
     async waitForInitialRows() {
       const producer = deps.getWorkspaceRows()
       if (producer) {

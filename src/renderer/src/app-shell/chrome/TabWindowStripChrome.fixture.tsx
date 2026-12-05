@@ -60,6 +60,9 @@ const store = {
 }
 
 function seed(windowKind: 'workspace' | 'tab', claim: WindowClaim, split = false): void {
+  if (window.api.fs) {
+    window.api.fs.readFile = () => new Promise<never>(() => {})
+  }
   const ownership = window.api.ownership
   if (ownership) {
     window.api.ownership = { ...ownership, windowKey: 'w4', windowKind }

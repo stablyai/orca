@@ -4,7 +4,11 @@ import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeSessionTabsReopenClosedResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import type {
+  LayoutCommandRunOptions,
+  WindowLayoutCommand
+} from '../../terminal/layout/runtime-layout-apply'
+import { withClosedTabPtyCleanup } from '../../terminal/recovery/layout-command-pane-starts'
 import type { WorkspaceLayoutReads } from '../../terminal/surface/workspace-layout-stream'
 import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-layout'
 import { ClosedTabReopenStack } from './closed-tab-reopen-stack'
@@ -26,7 +30,30 @@ type ReopenCaller = {
 
 export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRelayHostNotices {
   abstract override get workspaceLayoutReads(): WorkspaceLayoutReads
-  abstract override applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+  abstract override applyLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
+  ): Promise<LayoutApplyReply>
+
+  protected applySplitWorkspaceCommand(
+    command: WindowLayoutCommand,
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+  ): Promise<LayoutApplyReply> {
+    return this.applyLayoutCommand(
+      command,
+      withClosedTabPtyCleanup(
+        {
+          owner: this,
+          ptysById: this.ptysById,
+          ptyController: this.ptyController,
+          getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+          forgetRestoredPaneStart: (ptyId) => this.forgetRestoredPaneStart(ptyId)
+        },
+        command,
+        run
+      )
+    )
+  }
 
   /** User-closed tabs of main-owned workspaces, for reopen. In memory only. */
   private readonly closedTabs = ORCA_LAYOUT_OWNER_IS_MAIN ? new ClosedTabReopenStack() : null

@@ -166,8 +166,33 @@ export function installMainWindowAgentStatusListeners(
       identityOnly,
       agentPresence
     } = row
+    if (!ownerWindowShowsAgentPane(state.core.runtime, { paneKey, worktreeId })) {
+      return
+    }
     // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
-    if (structuredHost || !ownerWindowShowsAgentPane(state.core.runtime, { paneKey, worktreeId })) {
+    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator (W25).
+    if (structuredHost) {
+      if (!providerSessionOnly && worktreeId) {
+        const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
+        if (
+          state.core.runtime?.windowOwnership.hasNonMainOwners() &&
+          ownerOfTab(ws, tabId) !== MAIN_WINDOW_KEY
+        ) {
+          windowTitleStatus.notifyWindowTitleAgentStatusEvent(
+            {
+              ...payload,
+              paneKey,
+              ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
+              ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
+              ...(identityOnly === true ? { identityOnly: true } : {})
+            },
+            ws,
+            { secondaryOnly: true }
+          )
+        } else {
+          windowTitleStatus.clearWindowTitleAgentStatus(paneKey)
+        }
+      }
       return
     }
     const launchConfig = state.core.runtime?.getLaunchStatementForPaneKey(

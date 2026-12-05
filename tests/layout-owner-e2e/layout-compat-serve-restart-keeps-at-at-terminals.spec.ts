@@ -24,13 +24,19 @@ const RESTART_ORDERS = [
   ['tab1', 'tab3', 'tab2']
 ]
 
-/** An untitled row is named by its list position ("Terminal 2"); kept, but position-free. */
+/** An untitled row is named by its repo folder (with optional ordinal suffix ` · N`); kept, but position-free. */
 function positionalTitle(title: string, index: number): string {
-  if (!/^Terminal \d+$/.test(title)) {
+  if (/^Terminal \d+$/.test(title)) {
+    expect(title).toBe(`Terminal ${index + 1}`)
+    return 'Terminal <position>'
+  }
+  const repoMatch = /^<repo>(?: · (\d+))?$/.exec(title)
+  if (!repoMatch) {
     return title
   }
-  expect(title).toBe(`Terminal ${index + 1}`)
-  return 'Terminal <position>'
+  const position = repoMatch[1] ? Number(repoMatch[1]) : 1
+  expect(position).toBe(index + 1)
+  return '<repo> <position>'
 }
 
 test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive a serve restart', async ({

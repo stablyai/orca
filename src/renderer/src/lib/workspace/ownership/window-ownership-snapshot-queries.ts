@@ -2,6 +2,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { structuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -81,6 +83,32 @@ export function ownerWindowKeyOfTab(
     const entries =
       snapshot.splitByWorkspace?.[workspaceIdentityForRenderer(workspaceKey, executionHostId)]
     const match = entries?.find((entry) => entry.tabIds.includes(tabId))
+    if (match) {
+      return match.windowKey
+    }
+  }
+  return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot)
+}
+
+/** Session-level owner lookup (renderer mirror of main's ownerOfTab for any chat tab id shape,
+ *  including reopened `agent-chat-tab-v1-<uuid>` tabs). */
+export function ownerWindowKeyOfAgentSession(
+  workspaceKey: string,
+  sessionId: string,
+  executionHostId: ExecutionHostId | null | undefined,
+  snapshot: WindowOwnershipSnapshot
+): string {
+  const entries =
+    snapshot.splitByWorkspace?.[workspaceIdentityForRenderer(workspaceKey, executionHostId)]
+  if (entries) {
+    const canonicalTabId = structuredAgentSessionTabId(sessionId)
+    const hostTabId = structuredAgentSessionHostTabId(sessionId)
+    const match = entries.find(
+      (entry) =>
+        entry.agentSessionIds?.includes(sessionId) === true ||
+        (entry.agentSessionIds === undefined &&
+          (entry.tabIds.includes(canonicalTabId) || entry.tabIds.includes(hostTabId)))
+    )
     if (match) {
       return match.windowKey
     }

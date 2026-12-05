@@ -93,3 +93,14 @@ export function registerUIHandlers(store: Store): void {
 export function isFullTrustUIRenderer(sender: FullTrustRendererSender): boolean {
   return isFullTrustRendererSender(sender)
 }
+
+export function isFullTrustUIRendererMainFrame(event: {
+  sender: FullTrustRendererSender & { mainFrame: unknown }
+  senderFrame: unknown
+}): boolean {
+  return (
+    isFullTrustUIRenderer(event.sender) &&
+    event.senderFrame != null &&
+    event.senderFrame === event.sender.mainFrame
+  )
+}

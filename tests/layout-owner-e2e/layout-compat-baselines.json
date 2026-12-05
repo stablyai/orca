@@ -1375,7 +1375,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal 1",
+                  "title": "<repo>",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -1384,7 +1384,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo> · 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1404,7 +1404,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal 1",
+                  "title": "<repo>",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -1413,7 +1413,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo> · 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1451,7 +1451,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal 1",
+                  "title": "<repo>",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -1460,7 +1460,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo> · 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1480,7 +1480,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal 1",
+                  "title": "<repo>",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -1489,7 +1489,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo> · 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1525,7 +1525,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1554,7 +1554,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1590,7 +1590,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1619,7 +1619,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1642,7 +1642,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1672,7 +1672,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1709,7 +1709,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1739,7 +1739,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1776,7 +1776,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1811,7 +1811,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1849,7 +1849,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1884,7 +1884,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1936,7 +1936,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1962,7 +1962,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -2424,7 +2424,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "pty@@1",
-                  "title": "host-made",
+                  "title": "<repo>",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.5,
@@ -2438,7 +2438,7 @@
                   "tab": "tab1",
                   "leaf": "leaf2",
                   "pty": "pty@@2",
-                  "title": "host-made",
+                  "title": "<repo>",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.5,
@@ -2715,7 +2715,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "pty@@1",
-                  "title": "host-made",
+                  "title": "<repo>",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.5,
@@ -2729,7 +2729,7 @@
                   "tab": "tab1",
                   "leaf": "leaf2",
                   "pty": "pty@@2",
-                  "title": "host-made",
+                  "title": "<repo>",
                   "tree": {
                     "split": "vertical",
                     "ratio": 0.5,
@@ -2905,7 +2905,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal 1",
+                  "title": "<repo>",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -2914,7 +2914,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo> · 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -2934,7 +2934,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal 1",
+                  "title": "<repo>",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -2943,7 +2943,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo> · 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -2981,7 +2981,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal 1",
+                  "title": "<repo>",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -2990,7 +2990,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo> · 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -3010,7 +3010,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal 1",
+                  "title": "<repo>",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -3019,7 +3019,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo> · 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -3055,7 +3055,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -3084,7 +3084,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -3120,7 +3120,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -3149,7 +3149,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -3172,7 +3172,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3202,7 +3202,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3239,7 +3239,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3269,7 +3269,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3306,7 +3306,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3341,7 +3341,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3379,7 +3379,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3414,7 +3414,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3466,7 +3466,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3492,7 +3492,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal 2",
+                  "title": "<repo>",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -3559,7 +3559,7 @@
                 "tab": "tab1",
                 "leaf": "leaf1",
                 "pty": "ptyServe1",
-                "title": "Terminal 1",
+                "title": "<repo>",
                 "tree": "leaf1",
                 "paneTitles": []
               },
@@ -3577,7 +3577,7 @@
                 "tab": "tab3",
                 "leaf": "leaf3",
                 "pty": "ptyServe2",
-                "title": "Terminal 3",
+                "title": "<repo> · 3",
                 "tree": "leaf3",
                 "paneTitles": []
               }
@@ -3594,13 +3594,13 @@
               "tab": "tab1",
               "leaf": "leaf1",
               "pty": "ptyServe1",
-              "title": "Terminal 1"
+              "title": "<repo>"
             },
             {
               "tab": "tab3",
               "leaf": "leaf3",
               "pty": "ptyServe2",
-              "title": "Terminal 3"
+              "title": "<repo> · 3"
             }
           ],
           "published": {
@@ -3662,7 +3662,7 @@
                 "tab": "tab1",
                 "leaf": "leaf1",
                 "pty": "ptyServe1",
-                "title": "Terminal <position>",
+                "title": "<repo> <position>",
                 "tree": "leaf1",
                 "paneTitles": []
               },
@@ -3680,7 +3680,7 @@
                 "tab": "tab3",
                 "leaf": "leaf3",
                 "pty": "ptyServe2",
-                "title": "Terminal <position>",
+                "title": "<repo> <position>",
                 "tree": "leaf3",
                 "paneTitles": []
               }
@@ -3697,13 +3697,13 @@
               "tab": "tab1",
               "leaf": "leaf1",
               "pty": "ptyServe1",
-              "title": "Terminal 1"
+              "title": "<repo>"
             },
             {
               "tab": "tab3",
               "leaf": "leaf3",
               "pty": "ptyServe2",
-              "title": "Terminal 3"
+              "title": "<repo> · 3"
             }
           ],
           "published": {

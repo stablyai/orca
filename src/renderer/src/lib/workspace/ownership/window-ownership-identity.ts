@@ -1,16 +1,13 @@
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 
-export type RendererWindowKind = PreloadWindowKind | 'bot'
-
 export function currentWindowKey(): string {
   const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined
   return typeof raw === 'string' && raw.length > 0 ? raw : MAIN_WINDOW_KEY
 }
 
-export function currentWindowKind(): RendererWindowKind {
-  const raw: string | undefined =
-    typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
+export function currentWindowKind(): PreloadWindowKind {
+  const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
   return raw === 'workspace' ||
     raw === 'project' ||
     raw === 'bot' ||

@@ -2,7 +2,6 @@ import { releaseWindowClaims } from '../../../shared/window-ownership/window-cla
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
-  isStage1WindowClaim,
   parseWindowClaim,
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
@@ -25,7 +24,7 @@ export function computeWindowMoveDestinations(
   rawItem: unknown
 ): WindowMoveDestinationsResult {
   const parsed = parseWindowClaim(rawItem)
-  if (!parsed || !isStage1WindowClaim(parsed)) {
+  if (!parsed || parsed.kind === 'group') {
     return { currentOwnerWindowKey: MAIN_WINDOW_KEY, canOpenInNewWindow: false, destinations: [] }
   }
 
@@ -88,7 +87,11 @@ export function computeWindowMoveDestinations(
         })
       } else if (ports.windows.isLive(postReleaseOwner)) {
         const targetPrimary = state.claimsByWindow.get(postReleaseOwner)?.[0]
-        if (targetPrimary?.kind === 'project' || targetPrimary?.kind === 'workspace') {
+        if (
+          targetPrimary?.kind === 'project' ||
+          targetPrimary?.kind === 'bot' ||
+          targetPrimary?.kind === 'workspace'
+        ) {
           destinations.push({
             kind: targetPrimary.kind,
             windowKey: postReleaseOwner,

@@ -88,12 +88,16 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
   open: async ({ flags, client, cwd, json }) => {
     const newWindow = flags.get('new-window') === true
     const hasTarget =
-      flags.has('target') || flags.has('project') || flags.has('worktree') || flags.has('host')
+      flags.has('target') ||
+      flags.has('project') ||
+      flags.has('worktree') ||
+      flags.has('bot') ||
+      flags.has('host')
     if (!newWindow) {
       if (hasTarget) {
         throw new RuntimeClientError(
           'invalid_argument',
-          'Pass --new-window to open a project or workspace in a new window. Usage: orca open --new-window <project|workspace>'
+          'Pass --new-window to open a project, workspace, or bot in a new window. Usage: orca open --new-window [<project|workspace> | --bot <bot>]'
         )
       }
       const result = await client.openOrca()

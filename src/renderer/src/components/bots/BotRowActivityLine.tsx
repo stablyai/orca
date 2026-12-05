@@ -13,7 +13,7 @@ import {
 } from '@/lib/bot-catalog'
 import { usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
-import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'
@@ -30,6 +30,11 @@ import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-ro
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
+import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
 import { useBotHomeStatus } from './use-bot-home-status'
 import {
   botRowLimit,
@@ -71,21 +76,38 @@ export function useBotRowLine(
       })
     )
   )
+  const homeWorkspaceId = folderWorkspaceKey(home.id)
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownershipSnapshot)
   // The rest of its home's open sessions (runs, Look around), which count only as needing you or working.
   const homeEntries = useAppStore((state) =>
-    bot.paused
-      ? NO_ENTRIES
-      : selectLiveAgentStatusEntriesForWorktree(state, folderWorkspaceKey(home.id))
+    bot.paused ? NO_ENTRIES : selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)
+  )
+  // When another window owns the home, stand-ins are fenced there; read live chat rows from the feed.
+  const feedEntries = useBotHomeFeedAgentStatusEntries(
+    bot,
+    homeWorkspaceId,
+    !bot.paused && !ownedHere
   )
   // Other people's chats and workers in the Home are theirs, not this reader's work.
   const others = useBotOthersWorkScope(bot)
   const entries = useMemo(() => {
-    const own = new Set(ownEntries.map((entry) => entry.paneKey))
-    return [
-      ...ownEntries,
-      ...homeEntries.filter((entry) => !own.has(entry.paneKey) && !others.hasPane(entry.paneKey))
-    ]
-  }, [ownEntries, homeEntries, others])
+    const seen = new Set(ownEntries.map((entry) => entry.paneKey))
+    const merged: AgentStatusEntry[] = [...ownEntries]
+    for (const entry of homeEntries) {
+      if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
+        seen.add(entry.paneKey)
+        merged.push(entry)
+      }
+    }
+    for (const entry of feedEntries) {
+      if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
+        seen.add(entry.paneKey)
+        merged.push(entry)
+      }
+    }
+    return merged
+  }, [ownEntries, homeEntries, feedEntries, others])
   const sessionIds = useMemo(
     () =>
       bot.paused
@@ -163,8 +185,14 @@ export function useBotRowLine(
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
-export function botRowLineAge(line: BotRowLine | null, now: number): string | null {
-  return line?.kind === 'activity' && line.at !== null ? formatShortTimeAgo(line.at, now) : null
+export function botRowLineAge(
+  line: BotRowLine | null,
+  now: number,
+  intlLocale: string
+): string | null {
+  return line?.kind === 'activity' && line.at !== null
+    ? formatUiShortTimeAgo(line.at, intlLocale, now)
+    : null
 }
 
 /** The second line: its text truncates first, the trailing control stays. */

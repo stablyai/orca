@@ -19,10 +19,10 @@ import {
   isProjectWindow,
   isSetWindow,
   isSingleWorkspaceWindow,
-  isTabWindow,
-  type RendererWindowKind
+  isTabWindow
 } from './window-ownership-identity'
 import {
+  ownerWindowKeyOfAgentSession as resolveAgentSessionOwnerKey,
   ownerWindowKeyOfProject as resolveProjectOwnerKey,
   ownerWindowKeyOfTab as resolveTabOwnerKey,
   ownerWindowKeyOfWorkspace as resolveWorkspaceOwnerKey,
@@ -40,8 +40,7 @@ export {
   isSingleWorkspaceWindow,
   isTabWindow,
   workspaceIdentityForRenderer,
-  workspaceRefForRenderer,
-  type RendererWindowKind
+  workspaceRefForRenderer
 }
 
 export {
@@ -231,6 +230,15 @@ export function ownerWindowKeyOfTab(
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): string {
   return resolveTabOwnerKey(workspaceKey, tabId, executionHostId, snapshot)
+}
+
+export function ownerWindowKeyOfAgentSession(
+  workspaceKey: string,
+  sessionId: string,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): string {
+  return resolveAgentSessionOwnerKey(workspaceKey, sessionId, executionHostId, snapshot)
 }
 
 export function isTabOwnedByThisWindow(

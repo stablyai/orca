@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
+import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import Sidebar from '../components/sidebar/index'
@@ -23,6 +24,7 @@ import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import { WorkspaceWindowHeader } from './chrome/WorkspaceWindowHeader'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
+import type { LeftSidebarStyleVariables } from './appearance/left-sidebar-appearance'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
@@ -156,6 +158,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />
+      <SlackSetupMount />
       <Suspense fallback={null}>
         <GitHubInstallMount />
       </Suspense>
@@ -198,6 +201,14 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
+  const roundContentLeftCorners =
+    !layout.workspaceWindowMode && layout.showSidebar && layout.sidebarOpen
+  const leftSidebarBackdropColor = layout.leftSidebarStyle?.['--worktree-sidebar']
+  const workspaceShellRowStyle: LeftSidebarStyleVariables | undefined =
+    roundContentLeftCorners && leftSidebarBackdropColor
+      ? { '--workspace-left-corner-backdrop': leftSidebarBackdropColor }
+      : undefined
+
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
     <RecoverableRenderErrorBoundary
@@ -218,7 +229,6 @@ export function AppWorkspaceShell(props: {
         }
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
-        data-rail-page-active={layout.listHiddenByRailPage ? '' : undefined}
       >
         {/* A workspace window, or a bot window with its sidebar hidden, shows the slim top header. */}
         {layout.showsSlimWorkspaceHeader ? <WorkspaceWindowHeader layout={layout} /> : null}
@@ -255,7 +265,12 @@ export function AppWorkspaceShell(props: {
                 {titlebarMainStrip}
               </div>
             ) : null}
-            <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+            <div
+              className={`flex flex-row flex-1 min-h-0 overflow-hidden${
+                roundContentLeftCorners ? ' workspace-shell-row-rounded-left' : ''
+              }`}
+              style={workspaceShellRowStyle}
+            >
               {!layout.workspaceWindowMode ? (
                 <AppShellLeftColumn
                   layout={layout}
@@ -270,7 +285,9 @@ export function AppWorkspaceShell(props: {
                 />
               ) : null}
               <div
-                className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
+                className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
+                  roundContentLeftCorners ? ' workspace-shell-content-rounded-left' : ''
+                }`}
                 data-workspace-shell-content=""
               >
                 {/* Every page sits under the top bar; window controls and board sheets rely on it. */}

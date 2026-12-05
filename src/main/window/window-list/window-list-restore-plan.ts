@@ -17,8 +17,9 @@ import {
 const KIND_RESTORE_RANK: Record<FullAppWindowKind, number> = {
   main: 0,
   project: 1,
-  workspace: 2,
-  tab: 3
+  bot: 2,
+  workspace: 3,
+  tab: 4
 }
 
 export type PlanWindowRestoreOptions = {

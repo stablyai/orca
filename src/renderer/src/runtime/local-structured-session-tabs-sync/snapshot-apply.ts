@@ -6,6 +6,10 @@ import { markStructuredAgentSessionLaunchesPublished } from '../../lib/agent-ses
 import type { WorktreeRuntimeOwnerState } from '../../lib/workspace/ownership/worktree-runtime-owner-state'
 import { getExecutionHostIdForWorktree } from '../../lib/workspace/ownership/worktree-runtime-owner'
 import {
+  isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow
+} from '../../lib/workspace/ownership/window-ownership-client'
+import {
   applyWebSessionTabsSnapshotWithContext,
   syncDrawnWebSessionTabsSnapshotLedgers
 } from '../web-session-tabs-sync/snapshots/apply-snapshot'
@@ -165,6 +169,13 @@ export function applyLocalStructuredSessionTabSnapshots<
     if (getExecutionHostIdForWorktree(current, snapshot.worktree) !== 'local') {
       continue
     }
+    // When main owns layout, skip workspaces owned by another window so we never re-inject their tabs here.
+    const ownedHere = isWorkspaceOwnedByThisWindow(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
+    const inTabWindowHere =
+      !ownedHere && isCurrentTabWindowWorkspace(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && !ownedHere && !inTabWindowHere) {
+      continue
+    }
     // Forced none-epoch placeholders prove no absence: neither apply nor record, which would retire the renderer epoch. Retain cursor to fence genuinely stale frames.
     if (!hostSnapshotAffirmsWorktreeContents(snapshot)) {
       continue
@@ -198,7 +209,7 @@ export function applyLocalStructuredSessionTabSnapshots<
       continue
     }
     const effectiveSnapshot = suppressCancelledStructuredSessionTabs(snapshot, { kind: 'local' })
-    const drawn = options.framesDraw?.(snapshot.worktree) === true
+    const drawn = inTabWindowHere || options.framesDraw?.(snapshot.worktree) === true
     const existingTabs = current.unifiedTabsByWorktree[snapshot.worktree]
     if (
       sameVersion &&

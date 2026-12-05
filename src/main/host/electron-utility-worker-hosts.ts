@@ -7,6 +7,7 @@ import {
   BACKGROUND_WORKER_RETRY_CHANNEL
 } from '../../shared/background-worker/background-worker-pause-channels'
 import { UtilityWorkerHost } from '../utility-worker-host/utility-worker-host'
+import type { HostedWorkerThread } from '../utility-worker-host/utility-worker-host-protocol'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -24,11 +25,15 @@ import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
 import {
+  installWorktreeStatWorker,
+  resetWorktreeStatFallback
+} from '../ipc/worktrees/stat-worker/worktree-stat-client'
+import {
+  retireWorktreeCatalogWorker,
   setWorktreeCatalogWorkerSpawner,
   shutdownWorktreeCatalogWorkerTransport
 } from '../workspaces/catalog/worker/worktree-catalog-host-transport'
 
-const WORKTREE_CATALOG_HOST_NAME = 'Orca Worktree Catalog Host'
 const WORKTREE_CATALOG_REPLY_CREDIT_BYTES = 32 * 2 ** 20
 
 const CRASH_LIMIT = 3
@@ -87,23 +92,40 @@ export function installElectronJournalReaderHost(): void {
 }
 
 /**
- * Whole-transcript parses and tree scans get their own process, apart from chat reads, so an OOM
- * in one never stops the other. Repeated crashes pause it until a user asks again.
+ * Whole-transcript parses, tree scans and worktree catalog classification share one utility
+ * process, apart from chat reads, so an OOM in one never stops the other. Repeated crashes pause
+ * heavy work until a user asks again, while catalog listing stays off main on an in-process worker
+ * thread until the shared host resumes.
  */
 export function installElectronHeavyWorkerHost(): void {
+  let catalogFallback: HostedWorkerThread | undefined
   const host = new UtilityWorkerHost(
     HEAVY_WORKER_HOST_NAME,
     hostEntry,
-    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
+    ({ filename, name, workerData }) => {
+      // Unavailable/backing-off stat reads fall back to main's shared FS semaphore, never an in-process thread.
+      if (name === 'orca-worktree-stat') {
+        throw new Error('Worktree stat worker requires the utility host')
+      }
+      return spawnWorkerThread(filename, { name, workerData })
+    },
     undefined,
     {
       crashes: CRASH_LIMIT,
       windowMs: CRASH_WINDOW_MS,
       message: `Paused after crashing ${CRASH_LIMIT} times in 5 minutes. Try again to resume.`,
       onPause: () => broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL),
-      onResume: () => broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
+      onResume: () => {
+        resetWorktreeStatFallback()
+        if (catalogFallback) {
+          retireWorktreeCatalogWorker(catalogFallback)
+          catalogFallback = undefined
+        }
+        broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
+      }
     }
   )
+  app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
   ipcMain.removeHandler(BACKGROUND_WORKER_RETRY_CHANNEL)
   ipcMain.handle(BACKGROUND_WORKER_RETRY_CHANNEL, () => host.retry())
   ipcMain.removeHandler(BACKGROUND_WORKER_IS_PAUSED_CHANNEL)
@@ -117,38 +139,34 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
-}
-
-/** Keeps heavy worktree listing classification off Electron main; repeated crashes fall back in-process. */
-export function installElectronWorktreeCatalogHost(): void {
-  const host = new UtilityWorkerHost(
-    WORKTREE_CATALOG_HOST_NAME,
-    hostEntry,
-    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
-    undefined,
-    {
-      crashes: CRASH_LIMIT,
-      windowMs: CRASH_WINDOW_MS,
-      message: `Worktree catalog host paused after crashing ${CRASH_LIMIT} times in 5 minutes.`,
-      onPause: () => {
-        setWorktreeCatalogWorkerSpawner(null)
-        console.warn(
-          `[${WORKTREE_CATALOG_HOST_NAME}] paused after repeated crashes; using in-process listing`
-        )
-      },
-      onResume: () => undefined
-    },
-    WORKTREE_CATALOG_REPLY_CREDIT_BYTES
-  )
-  app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
-  setWorktreeCatalogWorkerSpawner(() =>
-    host.spawn({
-      filename: resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'worktree-catalog-worker-entry.js'
-      ),
+  installWorktreeStatWorker(() => {
+    const filename = resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      'worktree-stat-worker-entry.js'
+    )
+    return host.spawn({ filename, name: 'orca-worktree-stat', ...largeSendLog() })
+  })
+  setWorktreeCatalogWorkerSpawner(() => {
+    const filename = resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      'worktree-catalog-worker-entry.js'
+    )
+    // A paused heavy host still keeps catalog classification off main on an in-process worker thread.
+    if (host.pauseMessage !== null) {
+      const fallback = spawnWorkerThread(filename, { name: 'orca-worktree-catalog' })
+      catalogFallback = fallback
+      fallback.once('exit', () => {
+        if (catalogFallback === fallback) {
+          catalogFallback = undefined
+        }
+      })
+      return fallback
+    }
+    return host.spawn({
+      filename,
       name: 'orca-worktree-catalog',
+      relayBudgetBytes: WORKTREE_CATALOG_REPLY_CREDIT_BYTES,
       ...largeSendLog()
     })
-  )
+  })
 }

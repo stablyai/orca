@@ -81,6 +81,18 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.c0909c686e', 'Codex Usage')}
           </DropdownMenuCheckboxItem>
         )}
+        {isStatusBarItemAvailable('gemini', detectedAgentIds) && (
+          <DropdownMenuCheckboxItem
+            checked={statusBarItems.includes('gemini')}
+            onCheckedChange={() => {
+              recordFeatureInteraction('usage-tracking')
+              toggleStatusBarItem('gemini')
+            }}
+          >
+            <AgentIcon agent="gemini" size={14} />
+            {t('auto.components.status.bar.StatusBar.c1df0d67ec', 'Gemini Usage')}
+          </DropdownMenuCheckboxItem>
+        )}
         {isAntigravityStatusBarItemAvailable(
           detectedAgentIds,
           ownerUsage.rateLimits.antigravity,

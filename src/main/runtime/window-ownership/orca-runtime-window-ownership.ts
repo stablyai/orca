@@ -17,6 +17,10 @@ import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/wor
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-stream'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
+import {
+  prunePendingWorktreesForItemGone,
+  watchBotsDisabledForOwnership
+} from './runtime-window-ownership-bot-catalog'
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -34,7 +38,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
     resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
-    apply: (command, run) => this.applyLayoutCommand(command, run)
+    apply: (command, run) => this.applySplitWorkspaceCommand(command, run)
   })
   private ownStoreInstallationId: string | undefined
   private readonly pendingCreatedWorktrees = new Map<WorkspaceIdentity, Worktree>()
@@ -72,7 +76,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           await this.listResolvedWorktrees()
         },
         getPendingCreatedWorktrees: () => this.pendingCreatedWorktrees,
-        getOwnInstallationId: () => this.ownStoreInstallationId
+        getOwnInstallationId: () => this.ownStoreInstallationId,
+        areBotsEnabled: () => this.bots.enabled(),
+        getPairedBotRosters: () => this.pairedBotRosters.lastRead()
       })
     })
     for (const pty of this.ptysById.values()) {
@@ -144,16 +150,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         this.windowOwnership.scheduleMembershipReconcile()
       )
       const unsubGone = onOwnershipItemGone((event) => {
-        if (event.kind === 'workspace') {
-          this.pendingCreatedWorktrees.delete(workspaceIdentityOf(event.hostId, event.workspaceKey))
-        } else if (event.kind === 'project') {
-          for (const [identity, wt] of this.pendingCreatedWorktrees) {
-            if (wt.hostId === event.hostId && wt.repoId === event.repoId) {
-              this.pendingCreatedWorktrees.delete(identity)
-            }
-          }
-        }
+        prunePendingWorktreesForItemGone(this.pendingCreatedWorktrees, event)
         this.windowOwnership.itemGone(event)
+      })
+      const unsubBotsOff = watchBotsDisabledForOwnership({
+        onClientEvent: (listener, options) => this.onClientEvent(listener, options),
+        isBotsEnabled: () => this.bots.enabled(),
+        onBotsDisabled: () => {
+          void this.windowOwnership.dropAllBotClaims()
+        }
       })
       // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(() =>
@@ -163,6 +168,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         unsubRows?.()
         unsubPaired?.()
         unsubGone()
+        unsubBotsOff()
         unsubLayout()
       }
     })
@@ -233,7 +239,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
   applyLayoutCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
   ): Promise<LayoutApplyReply> {
     const placed = this.splitWorkspaces.withOwnerPlacement(command, run)
     return (
@@ -243,7 +249,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   protected abstract applyRoutedLayoutCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
   ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {

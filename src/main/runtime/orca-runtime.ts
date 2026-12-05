@@ -66,6 +66,7 @@ import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
+import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
@@ -219,6 +220,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
     this.wireWindowOwnership()
+    this.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => this.bots))
   }
 
   protected override getOwnershipLayoutStream = () => this.workspaceLayoutStream
@@ -231,29 +233,29 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   )
 
   /** Subscribe from first use; returns the release function. */
-  subscribeStructuredAgentAvailability(read: AvailabilityReader): () => void {
-    return this.structuredAgentAvailability.subscribe(read)
-  }
+  subscribeStructuredAgentAvailability = (read: AvailabilityReader): (() => void) =>
+    this.structuredAgentAvailability.subscribe(read)
 
   /** Whether a layout-owning window can show a tab before process creation. */
-  canPublishAgentLaunchTab(): boolean {
-    return Boolean(this.notifier?.publishAgentLaunchTab && this.hasAuthoritativeWindow())
-  }
+  canPublishAgentLaunchTab = (): boolean =>
+    Boolean(this.notifier?.publishAgentLaunchTab && this.hasAuthoritativeWindow())
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
-  publishAgentLaunchTab(
+  publishAgentLaunchTab = (
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
-  ): Promise<AgentLaunchTabPublished> | null {
-    const notifier = this.windowNotifierFor(request.worktreeId)
-    return this.hasAuthoritativeWindow()
-      ? (notifier?.publishAgentLaunchTab?.(request) ?? null)
+  ): Promise<AgentLaunchTabPublished> | null =>
+    this.hasAuthoritativeWindow()
+      ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab?.(request) ?? null)
       : null
-  }
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it. */
   focusLaunchedChatInHostWindow(worktreeId: string, sessionId: string): void {
     const tabId = structuredAgentSessionHostTabId(sessionId)
-    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, { userInitiated: true })
+    const notifier = this.windowNotifierFor(worktreeId)
+    notifier?.focusEditorTab?.(tabId, worktreeId, { userInitiated: true })
+    if (notifier) {
+      this.windowOwnership.focusSecondaryTabOwner(this.resolveWorkspaceIdentity(worktreeId), tabId)
+    }
   }
 
   /** Retain final verdicts, clear settled ones, and remove withdrawn panes without removing split siblings. */
@@ -315,7 +317,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   /** Apply a window command to the partitions that hold its tab. */
   protected async applyRoutedLayoutCommand(
     command: Layout.WindowLayoutCommand,
-    run?: Pick<Layout.LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+    run?: Pick<Layout.LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
   ): Promise<LayoutApplyReply> {
     // Wait for live terminal placement before creating the first workspace surface.
     const placing = this.livePlacementSettledFor(command)

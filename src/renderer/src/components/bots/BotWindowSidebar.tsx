@@ -257,7 +257,11 @@ export function BotWindowSidebarView({
 }
 
 /** Scoped sidebar for a popped-out bot window: header + always-unfolded chats and workers, no app rows. */
-export function BotWindowSidebar({ onOpenBot }: { onOpenBot: () => void }): React.JSX.Element {
+export default function BotWindowSidebar({
+  onOpenBot
+}: {
+  onOpenBot: () => void
+}): React.JSX.Element {
   const { claim, bot, home } = useCurrentWindowBot()
   return <BotWindowSidebarView bot={bot} home={home} claim={claim} onOpenBot={onOpenBot} />
 }

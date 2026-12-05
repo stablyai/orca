@@ -1,3 +1,4 @@
+import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
@@ -348,6 +349,7 @@ export class BotController {
       }
       store.removeBot(bot)
       await persistBotStore(store)
+      notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }

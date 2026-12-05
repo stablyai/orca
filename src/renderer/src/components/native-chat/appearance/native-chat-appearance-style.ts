@@ -18,6 +18,12 @@ import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
 import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
+import {
+  CHAT_FAINT_MIX,
+  CHAT_HINT_MIX_TOKEN,
+  TERMINAL_CHAT_MUTED_MIX,
+  terminalChatHintMix
+} from '@/app-shell/appearance/chat-hint-mix'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
@@ -153,18 +159,18 @@ function applyTerminalChatColors(
       '--text-link': 'initial',
       '--chat-source-background': background,
       '--chat-source-foreground': foreground,
-      '--chat-source-muted-foreground':
-        'color-mix(in srgb, var(--chat-source-foreground) 62%, var(--chat-canvas))',
+      '--chat-source-muted-foreground': `color-mix(in srgb, var(--chat-source-foreground) ${TERMINAL_CHAT_MUTED_MIX}%, var(--chat-canvas))`,
       // Why only here: under the Match Terminal app theme the root already carries a checked mix.
       '--chat-selection-mix': `${terminalChatSelectionMix(
         { foreground, background },
         light ? 'light' : 'dark'
-      )}%`
+      )}%`,
+      [CHAT_HINT_MIX_TOKEN]: `${terminalChatHintMix({ foreground, background }, light ? 'light' : 'dark')}%`
     })
   }
   Object.assign(style, {
     '--chat-canvas-mix': '0%',
-    '--chat-faint-mix': light ? '100%' : '83%',
+    '--chat-faint-mix': `${CHAT_FAINT_MIX[light ? 'light' : 'dark']}%`,
     '--chat-user-mix': light ? '4%' : '7%',
     '--chat-user-border-mix': light ? '7%' : '6%',
     '--chat-code-mix': light ? '2%' : '3.5%',

@@ -137,6 +137,7 @@ export async function createRuntime(
     headless?: boolean
     getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
     getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
+    getPublicAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string | (() => Promise<string | null>)
@@ -152,6 +153,7 @@ export async function createRuntime(
     {
       getAgentStatusSnapshot: options.getAgentStatusSnapshot,
       getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
+      getPublicAgentStatusSnapshotForPane: options.getPublicAgentStatusSnapshotForPane,
       checkHookAgentPresence: options.checkHookAgentPresence,
       attestAgentHookCompatibilityAuthority: ({ paneKey }) =>
         paneKey === PANE_KEY || paneKey.startsWith(`${SECOND_TAB_ID}:`)
@@ -223,7 +225,9 @@ export async function createRuntime(
         paneRuntimeId: 1,
         ptyId: PTY_ID
       }
-    ]
+    ],
+    // Under ORCA_LAYOUT_OWNER=main, mountedLeaves tells main this pane is live rather than cold-parked.
+    mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }]
   })
   return { runtime, write, requestRepaint }
 }
@@ -280,6 +284,10 @@ export async function registerSecondPane(
         paneRuntimeId: 2,
         ptyId: SECOND_PTY_ID
       }
+    ],
+    mountedLeaves: [
+      ...(includeFirstPane ? [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }] : []),
+      { tabId: SECOND_TAB_ID, leafId, paneRuntimeId: 2 }
     ]
   })
 }
