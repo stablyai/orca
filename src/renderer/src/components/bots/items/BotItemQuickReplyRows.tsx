@@ -13,6 +13,8 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
+import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
+import { useNativeChatDictation } from '../../native-chat/composer/editor/use-native-chat-dictation'
 
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
@@ -103,6 +105,7 @@ export function BotItemQuickReplyRows({
   const ownRows = useRef<HTMLDivElement | null>(null)
   const rows = rowsRef ?? ownRows
   const field = useRef<HTMLInputElement | null>(null)
+  const dictation = useNativeChatDictation(field, false)
   const replies = orderedReplies(quickReplies)
   const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
@@ -355,6 +358,14 @@ export function BotItemQuickReplyRows({
                   sendOther()
                 }
               }}
+            />
+            <NativeChatDictationButton
+              disabled={dictation.dictationDisabled}
+              isDictating={dictation.isDictating}
+              isHoldMode={dictation.isDictationHoldMode}
+              onToggle={dictation.toggleDictation}
+              onHoldStart={dictation.startHoldDictation}
+              onHoldEnd={dictation.stopHoldDictation}
             />
             {!multi && other.trim() ? (
               <button

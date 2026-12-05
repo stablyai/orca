@@ -1,5 +1,5 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { useId, type RefObject } from 'react'
+import { useId, useRef, type RefObject } from 'react'
 import { Check, Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
@@ -8,6 +8,8 @@ import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt
 import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
 import { useNativeChatHiddenCharactersNotice } from '../composer/controls/use-native-chat-composer-notice'
 import { NativeChatComposerNotices } from '../composer/controls/NativeChatComposerNotices'
+import { NativeChatDictationButton } from '../composer/controls/NativeChatDictationButton'
+import { useNativeChatDictation } from '../composer/editor/use-native-chat-dictation'
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
@@ -52,6 +54,16 @@ export function NativeChatQuestionAnswerField({
   onAttachStart?: () => void
 }): React.JSX.Element {
   const scopeKey = `${useId()}:${step}`
+  const ownRef = useRef<HTMLTextAreaElement>(null)
+  const fieldRef = inputRef ?? ownRef
+  const dictation = useNativeChatDictation(fieldRef, disabled)
+  // Dictating is typing here: it cancels a pending auto-advance like a click in the field. A live
+  // recording keeps its mic while the card sends, and must not change the picked answer then.
+  const chooseForDictation = (): void => {
+    if (!disabled) {
+      onPointerChoose()
+    }
+  }
   const notice = useNativeChatHiddenCharactersNotice(scopeKey, value)
   // Pasted or dropped text loses hidden characters as the composer's does; Enter submits, so a
   // one-line field turns line breaks into spaces. Edits in place so a mid-draft paste keeps the caret.
@@ -91,7 +103,7 @@ export function NativeChatQuestionAnswerField({
         {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
         {multiline ? (
           <ImeTextarea
-            ref={inputRef}
+            ref={fieldRef}
             dir="auto"
             data-native-chat-answer-field
             data-native-chat-dock-content
@@ -106,7 +118,7 @@ export function NativeChatQuestionAnswerField({
           />
         ) : (
           <ImeTextarea
-            ref={inputRef}
+            ref={fieldRef}
             dir="auto"
             rows={1}
             onFocus={revealGrownField}
@@ -144,6 +156,22 @@ export function NativeChatQuestionAnswerField({
             }}
           />
         ) : null}
+        <span className={cn('shrink-0', !multiline && '-my-1')}>
+          <NativeChatDictationButton
+            disabled={dictation.dictationDisabled}
+            isDictating={dictation.isDictating}
+            isHoldMode={dictation.isDictationHoldMode}
+            onToggle={() => {
+              chooseForDictation()
+              dictation.toggleDictation()
+            }}
+            onHoldStart={() => {
+              chooseForDictation()
+              dictation.startHoldDictation()
+            }}
+            onHoldEnd={dictation.stopHoldDictation}
+          />
+        </span>
       </div>
       <NativeChatComposerNotices notices={notice ? [notice] : []} className="mx-3.5 mt-2" />
     </>

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 
 afterEach(cleanup)
@@ -23,7 +24,7 @@ function Controlled({ onOther }: { onOther: (words: string) => void }): React.JS
 
 it('leaves a controlled Other… field to its owner, so a refused answer keeps its words', () => {
   const onOther = vi.fn()
-  render(<Controlled onOther={onOther} />)
+  render(<Controlled onOther={onOther} />, { wrapper: TooltipProvider })
   const field = screen.getByRole<HTMLInputElement>('textbox')
   fireEvent.keyDown(field, { key: 'Enter' })
   expect(onOther).toHaveBeenCalledWith('a long answer')
@@ -39,7 +40,8 @@ it('clears its own Other… field once the answer goes', () => {
       onPick={() => {}}
       onOther={onOther}
       onAnswerInBox={() => {}}
-    />
+    />,
+    { wrapper: TooltipProvider }
   )
   const field = screen.getByRole<HTMLInputElement>('textbox')
   fireEvent.change(field, { target: { value: 'my words' } })
@@ -60,7 +62,8 @@ it('wraps long option labels instead of truncating on both Items page and popove
         onOther={() => {}}
         onAnswerInBox={() => {}}
         surface={surface}
-      />
+      />,
+      { wrapper: TooltipProvider }
     )
     const optionText = view.getByText(longLabel)
     expect(optionText.className).toContain('whitespace-normal')
