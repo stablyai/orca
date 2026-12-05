@@ -6,13 +6,11 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   wslHostDeferredUpdateAction,
+  wslHostDeferredUpdateLine,
   wslHostDeferredUpdateRequest,
+  wslHostUpdateAnywayMessage,
   wslHostUpdateAnywayRequest
 } from './wsl-host-deferred-update-action'
-import {
-  wslHostDeferredUpdateLine,
-  wslHostUpdateAnywayMessage
-} from './wsl-host-deferred-update-copy'
 
 const deferred = (
   code: string,

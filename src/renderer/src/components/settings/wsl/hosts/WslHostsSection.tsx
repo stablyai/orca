@@ -25,12 +25,10 @@ import { HostRemoveDialog } from '../../../sidebar/host-lifecycle/HostRemoveDial
 import { WslHostRestartAsWslHostDialog } from './WslHostRestartAsWslHostDialog'
 import {
   wslHostDeferredUpdateAction,
+  wslHostDeferredUpdateLine,
+  wslHostUpdateAnywayMessage,
   wslHostUpdateAnywayRequest
 } from './wsl-host-deferred-update-action'
-import {
-  wslHostDeferredUpdateLine,
-  wslHostUpdateAnywayMessage
-} from './wsl-host-deferred-update-copy'
 import { WslHostDeferredUpdateButton } from './WslHostDeferredUpdateButton'
 import {
   openWslHostsExperimentalSetting,
