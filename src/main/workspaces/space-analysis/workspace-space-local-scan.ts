@@ -1,6 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import { platform } from 'node:process'
-import type { Dirent } from 'node:fs'
+import type { BigIntStats, Dirent, Stats } from 'node:fs'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorkspaceSpaceWorktree } from '../../../shared/workspace-disk-space/workspace-space-types'
@@ -30,6 +30,11 @@ import { openDirectory } from '../../../shared/open-directory'
 
 const LOCAL_FS_CONCURRENCY = 48
 
+function localSizeBytes(stats: Stats | BigIntStats): number {
+  // POSIX stat reports allocated blocks in 512-byte units; Windows keeps its logical-size fallback.
+  return platform === 'win32' ? Number(stats.size) : Number(stats.blocks) * 512
+}
+
 function normalizeDuPath(pathValue: string): string {
   const separator = platform === 'win32' ? '\\' : '/'
   const trimmed = pathValue.replace(new RegExp(`${escapeRegex(separator)}+$`), '')
@@ -53,6 +58,7 @@ async function scanLocalEntry(
   name: string,
   signal?: AbortSignal
 ): Promise<WorkspaceSpaceEntryScan> {
+  const seenHardLinks = new Set<string>()
   return scanWorkspaceSpaceEntryTree<Dirent>({
     rootPath: entryPath,
     rootName: name,
@@ -61,14 +67,17 @@ async function scanLocalEntry(
     entryName: (entry) => entry.name,
     joinPath: joinWorkspaceFilesystemPath,
     classifyEntry: async (path) => {
-      const stats = await lstat(path)
+      const stats = platform === 'win32' ? await lstat(path) : await lstat(path, { bigint: true })
       throwIfWorkspaceSpaceScanAborted(signal)
-      if (stats.isSymbolicLink()) {
-        return { kind: 'symlink', sizeBytes: stats.size }
+      const kind = stats.isSymbolicLink() ? 'symlink' : stats.isDirectory() ? 'directory' : 'file'
+      if (platform !== 'win32' && kind !== 'directory' && stats.nlink > 1 && stats.ino !== 0n) {
+        const identity = `${stats.dev}:${stats.ino}`
+        if (seenHardLinks.has(identity)) {
+          return { kind, sizeBytes: 0 }
+        }
+        seenHardLinks.add(identity)
       }
-      return stats.isDirectory()
-        ? { kind: 'directory', sizeBytes: stats.size }
-        : { kind: 'file', sizeBytes: stats.size }
+      return { kind, sizeBytes: localSizeBytes(stats) }
     },
     readDirectory: (path) => openDirectory(path),
     checkCancelled: () => throwIfWorkspaceSpaceScanAborted(signal),
@@ -82,23 +91,20 @@ async function scanLocalTopLevelEntry(
   name: string,
   duSizes: Map<string, number>,
   signal?: AbortSignal
-): Promise<WorkspaceSpaceEntryScan> {
+): Promise<WorkspaceSpaceEntryScan | null> {
   throwIfWorkspaceSpaceScanAborted(signal)
   const stats = await lstat(entryPath)
   throwIfWorkspaceSpaceScanAborted(signal)
-  if (stats.isSymbolicLink()) {
-    return { name, path: entryPath, kind: 'symlink', sizeBytes: stats.size, skippedEntryCount: 0 }
+  const kind = stats.isSymbolicLink() ? 'symlink' : stats.isDirectory() ? 'directory' : 'file'
+  // du cannot identify these directory names or tell us which subtree got a top-level hard link's blocks.
+  if (kind === 'directory' ? /[\r\n]/.test(name) : stats.nlink > 1) {
+    return null
   }
-  if (!stats.isDirectory()) {
-    return { name, path: entryPath, kind: 'file', sizeBytes: stats.size, skippedEntryCount: 0 }
-  }
-  return {
-    name,
-    path: entryPath,
-    kind: 'directory',
-    sizeBytes: duSizes.get(normalizeDuPath(entryPath)) ?? stats.size,
-    skippedEntryCount: 0
-  }
+  const sizeBytes =
+    kind === 'directory' ? duSizes.get(normalizeDuPath(entryPath)) : localSizeBytes(stats)
+  return sizeBytes === undefined
+    ? null
+    : { name, path: entryPath, kind, sizeBytes, skippedEntryCount: 0 }
 }
 
 async function scanLocalWorktreeWithDu(
@@ -133,6 +139,10 @@ async function scanLocalWorktreeWithDu(
   )
   const entries = admission.entries
   throwIfWorkspaceSpaceScanAborted(signal)
+  const rootSize = duSizes.get(normalizeDuPath(worktree.path))
+  if (rootSize === undefined || /[\r\n]/.test(worktree.path)) {
+    return scanLocalWorktreeWithNode(repo, worktree, scannedAt, signal)
+  }
   const childStats = await mapWithConcurrency(entries, LOCAL_FS_CONCURRENCY, async (entry) => {
     try {
       return await scanLocalTopLevelEntry(
@@ -148,14 +158,14 @@ async function scanLocalWorktreeWithDu(
       return null
     }
   })
-  const children = childStats.filter((child): child is WorkspaceSpaceEntryScan => child !== null)
-  const rootSize =
-    duSizes.get(normalizeDuPath(worktree.path)) ??
-    rootStats.size + children.reduce((sum, child) => sum + child.sizeBytes, 0)
+  // An incomplete listing must not report only a directory inode as the subtree's size.
+  if (!childStats.every((child) => child !== null)) {
+    return scanLocalWorktreeWithNode(repo, worktree, scannedAt, signal)
+  }
   return createScannedWorkspaceSpaceRow(repo, worktree, scannedAt, {
     sizeBytes: rootSize,
-    skippedEntryCount: childStats.length - children.length,
-    ...compactWorkspaceSpaceItems(children.map(toWorkspaceSpaceItem))
+    skippedEntryCount: 0,
+    ...compactWorkspaceSpaceItems(childStats.map(toWorkspaceSpaceItem))
   })
 }
 
