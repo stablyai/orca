@@ -3,6 +3,7 @@ import { RelayAssignmentStore } from './assignment/assignment-store.js'
 import { openInMemoryRelayDatabase } from './database.js'
 import {
   SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS,
+  SHADOW_SEAT_DRAINING_SUSTAINED_MS,
   SHADOW_SEAT_OUTRANK_SKEW_MS,
   SHADOW_SEAT_RECENTLY_LEFT_MAX_HOSTS,
   ShadowSeatDirectory,
@@ -689,30 +690,57 @@ describe('ShadowSeatDirectory.onOutranked', () => {
 })
 
 describe('shadowSeatCellDraining', () => {
-  const live = { cellId: 'cell-a', status: 'live' as const, lastAnsweredAt: 1_000 }
+  const SUSTAINED = SHADOW_SEAT_DRAINING_SUSTAINED_MS
 
-  it('trusts only a recent live answer that says draining', () => {
-    expect(shadowSeatCellDraining({ ...live, draining: true }, 1_000)).toBe(true)
-    expect(
-      shadowSeatCellDraining(
-        { ...live, draining: true },
-        1_000 + SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS
-      )
-    ).toBe(true)
+  function draining(): ShadowSeatDirectory {
+    const directory = new ShadowSeatDirectory()
+    directory.setCells(['cell-a'])
+    return directory
+  }
+
+  it('needs one incarnation answering draining for the sustained window', () => {
+    const directory = draining()
+    directory.apply('cell-a', feed({ seq: 1, full: [], draining: true }), 1_000)
+    expect(shadowSeatCellDraining(directory.cellState('cell-a'), 1_000)).toBe(false)
+    directory.apply('cell-a', feed({ seq: 1, changes: [], draining: true }), 1_000 + SUSTAINED)
+    expect(shadowSeatCellDraining(directory.cellState('cell-a'), 1_000 + SUSTAINED)).toBe(true)
   })
 
-  it('fails safe to not draining', () => {
-    expect(shadowSeatCellDraining(undefined, 1_000)).toBe(false)
-    expect(shadowSeatCellDraining({ ...live, draining: false }, 1_000)).toBe(false)
-    expect(shadowSeatCellDraining({ ...live, status: 'unverifiable', draining: true }, 1_000)).toBe(
-      false
+  it('never trusts a shutdown: the drain restarts its clock with every new process', () => {
+    // SIGTERM drains too, but that process exits within 10 s; its successor is a new incarnation.
+    const directory = draining()
+    directory.apply('cell-a', feed({ seq: 1, full: [], draining: true }), 1_000)
+    directory.apply(
+      'cell-a',
+      feed({ incarnation: 'restarted', seq: 1, full: [], draining: true }),
+      1_000 + SUSTAINED
     )
-    // A restarted cell's next answer clears it; an answer this old no longer describes the cell.
+    expect(shadowSeatCellDraining(directory.cellState('cell-a'), 1_000 + SUSTAINED)).toBe(false)
+    directory.apply(
+      'cell-a',
+      feed({ incarnation: 'restarted', seq: 1, changes: [], draining: false }),
+      1_000 + SUSTAINED + 1
+    )
+    expect(directory.cellState('cell-a')?.drainingSince).toBeUndefined()
+  })
+
+  it('fails safe to not draining on stale, unverifiable or missing evidence', () => {
+    const directory = draining()
+    directory.apply('cell-a', feed({ seq: 1, full: [], draining: true }), 1_000)
+    directory.apply('cell-a', feed({ seq: 1, changes: [], draining: true }), 1_000 + SUSTAINED)
+    const at = 1_000 + SUSTAINED
+    expect(
+      shadowSeatCellDraining(directory.cellState('cell-a'), at + SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS)
+    ).toBe(true)
     expect(
       shadowSeatCellDraining(
-        { ...live, draining: true },
-        1_001 + SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS
+        directory.cellState('cell-a'),
+        at + SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS + 1
       )
     ).toBe(false)
+    expect(
+      shadowSeatCellDraining({ ...directory.cellState('cell-a')!, status: 'unverifiable' }, at)
+    ).toBe(false)
+    expect(shadowSeatCellDraining(undefined, at)).toBe(false)
   })
 })

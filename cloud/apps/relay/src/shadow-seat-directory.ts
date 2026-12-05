@@ -148,11 +148,19 @@ export type SeatFeedCellStatus = 'pending' | 'live' | 'unverifiable' | 'no-feed'
 // A restarted cell answers its next poll with draining false; until then an old answer must not
 // keep its hosts away for longer than a few missed polls.
 export const SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS = 30_000
+// Every SIGTERM also drains (index.ts: sessions.drain(0)), but that process exits within its
+// 10 s backstop. Only one process (incarnation) that has answered draining for this long is an
+// admin drain that will keep refusing hellos while it heartbeats ready, so a restart's redials
+// never re-place hosts.
+export const SHADOW_SEAT_DRAINING_SUSTAINED_MS = 60_000
 
 export function shadowSeatCellDraining(state: SeatFeedCellState | undefined, now: number): boolean {
   return (
     state?.status === 'live' &&
     state.draining === true &&
+    state.drainingSince !== undefined &&
+    state.drainingIncarnation === state.incarnation &&
+    now - state.drainingSince >= SHADOW_SEAT_DRAINING_SUSTAINED_MS &&
     state.lastAnsweredAt !== undefined &&
     now - state.lastAnsweredAt <= SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS
   )
@@ -167,6 +175,9 @@ export type SeatFeedCellState = {
   lastLiveAt?: number
   lastFailure?: string
   draining?: boolean
+  // When this incarnation first answered draining, kept across its later draining answers only.
+  drainingSince?: number
+  drainingIncarnation?: string
   reportedSeats?: number
   reportedControls?: number
   flagsApplied?: SeatFeedResponse['flagsApplied']
@@ -314,6 +325,13 @@ export class ShadowSeatDirectory {
     cursor.lastAnsweredAt = now
     cursor.lastLiveAt = now
     cursor.lastFailure = undefined
+    if (response.draining !== true) {
+      cursor.drainingSince = undefined
+      cursor.drainingIncarnation = undefined
+    } else if (cursor.drainingIncarnation !== response.incarnation || cursor.drainingSince === undefined) {
+      cursor.drainingSince = now
+      cursor.drainingIncarnation = response.incarnation
+    }
     cursor.draining = response.draining
     cursor.reportedSeats = response.counts?.seats
     cursor.reportedControls = response.counts?.controls

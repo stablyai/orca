@@ -211,7 +211,12 @@ export type AssignedRelayAssignment = RelayAssignment & { placed?: true }
 
 // Set only by reconnect verification, for a host whose home cell is isolated for
 // a roll right now: its next assign re-places it rather than re-granting the pin.
-export type ResolvedRelayAssignment = RelayAssignment & { homeCellRollIsolated?: true }
+export type ResolvedRelayAssignment = RelayAssignment & {
+  homeCellRollIsolated?: true
+  // The home cell's feed says it is draining and no migration holds the host: the ask is a
+  // re-placement, paced by the drain-return lane like a roll-isolated one (STA-19512).
+  homeCellDraining?: true
+}
 
 export type HostWhereaboutsRow = {
   cellId: string
@@ -1200,6 +1205,12 @@ export class RelayAssignmentStore {
       if (lockedCells && pinnedCellId !== currentCellId) {
         throw new Error('database_lock_unavailable')
       }
+      // Why: an admin-drained cell keeps heartbeating ready, so cellIsLive passes and re-granting
+      // the pin sends the desktop back to a 4503 refusal on every retry (STA-19512). Decided from
+      // memory and the held assignment row, before the cell row lock below.
+      if (await this.mayLeaveDrainingCell(transaction, identity, existing, currentCellId, now)) {
+        return null
+      }
       const hadControl = holdsControlLease(
         activityLeases,
         currentCellId,
@@ -1227,9 +1238,6 @@ export class RelayAssignmentStore {
       ) {
         return null
       }
-      // Why: a drained cell (admin drain) keeps heartbeating ready, so cellIsLive passes and
-      // re-granting the pin sends the desktop back to a 4503 refusal on every retry (STA-19512).
-      if (this.cellDraining?.(currentCellId, now)) return null
       const leaseExpiresAt = now + ASSIGNMENT_LIMITS.activityLeaseMs
       // A reserve cell counts its own controls: the pin is returned with no row written,
       // since the sweeps that would release those units skip this cell.
@@ -1447,22 +1455,28 @@ export class RelayAssignmentStore {
           strandedReassignment ||
           !this.requireLiveCells ||
           (await this.cellIsLive(transaction, current.cellId, now))
-        // A draining cell answers its seat feed (so no fence is needed) but refuses every hello
-        // with 4503; keeping the pin is the retry loop of STA-19512. Its leases drain on their own.
-        if (!strandedReassignment && this.cellDraining?.(current.cellId, now)) {
-          drainedFrom = current
-        }
-        // Drain headroom must not retain an isolated pin; unreachable cells need fencing unless a post-roll restart proves old sockets gone.
-        if (
+        const isolatedForRoll =
           !strandedReassignment &&
-          !drainedFrom &&
           (await this.incumbentCellIsolatedForRoll(
             transaction,
             identity,
             existing,
             now,
             admission
-          )) &&
+          ))
+        // A draining cell answers its seat feed (so no fence is needed) but refuses every hello
+        // with 4503; keeping the pin is the retry loop of STA-19512. Its leases drain on their own.
+        // A current roll stamp wins: its region-bound replacement and deferral stay as they are.
+        if (
+          !strandedReassignment &&
+          !isolatedForRoll &&
+          (await this.mayLeaveDrainingCell(transaction, identity, existing, current.cellId, now))
+        ) {
+          drainedFrom = current
+        }
+        // Drain headroom must not retain an isolated pin; unreachable cells need fencing unless a post-roll restart proves old sockets gone.
+        if (
+          isolatedForRoll &&
           (currentIsLive ||
             (await this.isolatedCellRestartedSinceRoll(transaction, current.cellId, now)))
         ) {
@@ -1741,8 +1755,7 @@ export class RelayAssignmentStore {
         classify
           ? `, home_admission.admission_state AS home_admission_state,
          home_admission.roll_isolated_at AS home_roll_isolated_at,
-         CASE WHEN home_admission.roll_isolated_at IS NULL THEN 0
-           WHEN EXISTS (
+         CASE WHEN EXISTS (
              SELECT 1 FROM relay_assignment_migrations migration
              WHERE migration.user_id = assignment.user_id
                AND migration.relay_host_id = assignment.relay_host_id
@@ -1769,18 +1782,14 @@ export class RelayAssignmentStore {
       return null
     }
     const homeAdmissionState = row['home_admission_state']
-    return {
-      ...identity,
-      cellId: text(row, 'cell_id'),
-      cellUrl: text(row, 'cell_url'),
-      region: optionalRelayRegion(row, 'region') ?? RELAY_DEFAULT_REGION,
-      assignmentEpoch: integer(row, 'assignment_epoch'),
-      leaseExpiresAt: integer(row, 'lease_expires_at'),
-      ...(classify &&
-      isCellAdmissionState(homeAdmissionState) &&
-      // A migration owns this epoch; the sticky path keeps the pin, so it is not a drain return.
+    // A migration owns this epoch; the sticky path keeps the pin, so it is not a drain return.
+    const migrationFree =
+      classify &&
       integer(row, 'migration_leases') === 0 &&
-      integer(row, 'home_open_migrations') === 0 &&
+      integer(row, 'home_open_migrations') === 0
+    const homeCellRollIsolated =
+      migrationFree &&
+      isCellAdmissionState(homeAdmissionState) &&
       rollIsolationIsCurrent(
         {
           state: homeAdmissionState,
@@ -1788,7 +1797,16 @@ export class RelayAssignmentStore {
         },
         now
       )
-        ? { homeCellRollIsolated: true }
+    return {
+      ...identity,
+      cellId: text(row, 'cell_id'),
+      cellUrl: text(row, 'cell_url'),
+      region: optionalRelayRegion(row, 'region') ?? RELAY_DEFAULT_REGION,
+      assignmentEpoch: integer(row, 'assignment_epoch'),
+      leaseExpiresAt: integer(row, 'lease_expires_at'),
+      ...(homeCellRollIsolated ? { homeCellRollIsolated: true } : {}),
+      ...(migrationFree && !homeCellRollIsolated && this.cellDraining?.(text(row, 'cell_id'), now)
+        ? { homeCellDraining: true }
         : {})
     }
   }
@@ -8624,6 +8642,29 @@ export class RelayAssignmentStore {
   }
 
   // Roll-isolated cells heartbeat ready but reject attaches with 4503, so cellIsLive misses retry loops. Require a roll stamp: migration-only also durably holds evacuation/Asia rollback/failed-wave/new-cell hosts that must stay pinned.
+  // The cell's own feed has said it is draining (sustained, so not a shutdown) and the host holds
+  // no migration: a migration owns both epochs, so moving its host off would leave the migration
+  // open against a row at a third epoch. Same guard as incumbentCellIsolatedForRoll and resolve.
+  private async mayLeaveDrainingCell(
+    database: RelayDatabase,
+    identity: AssignmentIdentity,
+    existing: SqlRow,
+    cellId: string,
+    now: number
+  ): Promise<boolean> {
+    if (!this.cellDraining?.(cellId, now)) return false
+    if (integer(existing, 'migration_leases') > 0) return false
+    const open = (
+      await database.query(
+        `SELECT COUNT(*) AS open FROM relay_assignment_migrations
+         WHERE user_id = ? AND relay_host_id = ?
+           AND completed_at IS NULL AND aborted_at IS NULL`,
+        [identity.userId, identity.relayHostId]
+      )
+    )[0]
+    return integer(open!, 'open') === 0
+  }
+
   private async incumbentCellIsolatedForRoll(
     database: RelayDatabase,
     identity: AssignmentIdentity,
