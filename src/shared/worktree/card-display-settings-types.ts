@@ -5,4 +5,6 @@ export type WorktreeCardDisplaySettings = {
   experimentalWorktreeCardV2?: boolean
   /** Main-owned cohort flag: existing profiles keep the Card style switcher; new profiles stay on Minimal (v2). */
   worktreeCardStyleInSettings?: boolean
+  /** Click the active workspace card to switch back to the previous workspace. */
+  quickFlipWorkspaceOnActiveClick?: boolean
 }
