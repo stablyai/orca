@@ -9,9 +9,31 @@ export type HomeBotOrderState = {
   readonly customOrderKeys: readonly string[]
 }
 
+export type HomeBotOrderRow =
+  | { key: string; kind: 'bot'; installationId?: string; bot: { id: string } }
+  | { key: string; kind: 'group'; installationId?: string; group: { id: string } }
+  | { key: string; kind: 'shared'; installationId?: string }
+
 export const EMPTY_HOME_BOT_ORDER: HomeBotOrderState = {
   pinnedKeys: [],
   customOrderKeys: []
+}
+
+/**
+ * Stable preference key for Home pins and manual order. Uses `installationId` when present so a
+ * bot or group keeps its pin and position when its computer switches between direct and relayed
+ * routes; falls back to `row.key` when no installation id is available.
+ */
+export function homeBotOrderKey(row: HomeBotOrderRow): string {
+  if (row.installationId) {
+    if (row.kind === 'bot') {
+      return `install:${row.installationId}\nbot:${row.bot.id}`
+    }
+    if (row.kind === 'group') {
+      return `install:${row.installationId}\ngroup:${row.group.id}`
+    }
+  }
+  return row.key
 }
 
 function uniqueNonEmptyStrings(raw: unknown): string[] {
@@ -59,15 +81,20 @@ function serializeHomeBotOrder(state: HomeBotOrderState): string {
   })
 }
 
-export function togglePinnedBotKey(pinnedKeys: readonly string[], key: string): string[] {
+export function setPinnedBotKey(
+  pinnedKeys: readonly string[],
+  key: string,
+  pinned: boolean
+): string[] {
   if (!key) {
     return [...pinnedKeys]
   }
-  if (pinnedKeys.includes(key)) {
-    return pinnedKeys.filter((entry) => entry !== key)
+  const hasKey = pinnedKeys.includes(key)
+  if (pinned) {
+    // Append newly pinned bots at the bottom of the pinned section so existing pins stay in place.
+    return hasKey ? [...pinnedKeys] : [...pinnedKeys, key]
   }
-  // Append newly pinned bots at the bottom of the pinned section so existing pins stay in place.
-  return [...pinnedKeys, key]
+  return hasKey ? pinnedKeys.filter((entry) => entry !== key) : [...pinnedKeys]
 }
 
 /**
@@ -109,41 +136,41 @@ export function mergeZoneOrder(
  * Splits rows into pinned rows (locked in pin order) and unpinned rows (custom drag order first,
  * followed by the incoming default order for rows that have never been placed manually).
  */
-export function partitionHomeBotRows<T extends { key: string }>(
+export function partitionHomeBotRows<T extends HomeBotOrderRow>(
   rows: readonly T[],
   order: HomeBotOrderState
 ): { pinnedRows: T[]; unpinnedRows: T[] } {
   const pinRank = new Map(order.pinnedKeys.map((key, index) => [key, index]))
   const customRank = new Map(order.customOrderKeys.map((key, index) => [key, index]))
-  const pinnedRows: T[] = []
-  const unpinned: { row: T; index: number }[] = []
+  const pinned: { row: T; rank: number }[] = []
+  const unpinned: { row: T; rank: number | undefined; index: number }[] = []
 
   rows.forEach((row, index) => {
-    if (pinRank.has(row.key)) {
-      pinnedRows.push(row)
+    const prefKey = homeBotOrderKey(row)
+    const rank = pinRank.get(prefKey)
+    if (rank !== undefined) {
+      pinned.push({ row, rank })
     } else {
-      unpinned.push({ row, index })
+      unpinned.push({ row, rank: customRank.get(prefKey), index })
     }
   })
 
-  pinnedRows.sort((a, b) => (pinRank.get(a.key) ?? 0) - (pinRank.get(b.key) ?? 0))
+  pinned.sort((a, b) => a.rank - b.rank)
   unpinned.sort((a, b) => {
-    const rankA = customRank.get(a.row.key)
-    const rankB = customRank.get(b.row.key)
-    if (rankA !== undefined && rankB !== undefined) {
-      return rankA - rankB
+    if (a.rank !== undefined && b.rank !== undefined) {
+      return a.rank - b.rank
     }
-    if (rankA !== undefined) {
+    if (a.rank !== undefined) {
       return -1
     }
-    if (rankB !== undefined) {
+    if (b.rank !== undefined) {
       return 1
     }
     return a.index - b.index
   })
 
   return {
-    pinnedRows,
+    pinnedRows: pinned.map((entry) => entry.row),
     unpinnedRows: unpinned.map((entry) => entry.row)
   }
 }
@@ -153,7 +180,7 @@ export function partitionHomeBotRows<T extends { key: string }>(
  * unpinned bots follow custom order then default order, and pinning more than `minVisible` expands
  * the section so pinned bots are never cut off.
  */
-export function selectFeedHomeBotRows<T extends { key: string }>(
+export function selectFeedHomeBotRows<T extends HomeBotOrderRow>(
   rows: readonly T[],
   order: HomeBotOrderState,
   minVisible = 3
@@ -174,9 +201,12 @@ export function selectFeedHomeBotRows<T extends { key: string }>(
 }
 
 let snapshot: HomeBotOrderState = EMPTY_HOME_BOT_ORDER
+let hydrationState: 'unloaded' | 'loading' | 'ready' = 'unloaded'
+let hydrationPromise: Promise<boolean> | null = null
 // A change made while a read is in flight wins over that older read.
 let changeCount = 0
 let writes: Promise<void> = Promise.resolve()
+let pendingMutations: Promise<void> = Promise.resolve()
 const listeners = new Set<() => void>()
 
 function sameKeyList(a: readonly string[], b: readonly string[]): boolean {
@@ -196,23 +226,44 @@ function adopt(next: HomeBotOrderState): void {
   }
 }
 
-export function reloadHomeBotOrder(): Promise<void> {
+export function reloadHomeBotOrder(): Promise<boolean> {
   const readAt = changeCount
-  return writes
+  if (hydrationState === 'unloaded') {
+    hydrationState = 'loading'
+  }
+  const read = writes
     .then(() => AsyncStorage.getItem(HOME_BOT_ORDER_STORAGE_KEY))
     .then((raw) => {
       if (changeCount === readAt) {
         adopt(parseHomeBotOrder(raw))
       }
+      hydrationState = 'ready'
+      return true
     })
-    .catch(() => undefined)
+    .catch(() => {
+      if (hydrationState === 'loading') {
+        hydrationState = 'unloaded'
+      }
+      return false
+    })
+    .finally(() => {
+      if (hydrationPromise === read) {
+        hydrationPromise = null
+      }
+    })
+  hydrationPromise = read
+  return read
 }
 
-// Wait for the initial read before persisting an edit so a cold-launch tap merges into saved state.
-let hydrated = false
-const hydration = reloadHomeBotOrder().then(() => {
-  hydrated = true
-})
+// Start the initial read once; failed reads leave hydration unloaded so later edits re-read first.
+void reloadHomeBotOrder()
+
+function ensureHydrated(): Promise<boolean> {
+  if (hydrationState === 'ready') {
+    return Promise.resolve(true)
+  }
+  return hydrationPromise ?? reloadHomeBotOrder()
+}
 
 function persist(next: HomeBotOrderState): Promise<void> {
   changeCount += 1
@@ -227,6 +278,7 @@ function persist(next: HomeBotOrderState): Promise<void> {
   )
   writes = write.catch(() => {
     if (changeCount === change) {
+      hydrationState = 'unloaded'
       void reloadHomeBotOrder()
     }
   })
@@ -234,14 +286,25 @@ function persist(next: HomeBotOrderState): Promise<void> {
 }
 
 function updateOrder(transform: (current: HomeBotOrderState) => HomeBotOrderState): Promise<void> {
-  const apply = () => persist(transform(snapshot))
-  return hydrated ? apply() : hydration.then(apply)
+  if (hydrationState === 'ready') {
+    return persist(transform(snapshot))
+  }
+  // Wait for a successful read before mutating so slow or failed reads never overwrite saved state.
+  const run = pendingMutations.then(async () => {
+    const ok = await ensureHydrated()
+    if (!ok) {
+      return
+    }
+    await persist(transform(snapshot))
+  })
+  pendingMutations = run.catch(() => undefined)
+  return run
 }
 
-export function toggleHomeBotPin(key: string): Promise<void> {
+export function setHomeBotPinned(key: string, pinned: boolean): Promise<void> {
   return updateOrder((current) => ({
     ...current,
-    pinnedKeys: togglePinnedBotKey(current.pinnedKeys, key)
+    pinnedKeys: setPinnedBotKey(current.pinnedKeys, key, pinned)
   }))
 }
 

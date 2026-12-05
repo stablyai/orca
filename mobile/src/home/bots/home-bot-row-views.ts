@@ -44,6 +44,8 @@ export type HomeRowBase = {
   key: string
   /** Where it runs (`placeKey`): rows that share one are on the same computer. */
   placeKey: string
+  /** Stable Orca installation id when reported by the host, shared across direct and relayed routes. */
+  installationId?: string
   /** `hostBotsKey` of the paired computer and the computer it runs on: the route this read took. */
   computerKey: string
   pairedHostId: string
@@ -161,7 +163,7 @@ export function placeKey(computer: BotComputerAnswer): string {
 
 export type Place = Pick<
   HomeRowBase,
-  'placeKey' | 'computerKey' | 'pairedHostId' | 'executionHost' | 'hostLabel'
+  'placeKey' | 'installationId' | 'computerKey' | 'pairedHostId' | 'executionHost' | 'hostLabel'
 >
 
 export function botRow(
@@ -207,6 +209,7 @@ export function botRow(
     kind: 'bot',
     key: `${place.placeKey}\nbot:${bot.id}`,
     placeKey: place.placeKey,
+    ...(place.installationId ? { installationId: place.installationId } : {}),
     computerKey: place.computerKey,
     pairedHostId: place.pairedHostId,
     executionHost: place.executionHost,
@@ -259,6 +262,7 @@ export function groupRow(
     kind: 'group',
     key: `${place.placeKey}\ngroup:${group.id}`,
     placeKey: place.placeKey,
+    ...(place.installationId ? { installationId: place.installationId } : {}),
     computerKey: place.computerKey,
     pairedHostId: place.pairedHostId,
     executionHost: place.executionHost,
@@ -292,6 +296,7 @@ export function keptRows(
     return {
       key,
       placeKey: place.placeKey,
+      ...(place.installationId ? { installationId: place.installationId } : {}),
       computerKey: place.computerKey,
       pairedHostId: place.pairedHostId,
       executionHost: place.executionHost,

@@ -16,7 +16,6 @@ import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import {
-  groupUnpinnedHomeBotRowsByComputer,
   homeBotOrderKey,
   partitionHomeBotRows,
   reorderPinnedHomeBots,
