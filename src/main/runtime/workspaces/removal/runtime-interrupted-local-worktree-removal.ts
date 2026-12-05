@@ -1,4 +1,3 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -12,7 +11,6 @@ import {
 } from '../../../workspaces/removal/worktree-background-removal'
 import {
   resolveWorktreeRemovalMetadata,
-  type ResolvedWorktreeRemovalOwner,
   resolveWorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -57,7 +55,6 @@ import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-remo
 
 type InterruptedWorktreeRemovalHost = {
   store: RuntimeStore
-  owner?: ResolvedWorktreeRemovalOwner
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   closeWatchers: (path: string) => Promise<void>
   preservedBranchCleanup: Pick<RuntimePreservedBranchCleanup, 'preserveHead' | 'remember'>
@@ -74,22 +71,18 @@ export function interruptedLocalWorktreeRemovalJob(
   record: WorktreeRemovalRecord,
   host: InterruptedWorktreeRemovalHost
 ): BackgroundWorktreeRemovalJob {
+  const resolveRemovedPushTarget = () =>
+    resolveWorktreeRemovalMetadata(
+      host.store,
+      record.repoId,
+      record.worktreeId,
+      LOCAL_EXECUTION_HOST_ID
+    )?.pushTarget
   return {
     run: async (stopSignal) => {
-      const owner =
-        host.owner ??
-        resolveWorktreeRemovalRepoOwner(host.store, record.repoId, LOCAL_EXECUTION_HOST_ID)
-      const repo = owner.kind === 'resolved' ? owner.repo : undefined
-      const removedPushTarget = resolveWorktreeRemovalMetadata(
-        host.store,
-        record.repoId,
-        record.worktreeId,
-        LOCAL_EXECUTION_HOST_ID,
-        owner.kind === 'resolved' ? owner.ownerCount : undefined
-      )?.pushTarget
+      const removedPushTarget = resolveRemovedPushTarget()
       const { result, notifyRemoved } = await finishInterruptedLocalWorktreeRemoval({
         record,
-        repo,
         store: host.store,
         stopSignal,
         removedPushTarget,
@@ -129,7 +122,6 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
 > & {
   store: RuntimeStore
   record: WorktreeRemovalRecord
-  repo?: Repo
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
@@ -139,7 +131,8 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
 async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
-  const { record, store, repo } = args
+  const { record, store } = args
+  const repo = localRemovalRepo(store, record.repoId)
   if (!repo) {
     console.warn(`[worktrees] dropping removal of ${record.worktreePath}: its repo is gone`)
     return { result: {}, notifyRemoved: true }
@@ -316,4 +309,9 @@ async function finishInterruptedLocalWorktreeRemoval(
     await gate.finish(removed)
   }
   return completeIfNotReplaced(result, true)
+}
+
+function localRemovalRepo(store: RuntimeStore, repoId: string) {
+  const owner = resolveWorktreeRemovalRepoOwner(store, repoId, LOCAL_EXECUTION_HOST_ID)
+  return owner.kind === 'resolved' ? owner.repo : undefined
 }
