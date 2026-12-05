@@ -8,6 +8,10 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import {
+  filterByNameSearch,
+  prepareNameSearchQuery
+} from '../../../../src/shared/palette-match/name-search-match'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
@@ -88,14 +92,9 @@ export function filterWorktrees(
     filters,
     phoneRowFacts(repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
   )
-  const q = search.trim().toLowerCase()
+  const q = prepareNameSearchQuery(search)
   if (!q) {
     return result
   }
-  return result.filter(
-    (w) =>
-      w.displayName.toLowerCase().includes(q) ||
-      w.branch.toLowerCase().includes(q) ||
-      w.repo.toLowerCase().includes(q)
-  )
+  return filterByNameSearch(result, q, (w) => [w.displayName, w.branch, w.repo])
 }

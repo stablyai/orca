@@ -18,6 +18,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
+import * as nameSearch from '../../../src/shared/palette-match/name-search-match'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type {
   Section,
@@ -114,9 +115,6 @@ function phonePurposeSnippet(
     : cut
 }
 
-const matches = (row: Worktree, query: string): boolean =>
-  row.displayName.toLowerCase().includes(query)
-
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 function placeWorkerLine(
   line: WorkspaceListItem,
@@ -161,6 +159,7 @@ export function drawHostBotEntries(
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
   const botsById = (listing.groups?.length ?? 0) > 0 ? hostBotsById(listing.bots) : listing.bots
   const query = inputs.search.trim().toLowerCase()
+  const nameQuery = nameSearch.prepareNameSearchQuery(inputs.search)
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
@@ -310,7 +309,7 @@ export function drawHostBotEntries(
       }
     }
     const placed = chatItems ?? lines.map(place)
-    const shownLines = query ? placed.filter((line) => matches(line.row, query)) : placed
+    const shownLines = nameSearch.filterByNameSearch(placed, nameQuery, (l) => [l.row.displayName])
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
