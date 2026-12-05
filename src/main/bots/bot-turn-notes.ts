@@ -47,8 +47,9 @@ export type BotTurnNotes = {
    *  turn's person, resent when either changes. */
   recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
   /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
-   *  unanswered; and the notes on an owner chat's own Needs you items and on In progress items
-   *  nothing runs for (each once per chat until it changes). */
+   *  unanswered; and the notes on an owner chat's own Needs you items, on In progress items nothing
+   *  runs for, and on Waiting items nothing linked has woken for a day (each once per chat until it
+   *  changes). */
   turnNote: BotTurnNoteRead
 }
 
@@ -95,6 +96,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
       const automationRun = Boolean(message?.automationRun)
+      const startedAt = Date.now()
       const [unanswered, work] = await Promise.all([
         scope.ownerAsks && !automationRun
           ? withTimeout(
@@ -119,14 +121,27 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         work?.idleLookItems?.length &&
         sources.isLookOpening?.(botId, sessionId, clientMessageId)
       )
-      // A look-around opening names every idle item, so each Waiting one is checked, said or not.
-      const items = work
-        ? await botIdleItemsNow(
-            work.idle ?? [],
-            looking ? undefined : idleSaid.get(sessionId),
-            (uids) => sources.waitingNow(botId, uids)
-          )
-        : null
+      let route: ReturnType<BotTurnNoteSources['routeIdleItems']>
+      try {
+        // No idle items still routes, so the chat lineages drop what they watched.
+        route = work ? sources.routeIdleItems(botId, sessionId, work.idle ?? []) : undefined
+      } catch {
+        route = undefined
+      }
+      // Only this chat's Waiting items not yet said are checked, within what is left of the bound;
+      // a look-around opening names every idle item, so each of its Waiting ones is checked.
+      const items =
+        work && route
+          ? await botIdleItemsNow(
+              work.idle ?? [],
+              {
+                said: looking ? undefined : idleSaid.get(sessionId),
+                own: (item) => route?.(item.chatId) === sessionId,
+                timeoutMs: BOT_WORK_NOTE_TIMEOUT_MS - (Date.now() - startedAt)
+              },
+              (uids) => sources.waitingNow(botId, uids)
+            )
+          : null
       const stillIdle = new Set(items?.map(({ number }) => number))
       const lookItems = looking
         ? (work?.idleLookItems?.filter(({ number }) => stillIdle.has(number)) ?? [])
@@ -138,13 +153,10 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       return {
         get text() {
           try {
-            if (items) {
-              // No idle items still routes, so the chat lineages drop what they watched.
-              const route = sources.routeIdleItems(botId, sessionId, items)
-              idle = route
+            idle =
+              items && route
                 ? botIdleItemsNote(idleSaid, sessionId, items, route, work?.idleKnown)
                 : null
-            }
           } catch {
             idle = null
           }

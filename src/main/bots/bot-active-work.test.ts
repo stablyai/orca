@@ -249,7 +249,12 @@ describe('a Waiting item nothing linked will wake', () => {
       { number: 4, key: 'e1', chatId: 'chat' }
     ]
     // Since the read, 1 was closed and 2 had a wait linked (a newer event); 3 is unchanged.
-    const now = await botIdleItemsNow(idle, undefined, async (uids) => {
+    const check = (said?: ReadonlyMap<number, string>, timeoutMs = IDLE_WAITING_CHECK_MS) => ({
+      said,
+      own: (item: { chatId: string }) => item.chatId === 'chat',
+      timeoutMs
+    })
+    const now = await botIdleItemsNow(idle, check(), async (uids) => {
       expect(uids).toEqual(['uid-1', 'uid-2', 'uid-3'])
       return new Map([
         ['uid-2', 'e2'],
@@ -257,19 +262,23 @@ describe('a Waiting item nothing linked will wake', () => {
       ])
     })
     expect(now.map(({ number }) => number)).toEqual([3, 4])
-    // Already said to this chat as it is: not checked again, and still not said.
+    // Already said to this chat as it is, or another chat's: not checked here.
     const said = new Map([
       [1, 'w:e1'],
-      [2, 'w:e1'],
-      [3, 'w:e1']
+      [2, 'w:e1']
     ])
+    const told = idle.slice(0, 2)
     const unused = () => Promise.reject(new Error('unused'))
-    expect(await botIdleItemsNow(idle, said, unused)).toBe(idle)
-    // A failed or late check leaves out only the Waiting items it would have said.
-    const failed = await botIdleItemsNow(idle, new Map([[1, 'w:e1']]), unused)
+    expect(await botIdleItemsNow(told, check(said), unused)).toBe(told)
+    const elsewhere = [{ ...idle[2]!, chatId: 'other' }]
+    expect(await botIdleItemsNow(elsewhere, check(), unused)).toBe(elsewhere)
+    // A failed, late or out-of-time check leaves out only the Waiting items it would have said.
+    const failed = await botIdleItemsNow(idle, check(new Map([[1, 'w:e1']])), unused)
     expect(failed.map(({ number }) => number)).toEqual([1, 4])
+    const noTime = await botIdleItemsNow(idle, check(undefined, 0), async () => new Map())
+    expect(noTime.map(({ number }) => number)).toEqual([4])
     vi.useFakeTimers()
-    const late = botIdleItemsNow(idle, undefined, () => new Promise(() => {}))
+    const late = botIdleItemsNow(idle, check(), () => new Promise(() => {}))
     await vi.advanceTimersByTimeAsync(IDLE_WAITING_CHECK_MS)
     expect((await late).map(({ number }) => number)).toEqual([4])
     vi.useRealTimers()

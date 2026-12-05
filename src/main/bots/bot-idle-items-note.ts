@@ -71,26 +71,40 @@ function workingIdleText(numbers: readonly number[]): string {
 
 /** The idle items as they stand now. The section may be a few seconds old, so a Waiting item this
  *  chat would be told of stays only while it still waits, unchanged since the read (not closed, and
- *  no wait linked since). When that check fails or runs late, only those Waiting items are left out
- *  this turn; In progress ones and those already said stay. */
+ *  no wait linked since). When that check fails or runs past `timeoutMs` (at most
+ *  `IDLE_WAITING_CHECK_MS`), only those Waiting items are left out this turn. */
 export async function botIdleItemsNow(
   idle: readonly BotItemInChat[],
-  said: ReadonlyMap<number, string> | undefined,
+  {
+    said,
+    own,
+    timeoutMs
+  }: {
+    /** What this chat was told (absent: told nothing, so each is checked). */
+    said: ReadonlyMap<number, string> | undefined
+    /** Whether the item is this chat's: only those are said here, so only they are checked. */
+    own: (item: BotItemInChat) => boolean
+    timeoutMs: number
+  },
   waitingNow: (uids: readonly string[]) => Promise<ReadonlyMap<string, string>>
 ): Promise<readonly BotItemInChat[]> {
-  const unsaid = (item: BotItemInChat): boolean =>
-    Boolean(item.waiting) && said?.get(item.number) !== saidKey(item)
-  const uids = idle.flatMap((item) => (item.waiting && unsaid(item) ? [item.waiting.uid] : []))
+  const checked = (item: BotItemInChat): boolean =>
+    Boolean(item.waiting) && own(item) && said?.get(item.number) !== saidKey(item)
+  const uids = idle.flatMap((item) => (item.waiting && checked(item) ? [item.waiting.uid] : []))
   if (uids.length === 0) {
     return idle
   }
-  const now = await withTimeout(
-    waitingNow(uids).catch(() => null),
-    IDLE_WAITING_CHECK_MS,
-    null
-  )
+  const wait = Math.min(IDLE_WAITING_CHECK_MS, timeoutMs)
+  const now =
+    wait > 0
+      ? await withTimeout(
+          waitingNow(uids).catch(() => null),
+          wait,
+          null
+        )
+      : null
   return idle.filter(
-    (item) => !item.waiting || !unsaid(item) || now?.get(item.waiting.uid) === item.key
+    (item) => !item.waiting || !checked(item) || now?.get(item.waiting.uid) === item.key
   )
 }
 

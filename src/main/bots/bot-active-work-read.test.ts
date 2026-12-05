@@ -40,12 +40,15 @@ it('flags a Waiting row a day old with nothing linked, unless a PR watch will wa
   expect(idleLookItems?.map(({ number }) => number)).toEqual([1])
 })
 
-it('flags none when the PR-watch read fails, and skips that read with no Waiting rows', async () => {
+it('flags and forgets none when the PR-watch read fails, and skips it with no Waiting rows', async () => {
   const waiting = [makeTestBotItem(1, { status: 'waiting', lastActivityAt: now - DAY })]
   const failed = read(waiting, () => {
     throw new Error('busy')
   })
-  expect((await failed.section).idle).toEqual([])
+  const failedSection = await failed.section
+  expect(failedSection.idle).toEqual([])
+  // Not known as read either, so what a chat was told of it stays told.
+  expect(failedSection.idleKnown?.has(1)).toBe(false)
   const none = read([], () => [])
   await none.section
   expect(none.asked).toEqual([])

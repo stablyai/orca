@@ -66,12 +66,9 @@ export function createBotActiveWorkReader() {
       ])
       const [items, watched] = await Promise.all([
         reads.views([...needsYou, ...working.items, ...waiting.items]),
-        // A failed PR-watch read counts each item as watched: only the idle note is lost.
-        waiting.items.length > 0
-          ? (reads
-              .prWatched?.(waiting.items)
-              .catch(() => waiting.items.map(({ number }) => number)) ?? [])
-          : []
+        // Null when it failed: then no Waiting item is idle, and none is known, so what the note
+        // said of them stays said.
+        waiting.items.length > 0 ? (reads.prWatched?.(waiting.items).catch(() => null) ?? []) : []
       ])
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
@@ -80,8 +77,10 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         now: startedAt,
-        prWatched: new Set(watched),
-        lookItemNumbers: new Set([...working.items, ...waiting.items].map(({ number }) => number))
+        prWatched: new Set(watched ?? waiting.items.map(({ number }) => number)),
+        lookItemNumbers: new Set(
+          [...working.items, ...(watched ? waiting.items : [])].map(({ number }) => number)
+        )
       })
     })()
     const entry: Cached = { at: startedAt, section, pending: true }
