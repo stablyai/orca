@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native'
 import { COMPOSER_TEXT_SIZE } from '../../components/composer-input/composer-input-styles'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const mobileBrowserPaneStylesSheet = themedStyleSheet((colors) => ({
@@ -94,20 +94,8 @@ export const mobileBrowserPaneStylesSheet = themedStyleSheet((colors) => ({
     opacity: 0,
     fontSize: COMPOSER_TEXT_SIZE
   },
-  promptLine: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    lineHeight: 20,
-    marginTop: spacing.xs
-  },
   promptFields: {
     gap: spacing.sm,
     marginTop: spacing.md
-  },
-  dialogError: {
-    color: colors.statusRed,
-    fontSize: typography.metaSize,
-    lineHeight: 18,
-    marginTop: spacing.sm
   }
 }))
