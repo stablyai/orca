@@ -130,6 +130,8 @@ function parseKept(text: string): Kept | null {
 
 type Asked = {
   open: readonly BotItemWaitingLine[]
+  /** Lines a draft started on keeps naming, though the box can't name them anew (picked ones). */
+  kept: readonly BotItemWaitingLine[]
   /** The item is read and waits on no question: every kept line is gone. */
   noQuestion: boolean
 }
@@ -142,13 +144,16 @@ function settleKept(
   seenEmpty: boolean,
   live: boolean,
   boxEmpty: boolean,
-  { open, noQuestion }: Asked,
+  { open, kept, noQuestion }: Asked,
   /** Drop lines no longer asked; off for a change in an event, whose `open` may predate it. */
   prune = true
 ): Kept {
   const asked = (id: string): boolean => open.some((line) => line.id === id)
-  // An open line other than it, or none at all on a read item: never a line still loading or on its way.
-  const gone = (id: string): boolean => !asked(id) && (open.length > 0 || noQuestion)
+  const keepable = (id: string): boolean => kept.some((line) => line.id === id)
+  // An open line other than it, or none at all on a read item: never a line still loading or on its
+  // way. A kept line goes once no draft holds it.
+  const gone = (id: string): boolean =>
+    !asked(id) && (keepable(id) ? boxEmpty : open.length > 0 || noQuestion)
   let { bound, wasEmpty, hidden } = stored ?? { bound: null, wasEmpty: seenEmpty, hidden: null }
   if (wasEmpty !== boxEmpty) {
     if (!boxEmpty && !live) {
@@ -185,24 +190,32 @@ export function createBotItemReplyTargetHook(
   store: BotItemReplyTargetStore = sessionBotItemReplyTargets
 ) {
   return function useBotItemReplyTarget(
-    /** The box's draft scope: its target is kept under it. */
-    scope: string,
+    /** The box's draft scope: its target is kept under it. Null skips all store reads and writes. */
+    scope: string | null,
     /** The lines the box could name now, the one an empty box names first. */
     open: readonly BotItemWaitingLine[],
     boxEmpty: boolean,
     /** The item is read and waits on no question. */
-    noQuestion = false
+    noQuestion = false,
+    /** Lines a draft started on keeps naming, though the box can't name them anew. */
+    kept: readonly BotItemWaitingLine[] = []
   ): BotItemReplyTarget {
-    const key = botItemReplyTargetKey(scope)
-    const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [key])
-    const text = useSyncExternalStore(subscribe, () => store.read(key))
+    const key = scope === null ? null : botItemReplyTargetKey(scope)
+    const subscribe = useCallback(
+      (listener: () => void) => (key === null ? () => {} : store.subscribe(key, listener)),
+      [key]
+    )
+    const text = useSyncExternalStore(subscribe, () => (key === null ? '' : store.read(key)))
     const seen = useRef<{ key: string; empty: boolean } | null>(null)
-    const live = seen.current?.key === key
+    const live = key !== null && seen.current?.key === key
     const seenEmpty = live && seen.current ? seen.current.empty : boxEmpty
-    const asked = { open, noQuestion }
+    const asked = { open, kept, noQuestion }
     const current = settleKept(parseKept(text), seenEmpty, live, boxEmpty, asked)
     const settled = serializeKept(current)
     useLayoutEffect(() => {
+      if (key === null) {
+        return
+      }
       seen.current = { key, empty: boxEmpty }
       // Only over what this render read: another box's newer write re-renders this one instead.
       if (settled !== text && store.read(key) === text) {
@@ -210,13 +223,17 @@ export function createBotItemReplyTargetHook(
       }
     })
     const lineOf = ({ bound }: Kept): BotItemWaitingLine | null =>
-      bound === 'none'
+      key === null || bound === 'none'
         ? null
         : ((bound && open.find((line) => line.id === bound.id)) ??
+          (bound && !boxEmpty ? kept.find((line) => line.id === bound.id) : null) ??
           (boxEmpty ? open[0] : null) ??
           null)
     // Read fresh, so a second change in the same event keeps the first.
     const update = (change: (kept: Kept) => Partial<Kept>): void => {
+      if (key === null) {
+        return
+      }
       // Unpruned: a line this event just bound (its pick just cleared) is not in this render's `open`.
       const fresh = settleKept(parseKept(store.read(key)), boxEmpty, true, boxEmpty, asked, false)
       store.write(key, serializeKept({ ...fresh, ...change(fresh) }))

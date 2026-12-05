@@ -1,5 +1,51 @@
-// Frozen relay RPC set: newer apps must be able to drive a daemon of this version unchanged.
+// Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
+// downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
+import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
+export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
+export const PROVIDER_RELAY_FLOW_CONTROL_PROTOCOL_VERSION = 68
+
+/** Default per-attachment credit window, refill threshold, ceiling, and fixed record overhead. */
+export const RELAY_FLOW_INITIAL_CREDIT_BYTES = 256 * 1024
+export const RELAY_FLOW_REFILL_THRESHOLD_BYTES = 64 * 1024
+export const RELAY_FLOW_MAX_IN_FLIGHT_BYTES = 512 * 1024
+export const RELAY_FLOW_RECORD_OVERHEAD_BYTES = 64
+export const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
+
+export type ProviderRelayCapability =
+  | 'providerRelay'
+  | 'providerRelayKeep'
+  | 'providerRelayAcks'
+  | 'toolRelayFront'
+  | 'providerRelayFlowControl'
+
+/**
+ * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
+ * daemon of its own protocol, even one an older bundle started, so a new capability needs a
+ * PROTOCOL_VERSION bump and a new row; a shipped row never changes. v63 bundles differ; its row is
+ * the set all of them share.
+ */
+export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
+  Record<number, readonly ProviderRelayCapability[]>
+> = {
+  63: ['providerRelay'],
+  64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+}
+
+/** What a relaying daemon of this protocol advertises: its newest row at or below it. */
+export function providerRelayCapabilities(
+  protocolVersion: number
+): readonly ProviderRelayCapability[] {
+  let newest = 0
+  for (const version of Object.keys(PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL).map(Number)) {
+    if (version <= protocolVersion && version > newest) {
+      newest = version
+    }
+  }
+  return PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL[newest] ?? []
+}
 
 /** An agent launch the daemon owns; env is complete because the daemon's own env is not the app's. */
 export type ProviderRelaySpawnSpec = {
@@ -9,6 +55,8 @@ export type ProviderRelaySpawnSpec = {
   env: Record<string, string>
   /** The app's native provider owner; the daemon cannot resolve app resources itself. */
   ownerExecutable: string
+  /** Limits a durable launch attempt to one daemon start and its admission deadline. */
+  spawnFence?: { instance: string; deadlineAtMs: number }
   /**
    * The launching app's bundle. A daemon kept from an older bundle for its live sessions starts
    * relays for a newer app too, as it does terminals (the relay protocol matched at hello); the
@@ -28,12 +76,26 @@ export type ProviderRelayRequest =
         /** Which agent integration runs here; a build that can't reattach it ends it at launch. */
         agent?: string
         policy?: ProviderRelayDetachPolicy
+        /** Only sent to a daemon advertising `providerRelayKeep`; older ones ignore it. */
+        keep?: ProviderRelayKeepSpec
+        /** Only sent to a daemon advertising `toolRelayFront`: held in its memory for this relay. */
+        toolGrants?: ToolRelayFrontKept
       }
     }
   | {
       id: string
       type: 'relayAttach'
-      payload: { relayId: string; fromSeq: number; policy?: ProviderRelayDetachPolicy }
+      payload: {
+        relayId: string
+        fromSeq: number
+        policy?: ProviderRelayDetachPolicy
+        /** Send the kept lines (`relayKept`): the app's first reattach is the one that reads them. */
+        kept?: true
+        /** Opaque per-attach lease ID (v68+, `providerRelayFlowControl`); absent on legacy attaches. */
+        attachmentId?: string
+        /** Initial delivery byte credit for this attachment (clamped to the window ceiling). */
+        initialCreditBytes?: number
+      }
     }
   /**
    * Must be a request, never a notification: a full agent input refuses it, and only a reply can say
@@ -53,14 +115,26 @@ export type ProviderRelayRequest =
    * `ackedThrough` is how far the daemon released, which passes `keepFrom` after a file-cap release.
    * `truncatedThrough` is how far the spool let kept lines go on its own (at its memory or file cap,
    * on an ack or an append), so the client records each such release as a cut. Older daemons omit it.
-   * `cutKeys` (with `cut`, opaque to the daemon) name the items the cut split; each cut ack replaces
-   * them, and a later attach reports them next to `truncatedThrough`. Older daemons ignore them.
+   * `cutKeys` (opaque to the daemon) name the items the cut split, or, without `cut`, the items a
+   * replay from `keepFrom` would show without their start; each ack carrying them replaces them, and
+   * a later attach reports them with `savedThrough`, the furthest line the client said its journal
+   * holds (an ack's `seq` may pass unsaved text a kept span replays). Older daemons keep them only
+   * with `cut`.
    */
   | { id: string; type: 'relayAck'; payload: ProviderRelayAckPayload }
   /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
-  | { id: string; type: 'relayClose'; payload: { relayId: string; grace?: 'brief' } }
-  | { id: string; type: 'relayList' }
+  | {
+      id: string
+      type: 'relayClose'
+      payload: { relayId: string; grace?: 'brief'; finishedOn?: string }
+    }
+  /** `relayIds`, else `chatKeys`, lists only those relays; an older daemon lists all. */
+  | {
+      id: string
+      type: 'relayList'
+      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true }
+    }
   | {
       id: string
       type: 'relayDetach'
@@ -80,6 +154,12 @@ export const PROVIDER_RELAY_REQUEST_TYPES: ReadonlySet<string> = new Set<
   'relayDetach'
 ])
 
+export type ProviderRelayCreditResult = {
+  applied: boolean
+  availableBytes: number
+  lastGrantId: number
+}
+
 export type ProviderRelayAckPayload = {
   relayId: string
   seq: number
@@ -87,17 +167,30 @@ export type ProviderRelayAckPayload = {
   cut?: true
   held?: true
   cutKeys?: string[]
+  /** Every line through here is in the client's journal. */
+  savedThrough?: number
+  /** Active flow-control attachment ID; stale IDs are ignored. */
+  attachmentId?: string
 }
 
 /** More acks than this in one `relayAcks` is refused whole. */
 export const RELAY_ACKS_MAX = 1024
+
+/** A `relayList` names at most this many relays; past it a caller lists them all. */
+export const RELAY_LIST_NAMED_MAX = 1024
 
 /**
  * `daemonInstance` is this daemon start's hello `launchNonce`, so a client records which instance
  * holds the agent without racing a reconnect's new hello. Older daemons omit it.
  */
 export type ProviderRelaySpawnResult =
-  | { relayId: string; pid: number; daemonInstance?: string }
+  | {
+      relayId: string
+      pid: number
+      daemonInstance?: string
+      /** The daemon recorded the agent as a user of the runtime release it runs; older daemons omit it. */
+      releaseUsersRecorded?: true
+    }
   | { spawnError: { code: string; message: string } }
   | { refused: 'stale-bundle' | 'unavailable' }
 
@@ -108,6 +201,10 @@ export type ProviderRelaySpawnResult =
 export type ProviderRelayDetachPolicy = {
   /** Quiet time before the agent is stopped; null never stops it. */
   idleStopMs: number | null
+  /** Line names (`method`) no app needs back: a reopening chat rebuilds them from the agent, or
+   *  never shows them again. Unacked lines of only these, or replies, don't hold the idle stop as
+   *  unread (they still count toward its work). */
+  forgettable?: string[]
   /** Agent lines that open, close or restate the work the open app's idle stop counts. */
   markers: ProviderRelayWorkMarker[]
   /** Client request methods that are work until the agent answers them (an ACP `session/prompt`). */
@@ -142,6 +239,39 @@ export type ProviderRelayWorkMarker = {
   when?: { path: string[]; is: string; not?: true }[]
   key: string[][][]
   list?: string[]
+}
+
+/**
+ * Agent lines kept on the relay record for the next attach, one per name, so session state the
+ * spool has long since acked (a session's start answer, its latest config update) is not lost.
+ */
+export type ProviderRelayKeepSpec = {
+  /** Client request `method`s whose latest answer is kept. */
+  answers: string[]
+  /** Substrings; the latest agent line containing each is kept. */
+  lines: string[]
+  /** Client request `method`s still awaiting an answer are listed on attach, and count as work. */
+  outstanding: string[]
+  /** Client request `method`s whose latest accepted request is kept (its answer says nothing). */
+  requests?: string[]
+  /** Agent request `method`s the daemon answers itself, with this result, while no app is attached:
+   *  housekeeping whose answer never depends on the app (an attached app answers as usual). */
+  replies?: Record<string, unknown>
+  /** The app's own note on this launch (opaque, short), handed back on each attach. */
+  note?: string
+}
+
+/** A kept line's seq and the name it was kept under (`a:<method>`, `q:<method>` or `l:<marker>`). */
+export type ProviderRelayKeptLine = { seq: number; name: string }
+
+/** A client request the agent has not answered yet, or `answered` in the replay that follows;
+ *  its id is from the client that sent it. */
+export type ProviderRelayOutstandingRequest = {
+  id: number | string
+  method: string
+  answered?: true
+  /** Every agent line since the request is in this attach's replay. */
+  replayedWhole?: true
 }
 
 /** Why the daemon ended an agent itself; output stopped, so the chat says so instead of hanging. */
@@ -190,8 +320,16 @@ export type ProviderRelayAttachResult = {
    * Older clients ignore it.
    */
   truncatedThrough?: number
+  /** Sent as `relayKept` events before this reply; absent from daemons without `providerRelayKeep`. */
+  kept?: ProviderRelayKeptLine[]
+  outstanding?: ProviderRelayOutstandingRequest[]
   /** The items the client said its last cut split, when that cut is the one `truncatedThrough` names. */
   cutKeys?: string[]
+  /** With `cutKeys`: the furthest line the client's journal holds. A named item's lines through
+   *  it are saved already. */
+  savedThrough?: number
+  /** The keep spec's `note`, from the app that spawned this agent. */
+  launchNote?: string
 }
 
 export type ProviderRelayInfo = {
@@ -206,22 +344,63 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  outputEnded?: true
+  exitDelivered?: true
+  /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
+  treeCloseUnproven?: true
+  /** Its agent's tool grants are held by this start's front (a newer daemon only). */
+  toolGrants?: true
+  /**
+   * What the relay needs of its app beyond the relay requests (a newer daemon's own service, say).
+   * An app that doesn't support every entry must not attach it: it stays kept for a newer app.
+   */
+  requires?: string[]
+}
+
+/** A relay whose agent's tools point at its daemon start's front needs an app that serves it. */
+export const TOOL_RELAY_FRONT_REQUIREMENT = 'toolRelayFront'
+
+/** The `requires` entries this build serves; a relay needing anything else waits for a newer app. */
+const SUPPORTED_PROVIDER_RELAY_REQUIREMENTS: ReadonlySet<string> = new Set([
+  TOOL_RELAY_FRONT_REQUIREMENT
+])
+
+/** `servesFront`: false through a newer daemon's client, which relays chats only, never a front. */
+export function providerRelayRequirementsMet(
+  info: Pick<ProviderRelayInfo, 'requires'>,
+  servesFront = true
+): boolean {
+  return (info.requires ?? []).every(
+    (entry) =>
+      SUPPORTED_PROVIDER_RELAY_REQUIREMENTS.has(entry) &&
+      (servesFront || entry !== TOOL_RELAY_FRONT_REQUIREMENT)
+  )
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
-export type ProviderRelayListResult = { relays: ProviderRelayInfo[]; daemonInstance?: string }
+export type ProviderRelayListResult = {
+  relays: ProviderRelayInfo[]
+  daemonInstance?: string
+  /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
+  listsChats?: true
+  /** This daemon enforces same-start, finished-only relayClose. */
+  closesFinishedRelays?: true
+  /** This start will no longer accept a fenced spawn with a deadline at or before this time. */
+  spawnFencedThroughMs?: number
+}
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */
 export type ProviderRelayDataEvent = {
   type: 'event'
   /**
-   * `relayInitialize` and `relayPending` are sent on attach; `relayData` is the spool, in seq order.
-   * On a binary-framed stream each piece is a DATA frame carrying the raw line bytes, and the frame
+   * `relayInitialize`, `relayKept` and `relayPending` are sent on attach, in that order; `relayData`
+   * is the spool, in seq order, and a kept line carries the seq it was spooled at. On a
+   * binary-framed stream each piece is a DATA frame carrying the raw line bytes, and the frame
    * reader restores `payload.line`; an NDJSON stream gets the JSON event.
    */
-  event: 'relayData' | 'relayPending' | 'relayInitialize'
+  event: 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
   sessionId: string
-  payload: { seq: number; line: string; more?: true }
+  payload: { seq: number; line: string; more?: true; attachmentId?: string }
 }
 
 /**
@@ -234,14 +413,14 @@ export type ProviderRelayAckWantedEvent = {
   type: 'event'
   event: 'relayAckWanted'
   sessionId: string
-  payload: { seq: number }
+  payload: { seq: number; attachmentId?: string }
 }
 
 export type ProviderRelayExitEvent = {
   type: 'event'
   event: 'relayExit'
   sessionId: string
-  payload: ProviderRelayExit
+  payload: ProviderRelayExit & { attachmentId?: string }
 }
 
 /**
@@ -255,3 +434,15 @@ export const RELAY_CUT_KEYS_MAX = 32
 export const RELAY_CUT_KEY_MAX_CHARS = 256
 /** A cut key saying the cut split more items than it names: a reattach moves every item it meets. */
 export const RELAY_CUT_KEYS_OVERFLOW = '*'
+
+/** Opaque item keys a cut ack names; anything past the bounds is refused, not trimmed. */
+export function readProviderRelayCutKeys(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > RELAY_CUT_KEYS_MAX ||
+    !value.every((key) => typeof key === 'string' && key.length <= RELAY_CUT_KEY_MAX_CHARS)
+  ) {
+    throw new Error('Invalid relay cut keys')
+  }
+  return value
+}

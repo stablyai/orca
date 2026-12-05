@@ -31,3 +31,15 @@ it('pairs emphasis around a bare url cut at CJK punctuation', () => {
     'root(paragraph(**link(https://a.com/x)**（y）_link(https://b.com/z)_。))'
   )
 })
+
+it('ends a bare url at a closing parenthesis glued to Korean prose', () => {
+  expect(inline('시안(https://claude.ai/artifact/X7u2W9Fvkvu8WhiEnFKZeE)대로 구현')).toBe(
+    'root(paragraph(시안(link(https://claude.ai/artifact/X7u2W9Fvkvu8WhiEnFKZeE))대로 구현))'
+  )
+  expect(inline('(https://en.wikipedia.org/wiki/Foo_(bar))대로')).toBe(
+    'root(paragraph((link(https://en.wikipedia.org/wiki/Foo_(bar)))대로))'
+  )
+  expect(inline('https://namu.wiki/w/(여자)아이들 참고')).toBe(
+    'root(paragraph(link(https://namu.wiki/w/(여자)아이들) 참고))'
+  )
+})

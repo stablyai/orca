@@ -81,7 +81,7 @@ type Args = {
    *  paste's leading clear must cover every line of it, or the draft's earlier
    *  lines survive and ride along with the image. */
   readonly readSeededLaunchDraft: () => string | null
-  readonly onAttachSuccess?: () => void
+  readonly onUploadStart?: () => void
   readonly onError?: () => void
   // Injected so the settle between image paste and submit is instant in tests.
   readonly sleep?: (ms: number) => Promise<void>
@@ -121,7 +121,7 @@ export function useMobileNativeChatImageAttachments({
   files = NO_FILES,
   onFilesSent,
   readSeededLaunchDraft,
-  onAttachSuccess,
+  onUploadStart,
   onError,
   sleep = defaultSleep
 }: Args): MobileNativeChatImageAttachments {
@@ -138,7 +138,7 @@ export function useMobileNativeChatImageAttachments({
     structuredNativeChat,
     showToast,
     onImagesUploaded: addMobileNativeChatDraftImages,
-    onAttachSuccess,
+    onUploadStart,
     onError
   })
 

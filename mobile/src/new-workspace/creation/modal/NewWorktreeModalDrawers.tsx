@@ -7,7 +7,7 @@ import type { useMobileComposerSource } from '../../source-selection/use-mobile-
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
-import { newWorktreeFormStyles as styles } from '../forms/new-worktree-form-styles'
+import { newWorktreeFormStylesSheet } from '../forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type {
   NewWorkspaceProjectOption,
@@ -22,6 +22,10 @@ import {
 import { SmartWorkspaceSourceDrawer } from '../../source-selection/presentation/SmartWorkspaceSourceDrawer'
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
 import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
+import { useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Folders } from 'lucide-react-native'
+import type { NewWorkspaceGroupOption } from './use-new-workspace-group-target'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 
@@ -39,6 +43,8 @@ export function NewWorktreeModalDrawers(props: {
   jiraSites: readonly JiraSite[]
   sshReady: boolean
   projectPickerItems: NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
+  /** Folder-backed groups, after the projects: picking one makes a folder workspace over the group. */
+  groupPickerItems: NewWorkspaceGroupOption[]
   selectedProjectId: string | null
   runTargetPickerItems: NewWorkspaceRunTargetOption<MobileWorkspaceRepo>[]
   pickerAgentOptions: NewWorktreeAgentOption[]
@@ -47,13 +53,18 @@ export function NewWorktreeModalDrawers(props: {
   creating: boolean
   onSourceRepoChange: (repo: MobileWorkspaceRepo) => void
   onRepoChange: (repo: MobileWorkspaceRepo) => void
+  onGroupChange: (group: NewWorkspaceGroupOption['group']) => void
   onAgentChange: (agent: NewWorktreeAgentOption) => void
   onTransitionToForm: () => void
   onApproveSetupTrust: (alwaysTrust: boolean) => void
   onSkipSetupTrust: () => void
   onCloseSetupTrust: () => void
+  /** Set when this computer takes new projects from the phone: the project picker's "Add project…". */
+  onAddProject: (() => void) | null
 }) {
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   return (
     <>
       <SmartWorkspaceSourceDrawer
@@ -78,18 +89,32 @@ export function NewWorktreeModalDrawers(props: {
       <PickerListDrawer
         visible={props.visible && props.drawerView === 'project'}
         title={t('components.newWorktreeModalDrawers.project', 'Project')}
-        items={props.projectPickerItems}
+        items={[...props.projectPickerItems, ...props.groupPickerItems]}
         selectedId={props.selectedProjectId ?? ''}
-        onSelect={(item) => props.onRepoChange(item.repo)}
+        onSelect={(item) =>
+          'group' in item ? props.onGroupChange(item.group) : props.onRepoChange(item.repo)
+        }
         onClose={props.onTransitionToForm}
-        renderIcon={(item) => (
-          <View
-            style={[
-              styles.repoDot,
-              { backgroundColor: getMobileWorkspaceRepoBadgeColor(item.repo) }
-            ]}
-          />
-        )}
+        {...(props.onAddProject
+          ? {
+              action: {
+                label: t('components.newWorktreeModalDrawers.addProject', 'Add project…'),
+                onPress: props.onAddProject
+              }
+            }
+          : {})}
+        renderIcon={(item) =>
+          'group' in item ? (
+            <Folders size={18} color={colors.textSecondary} />
+          ) : (
+            <View
+              style={[
+                styles.repoDot,
+                { backgroundColor: getMobileWorkspaceRepoBadgeColor(item.repo) }
+              ]}
+            />
+          )
+        }
       />
 
       <PickerListDrawer

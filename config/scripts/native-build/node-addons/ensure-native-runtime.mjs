@@ -316,7 +316,11 @@ function loadNativeModule(moduleName) {
     const windowsProcessTree = require(moduleName)
     assertWindowsProcessTreeCreationTime({ module: windowsProcessTree })
     // A stale build that still loads lacks the job exports shared Codex servers use.
-    if (typeof windowsProcessTree.createKillOnCloseJob !== 'function') {
+    if (
+      typeof windowsProcessTree.createKillOnCloseJob !== 'function' ||
+      typeof windowsProcessTree.releaseJob !== 'function' ||
+      typeof windowsProcessTree.spawnSuspendedInJob !== 'function'
+    ) {
       throw new Error('stale build without the kill-on-close job exports; rebuild it')
     }
     if (inspectWindowsProcessTreeAddon(windowsProcessTreeAddonPath()) === 'unpatched') {
@@ -340,7 +344,11 @@ function loadNativeModule(moduleName) {
   if (moduleName === '@orca/windows-security') {
     const security = require(moduleName)
     // currentUserSid loads the addon; a stale build that still loads lacks the newest export.
-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync')) {
+    if (
+      !security.currentUserSid() ||
+      !security.hasNativeExport('tcpClientOwnerAsync') ||
+      !security.hasNativeExport('compareAndWriteGenericCredential')
+    ) {
       throw new Error('stale build without the newest export; rebuild it')
     }
     return

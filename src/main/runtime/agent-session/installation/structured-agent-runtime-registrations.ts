@@ -1,3 +1,4 @@
+import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { AcpAtRestCommandCatalog } from '../../../acp/discovery/acp-at-rest-commands'
 import { resolveNativeChatVisualsSkillLocation } from '../../../native-chat/conversation-files/native-chat-visuals-skill-location'
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
@@ -47,7 +48,9 @@ function savedProviderTurns(context: StructuredAgentAdapterContext): SavedProvid
   const { readers } = context.journalDatabase
   return {
     hasProviderTurn: (sessionId, nativeId, sinceFence) =>
-      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence)
+      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence),
+    hasRecordedItem: (sessionId, itemId) =>
+      journalSqlReads(readers, sessionId).hasRecordedItem(itemId)
   }
 }
 
@@ -80,13 +83,17 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
           ...(deps.prepareLaunchAccountHome
             ? { prepareLaunchAccountHome: deps.prepareLaunchAccountHome }
             : {}),
-          ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
+          ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {}),
+          ...(deps.sharedCodexServers ? { sharedServers: deps.sharedCodexServers } : {})
         })
       ),
       deps.readCodexInstallation
     ),
     ...(deps.openCodexConnection ? { openConnection: deps.openCodexConnection } : {}),
     ...(deps.sharedCodexServers ? { sharedServers: deps.sharedCodexServers } : {}),
+    ...(deps.codexSystemDefaultHomeSelected
+      ? { systemDefaultHomeSelected: deps.codexSystemDefaultHomeSelected }
+      : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     ...(deps.nativeChatPromptSuggestions
       ? { promptSuggestions: deps.nativeChatPromptSuggestions }
@@ -124,6 +131,7 @@ function createClaudeAdapter(
   const resolveAccountHome = deps.resolveAgentAccountHome
   return createStructuredClaudeRuntimeAdapter({
     store,
+    ...(deps.bindClaudeRateLimits ? { bindAccountRateLimits: deps.bindClaudeRateLimits } : {}),
     namingInputs: claudeNamingInvocation(
       structuredAgentLaunchSources(context),
       () => deps.resolveLaunchArgs('claude'),
@@ -168,6 +176,7 @@ function createClaudeAdapter(
 function createAcpAdapter(
   spec: AcpLaunchSpec
 ): StructuredAgentRuntimeRegistration['createAdapter'] {
+  registerAcpRelayAgent(spec)
   return (context) => {
     const { deps, followUps } = context
     const savedSession = savedProviderTurns(context)
@@ -176,6 +185,7 @@ function createAcpAdapter(
     const part = acpStructuredLaunchPart(spec, {
       savedSession,
       ...deps.acpLaunchCommand,
+      resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       dataDirectory: deps.stateDirectory,
       logger: deps.logger
     })
@@ -219,8 +229,28 @@ function createAcpAdapter(
           : createAcpAgentConnection),
       onChildWorkEvidence: (sessionId, evidence, producer) =>
         context.host()?.publishChildWorkEvidence(sessionId, evidence, producer),
+      keptWork: async (sessionId) => {
+        const work = await context.host()?.currentWork(sessionId)
+        // The oldest unanswered send is the prompt the agent owes; later ones are queued behind it.
+        const send = work?.restatedSubmissions()[0]
+        const turn = work?.activeTurn()
+        const body = turn?.item.body
+        const sentAt =
+          body?.kind === 'turn' ? (body.requestedAt ?? body.startedAt) : send?.submittedAt
+        return {
+          turnId: turn?.turnId ?? null,
+          unansweredSendId: send?.clientMessageId ?? null,
+          sentAt: sentAt ?? null
+        }
+      },
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
+      persistResumePoint: async ({ sessionId, fence, handle }) => {
+        await context.store.updateRecord(sessionId, {
+          kind: 'resume-point',
+          args: { fence, handle, now: Date.now() }
+        })
+      },
       logger: deps.logger,
       onEvent: context.deliverLifecycle
     })

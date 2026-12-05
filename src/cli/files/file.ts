@@ -7,32 +7,16 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callFileOpen } from './file-open-call'
+import {
+  formatOpenChangedResult,
+  type FileOpenRecord,
+  type OpenChangedMode
+} from './file-open-changed-format'
 import { resolveFilePath } from './file-open-path'
 import {
   getOptionalWorktreeSelector,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
-
-type FileOpenMode = 'edit' | 'diff'
-type OpenChangedMode = FileOpenMode | 'both'
-
-type FileOpenRecord = {
-  path: string
-  mode: FileOpenMode
-  staged?: boolean
-  opened: boolean
-  kind?: RuntimeFileOpenResult['kind']
-  skipped?: boolean
-  reason?: string
-}
-
-type FileOpenChangedResult = {
-  worktree: string
-  mode: OpenChangedMode
-  opened: FileOpenRecord[]
-  skipped: FileOpenRecord[]
-  totalChanged: number
-}
 
 async function getFileWorktreeSelector({ flags, cwd, client }: HandlerContext): Promise<string> {
   const worktree = flags.get('worktree')
@@ -123,20 +107,6 @@ async function openFileDiff(
     kind: result.result.kind,
     ...(result.result.opened ? {} : { skipped: true, reason: `${result.result.kind} file` })
   }
-}
-
-function formatOpenChangedResult(result: FileOpenChangedResult): string {
-  if (result.totalChanged === 0) {
-    return 'No changed files.'
-  }
-  const lines = [`Opened ${result.opened.length} changed file targets.`]
-  if (result.skipped.length > 0) {
-    lines.push(`Skipped ${result.skipped.length} changed file targets:`)
-    for (const skipped of result.skipped) {
-      lines.push(`- ${skipped.path}: ${skipped.reason ?? 'not opened'}`)
-    }
-  }
-  return lines.join('\n')
 }
 
 // A declined single-file open must exit unsuccessfully even when the RPC succeeded.

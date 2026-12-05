@@ -14,19 +14,21 @@ import {
   CodexAppServerUnsupportedError
 } from './codex-app-server-session'
 import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-dispatch'
-import { createProviderRecordReader } from '../../provider-process/provider-record-reader'
+import { createCodexRecordReader } from './codex-agent-message-delta-merging'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import {
+  directProviderSpawnAdmission,
+  spawnWithProviderAdmission
+} from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from './codex-app-server-connection-types'
-import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
 import {
-  codexConnectionRelay,
-  CODEX_RELAY_WORK_MARKERS,
-  isCodexAnswerAbove,
-  keptInitializeResult
+  keptInitializeResult,
+  openRelayedCodexAppServer,
+  type CodexAppServerRelayAs
 } from './codex-app-server-relay'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
@@ -40,23 +42,21 @@ async function connectCodexAppServer(
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: ProviderProcessSpawner,
   initialize: boolean,
-  relayChatKey?: string
+  relayAs?: CodexAppServerRelayAs
 ): Promise<CodexAppServerConnection> {
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
-  const relayed = relayChatKey
-    ? await launchRelayedProviderProcess(launch, {
-        chatKey: relayChatKey,
-        markers: CODEX_RELAY_WORK_MARKERS,
-        passWhileHeld: (line) => isCodexAnswerAbove(line, requestFloor)
-      })
+  const relayed = relayAs
+    ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
-  const managed =
-    relayed?.managed ??
+  const direct = () =>
     spawnManagedProviderProcess(launch, {
       spawnImpl,
       site: 'codex-app-server-teardown'
     })
+  const admit = directProviderSpawnAdmission()
+  const managed =
+    relayed?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
   const { child } = managed
   // The daemon reaps a relayed agent's group itself.
   const tree = relayed
@@ -127,7 +127,7 @@ async function connectCodexAppServer(
     void managed.close()
   })
 
-  const recordReader = createProviderRecordReader({
+  const recordReader = createCodexRecordReader({
     stdout: child.stdout,
     onRecord: (parsed, line) => {
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
@@ -282,7 +282,7 @@ async function connectCodexAppServer(
     pauseReading: recordReader.pause,
     resumeReading: recordReader.resume,
     close,
-    ...(relayed ? { relay: codexConnectionRelay(relayed.child, reattached, relayed.keep) } : {})
+    ...(relayed ? { relay: relayed.connectionRelay } : {})
   }
 
   let handshaking = false
@@ -319,12 +319,12 @@ export function spawnCodexAppServerConnection(
   return connectCodexAppServer(launch, handlers, spawnImpl, false)
 }
 
-/** One chat's own app-server, run under the terminal daemon where it can, so it outlives a restart. */
+/** An app-server run under the terminal daemon where it can, so it outlives a restart. */
 export function spawnRelayedCodexAppServerConnection(
-  chatKey: string
+  relayAs: CodexAppServerRelayAs
 ): typeof spawnCodexAppServerConnection {
   return (launch, handlers = {}) =>
-    connectCodexAppServer(launch, handlers, spawnProcess, false, chatKey)
+    connectCodexAppServer(launch, handlers, spawnProcess, false, relayAs)
 }
 
 export function openCodexAppServerConnection(

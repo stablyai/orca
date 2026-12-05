@@ -191,7 +191,8 @@ export function collect(root = process.cwd()) {
       'src/renderer/src',
       'tests'
     ],
-    { cwd: root, encoding: 'utf8' }
+    // The file list outgrows the default 1 MiB buffer on large trees.
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
     .split('\0')
     .filter((file) => /\.[jt]sx?$/.test(file) && fs.existsSync(path.join(root, file)))

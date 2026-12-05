@@ -6,7 +6,6 @@ import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 import { dropInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import {
@@ -17,9 +16,33 @@ import { overlayEnvironmentVariables } from '../../../shared/shell/launch/enviro
 import { RelayRefusal } from '../../bots/tool-relay/bot-tool-relay-requests'
 import { answerUnavailable } from '../../bots/tool-relay/bot-tool-relay-sign-in-answer'
 import { sharedMcpProcessServers, type McpCommandServer } from '../mcp-shared-process-servers'
-import { isMcpServersFeatureEnabled } from '../mcp-servers-feature'
 import { answerNoSession, answerParseError, answerSessionGone } from './shared-mcp-http-answers'
-import { SharedMcpProcess, SharedMcpStartFailed, type SharedMcpLaunch } from './shared-mcp-process'
+import type { isInitializeRequest as IsInitializeRequestFn } from '@modelcontextprotocol/sdk/types.js'
+import type { SharedMcpLaunch, SharedMcpProcess, SharedMcpStartFailed } from './shared-mcp-process'
+
+type SharedMcpRuntimeModules = {
+  isInitializeRequest: typeof IsInitializeRequestFn
+  SharedMcpProcess: typeof SharedMcpProcess
+  SharedMcpStartFailed: typeof SharedMcpStartFailed
+}
+let runtimeModulesLoader: Promise<SharedMcpRuntimeModules> | null = null
+
+function loadSharedMcpRuntimeModules(): Promise<SharedMcpRuntimeModules> {
+  runtimeModulesLoader ??= Promise.all([
+    import('@modelcontextprotocol/sdk/types.js'),
+    import('./shared-mcp-process')
+  ])
+    .then(([{ isInitializeRequest }, { SharedMcpProcess, SharedMcpStartFailed }]) => ({
+      isInitializeRequest,
+      SharedMcpProcess,
+      SharedMcpStartFailed
+    }))
+    .catch((error: unknown) => {
+      runtimeModulesLoader = null
+      throw error
+    })
+  return runtimeModulesLoader
+}
 
 /** A start that failed is answered as failed for this long, so agents retrying can't spawn in a loop. */
 const FAILED_START_MS = 10_000
@@ -39,6 +62,8 @@ export type SharedMcpProcessRequest = {
   body: Buffer | undefined
   /** The relay's cut: the token was revoked, or the relay closed. */
   signal?: AbortSignal
+  /** Normalize `tools/list` array schemas without `items` (Antigravity / Gemini compatibility). */
+  normalizeArrayItems?: boolean
 }
 
 /** Where the server comes from and how its launch is built: the host list and the login shell. */
@@ -64,11 +89,14 @@ async function prepareLaunch(server: McpCommandServer): Promise<SharedMcpLaunch>
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
   const cwd = homedir()
+  const expanded =
+    server.command.startsWith('~/') ||
+    (process.platform === 'win32' && server.command.startsWith('~\\'))
+      ? resolvePath(cwd, server.command.slice(2))
+      : server.command
   // A relative path (`./bin/server`) is from the home folder it runs in, as an agent's is from its workspace.
   const command =
-    isAbsolute(server.command) || !/[\\/]/.test(server.command)
-      ? server.command
-      : resolvePath(cwd, server.command)
+    isAbsolute(expanded) || !/[\\/]/.test(expanded) ? expanded : resolvePath(cwd, expanded)
   const program = await resolveCommandOnLocalPath(command, { env: withServer, cwd })
   if (!program) {
     throw new Error(`${server.command} wasn’t found on this computer`)
@@ -93,9 +121,6 @@ export class SharedMcpProcesses {
   }
 
   async handle(request: SharedMcpProcessRequest): Promise<void> {
-    if (!isMcpServersFeatureEnabled()) {
-      throw new RelayRefusal(404, 'Not found.')
-    }
     const { req, res, body, signal } = request
     // A deleted bot's token, or the relay closing, cuts its open calls and streams here too.
     const cut = (): void => void res.destroy()
@@ -122,16 +147,19 @@ export class SharedMcpProcesses {
 
   /** False when the child stopped before it could answer an initialize. */
   private async handleOnce(
-    { folder, serverId, req, res, body }: SharedMcpProcessRequest,
+    { folder, serverId, req, res, body, normalizeArrayItems }: SharedMcpProcessRequest,
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
     const server = (await this.deps.servers(folder)).get(serverId)
-    let process = this.running.get(key)
     if (!server) {
-      process?.stop()
+      this.running.get(key)?.stop()
       throw new RelayRefusal(404, 'This server isn’t shared on this computer any more.')
     }
+    const { isInitializeRequest, SharedMcpProcess, SharedMcpStartFailed } =
+      await loadSharedMcpRuntimeModules()
+    // Read after the last await before start(), so concurrent first initializes share one child.
+    let process = this.running.get(key)
     const fingerprint = fingerprintOf(server)
     if (process && process.fingerprint !== fingerprint) {
       process.stop()
@@ -152,10 +180,10 @@ export class SharedMcpProcesses {
         answerUnavailable(req, res, body)
         return true
       }
-      process = this.start(key, server, fingerprint)
+      process = this.start(key, server, fingerprint, SharedMcpProcess)
     }
     try {
-      return await process.handle(req, res, parsed)
+      return await process.handle(req, res, parsed, normalizeArrayItems)
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start
@@ -182,11 +210,14 @@ export class SharedMcpProcesses {
       return
     }
     const servers = await this.deps.servers(folder).catch(() => null)
+    if (servers === null) {
+      return
+    }
     for (const [key, process] of this.running) {
       if (!key.startsWith(prefix)) {
         continue
       }
-      const server = servers?.get(key.slice(prefix.length))
+      const server = servers.get(key.slice(prefix.length))
       if (!server || fingerprintOf(server) !== process.fingerprint) {
         process.stop()
       }
@@ -215,9 +246,14 @@ export class SharedMcpProcesses {
     this.failed.delete(key)
   }
 
-  private start(key: string, server: McpCommandServer, fingerprint: string): SharedMcpProcess {
+  private start(
+    key: string,
+    server: McpCommandServer,
+    fingerprint: string,
+    ProcessClass: typeof SharedMcpProcess
+  ): SharedMcpProcess {
     this.clearFailedStart(key)
-    const process = new SharedMcpProcess(
+    const process = new ProcessClass(
       server.name,
       fingerprint,
       async () => {

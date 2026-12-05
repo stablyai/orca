@@ -1,5 +1,8 @@
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type {
+  BrowserClientPageRendererIdentity,
+  BrowserClientPageRetiredGuest
+} from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
 export type BrowserClientPageRenderer = {
   rendererWebContentsId: number
@@ -13,7 +16,9 @@ export type BrowserClientPageRenderer = {
     next: Readonly<BrowserClientPageRendererIdentity>,
     signal: AbortSignal
   ): Promise<void>
-  retirePage(page: Readonly<BrowserClientPageRendererIdentity>): void | Promise<void>
+  retirePage(
+    page: Readonly<BrowserClientPageRendererIdentity>
+  ): void | BrowserClientPageRetiredGuest | Promise<void | BrowserClientPageRetiredGuest>
 }
 
 export function browserClientPageIdentity(

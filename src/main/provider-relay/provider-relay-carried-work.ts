@@ -65,8 +65,14 @@ export class ProviderRelayCarriedWork {
       },
       floor: (through, released) => floor?.floor(through, released) ?? null,
       tookCut: () => floor?.tookCut?.() === true,
+      released: (seq) => floor?.released?.(seq),
+      ...(floor?.cutKeys ? { cutKeys: (through?: number) => floor.cutKeys?.(through) ?? [] } : {}),
       ...(floor?.wake ? { wake: (ack: () => void) => floor.wake?.(ack) } : {}),
-      ...(floor?.cutKeys ? { cutKeys: (through?: number) => floor.cutKeys?.(through) ?? [] } : {})
+      ...(floor?.keepsHeldReplay ? { keepsHeldReplay: true } : {}),
+      // Read on each ack: a floor may name only while it holds a cut.
+      get namesEveryAck() {
+        return floor?.namesEveryAck === true
+      }
     }
   }
 }

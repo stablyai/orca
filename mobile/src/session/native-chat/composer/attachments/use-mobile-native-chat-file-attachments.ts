@@ -18,6 +18,7 @@ import {
 } from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { uploadMobileAgentSessionAttachmentBytes } from '../../../../files/attachments/mobile-agent-session-attachment-upload'
+import { agentReadablePickedFile } from '../../../../files/attachments/mobile-agent-picked-file'
 import {
   uploadPickedNativeChatFiles,
   type PendingNativeChatFile
@@ -43,8 +44,10 @@ export function useMobileNativeChatFileAttachments(args: {
   scopeKey: string | null
   enabled: boolean
   showToast: ShowToast
+  /** False once the draft holds all it can send: the pick stops before reading more. */
+  admits?: () => boolean
 }): MobileNativeChatFileAttachments {
-  const { client, sessionId, scopeKey, enabled, showToast } = args
+  const { client, sessionId, scopeKey, enabled, showToast, admits } = args
 
   const picker = useMediaPicker()
   const files = useMobileNativeChatDraftInputs(scopeKey, 'files')
@@ -74,15 +77,17 @@ export function useMobileNativeChatFileAttachments(args: {
       }))
       try {
         await uploadPickedNativeChatFiles({
-          canContinue: () => destination.active,
+          canContinue: () => destination.active && admits?.() !== false,
           picked: picked(),
-          upload: (file) =>
-            uploadMobileAgentSessionAttachmentBytes(client, {
+          upload: async (picked) => {
+            const file = await agentReadablePickedFile(picked)
+            return uploadMobileAgentSessionAttachmentBytes(client, {
               sessionId,
               name: file.name,
               byteLength: file.byteLength,
               bytes: file.readBytes()
-            }),
+            })
+          },
           nextId: createUuidV4,
           onPicked: (file) => updateScope(destination, (current) => [...current, file]),
           onStored: (id, stored) =>
@@ -106,7 +111,7 @@ export function useMobileNativeChatFileAttachments(args: {
         }))
       }
     },
-    [client, enabled, scopeKey, sessionId, showToast, updateScope]
+    [admits, client, enabled, scopeKey, sessionId, showToast, updateScope]
   )
   const attachFiles = useCallback(
     (from?: MobilePickedFileSource) => attach(() => picker.pickFiles(from)),

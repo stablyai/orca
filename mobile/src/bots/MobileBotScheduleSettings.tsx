@@ -10,8 +10,10 @@ import { tidyUpSupported } from '../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
+import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { lookAroundLine, tidyUpLine } from './bot-settings-lines'
 import type { SettingsFeature, SettingsRootPage } from './MobileBotSettingsRoot'
@@ -43,6 +45,7 @@ export function useBotScheduleSettings(
   }
 ): SettingsFeature {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { bot, reads, activity } = settings.routeBot
   const { banner, locked, page, setPage, save } = context
   // A page drilled into from Look around or Memory upkeep; its Back returns there.
@@ -78,7 +81,12 @@ export function useBotScheduleSettings(
             node: (
               <DrillRow
                 label={t('bots.lookAround.title', 'Look around')}
-                value={lookAroundLine(botLookAround(bot), activity?.upNext?.state.lastLookedAt)}
+                value={lookAroundLine(
+                  botLookAround(bot),
+                  activity?.upNext?.state.lastLookedAt,
+                  t,
+                  intlLocale
+                )}
                 detail
                 onPress={() => setPage('look-around')}
               />
@@ -92,7 +100,7 @@ export function useBotScheduleSettings(
       node: (
         <DrillRow
           label={t('bots.tidyUp.title', 'Memory upkeep')}
-          value={tidyUpLine(botTidyUp(bot), tidyUp.view?.last?.at)}
+          value={tidyUpLine(botTidyUp(bot), tidyUp.view?.last?.at, t, intlLocale)}
           detail
           onPress={() => setPage('tidy-up')}
         />
@@ -102,59 +110,73 @@ export function useBotScheduleSettings(
   if (page === 'tidy-up') {
     return {
       rows,
-      page: tidyPage ? (
-        <MobileTidyUpPage
-          page={tidyPage}
-          bot={bot}
-          view={tidyUp.view}
-          busy={tidyUp.busy}
-          disabled={!settings.online}
-          banner={banner}
-          save={saveTidyUp}
-          onUndo={tidyUp.undo}
-          onBack={() => setTidyPage(null)}
-        />
-      ) : (
-        <>
-          <SheetHeader title={t('bots.tidyUp.title', 'Memory upkeep')} onBack={backToSettings} />
-          {banner}
-          <MobileTidyUpSection
-            bot={bot}
-            view={tidyUp.view}
-            disabled={locked || tidyUp.busy}
-            save={saveTidyUp}
-            onOpen={setTidyPage}
-            onTidyNow={tidyUp.tidyNow}
-          />
-        </>
+      page: (
+        <PushLevels level={tidyPage ?? 'tidy-up'} depth={tidyPage ? 1 : 0}>
+          {tidyPage ? (
+            <MobileTidyUpPage
+              page={tidyPage}
+              bot={bot}
+              view={tidyUp.view}
+              busy={tidyUp.busy}
+              disabled={!settings.online}
+              banner={banner}
+              save={saveTidyUp}
+              onUndo={tidyUp.undo}
+              onBack={() => setTidyPage(null)}
+            />
+          ) : (
+            <>
+              <SheetHeader
+                title={t('bots.tidyUp.title', 'Memory upkeep')}
+                onBack={backToSettings}
+              />
+              {banner}
+              <MobileTidyUpSection
+                bot={bot}
+                view={tidyUp.view}
+                disabled={locked || tidyUp.busy}
+                save={saveTidyUp}
+                onOpen={setTidyPage}
+                onTidyNow={tidyUp.tidyNow}
+              />
+            </>
+          )}
+        </PushLevels>
       )
     }
   }
   if (page === 'look-around' && lookAround) {
     return {
       rows,
-      page: lookPage ? (
-        <MobileLookAroundPage
-          page={lookPage}
-          bot={bot}
-          save={saveLookAround}
-          onBack={() => setLookPage(null)}
-          disabled={!settings.online}
-          banner={banner}
-        />
-      ) : (
-        <>
-          <SheetHeader title={t('bots.lookAround.title', 'Look around')} onBack={backToSettings} />
-          {banner}
-          <MobileLookAroundSection
-            bot={bot}
-            upNext={activity?.upNext}
-            disabled={locked || lookAround.busy}
-            save={saveLookAround}
-            onOpen={setLookPage}
-            onLookNow={lookAround.lookNow}
-          />
-        </>
+      page: (
+        <PushLevels level={lookPage ?? 'look-around'} depth={lookPage ? 1 : 0}>
+          {lookPage ? (
+            <MobileLookAroundPage
+              page={lookPage}
+              bot={bot}
+              save={saveLookAround}
+              onBack={() => setLookPage(null)}
+              disabled={!settings.online}
+              banner={banner}
+            />
+          ) : (
+            <>
+              <SheetHeader
+                title={t('bots.lookAround.title', 'Look around')}
+                onBack={backToSettings}
+              />
+              {banner}
+              <MobileLookAroundSection
+                bot={bot}
+                upNext={activity?.upNext}
+                disabled={locked || lookAround.busy}
+                save={saveLookAround}
+                onOpen={setLookPage}
+                onLookNow={lookAround.lookNow}
+              />
+            </>
+          )}
+        </PushLevels>
       )
     }
   }

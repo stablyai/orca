@@ -16,6 +16,8 @@ import { addDays, windowBound, zonedDate, zonedMidnight } from './google-time-zo
 
 export const CALENDAR = 'https://www.googleapis.com/calendar/v3'
 const LIST_MAX = 250
+// 20 pages of 250: up to 5,000 calendars.
+const MAX_CALENDAR_LIST_PAGES = 20
 
 const CalendarEntrySchema = lazyZodSchema(() =>
   z.object({
@@ -29,7 +31,10 @@ const CalendarEntrySchema = lazyZodSchema(() =>
 )
 export type CalendarEntry = z.infer<typeof CalendarEntrySchema>
 const CalendarListSchema = lazyZodSchema(() =>
-  z.object({ items: z.array(CalendarEntrySchema).default([]) })
+  z.object({
+    items: z.array(CalendarEntrySchema).default([]),
+    nextPageToken: z.string().optional()
+  })
 )
 
 const When = lazyZodSchema(() =>
@@ -147,8 +152,27 @@ export async function pickCalendar(
 }
 
 async function listCalendarEntries(api: GoogleApi): Promise<CalendarEntry[]> {
-  const url = `${CALENDAR}/users/me/calendarList?maxResults=${LIST_MAX}`
-  return (await api.get('calendar', url, parseGoogleJson(CalendarListSchema))).items
+  const url = new URL(`${CALENDAR}/users/me/calendarList`)
+  url.searchParams.set('maxResults', String(LIST_MAX))
+  const entries: CalendarEntry[] = []
+  let pageToken: string | undefined
+  for (let pageIndex = 0; pageIndex < MAX_CALENDAR_LIST_PAGES; pageIndex++) {
+    if (pageToken) {
+      url.searchParams.set('pageToken', pageToken)
+    }
+    const page = await api.get('calendar', url.toString(), parseGoogleJson(CalendarListSchema))
+    entries.push(...page.items)
+    pageToken = page.nextPageToken
+    if (!pageToken) {
+      break
+    }
+  }
+  if (pageToken) {
+    throw new GoogleToolError(
+      `The calendar list exceeds the ${MAX_CALENDAR_LIST_PAGES}-page limit, so the listing is incomplete. Pass a calendar id instead of a name.`
+    )
+  }
+  return entries
 }
 
 export function eventSummary(calendarId: string, event: CalendarEvent): CalendarEventSummary {
@@ -189,13 +213,15 @@ export async function listCalendarEvents(
     const parsed = windowBound(value, timeZone, end)
     if (!parsed) {
       throw new GoogleToolError(
-        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time with its offset (2026-11-03T09:00:00-05:00).`
+        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time (2026-11-03T09:00 in the calendar's zone, or with an offset like 2026-11-03T09:00-05:00).`
       )
     }
     return parsed
   }
   const from = bound(args.from, false, zonedMidnight(today, timeZone))
-  const to = bound(args.to, true, zonedMidnight(addDays(today, 2), timeZone))
+  // A future start moves the default window; a past start still reads through tomorrow.
+  const endDay = zonedDate(Math.max(args.now, Date.parse(from)), timeZone)
+  const to = bound(args.to, true, zonedMidnight(addDays(endDay, 2), timeZone))
   const url = new URL(`${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events`)
   url.searchParams.set('timeMin', from)
   url.searchParams.set('timeMax', to)

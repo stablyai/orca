@@ -4,6 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
 import { startGitCommonPolling } from './worktree-git-common-polling'
+import { notifyWorktreeActivity, onRepoActivity } from './worktree-activity-signal'
+import { UtilityWorkerHostPausedError } from '../../../utility-worker-host/utility-worker-host-protocol'
+import { createWorktreeStatDispatcher } from '../stat-worker/worktree-stat-dispatcher'
+import { installWorktreeStatWorker } from '../stat-worker/worktree-stat-client'
 
 // Perf contract (#48030): the watcher backstop stat'ed every worktree's git metadata every 30 s while the window was
 // visible (~200 stats/s at 1,900 worktrees) even though the native watcher already reports changes.
@@ -102,8 +106,10 @@ function hide(): void {
   onHidden?.()
 }
 let visible = true
-let activity: ((repoId: string) => void) | null = null
 let events: WorktreeBasePollEvent[] = []
+let repoIds = ['repo']
+// The activity registry is module-global, so a test that throws must not leave its owner registered.
+const started: ReturnType<typeof createGitCommonWatchReconciliation>[] = []
 
 async function startReconciliation(): Promise<
   ReturnType<typeof createGitCommonWatchReconciliation>
@@ -131,14 +137,10 @@ async function startReconciliation(): Promise<
     shouldKeep: () => true,
     onRootReplacement: () => {},
     onEvents: (next) => events.push(...next),
-    subscribeRepoActivity: (listener) => {
-      activity = listener
-      return () => {
-        activity = null
-      }
-    },
-    ownsRepo: (repoId) => repoId === 'repo'
+    subscribeRepoActivity: onRepoActivity,
+    getRepoIds: () => repoIds
   })
+  started.push(reconciliation)
   await reconciliation.ensureStarted()
   reveal = () => {
     visible = true
@@ -154,6 +156,7 @@ beforeEach(() => {
   fs.stall = null
   fs.latencyMs = 0
   events = []
+  repoIds = ['repo']
   visible = true
   put(join('/', 'repo'), true)
   put(COMMON, true)
@@ -163,9 +166,43 @@ beforeEach(() => {
   }
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await Promise.all(started.splice(0).map((reconciliation) => reconciliation.unsubscribe()))
+  installWorktreeStatWorker()
   vi.useRealTimers()
 })
+
+it.each([190, FLEET])(
+  'sends only the revision and changes for %s worktree entries',
+  async (size) => {
+    for (let index = size; index < FLEET; index++) {
+      removeWorktreeEntry(join(WORKTREES, `w${index}`))
+    }
+    const dispatch = createWorktreeStatDispatcher()
+    const query = {
+      type: 'git-common' as const,
+      owner: 1,
+      commonDirPath: COMMON,
+      includePrimary: false,
+      forceFullScan: true,
+      reconcile: true,
+      statusRefPaths: []
+    }
+    await dispatch({ ...query, id: 1 })
+    const response = (await dispatch({ ...query, id: 2, previous: 1 }))!
+    expect(response).toMatchObject({ ok: true, result: { revision: 2, reset: false, events: [] } })
+    expect(Buffer.byteLength(JSON.stringify(response))).toBeLessThan(300)
+
+    const head = join(WORKTREES, 'w0', 'HEAD')
+    put(head, false)
+    const changed = await dispatch({ ...query, id: 3, previous: 2 })
+    expect(changed).toMatchObject({
+      ok: true,
+      result: { events: [{ type: 'update', path: head }] }
+    })
+    expect(Buffer.byteLength(JSON.stringify(changed))).toBeLessThan(400)
+  }
+)
 
 it('leaves the fleet alone between five-minute sweeps while the watcher is primary', async () => {
   const { unsubscribe: stop } = await startReconciliation()
@@ -285,14 +322,29 @@ it('runs only the reveal sweep when focus lands before show/restore', async () =
   await stop()
 })
 
+it('routes activity to a repo that joins this git directory on watcher sync', async () => {
+  const reconciliation = await startReconciliation()
+  await vi.advanceTimersByTimeAsync(30_000)
+  const added = addWorktreeEntry('joined-repo-command')
+  notifyWorktreeActivity('joined::/w')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(events).not.toContainEqual({ type: 'create', path: added })
+  repoIds = ['repo', 'joined']
+  reconciliation.syncRepoIds()
+  notifyWorktreeActivity('joined::/w')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(events).toContainEqual({ type: 'create', path: added })
+  await reconciliation.unsubscribe()
+})
+
 it('re-checks on agent turns and shell commands in this repo, never above the old cadence', async () => {
   const { unsubscribe: stop } = await startReconciliation()
   await vi.advanceTimersByTimeAsync(30_000)
   const added = addWorktreeEntry('agent-add')
-  activity?.('other-repo')
+  notifyWorktreeActivity('other-repo::/w')
   await vi.advanceTimersByTimeAsync(0)
   expect(events).toEqual([])
-  activity?.('repo')
+  notifyWorktreeActivity('repo::/w')
   await vi.advanceTimersByTimeAsync(0)
   expect(events).toContainEqual({ type: 'create', path: added })
 
@@ -300,7 +352,7 @@ it('re-checks on agent turns and shell commands in this repo, never above the ol
   fs.stats = 0
   for (let second = 0; second < 600; second += 1) {
     for (let agent = 0; agent < 100; agent += 1) {
-      activity?.('repo')
+      notifyWorktreeActivity('repo::/w')
     }
     await vi.advanceTimersByTimeAsync(1_000)
   }
@@ -326,11 +378,11 @@ it('forces the reveal sweep when a short hide spans where the old 30 s tick woul
 it('checks again once the throttle opens when activity lands inside it', async () => {
   const { unsubscribe: stop } = await startReconciliation()
   await vi.advanceTimersByTimeAsync(30_000)
-  activity?.('repo')
+  notifyWorktreeActivity('repo::/w')
   await vi.advanceTimersByTimeAsync(5_000)
   const added = addWorktreeEntry('second-command')
-  activity?.('repo')
-  activity?.('repo')
+  notifyWorktreeActivity('repo::/w')
+  notifyWorktreeActivity('repo::/w')
   await vi.advanceTimersByTimeAsync(0)
   expect(events).not.toContainEqual({ type: 'create', path: added })
   await vi.advanceTimersByTimeAsync(25_000)
@@ -345,9 +397,9 @@ it('holds activity during a stalled scan without spinning timers', async () => {
   fs.stall = new Promise((resolve) => {
     release = resolve
   })
-  activity?.('repo')
+  notifyWorktreeActivity('repo::/w')
   await vi.advanceTimersByTimeAsync(0)
-  activity?.('repo')
+  notifyWorktreeActivity('repo::/w')
   await vi.advanceTimersByTimeAsync(60_000)
   // Only the five-minute sweep timer; a hung mount must not drive a retry loop.
   expect(vi.getTimerCount()).toBeLessThanOrEqual(1)
@@ -397,10 +449,10 @@ it('keeps the 30 s network-volume cadence at its old cost under constant activit
 it('reports activity within 30 s even when a full sweep follows soon after the retry', async () => {
   const { unsubscribe: stop } = await startReconciliation()
   await vi.advanceTimersByTimeAsync(240_000)
-  activity?.('repo')
+  notifyWorktreeActivity('repo::/w')
   await vi.advanceTimersByTimeAsync(1_000)
   const added = addWorktreeEntry('before-sweep')
-  activity?.('repo')
+  notifyWorktreeActivity('repo::/w')
   // The retry opens at 270 s; the timed sweep at 300 s would be 59 s after the activity.
   await vi.advanceTimersByTimeAsync(30_000)
   expect(events).toContainEqual({ type: 'create', path: added })
@@ -415,5 +467,97 @@ it('forces the reveal sweep when reconciliation started while the window was hid
   reveal?.()
   await vi.advanceTimersByTimeAsync(0)
   expect(events.some((event) => event.path.startsWith(join(WORKTREES, 'w11')))).toBe(true)
+  await stop()
+})
+
+// #54723: an activity poke stat'd every entry's in-place leaves on a 1,900-worktree repo.
+it('bounds activity pokes to a rotating slice on large fleets while still detecting adds immediately', async () => {
+  const { unsubscribe: stop } = await startReconciliation()
+  await vi.advanceTimersByTimeAsync(30_000)
+  fs.stats = 0
+  const added = addWorktreeEntry('giant-poke-add')
+  notifyWorktreeActivity('repo::/w')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(events).toContainEqual({ type: 'create', path: added })
+  // 1 worktreesDir stat + 7 stats for the newly added entry + bounded rotating-slice stats (256 * 3 = 768).
+  expect(fs.stats).toBeLessThanOrEqual(800)
+  // Prove we cut stats dramatically below a full 1,900-entry in-place sweep (5,700+ stats).
+  expect(fs.stats).toBeLessThan(FLEET)
+  await stop()
+})
+
+it('slices 5-minute sweeps on main-thread fallback when heavy host is paused', async () => {
+  installWorktreeStatWorker(() => {
+    throw new UtilityWorkerHostPausedError('Paused after repeated crashes')
+  })
+  const { unsubscribe: stop } = await startReconciliation()
+  // Modify the last entry in place without changing its directory mtime; only a full cover catches it.
+  const target = join(WORKTREES, `w${FLEET - 1}`)
+  fs.nodes.get(join(target, 'index'))!.mtimeMs = fs.clock++
+  fs.stats = 0
+  await vi.advanceTimersByTimeAsync(37_500)
+  // One 256-entry slice (<= 256 * 7 + 1 = 1,793 stats) rather than a 13,301-stat burst.
+  expect(fs.stats).toBeGreaterThan(0)
+  expect(fs.stats).toBeLessThanOrEqual(256 * 7 + 1)
+  expect(events.some((event) => event.path.startsWith(target))).toBe(false)
+
+  await vi.advanceTimersByTimeAsync(5 * 60_000 - 37_500)
+  expect(events.some((event) => event.path.startsWith(target))).toBe(true)
+  await stop()
+})
+
+it('preserves sliced 5-minute cadence after reveal and on failed timed sweep retries', async () => {
+  let crashes = 0
+  installWorktreeStatWorker(() => {
+    if (crashes < 3) {
+      crashes++
+      throw new Error('transient crash')
+    }
+    throw new UtilityWorkerHostPausedError('Paused after repeated crashes')
+  })
+  const { unsubscribe: stop } = await startReconciliation()
+  // Reveal sweep runs unsliced, then timed slices must still resume at 37.5 s to hold the 5-min bound.
+  hide()
+  await vi.advanceTimersByTimeAsync(61_000)
+  reveal?.()
+  await vi.advanceTimersByTimeAsync(0)
+
+  const target = join(WORKTREES, `w${FLEET - 1}`)
+  fs.nodes.get(join(target, 'index'))!.mtimeMs = fs.clock++
+  fs.stats = 0
+  await vi.advanceTimersByTimeAsync(37_500)
+  expect(fs.stats).toBeGreaterThan(0)
+  expect(fs.stats).toBeLessThanOrEqual(256 * 7 + 1)
+  expect(events.some((event) => event.path.startsWith(target))).toBe(false)
+
+  await vi.advanceTimersByTimeAsync(5 * 60_000 - 37_500)
+  expect(events.some((event) => event.path.startsWith(target))).toBe(true)
+  await stop()
+})
+
+it('keeps retried timed sweeps sliced when worker crashes trigger fallback mid-sweep', async () => {
+  const { inProcessWorker } = await import('../../../worker-threads/in-process-worker.test-fixture')
+  const dispatch = createWorktreeStatDispatcher()
+  const worker = inProcessWorker(async (msg: Parameters<typeof dispatch>[0]) => {
+    return (await dispatch(msg)) ?? new Promise(() => {})
+  })
+  let paused = true
+  installWorktreeStatWorker(() => {
+    if (paused) {
+      throw new UtilityWorkerHostPausedError('Paused')
+    }
+    return worker.factory()
+  })
+  const { unsubscribe: stop } = await startReconciliation()
+  // Baseline exists in local fallback; now unpause with a crashing worker before the timed slice.
+  paused = false
+  worker.controls.crashesOn = (msg) => msg.type === 'git-common'
+  fs.stats = 0
+  await vi.advanceTimersByTimeAsync(37_500)
+  // 3 retries at 2 s each (+ setImmediate fake-timer ticks): crashes #1-#3 degrade; retry #4 runs sliced.
+  await vi.advanceTimersByTimeAsync(2_000 * 3 + 100)
+  expect(worker.controls.spawned).toBe(3)
+  expect(fs.stats).toBeGreaterThan(0)
+  expect(fs.stats).toBeLessThanOrEqual(256 * 7 + 1)
   await stop()
 })

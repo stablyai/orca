@@ -9,6 +9,7 @@ import {
   loadAgentSessionStoreRecordRow
 } from '../../runtime/agent-session/records/agent-session-record-rows'
 import type Database from '../../sqlite/sync-database'
+import { agentSessionTabIndexMayHold } from '../../runtime/agent-session/records/agent-session-tab-index-holds'
 import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import {
   applyAgentSessionStoreMutation,
@@ -67,7 +68,13 @@ export function resolveJournalWriterStoreMutation(
   }
   const touched = emptyJournalWriterStoreRows()
   const identity = agentSessionStoreMutationKeys(mutation)
-  if (identity.tabs) {
+  // Main's word that a forgotten chat holds no tab is checked here; any doubt loads the index.
+  if (
+    identity.tabs ||
+    (mutation.kind === 'command' &&
+      mutation.command.kind === 'forget-idle' &&
+      agentSessionTabIndexMayHold(db, mutation.command.sessionId))
+  ) {
     state.sessionTabs = loadAgentSessionStoreTabs(db)
   }
   const recordIds = [

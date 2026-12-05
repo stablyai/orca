@@ -3,10 +3,8 @@
 // note; same-bot sibling-chat changes only show the passive chat note without waking the bot.
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
-import {
-  BOT_ITEM_MAIL_ID_PREFIX,
-  BOT_ITEM_MAIL_SENDER
-} from '../../../../shared/bots/bot-item-note-runs'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
@@ -22,6 +20,7 @@ import {
   agentSessionAttachmentReferences
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '../../../../shared/bots/bot-item-note'
+import { normalizeBotItemOwner } from '../../../../shared/bots/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../bots/bot-item-chat-notes'
 import {
   botItemChangeMail,
@@ -54,7 +53,7 @@ function noteBy(
   }
   const items = runtime.botItems
   const source = items.chatSource(bot, actor.chatId, (id) => items.chatRootOf(id), null)
-  const chat = items.owningChat({ chatId: actor.chatId, source })
+  const chat = items.owningChat({ chatId: actor.chatId, ownerBotId: bot.id, source })
   if (chat.gone) {
     return 'other-chat'
   }
@@ -109,7 +108,10 @@ const notedSelfEchoes = new WeakMap<object, Set<number>>()
 function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
   return (
     changes.length > 0 &&
-    changes.every(({ event }) => event.actor.kind === 'bot' && event.actor.botId === botId)
+    changes.every(
+      ({ event }) =>
+        event.kind !== 'reassigned' && event.actor.kind === 'bot' && event.actor.botId === botId
+    )
   )
 }
 
@@ -185,6 +187,7 @@ export async function sendBotItemMail(
     const images = botItemMailImages(deliveredChanges)
     const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
     const asker = answerAskedIn(owed)
+    const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({
         uid: item.uid,
@@ -192,6 +195,7 @@ export async function sendBotItemMail(
         eventId: botItemEventId(event.id),
         kind: event.kind
       })),
+      ...(itemOwner ? { itemOwner } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
@@ -233,7 +237,8 @@ export async function sendBotItemMail(
       ...change,
       links: views.get(change.item.uid)?.links
     }))
-    const noted = await appendBotItemNote(sessionId, botItemNote(`m${owed.id}`, by, changes))
+    const owner = selfEcho ? null : normalizeBotItemOwner(bot.id, bot.name)
+    const noted = await appendBotItemNote(sessionId, botItemNote(`m${owed.id}`, by, changes, owner))
     if (!noted && selfEcho) {
       return false
     }

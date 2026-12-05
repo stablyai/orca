@@ -27,12 +27,32 @@ function message(overrides: Partial<MessageRow> = {}): MessageRow {
     created_at: '2026-11-21T00:00:00.000Z',
     delivered_at: null,
     sender_pane_key: null,
+    whole_offer_operation_id: null,
     ...overrides
   }
 }
 
 const header = (row: MessageRow, options: MessageFormattingOptions = {}) =>
   formatMessageBanner(row, options).split('\n')[0]
+
+describe('mail reply guidance', () => {
+  const orcaItemMail = message({
+    id: 'msg_item_reply_fixture',
+    delivery_contract: 'current_delivery',
+    type: 'status',
+    from_handle: 'orca:items'
+  })
+  const botItemMail = {
+    ...orcaItemMail,
+    from_handle: 'orca_session_id:22222222-2222-4222-8222-222222222222'
+  }
+  const replyAction = /^\[Reply:\s+\S+\s+orchestration reply --id msg_item_reply_fixture\b/m
+
+  it('omits the banner reply action for Orca item mail only', () => {
+    expect(formatMessageBanner(botItemMail)).toMatch(replyAction)
+    expect(formatMessageBanner(orcaItemMail)).not.toMatch(replyAction)
+  })
+})
 
 const linkedPeer = (row: MessageRow): MessageFormattingOptions => ({
   peerMail: {
@@ -84,7 +104,7 @@ describe('the mail header', () => {
         peerMail: { getPeerMailMessage: () => undefined, getBotRequest: () => undefined }
       })
     ).toBe('──── From: BUILD ON CALL (Build on Call) (status) ────')
-    expect(header(row, linkedPeer(row))).toBe('──── From: an agent on Call (status) ────')
+    expect(header(row, linkedPeer(row))).toBe('──── From: Build on Call (status) ────')
   })
 
   it("names a paired bot request as its own record does, over the sender's own snapshot", () => {

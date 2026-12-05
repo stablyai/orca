@@ -7,6 +7,8 @@ export type TerminalHistorySeedTransferManifest = {
 export type CreateOrAttachHistorySeedPayload = {
   historySeed?: string
   historySeedTransferId?: string
+  /** Older daemons ignore this and use the seed’s legacy cursor suffix. */
+  historySeedAfterContent?: true
 }
 
 export type StartHistorySeedTransferRequest = {

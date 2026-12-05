@@ -1,6 +1,5 @@
 import type { GestureResponderEvent } from 'react-native'
 import type { BrowserScreencastFrameMetadata } from './browser-screencast-protocol'
-import { colors } from '../../theme/mobile-theme'
 import {
   clampBrowserZoomState,
   readLocalTouchPoint,
@@ -26,25 +25,12 @@ export const MAX_ZOOM = 3.5
 const BROWSER_FRAME_CACHE_LIMIT = 4
 const browserFrameCache = new Map<string, BrowserFrameCacheEntry>()
 
-export function buttonColor(enabled: boolean): string {
-  return enabled ? colors.textSecondary : colors.textMuted
-}
-
 export function makeBrowserFrameCacheKey(
   worktreeId: string,
   browserPageId: string | null,
   viewMode: MobileBrowserViewMode
 ): string | null {
   return browserPageId ? `${worktreeId}:${browserPageId}:${viewMode}` : null
-}
-
-export function clearCachedBrowserFramesForWorktree(worktreeId: string): void {
-  const prefix = `${worktreeId}:`
-  for (const key of browserFrameCache.keys()) {
-    if (key.startsWith(prefix)) {
-      browserFrameCache.delete(key)
-    }
-  }
 }
 
 export function getCachedBrowserFrame(cacheKey: string | null): BrowserFrameCacheEntry | null {

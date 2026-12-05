@@ -10,6 +10,7 @@ import type {
   AgentJournalQuestionItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderDiagnostic } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionPromptCacheClock } from '../recovery/structured-agent-session-idle-compaction'
 
 export type AgentSessionCloseEvidence = {
   root?: 'live' | 'unverifiable' | 'exited'
@@ -39,6 +40,10 @@ export type AgentSessionCancelOutcome = {
 
 export type AgentSessionPromptCancelRoute = { kind: 'dismiss' } | { kind: 'stop' }
 
+/** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`. */
+type KeptLaunchOutgrownAnswer = boolean | 'pending' | undefined
+type KeptLaunchOutgrown = KeptLaunchOutgrownAnswer | Promise<KeptLaunchOutgrownAnswer>
+
 export type StructuredAgentSessionAdapterStop = {
   /** Stop named tasks only; acknowledge each accepted stop immediately so later batch failures cannot erase it. */
   stopBackgroundTasks?(input: {
@@ -61,6 +66,14 @@ export type StructuredAgentSessionAdapterStop = {
     /** Re-read journal turn immediately before interrupt; direct callers may omit this guard. */
     resolveLiveTurnId?: () => Promise<string | null>
   }): Promise<AgentSessionCancelOutcome>
+  /** Whether the adapter supports turn-only interruption without closing the provider process. */
+  supportsTurnInterrupt?(sessionId: string, agent?: string): boolean
+  /** Interrupt only the running turn, keeping queued prompts, pending input and the provider process. */
+  interruptTurn?(input: {
+    sessionId: string
+    turnId: string
+    fence: number
+  }): Promise<AgentSessionCancelOutcome>
   /** Wait for in-flight work or grace expiry measured from interrupt issuance. */
   awaitStoppedRequestEnd?(sessionId: string, stoppedAt: number): Promise<void>
   /** Undefined routes through cancelTurn with the prompt. */
@@ -76,4 +89,20 @@ export type StructuredAgentSessionAdapterStop = {
     answer: boolean
     commit: () => Promise<void>
   }): Promise<void>
+  /** The live child's prompt cache, for idle compaction; absent when the agent cannot say. */
+  promptCacheClock?(sessionId: string): AgentSessionPromptCacheClock | null
+  /** Open work, keyed as the provider's relay work markers key it, for a detached idle stop. */
+  relayOpenWork?(sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null
+  /** A kept agent the chat reattached: true when it lacks the tools its launch has and ending it
+   *  loses no replayed output (the next new turn starts a child that has them); 'pending' when it
+   *  lacks them but its replay isn't durable yet (the send neither reaches it nor ends it); false
+   *  when no tools refresh may end it (it owes work, its replay isn't durable, or its work can't be
+   *  seen); undefined with nothing to protect. Only when a refresh could follow (it lacks tools, or
+   *  `toolsOutdated`, the host's `launchTools.outdated`) does it ask `owesWork`, then may wait for
+   *  its replay's last ack, so the send that follows reaches the fresh agent. */
+  keptLaunchOutgrown?(
+    sessionId: string,
+    toolsOutdated: boolean,
+    owesWork: () => Promise<boolean>
+  ): KeptLaunchOutgrown
 }

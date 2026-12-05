@@ -82,7 +82,11 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'creator_turn_source',
   'origin_ref',
   'for_message_id',
-  'chat_lineage'
+  'chat_lineage',
+  'brief_fetched_at',
+  'brief_context',
+  'acts_for',
+  'starter_person'
 ] as const satisfies readonly (keyof DispatchContextRow)[]
 
 export const WORKER_DISPATCH_COLUMNS = [
@@ -244,6 +248,7 @@ export const MESSAGE_COLUMN_LIST = everyColumnOf<MessageRow>()([
   'sender_pane_key',
   'answer_sender_snapshot',
   'reply_to',
+  'whole_offer_operation_id',
   'pointer_enter_pending',
   'pointer_pty_id',
   'pointer_process_incarnation'

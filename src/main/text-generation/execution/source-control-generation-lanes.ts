@@ -40,9 +40,10 @@ export const CANCELED_GENERATION_RESULT = {
 export function runCancelableLocalGeneration<T>(
   operation: TextGenerationOperation,
   cwd: string,
-  run: (isCanceled: () => boolean) => Promise<T>
+  run: (isCanceled: () => boolean) => Promise<T>,
+  laneId?: string
 ): Promise<T | typeof CANCELED_GENERATION_RESULT> {
-  const laneKey = localGenerationLaneKey(operation, cwd)
+  const laneKey = localGenerationLaneKey(operation, cwd, laneId)
   let canceled = false
   const canceledBeforeSpawn = Promise.withResolvers<typeof CANCELED_GENERATION_RESULT>()
   const cancel = (): void => {

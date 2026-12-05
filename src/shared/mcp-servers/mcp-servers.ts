@@ -1,13 +1,13 @@
 // The MCP servers a host gives its agents' sessions: one list per host, kept beside bot tools in the
 // same file format, with which agents and workspaces each server is on for.
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { BotToolSignInStatus } from '../bot-tool-sign-in'
 import { isFloatingWorkspaceId } from '../workspace/identity/floating-workspace-worktree'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
 
-// Host advertises mcpServers.* only while its MCP servers switch is on; clients hide the feature otherwise.
-export const MCP_SERVERS_RUNTIME_CAPABILITY = 'mcp-servers.v1' as const
+export { MCP_SERVERS_RUNTIME_CAPABILITY } from './mcp-servers-capability'
 
 /** An agent's id as the host names it (claude, codex…); loose, so a newer client's agents pass. */
 export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -16,42 +16,76 @@ export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
  * A repo id, or `folder:<id>` for a folder workspace: never a worktree id (`<repo>::<path>`), so a
  * choice holds for every worktree of the repo.
  */
-export const McpServerWorkspaceKey = z
-  .string()
-  .min(1)
-  .max(512)
-  .refine(
-    (key) => !key.includes('::') && !key.startsWith('worktree:'),
-    'Name a repo or folder workspace, not a worktree'
-  )
+export const McpServerWorkspaceKey = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(512)
+    .refine(
+      (key) => !key.includes('::') && !key.startsWith('worktree:'),
+      'Name a repo or folder workspace, not a worktree'
+    )
+)
 
 /**
  * Where a server is on: a workspace in `on` has it, one in `off` doesn't, and any other (one added
  * later) follows `later`. "All workspaces" is `{ later: true, on: [], off: [] }`.
  */
-export const McpServerWorkspacesSchema = z
-  .strictObject({
-    later: z.boolean(),
-    on: z.array(McpServerWorkspaceKey).max(1000),
-    off: z.array(McpServerWorkspaceKey).max(1000)
-  })
-  .refine(({ on, off }) => {
-    // Every launch parses each server's choice, and the usual one has an empty side.
-    if (on.length === 0 || off.length === 0) {
-      return true
-    }
-    const offKeys = new Set(off)
-    return !on.some((key) => offKeys.has(key))
-  }, 'A workspace is either on or off')
+export const McpServerWorkspacesSchema = lazyZodSchema(() =>
+  z
+    .strictObject({
+      later: z.boolean(),
+      on: z.array(McpServerWorkspaceKey).max(1000),
+      off: z.array(McpServerWorkspaceKey).max(1000)
+    })
+    .refine(({ on, off }) => {
+      // Every launch parses each server's choice, and the usual one has an empty side.
+      if (on.length === 0 || off.length === 0) {
+        return true
+      }
+      const offKeys = new Set(off)
+      return !on.some((key) => offKeys.has(key))
+    }, 'A workspace is either on or off')
+)
 export type McpServerWorkspaces = z.infer<typeof McpServerWorkspacesSchema>
 
 export const ALL_MCP_SERVER_WORKSPACES: McpServerWorkspaces = { later: true, on: [], off: [] }
 
+/** The agents Orca delivers MCP servers to, in the order Settings lists them. */
+export const MCP_SERVER_AGENTS = [
+  'claude',
+  'codex',
+  'opencode',
+  'copilot',
+  'pi',
+  'amp',
+  'grok',
+  'cursor',
+  'droid',
+  'antigravity'
+] as const
+export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
+
+/** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
+export function normalizeMcpAgentId(agent: string): string {
+  return agent === 'opencode2' ? 'opencode' : agent
+}
+
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
-export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid'] as const
+export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
 /** Per agent, whether the user let Orca keep its servers in that agent's file. */
 export type McpAgentFiles = Record<McpFileAgent, boolean>
+
+/** Every file agent's answer from `allowed`. */
+export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): McpAgentFiles {
+  return {
+    grok: allowed('grok'),
+    cursor: allowed('cursor'),
+    droid: allowed('droid'),
+    antigravity: allowed('antigravity')
+  }
+}
 
 /** Why no server from Orca reaches an agent's sessions, whichever server it is. */
 export type McpAgentProblem = {
@@ -129,24 +163,22 @@ export function mcpMoveRemovesFrom(server: {
   return server.removesFrom ?? server.agents
 }
 
-export type McpServerTypedFailureCode =
-  /** The host's MCP servers switch is off. */
-  | 'mcp_servers_off'
-  /** No server with that id on this host. */
-  | 'mcp_server_gone'
-  | 'mcp_server_name_taken'
-  /** Orca doesn't sign in to this server (no saved sign-in to start or end). */
-  | 'mcp_server_no_sign_in'
-  /** The server changed since the editor read it. */
-  | 'mcp_server_stale'
-  /** A shared process is only for a server Orca starts with a command. */
-  | 'mcp_server_not_command'
-  /** A plugin's server: only its switches change here; the plugin owns the rest. */
-  | 'mcp_server_from_plugin'
-  /** The calling session may not use the host's servers (Look around, a bot that hasn't opted in). */
-  | 'mcp_server_not_for_caller'
-  /** Declared by the contract; a later host fills it in. */
-  | 'mcp_servers_not_yet'
+export const MCP_SERVER_TYPED_FAILURE_CODES = [
+  'mcp_server_gone',
+  'mcp_server_name_taken',
+  'mcp_server_no_sign_in',
+  'mcp_server_stale',
+  'mcp_server_not_command',
+  'mcp_server_from_plugin',
+  'mcp_server_not_for_caller',
+  'mcp_servers_not_yet'
+] as const
+
+export type McpServerTypedFailureCode = (typeof MCP_SERVER_TYPED_FAILURE_CODES)[number]
+
+export function isMcpServerTypedFailureCode(code: string): code is McpServerTypedFailureCode {
+  return MCP_SERVER_TYPED_FAILURE_CODES.some((entry) => entry === code)
+}
 
 /**
  * The key a session's workspace has in a server's Workspaces: the repo of its worktree, or the

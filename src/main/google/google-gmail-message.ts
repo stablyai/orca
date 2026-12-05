@@ -64,36 +64,42 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
-/** The message's text: its plain part, else its HTML as text. */
-export function bodyText(part: Part | undefined): string {
-  const plain: string[] = []
-  const html: string[] = []
+/** The text parts used by the body reader: plain parts, or HTML when there are no plain parts. */
+export function bodyParts(part: Part | undefined): Part[] {
+  const plain: Part[] = []
+  const html: Part[] = []
   const walk = (node: Part): void => {
     if (node.filename) {
       return
     }
     if (node.mimeType === 'text/plain') {
-      plain.push(decode(node.body?.data))
+      plain.push(node)
     } else if (node.mimeType === 'text/html') {
-      html.push(decode(node.body?.data))
+      html.push(node)
     }
     node.parts?.forEach(walk)
   }
   if (part) {
     walk(part)
   }
-  return (plain.length > 0 ? plain.join('\n') : html.map(htmlToText).join('\n')).trim()
+  return plain.length > 0 ? plain : html
+}
+
+/** One body part's text from its base64url `data`, with HTML turned into text. */
+export function partText(part: Part, data: string | undefined): string {
+  return part.mimeType === 'text/html' ? htmlToText(decode(data)) : decode(data)
 }
 
 export function attachmentsOf(message: Message): GmailAttachment[] {
   const found: GmailAttachment[] = []
   const walk = (node: Part): void => {
-    if (node.filename && node.body?.attachmentId && node.partId) {
+    const body = node.body
+    if (node.filename && body && (body.attachmentId || body.data !== undefined) && node.partId) {
       found.push({
         ref: `gmail:att:${message.id}:${node.partId}`,
         name: node.filename,
         ...(node.mimeType ? { type: node.mimeType } : {}),
-        ...(node.body.size !== undefined ? { size: node.body.size } : {})
+        ...(body.size !== undefined ? { size: body.size } : {})
       })
     }
     node.parts?.forEach(walk)

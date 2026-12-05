@@ -1,8 +1,8 @@
 // Main pumps client-local attachment bytes into the paired server store; the renderer receives only server paths.
 
 import { randomUUID } from 'node:crypto'
-import { lstat } from 'node:fs/promises'
 import { basename } from 'node:path'
+import { lstat } from '../../filesystem/asar-transparent-fs'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES,
@@ -158,13 +158,22 @@ export async function uploadPasteToAgentSessionAttachments(
   const stored = await uploadBufferToAgentSessionAttachments(
     {
       ...target,
-      environmentId: (await resolveEnvironment(userDataPath, runtimeEnvironmentId)).id,
+      environmentId: await resolveAttachmentEnvironmentId(userDataPath, runtimeEnvironmentId),
       userDataPath
     },
     name,
     buffer
   )
   return stored.path
+}
+
+/** The id uploads go to: a selector resolves to its server's id, which the manual-disconnect check
+ *  keys on. */
+export async function resolveAttachmentEnvironmentId(
+  userDataPath: string,
+  selector: string
+): Promise<string> {
+  return (await resolveEnvironment(userDataPath, selector)).id
 }
 
 /** Upload files in input order; folders are unsupported. */

@@ -63,7 +63,7 @@ const long: BotItemQuestionShape = {
     two.decisions[1]!
   ]
 }
-// A long answer: past 60% it gives way too, so the question still reads.
+// A long answer: its label is cut short, and the answer wraps to 2 lines at most.
 const longAnswer: BotItemQuestionShape = {
   body: '',
   decisions: [
@@ -93,7 +93,7 @@ const actions: BotItemQuickReplyActions = {
   type: () => {}
 }
 
-/** The card with its picks kept here, so a fixture's clicks pick, swap and clear as in the app.
+/** The card with its picks kept here, so a fixture's clicks pick, swap and reopen as in the app.
  *  `answered`: lines a posted comment, or a send on its way, answered. */
 function Card({
   shape,
@@ -107,24 +107,41 @@ function Card({
   const [picks, setPicks] = useState(() =>
     picked.map((pick) => (typeof pick === 'string' ? botItemHeldAnswer(pick) : pick))
   )
+  const [reopened, setReopened] = useState<number | null>(null)
   const lines = shape.decisions.flatMap((_, index) => (answered[index] ? [] : [index]))
   const steps: BotItemQuestionSteps = {
     askId: 'q1',
     shape,
     picks: picks.map((pick, index) => (lines.includes(index) ? pick : null)),
     lines,
-    pick: (index, words) =>
+    pick: (index, words) => {
+      setReopened((at) => (at === index ? null : at))
       setPicks((previous) =>
-        previous.map((held, at) =>
-          at === index
-            ? botItemHeldAnswerIsReply(held, words)
-              ? null
-              : botItemHeldAnswer(words)
-            : held
-        )
-      ),
+        previous.map((held, at) => {
+          if (at !== index) {
+            return held
+          }
+          if (!words) {
+            return null
+          }
+          return botItemHeldAnswerIsReply(held, words) ? held : botItemHeldAnswer(words)
+        })
+      )
+      return null
+    },
     bind: () => {},
-    send: () => (picks.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'),
+    reopened,
+    reopen: setReopened,
+    send: (override) => {
+      const posting = picks.map((pick, at) =>
+        override && at === override.index
+          ? override.words
+            ? botItemHeldAnswer(override.words)
+            : null
+          : pick
+      )
+      return posting.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'
+    },
     sending: false
   }
   return (
@@ -176,7 +193,7 @@ export const fourAllWide = defineFixture({
   width: 600,
   render: () => <Card shape={four} picked={['Ship it', 'No', 'Design', 'After the beta']} />
 })
-// A long question folds to one row: the question gives way, the answer stays whole.
+// A long question folds to a short label before its answer.
 export const longFolded = defineFixture({
   width: 300,
   render: () => <Card shape={long} picked={['Beta first', null]} />
@@ -185,12 +202,30 @@ export const longFoldedWide = defineFixture({
   width: 600,
   render: () => <Card shape={long} picked={['Beta first', null]} />
 })
-// A folded pick reopened: the pick is solid with its check, the recommended reply loses its star.
+// A folded pick reopened by Change: its line shows its rows again.
 export const reopened = defineFixture({
   width: 300,
   render: () => <Card shape={two} picked={['Beta first', null]} />,
   interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[title^="Ship the new sidebar"]')?.click()
+    frame.querySelector<HTMLButtonElement>('button[aria-label$="Change answer"]')?.click()
+  }
+})
+// A ~200-character typed answer at the narrowest pane: 2 lines then an ellipsis; Change (focused) stays.
+export const longTypedAnswer = defineFixture({
+  width: 300,
+  render: () => (
+    <Card
+      shape={two}
+      picked={[
+        'Ship it to the beta group first, then to everyone after two weeks, but only if the crash rate stays under the current release and support has the new help article ready before the wider rollout.',
+        null
+      ]}
+    />
+  ),
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[aria-label$="Change answer"]')
+      ?.focus({ focusVisible: true })
   }
 })
 // A line answered, or sent and on its way, folds and stays; the count is of all lines.
@@ -237,4 +272,39 @@ export const heldWithFiles = defineFixture({
       ]}
     />
   )
+})
+
+const multiPair: BotItemQuestionShape = {
+  body: '',
+  decisions: [
+    {
+      question: 'Which workspaces should I remove?',
+      multi: true,
+      replies: [
+        { label: 'Workspace A', recommended: true },
+        { label: 'Workspace B', recommended: false },
+        { label: 'Workspace C', recommended: false }
+      ]
+    },
+    two.decisions[1]!
+  ]
+}
+
+export const multiFirst = defineFixture({
+  width: 300,
+  render: () => <Card shape={multiPair} picked={none(multiPair)} />,
+  interact: (frame) => {
+    const rows = [...frame.querySelectorAll<HTMLElement>('button[aria-pressed]')]
+    rows[0]?.click()
+    rows[2]?.click()
+  }
+})
+export const multiLast = defineFixture({
+  width: 300,
+  render: () => <Card shape={multiPair} picked={[null, 'Yes, for a month']} />,
+  interact: (frame) => {
+    const rows = [...frame.querySelectorAll<HTMLElement>('button[aria-pressed]')]
+    rows[0]?.click()
+    rows[1]?.click()
+  }
 })

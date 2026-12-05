@@ -32,8 +32,8 @@ export function BotItemsLoading({
       )}
     >
       <span className="sr-only">{t('bots.items.loading', 'Loading items…')}</span>
-      {/* BotPanelSectionHeader's h-7 row; its title starts after pl-1, the chevron's ml-0.5 size-5, and gap-1. */}
-      <div aria-hidden className="flex h-7 items-center pl-[30px]">
+      {/* BotPanelSectionHeader's h-7 row; its title starts at pl-2. */}
+      <div aria-hidden className="flex h-7 items-center pl-2">
         <span className={cn(BAR, 'h-2 w-16')} />
       </div>
       {TITLE_WIDTHS.map((width) => (

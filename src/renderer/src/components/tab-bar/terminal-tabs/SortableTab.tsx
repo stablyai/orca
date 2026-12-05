@@ -1,6 +1,7 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { structuredAgentSessionAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { useCallback, useEffect } from 'react'
+import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import React, { useCallback, useEffect } from 'react'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -10,16 +11,10 @@ import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
 import { useAppStore } from '../../../store/index'
-import {
-  ACTIVE_TAB_INDICATOR_CLASSES,
-  getDropIndicatorClasses,
-  getTabRootStateClasses,
-  getTabStripBorderClasses
-} from '../strip/drop-indicator'
+import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { useTabRenameReturnFocus } from './use-tab-rename-return-focus'
-import { SortableTabContextMenu } from './SortableTabContextMenu'
 import { SortableTabCloseButton } from './SortableTabCloseButton'
 import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
 import { useSortableTabDrag } from './use-sortable-tab-drag'
@@ -28,8 +23,7 @@ import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
-import { TerminalTabLeadingIcon } from './TerminalTabLeadingIcon'
-import { useTabHasDownServer } from '../../terminal-pane/pty-transport/recovery/server-outage/remote-server-outage-signals'
+import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
   isTerminalTabActivityLive,
   terminalTabHasUnreadActivity
@@ -38,15 +32,17 @@ import { useTerminalTabActivity } from './use-terminal-tab-activity'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
-import {
-  NativeChatNamingErrorBlock,
-  NativeChatNamingFailedDialog
-} from '../session-actions/NativeChatNamingFailure'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
-import { BOT_HOME_TAB_LABEL_CLASSES, BotHomeTabAccent } from '../../bots/home-chat/BotHomeTabAccent'
+
+import {
+  LazyNativeChatNamingErrorBlock,
+  LazyNativeChatNamingFailedDialog,
+  LazySortableTabContextMenu
+} from './sortable-tab-lazy-surfaces'
 
 export default function SortableTab({
   tab,
+  signalTitle,
   agent: tabAgent,
   unifiedTabId,
   groupId,
@@ -68,7 +64,6 @@ export default function SortableTab({
   onToggleExpand,
   dragData,
   dropIndicator,
-  includeTopTabBorder = true,
   canToggleViewMode = false,
   isChatView = false,
   onToggleViewMode,
@@ -76,7 +71,6 @@ export default function SortableTab({
   nativeChat,
   namingFailure,
   closable = true,
-  sizing = 'terminal',
   canPin = true,
   isBotHome = false,
   canContinueInTerminal = true,
@@ -88,10 +82,8 @@ export default function SortableTab({
   const t = useTranslate()
   const canClose = closable && !isPinned
   const naming = useNativeChatNamingFailure(namingFailure)
-  // A chat's status and unread rows still name it by its session's pane address.
-  const statusTabId = nativeChat
-    ? structuredAgentSessionAddressTabId(tab.id, nativeChat.sessionId)
-    : tab.id
+  // A chat's status and unread rows name it by its conversation's pane address.
+  const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
   const hasUnreadActivity = useAppStore(
     (s) =>
@@ -105,7 +97,7 @@ export default function SortableTab({
   )
   const { activityStatus, programProgress } = useTerminalTabActivity({
     id: statusTabId,
-    title: tab.title,
+    title: signalTitle ?? tab.title,
     launchAgent: tab.launchAgent
   })
 
@@ -116,12 +108,6 @@ export default function SortableTab({
   const displayTitle =
     tab.customTitle ?? (tabAgent ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
 
-  // Why: carry the resolved agent into the drag overlay so dragged tabs keep the same glyph without another store lookup.
-  const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
-    ...dragData,
-    agent: tabAgent
-  })
-
   // Why: no transform/transition/opacity so tabs stay anchored during drag, only the insertion bar moves (see TabBar.tsx).
   const {
     open: menuOpen,
@@ -129,6 +115,7 @@ export default function SortableTab({
     onOpenChange: setMenuOpen,
     onComplete
   } = useSortableTabContextMenu()
+  const hasOpenedMenu = useLatchedOpen(menuOpen)
   const {
     isEditing,
     renameValue,
@@ -157,6 +144,22 @@ export default function SortableTab({
   const showUnreadActivity =
     hasUnreadActivity && !isEditing && !isTerminalTabActivityLive(activityStatus)
 
+  const leadingIcon: TabLeadingIconSpec = {
+    kind: 'terminal',
+    agent: tabAgent,
+    activityStatus,
+    shell: shellForIcon,
+    showUnreadActivity,
+    progress: programProgress,
+    identity: identityIcon
+  }
+  // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
+  const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
+    ...dragData,
+    agent: tabAgent,
+    leadingIcon
+  })
+
   useEffect(() => {
     const closeMenu = (): void => setMenuOpen(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
@@ -184,16 +187,8 @@ export default function SortableTab({
     disabled: isEditing
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive, sizing)
+  const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
-  const hasDownServer = useTabHasDownServer(tab.id)
-  const identityLabel = identityDetail ? `${tabTitle}, ${identityDetail}` : undefined
-  const outageStatus = hasDownServer
-    ? t('auto.components.sidebar.WorktreeCard.runtimeHostDisconnected', 'Server disconnected')
-    : null
-  const accessibleLabel = outageStatus
-    ? `${identityLabel ?? fork?.markedTitle ?? displayTitle}, ${outageStatus}`
-    : identityLabel
   const titleNode = fork ? <ForkMarkedName name={displayTitle} narrowIcon /> : displayTitle
   const tabRoot = (
     <div
@@ -207,10 +202,10 @@ export default function SortableTab({
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
       // The drag handle's describedby owns the description, so the names join the tab's name.
-      aria-label={accessibleLabel}
+      aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
       {...attributes}
       {...dragListeners}
-      className={`${fork ? '@container/tab ' : ''}w-full group relative flex items-center h-full px-1.5 text-xs cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none ${getTabStripBorderClasses(hasTabsToRight, { includeTopBorder: includeTopTabBorder })} ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      className={`${fork ? '@container/tab ' : ''}w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       onDoubleClick={(e) => {
         if (isEditing) {
           return
@@ -241,21 +236,14 @@ export default function SortableTab({
         }
       }}
     >
-      {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
-      {isBotHome && <BotHomeTabAccent />}
       {showUnreadActivity && (
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
-        <span aria-hidden className="pointer-events-none absolute inset-0 bg-amber-500/10" />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] bg-annotation-highlight/10"
+        />
       )}
-      <TerminalTabLeadingIcon
-        agent={tabAgent}
-        activityStatus={activityStatus}
-        shell={shellForIcon}
-        showUnreadActivity={showUnreadActivity}
-        isActive={isActive}
-        progress={programProgress}
-        identity={identityIcon}
-      />
+      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       {isEditing ? (
         <Input
           ref={setRenameInputElement}
@@ -282,20 +270,9 @@ export default function SortableTab({
           spellCheck={false}
         />
       ) : (
-        <>
-          {hasDownServer ? (
-            <span
-              aria-hidden
-              data-tab-server-down=""
-              className="mr-1 size-1.5 shrink-0 rounded-full bg-status-warning"
-            />
-          ) : null}
-          <span
-            className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? BOT_HOME_TAB_LABEL_CLASSES : ''}`}
-          >
-            {titleNode}
-          </span>
-        </>
+        <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? 'font-semibold' : ''}`}>
+          {titleNode}
+        </span>
       )}
       {tab.color && !isEditing && (
         <span
@@ -363,19 +340,15 @@ export default function SortableTab({
                     : t('tabHoverCard.terminal', 'Terminal'))
               }
               icon={
-                <TerminalTabLeadingIcon
-                  agent={tabAgent}
-                  activityStatus={activityStatus}
-                  shell={shellForIcon}
-                  showUnreadActivity={false}
-                  isActive
-                  progress={programProgress}
-                  identity={identityIcon}
-                />
+                <TabLeadingIcon spec={{ ...leadingIcon, showUnreadActivity: false }} isActive />
               }
               alert={
                 naming
-                  ? (dismiss) => <NativeChatNamingErrorBlock naming={naming} onDismiss={dismiss} />
+                  ? (dismiss) => (
+                      <React.Suspense fallback={null}>
+                        <LazyNativeChatNamingErrorBlock naming={naming} onDismiss={dismiss} />
+                      </React.Suspense>
+                    )
                   : undefined
               }
             >
@@ -385,37 +358,45 @@ export default function SortableTab({
         </div>
       </ContextMenuTrigger>
 
-      <SortableTabContextMenu
-        open={menuOpen}
-        sessionSwitchOpening={openingId}
-        onSessionSwitchComplete={onComplete}
-        tab={tab}
-        unifiedTabId={unifiedTabId}
-        groupId={groupId}
-        isActive={isActive}
-        tabCount={tabCount}
-        hasTabsToRight={hasTabsToRight}
-        hasTabsToLeft={hasTabsToLeft}
-        isPinned={isPinned}
-        closable={closable}
-        canPin={canPin}
-        canContinueInTerminal={canContinueInTerminal}
-        onActivate={onActivate}
-        onClose={onClose}
-        onCloseOthers={onCloseOthers}
-        onCloseToRight={onCloseToRight}
-        onCloseToLeft={onCloseToLeft}
-        onCloseSplitPane={onCloseSplitPane}
-        onRenameOpen={handleRenameOpen}
-        onSetTabColor={onSetTabColor}
-        onTogglePin={onTogglePin}
-        canToggleViewMode={canToggleViewMode}
-        isChatView={isChatView}
-        onToggleViewMode={onToggleViewMode}
-        canSplitTerminal={canSplitTerminal}
-        nativeChat={nativeChat}
-      />
-      {naming ? <NativeChatNamingFailedDialog naming={naming} chatName={displayTitle} /> : null}
+      {hasOpenedMenu ? (
+        <React.Suspense fallback={null}>
+          <LazySortableTabContextMenu
+            open={menuOpen}
+            sessionSwitchOpening={openingId}
+            onSessionSwitchComplete={onComplete}
+            tab={tab}
+            unifiedTabId={unifiedTabId}
+            groupId={groupId}
+            isActive={isActive}
+            tabCount={tabCount}
+            hasTabsToRight={hasTabsToRight}
+            hasTabsToLeft={hasTabsToLeft}
+            isPinned={isPinned}
+            closable={closable}
+            canPin={canPin}
+            canContinueInTerminal={canContinueInTerminal}
+            onActivate={onActivate}
+            onClose={onClose}
+            onCloseOthers={onCloseOthers}
+            onCloseToRight={onCloseToRight}
+            onCloseToLeft={onCloseToLeft}
+            onCloseSplitPane={onCloseSplitPane}
+            onRenameOpen={handleRenameOpen}
+            onSetTabColor={onSetTabColor}
+            onTogglePin={onTogglePin}
+            canToggleViewMode={canToggleViewMode}
+            isChatView={isChatView}
+            onToggleViewMode={onToggleViewMode}
+            canSplitTerminal={canSplitTerminal}
+            nativeChat={nativeChat}
+          />
+        </React.Suspense>
+      ) : null}
+      {naming ? (
+        <React.Suspense fallback={null}>
+          <LazyNativeChatNamingFailedDialog naming={naming} chatName={displayTitle} />
+        </React.Suspense>
+      ) : null}
     </ContextMenu>
   )
 }

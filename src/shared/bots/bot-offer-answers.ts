@@ -3,24 +3,28 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 // after a reload or on another device, and one card's answer never touches another's.
 import * as z from 'zod'
 
-export const BotOfferAnswerSchema = z.object({
-  /** The transcript row the card is drawn on. */
-  cardId: z.string().min(1).max(512),
-  /** The owner pressed Dismiss. */
-  dismissed: z.literal(true).optional(),
-  /** The owner took the card's action, on these: workspace ids, or import item indices. */
-  sent: z.object({ chosen: z.array(z.string().min(1).max(4096)).max(64) }).optional()
-})
+export const BotOfferAnswerSchema = lazyZodSchema(() =>
+  z.object({
+    /** The transcript row the card is drawn on. */
+    cardId: z.string().min(1).max(512),
+    /** The owner pressed Dismiss. */
+    dismissed: z.literal(true).optional(),
+    /** The owner took the card's action, on these: workspace ids, or import item indices. */
+    sent: z.object({ chosen: z.array(z.string().min(1).max(4096)).max(64) }).optional()
+  })
+)
 
 export type BotOfferAnswer = z.infer<typeof BotOfferAnswerSchema>
 
 /** `bots.offer.answer`: a press on an offer card, which the bot hears as a card answer queued behind its running turn. */
-export const BotOfferAnswerParams = z.object({
-  botId: z.string().min(1, 'Missing bot id'),
-  /** The chat the card sits in; the bot's Chat when absent. */
-  sessionId: z.string().min(1).optional(),
-  text: z.string().trim().min(1).max(100_000)
-})
+export const BotOfferAnswerParams = lazyZodSchema(() =>
+  z.object({
+    botId: z.string().min(1, 'Missing bot id'),
+    /** The chat the card sits in; the bot's Chat when absent. */
+    sessionId: z.string().min(1).optional(),
+    text: z.string().trim().min(1).max(100_000)
+  })
+)
 
 /** What Not now tells the bot, in the words its create-offer result promised. */
 export const BOT_OFFER_DISMISS_ANSWER = 'Dismiss'
@@ -113,14 +117,20 @@ export async function answerBotOfferAgain(
   ops: {
     update: (offerAnswer: BotOfferAnswerUpdate) => Promise<unknown>
     send: () => Promise<boolean>
+    /** As for a first answer: after a lost reply the new answer stays, so it isn't told twice. */
+    deliveryUnknown?: (error: unknown) => boolean
   }
 ): Promise<Exclude<BotOfferAnswerOutcome, 'already_answered'>> {
   await ops.update(answer)
   let sent = false
+  let maybeSent = false
   try {
     sent = await ops.send()
+  } catch (error) {
+    maybeSent = ops.deliveryUnknown?.(error) === true
+    throw error
   } finally {
-    if (!sent) {
+    if (!sent && !maybeSent) {
       await ops.update(
         previous
           ? { cardId: answer.cardId, sent: previous }

@@ -1,7 +1,9 @@
 // `orca bot item …`: a bot's items over `bots.items.*`. Writes run from the bot's own chat, which the
 // host checks.
+import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import type { BotItemStatus } from '../../shared/bots/bot-items'
+import { terminalWorkerTargetOfRef } from '../../shared/bots/bot-item-terminal-ref'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -11,7 +13,6 @@ import {
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { resolve } from 'node:path'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
 import {
@@ -34,6 +35,7 @@ import {
   type BotItemShowView,
   type BotItemWriteView
 } from './bot-items-format'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
 
 type Flags = HandlerContext['flags']
 const ItemVersionHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
@@ -105,15 +107,31 @@ function optional(name: string, value: string | undefined): Record<string, strin
 
 /** `--file`, each resolved against the caller's folder: the host copies them from its own disk. */
 function files(flags: Flags, cwd: string): { files?: string[] } {
-  const paths = getRepeatedStringFlag(flags, 'file').map((path) => resolve(cwd, path))
+  const paths = getRepeatedStringFlag(flags, 'file').map((path) => resolveCallerFilePath(path, cwd))
   return paths.length > 0 ? { files: paths } : {}
+}
+
+/** Keep a real bare file whose name matches a terminal handle shape from being refused by the host. */
+async function linkRefArg(ref: string, cwd: string): Promise<string> {
+  const trimmed = ref.trim()
+  if (terminalWorkerTargetOfRef(trimmed) !== null) {
+    try {
+      await access(resolveCallerFilePath(trimmed, cwd))
+      return `file:${trimmed}`
+    } catch {
+      return ref
+    }
+  }
+  return ref
 }
 
 export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item add': async (ctx) => {
     const { flags, cwd } = ctx
     const status = getOptionalStringFlag(flags, 'status')
-    const links = getRepeatedStringFlag(flags, 'link')
+    const links = await Promise.all(
+      getRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
+    )
     await write(ctx, 'bots.items.add', {
       title: getRequiredStringFlag(flags, 'title'),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),
@@ -145,6 +163,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(status ? { status: statusFlag(status) } : {}),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false)),
+      ...(flags.has('force') ? { force: true } : {}),
       ...(ask ? botItemAskParams(ask, comment) : optional('comment', comment)),
       ...files(flags, cwd)
     })
@@ -163,20 +182,40 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const { flags, cwd } = ctx
     await write(ctx, 'bots.items.done', {
       item: itemId(flags),
-      ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false))
+      ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
+      ...(flags.has('force') ? { force: true } : {}),
+      ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false))
     })
   },
   'bot item cancel': async (ctx) => {
     const { flags, cwd } = ctx
     await write(ctx, 'bots.items.cancel', {
       item: itemId(flags),
-      reason: await readTextOrFileFlag(flags, cwd, 'reason', true)
+      reason: await readTextOrFileFlag(flags, cwd, 'reason', true),
+      ...(flags.has('force') ? { force: true } : {})
     })
   },
   'bot item link': async (ctx) => {
     await write(ctx, 'bots.items.link', {
       item: itemId(ctx.flags),
-      refs: getRepeatedStringFlag(ctx.flags, 'ref')
+      refs: await Promise.all(
+        getRepeatedStringFlag(ctx.flags, 'ref').map((ref) => linkRefArg(ref, ctx.cwd))
+      )
+    })
+  },
+  'bot item reassign': async (ctx) => {
+    const { flags, cwd } = ctx
+    const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
+    if (flags.has('expected-version') && expectedVersion === undefined) {
+      const msg = '--expected-version needs a positive integer.'
+      throw new RuntimeClientError('invalid_argument', msg)
+    }
+    await write(ctx, 'bots.items.reassign', {
+      item: itemId(flags),
+      to: getRequiredStringFlag(flags, 'to'),
+      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
+      ...(expectedVersion === undefined ? {} : { expectedVersion })
     })
   },
   'bot item list': async ({ flags, client, json }) => {
@@ -190,6 +229,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
       ...(flags.has('all') ? { all: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
+      ...(flags.has('everyone') ? { everyone: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('link', getOptionalStringFlag(flags, 'link')),
       ...(limit !== undefined ? { limit } : {}),

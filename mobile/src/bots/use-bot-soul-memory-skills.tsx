@@ -97,7 +97,7 @@ export function useBotSoulMemorySkills(
     ],
     page:
       page === 'tools' ? (
-        <MobileBotToolsPage {...settings} bot={bot} onBack={() => setPage(null)} />
+        <MobileBotToolsPage {...settings} bot={bot} reads={reads} onBack={() => setPage(null)} />
       ) : page === 'soul' ? (
         <MobileBotSoulPage {...shared} onAskInChat={settings.onAskInChat ?? null} />
       ) : page === 'memory' ? (
