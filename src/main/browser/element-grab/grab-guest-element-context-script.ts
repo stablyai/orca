@@ -1,4 +1,10 @@
-export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSubset(el) {
+export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  // A framed element's selector and paths are relative to its own document.
+  function documentOf(node) {
+    var doc = node.ownerDocument;
+    return doc && doc.nodeType === 9 ? doc : document;
+  }
+
+  function getComputedStyleSubset(el) {
     var cs = window.getComputedStyle(el);
     var result = {};
     for (var i = 0; i < STYLE_PROPS.length; i++) {
@@ -47,9 +53,9 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     return tag;
   }
 
-  function isUniqueSelector(selector) {
+  function isUniqueSelector(doc, selector) {
     try {
-      return document.querySelectorAll(selector).length === 1;
+      return doc.querySelectorAll(selector).length === 1;
     } catch(e) {
       return false;
     }
@@ -74,17 +80,18 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   }
 
   function buildSelector(el) {
+    var doc = documentOf(el);
     var parts = [];
     var current = el;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== document.body && parts.length < 10) {
+    while (current && current.nodeType === Node.ELEMENT_NODE && current !== doc.body && parts.length < 10) {
       var part = buildSelectorPart(current);
       var parent = current.parentElement;
-      if (parent && !isUniqueSelector(parts.concat([part]).reverse().join(' > '))) {
+      if (parent && !isUniqueSelector(doc, parts.concat([part]).reverse().join(' > '))) {
         part += getNthOfTypeSuffix(current);
       }
       parts.unshift(part);
       var selector = parts.join(' > ');
-      if (isUniqueSelector(selector)) {
+      if (isUniqueSelector(doc, selector)) {
         return clampStr(selector, BUDGET.selectorMaxLength);
       }
       current = parent;
@@ -120,7 +127,8 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   function buildFullPath(el) {
     var parts = [];
     var current = el;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== document.documentElement && parts.length < 20) {
+    var root = documentOf(el).documentElement;
+    while (current && current.nodeType === Node.ELEMENT_NODE && current !== root && parts.length < 20) {
       parts.unshift(buildSelectorPart(current));
       current = current.parentElement;
     }
@@ -171,7 +179,8 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   function getAncestorPath(el) {
     var path = [];
     var current = el.parentElement;
-    while (current && current !== document.documentElement && path.length < BUDGET.ancestorPathMaxEntries) {
+    var root = documentOf(el).documentElement;
+    while (current && current !== root && path.length < BUDGET.ancestorPathMaxEntries) {
       var tag = current.tagName.toLowerCase();
       var role = current.getAttribute('role');
       path.push(role ? tag + '[role=' + role + ']' : tag);

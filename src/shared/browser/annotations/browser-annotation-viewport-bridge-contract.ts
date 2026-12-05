@@ -78,10 +78,11 @@ export const GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT = `  const findMarked = (root) 
       (candidate) => candidate.getAttribute(selectedAttribute) === selectionId
     );
 
-  // Document queries stop at shadow roots, so open ones are walked when the light DOM has no match.
-  const findMarkedInShadowRoots = (root) =>
-    Array.from(root.querySelectorAll('*')).flatMap((element) =>
-      element.shadowRoot ? findMarked(element.shadowRoot).concat(findMarkedInShadowRoots(element.shadowRoot)) : []
-    );
+  // Document queries stop at shadow roots and frames, so open roots and same-origin frame documents are walked when the light DOM has no match.
+  const findMarkedInNestedRoots = (root) =>
+    Array.from(root.querySelectorAll('*')).flatMap((element) => {
+      const inner = element.shadowRoot || sameOriginFrameDocument(element);
+      return inner ? findMarked(inner).concat(findMarkedInNestedRoots(inner)) : [];
+    });
 
 `

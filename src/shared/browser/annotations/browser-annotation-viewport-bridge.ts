@@ -65,7 +65,8 @@ ${COMPOSED_TREE_SCRIPT}
     if (state.targetObserver) {
       state.targetObserver.disconnect();
     }
-    state.targetShadowRoots.forEach((root) => root.removeEventListener('scroll', state.requestUpdate, true));
+    state.targetScrollRoots.forEach((root) => root.removeEventListener('scroll', state.requestUpdate, true));
+    state.targetFrameWindows.forEach((win) => win.removeEventListener('resize', state.requestUpdate));
     removeOverlay(state);
   };
 
@@ -94,21 +95,28 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
     if (emitViewportMessages && selectionId) {
       let found = findMarked(document);
       if (found.length === 0) {
-        // The marker is set before the selection reaches this bridge, so one shadow walk per selection suffices.
-        const keep = current && current.isConnected && current.getAttribute(selectedAttribute) === selectionId;
+        // The marker is set before the selection reaches this bridge, so one nested walk per selection suffices.
+        const keep =
+          current &&
+          current.isConnected &&
+          frameChain(current) !== null &&
+          current.getAttribute(selectedAttribute) === selectionId;
         if (keep) found = [current];
         else if (state.searchedSelectionId !== selectionId) {
           state.searchedSelectionId = selectionId;
-          found = findMarkedInShadowRoots(document);
+          found = findMarkedInNestedRoots(document);
         }
       }
       next = found.length === 1 ? found[0] : null;
     }
     if (next !== current) {
       state.target = next;
-      state.targetShadowRoots.forEach((root) => root.removeEventListener('scroll', state.requestUpdate, true));
-      state.targetShadowRoots = next ? shadowRootsAbove(next) : [];
-      state.targetShadowRoots.forEach((root) => root.addEventListener('scroll', state.requestUpdate, true));
+      state.targetScrollRoots.forEach((root) => root.removeEventListener('scroll', state.requestUpdate, true));
+      state.targetScrollRoots = next ? scrollRootsAbove(next) : [];
+      state.targetScrollRoots.forEach((root) => root.addEventListener('scroll', state.requestUpdate, true));
+      state.targetFrameWindows.forEach((win) => win.removeEventListener('resize', state.requestUpdate));
+      state.targetFrameWindows = next ? frameWindowsAbove(next) : [];
+      state.targetFrameWindows.forEach((win) => win.addEventListener('resize', state.requestUpdate));
       if (state.targetObserver) {
         state.targetObserver.disconnect();
         if (next) {
@@ -124,8 +132,8 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
 
   const readTarget = (target) => {
     if (!target) return null;
-    const rect = target.getBoundingClientRect();
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    const rect = topViewportRect(target);
+    return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
   };
 
   const emitViewport = (state) => {
@@ -270,7 +278,8 @@ ${GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT}
     onBeforeUnload: null,
     target: null,
     targetObserver: null,
-    targetShadowRoots: [],
+    targetScrollRoots: [],
+    targetFrameWindows: [],
     searchedSelectionId: null
   };
 

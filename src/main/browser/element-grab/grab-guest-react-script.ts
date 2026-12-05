@@ -1,5 +1,7 @@
-export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
-    var current = el;
+export const GRAB_GUEST_REACT_SCRIPT = `  // Only this document's scroll moves markers, so a framed element is fixed when its outermost frame is.
+  function isElementFixed(el) {
+    var frames = frameChain(el);
+    var current = frames && frames.length > 0 ? frames[frames.length - 1] : el;
     while (current && current !== document.body) {
       var position = window.getComputedStyle(current).position;
       if (position === 'fixed' || position === 'sticky') return true;
@@ -94,7 +96,8 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
   }
 
   function extractPayload(el) {
-    var rect = el.getBoundingClientRect();
+    var rect = topViewportRect(el);
+    if (!rect) throw new Error('Element is no longer in this document');
     var react = getReactMetadata(el);
     return {
       page: {
@@ -116,7 +119,7 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
           ? '[redacted]'
           : clampStr(el.getAttribute('class') || '', BUDGET.cssClassesMaxLength),
         nearbyElements: getNearbyElements(el),
-        selectedText: getSelectedText() || null,
+        selectedText: getSelectedText(el) || null,
         isFixed: isElementFixed(el),
         reactComponents: react.reactComponents,
         sourceFile: react.sourceFile,
