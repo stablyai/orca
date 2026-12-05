@@ -26,7 +26,8 @@ beforeEach(() => {
   useAppStore.setState({
     settings: { ...getDefaultSettings('/home/test'), experimentalAppRail: true },
     activeView: 'terminal',
-    sidebarBody: 'workspaces'
+    sidebarBody: 'workspaces',
+    sidebarOpen: true
   })
 })
 
@@ -137,6 +138,8 @@ it('keeps focus on the rail when closing the list turns More back into Customize
   expect(item('more')).not.toBeNull()
   act(() => item('more')?.focus())
 
+  // Mod+B: the store closes the list, then the shell re-renders the rail with the list hidden.
+  act(() => useAppStore.setState({ sidebarOpen: false }))
   rerender(railWithList(false))
   await settle()
   expect(item('more')).toBeNull()
