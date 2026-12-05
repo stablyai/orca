@@ -1,3 +1,4 @@
+import type { Nodes } from 'mdast'
 import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
 import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
 
@@ -113,20 +114,39 @@ function wrapOne(
     : toggleWrap(text, start, end, WRAP_MARKERS[command])
 }
 
+/** The numbers, from 0, of the lines a code block holds, fences included. */
+function codeBlockLines(nodes: readonly Nodes[]): Set<number> {
+  const lines = new Set<number>()
+  for (const { type, position } of nodes) {
+    if (type === 'code') {
+      for (let line = position!.start.line; line <= position!.end.line; line++) {
+        lines.add(line - 1)
+      }
+    }
+  }
+  return lines
+}
+
 /** Emphasis cannot cross a block, so each selected line is styled on its own. */
 function wrapLines(
   text: string,
   start: number,
   end: number,
-  command: WrapCommand
+  command: WrapCommand,
+  code: ReadonlySet<number>
 ): MarkdownFormatEdit {
   let at = start
+  const first = text.slice(0, start).split('\n').length - 1
   const lines = text
     .slice(start, end)
     .split('\n')
-    .map((line) => {
+    .map((line, index) => {
       const atLineStart = at === 0 || text[at - 1] === '\n'
       at += line.length + 1
+      // A code block's lines stay as they are.
+      if (code.has(first + index)) {
+        return { lead: line, body: '', tail: '' }
+      }
       const lead = (atLineStart ? LINE_LEAD : /^\s*/).exec(line)![0]
       const body = line.slice(lead.length).trimEnd()
       return { lead, body, tail: line.slice(lead.length + body.length) }
@@ -143,16 +163,6 @@ function wrapLines(
   return edit(start, end, next, start, start + next.length)
 }
 
-/** Whether the selection sits inside code, where stars and tildes are the code's own characters. */
-function insideCode(text: string, start: number, end: number): boolean {
-  return markdownNodes(text).some(
-    ({ type, position }) =>
-      (type === 'inlineCode' || type === 'code') &&
-      position!.start.offset! < start &&
-      position!.end.offset! > end
-  )
-}
-
 /** Adds the inline style to the selection, or removes it when the selection already has it. */
 export function wrapEdit(
   text: string,
@@ -160,13 +170,21 @@ export function wrapEdit(
   end: number,
   command: WrapCommand
 ): MarkdownFormatEdit {
-  // Code takes no emphasis, and what looks like a marker there must not be removed.
-  if (command !== 'inlineCode' && insideCode(text, start, end)) {
-    return edit(start, start, '', start, end)
-  }
+  const nodes = markdownNodes(text)
+  const code = codeBlockLines(nodes)
   const selected = text.slice(start, end)
   if (selected.includes('\n')) {
-    return wrapLines(text, start, end, command)
+    return wrapLines(text, start, end, command, code)
+  }
+  // Code takes no emphasis, and what looks like a marker there must not be removed.
+  const inSpan =
+    command !== 'inlineCode' &&
+    nodes.some(
+      ({ type, position }) =>
+        type === 'inlineCode' && position!.start.offset! < start && position!.end.offset! > end
+    )
+  if (inSpan || code.has(text.slice(0, start).split('\n').length - 1)) {
+    return edit(start, start, '', start, end)
   }
   // A marker beside a space opens or closes nothing, so the outer spaces stay outside.
   const from = start + selected.length - selected.trimStart().length

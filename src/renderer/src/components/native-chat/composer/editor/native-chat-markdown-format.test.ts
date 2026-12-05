@@ -146,6 +146,12 @@ describe('markdown formatting round trips', () => {
   it('does not drop characters that are code or that end a link label', () => {
     const code = '`**alpha**`'
     expect(applyEdit(code, markdownFormatEdit(code, 3, 8, 'bold'))).toBe(code)
+    const open = '~~~\n**alpha**'
+    expect(applyEdit(open, markdownFormatEdit(open, 4, open.length, 'bold'))).toBe(open)
+    const mixed = 'hello\n~~~\n**alpha**\n~~~'
+    expect(applyEdit(mixed, markdownFormatEdit(mixed, 0, mixed.length, 'bold'))).toBe(
+      '**hello**\n~~~\n**alpha**\n~~~'
+    )
     expect(applyEdit('hello\\', markdownFormatEdit('hello\\', 0, 6, 'link'))).toBe(
       '[hello\\\\](https://)'
     )
