@@ -70,9 +70,6 @@ export function ExperimentalPane({
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
-  const showTerminalAttention =
-    optInOnlyExperimentRows.terminalAttention &&
-    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().terminalAttention])
   const showAgentHibernation = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().agentHibernation
   ])
@@ -143,44 +140,6 @@ export function ExperimentalPane({
                 onCheckedChange={(checked) => {
                   updateSettings({ experimentalPet: checked })
                 }}
-              />
-            </div>
-          </SearchableSetting>
-        ) : null}
-
-        {showTerminalAttention ? (
-          <SearchableSetting
-            title={t('auto.components.settings.ExperimentalPane.ec897e8d89', 'Terminal attention')}
-            description={t(
-              'auto.components.settings.ExperimentalPane.88b7613afb',
-              'Persistent pane highlight for terminal bell and agent-completion events.'
-            )}
-            keywords={getExperimentalSearchEntry().terminalAttention.keywords}
-            className="space-y-3 py-3"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 shrink space-y-0.5">
-                <Label>
-                  {t('auto.components.settings.ExperimentalPane.ec897e8d89', 'Terminal attention')}
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.ExperimentalPane.a20d5ea365',
-                    'Keeps a pane-level highlight visible after terminal bell or agent-completion events until you interact with that pane. Experimental while we tune the signal.'
-                  )}
-                </p>
-              </div>
-              <Switch
-                aria-label={t(
-                  'auto.components.settings.ExperimentalPane.ec897e8d89',
-                  'Terminal attention'
-                )}
-                checked={settings.experimentalTerminalAttention}
-                onCheckedChange={(checked) =>
-                  updateSettings({
-                    experimentalTerminalAttention: checked
-                  })
-                }
               />
             </div>
           </SearchableSetting>
