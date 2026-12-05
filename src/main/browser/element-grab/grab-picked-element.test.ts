@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { runInNewContext } from 'node:vm'
 import { expect, it } from 'vitest'
 import { BROWSER_GRAB_SELECTED_ATTRIBUTE } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+import { BROWSER_PICKER_FRAME_DOM_SCRIPT } from '../../../shared/browser/element-grab/browser-picker-frame-dom'
 import { isPickedElementPresent, retainPickedElement } from './grab-picked-element'
 import { attachGrabExecutionTransport } from './testing/grab-execution-transport-fixture'
 import { GRAB_PICK_CONTROL_SCRIPT } from './grab-guest-pick-control-script'
@@ -18,7 +19,7 @@ it('keeps the original picked node across marker removal and rejects replacement
     original.setAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE, 'pick-1')
     document.body.append(original)
     const pick = runInNewContext(
-      `${GRAB_PICK_CONTROL_SCRIPT};pickControl(original, payload, false)`,
+      `${BROWSER_PICKER_FRAME_DOM_SCRIPT}${GRAB_PICK_CONTROL_SCRIPT};pickControl(original, payload, false)`,
       {
         document,
         window,

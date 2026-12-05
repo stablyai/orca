@@ -31,14 +31,16 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
 ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
 ${GRAB_GUEST_DOM_NAV_SCRIPT}
   function updateHighlight(el) {
-    if (!el || el === document.documentElement || el === document.body) {
+    var rect = el && el !== el.ownerDocument.documentElement && el !== el.ownerDocument.body
+      ? pickerFrameDom.rect(el, document)
+      : null;
+    if (!rect) {
       highlightBox.style.display = 'none';
       hoverLabel.style.display = 'none';
       currentEl = null;
       return;
     }
     currentEl = el;
-    var rect = el.getBoundingClientRect();
     highlightBox.style.left = rect.x + 'px';
     highlightBox.style.top = rect.y + 'px';
     highlightBox.style.width = rect.width + 'px';
@@ -67,21 +69,13 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
   var hoverMarked = null;
   function hitAt(x, y) {
     // Exclude the overlay from hit testing to find the page element underneath.
+    var previous = host.style.pointerEvents;
     host.style.pointerEvents = 'none';
-    var el = document.elementFromPoint(x, y);
-    // Document hit-testing stops at a shadow host; closed roots stay opaque.
-    // Page code can shadow shadowRoot (e.g. a form control named "shadowRoot"); keep the deepest real hit.
     try {
-      while (el && el.shadowRoot) {
-        var inner = el.shadowRoot.elementFromPoint(x, y);
-        if (!inner || inner === el) break;
-        el = inner;
-      }
-    } catch (err) {
+      return pickerFrameDom.hit(document, x, y);
     } finally {
-      host.style.pointerEvents = 'all';
+      host.style.pointerEvents = previous;
     }
-    return el;
   }
   // The outline follows a frame later; a pick or hover read hit-tests now, like the preload's trusted pointer.
   function settleHover() {
@@ -90,8 +84,7 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
       return;
     }
     if (!lastPointer) return;
-    var el = hitAt(lastPointer.x, lastPointer.y);
-    if (el) updateHighlight(el);
+    updateHighlight(hitAt(lastPointer.x, lastPointer.y));
   }
 
   function onPointerMove(e) {

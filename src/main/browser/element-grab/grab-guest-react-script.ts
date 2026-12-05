@@ -94,7 +94,13 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
   }
 
   function extractPayload(el) {
-    var rect = el.getBoundingClientRect();
+    var rect = pickerFrameDom.rect(el, document);
+    if (!rect) throw new Error('Element is outside the picker viewport');
+    var frames = pickerFrameDom.framesTo(el.ownerDocument, document);
+    var outerFrame = frames[frames.length - 1];
+    var framePath = frames.reverse().map(buildSelector);
+    var elementPath = framePath.concat(buildReadablePath(el)).join(' → ');
+    var fullPath = framePath.concat(buildFullPath(el)).join(' → ');
     var react = getReactMetadata(el);
     return {
       page: {
@@ -110,14 +116,14 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
       target: {
         tagName: el.tagName.toLowerCase(),
         selector: buildSelector(el),
-        elementPath: buildReadablePath(el),
-        fullPath: buildFullPath(el),
+        elementPath: clampStr(elementPath, BUDGET.pathMaxLength),
+        fullPath: clampStr(fullPath, BUDGET.pathMaxLength),
         cssClasses: containsSecret(el.getAttribute('class') || '')
           ? '[redacted]'
           : clampStr(el.getAttribute('class') || '', BUDGET.cssClassesMaxLength),
         nearbyElements: getNearbyElements(el),
-        selectedText: getSelectedText() || null,
-        isFixed: isElementFixed(el),
+        selectedText: getSelectedText(el.ownerDocument) || null,
+        isFixed: isElementFixed(outerFrame || el),
         reactComponents: react.reactComponents,
         sourceFile: react.sourceFile,
         textSnippet: getTextSnippet(el),
