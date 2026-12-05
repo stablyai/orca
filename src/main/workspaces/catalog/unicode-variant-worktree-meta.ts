@@ -27,10 +27,10 @@ type TurnBudget = {
 }
 
 type AdoptionProgress = {
-  // Repos with nothing adoptable left; later listings skip them.
+  // Repos with nothing adoptable left during full listings; later full listings skip them.
   checkedRepoIds: Set<string>
-  // Single targets already checked before their repo's fleet check completed; dropped once checkedRepoIds covers the repo.
-  checkedTargetIdsByRepo: Map<string, Set<string>>
+  // Pre-existing non-ASCII stored metadata IDs per repo, keyed by identity key. Only shrinks as targets settle.
+  pendingNonAsciiMetaByRepo: Map<string, Map<string, string[]>>
   // Stale ids the store refused to move, so refusals cannot starve later batches.
   refusedIds: Set<string>
   turn: TurnBudget | null
@@ -47,7 +47,7 @@ function adoptionProgress(store: AdoptStore): AdoptionProgress {
   if (!progress) {
     progress = {
       checkedRepoIds: new Set(),
-      checkedTargetIdsByRepo: new Map(),
+      pendingNonAsciiMetaByRepo: new Map(),
       refusedIds: new Set(),
       turn: null
     }
@@ -65,6 +65,77 @@ function turnBudget(progress: AdoptionProgress, now: number): TurnBudget {
     })
   }
   return progress.turn
+}
+
+function pendingNonAsciiMetaForRepo(
+  progress: AdoptionProgress,
+  store: AdoptStore,
+  repo: Repo
+): Map<string, string[]> {
+  let pending = progress.pendingNonAsciiMetaByRepo.get(repo.id)
+  if (!pending) {
+    pending = new Map()
+    for (const id of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
+      if (isAscii(id)) {
+        continue
+      }
+      const key = worktreeIdentityKey(id)
+      const ids = pending.get(key)
+      if (ids) {
+        ids.push(id)
+      } else {
+        pending.set(key, [id])
+      }
+    }
+    progress.pendingNonAsciiMetaByRepo.set(repo.id, pending)
+  }
+  return pending
+}
+
+function adoptOneTargetUnicodeVariantWorktreeMeta(
+  store: AdoptStore,
+  repo: Repo,
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  progress: AdoptionProgress
+): boolean {
+  if (gitWorktrees.every((row) => isAscii(row.path))) {
+    return false
+  }
+  const pending = pendingNonAsciiMetaForRepo(progress, store, repo)
+  if (pending.size === 0) {
+    return false
+  }
+  // Identity key -> listed id; null when Git lists two spellings of one path.
+  const listedIdByKey = new Map<string, string | null>()
+  for (const row of gitWorktrees) {
+    if (isAscii(row.path)) {
+      continue
+    }
+    const listedId = composeWorktreeId(repo.id, row.path)
+    const key = worktreeIdentityKey(listedId)
+    listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
+  }
+  let adopted = false
+  for (const [key, listedId] of listedIdByKey) {
+    if (!listedId) {
+      continue
+    }
+    const storedIds = pending.get(key)
+    if (!storedIds) {
+      continue
+    }
+    const staleIds = storedIds.filter((id) => id !== listedId)
+    if (staleIds.length === 1 && !progress.refusedIds.has(staleIds[0])) {
+      if (store.adoptWorktreeIdentity!(hostWorktreeTargetForRepo(staleIds[0], repo), listedId)) {
+        adopted = true
+      } else {
+        progress.refusedIds.add(staleIds[0])
+      }
+    }
+    // This identity key has either adopted, been refused, or matched already; never rescan it.
+    pending.delete(key)
+  }
+  return adopted
 }
 
 /** Re-key metadata saved under another Unicode spelling of a listed path (pre-#51828 NFD keys, #51798).
@@ -85,35 +156,26 @@ export function adoptUnicodeVariantWorktreeMeta(
     return false
   }
   const progress = adoptionProgress(store)
+  if (options.oneTarget) {
+    return adoptOneTargetUnicodeVariantWorktreeMeta(store, repo, gitWorktrees, progress)
+  }
   if (progress.checkedRepoIds.has(repo.id)) {
     return false
   }
-  const checkedTargets = options.oneTarget
-    ? progress.checkedTargetIdsByRepo.get(repo.id)
-    : undefined
-  const rows = options.oneTarget
-    ? gitWorktrees.filter(
-        (row) => !isAscii(row.path) && !checkedTargets?.has(composeWorktreeId(repo.id, row.path))
-      )
-    : gitWorktrees
-  // An ASCII path (or an already-checked single target) has no remaining Unicode variant to adopt.
-  if (rows.length === 0 || (!options.oneTarget && rows.every((row) => isAscii(row.path)))) {
-    if (!options.oneTarget) {
-      progress.checkedRepoIds.add(repo.id)
-      progress.checkedTargetIdsByRepo.delete(repo.id)
-    }
+  // An ASCII path has no other Unicode spelling.
+  if (gitWorktrees.every((row) => isAscii(row.path))) {
+    progress.checkedRepoIds.add(repo.id)
     return false
   }
   const start = performance.now()
-  // Scoped target checks bypass the fleet turn budget so budget exhaustion never drops saved retention policy.
-  const turn = options.oneTarget ? undefined : turnBudget(progress, start)
+  const turn = turnBudget(progress, start)
   // Once this turn's budget is spent, later repos wait for the next turn without being marked checked.
-  if (turn && start > turn.deadline) {
+  if (start > turn.deadline) {
     return false
   }
   // Identity key -> listed id; null when Git lists two spellings of one path.
   const listedIdByKey = new Map<string, string | null>()
-  for (const row of rows) {
+  for (const row of gitWorktrees) {
     const listedId = composeWorktreeId(repo.id, row.path)
     const key = worktreeIdentityKey(listedId)
     listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
@@ -126,6 +188,7 @@ export function adoptUnicodeVariantWorktreeMeta(
       staleIdByListedId.set(listedId, staleIdByListedId.has(listedId) ? null : id)
     }
   }
+  const pending = progress.pendingNonAsciiMetaByRepo.get(repo.id)
   let adopted = false
   for (const [listedId, staleId] of staleIdByListedId) {
     if (!staleId || progress.refusedIds.has(staleId)) {
@@ -133,33 +196,18 @@ export function adoptUnicodeVariantWorktreeMeta(
     }
     const attemptStart = performance.now()
     // Always attempt one per turn so a slow move still progresses; otherwise stop before the next overruns.
-    if (turn?.attempted && attemptStart + turn.slowestMs > turn.deadline) {
+    if (turn.attempted && attemptStart + turn.slowestMs > turn.deadline) {
       return adopted
     }
-    if (turn) {
-      turn.attempted = true
-    }
+    turn.attempted = true
     if (store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId)) {
       adopted = true
+      pending?.delete(worktreeIdentityKey(listedId))
     } else {
       progress.refusedIds.add(staleId)
     }
-    if (turn) {
-      turn.slowestMs = Math.max(turn.slowestMs, performance.now() - attemptStart)
-    }
+    turn.slowestMs = Math.max(turn.slowestMs, performance.now() - attemptStart)
   }
-  if (options.oneTarget) {
-    let seen = progress.checkedTargetIdsByRepo.get(repo.id)
-    if (!seen) {
-      seen = new Set()
-      progress.checkedTargetIdsByRepo.set(repo.id, seen)
-    }
-    for (const row of rows) {
-      seen.add(composeWorktreeId(repo.id, row.path))
-    }
-  } else {
-    progress.checkedRepoIds.add(repo.id)
-    progress.checkedTargetIdsByRepo.delete(repo.id)
-  }
+  progress.checkedRepoIds.add(repo.id)
   return adopted
 }

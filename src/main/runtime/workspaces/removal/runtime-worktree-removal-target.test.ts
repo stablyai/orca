@@ -12,7 +12,7 @@ import { RpcDispatcher } from '../../rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../rpc/methods/workspaces/worktree'
 import { WORKTREE_ARCHIVE_METHODS } from '../../rpc/methods/workspaces/worktree-archive-methods'
 import * as gitdirIdentity from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
+import * as acceptanceQueue from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 
@@ -163,18 +163,23 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
     const originalChild = await open(childMarker)
     const lockEntered = Promise.withResolvers<void>()
     const releaseLock = Promise.withResolvers<void>()
-    const holdAcceptance = runSerializedWorktreeRemovalAcceptance(repo.path, async () => {
-      lockEntered.resolve()
-      await releaseLock.promise
-    })
+    const holdAcceptance = acceptanceQueue.runSerializedWorktreeRemovalAcceptance(
+      repo.path,
+      async () => {
+        lockEntered.resolve()
+        await releaseLock.promise
+      }
+    )
     try {
       await lockEntered.promise
-      const originalRemove = runtime.removeManagedWorktree.bind(runtime)
-      const childReachedRemove = Promise.withResolvers<void>()
-      vi.spyOn(runtime, 'removeManagedWorktree').mockImplementationOnce(async (...args) => {
-        childReachedRemove.resolve()
-        return originalRemove(...args)
-      })
+      const childQueuedForAcceptance = Promise.withResolvers<void>()
+      const originalRunSerialized = acceptanceQueue.runSerializedWorktreeRemovalAcceptance
+      vi.spyOn(acceptanceQueue, 'runSerializedWorktreeRemovalAcceptance').mockImplementationOnce(
+        (repoPathArg, fn) => {
+          childQueuedForAcceptance.resolve()
+          return originalRunSerialized(repoPathArg, fn)
+        }
+      )
       const childRemoved = runtime.removeManagedWorktreeWithNested(
         `id:${repo.id}::${canonicalPath}`,
         [
@@ -183,8 +188,8 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
         ],
         { force: true, hostId: 'local' }
       )
-      // Wait for approval + child guard capture to reach serialized acceptance before swapping the child.
-      await childReachedRemove.promise
+      // Wait for approval, child guard capture, and route listing to reach serialized acceptance before swapping the child.
+      await childQueuedForAcceptance.promise
       await git(['worktree', 'remove', '--force', childInfo.path])
       await git(['worktree', 'add', '-q', childInfo.path, 'nested-feature'])
       await writeFile(join(childInfo.path, 'keep-child.txt'), 'replacement-child')
@@ -240,10 +245,22 @@ it('rejects a conflicting removalCaller before capturing a checkout marker', asy
         params: {
           worktree: `id:${worktreeId}`,
           hostId: 'local',
-          removalCaller: { worktreeId, worktreePath: canonicalPath, hostId: 'local' }
+          removalCaller: {
+            kind: 'terminal',
+            address: 'term-1',
+            worktreeId,
+            executionHostId: 'local'
+          }
         }
       })
-      expect(reply).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      expect(reply).toMatchObject({
+        ok: false,
+        error: {
+          message: expect.stringContaining(
+            'orca worktree rm would stop the terminal running it (term-1)'
+          )
+        }
+      })
       expect(captureSpy).not.toHaveBeenCalled()
     } finally {
       captureSpy.mockRestore()
