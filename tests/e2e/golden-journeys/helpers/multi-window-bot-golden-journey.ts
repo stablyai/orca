@@ -1,7 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, type ElectronApplication, type TestInfo } from '@stablyai/playwright-test'
+import {
+  expect,
+  type ElectronApplication,
+  type Page,
+  type TestInfo
+} from '@stablyai/playwright-test'
 import { createRestartSession } from '../../desktop/electron-fixtures/orca-restart'
 import { waitForSessionReady } from '../../desktop/renderer-probes/store'
 import { cleanupTestRepository } from '../../global-teardown'
@@ -70,16 +75,30 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       mainWorktreeId: mainWt
     }
 
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage,
-      expectedWindowCount: 1,
-      expectedBotHomeOwner: 'main',
-      expectedWorkerOwner: 'main',
-      expectedSideTabWindowKey: null,
-      stepLabel: '0. initial single window before bot pop-out'
-    })
+    const expectConversationText = (page: Page, text: string, timeout = 25_000) =>
+      expect(
+        page.getByRole('region', { name: 'Conversation' }).getByText(text).first()
+      ).toBeVisible({ timeout })
+    const checkStep = (
+      stepLabel: string,
+      expectedWindowCount: number,
+      expectedBotHomeOwner: string,
+      expectedSideTabWindowKey: string | null,
+      page: Page = mainPage
+    ) =>
+      assertBotJourneyInvariants({
+        ...baseCheck,
+        app: currentApp!,
+        mainPage: page,
+        expectedWindowCount,
+        expectedBotHomeOwner,
+        expectedWorkerOwner: expectedBotHomeOwner,
+        expectedSideTabWindowKey,
+        ...(expectedSideTabWindowKey ? { sideUnifiedTabId: seeded.sideUnifiedTabId } : {}),
+        stepLabel
+      })
+
+    await checkStep('0. initial single window before bot pop-out', 1, 'main', null)
 
     // 1. Pop out the bot (which has a running worker) into its own bot window.
     const botWindowKey = await claimNewWindow(mainPage, {
@@ -89,16 +108,7 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       botId: seeded.botId
     })
     const botPage = await waitForBotWindowPage(currentApp, botWindowKey, seeded.botId)
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage,
-      expectedWindowCount: 2,
-      expectedBotHomeOwner: botWindowKey,
-      expectedWorkerOwner: botWindowKey,
-      expectedSideTabWindowKey: null,
-      stepLabel: '1. after popping out bot with running worker'
-    })
+    await checkStep('1. after popping out bot with running worker', 2, botWindowKey, null)
 
     // 2. Send a message in Home Chat inside the bot window and confirm the reply renders there.
     await activateBotHomeChatTab(botPage, seeded.botHomeKey, seeded.homeUnifiedTabId)
@@ -117,16 +127,12 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       })
       .toBeGreaterThan(repliesBefore)
 
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage,
-      expectedWindowCount: 2,
-      expectedBotHomeOwner: botWindowKey,
-      expectedWorkerOwner: botWindowKey,
-      expectedSideTabWindowKey: null,
-      stepLabel: '2. after sending message in Home Chat inside bot window'
-    })
+    await checkStep(
+      '2. after sending message in Home Chat inside bot window',
+      2,
+      botWindowKey,
+      null
+    )
 
     // 3. Open the worker inside the bot window and verify the running terminal is live (same PTY & PID).
     const unfoldHome = botPage.getByRole('button', { name: /Unfold Home Chat/i }).first()
@@ -158,16 +164,7 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       expectedMarkers: ['mw-bot-w0-ok', 'mw-bot-w1-ok'],
       label: 'worker terminal opened inside bot window'
     })
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage,
-      expectedWindowCount: 2,
-      expectedBotHomeOwner: botWindowKey,
-      expectedWorkerOwner: botWindowKey,
-      expectedSideTabWindowKey: null,
-      stepLabel: '3. after opening worker inside bot window'
-    })
+    await checkStep('3. after opening worker inside bot window', 2, botWindowKey, null)
 
     // 4. Pop the side chat out as a tab window (and verify Home Chat refuses tab pop-out, B7).
     await assertHomeChatRefusesTabPopout(botPage, seeded.botHomeKey, seeded.homeUnifiedTabId)
@@ -179,18 +176,13 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       tabId: seeded.sideUnifiedTabId
     })
     const sideTabPage = await waitForTabWindowPage(currentApp, sideTabWindowKey)
-    await expect(sideTabPage.getByText(seeded.sidePromptMarker)).toBeVisible({ timeout: 25_000 })
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage,
-      expectedWindowCount: 3,
-      expectedBotHomeOwner: botWindowKey,
-      expectedWorkerOwner: botWindowKey,
-      expectedSideTabWindowKey: sideTabWindowKey,
-      sideUnifiedTabId: seeded.sideUnifiedTabId,
-      stepLabel: '4. after popping side chat out as tab window'
-    })
+    await expectConversationText(sideTabPage, seeded.sidePromptMarker, 25_000)
+    await checkStep(
+      '4. after popping side chat out as tab window',
+      3,
+      botWindowKey,
+      sideTabWindowKey
+    )
 
     // 5. Run `orca bot chats open --focus` from a terminal in main for Home Chat and for the popped-out side chat.
     await verifyCliBotChatsOpenFocusRouting({
@@ -208,49 +200,30 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       sideSessionId: seeded.sideSessionId
     })
 
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage,
-      expectedWindowCount: 3,
-      expectedBotHomeOwner: botWindowKey,
-      expectedWorkerOwner: botWindowKey,
-      expectedSideTabWindowKey: sideTabWindowKey,
-      sideUnifiedTabId: seeded.sideUnifiedTabId,
-      stepLabel: '5. after running orca bot chats open --focus from main terminal'
-    })
+    await checkStep(
+      '5. after running orca bot chats open --focus from main terminal',
+      3,
+      botWindowKey,
+      sideTabWindowKey
+    )
 
     // 6. Move the bot back to main while the side chat tab window is still open (silent, no toast).
     await botPage.locator('[data-bot-window-actions]').click()
     await botPage.getByRole('menuitem', { name: /Move Back to Main Window/i }).click()
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage,
-      expectedWindowCount: 2,
-      expectedBotHomeOwner: 'main',
-      expectedWorkerOwner: 'main',
-      expectedSideTabWindowKey: sideTabWindowKey,
-      sideUnifiedTabId: seeded.sideUnifiedTabId,
-      stepLabel: '6. after moving bot back to main while side chat tab window stays open'
-    })
+    await checkStep(
+      '6. after moving bot back to main while side chat tab window stays open',
+      2,
+      'main',
+      sideTabWindowKey
+    )
     await expect(
       mainPage.locator('[data-sonner-toast]').filter({ hasText: /moved back|Reopen/i })
     ).toHaveCount(0)
-    await expect(sideTabPage.getByText(seeded.sidePromptMarker)).toBeVisible({ timeout: 15_000 })
+    await expectConversationText(sideTabPage, seeded.sidePromptMarker, 15_000)
 
     // 7. Close the tab window: side chat returns to main's bot home strip behind pinned Home Chat.
     await closeWindowByKey(currentApp, sideTabWindowKey)
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage,
-      expectedWindowCount: 1,
-      expectedBotHomeOwner: 'main',
-      expectedWorkerOwner: 'main',
-      expectedSideTabWindowKey: null,
-      stepLabel: '7. after closing side chat tab window back to main'
-    })
+    await checkStep('7. after closing side chat tab window back to main', 1, 'main', null)
     await waitForSideChatReturnedBehindHome(
       mainPage,
       seeded.botHomeKey,
@@ -297,23 +270,17 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
     )
     const restoredTabPage = await waitForTabWindowPage(currentApp, restoreSideTabWindowKey, 45_000)
 
-    await assertBotJourneyInvariants({
-      ...baseCheck,
-      app: currentApp,
-      mainPage: restoredMainPage,
-      expectedWindowCount: 3,
-      expectedBotHomeOwner: restoreBotWindowKey,
-      expectedWorkerOwner: restoreBotWindowKey,
-      expectedSideTabWindowKey: restoreSideTabWindowKey,
-      sideUnifiedTabId: seeded.sideUnifiedTabId,
-      stepLabel: '8. after quit, relaunch, and restore of bot + side chat tab windows'
-    })
+    await checkStep(
+      '8. after quit, relaunch, and restore of bot + side chat tab windows',
+      3,
+      restoreBotWindowKey,
+      restoreSideTabWindowKey,
+      restoredMainPage
+    )
 
     await activateBotHomeChatTab(restoredBotPage, seeded.botHomeKey, seeded.homeUnifiedTabId)
-    await expect(restoredBotPage.getByText(homePromptMarker)).toBeVisible({ timeout: 30_000 })
-    await expect(restoredTabPage.getByText(seeded.sidePromptMarker)).toBeVisible({
-      timeout: 30_000
-    })
+    await expectConversationText(restoredBotPage, homePromptMarker, 30_000)
+    await expectConversationText(restoredTabPage, seeded.sidePromptMarker, 30_000)
     await assertRestoredTerminal(
       restoredBotPage,
       seeded.workerId,
