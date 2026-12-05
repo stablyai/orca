@@ -32251,5 +32251,10 @@
     "rowCount_few": "{{count}} элемента",
     "rowCount_many": "{{count}} элементов",
     "rowCount_other": "{{count}} элемента"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "gitUnconfirmed": "Не удалось выполнить проверку через Git, поэтому очистка не завершилась"
+    }
   }
 }
