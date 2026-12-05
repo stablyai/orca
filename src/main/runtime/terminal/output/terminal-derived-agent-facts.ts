@@ -20,6 +20,7 @@ import { lapsedProgramStatusChildHold } from '../../../../shared/program-status/
 // Why: programs report only changes, so a long `working` renews its row inside AGENT_STATUS_STALE_AFTER_MS.
 const PROGRAM_STATUS_LEASE_RENEWAL_MS = 10 * 60 * 1000
 // Why: the last renewal tick before the row would decay settles an unrefreshed child hold.
+// A Pi hook row still listing live children outranks this settle (see programStatusHookYieldEndsAt).
 const PROGRAM_STATUS_CHILD_HOLD_LAPSE_MS =
   AGENT_STATUS_STALE_AFTER_MS - PROGRAM_STATUS_LEASE_RENEWAL_MS
 
@@ -94,7 +95,8 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     chunk: Pick<ProcessedAgentStatusChunk, 'payloads'> & Partial<ProcessedAgentStatusChunk>,
     provenance?:
       | { origin: 'process'; yieldsToHookSince: number }
-      | { renewsProgramStatusLease: true },
+      | { renewsProgramStatusLease: true }
+      | { lapsesProgramStatusChildHold: true },
     /** False for rows projected from the screen: they are not the agent's own prompt state. */
     recordsPromptLifecycle = true
   ): void {
@@ -202,10 +204,11 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
           PROGRAM_STATUS_CHILD_HOLD_LAPSE_MS
         )
         if (lapsed) {
-          this.emitTerminalAgentStatusEvents(ptyId, {
-            payloads: [lapsed],
-            programStatusPayloads: new Set([lapsed])
-          })
+          this.emitTerminalAgentStatusEvents(
+            ptyId,
+            { payloads: [lapsed], programStatusPayloads: new Set([lapsed]) },
+            { lapsesProgramStatusChildHold: true }
+          )
         }
         continue
       }
