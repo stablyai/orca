@@ -82,6 +82,8 @@ export type WorkspaceCardFacts = {
     issue: boolean
     linearIssue: boolean
     jiraIssue: boolean
+    /** The workspace was started from a plugin task. */
+    pluginTask: boolean
   }
   /** `bot`: a bot made or owns this workspace. */
   provenance: { automation: boolean; cli: boolean; bot: boolean }

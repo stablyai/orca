@@ -14,6 +14,7 @@ import {
   WorktreeCardDeleteFailed,
   WorktreeCardRemoteBranchConflict
 } from '../metadata/worktree-card-meta-items'
+import { WorktreeCardPluginTaskLink } from '../metadata/WorktreeCardPluginTaskLink'
 import { WorktreeCardStatusLane } from '../surface/worktree-card-status-lane'
 import { WorktreeLineageToggle } from '../identity/WorktreeLineageToggle'
 import { cardElement } from './card-template-compiler'
@@ -94,6 +95,11 @@ export const CARD_ACTIVITY_PARTS = {
   ),
   DeleteFailed: part([], (_props, _children, { worktree }) =>
     worktree.removalError ? <WorktreeCardDeleteFailed error={worktree.removalError} /> : null
+  ),
+  PluginTaskLink: part([], (_props, _children, { worktree }) =>
+    worktree.linkedPluginTask ? (
+      <WorktreeCardPluginTaskLink link={worktree.linkedPluginTask} />
+    ) : null
   ),
   LinearSetupPrompt: part([], (_props, _children, { repo, settings }) => (
     <Suspense fallback={null}>

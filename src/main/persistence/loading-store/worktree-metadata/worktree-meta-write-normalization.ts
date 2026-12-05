@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { normalizeLinkedPluginTask } from '../../../../shared/plugins/tasks/plugin-task-link'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeStoredTaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import { normalizeWorkspaceLinkedItem } from '../../../../shared/workspace-attachments/workspace-linked-item'
@@ -54,6 +55,9 @@ export function mergeWorktreeMetaForWrite(
     ...identity
   }
   updated.linkedWorkItem = normalizeWorkspaceLinkedItem(updated.linkedWorkItem)
+  if (updated.linkedPluginTask !== undefined) {
+    updated.linkedPluginTask = normalizeLinkedPluginTask(updated.linkedPluginTask)
+  }
   const sourceContext = normalizeStoredTaskSourceContext(updated.linkedTaskSourceContext)
   updated.linkedTaskSourceContext = isWorkspaceLinkedItemSourceContextMatch(
     updated.linkedWorkItem,

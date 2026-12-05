@@ -95,6 +95,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'tasks:provide':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.tasksProvide',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['tasks:provide']
+      )
     default:
       return fallback
   }

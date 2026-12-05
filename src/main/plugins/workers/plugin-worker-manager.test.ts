@@ -13,6 +13,8 @@ const spec = {
 const handle: PluginWorkerHandle = {
   commands: [],
   invokeCommand: async () => undefined,
+  taskSources: [],
+  invokeTaskSource: async () => undefined,
   deliverEvent: () => undefined,
   requestFromPanel: async () => undefined,
   runHook: async () => undefined,

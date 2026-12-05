@@ -6,6 +6,7 @@ import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugi
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { takeRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import type { PluginService } from '../../plugins/plugin-service'
+import { invokePluginTaskSource } from '../../plugins/tasks/plugin-task-source-invocation'
 import { rendererPanelOwner } from './plugin-panel-owner-key'
 import { registerPluginPanelPushHandlers } from './plugin-panel-push-ipc'
 import { registerPluginStatusBarHandlers } from './plugin-status-bar-ipc'
@@ -214,6 +215,11 @@ export function registerPluginHandlers(
     const parsed = invokeCommandArgsSchema.parse(args)
     const startBy = parsed.timeoutMs === undefined ? undefined : askedAt + parsed.timeoutMs
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
+  })
+
+  ipcMain.handle('plugins:invokeTaskSource', async (_event, args: unknown) => {
+    await pluginService.whenReady()
+    return invokePluginTaskSource(pluginService, args)
   })
 
   ipcMain.handle('plugins:getLogs', async (_event, args: unknown) => {
