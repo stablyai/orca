@@ -27990,7 +27990,7 @@
       "emptySubtitle": "Frag {{name}} alles Mögliche. Der Bot merkt sich das Wichtige über Chats hinweg.",
       "nothingToReport": "Nichts zu melden",
       "mentionPaused": "Pausiert",
-      "mentionPlaceholder": "Frag etwas, @ oder /",
+      "mentionPlaceholder": "Frag, was du möchtest, @ oder /",
       "mentionLabel": "Erwähnter Bot: {{name}}",
       "mentionMissing": "Dieser Bot existiert nicht mehr; diese Nachricht erreicht ihn nicht",
       "mentionStateTitle": "{{name}}: {{why}}",
