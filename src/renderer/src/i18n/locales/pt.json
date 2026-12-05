@@ -25442,6 +25442,7 @@
         }
       },
       "hostScope": {
+        "loadFailed": "Não foi possível carregar as configurações deste host.",
         "updateHostToChange": "Atualize o Orca em {{host}} para alterar esta configuração lá.",
         "updateFailed": "Não foi possível atualizar a configuração em {{host}}."
       },

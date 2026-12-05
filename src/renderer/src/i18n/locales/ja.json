@@ -23027,6 +23027,7 @@
         }
       },
       "hostScope": {
+        "loadFailed": "このホストの設定を読み込めませんでした。",
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "updateFailed": "{{host}} の設定を更新できませんでした。"
       },
