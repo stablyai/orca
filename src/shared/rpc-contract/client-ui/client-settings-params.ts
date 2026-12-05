@@ -15,6 +15,7 @@ import { normalizeNewTabMenuLayout } from '../../new-tab-menu/new-tab-menu-layou
 import { WorktreeVisibilityDefaultsUpdate } from '../workspaces/worktree-visibility-defaults-params'
 import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-cleanup-policy-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
+import { NATIVE_CHAT_SEND_SHORTCUT_OPTIONS } from '../../native-chat/input/composer/native-chat-send-shortcut'
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
 import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
 
@@ -164,6 +165,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
       nativeChatResumeWorkOnRestart: z.boolean().optional(),
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
+      nativeChatSendShortcut: z.enum(NATIVE_CHAT_SEND_SHORTCUT_OPTIONS).optional(),
       nativeChatCiResultLines: z.boolean().optional(),
       antigravityChatNaming: z.boolean().optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
