@@ -1,5 +1,6 @@
 // A comment's files as file links, styled as chat's: their names in one wrapping line. A stored file
 // opens chat's preview; any other goes through the item view's link handler (popover, ⌘ / ⇧⌘ clicks).
+// A stored HTML file is a page, so it takes the link handler too, which opens HTML where http links do.
 import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
@@ -8,6 +9,7 @@ import {
   isChatAttachmentStorePath
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useNativeChatLinkClick } from '../../native-chat/links/actions/native-chat-link-click-context'
+import { isHtmlFilePath } from '../../terminal-pane/links/files/local-html-file-destinations'
 import { NativeChatAttachmentOpener } from '../../native-chat/media/text/NativeChatTextAttachments'
 
 export function BotItemCommentFiles({
@@ -28,8 +30,10 @@ export function BotItemCommentFiles({
           path,
           t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
         )
+        // Where links can't open, HTML still shows as source in the preview rather than not at all.
+        const page = Boolean(onLinkClick) && isHtmlFilePath(path)
         const preview =
-          openAttachment && isChatAttachmentStorePath(path) && openAttachment.canOpen(path)
+          openAttachment && !page && isChatAttachmentStorePath(path) && openAttachment.canOpen(path)
             ? openAttachment
             : null
         const href = createNativeChatFileHref(path, 'literal')
