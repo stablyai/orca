@@ -45,7 +45,7 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
   const exemptPaths = new Set<string>()
   const fallbackResult = (): CheckpointCoreAttributesResult => ({
     gitArgs: input.inExtraWorktree ? input.liveAttrsGitArgs : [],
-    exemptPaths
+    exemptPaths: new Set<string>()
   })
   const checkpointArgResult = (): CheckpointCoreAttributesResult => ({
     gitArgs: ['-c', `core.attributesFile=${input.checkpointCoreAttrsPath}`],
@@ -61,13 +61,8 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
     )
   }
   const allRoots: WorktreeRootBounds[] = [ownRoot, ...(input.extraWorktreeRoots ?? [])]
-  const canTryCaseInsensitive =
-    process.platform === 'darwin' || (process.platform === 'win32' && !input.wslDistro)
   let ignoreCase: boolean | null = null
   const isRepoCaseInsensitive = async (): Promise<boolean> => {
-    if (!canTryCaseInsensitive) {
-      return false
-    }
     if (ignoreCase === null) {
       ignoreCase = await readRepoIgnoreCase(input.topTarget)
     }

@@ -169,8 +169,14 @@ export function splitRelativeSymlinkTarget(
   rawTarget: string,
   wslDistro: string | undefined
 ): string[] {
-  const sepRe = process.platform === 'win32' && !wslDistro ? /[\\/]+/ : /\/+/
-  return rawTarget.split(sepRe).filter((segment) => segment.length > 0)
+  const isNativeWin32 = process.platform === 'win32' && !wslDistro
+  const sepRe = isNativeWin32 ? /[\\/]+/ : /\/+/
+  const parts = rawTarget.split(sepRe).filter((segment) => segment.length > 0)
+  const hasTrailingSep = rawTarget.endsWith('/') || (isNativeWin32 && rawTarget.endsWith('\\'))
+  if (hasTrailingSep && parts.length > 0) {
+    parts.push('.')
+  }
+  return parts
 }
 
 function appendRawHostSegments(base: string, segments: readonly string[], sep: string): string {

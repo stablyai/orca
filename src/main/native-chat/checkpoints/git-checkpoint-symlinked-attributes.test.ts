@@ -46,6 +46,8 @@ async function git(cwd: string, args: string[], envOverrides?: NodeJS.ProcessEnv
     cwd,
     env: {
       ...cleanEnv,
+      GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
       GIT_COMMITTER_NAME: 'Test',
@@ -118,6 +120,7 @@ describe('git-checkpoint symlinked core.attributesFile rewind safety (STA-23486)
       await writeFile(path.join(repo, 'code.ts'), 'v1\n', 'utf8')
       await git(repo, ['add', '.'])
       await git(repo, ['commit', '-m', 'init'])
+      expect((await readFile(filterLogPath, 'utf8')).trim().length).toBeGreaterThan(0)
       await writeFile(filterLogPath, '', 'utf8')
 
       const ref = 'refs/orca/checkpoints/sta23486/retargeted'
@@ -654,6 +657,45 @@ describe('git-checkpoint symlinked core.attributesFile rewind safety (STA-23486)
         /unsafe or out-of-workspace/i
       )
       expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('v6-wsl-must-not-mutate\n')
+
+      // Case 6: core.ignorecase=true resolves case-variant historical symlink target even on Linux
+      const icRepo = await createTempRepo()
+      await installMockLfsFilter(icRepo)
+      await git(icRepo, ['config', 'core.ignorecase', 'true'])
+      await writeFile(path.join(icRepo, 'rules-lfs.attrs'), '*.bin filter=lfs\n', 'utf8')
+      await writeFile(path.join(icRepo, 'rules-empty.attrs'), '', 'utf8')
+      await symlink('rules-lfs.attrs', path.join(icRepo, 'attrs-link'))
+      await git(icRepo, ['config', 'core.attributesFile', 'attrs-link'])
+      await writeFile(path.join(icRepo, 'model.bin'), 'ic-v1\n', 'utf8')
+      await git(icRepo, ['add', '.'])
+      await git(icRepo, ['commit', '-m', 'init ic'])
+      await rm(path.join(icRepo, 'attrs-link'))
+      await symlink('RULES-LFS.ATTRS', path.join(icRepo, 'attrs-link'))
+      const icRef = 'refs/orca/checkpoints/sta23486/ignorecase'
+      await captureGitCheckpoint({ cwd: icRepo }, icRef)
+
+      await rm(path.join(icRepo, 'attrs-link'))
+      await symlink('rules-empty.attrs', path.join(icRepo, 'attrs-link'))
+      await writeFile(path.join(icRepo, 'model.bin'), 'edited-ignorecase-payload', 'utf8')
+      expect(await restoreGitCheckpoint({ cwd: icRepo }, icRef)).toBe(true)
+      expect(await readFile(path.join(icRepo, 'model.bin'), 'utf8')).toBe(
+        'edited-ignorecase-payload'
+      )
+
+      // Case 7: trailing slash on symlink target (rules-lfs.attrs/) does NOT read regular file as attributes
+      const slashRepo = await createTempRepo()
+      await installMockLfsFilter(slashRepo)
+      await writeFile(path.join(slashRepo, 'rules-lfs.attrs'), '*.txt filter=lfs\n', 'utf8')
+      await symlink('rules-lfs.attrs/', path.join(slashRepo, 'attrs-link'))
+      await git(slashRepo, ['config', 'core.attributesFile', 'attrs-link'])
+      await writeFile(path.join(slashRepo, 'note.txt'), 'v1\n', 'utf8')
+      await git(slashRepo, ['add', '.'])
+      await git(slashRepo, ['commit', '-m', 'init trailing slash'])
+      const slashRef = 'refs/orca/checkpoints/sta23486/trailing-slash'
+      await captureGitCheckpoint({ cwd: slashRepo }, slashRef)
+      await writeFile(path.join(slashRepo, 'note.txt'), 'v2\n', 'utf8')
+      expect(await restoreGitCheckpoint({ cwd: slashRepo }, slashRef)).toBe(true)
+      expect(await readFile(path.join(slashRepo, 'note.txt'), 'utf8')).toBe('v1\n')
     }
   )
 })

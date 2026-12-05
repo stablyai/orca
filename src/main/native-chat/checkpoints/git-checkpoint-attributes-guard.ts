@@ -127,10 +127,16 @@ export async function inspectSymlinkChain(
   const initialParsed = path.parse(initial)
   let root = initialParsed.root
   let resolvedSegments: string[] = []
-  let pending = initial
-    .slice(root.length)
-    .split(PATH_SEP_RE)
-    .filter((segment) => segment.length > 0)
+  let lastResolvedIsDir = true
+  const splitTargetParts = (raw: string, sliceStart: number): string[] => {
+    const parts = raw.slice(sliceStart).split(PATH_SEP_RE).filter(Boolean)
+    const endsWithSep = raw.endsWith('/') || (process.platform === 'win32' && raw.endsWith('\\'))
+    if (endsWithSep && parts.length > 0) {
+      parts.push('.')
+    }
+    return parts
+  }
+  let pending = splitTargetParts(initial, root.length)
   const symlinkHops: string[] = []
   let expansions = 0
   let entrySegments: string[] | null = null
@@ -149,11 +155,16 @@ export async function inspectSymlinkChain(
 
   while (pending.length > 0) {
     const segment = pending.shift()!
-    if (segment === '.') {
-      continue
-    }
-    if (segment === '..') {
-      resolvedSegments.pop()
+    if (segment === '.' || segment === '..') {
+      if (!lastResolvedIsDir) {
+        return result(
+          path.resolve(path.join(root, ...resolvedSegments), segment, ...pending),
+          false
+        )
+      }
+      if (segment === '..') {
+        resolvedSegments.pop()
+      }
       continue
     }
     const prefix = path.join(root, ...resolvedSegments, segment)
@@ -197,22 +208,22 @@ export async function inspectSymlinkChain(
         assertSafeWslPosixPath(rawTarget, wslDistro, 'attributes symlink target')
         const uncTarget = toWindowsWslUncPath(rawTarget, wslDistro)
         targetRoot = path.parse(uncTarget).root
-        targetParts = uncTarget.slice(targetRoot.length).split(PATH_SEP_RE).filter(Boolean)
+        targetParts = splitTargetParts(uncTarget, targetRoot.length)
       } else {
         const parsedTarget = path.parse(rawTarget)
         targetRoot = parsedTarget.root || null
-        targetParts = (targetRoot ? rawTarget.slice(targetRoot.length) : rawTarget)
-          .split(PATH_SEP_RE)
-          .filter(Boolean)
+        targetParts = splitTargetParts(rawTarget, targetRoot ? targetRoot.length : 0)
       }
       if (targetRoot !== null) {
         root = targetRoot
         resolvedSegments = []
+        lastResolvedIsDir = true
       }
       pending = [...targetParts, ...pending]
       continue
     }
     resolvedSegments.push(segment)
+    lastResolvedIsDir = info.isDirectory()
   }
 
   const current = path.join(root, ...resolvedSegments)
