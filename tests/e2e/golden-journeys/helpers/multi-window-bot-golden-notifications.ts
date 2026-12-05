@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { createStructuredAgentSessionOperationId } from '../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionMessageSendMutation } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -45,7 +46,7 @@ export async function triggerOffscreenBotChatNotification(args: {
 
   const mutation = structuredAgentSessionMessageSendMutation({
     sessionId: args.sessionId,
-    clientOperationId: randomUUID(),
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
     expectedRuntimeFence: fence,
     body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: args.promptText }] }
   })
