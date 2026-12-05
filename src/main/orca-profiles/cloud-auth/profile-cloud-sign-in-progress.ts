@@ -3,11 +3,25 @@ import type { OrcaCloudSignInProgress } from '../../../shared/orca-profiles/orca
 type ProgressListener = (progress: OrcaCloudSignInProgress | null) => void
 
 // Only the newest attempt owns progress; late updates from older attempts are ignored.
-let current: { attempt: number; link: string | null; cancel: () => void } | null = null
+let current: {
+  attempt: number
+  link: string | null
+  cancel: () => void
+  provider?: 'kt-identity'
+  userCode?: string
+  expiresAt?: number
+} | null = null
 const listeners = new Set<ProgressListener>()
 
 function snapshot(): OrcaCloudSignInProgress | null {
-  return current ? { link: current.link } : null
+  return current
+    ? {
+        link: current.link,
+        ...(current.provider ? { provider: current.provider } : {}),
+        ...(current.userCode ? { userCode: current.userCode } : {}),
+        ...(current.expiresAt ? { expiresAt: current.expiresAt } : {})
+      }
+    : null
 }
 
 function update(next: typeof current): void {
@@ -33,8 +47,21 @@ export function onOrcaCloudSignInProgressChanged(listener: ProgressListener): ()
   }
 }
 
-export function startOrcaCloudSignInProgress(attempt: number, cancel: () => void): void {
-  update({ attempt, link: null, cancel })
+export function startOrcaCloudSignInProgress(
+  attempt: number,
+  cancel: () => void,
+  options: { provider?: 'kt-identity' } = {}
+): void {
+  update({ attempt, link: null, cancel, ...options })
+}
+
+export function setOrcaCloudSignInApproval(
+  attempt: number,
+  approval: { userCode: string; expiresAt: number }
+): void {
+  if (current?.attempt === attempt) {
+    update({ ...current, ...approval })
+  }
 }
 
 export function setOrcaCloudSignInLink(attempt: number, link: string | null): void {

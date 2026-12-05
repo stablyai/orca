@@ -34,6 +34,7 @@ export function toServerStatus(
   return {
     state,
     ...(state === 'signed-in' && auth.cloud ? { userId: auth.cloud.userId } : {}),
+    ...(auth.provider ? { provider: auth.provider } : {}),
     ...(auth.cloud
       ? {
           email: auth.cloud.email,

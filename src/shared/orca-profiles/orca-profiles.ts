@@ -45,6 +45,7 @@ export type OrcaProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'rec
 export type OrcaProfileAuthStatus = {
   activeProfileId: string
   configured: boolean
+  provider?: 'kt-identity'
   state: OrcaProfileAuthState
   persistence: OrcaCloudSessionPersistence
   cloud?: OrcaProfileCloudSummary
@@ -151,7 +152,7 @@ export type TransferOrcaProfileProjectResult =
     }
 
 /** A sign-in in flight; `link` is set only while the browser has not answered yet. */
-export type OrcaCloudSignInProgress = { link: string | null }
+export type { OrcaCloudSignInProgress } from './orca-cloud-sign-in-progress'
 
 export type ConnectCurrentOrcaProfileResult =
   | {

@@ -14751,7 +14751,8 @@
           "keywordSignOut": "sign out",
           "keywordRelay": "relay",
           "keywordCloud": "cloud",
-          "mdmManaged": "Sign-in is required on this device by your organization."
+          "mdmManaged": "Sign-in is required on this device by your organization.",
+          "signInKt": "Sign in with KT"
         },
         "automations": {
           "showButtonDescription": "Show the Automations shortcut in the sidebar.",
@@ -21665,7 +21666,9 @@
         "copied": "Sign-in link copied",
         "copyFailed": "Could not copy the link.",
         "signingIn": "Signing in…",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "confirmTelegram": "Confirm this device in Telegram",
+        "userCode": "Code: {{code}}"
       },
       "plainSshTerminal": {
         "open": "Plain SSH terminal",

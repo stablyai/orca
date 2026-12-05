@@ -6,10 +6,15 @@ import type {
   OrcaCloudOrgSummary,
   OrcaProfileCloudSummary
 } from '../../../shared/orca-profiles/orca-profiles'
+import { normalizeCapabilities } from './profile-cloud-capabilities'
+import { OrcaCloudRequestError } from './orca-cloud-request-error'
 import {
-  ORCA_CLOUD_TEAM_SETTINGS,
-  orcaCloudTeamPolicySchema
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
+  refreshKtIdentityCapabilities,
+  refreshKtIdentitySession,
+  revokeKtIdentitySession,
+  selectKtIdentityOrganization
+} from '../kt-identity/kt-identity-session'
+import { createKtIdentityProfile } from '../kt-identity/kt-identity-sign-in'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import type { OrcaCloudAuthorizationCode } from './profile-cloud-pkce'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
@@ -40,16 +45,7 @@ type CapabilityRefreshResponse = {
   capabilities: OrcaCloudCapabilities
 }
 
-export class OrcaCloudRequestError extends Error {
-  // Preserve the server error discriminator so callers can distinguish business 4xx outcomes.
-  constructor(
-    public readonly statusCode: number,
-    public readonly errorCode?: string
-  ) {
-    super(`orca_cloud_request_failed_${statusCode}`)
-    this.name = 'OrcaCloudRequestError'
-  }
-}
+export { OrcaCloudRequestError } from './orca-cloud-request-error'
 
 function assertString(value: unknown, field: string): string {
   if (typeof value !== 'string') {
@@ -75,39 +71,6 @@ function assertNumber(value: unknown, field: string): number {
     throw new Error(`invalid_orca_cloud_${field}`)
   }
   return value
-}
-
-function normalizeCapabilities(value: unknown): OrcaCloudCapabilities {
-  if (!value || typeof value !== 'object') {
-    return { flags: {}, refreshedAt: Date.now() }
-  }
-  const record = value as Record<string, unknown>
-  const rawFlags = record.flags
-  const flags: Record<string, boolean> = {}
-  if (rawFlags && typeof rawFlags === 'object' && !Array.isArray(rawFlags)) {
-    for (const [key, flag] of Object.entries(rawFlags)) {
-      if (typeof flag === 'boolean') {
-        flags[key] = flag
-      }
-    }
-  }
-  const consoleOrigin =
-    typeof record.consoleOrigin === 'string'
-      ? cleanCloudServiceOrigin(record.consoleOrigin, false)
-      : null
-  const teamPolicy =
-    flags[ORCA_CLOUD_TEAM_SETTINGS] === true
-      ? orcaCloudTeamPolicySchema.safeParse(record.teamPolicy)
-      : undefined
-  return {
-    flags,
-    refreshedAt:
-      typeof record.refreshedAt === 'number' && Number.isFinite(record.refreshedAt)
-        ? record.refreshedAt
-        : Date.now(),
-    ...(consoleOrigin ? { consoleOrigin } : {}),
-    ...(teamPolicy?.success ? { teamPolicy: teamPolicy.data } : {})
-  }
 }
 
 function normalizeOrganizations(value: unknown): OrcaCloudOrgSummary[] | undefined {
@@ -245,6 +208,9 @@ export async function refreshOrcaCloudCapabilities(
   config: OrcaCloudAuthConfig,
   session: OrcaCloudSession
 ): Promise<CapabilityRefreshResponse> {
+  if (config.provider === 'kt-identity') {
+    return refreshKtIdentityCapabilities(config, session)
+  }
   const response = await postJson<{
     cloud?: unknown
     organizations?: unknown
@@ -262,6 +228,9 @@ export async function uploadDesktopReportAfterCapabilityRefresh(
   session: OrcaCloudSession,
   capabilities: OrcaCloudCapabilities
 ): Promise<void> {
+  if (config.provider === 'kt-identity') {
+    return
+  }
   const reportHeaders = collectAuthorizedDesktopReport(capabilities, session.identity)
   if (reportHeaders) {
     await postJson(
@@ -278,6 +247,9 @@ export async function refreshOrcaCloudSession(
   session: OrcaCloudSession,
   machineId?: string | null
 ): Promise<OrcaCloudSessionExchangeResponse> {
+  if (config.provider === 'kt-identity') {
+    return refreshKtIdentitySession(config, session)
+  }
   return normalizeSessionResponse(
     await postJson(
       config.refreshEndpoint,
@@ -290,8 +262,12 @@ export async function refreshOrcaCloudSession(
 export async function createOrcaCloudProfile(
   config: OrcaCloudAuthConfig,
   session: OrcaCloudSession,
-  args: CreateCloudProfileArgs
+  args: CreateCloudProfileArgs,
+  openBrowser?: (url: string) => Promise<void>
 ): Promise<OrcaCloudSessionExchangeResponse> {
+  if (config.provider === 'kt-identity') {
+    return createKtIdentityProfile(config, session, args, openBrowser)
+  }
   return normalizeSessionResponse(
     await postJson(
       config.profileEndpoint,
@@ -307,6 +283,9 @@ export async function selectOrcaCloudOrg(
   session: OrcaCloudSession,
   orgId: string
 ): Promise<SelectOrgResponse> {
+  if (config.provider === 'kt-identity') {
+    return selectKtIdentityOrganization(config, session, orgId)
+  }
   const response = await postJson<{
     cloud: unknown
     organizations?: unknown
@@ -323,6 +302,9 @@ export async function revokeOrcaCloudSession(
   config: OrcaCloudAuthConfig,
   session: OrcaCloudSession
 ): Promise<void> {
+  if (config.provider === 'kt-identity') {
+    return revokeKtIdentitySession(config, session)
+  }
   await postJson(
     config.logoutEndpoint,
     { refreshToken: session.refreshToken },

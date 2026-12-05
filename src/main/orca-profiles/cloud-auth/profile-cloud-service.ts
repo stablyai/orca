@@ -14,12 +14,9 @@ import {
   signInCloudSession,
   signOutCloudSession
 } from '../cloud-session/profile-cloud-session-owner'
-import {
-  createOrcaCloudProfile,
-  exchangeOrcaCloudAuthCode,
-  revokeOrcaCloudSession
-} from './profile-cloud-client'
-import { beginOrcaCloudPkceFlow, type OrcaCloudBrowserReturn } from './profile-cloud-pkce'
+import { createOrcaCloudProfile, revokeOrcaCloudSession } from './profile-cloud-client'
+import { exchangeCurrentOrcaProfileForSignIn } from './profile-cloud-auth-exchange'
+import type { OrcaCloudBrowserReturn } from './profile-cloud-pkce'
 import { orcaCloudCallbackOutcomeOf } from './profile-cloud-callback-page'
 import {
   createCloudLinkedOrcaProfileRecord,
@@ -46,7 +43,6 @@ import {
   type CloudSessionCommitGuards
 } from '../cloud-session/profile-cloud-session-commit'
 import * as connectAttempts from './profile-cloud-connect-attempts'
-import { loadOrCreateHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 
 function invalidateOutstandingCloudConnectAttempts(): number {
   const epoch = connectAttempts.supersedeCloudConnectAttempts()
@@ -84,30 +80,30 @@ export async function connectCurrentOrcaProfile(
 
   const attempt = connectAttempts.beginCloudConnectAttempt()
   const browserWait = new AbortController()
-  startOrcaCloudSignInProgress(attempt, () => browserWait.abort())
+  startOrcaCloudSignInProgress(attempt, () => browserWait.abort(), {
+    provider: configState.config.provider
+  })
   let respondToBrowser: OrcaCloudBrowserReturn['respond'] | undefined
   const finish = (result: ConnectCurrentOrcaProfileResult): ConnectCurrentOrcaProfileResult => {
     respondToBrowser?.(orcaCloudCallbackOutcomeOf(result))
     return result
   }
   try {
-    const code = await beginOrcaCloudPkceFlow(configState.config, active.profile.id, {
-      openBrowser,
-      signal: browserWait.signal,
-      onAuthorizeUrl: (link) => setOrcaCloudSignInLink(attempt, link)
-    })
-    respondToBrowser = code.respond
+    const { exchange, respondToBrowser: browserResponse } =
+      await exchangeCurrentOrcaProfileForSignIn({
+        config: configState.config,
+        userDataPath,
+        active,
+        attempt,
+        signal: browserWait.signal,
+        openBrowser
+      })
+    respondToBrowser = browserResponse
     // The browser came back, so its link is spent.
     setOrcaCloudSignInLink(attempt, null)
     if (connectAttempts.isCloudConnectAttemptSuperseded(attempt)) {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
-    const exchange = await exchangeOrcaCloudAuthCode(configState.config, {
-      ...code,
-      localProfileId: active.profile.id,
-      // Created if missing: a first sign-in may come before anything else wrote it.
-      machineId: await loadOrCreateHostInstallationId(userDataPath).catch(() => null)
-    })
     const outcome = await commitExchangedCloudSession({
       config: configState.config,
       profileId: active.profile.id,
@@ -196,7 +192,8 @@ export async function signOutCurrentOrcaProfile(
 
 export async function createCloudLinkedOrcaProfile(
   userDataPath: string,
-  args: CreateCloudLinkedOrcaProfileArgs
+  args: CreateCloudLinkedOrcaProfileArgs,
+  openBrowser?: (url: string) => Promise<void>
 ): Promise<CreateCloudLinkedOrcaProfileResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
@@ -228,7 +225,7 @@ export async function createCloudLinkedOrcaProfile(
       configState.config,
       active,
       userDataPath,
-      (session) => createOrcaCloudProfile(configState.config, session, args)
+      (session) => createOrcaCloudProfile(configState.config, session, args, openBrowser)
     )
     if (operation.status !== 'ok') {
       return {

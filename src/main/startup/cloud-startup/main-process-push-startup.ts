@@ -18,10 +18,14 @@ export function startDesktopPushService(runtimeRpc: OrcaRuntimeRpcServer): void 
       if (state.isQuitting || state.core.runtime !== runtime) {
         return
       }
+      const gatewayUrl = getOrcaPushGatewayUrl()
+      if (!gatewayUrl) {
+        return
+      }
       const pushService = DesktopPushService.create({
         runtime,
         runtimeRpc,
-        gatewayUrl: getOrcaPushGatewayUrl(),
+        gatewayUrl,
         coverage: executionHostPushCoverage
       })
       pushService?.start()

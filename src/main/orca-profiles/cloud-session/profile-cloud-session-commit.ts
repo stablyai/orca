@@ -186,6 +186,9 @@ function readPublishedList(
 
 // Best effort: a session nobody keeps should not stay live in the cloud's machine list.
 function revokeInBackground(config: OrcaCloudAuthConfig, session: OrcaCloudSession): void {
+  if (session.provider !== config.provider) {
+    return
+  }
   void Promise.resolve()
     .then(() => revokeOrcaCloudSession(config, session))
     .catch(() => console.warn('[orca-account] Could not revoke an unused sign-in'))

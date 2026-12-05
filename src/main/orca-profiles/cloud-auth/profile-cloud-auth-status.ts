@@ -7,8 +7,13 @@ import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
 
 function withManagedGate(status: OrcaProfileAuthStatus): OrcaProfileAuthStatus {
-  const managedGate = evaluateManagedAuthGate(getManagedPolicyState(), status)
-  return managedGate ? { ...status, managedGate } : status
+  const config = getOrcaCloudAuthConfig()
+  const withProvider =
+    config.configured && config.config.provider
+      ? { ...status, provider: config.config.provider }
+      : status
+  const managedGate = evaluateManagedAuthGate(getManagedPolicyState(), withProvider)
+  return managedGate ? { ...withProvider, managedGate } : withProvider
 }
 
 export function getOrcaProfileAuthStatusFromProfile(
@@ -42,6 +47,20 @@ export function getOrcaProfileAuthStatusFromProfile(
           ? session.error
           : undefined,
       setupMessage: configState.setupMessage
+    })
+  }
+  if (
+    session.status === 'found' &&
+    configState.configured &&
+    session.session.provider !== configState.config.provider
+  ) {
+    return withManagedGate({
+      activeProfileId: active.profile.id,
+      configured: true,
+      state: 'reconnect-required',
+      persistence: 'none',
+      cloud,
+      credentialError: 'This saved sign-in belongs to another account backend. Sign in again.'
     })
   }
   if (session.status === 'found' && !sessionBelongsToProfile(session.session, cloud)) {

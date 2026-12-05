@@ -229,6 +229,9 @@ async function mintConnectorToken(
   fetchImpl: typeof globalThis.fetch,
   session: OrcaCloudSession
 ): Promise<ConnectorResult<ConnectorToken>> {
+  if (!authConfig.connectorTokenEndpoint) {
+    throw new Error('No connector token service is configured for this account.')
+  }
   // The per-install id the host descriptor already keeps; the cloud keys this machine on it.
   const machineId = await loadOrCreateHostInstallationId(userDataPath)
   const reset = await connectorHostKeyResetPending(userDataPath, account)
