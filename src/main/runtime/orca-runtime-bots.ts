@@ -182,6 +182,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     // Read per call: the host binds it after this field initializes.
     getAgentStatusSnapshotFn: () => this.getAgentStatusSnapshotFn?.() ?? [],
     showManagedTerminalWorkspace: (...args) => this.showManagedTerminalWorkspace(...args),
+    savedChatTabs: (workspaceId) =>
+      this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[workspaceId],
     linkStore: () => this.store
   }
 

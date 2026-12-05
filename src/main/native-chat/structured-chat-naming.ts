@@ -53,9 +53,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       sessionId,
       error
     })
-  const refresh = (workspaceId: string, sessionId: string) => {
+  const refresh = (workspaceId: string, sessionId: string, nameWritten?: boolean) => {
     try {
-      deps.onNamed(workspaceId, sessionId)
+      deps.onNamed(workspaceId, sessionId, nameWritten)
     } catch (error) {
       warn(sessionId, error)
     }
@@ -173,7 +173,11 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     )
     if (named) {
       forget(record.sessionId)
-      refresh(named.location.workspaceId, named.sessionId)
+      refresh(
+        named.location.workspaceId,
+        named.sessionId,
+        named.conversationName !== record.conversationName
+      )
     }
   }
 
@@ -227,7 +231,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     request.record = seeded
     request.firstPrompt = firstPrompt
-    refresh(seeded.location.workspaceId, seeded.sessionId)
+    refresh(seeded.location.workspaceId, seeded.sessionId, true)
     return request
   }
 
@@ -281,7 +285,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (applied) {
         forget(sessionId)
       }
-      refresh(record.location.workspaceId, sessionId)
+      refresh(record.location.workspaceId, sessionId, applied)
       if (applied) {
         onApplied?.(record)
       }

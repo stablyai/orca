@@ -152,8 +152,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
             ),
           workerTaskTitle: (record) =>
             structuredWorkerOpenTaskTitle(context.getOrchestrationDbIfAvailable(), record),
-          retitleOpenTab: (workspaceId, sessionId) =>
-            context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
+          retitleOpenTab: context.refreshStructuredConversationTabTitle
         },
         logger
       )

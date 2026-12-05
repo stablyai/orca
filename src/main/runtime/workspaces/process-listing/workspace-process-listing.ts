@@ -229,8 +229,12 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         getExistingOrchestrationDb: () => this.getExistingOrchestrationDb(),
         getOrchestrationDb: () => this.getOrchestrationDb(),
         readWorkerDockSource: (source) => this._orchestrationDb?.workerDockSources.read(source),
-        refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
-          this.refreshStructuredConversationTabTitle(workspaceId, sessionId),
+        refreshStructuredConversationTabTitle: (workspaceId, sessionId, nameWritten) => {
+          this.refreshStructuredConversationTabTitle(workspaceId, sessionId)
+          if (nameWritten) {
+            this.botItems.workerChatTitleChanged(sessionId)
+          }
+        },
         structuredAgentCatalogDependencies: () => this.structuredAgentCatalogDependencies(),
         botStructuredSessionHostDeps: (requireStore) =>
           this.botStructuredSessionHostDeps(requireStore),
