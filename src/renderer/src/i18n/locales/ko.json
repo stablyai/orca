@@ -5028,6 +5028,13 @@
           },
           "legacyRelayBridge": {
             "unreachable": "이 터미널은 이전 버전의 Orca로 호스트에서 계속 실행 중입니다. 다시 연결하는 중…"
+          },
+          "issueKeyLinks": {
+            "notFound": "{{key}}을(를) 열 수 없습니다",
+            "openInOrca": "Orca에서 이슈 열기",
+            "openInBrowser": "브라우저에서 열기",
+            "hintWithActions": "클릭하면 동작 선택, {{modifier}}+클릭하면 열기",
+            "hint": "{{modifier}}+클릭하면 열기"
           }
         }
       },
@@ -13275,7 +13282,16 @@
           "middleClickAriaLabel": "가운데 클릭",
           "actionsLabel": "동작 메뉴 표시",
           "openUrlLabel": "URL 열기",
-          "leaveToTerminalLabel": "터미널에 맡기기"
+          "leaveToTerminalLabel": "터미널에 맡기기",
+          "issueKeyOpenLabel": "이슈 번호 클릭",
+          "issueKeyOpenDescription": "ENG-123 같은 Linear·Jira 이슈 번호를 Cmd/Ctrl+클릭했을 때 열 위치입니다.",
+          "issueKeyTrackerLabel": "이슈 트래커",
+          "issueKeyTrackerDescription": "Linear와 Jira에 같은 키가 있을 때 이슈 번호를 열 트래커입니다.",
+          "issueInOrcaLabel": "Orca",
+          "issueInBrowserLabel": "브라우저",
+          "autoTrackerLabel": "자동",
+          "linearTrackerLabel": "Linear",
+          "jiraTrackerLabel": "Jira"
         },
         "ReleaseChannelSection": {
           "switchFailed": "해당 버전으로 전환할 수 없습니다.",

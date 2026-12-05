@@ -46,6 +46,9 @@ export function getTerminalLinkActionSearchKeywords(
     'modifier-click only',
     'middle click',
     'mouse 3',
+    'issue',
+    'linear',
+    'jira',
     platform.isMac ? 'cmd' : 'ctrl'
   ]
 }

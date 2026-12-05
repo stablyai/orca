@@ -16,6 +16,8 @@ type BrowserTerminalLinkActionsSettingProps = {
     | 'terminalLinkActionPopoverEnabled'
     | 'terminalLinkClickBehavior'
     | 'terminalUrlMiddleClickBehavior'
+    | 'terminalIssueKeyLinkDefault'
+    | 'terminalIssueKeyLinkPreferredTracker'
   >
   isMac: boolean
   updateSettings: (updates: Partial<GlobalSettings>) => void
@@ -72,6 +74,42 @@ export function BrowserTerminalLinkActionsSetting({
     'auto.components.settings.BrowserTerminalLinkActionsSetting.leaveToTerminalLabel',
     'Leave to terminal'
   )
+  const issueKeyOpenLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.issueKeyOpenLabel',
+    'Issue key click'
+  )
+  const issueKeyOpenDescription = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.issueKeyOpenDescription',
+    'Where Cmd/Ctrl-click opens a Linear or Jira issue key such as ENG-123.'
+  )
+  const issueKeyTrackerLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.issueKeyTrackerLabel',
+    'Issue tracker'
+  )
+  const issueKeyTrackerDescription = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.issueKeyTrackerDescription',
+    'Which tracker opens an issue key whose prefix both Linear and Jira use.'
+  )
+  const issueInOrcaLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.issueInOrcaLabel',
+    'Orca'
+  )
+  const issueInBrowserLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.issueInBrowserLabel',
+    'Browser'
+  )
+  const linearTrackerLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.linearTrackerLabel',
+    'Linear'
+  )
+  const jiraTrackerLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.jiraTrackerLabel',
+    'Jira'
+  )
+  const autoTrackerLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.autoTrackerLabel',
+    'Auto'
+  )
 
   return (
     <SearchableSetting
@@ -112,6 +150,39 @@ export function BrowserTerminalLinkActionsSetting({
                 { value: 'actions', label: actionsLabel },
                 { value: 'open', label: openUrlLabel },
                 { value: 'none', label: leaveToTerminalLabel }
+              ]}
+            />
+          }
+        />
+        <SettingsRow
+          label={issueKeyOpenLabel}
+          description={issueKeyOpenDescription}
+          control={
+            <SettingsSegmentedControl<'orca' | 'browser'>
+              value={settings.terminalIssueKeyLinkDefault ?? 'orca'}
+              onChange={(value) => updateSettings({ terminalIssueKeyLinkDefault: value })}
+              ariaLabel={issueKeyOpenLabel}
+              size="sm"
+              options={[
+                { value: 'orca', label: issueInOrcaLabel },
+                { value: 'browser', label: issueInBrowserLabel }
+              ]}
+            />
+          }
+        />
+        <SettingsRow
+          label={issueKeyTrackerLabel}
+          description={issueKeyTrackerDescription}
+          control={
+            <SettingsSegmentedControl<'auto' | 'linear' | 'jira'>
+              value={settings.terminalIssueKeyLinkPreferredTracker ?? 'auto'}
+              onChange={(value) => updateSettings({ terminalIssueKeyLinkPreferredTracker: value })}
+              ariaLabel={issueKeyTrackerLabel}
+              size="sm"
+              options={[
+                { value: 'auto', label: autoTrackerLabel },
+                { value: 'linear', label: linearTrackerLabel },
+                { value: 'jira', label: jiraTrackerLabel }
               ]}
             />
           }

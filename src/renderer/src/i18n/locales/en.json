@@ -6177,6 +6177,13 @@
           },
           "legacyRelayBridge": {
             "unreachable": "This terminal is still running on the host under an older version of Orca. Reconnecting to it…"
+          },
+          "issueKeyLinks": {
+            "notFound": "Could not open {{key}}",
+            "openInOrca": "Open issue in Orca",
+            "openInBrowser": "Open in browser",
+            "hintWithActions": "Click for actions or {{modifier}}+click to open",
+            "hint": "{{modifier}}+click to open"
           }
         }
       },
@@ -14072,7 +14079,16 @@
           "middleClickAriaLabel": "Middle click",
           "actionsLabel": "Actions",
           "openUrlLabel": "Open URL",
-          "leaveToTerminalLabel": "Leave to terminal"
+          "leaveToTerminalLabel": "Leave to terminal",
+          "issueKeyOpenLabel": "Issue key click",
+          "issueKeyOpenDescription": "Where Cmd/Ctrl-click opens a Linear or Jira issue key such as ENG-123.",
+          "issueKeyTrackerLabel": "Issue tracker",
+          "issueKeyTrackerDescription": "Which tracker opens an issue key whose prefix both Linear and Jira use.",
+          "issueInOrcaLabel": "Orca",
+          "issueInBrowserLabel": "Browser",
+          "autoTrackerLabel": "Auto",
+          "linearTrackerLabel": "Linear",
+          "jiraTrackerLabel": "Jira"
         },
         "PluginConsentDialog": {
           "reconsent": "Changed since you approved it",
