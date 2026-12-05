@@ -6,7 +6,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['1. one', '2. two', '3. three'], 2)).toEqual({
       kind: 'insertLines',
       lines: ['4. '],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 3
     })
   })
 
@@ -14,7 +15,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['  * nested'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['  * '],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 4
     })
   })
 
@@ -22,11 +24,21 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['- '], 0)).toEqual({ kind: 'clearMarker' })
   })
 
+  it('continues a list item that holds only a reference pill instead of clearing it', () => {
+    expect(markdownLineContinuation(['- '], 0, true)).toEqual({
+      kind: 'insertLines',
+      lines: ['- '],
+      caretLine: 0,
+      caretColumn: 2
+    })
+  })
+
   it('adds a separator row and an empty body row under a new table header', () => {
     expect(markdownLineContinuation(['| a | b |'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['| --- | --- |', '|   |   |'],
-      caretLine: 1
+      caretLine: 1,
+      caretColumn: 2
     })
   })
 
@@ -34,7 +46,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['| a | b |', '| -- | -- |'], 1)).toEqual({
       kind: 'insertLines',
       lines: ['|   |   |'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 2
     })
   })
 
@@ -42,7 +55,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['| a | b |', '| --- | --- |'], 1)).toEqual({
       kind: 'insertLines',
       lines: ['|   |   |'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 2
     })
   })
 
@@ -50,7 +64,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['```cpp'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['', '```'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 0
     })
   })
 
@@ -63,7 +78,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['| a \\| b | c |'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['| --- | --- |', '|   |   |'],
-      caretLine: 1
+      caretLine: 1,
+      caretColumn: 2
     })
   })
 
@@ -71,7 +87,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['| a\\\\| b | c |'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['| --- | --- | --- |', '|   |   |   |'],
-      caretLine: 1
+      caretLine: 1,
+      caretColumn: 2
     })
   })
 
@@ -83,7 +100,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['```', '    ```', '- literal'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['', '```'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 0
     })
   })
 
@@ -91,7 +109,8 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['```', '```not-a-close', '- literal'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['', '```'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 0
     })
   })
 
@@ -99,12 +118,18 @@ describe('markdownLineContinuation', () => {
     expect(markdownLineContinuation(['````markdown'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['', '````'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 0
     })
   })
 
   it('clears a whitespace-only list item as empty', () => {
     expect(markdownLineContinuation(['-   '], 0)).toEqual({ kind: 'clearMarker' })
+  })
+
+  it('treats a spaced thematic break as a rule, not an empty list item', () => {
+    expect(markdownLineContinuation(['- - -'], 0)).toEqual({ kind: 'none' })
+    expect(markdownLineContinuation(['* * *'], 0)).toEqual({ kind: 'none' })
   })
 })
 
@@ -133,6 +158,10 @@ describe('listItemIndent', () => {
     expect(listItemIndent(['hello'], 0, 'in')).toBeNull()
     expect(listItemIndent(['```', '- literal', '```'], 1, 'in')).toBeNull()
   })
+
+  it('does not indent a spaced thematic break', () => {
+    expect(listItemIndent(['- - -'], 0, 'in')).toBeNull()
+  })
 })
 
 describe('markdown source line classification', () => {
@@ -140,7 +169,8 @@ describe('markdown source line classification', () => {
     expect(markdownLineContinuation(['~~~ts'], 0)).toEqual({
       kind: 'insertLines',
       lines: ['', '~~~'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 0
     })
   })
 
@@ -152,7 +182,8 @@ describe('markdown source line classification', () => {
     expect(markdownLineContinuation(['a | b', '-- | --', 'x | y'], 2)).toEqual({
       kind: 'insertLines',
       lines: ['|   |   |'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 2
     })
   })
 
@@ -164,7 +195,8 @@ describe('markdown source line classification', () => {
     expect(markdownLineContinuation(['a | b', '-- | --', 'only first cell', 'x | y'], 3)).toEqual({
       kind: 'insertLines',
       lines: ['|   |   |'],
-      caretLine: 0
+      caretLine: 0,
+      caretColumn: 2
     })
   })
 

@@ -71,15 +71,13 @@ function continueMarkdownLine(view: EditorView): boolean {
   }
   const lines: string[] = []
   state.doc.forEach((node) => lines.push(node.textContent))
-  const plan = markdownLineContinuation(lines, $from.index(0))
+  // A reference pill is content with no text, so a list item holding one is not empty.
+  const lineHasInlineContent = $from.parent.content.size !== $from.parent.textContent.length
+  const plan = markdownLineContinuation(lines, $from.index(0), lineHasInlineContent)
   if (plan.kind === 'none') {
     return false
   }
   if (plan.kind === 'clearMarker') {
-    // A pill sits in the line's content but has no text, so it must not be cleared with the marker.
-    if ($from.parent.content.size !== $from.parent.textContent.length) {
-      return false
-    }
     view.dispatch(state.tr.delete($from.start(), $from.end()).scrollIntoView())
     return true
   }
@@ -89,11 +87,12 @@ function continueMarkdownLine(view: EditorView): boolean {
   )
   const after = $from.after()
   const tr = state.tr.insert(after, paragraphs)
+  // Paragraph content starts one position inside each paragraph's opening token.
   let caret = after + 1
   for (let index = 0; index < plan.caretLine; index++) {
     caret += paragraphs[index].nodeSize
   }
-  caret += plan.lines[plan.caretLine].length
+  caret += plan.caretColumn
   view.dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).scrollIntoView())
   return true
 }

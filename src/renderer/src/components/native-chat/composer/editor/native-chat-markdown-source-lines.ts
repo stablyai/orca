@@ -10,7 +10,7 @@ export type MarkdownSourceLine =
 export type MarkdownLineContinuation =
   | { kind: 'none' }
   | { kind: 'clearMarker' }
-  | { kind: 'insertLines'; lines: readonly string[]; caretLine: number }
+  | { kind: 'insertLines'; lines: readonly string[]; caretLine: number; caretColumn: number }
 
 type OpenFence = { char: string; length: number }
 
@@ -28,6 +28,8 @@ const TABLE_SEPARATOR_BARE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/
 // Blocks that end a table, so a line starting one is not a row (GFM).
 const BLOCK_QUOTE = /^ {0,3}>/
 const THEMATIC_BREAK = /^ {0,3}([-*_])( *\1){2,} *$/
+// Column after "| " in a new body row, where the caret goes so typing fills the first cell.
+const BODY_CARET_COLUMN = 2
 
 /** Pipes that are cell delimiters: a pipe preceded by an even run of backslashes. */
 function unescapedPipes(text: string): number {
@@ -95,6 +97,10 @@ function textLineRole(
   if (heading) {
     return { kind: 'heading', level: heading[1].length, markerLength: heading[0].length }
   }
+  // CommonMark: a thematic break wins over a list item, so "- - -" is a rule, not a list.
+  if (THEMATIC_BREAK.test(line)) {
+    return { kind: 'text' }
+  }
   const item = LIST_ITEM.exec(line)
   if (item) {
     return {
@@ -141,21 +147,27 @@ function bodyRow(cells: number): string {
   return `|${'   |'.repeat(cells)}`
 }
 
-/** What Shift+Enter at the end of line `index` adds; the caller has checked the caret is there. */
+/**
+ * What Shift+Enter at the end of line `index` adds; the caller has checked the caret is there.
+ * `lineHasInlineContent` is true when the line holds nodes that are not text (a reference pill),
+ * which makes a list item with no text still non-empty.
+ */
 export function markdownLineContinuation(
   lines: readonly string[],
-  index: number
+  index: number,
+  lineHasInlineContent = false
 ): MarkdownLineContinuation {
   const roles = classifyMarkdownLines(lines)
   const role = roles[index]
   if (role.kind === 'listItem') {
-    if (role.empty) {
+    if (role.empty && !lineHasInlineContent) {
       return { kind: 'clearMarker' }
     }
     const marker = /^\d+\.$/.test(role.marker)
       ? `${Number.parseInt(role.marker, 10) + 1}.`
       : role.marker
-    return { kind: 'insertLines', lines: [`${role.indent}${marker} `], caretLine: 0 }
+    const next = `${role.indent}${marker} `
+    return { kind: 'insertLines', lines: [next], caretLine: 0, caretColumn: next.length }
   }
   if (role.kind === 'tableRow') {
     const above = roles[index - 1]
@@ -167,17 +179,23 @@ export function markdownLineContinuation(
       return {
         kind: 'insertLines',
         lines: [separatorRow(role.cells), bodyRow(role.cells)],
-        caretLine: 1
+        caretLine: 1,
+        caretColumn: BODY_CARET_COLUMN
       }
     }
-    return { kind: 'insertLines', lines: [bodyRow(role.cells)], caretLine: 0 }
+    return {
+      kind: 'insertLines',
+      lines: [bodyRow(role.cells)],
+      caretLine: 0,
+      caretColumn: BODY_CARET_COLUMN
+    }
   }
   if (
     role.kind === 'fence' &&
     role.opens &&
     !roles.slice(index + 1).some((r) => r.kind === 'fence')
   ) {
-    return { kind: 'insertLines', lines: ['', role.fence], caretLine: 0 }
+    return { kind: 'insertLines', lines: ['', role.fence], caretLine: 0, caretColumn: 0 }
   }
   return { kind: 'none' }
 }
