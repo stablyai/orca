@@ -29,12 +29,14 @@ export type AgentListView = Readonly<{
   groupBy: AgentListGroupBy
   showWorkers: boolean
   unreadOnly: boolean
+  workingOnly: boolean
 }>
 
 export const DEFAULT_AGENT_LIST_VIEW: AgentListView = {
   groupBy: 'status',
   showWorkers: true,
-  unreadOnly: false
+  unreadOnly: false,
+  workingOnly: false
 }
 
 export type AgentListSectionKind = AgentStatusGroup | 'workspace' | 'project' | 'agent' | 'desktop'
@@ -103,11 +105,29 @@ export function buildAgentList(
 
   // Unread is the desktop's verdict alone. Rows it gave none stay: hiding them would claim they
   // were read. A coordinator stays for its unread worker.
-  const shown = (row: AgentListRow) =>
-    !view.unreadOnly ||
+  // Working and Unread filters combine with OR: a row shows if it matches either (or both).
+  const isWorking = (row: AgentListRow): boolean => {
+    const group = agentStatusGroup(row.dotState)
+    return group === 'working' || group === 'needs-you'
+  }
+  const isUnread = (row: AgentListRow): boolean =>
     row.unread === true ||
     (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
     row.workers.some((worker) => worker.unread)
+  const shown = (row: AgentListRow) => {
+    // No filters selected: show all.
+    if (!view.unreadOnly && !view.workingOnly) {
+      return true
+    }
+    // OR logic: show if matches either active filter.
+    if (view.workingOnly && isWorking(row)) {
+      return true
+    }
+    if (view.unreadOnly && isUnread(row)) {
+      return true
+    }
+    return false
+  }
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
     if (query) {
