@@ -104,6 +104,49 @@ export function adoptWindowsSeparatorWorktreeMeta(
   if (checked.has(repo.id)) {
     return false
   }
+  const adopted = adoptListedSpellings(store, repo, gitWorktrees)
+  checked.add(repo.id)
+  return adopted
+}
+
+/** Before any window hydrates sessions: a session the renderer opened under the `C:/` id first
+ *  would make the listing-time move refuse and strand the old tabs (#57602 upgrade QA). Re-keys
+ *  each stored local `repo::C:\…` id to the `C:/…` id every listing now uses; an upgraded
+ *  folder's main checkout keeps repo.path's spelling, as its listing does. */
+export function rekeyStoredWindowsSeparatorWorktreeIds(
+  store: AdoptStore & { getRepos: () => Repo[] }
+): boolean {
+  let adopted = false
+  for (const repo of store.getRepos()) {
+    if (
+      !store.adoptWorktreeIdentity ||
+      isFolderRepo(repo) ||
+      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+    ) {
+      continue
+    }
+    const keptPathId = repo.folderUpgradeGitRootPath ? composeWorktreeId(repo.id, repo.path) : null
+    const listed = Object.keys(readAllWorktreeMetaForRepo(store, repo)).flatMap((id) => {
+      const path = splitWorktreeId(id)?.worktreePath ?? ''
+      return id !== keptPathId && /^[A-Za-z]:\\/.test(path)
+        ? [{ path: path.replace(/\\/g, '/') }]
+        : []
+    })
+    if (listed.length > 0 && adoptListedSpellings(store, repo, listed)) {
+      adopted = true
+    }
+  }
+  return adopted
+}
+
+function adoptListedSpellings(
+  store: AdoptStore,
+  repo: Repo,
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+): boolean {
+  if (!store.adoptWorktreeIdentity) {
+    return false
+  }
   // Comparison key -> the one listed id; null when Git lists two spellings of one path.
   const listedByKey = new Map<string, string | null>()
   for (const { path } of gitWorktrees) {
@@ -157,6 +200,5 @@ export function adoptWindowsSeparatorWorktreeMeta(
       adopted = true
     }
   }
-  checked.add(repo.id)
   return adopted
 }

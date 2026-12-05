@@ -51,7 +51,7 @@ export async function createProfileStateStoreForStartup(
     options.runtime === 'desktop' && options.storageAuthority === 'desktop'
       ? getOnboardingAgentSurfaceAssignment(options.onboardingAgentSurfaceLaunch)
       : undefined
-  return createLiveProfileStateStore(
+  const result = await createLiveProfileStateStore(
     {
       ...options,
       assignOnboardingAgentSurfaceCohort
@@ -65,6 +65,13 @@ export async function createProfileStateStoreForStartup(
           console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
     }
   )
+  // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones (#57602).
+  if (process.platform === 'win32') {
+    const { rekeyStoredWindowsSeparatorWorktreeIds } =
+      await import('../../../workspaces/catalog/windows-separator-worktree-meta')
+    rekeyStoredWindowsSeparatorWorktreeIds(result.store)
+  }
+  return result
 }
 
 function getOnboardingAgentSurfaceAssignment(
