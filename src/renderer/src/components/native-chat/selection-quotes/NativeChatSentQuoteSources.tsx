@@ -20,7 +20,7 @@ export function NativeChatSentQuoteSources({
   const showOriginal = t('components.native-chat.reply.showOriginal', 'Show the original message')
   return (
     <div className="mb-1.5 flex min-w-0 flex-col items-start gap-0.5" data-native-chat-find-skip>
-      {quotes.map(({ line, messageId, firstLine }) => (
+      {quotes.map(({ line, messageIds, firstLine }) => (
         <button
           key={line}
           type="button"
@@ -28,10 +28,11 @@ export function NativeChatSentQuoteSources({
           aria-label={`${showOriginal}: ${firstLine}`}
           onClick={(event) => {
             // detail 0: activated from the keyboard (Enter or Space), not a pointer click.
-            const found = requestNativeChatMessageReveal(
-              event.currentTarget,
-              { messageId },
-              { probe: false, focus: event.detail === 0 }
+            const from = event.currentTarget
+            const options = { probe: false, focus: event.detail === 0 }
+            // The newest source this chat holds: the same text may come from another chat too.
+            const found = messageIds.some((messageId) =>
+              requestNativeChatMessageReveal(from, { messageId }, options)
             )
             if (!found) {
               toast.info(t('nativeChat.linkedMessageMissing', "Couldn't find that message."))

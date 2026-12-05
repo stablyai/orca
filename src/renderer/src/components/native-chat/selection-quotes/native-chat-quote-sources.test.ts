@@ -10,7 +10,11 @@ import {
 
 afterEach(() => {
   localStorage.clear()
+  document.body.innerHTML = ''
 })
+
+const sourcesOf = (markdown: string): string[][] =>
+  nativeChatSentQuotes(markdown).map((quote) => quote.messageIds)
 
 describe('native chat quote sources', () => {
   it('finds the source message of each sent quote that Add to chat wrote', () => {
@@ -19,35 +23,60 @@ describe('native chat quote sources', () => {
     const sent = `${formatNativeChatQuote('First answer\n\nwith a gap  ')}Why?\n\n${formatNativeChatQuote('Second answer')}And this?`
 
     expect(nativeChatSentQuotes(sent)).toEqual([
-      { line: 0, messageId: 'msg-1', firstLine: 'First answer' },
-      { line: 6, messageId: 'msg-2', firstLine: 'Second answer' }
+      { line: 0, messageIds: ['msg-1'], firstLine: 'First answer' },
+      { line: 6, messageIds: ['msg-2'], firstLine: 'Second answer' }
     ])
   })
 
-  it('offers nothing for a quote it never saw or a message with no quote', () => {
+  it('offers nothing for a quote it never saw, a message with no quote, or a quote in code', () => {
     rememberNativeChatQuoteSource('Known', 'msg-1')
 
-    expect(nativeChatSentQuotes('> Typed by hand\n\nhello')).toEqual([])
-    expect(nativeChatSentQuotes('Known')).toEqual([])
+    expect(sourcesOf('> Typed by hand\n\nhello')).toEqual([])
+    expect(sourcesOf('Known')).toEqual([])
+    expect(sourcesOf('~~~text\n> Known\n~~~')).toEqual([])
+    expect(sourcesOf('````md\n```\n> Known\n````\n> Known')).toEqual([['msg-1']])
   })
 
-  it('keeps the newest source of a quote and survives bad storage', () => {
-    rememberNativeChatQuoteSource('Same text', 'old')
-    rememberNativeChatQuoteSource('Same text', 'new')
-    expect(nativeChatSentQuotes('> Same text')).toEqual([
-      { line: 0, messageId: 'new', firstLine: 'Same text' }
-    ])
+  it('keeps each message that quoted the same text, newest first', () => {
+    rememberNativeChatQuoteSource('Same text', 'chat-a-msg')
+    rememberNativeChatQuoteSource('Same text', 'chat-b-msg')
+    rememberNativeChatQuoteSource('Same text', 'chat-a-msg')
 
+    expect(sourcesOf('> Same text')).toEqual([['chat-a-msg', 'chat-b-msg']])
+  })
+
+  it('forgets earlier sources when the same text is quoted from no lasting message', () => {
+    rememberNativeChatQuoteSource('Same text', 'msg-1')
+    rememberNativeChatQuoteSource('Same text', null)
+    expect(sourcesOf('> Same text')).toEqual([])
+
+    rememberNativeChatQuoteSource('Other text', 'msg-2')
+    rememberNativeChatQuoteSource('Other text', 'pending:send-1')
+    expect(sourcesOf('> Other text')).toEqual([])
+  })
+
+  it('matches the quote the composer keeps after it strips hidden characters', () => {
+    rememberNativeChatQuoteSource('a\u200Db', 'msg-1')
+
+    expect(sourcesOf('> ab')).toEqual([['msg-1']])
+  })
+
+  it('gives nothing when storage holds something else', () => {
     localStorage.setItem('orca.nativeChat.quoteSources', '{not json')
-    expect(nativeChatSentQuotes('> Same text')).toEqual([])
+
+    expect(sourcesOf('> Same text')).toEqual([])
   })
 
-  it('reads the message of a selection from its row', () => {
+  it('reads the message of a selection from its row, also inside a shadow root', () => {
     document.body.innerHTML =
-      '<div data-native-chat-message-id="msg-9"><p><strong>bold</strong> text</p></div>'
+      '<div data-native-chat-message-id="msg-9"><p><strong>bold</strong> text</p><div id="card"></div></div>'
     const range = document.createRange()
     range.selectNodeContents(document.querySelector('strong')!.firstChild!)
+    expect(quoteSourceMessageId(range)).toBe('msg-9')
 
+    const shadow = document.getElementById('card')!.attachShadow({ mode: 'open' })
+    shadow.innerHTML = '<pre><code>diff line</code></pre>'
+    range.selectNodeContents(shadow.querySelector('code')!.firstChild!)
     expect(quoteSourceMessageId(range)).toBe('msg-9')
   })
 })

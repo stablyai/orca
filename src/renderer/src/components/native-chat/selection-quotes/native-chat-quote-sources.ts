@@ -1,3 +1,9 @@
+import { stripHiddenPromptCharacters } from '../../../../../shared/text/prompt-hidden-characters'
+import {
+  isLaunchPromptMessageId,
+  isPendingMessageId
+} from '../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+
 // Which chat message an "Add to chat" quote came from, so the sent quote can show it again. The
 // app's windows share this list and it outlives a restart. It holds a short hash of each quote, not
 // its text, and the agent never gets it.
@@ -15,10 +21,13 @@ function textHash(text: string): string {
   return `${(hash >>> 0).toString(36)}:${text.length}`
 }
 
-/** The quote with line ends unified and trailing whitespace dropped, as both sides read it. */
+/**
+ * The quote as the composer keeps it (hidden characters stripped), with line ends unified and
+ * trailing whitespace dropped, so both sides read the same text.
+ */
 function quoteHash(text: string): string {
-  const normalized = text
-    .split(/\r\n|[\r\n\u2028\u2029]/)
+  const normalized = stripHiddenPromptCharacters(text)
+    .text.split(/\r\n|[\r\n\u2028\u2029]/)
     .map((line) => line.trimEnd())
     .join('\n')
     .trim()
@@ -43,25 +52,39 @@ function load(): Entry[] {
   }
 }
 
-/** The transcript message that holds the start of a selection, if any. */
+/** The transcript message that holds the start of a selection, if any, across a card's shadow root. */
 export function quoteSourceMessageId(range: Range): string | null {
   const node = range.startContainer
-  const element = node instanceof Element ? node : node.parentElement
-  return (
-    element
-      ?.closest('[data-native-chat-message-id]')
-      ?.getAttribute('data-native-chat-message-id') ?? null
-  )
+  let element: Element | null = node instanceof Element ? node : node.parentElement
+  while (element) {
+    const row = element.closest('[data-native-chat-message-id]')
+    if (row) {
+      return row.getAttribute('data-native-chat-message-id')
+    }
+    const root = element.getRootNode()
+    element = root instanceof ShadowRoot ? root.host : null
+  }
+  return null
 }
 
-/** Remembers that "Add to chat" quoted `text` from the message `messageId`. */
+/**
+ * Remembers that "Add to chat" quoted `text` from the message `messageId`. A quote with no lasting
+ * source (none, or a send still in flight) forgets earlier sources of the same text instead.
+ */
 export function rememberNativeChatQuoteSource(text: string, messageId: string | null): void {
   const hash = quoteHash(text)
-  if (!hash || !messageId) {
+  if (!hash) {
     return
   }
-  const entry: Entry = [hash, messageId]
-  const entries = [...load().filter(([known]) => known !== hash), entry]
+  const source =
+    messageId && !isPendingMessageId(messageId) && !isLaunchPromptMessageId(messageId)
+      ? messageId
+      : null
+  // The same text quoted from another message, maybe in another chat, keeps its own entry.
+  const kept = load().filter(
+    ([entryHash, id]) => entryHash !== hash || (source !== null && id !== source)
+  )
+  const entries: Entry[] = source ? [...kept, [hash, source]] : kept
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(-LIMIT)))
   } catch {
@@ -69,14 +92,18 @@ export function rememberNativeChatQuoteSource(text: string, messageId: string | 
   }
 }
 
-/** `line` is where the quote starts in the message, which keeps it apart from a repeat of itself. */
-export type NativeChatSentQuote = { line: number; messageId: string; firstLine: string }
+/**
+ * `line` is where the quote starts in the message, which keeps it apart from a repeat of itself.
+ * `messageIds` are its possible sources, newest first: the chat shows the first it holds.
+ */
+export type NativeChatSentQuote = { line: number; messageIds: string[]; firstLine: string }
 
 const QUOTE_LINE = /^ {0,3}> ?/
+const FENCE = /^ {0,3}(`{3,}|~{3,})/
 
 /**
- * The quotes in a sent message whose source message is known, in order. A quote is a run of `>`
- * lines, as `formatNativeChatQuote` writes it.
+ * The quotes in a sent message whose source is known, in order. A quote is a run of `>` lines
+ * outside code fences, as `formatNativeChatQuote` writes it.
  */
 export function nativeChatSentQuotes(markdown: string): NativeChatSentQuote[] {
   // Most messages hold no quote: skip them before reading storage.
@@ -87,19 +114,33 @@ export function nativeChatSentQuotes(markdown: string): NativeChatSentQuote[] {
   const quotes: NativeChatSentQuote[] = []
   let block: string[] = []
   let start = 0
+  let fence: string | null = null
   const flush = (): void => {
     const hash = block.length > 0 ? quoteHash(block.join('\n')) : ''
-    const messageId = hash ? entries.find(([known]) => known === hash)?.[1] : undefined
-    if (messageId) {
+    const messageIds = hash
+      ? entries.filter(([entryHash]) => entryHash === hash).map(([, id]) => id)
+      : []
+    if (messageIds.length > 0) {
       quotes.push({
         line: start,
-        messageId,
+        messageIds: messageIds.toReversed(),
         firstLine: block.find((line) => line.trim())?.trim() ?? ''
       })
     }
     block = []
   }
   markdown.split(/\r?\n/).forEach((line, index) => {
+    const marker = FENCE.exec(line)?.[1]
+    if (fence !== null || marker) {
+      flush()
+      // A fence closes with the same character, at least as long as it opened.
+      if (fence === null) {
+        fence = marker ?? null
+      } else if (marker && marker[0] === fence[0] && marker.length >= fence.length) {
+        fence = null
+      }
+      return
+    }
     if (!QUOTE_LINE.test(line)) {
       flush()
       return
