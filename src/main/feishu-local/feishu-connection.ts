@@ -1,5 +1,4 @@
 import { FeishuPairing } from './feishu-pairing'
-import { setTimeout as delay } from 'node:timers/promises'
 import type { FeishuLocalState } from '../../shared/bots/feishu-local'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -15,6 +14,7 @@ import type { Binding } from './feishu-binding'
 import type { FeishuStore } from './feishu-store-ops'
 import { feishuDmRefusal } from './feishu-policy'
 import { feishuConnectionState, watchFeishuConversations } from './feishu-connection-state'
+import { listenFeishuTransport } from './feishu-listen-retry'
 
 /** One grant lifetime. Replacing or revoking a grant aborts its pending process and admission. */
 export class FeishuConnection {
@@ -99,41 +99,18 @@ export class FeishuConnection {
     clearTimeout(this.retry)
     await Promise.allSettled([this.consumer, this.work])
   }
-  private async listen(transport: Promise<FeishuTransport>): Promise<void> {
-    let backoff = 1000
-    while (!this.signal.aborted) {
-      let problem: FeishuLocalState['status'] = 'retrying'
-      try {
-        const api = await transport
-        this.setPhase('connecting')
-        await api.listen(
-          () => {
-            if (this.signal.aborted) {
-              return
-            }
-            this.setPhase(this.binding.owner ? 'listening' : 'pairing')
-            backoff = 1000
-            this.wake()
-          },
-          () => {
-            if (!this.signal.aborted) {
-              this.setPhase('retrying')
-            }
-          },
-          (message) => this.receive(api, message)
-        )
-      } catch (error) {
-        if (this.binding.profile !== null) {
-          problem = feishuProblem(error)
-        }
-      }
-      if (this.signal.aborted) {
-        break
-      }
-      this.setPhase(problem)
-      await delay(backoff, undefined, { signal: this.signal }).catch(() => {})
-      backoff = Math.min(backoff * 2, 30_000)
-    }
+  private listen(transport: Promise<FeishuTransport>): Promise<void> {
+    return listenFeishuTransport(transport, this.signal, {
+      connecting: () => this.setPhase('connecting'),
+      ready: () => {
+        this.setPhase(this.binding.owner ? 'listening' : 'pairing')
+        this.wake()
+      },
+      retrying: () => this.setPhase('retrying'),
+      failure: (error) =>
+        this.setPhase(this.binding.profile !== null ? feishuProblem(error) : 'retrying'),
+      message: (api, message) => this.receive(api, message)
+    })
   }
   private async receive(api: FeishuTransport, m: FeishuInboundMessage): Promise<void> {
     if (!this.bot()) {
