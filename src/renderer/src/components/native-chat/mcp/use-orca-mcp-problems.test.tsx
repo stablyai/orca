@@ -41,7 +41,7 @@ describe('useOrcaMcpProblems', () => {
     await act(async () => {
       read?.resolve({ 'id-1': { kind: 'failed' } })
     })
-    expect(result.current).toEqual({})
+    expect(result.current).toEqual({ problems: {}, checking: false })
   })
 
   it('shows the answer of a check nothing changed under', async () => {
@@ -50,6 +50,6 @@ describe('useOrcaMcpProblems', () => {
     await act(async () => {
       host.reads[0]?.resolve({ 'id-1': { kind: 'failed' } })
     })
-    expect(result.current).toEqual({ 'id-1': { kind: 'failed' } })
+    expect(result.current).toEqual({ problems: { 'id-1': { kind: 'failed' } }, checking: false })
   })
 })
