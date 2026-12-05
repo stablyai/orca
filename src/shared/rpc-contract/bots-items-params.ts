@@ -264,11 +264,28 @@ export const BotItemsOwnerReassign = lazyZodSchema(() =>
   })
 )
 
+/** A client's read-state call, numbered in the order its user made them: the host refuses (`item_changed`,
+ *  nothing applied) a call numbered at or below one of the same client it already applied. Only to a host whose
+ *  `bots.list` says `itemsWatermark`. */
+const readIntent = () =>
+  z
+    .object({
+      client: z.string().min(1).max(64),
+      seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+    })
+    .strict()
+
 export const BotItemsOwnerOpened = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot'),
-    /** Optional upper bound (the newest event the view showed), so unseen later events stay unread. */
-    seenEventId: OptionalString
+    /** Optional upper bound (the newest event the view showed), so unseen later events stay unread. A host
+     *  whose `bots.list` says `itemsWatermark` also caps it below the oldest unread item. */
+    seenEventId: OptionalString,
+    /** Mark all read: every counted item up to the event `through` (such as e41) is read. Only to a host
+     *  whose `bots.list` says `itemsWatermark`; never with `seenEventId`. */
+    readAll: z.object({ through: z.string() }).strict().optional(),
+    /** With `readAll`: which call of its client this is. */
+    intent: readIntent().optional()
   })
 )
 
@@ -282,9 +299,9 @@ const markSchema = () =>
     .strict()
 
 /** Activity's marks on the bot's items, by uid; null deletes one. The host keeps them for every device.
- *  `prune`: items whose marks a device thinks no longer decide anything; the host drops only what its own items
- *  say no longer does (`prunedBotItemActivityMark`), and never an item `marks` writes. Hosts advertising
- *  BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY. */
+ *  `prune`: items whose marks a device thinks no longer decide anything. A host advertising
+ *  BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY judges every mark by its own items on each read-state call anyway,
+ *  never an item `marks` writes; it answers `pruneUnverified` when the call landed without its items read. */
 export const BotItemsOwnerMark = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot'),
@@ -296,7 +313,9 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
     prune: z
       .array(z.string().min(1).max(200))
       .max(BOT_ITEM_ACTIVITY_MARKS_PER_CALL, 'too_many_marks')
-      .optional()
+      .optional(),
+    /** Which call of its client this is. Only to a host whose `bots.list` says `itemsWatermark`. */
+    intent: readIntent().optional()
   })
 )
 

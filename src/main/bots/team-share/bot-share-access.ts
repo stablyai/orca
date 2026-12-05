@@ -58,15 +58,31 @@ export function botSharedWithAccount(
   )
 }
 
+/** One person's read cursor and item marks on the bot: the owner's (null), or a teammate's by account. */
+function readStateOf(
+  bot: Bot,
+  account: string | null
+): Pick<Bot, 'itemsSeen' | 'itemActivityMarks'> {
+  const seen = account === null ? bot.itemsSeen : bot.itemsSeenBy?.[account]
+  return {
+    ...(seen === undefined ? {} : { itemsSeen: seen }),
+    itemActivityMarks:
+      (account === null ? bot.itemActivityMarks : bot.itemActivityMarksBy?.[account]) ?? {}
+  }
+}
+
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
  *  and chats show, their own Home Chat in the Home slot, and its people by name, as the Items filter
  *  and People tab show them (`shareViewer`); no one's email or invite. Its connectors, settings and the owner's chats stay on this host; the fields a Bot
  *  requires read empty, as for a shared agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
-  scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
+  scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList' | 'viewedBy'>,
   ownerName: string | null = null
 ): Bot[] {
+  // Read state is the acting person's, as their read-state calls edit it: a view of this teammate's
+  // workspace acts as its viewer (the owner, or another teammate), never as the teammate viewed.
+  const acting = scope.viewedBy === 'owner' ? null : (scope.viewedBy?.accountId ?? scope.accountId)
   return bots
     .filter((bot) => bot.id === scope.botId)
     .map((bot) => ({
@@ -86,8 +102,8 @@ export function botShareListedBots(
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
-      // Their own item marks, never the owner's; an empty map says this host keeps them.
-      itemActivityMarks: bot.itemActivityMarksBy?.[scope.accountId] ?? {},
+      // The acting person's own cursor and item marks; an empty map says this host keeps marks.
+      ...readStateOf(bot, acting),
       // Dismissed offer answers only, so a declined card stays declined without exposing owner choices.
       ...(bot.offerAnswers?.some((entry) => entry.dismissed === true)
         ? {

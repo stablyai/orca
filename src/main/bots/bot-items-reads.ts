@@ -10,9 +10,10 @@ import {
   text
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotItemsNeedsYouSnapshot } from '../../shared/bots/bot-item-read-state'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
-import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
+import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
   readActiveBotItemCleanupHolds,
@@ -186,34 +187,64 @@ export class BotItemsReads extends BotItemsTables {
     return { items, counts }
   }
 
-  /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but
-   *  the owner), by the owner-and-status index; an item not listed is deleted or another bot's. */
-  markFacts(
+  /** One bot's Needs you items (snoozed included) and the newest event on this host, read in one
+   *  transaction: a bot's read cursor moves against both. The rows come from the Needs you index's range for
+   *  the bot; the newest event is one seek on the events' key, whose ids only grow. A teammate's (`viewer`, their
+   *  account) has every Needs you item they can read on the bot, each with the newest event they didn't make, as
+   *  their list shows it (one seek per item, newest first, on the item's events); items not theirs are
+   *  `uncounted`, as their count leaves them out. Their newest event is the bot's own, never another bot's. */
+  needsYouSnapshot(
     botId: string,
-    uids: readonly string[]
-  ): {
-    uid: string
-    status: BotItemStatus
-    snoozedUntil: number | null
-    lastActivityAt: number
-    othersLastEventId: number
-  }[] {
-    if (uids.length === 0) {
-      return []
-    }
-    return this.db
-      .prepare(
-        `SELECT uid, status, snoozed_until, last_activity_at, others_last_event_id FROM items
-           WHERE owner_bot_id = ? AND uid IN (SELECT value FROM json_each(?))`
-      )
-      .all(botId, JSON.stringify(uids))
-      .map((row) => ({
+    viewer: string = BOT_ITEM_OWNER_VIEWER
+  ): BotItemsNeedsYouSnapshot {
+    const rowsOf = () =>
+      viewer === BOT_ITEM_OWNER_VIEWER
+        ? this.db
+            .prepare(
+              `SELECT uid, last_activity_at, snoozed_until, others_last_event_id FROM items
+                 WHERE owner_bot_id = ? AND status = 'needs_you'`
+            )
+            .all(botId)
+        : this.db
+            .prepare(
+              `SELECT uid, last_activity_at, snoozed_until,
+                   IFNULL((SELECT id FROM item_events WHERE item_uid = items.uid
+                     AND ${BOT_ITEM_EVENT_NOT_BY_VIEWER} ORDER BY id DESC LIMIT 1), 0) AS others_last_event_id,
+                   EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value = ?) AS theirs
+                 FROM items WHERE owner_bot_id = ? AND status = 'needs_you'`
+            )
+            .all(viewer, viewer, botId)
+    const read = (): BotItemsNeedsYouSnapshot => ({
+      rows: rowsOf().map((row) => ({
         uid: text(row, 'uid'),
-        status: statusOf(row.status),
-        snoozedUntil: optionalInteger(row, 'snoozed_until'),
         lastActivityAt: Number(row.last_activity_at),
-        othersLastEventId: Number(row.others_last_event_id)
-      }))
+        snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        othersLastEventId: Number(row.others_last_event_id),
+        ...(viewer !== BOT_ITEM_OWNER_VIEWER && !row.theirs ? { uncounted: true as const } : {})
+      })),
+      // A bare MAX on the key is one seek; wrapped in another expression SQLite may scan the table.
+      latest: Number(
+        (viewer === BOT_ITEM_OWNER_VIEWER
+          ? this.db.prepare('SELECT MAX(id) AS latest FROM item_events').get()
+          : this.db
+              .prepare('SELECT MAX(last_event_id) AS latest FROM items WHERE owner_bot_id = ?')
+              .get(botId)
+        )?.latest ?? 0
+      )
+    })
+    if (this.db.isTransaction) {
+      return read()
+    }
+    this.db.exec('BEGIN')
+    try {
+      return read()
+    } finally {
+      // Read only: nothing to commit, and a failed read's error is not masked by a transaction SQLite already
+      // ended.
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
+    }
   }
 
   /** The close each item's `closedAt` names: who made it, and whom its chat acted for when it says.

@@ -24,10 +24,10 @@ import {
   isBotItemUnread,
   pruneBotItemMarksPatch,
   readBotItemMark,
-  readBotItemMarkPatch,
   unreadBotItemMarkPatch,
   type BotItemActivityMarks
 } from './activity-inbox-bot-item-marks'
+import { readBotItemMarkPatch } from '../../../../../shared/bots/bot-item-read-state'
 import { isBotDroppedByLiveHost } from './activity-inbox'
 
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>

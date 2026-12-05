@@ -111,6 +111,38 @@ describe('teammate access from the share list', () => {
     expect(JSON.stringify(listed)).not.toMatch(/secret|U-OWNER|permissionMode|owner@example\.com/)
   })
 
+  it('lists the acting person’s own read cursor and item marks, in a view of another teammate’s workspace too', () => {
+    const shared = makeTestBot({
+      id: 'bot-1',
+      itemsSeen: 50,
+      itemActivityMarks: { owner: { seen: 50 } },
+      itemsSeenBy: { 'acct-alice': 7, 'acct-bob': 9 },
+      itemActivityMarksBy: {
+        'acct-alice': { alice: { seen: 7 } },
+        'acct-bob': { bob: { seen: 9 } }
+      }
+    })
+    const readState = (scope: Parameters<typeof botShareListedBots>[1]) => {
+      const [listed] = botShareListedBots([shared], scope)
+      return { itemsSeen: listed?.itemsSeen, itemActivityMarks: listed?.itemActivityMarks }
+    }
+    const alice = { itemsSeen: 7, itemActivityMarks: { alice: { seen: 7 } } }
+    expect(readState({ botId: 'bot-1', accountId: 'acct-alice' })).toEqual(alice)
+    // Alice viewing Bob's workspace acts as herself; the owner viewing it, as the owner.
+    expect(
+      readState({ botId: 'bot-1', accountId: 'acct-bob', viewedBy: { accountId: 'acct-alice' } })
+    ).toEqual(alice)
+    expect(readState({ botId: 'bot-1', accountId: 'acct-bob', viewedBy: 'owner' })).toEqual({
+      itemsSeen: 50,
+      itemActivityMarks: { owner: { seen: 50 } }
+    })
+    // A teammate with none yet reads an empty map: this host keeps marks.
+    expect(readState({ botId: 'bot-1', accountId: 'acct-carol' })).toEqual({
+      itemsSeen: undefined,
+      itemActivityMarks: {}
+    })
+  })
+
   it('ends a removed account’s devices on that bot, and no one’s for a removed invite', async () => {
     let saved: Bot = makeTestBot({ id: 'bot-1', shares: [alice, bob] })
     const revokeBotShareDevices = vi.fn<BotShareDevices['revokeBotShareDevices']>(async () => true)

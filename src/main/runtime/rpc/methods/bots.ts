@@ -49,6 +49,7 @@ import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-d
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { botForClient } from '../../../bots/bot-host-only-fields'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
@@ -85,6 +86,8 @@ export const BOT_METHODS = [
     // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
     // signInServer: this host's name when it is a headless server, whose signed-out copy names it;
     // null with a window (an older host omits it, so the CLI can't tell which).
+    // itemsWatermark: its bots' read cursors stop below their oldest unread Needs you item, and its
+    // bots.items.owner.opened takes readAll; an older host's visit reads everything.
     handler: async (_params, context) => {
       const { runtime } = context
       const listing = runtime.bots.listing()
@@ -96,6 +99,8 @@ export const BOT_METHODS = [
         return {
           bots: share['bots.list'](listing.bots),
           botsEnabled: listing.botsEnabled,
+          // Their own read cursor stops below their own oldest unread item, and their opened takes readAll.
+          itemsWatermark: true,
           ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
         }
       }
@@ -104,10 +109,12 @@ export const BOT_METHODS = [
       return {
         ...listing,
         // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
+        // Which client calls the host applied last stays on the host.
         bots: listing.bots.map((bot) => ({
-          ...bot,
+          ...botForClient(bot),
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
+        itemsWatermark: true,
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
@@ -202,11 +209,13 @@ export const BOT_METHODS = [
     ...notShared('workspace'),
     params: BotAvatarUpload,
     handler: async (params, { runtime }) => ({
-      bot: await runtime.bots.setAvatarImage(
-        params.botId,
-        Buffer.from(params.png, 'base64'),
-        params.expectedAvatarRevision,
-        params.expectedAvatarEpoch
+      bot: botForClient(
+        await runtime.bots.setAvatarImage(
+          params.botId,
+          Buffer.from(params.png, 'base64'),
+          params.expectedAvatarRevision,
+          params.expectedAvatarEpoch
+        )
       )
     })
   }),

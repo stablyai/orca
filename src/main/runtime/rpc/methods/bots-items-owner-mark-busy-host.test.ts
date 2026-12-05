@@ -1,369 +1,183 @@
-// `bots.items.owner.mark` prunes on the real items host, bots DB worker and bot controller: another bot's item
-// writes while a prune waits leave it standing, and a write to an item it read leaves the mark alone.
-import { mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+// A bot's read-state calls on a busy host (the real items store, bots DB worker, bot controller and owner methods):
+// another bot's item writes, in every try, leave its snapshot standing, while the owner's writes that can make one
+// of its own items count again cost a retry on a fresh snapshot (#56956's guard, kept for read-state edits).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  closeTestStores,
-  createStore,
-  testState
-} from '../../../persistence/persistence-test-harness'
-import type { Store } from '../../../persistence/loading-store/store'
-import { RuntimeProjectGroupController } from '../../../runtime/repositories/runtime-project-group-controller'
-import { BotController } from '../../../bots/bot-controller'
-import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
-import { BotItemsHost, type BotItemsHostDeps } from '../../../bots/bot-items-runtime'
+import type { BotItemAddInput } from '../../../bots/bot-items-input'
 import { botItemWriteSlot } from '../../../bots/bot-item-write-revisions'
-import type { BotItemsRemote } from '../../../bots/bot-items-ops'
-import { BotsDbWorkerClient } from '../../../bots/db-worker/bots-db-worker-client'
 import {
-  closeBotsDbStores,
-  handleBotsDbRequest
-} from '../../../bots/db-worker/bots-db-worker-entry'
-import { inProcessWorker } from '../../../worker-threads/in-process-worker.test-fixture'
-import type { ItemWaitEnded } from '../../../../shared/automations/item-wait-events'
-import type { RpcContext } from '../core'
-import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
+  ACTOR,
+  BOT_ID,
+  DAY_MS,
+  openReadStateHost,
+  type ReadStateHost
+} from './bots-items-owner-read-state.test-fixture'
 
-const osHome = vi.hoisted(() => ({ dir: '' }))
-vi.mock('node:os', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  homedir: () => osHome.dir
-}))
-vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
-vi.mock('../../../orca-profiles/profile-storage-paths', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getProfileUserDataPath: () => testState.dir
-}))
-vi.mock('../../../ssh/config/ssh-config-parser', () => ({
-  loadUserSshConfig: vi.fn(() => []),
-  sshConfigHostsToTargets: vi.fn(() => [])
-}))
-vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
-
-const NOW = 1_800_000_000_000
-const HOUR = 3_600_000
 const OWNER = { kind: 'owner' } as const
-/** Fixed uids, so which items share a write slot is decided here, not by random UUIDs: the watched item and the
- *  busy bot's three each have a slot of their own, and the hot item shares the watched item's. */
+const BUSY_BOT = 'busy'
+const BUSY_ACTOR = { kind: 'bot', botId: BUSY_BOT, chatId: 'busy-chat' } as const
+/** Fixed uids, so which items share a write slot is decided here: each has a slot of its own. */
 const WATCHED = 'item-watched'
 const BUSY = ['item-busy-1', 'item-busy-2', 'item-busy-3'] as const
-const HOT = 'item-hot-398'
-const mark = BOT_ITEMS_OWNER_METHODS.find((method) => method.name === 'bots.items.owner.mark')!
+const e = (id: number) => `e${id}`
 
-let store: Store
-let bots: BotController
-let client: BotsDbWorkerClient
-let host: BotItemsHost
-/** Holds the controller's next bot create inside its queue until released. */
-let createGate: Promise<void> | null
-let held = 0
-
-function context(): RpcContext {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mark method reads only these runtime ports.
-  return {
-    caller: { kind: 'paired-device', deviceId: 'owner-phone' },
-    pairedDeviceId: 'owner-phone',
-    runtime: { bots, botItems: host }
-  } as unknown as RpcContext
-}
-
-function items(): BotItemsRemote {
-  return host.store()
-}
-
-/** Without `uid` the store makes a fresh one, as most adds do. */
-async function addItem(botId: string, title: string, uid?: string): Promise<string> {
-  const actor = { kind: 'bot', botId, chatId: `${botId}-chat` } as const
-  const source = { kind: 'chat', title: null } as const
-  const added = await items().add(
-    {
-      ...(uid === undefined ? {} : { uid }),
-      ownerBotId: botId,
-      chatId: actor.chatId,
-      source,
-      title,
-      status: 'working',
-      links: []
-    },
-    actor
-  )
-  return added.uid
-}
-
-/** An item of `botId` that is done, with an unread mark a prune may drop. */
-async function doneWithMark(botId: string, uid?: string): Promise<string> {
-  const made = await addItem(botId, 'Watched', uid)
-  await items().ownerStatus({ uids: [made], to: 'done' }, OWNER)
-  await mark.handler({ botId, marks: { [made]: { unread: 1 } } }, context())
-  return made
-}
-
-/** The newest event on the item by anyone but the owner, as a snooze names it. */
-async function othersLast(botId: string, uid: string): Promise<number> {
-  const [row] = await items().markFacts(botId, [uid])
-  return row!.othersLastEventId
-}
-
-/**
- * Starts a prune of `uid`'s mark for `botId`, holds its bot write in the controller's queue once its items read
- * has answered, runs `meanwhile`, then lets the write land.
- */
-async function pruneAround(botId: string, uid: string, meanwhile: () => Promise<unknown>) {
-  const markFacts = vi.spyOn(items(), 'markFacts')
-  const gate = Promise.withResolvers<void>()
-  createGate = gate.promise
-  held += 1
-  const other = bots.create({ name: `Queue holder ${held}` })
-  const prune = mark.handler({ botId, marks: {}, prune: [uid] }, context())
-  await vi.waitFor(() => expect(markFacts).toHaveBeenCalledOnce())
-  await markFacts.mock.results[0]!.value
-  await meanwhile()
-  gate.resolve()
-  await other
-  markFacts.mockRestore()
-  return prune
-}
-
-function savedMarks(botId: string) {
-  return store.getBots().find((bot) => bot.id === botId)?.itemActivityMarks
-}
-
+const NOW = 1_800_000_000_000
+const hosts: ReadStateHost[] = []
 beforeEach(() => {
-  // Snoozes read the clock: a fixed one, with timers left real for the stores.
+  // Snoozes read the clock: a fixed one, with timers left real for the store's worker.
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
-  testState.dir = mkdtempSync(join(tmpdir(), 'orca-bots-profile-'))
-  osHome.dir = mkdtempSync(join(tmpdir(), 'orca-bots-home-'))
-  store = createStore()
-  createGate = null
-  const projectGroups = new RuntimeProjectGroupController({
-    getStore: () => store,
-    resolveRepo: vi.fn(),
-    notifyReposChanged: vi.fn(),
-    resolveFolderConnectionId: () => null,
-    teardownFolderWorkspacePtys: vi.fn(async () => undefined),
-    acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),
-    cleanupRemovedFolderWorkspaceState: vi.fn(),
-    emitWorktreeLifecycle: vi.fn()
-  })
-  bots = new BotController({
-    getStore: () => store,
-    notifyBotsWritten: vi.fn(),
-    createFolderWorkspace: async (input) => {
-      await createGate
-      return (await projectGroups.createFolderWorkspace(input)).folderWorkspace
-    },
-    deleteFolderWorkspace: vi.fn(async () => undefined),
-    deleteBotAutomations: vi.fn(async () => undefined),
-    leaveBotGroups: vi.fn(async () => {}),
-    botsRoot: () => botsRootFolder(),
-    slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
-    filesystem: localBotHomeFilesystem,
-    forgetBot: vi.fn()
-  })
-  client = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: item writes and mark prunes reach only the store, bots and notices.
-  host = new BotItemsHost({
-    workRuntime: { getOrchestrationDb: () => null },
-    db: client,
-    bots: () => store.getBots(),
-    githubCache: () => ({ pr: {}, issue: {} }),
-    automations: () => [],
-    chatTitle: () => null,
-    chatExists: () => true,
-    chatRoot: (id: string) => id,
-    threadChats: () => [],
-    automationRunChats: () => [],
-    notify: () => {},
-    sendMail: async () => true
-  } as unknown as BotItemsHostDeps)
 })
-
-afterEach(async () => {
-  host.dispose()
-  client.dispose()
-  closeBotsDbStores()
+afterEach(() => {
   vi.useRealTimers()
-  await closeTestStores()
-  rmSync(testState.dir, { recursive: true, force: true })
-  rmSync(osHome.dir, { recursive: true, force: true })
+  hosts.splice(0).forEach((host) => host.dispose())
 })
 
-it('keeps the fixture items in the slots the tests rely on', () => {
-  const slots = [WATCHED, ...BUSY].map(botItemWriteSlot)
-  expect(new Set(slots).size).toBe(slots.length)
-  expect(botItemWriteSlot(HOT)).toBe(botItemWriteSlot(WATCHED))
+function host(): ReadStateHost {
+  const opened = openReadStateHost()
+  hosts.push(opened)
+  return opened
+}
+
+/** An item of `botId` in Needs you since `at`, and its newest event by anyone but the owner. */
+async function item(
+  h: ReadStateHost,
+  botId: string,
+  uid: string,
+  at?: number
+): Promise<{ uid: string; ol: number }> {
+  const actor = botId === BOT_ID ? ACTOR : BUSY_ACTOR
+  const input: BotItemAddInput = {
+    uid,
+    ownerBotId: botId,
+    chatId: actor.chatId,
+    source: { kind: 'chat', title: null },
+    title: uid,
+    status: 'working',
+    links: []
+  }
+  await h.remote.add(input, actor, at)
+  const { eventId } = await h.remote.set(uid, { status: 'needs_you' }, actor, at)
+  return { uid, ol: eventId! }
+}
+
+it('keeps the fixture items and bots in the slots the tests rely on', () => {
+  const items = [WATCHED, ...BUSY].map(botItemWriteSlot)
+  expect(new Set(items).size).toBe(items.length)
+  expect(botItemWriteSlot(BOT_ID)).not.toBe(botItemWriteSlot('elsewhere'))
 })
 
-it("prunes one bot's marks while another bot's items are written throughout", async () => {
-  const busy = await bots.create({ name: 'Busy' })
-  const quiet = await bots.create({ name: 'Quiet' })
-  const done = await doneWithMark(quiet.id, WATCHED)
-  const first = await addItem(busy.id, 'Busy 1', BUSY[0])
-  const second = await addItem(busy.id, 'Busy 2', BUSY[1])
-  const third = await addItem(busy.id, 'Busy 3', BUSY[2])
-
-  // The busy bot's items change in every way an item can while the quiet bot's prune waits on its bot write.
-  const result = await pruneAround(quiet.id, done, async () => {
-    const actor = { kind: 'bot', botId: busy.id, chatId: `${busy.id}-chat` } as const
-    // A fresh uid: no device has seen it, so no mark names it.
-    await addItem(busy.id, 'Busy 4')
-    await items().comment(first, 'progress', actor)
-    await items().set(second, { title: 'Renamed' }, actor)
-    await items().ownerStatus({ uids: [first], to: 'needs_you' }, OWNER)
-    await items().ownerSnooze(
-      {
-        items: [{ uid: first, othersLastEventId: await othersLast(busy.id, first) }],
-        until: NOW + HOUR
-      },
+it("lands a bot's read-state calls while another bot's items are written in every try", async () => {
+  const h = host()
+  const watched = await item(h, BOT_ID, WATCHED)
+  const [first, second, third] = await Promise.all(BUSY.map((uid) => item(h, BUSY_BOT, uid)))
+  h.seedBot({ itemActivityMarks: { gone: { seen: 1 } } })
+  const before = h.writes.value
+  let fresh = 0
+  // Between each snapshot and its edit, the busy bot's items change in every way but a move into Needs you.
+  h.beforeEdit.run = async () => {
+    fresh += 1
+    await item(h, BUSY_BOT, `item-fresh-${fresh}`)
+    await h.remote.comment(first.uid, 'progress', BUSY_ACTOR)
+    await h.remote.set(second.uid, { title: 'Renamed' }, BUSY_ACTOR)
+    await h.remote.ownerComment(second.uid, 'looks good', OWNER)
+    await h.remote.ownerSnooze(
+      { items: [{ uid: third.uid, othersLastEventId: 0 }], until: null },
       OWNER
     )
-    await items().ownerComment(second, 'looks good', OWNER)
-    await items().close(third, 'done', undefined, actor)
-    await items().reassign(second, { kind: 'owner' }, OWNER)
-  })
+    await h.remote.ownerStatus({ uids: [first.uid], to: 'done' }, OWNER)
+    await h.remote.reassign(
+      third.uid,
+      { kind: 'bot', botId: 'elsewhere', name: 'Elsewhere' },
+      OWNER
+    )
+  }
 
-  expect(result).toEqual({ marks: {} })
-  expect(savedMarks(quiet.id)).toEqual({})
+  const reply = await h.mark({ marks: { [watched.uid]: { seen: watched.ol } }, prune: ['gone'] })
+  expect(reply.marks).toEqual({ [watched.uid]: { seen: watched.ol } })
+  expect(reply).not.toHaveProperty('pruneUnverified')
+  expect(h.bot().itemsSeen).toBeGreaterThanOrEqual(watched.ol)
+  expect(h.reads.pendingReconciles).toBe(0)
+  // Workspace cleanup's host-wide count still saw every write.
+  expect(h.writes.value).toBeGreaterThan(before)
 })
 
-type SameItemWrite = {
+type OwnWrite = {
   name: string
-  /** The item as the prune reads it, owned by the pruning bot or, for a reassign in, another one. */
-  setup: (uid: string, owner: string) => Promise<void>
-  write: (uid: string, pruning: string) => Promise<unknown>
-  ownedBy: 'pruning' | 'other'
+  /** The item that counts again once the write lands, made first so the cursor stops below it. */
+  setup: (h: ReadStateHost) => Promise<{ uid: string; ol: number }>
+  write: (h: ReadStateHost, uid: string) => Promise<unknown>
 }
 
-const SAME_ITEM_WRITES: SameItemWrite[] = [
+const OWN_WRITES: OwnWrite[] = [
   {
     name: 'an unsnooze',
-    ownedBy: 'pruning',
-    setup: async (uid, owner) => {
-      await items().ownerStatus({ uids: [uid], to: 'needs_you' }, OWNER)
-      const othersLastEventId = await othersLast(owner, uid)
-      await items().ownerSnooze({ items: [{ uid, othersLastEventId }], until: NOW + HOUR }, OWNER)
+    setup: async (h) => {
+      const made = await item(h, BOT_ID, WATCHED)
+      await h.remote.ownerSnooze(
+        { items: [{ uid: made.uid, othersLastEventId: made.ol }], until: NOW + DAY_MS },
+        OWNER
+      )
+      return made
     },
-    // Bringing an item back checks no event against the view.
-    write: (uid) =>
-      items().ownerSnooze({ items: [{ uid, othersLastEventId: 0 }], until: null }, OWNER)
+    write: (h, uid) =>
+      h.remote.ownerSnooze({ items: [{ uid, othersLastEventId: 0 }], until: null }, OWNER)
   },
   {
     name: 'a move back to Needs you',
-    ownedBy: 'pruning',
-    setup: async (uid) => {
-      await items().ownerStatus({ uids: [uid], to: 'done' }, OWNER)
+    setup: async (h) => {
+      const made = await item(h, BOT_ID, WATCHED)
+      await h.remote.ownerStatus({ uids: [made.uid], to: 'done' }, OWNER)
+      return made
     },
-    write: (uid) => items().ownerStatus({ uids: [uid], to: 'needs_you' }, OWNER)
+    write: (h, uid) => h.remote.ownerStatus({ uids: [uid], to: 'needs_you' }, OWNER)
   },
   {
-    name: "the owner's comment",
-    ownedBy: 'pruning',
-    setup: async (uid) => {
-      await items().ownerStatus({ uids: [uid], to: 'done' }, OWNER)
-    },
-    write: (uid) => items().ownerComment(uid, 'one more thing', OWNER)
+    name: "the owner's reassign in from another bot",
+    setup: (h) => item(h, BUSY_BOT, WATCHED),
+    write: (h, uid) => h.remote.reassign(uid, { kind: 'bot', botId: BOT_ID, name: 'Eng' }, OWNER)
   },
   {
-    name: "the bot's comment",
-    ownedBy: 'pruning',
-    setup: async (uid) => {
-      await items().ownerStatus({ uids: [uid], to: 'done' }, OWNER)
-    },
-    write: (uid, pruning) =>
-      items().comment(uid, 'reopening soon', {
-        kind: 'bot',
-        botId: pruning,
-        chatId: `${pruning}-chat`
-      })
+    // Assigned to the owner, it stays the bot's Needs you item, its activity refreshed by the owner's event.
+    name: "the owner's reassign of an idle item to the owner",
+    setup: (h) => item(h, BOT_ID, WATCHED, NOW - 6 * DAY_MS),
+    write: (h, uid) => h.remote.reassign(uid, { kind: 'owner' }, OWNER)
   },
   {
-    name: 'a reassign to another bot',
-    ownedBy: 'pruning',
-    setup: async (uid) => {
-      await items().ownerStatus({ uids: [uid], to: 'waiting', note: 'CI' }, OWNER)
+    // A plain comment answers no question: the item stays in Needs you, back from its snooze.
+    name: "the owner's plain comment on a snoozed item its bot asks a question on",
+    setup: async (h) => {
+      const made = await item(h, BOT_ID, WATCHED)
+      const { eventId } = await h.remote.set(
+        made.uid,
+        { status: 'needs_you', comment: 'Which one?' },
+        ACTOR
+      )
+      await h.remote.ownerSnooze(
+        { items: [{ uid: made.uid, othersLastEventId: eventId! }], until: NOW + DAY_MS },
+        OWNER
+      )
+      return { uid: made.uid, ol: eventId! }
     },
-    write: (uid) =>
-      items().reassign(uid, { kind: 'bot', botId: 'elsewhere', name: 'Elsewhere' }, OWNER)
-  },
-  {
-    name: 'a reassign in from another bot',
-    ownedBy: 'other',
-    setup: async (uid) => {
-      await items().ownerStatus({ uids: [uid], to: 'needs_you' }, OWNER)
-    },
-    write: (uid, pruning) =>
-      items().reassign(uid, { kind: 'bot', botId: pruning, name: 'Pruning' }, OWNER)
+    write: (h, uid) =>
+      h.remote.ownerComment(uid, 'A note', OWNER, [], NOW, undefined, undefined, true)
   }
 ]
 
-it.each(SAME_ITEM_WRITES)(
-  'keeps the mark, unverified, when $name lands on the read item while the prune waits',
-  async ({ setup, write, ownedBy }) => {
-    const pruning = await bots.create({ name: 'Pruning' })
-    const other = await bots.create({ name: 'Other' })
-    const owner = ownedBy === 'pruning' ? pruning.id : other.id
-    const uid = await addItem(owner, 'Watched', WATCHED)
-    await setup(uid, owner)
-    await mark.handler({ botId: pruning.id, marks: { [uid]: { unread: 1 } } }, context())
-
-    const result = await pruneAround(pruning.id, uid, () => write(uid, pruning.id))
-
-    expect(result).toEqual({ marks: { [uid]: { unread: 1 } }, pruneUnverified: true })
-    expect(savedMarks(pruning.id)).toEqual({ [uid]: { unread: 1 } })
+it.each(OWN_WRITES)(
+  'retries a visit on a fresh snapshot when $name lands between its snapshot and its edit',
+  async ({ setup, write }) => {
+    const h = host()
+    const counted = await setup(h)
+    const reads = h.snapshots()
+    let once = true
+    h.beforeEdit.run = async () => {
+      if (once) {
+        once = false
+        await write(h, counted.uid)
+      }
+    }
+    expect((await h.opened({})).seenEventId).toBe(e(counted.ol - 1))
+    // The first snapshot collided, and the second one landed.
+    expect(h.snapshots() - reads).toBe(2)
+    expect(h.savedCursors.every((cursor) => cursor < counted.ol)).toBe(true)
   }
 )
-
-it('drops the same mark once nothing wrote its item while the prune waited', async () => {
-  const pruning = await bots.create({ name: 'Pruning' })
-  const uid = await doneWithMark(pruning.id, WATCHED)
-
-  expect(await pruneAround(pruning.id, uid, async () => {})).toEqual({ marks: {} })
-})
-
-it('counts sent mail host-wide only: a prune of other items still lands', async () => {
-  const pruning = await bots.create({ name: 'Pruning' })
-  const busy = await bots.create({ name: 'Busy' })
-  const uid = await doneWithMark(pruning.id, WATCHED)
-  const other = await addItem(busy.id, 'Busy 1', BUSY[0])
-  const { eventId } = await items().ownerComment(other, 'ping', OWNER)
-  const before = host.itemWrites.value
-
-  const result = await pruneAround(pruning.id, uid, () => items().markMailSent([eventId!]))
-
-  // Workspace cleanup's recheck still sees the write; the prune's items are untouched by it.
-  expect(host.itemWrites.value).toBeGreaterThan(before)
-  expect(result).toEqual({ marks: {} })
-})
-
-it("keeps a mark while another bot's item sharing its slot is written, and drops it on a quiet retry", async () => {
-  const pruning = await bots.create({ name: 'Pruning' })
-  const busy = await bots.create({ name: 'Busy' })
-  const uid = await doneWithMark(pruning.id, WATCHED)
-  const hot = await addItem(busy.id, 'Hot', HOT)
-  const actor = { kind: 'bot', botId: busy.id, chatId: `${busy.id}-chat` } as const
-
-  expect(await pruneAround(pruning.id, uid, () => items().comment(hot, 'busy', actor))).toEqual({
-    marks: { [uid]: { unread: 1 } },
-    pruneUnverified: true
-  })
-  expect(await pruneAround(pruning.id, uid, async () => {})).toEqual({ marks: {} })
-})
-
-it('leaves no read standing across a write that names no item, or the host closing', async () => {
-  const pruning = await bots.create({ name: 'Pruning' })
-  const uid = await doneWithMark(pruning.id, WATCHED)
-
-  const ended: ItemWaitEnded = {
-    id: 'automation-1',
-    name: 'Nightly',
-    ending: { kind: 'cancelled', at: NOW }
-  }
-  expect(await pruneAround(pruning.id, uid, () => items().waitEnded(ended))).toMatchObject({
-    pruneUnverified: true
-  })
-  expect(await pruneAround(pruning.id, uid, async () => host.dispose())).toMatchObject({
-    pruneUnverified: true
-  })
-})

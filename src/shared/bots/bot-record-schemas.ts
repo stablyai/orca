@@ -12,12 +12,22 @@ import { BotOfferAnswerSchema } from './bot-offer-answers'
 import { BotCancelledWaitSchema } from './bot-cancelled-waits'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
-import {
-  BotSharePeopleFields,
-  BotSharesSchema,
-  botItemActivityMarksSchema
-} from './bot-team-shares'
+import { BotSharePeopleFields, BotSharesSchema } from './bot-team-shares'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { normalizeBotItemActivityMarksByUid } from './bot-item-activity-marks'
+import { BOT_ITEM_INTENT_FENCE_MAX } from './bot-item-read-state'
+
+/** One person's read-state fence: their clients' newest applied calls, at most 8. */
+function botItemIntentFenceSchema() {
+  return z
+    .array(
+      z.tuple([
+        z.string().min(1).max(64),
+        z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+      ])
+    )
+    .max(BOT_ITEM_INTENT_FENCE_MAX)
+}
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
 export const BOT_HELD_BACK_AGENTS = [] as const
@@ -209,7 +219,33 @@ export const BotSchema = lazyZodSchema(() =>
     ...BotSharePeopleFields,
     /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
      *  its owner uses. Older hosts drop it. */
-    itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
+    // Each entry is salvaged on its own: one bad mark never loses the rest.
+    itemActivityMarks: z
+      .preprocess(
+        normalizeBotItemActivityMarksByUid,
+        z.record(
+          z.string().min(1),
+          z.object({
+            seen: z.number().int().positive().optional(),
+            cleared: z.number().int().positive().optional(),
+            unread: z.number().int().positive().optional()
+          })
+        )
+      )
+      .optional()
+      .catch(undefined),
+    /** Each owner client's newest read-state call this host applied, by client, at most 8: a Mark all read
+     *  or a mark numbered at or below its own client's is refused with `item_changed`, nothing
+     *  applied. Host-only; never listed to clients. */
+    itemIntentFence: botItemIntentFenceSchema()
+      .optional()
+      // Only this list is read. Any other shape drops the fence on purpose, the object keyed by client that no
+      // release ever wrote included: it is never converted. A dropped fence only lets one stale call per client
+      // land, as no fence refuses it.
+      .catch(undefined),
+    /** Each teammate's own fence, by Orca account, as `itemIntentFence` is the owner's: one person's clients
+     *  never push out another's. Host-only; never listed to clients. */
+    itemIntentFenceBy: z.record(z.string(), botItemIntentFenceSchema()).optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
     remoteOfferKickoff: z.literal(true).optional().catch(undefined),

@@ -14,6 +14,7 @@ import {
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { ownerOnly, requireTeamSharing } from './bots-caller-gates'
 import { removeBotShare } from '../../../bots/team-share/bot-share-access'
+import { botForClient } from '../../../bots/bot-host-only-fields'
 import { sendBotInviteEmail } from '../../../bots/team-share/bot-invite-email'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
@@ -77,7 +78,10 @@ export const BOT_TEAM_SHARES_METHODS = [
         emailed: emailed.length,
         deviceId: context.pairedDeviceId ?? null
       })
-      return { bot, added: (bot.shares ?? []).filter((share) => minted.has(share.shareId)) }
+      return {
+        bot: botForClient(bot),
+        added: (bot.shares ?? []).filter((share) => minted.has(share.shareId))
+      }
     }
   }),
   defineMethod({
@@ -99,13 +103,13 @@ export const BOT_TEAM_SHARES_METHODS = [
             }))
           ]
         }))
-        return { bot, emailed: false }
+        return { bot: botForClient(bot), emailed: false }
       }
       if (!saved || invite?.kind !== 'invite') {
         throw new InvalidArgumentError('That invite is no longer on the share list.')
       }
       const { bot, emailed } = await emailInvites(context, saved, [invite])
-      return { bot, emailed: emailed.length > 0 }
+      return { bot: botForClient(bot), emailed: emailed.length > 0 }
     }
   }),
   defineMethod({
@@ -145,7 +149,7 @@ export const BOT_TEAM_SHARES_METHODS = [
         shareId,
         deviceId: context.pairedDeviceId ?? null
       })
-      return { bot }
+      return { bot: botForClient(bot) }
     }
   })
 ]

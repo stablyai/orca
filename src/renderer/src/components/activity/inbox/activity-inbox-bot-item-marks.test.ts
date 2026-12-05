@@ -7,9 +7,9 @@ import {
   isBotItemCleared,
   isBotItemUnread,
   pruneBotItemMarksPatch,
-  readBotItemMarkPatch,
   unreadBotItemMarkPatch
 } from './activity-inbox-bot-item-marks'
+import { readBotItemMarkPatch } from '../../../../../shared/bots/bot-item-read-state'
 
 const bot = { id: 'b1', hostId: 'local' as const }
 

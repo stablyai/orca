@@ -15,17 +15,10 @@ import {
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
-import {
-  mergeBotItemActivityMarks,
-  sameBotItemActivityMarks
-} from '../../../../shared/bots/bot-item-activity-marks'
-import { defineMethod } from '../core'
-import {
-  currentBotItemMarkFacts,
-  prunedBotItemActivityMarks,
-  readBotItemMarkFacts,
-  withBotItemMarkWrites
-} from './bots-items-owner-mark-prune'
+import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
+import type { Bot } from '../../../../shared/bot-types'
+import { defineMethod, type RpcContext } from '../core'
+import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
@@ -33,8 +26,6 @@ import {
   itemsSeenOf,
   itemsViewerOf,
   itemMarksOf,
-  withItemMarks,
-  markItemsSeen,
   ownerActor
 } from './bots-items-owner-person'
 import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
@@ -229,6 +220,41 @@ const SNOOZE = defineMethod({
   }
 })
 
+/** An event id a read-state call names, such as e41: a safe positive integer, or refused before anything is read. */
+function readEventId(value: string, field: string): number {
+  const match = /^e(\d+)$/.exec(value)
+  const id = match ? Number(match[1]) : Number.NaN
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new BotItemError('invalid_argument', `${field} takes an event id such as e41.`)
+  }
+  return id
+}
+
+/** The caller's own cursor and marks after a read-state call (the owner's, or a teammate's), so a client adopts
+ *  both at once. */
+function readStateReply(
+  context: RpcContext,
+  bot: Bot
+): {
+  seenEventId: string
+  marks: Record<string, BotItemActivityMark>
+} {
+  return {
+    seenEventId: botItemEventId(itemsSeenOf(context, bot)),
+    marks: itemMarksOf(context, bot)
+  }
+}
+
+/** Whose read state a call edits: a teammate's by account, else the owner's. */
+function readerOf(context: RpcContext): { reader?: string } {
+  const share = actingTeammateOf(context)
+  return share ? { reader: share.accountId } : {}
+}
+
+// A visit raises the bot's read cursor only as far as its oldest unread Needs you item, and drops the marks that
+// no longer decide anything; an explicit `seenEventId` is capped there too; `readAll` is Mark all read, up to an
+// event the client showed.
+// One cursor per person on the bot, in its settings, so a person's desktop and paired phone agree.
 const OPENED = defineMethod({
   name: 'bots.items.owner.opened',
   permission: 'workspace',
@@ -237,19 +263,32 @@ const OPENED = defineMethod({
   handler: async (params, context) => {
     ownerActor(context)
     const { runtime } = context
-    const requested =
-      params.seenEventId !== undefined ? parseBotItemEventId(params.seenEventId) : null
-    if (params.seenEventId !== undefined && requested === null) {
-      throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
+    if (params.seenEventId !== undefined && params.readAll) {
+      throw new BotItemError('invalid_argument', 'Send seenEventId or readAll, not both.')
     }
-    const latest = await runtime.botItems.store().latestEventId(params.botId)
-    const target = requested !== null ? Math.min(requested, latest) : latest
-    return { seenEventId: await markItemsSeen(context, params.botId, target) }
+    let seenEventId: number | undefined
+    if (params.seenEventId !== undefined) {
+      const requested = parseBotItemEventId(params.seenEventId)
+      if (requested === null) {
+        throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
+      }
+      seenEventId = requested
+    }
+    const readAll = params.readAll
+      ? { through: readEventId(params.readAll.through, 'readAll.through') }
+      : undefined
+    const { bot } = await runtime.botItems.reads.edit(params.botId, {
+      ...(seenEventId !== undefined ? { seenEventId } : {}),
+      ...(readAll ? { readAll } : {}),
+      ...(readAll && params.intent ? { intent: params.intent } : {}),
+      ...readerOf(context)
+    })
+    return readStateReply(context, bot)
   }
 })
 
 // Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone
-// agree; each person's own, as their seen mark is (`bots.items.owner.opened`).
+// agree; the cursor moves with them, up to the oldest item still unread.
 const MARK = defineMethod({
   name: 'bots.items.owner.mark',
   permission: 'workspace',
@@ -259,38 +298,16 @@ const MARK = defineMethod({
     ownerActor(context)
     // An item this call writes is the caller's to decide: never pruned in the same call.
     const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
-    return withBotItemMarkWrites(params.botId, async () => {
-      // Mark writes of this bot run one at a time here, so its saved marks are current: only items with a mark
-      // are read, and a call whose asks name none has nothing to verify.
-      const saved = context.runtime.bots.list().find((bot) => bot.id === params.botId)
-      const savedMarks = saved ? itemMarksOf(context, saved) : {}
-      const marked = prune.filter((uid) => Object.hasOwn(savedMarks, uid))
-      const host = context.runtime.botItems
-      const read = marked.length > 0 ? await readBotItemMarkFacts(host, params.botId, marked) : null
-      let verified = marked.length === 0
-      const bot = await context.runtime.bots.update(params.botId, (current) => {
-        // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
-        // as read. Snoozes are told by the clock now.
-        const facts = currentBotItemMarkFacts(read, host)
-        verified ||= facts !== null
-        // Pruned before the merge, so past the cap a mark that no longer decides anything makes room, not an
-        // older one that still does. The call's own writes are never pruned, so nothing else changes.
-        const stored = itemMarksOf(context, current)
-        const pruned = facts
-          ? prunedBotItemActivityMarks(stored, marked, facts, Date.now())
-          : stored
-        const marks = mergeBotItemActivityMarks(pruned, params.marks, itemsSeenOf(context, current))
-        // Nothing changed: no bot write, and no bot notice making every client re-read the list.
-        return sameBotItemActivityMarks(stored, marks)
-          ? null
-          : withItemMarks(context, current, marks)
-      })
-      // The edits landed either way; an unverified prune is left for the device to ask again.
-      return {
-        marks: itemMarksOf(context, bot),
-        ...(verified ? {} : { pruneUnverified: true })
-      }
+    const { bot, onSnapshot } = await context.runtime.botItems.reads.edit(params.botId, {
+      marks: params.marks,
+      ...(params.intent ? { intent: params.intent } : {}),
+      ...readerOf(context)
     })
+    // Landed without a snapshot: its marks are in, and an asked item that still has a mark is the device's to
+    // ask again.
+    const unverified =
+      !onSnapshot && prune.some((uid) => Object.hasOwn(itemMarksOf(context, bot), uid))
+    return { ...readStateReply(context, bot), ...(unverified ? { pruneUnverified: true } : {}) }
   }
 })
 
