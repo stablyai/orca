@@ -159,12 +159,8 @@ it('sends the chat agent explicitly, before any pick and after a pick back', asy
   await act(async () => {
     await hook.result.current?.switchTo('claude', { model: 'opus' })
   })
-  // A card queued after the pick back must return to Claude once the Codex card switched the chat,
-  // carrying the levels the pick back named.
-  expect(hook.result.current?.targetSelection).toEqual({
-    agent: 'claude',
-    options: { model: 'opus' }
-  })
+  // A card queued after the pick back must return to Claude once the Codex card switched the chat.
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
   expect(hook.result.current?.pickedTargetSelection).toBeUndefined()
   expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('claude')
 })

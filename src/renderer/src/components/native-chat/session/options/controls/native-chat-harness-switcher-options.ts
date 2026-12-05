@@ -69,29 +69,22 @@ export function harnessSwitcherValue(
   return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
 }
 
-/** A pick of the running agent: what applies now (model first, so its levels apply to it), and
- *  what the session can't set live, which the next send carries instead. */
+/** A pick of the running agent applied live, model first so its levels apply to it. Levels its
+ *  session has no row for are dropped, as main's live picker drops them. */
 export function liveHarnessPick(
   picked: Record<string, string> | undefined,
   live: readonly SessionOptionDescriptor[]
-): {
-  writes: [SessionOptionDescriptor, SessionOptionValue][]
-  leftover: Record<string, string> | undefined
-} {
-  const writes: [SessionOptionDescriptor, SessionOptionValue][] = []
-  const leftover: Record<string, string> = {}
-  const entries = Object.entries(picked ?? {}).filter(([id]) => PICKED_IDS.has(id))
-  for (const [id, value] of entries.sort(
-    ([a], [b]) => Number(b === 'model') - Number(a === 'model')
-  )) {
-    const row = live.find((candidate) => candidate.id === id)
-    if (!row?.settable || row.action) {
-      leftover[id] = value
-    } else if (descriptorValue(row) !== value) {
-      writes.push([row, row.kind.type === 'boolean' ? value === 'true' : value])
-    }
-  }
-  return { writes, leftover: Object.keys(leftover).length > 0 ? leftover : undefined }
+): [SessionOptionDescriptor, SessionOptionValue][] {
+  return Object.entries(picked ?? {})
+    .filter(([id]) => PICKED_IDS.has(id))
+    .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
+    .flatMap(([id, value]) => {
+      const row = live.find((candidate) => candidate.id === id)
+      if (!row?.settable || row.action || descriptorValue(row) === value) {
+        return []
+      }
+      return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
+    })
 }
 
 export function buildHarnessSwitcherChatEntries(
@@ -100,42 +93,41 @@ export function buildHarnessSwitcherChatEntries(
   selectedAgent: string,
   liveEffort?: string
 ): AgentPickerEntry[] {
-  const filtered = entries
-    .filter(
-      (entry) =>
-        entry.surfaces.includes('chat') ||
-        entry.agent === activeAgent ||
-        entry.agent === selectedAgent
-    )
-    // A Default level can't be set on a running session, so its level stands in as the default.
-    .map((entry) =>
-      entry.agent === activeAgent && liveEffort
-        ? {
-            ...entry,
-            structured: {
-              ...entry.structured,
-              options: { ...entry.structured.options, effort: liveEffort }
-            }
+  const filtered = entries.filter(
+    (entry) =>
+      entry.surfaces.includes('chat') ||
+      entry.agent === activeAgent ||
+      entry.agent === selectedAgent
+  )
+  const listed =
+    isTuiAgent(activeAgent) && !filtered.some((entry) => entry.agent === activeAgent)
+      ? [
+          {
+            agent: activeAgent,
+            label: structuredAgentLabel(activeAgent),
+            rows: [],
+            surfaces: ['chat'],
+            defaultSurface: 'chat',
+            terminal: {},
+            structured: {},
+            catalog: { origin: 'unknown' },
+            catalogRead: 'settled'
+          } satisfies AgentPickerEntry,
+          ...filtered
+        ]
+      : filtered
+  // A Default level can't be set on a running session, so its level stands in as the default.
+  return listed.map((entry) =>
+    entry.agent === activeAgent && liveEffort
+      ? {
+          ...entry,
+          structured: {
+            ...entry.structured,
+            options: { ...entry.structured.options, effort: liveEffort }
           }
-        : entry
-    )
-  if (isTuiAgent(activeAgent) && !filtered.some((entry) => entry.agent === activeAgent)) {
-    return [
-      {
-        agent: activeAgent,
-        label: structuredAgentLabel(activeAgent),
-        rows: [],
-        surfaces: ['chat'],
-        defaultSurface: 'chat',
-        terminal: {},
-        structured: {},
-        catalog: { origin: 'unknown' },
-        catalogRead: 'settled'
-      },
-      ...filtered
-    ]
-  }
-  return filtered
+        }
+      : entry
+  )
 }
 
 /** The pill's options label; a pick of another agent shows through pendingSwitch, localized. */

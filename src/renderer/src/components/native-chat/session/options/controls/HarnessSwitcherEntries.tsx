@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
@@ -51,34 +52,33 @@ export function useHarnessSwitcherEntries(
   return useAgentLaunchPickerInventory(harnessSwitch.worktreeId, chatModel, true, paneAgent)
 }
 
-let holder: symbol | null = null
+// Shown composers, in mount order; the first holds the read, the next takes it when it leaves.
+const owners: symbol[] = []
+const ownerListeners = new Set<() => void>()
+const subscribeOwners = (listener: () => void) => {
+  ownerListeners.add(listener)
+  return () => ownerListeners.delete(listener)
+}
+export const harnessWarmUpHolder = (): symbol | null => owners[0] ?? null
 
-/** One composer at a time holds the read; its loaded catalogs are dropped once no one observes. */
-export function claimHarnessWarmUp(owner: symbol): boolean {
-  if (holder && holder !== owner) {
-    return false
+/** Registers a shown composer for the warm read; returns its release. */
+export function registerHarnessWarmUp(owner: symbol): () => void {
+  owners.push(owner)
+  ownerListeners.forEach((listener) => listener())
+  return () => {
+    owners.splice(owners.indexOf(owner), 1)
+    ownerListeners.forEach((listener) => listener())
   }
-  holder = owner
-  return true
 }
 
-export function releaseHarnessWarmUp(owner: symbol): void {
-  if (holder === owner) {
-    holder = null
-  }
-}
-
-/** Keeps the switcher's agents read while this composer lives, so even a keyboard first open has them. */
+/** Keeps the switcher's agents read while a composer is shown, so even a keyboard first open has them. */
 export function HarnessSwitcherWarmUp({ harnessSwitch }: { harnessSwitch: HarnessSwitchSource }) {
+  const shown = useAppStateViewActive()
   const [owner] = useState(() => Symbol('harness-warm-up'))
-  const [holding] = useState(() => claimHarnessWarmUp(owner))
-  useEffect(() => {
-    if (holding) {
-      claimHarnessWarmUp(owner)
-    }
-    return () => releaseHarnessWarmUp(owner)
-  }, [owner, holding])
-  return holding ? <WarmEntries harnessSwitch={harnessSwitch} /> : null
+  // Registered on commit, so an abandoned render holds nothing; a hidden chat gives it up.
+  useEffect(() => (shown ? registerHarnessWarmUp(owner) : undefined), [shown, owner])
+  const holder = useSyncExternalStore(subscribeOwners, harnessWarmUpHolder)
+  return holder === owner ? <WarmEntries harnessSwitch={harnessSwitch} /> : null
 }
 
 function WarmEntries({ harnessSwitch }: { harnessSwitch: HarnessSwitchSource }) {

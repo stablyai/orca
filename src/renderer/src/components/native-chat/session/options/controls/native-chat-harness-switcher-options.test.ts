@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import { claimHarnessWarmUp, releaseHarnessWarmUp } from './HarnessSwitcherEntries'
+import { harnessWarmUpHolder, registerHarnessWarmUp } from './HarnessSwitcherEntries'
 import {
   buildHarnessSwitcherChatEntries,
   liveHarnessPick
@@ -16,32 +16,22 @@ const select = (id: string, currentValue: string): SessionOptionDescriptor => ({
   kind: { type: 'select', currentValue, choices: [] }
 })
 
-it('writes the running agent’s model before its levels, only what changed, and sends the rest', () => {
+it('writes the running agent’s model before its levels, and only what changed', () => {
   const fast: SessionOptionDescriptor = {
     ...select('fastMode', ''),
     kind: { type: 'boolean', currentValue: false }
   }
   const live = [select('effort', 'low'), fast, select('model', 'a'), select('mode', 'x')]
-  const pick = liveHarnessPick(
+  const writes = liveHarnessPick(
     { effort: 'high', fastMode: 'true', model: 'b', mode: 'y', serviceTier: 'flex' },
     live
   )
-  expect(pick.writes.map(([row, value]) => [row.id, value])).toEqual([
+  expect(writes.map(([row, value]) => [row.id, value])).toEqual([
     ['model', 'b'],
     ['effort', 'high'],
     ['fastMode', true]
   ])
-  // No live service tier row: the next send carries it.
-  expect(pick.leftover).toEqual({ serviceTier: 'flex' })
-  expect(liveHarnessPick({ model: 'a', effort: 'low' }, live)).toEqual({
-    writes: [],
-    leftover: undefined
-  })
-  // A model without a live level row still gets the picked level, through the send.
-  expect(liveHarnessPick({ model: 'opus', effort: 'max' }, [select('model', 'haiku')])).toEqual({
-    writes: [[select('model', 'haiku'), 'opus']],
-    leftover: { effort: 'max' }
-  })
+  expect(liveHarnessPick({ model: 'a', effort: 'low' }, live)).toEqual([])
 })
 
 it('gives the running agent its live level as the chat default, so no Default level is offered', () => {
@@ -60,16 +50,21 @@ it('gives the running agent its live level as the chat default, so no Default le
   const [live, other] = buildHarnessSwitcherChatEntries([claude, codex], 'claude', 'claude', 'high')
   expect(live.structured.options).toEqual({ effort: 'high' })
   expect(other.structured.options).toBeUndefined()
+  // Before inventory lists the running agent, its stand-in entry carries the level too.
+  const [fallback] = buildHarnessSwitcherChatEntries([codex], 'claude', 'claude', 'high')
+  expect(fallback).toMatchObject({ agent: 'claude', structured: { options: { effort: 'high' } } })
 })
 
-it('lets one composer hold the warm agent read at a time, and the next take it after', () => {
-  const first = Symbol('first')
-  const second = Symbol('second')
-  expect(claimHarnessWarmUp(first)).toBe(true)
-  expect(claimHarnessWarmUp(second)).toBe(false)
-  releaseHarnessWarmUp(second)
-  expect(claimHarnessWarmUp(second)).toBe(false)
-  releaseHarnessWarmUp(first)
-  expect(claimHarnessWarmUp(second)).toBe(true)
-  releaseHarnessWarmUp(second)
+it('hands the warm agent read to the next shown composer when its holder leaves', () => {
+  const [a, b, c] = [Symbol('a'), Symbol('b'), Symbol('c')]
+  const releaseA = registerHarnessWarmUp(a)
+  const releaseB = registerHarnessWarmUp(b)
+  expect(harnessWarmUpHolder()).toBe(a)
+  releaseA()
+  expect(harnessWarmUpHolder()).toBe(b)
+  const releaseC = registerHarnessWarmUp(c)
+  releaseB()
+  expect(harnessWarmUpHolder()).toBe(c)
+  releaseC()
+  expect(harnessWarmUpHolder()).toBeNull()
 })

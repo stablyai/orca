@@ -82,7 +82,12 @@ function HarnessSwitcherBody({
   // Every pick goes on the draft the next send carries; the running agent's also applies now.
   // The surface (Enter, Use) is ignored: the composer only closes, it never opens anything.
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
+  // A live write in flight holds further picks, rail ones too, which it would drop.
+  const writing = live.some((row) => pendingIds.has(row.id))
   const pick: AgentLaunchPickerDropdownPick = (agent, draft, entry) => {
+    if (writing) {
+      return
+    }
     onNotePick()
     const chat = draft && { ...draft, surface: 'chat' as const }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
@@ -92,11 +97,14 @@ function HarnessSwitcherBody({
       lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
       return
     }
-    const { writes, leftover } = liveHarnessPick(picked, live)
-    lastSwitch.current = harnessSwitch.switchTo(agent, leftover)
-    for (const [row, next] of writes) {
-      onSetOption(row, next)
-    }
+    // Applied once the pick is saved, so a refused one changes nothing.
+    const writes = liveHarnessPick(picked, live)
+    lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
+      if (saved) {
+        writes.forEach(([row, next]) => onSetOption(row, next))
+      }
+      return saved
+    })
   }
   return (
     <AgentLaunchPickerDropdown
@@ -104,8 +112,7 @@ function HarnessSwitcherBody({
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
       value={value}
       draftScope={draftScope}
-      // A live write in flight holds further picks, which it would drop.
-      disabled={harnessSwitch.switching || live.some((row) => pendingIds.has(row.id))}
+      disabled={harnessSwitch.switching || writing}
       selectAgentOnTab
       rowPx={COMPOSER_ROW_PX}
       onPaneChange={onPaneChange}

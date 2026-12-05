@@ -179,13 +179,17 @@ it('stays open when the composer refuses the pick', async () => {
 
 it('holds further picks while a live write is in flight', async () => {
   const onSet = vi.fn()
-  render(<Harness onSwitch={vi.fn()} onSet={onSet} hold />)
+  const onSwitch = vi.fn()
+  render(<Harness onSwitch={onSwitch} onSet={onSet} hold />)
   await act(async () => fireEvent.click(screen.getByRole('option', { name: /Opus 5\.5/ })))
   await act(async () => fireEvent.click(screen.getByRole('option', { name: /Sonnet 5\.5/ })))
   expect(onSet.mock.calls).toEqual([['model', 'Opus 5.5']])
   expect(screen.getByRole('option', { name: /Sonnet 5\.5/ }).getAttribute('aria-disabled')).toBe(
     'true'
   )
+  // The rail holds too: Codex is not picked while the write is out.
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onSwitch.mock.calls.filter(([agent]) => agent === 'codex')).toEqual([])
 })
 
 it('keeps the running agent’s CLI update for a model its CLI is too old for', () => {
@@ -227,4 +231,11 @@ it('shows whole model rows at rest, searching, with a pick pending, and both', a
   await act(async () => fireEvent.change(search(), { target: { value: 'GPT' } }))
   states.push(listPx())
   expect(states).toEqual(['whole', 'whole', 'whole', 'whole'])
+})
+
+it('applies nothing live when the composer refuses a running-agent pick', async () => {
+  const onSet = vi.fn()
+  render(<Harness onSwitch={vi.fn()} onSet={onSet} accept={false} />)
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: /Opus 5\.5/ })))
+  expect(onSet).not.toHaveBeenCalled()
 })
