@@ -10,6 +10,7 @@ import { mainDeliveryBreadcrumbs } from '../delivery/debug'
 import { invalidateHiddenRendererPtyTail } from '../delivery/hidden-transition'
 import { ptySizes } from '../delivery/visibility-state'
 import { tryGetProviderForPty } from '../provider/registry'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import type { PtyIpcSession } from '../session'
 
 export function parsePtyResizeTraceId(traceId: unknown): number | undefined {
@@ -38,7 +39,7 @@ export function handleTimedPtyResize(
 
   const sendResizeAck = (payload: PtyResizeAckPayload): void => {
     const sender = event?.sender
-    if (!sender || sender.isDestroyed()) {
+    if (!sender || sender.isDestroyed() || !windowHearsPty(payload.id)) {
       return
     }
     mainDeliveryBreadcrumbs.record(TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.ackSent, {
