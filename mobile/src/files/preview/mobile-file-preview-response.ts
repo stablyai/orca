@@ -37,13 +37,10 @@ export type MobileFilePreviewResult =
       kind: MobileFilePreviewTextKind
     }
   | {
-      status: 'unsupported'
-      message: string
-    }
-  | {
       status: 'error'
       message: string
       reconnect: boolean
+      unsupported?: true
     }
 
 export function normalizeMobileFilePreviewResult(
@@ -76,7 +73,9 @@ export function previewError(message: string): MobileFilePreviewResult {
   const normalized = message.toLowerCase()
   if (normalized === 'binary_file' || normalized.includes('binary_file')) {
     return {
-      status: 'unsupported',
+      status: 'error',
+      unsupported: true,
+      reconnect: false,
       message: translate(
         'files.filePreviewResponse.binaryUnavailable',
         'Binary preview unavailable'

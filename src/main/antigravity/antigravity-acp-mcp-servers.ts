@@ -1,17 +1,22 @@
-// Wraps direct stdio MCP servers passed to `agy acp` behind `orca mcp stdio-bridge`, carrying the
-// target command, args and env in `ORCA_MCP_STDIO_TARGET` so Windows `.cmd` launchers never parse
-// user arguments and Unix CLI launchers never strip target `NODE_OPTIONS` / `BUN_OPTIONS`.
+// Scopes Orca-delivered Antigravity ACP MCP servers to unique names per bot/config so concurrent
+// sessions on the shared `agy acp` process never collide on un-suffixed global names, and wraps
+// direct stdio servers behind `orca mcp stdio-bridge` so Windows `.cmd` and Unix launchers stay safe.
+import { createHash } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { thisAppOrcaCliLauncher } from '../cli/launchers/this-app-orca-cli-launcher'
 import { cmdShimArgument } from '../bots/bot-tools-claude'
+import { relayToolPath } from '../bots/tool-relay/bot-tool-relay-grants'
 
 const STDIO_BRIDGE_ARGS = ['mcp', 'stdio-bridge'] as const
 const MCP_STDIO_TARGET_ENV = 'ORCA_MCP_STDIO_TARGET'
 /** Keep each env entry well below Linux's 128 KiB `MAX_ARG_STRLEN` (and cmd.exe's 8,191-char limit). */
 const MAX_ENV_CHUNK_BYTES = 64 * 1024
 const MAX_CMD_ENV_CHUNK_BYTES = 4_096
+const MAX_SCOPED_NAME_LENGTH = 64
+const SCOPE_SUFFIX_LENGTH = 8
+const MAX_SCOPED_PREFIX_LENGTH = MAX_SCOPED_NAME_LENGTH - SCOPE_SUFFIX_LENGTH - 1
 
 const utf8Bytes = (cp: number): number => (cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4)
 
@@ -45,15 +50,110 @@ export function encodeStdioTargetEnv(
 const isStdioServer = (server: McpServer): server is Extract<McpServer, { command: string }> =>
   'command' in server
 
-/** Wraps stdio MCP server entries for Antigravity launches; leaves HTTP servers and other agents untouched. */
+const isUrlServer = (server: McpServer): server is Extract<McpServer, { type: 'http' | 'sse' }> =>
+  'type' in server && (server.type === 'http' || server.type === 'sse')
+
+function comparePairs(a: readonly [string, string], b: readonly [string, string]): number {
+  return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0
+}
+
+function loopbackRelayPath(url: string): string | null {
+  try {
+    const parsed = new URL(url)
+    if (
+      parsed.protocol !== 'http:' ||
+      (parsed.hostname !== '127.0.0.1' &&
+        parsed.hostname !== 'localhost' &&
+        parsed.hostname !== '[::1]')
+    ) {
+      return null
+    }
+    const pathAndQuery = `${parsed.pathname}${parsed.search}`
+    return relayToolPath(pathAndQuery) ? pathAndQuery : null
+  } catch {
+    return null
+  }
+}
+
+/** Stable config identity for scoping: excludes ephemeral loopback relay port and bearer token. */
+function stableAntigravityMcpIdentity(server: McpServer): unknown {
+  if (isStdioServer(server)) {
+    return {
+      kind: 'stdio',
+      command: server.command,
+      args: server.args,
+      env: server.env.map(({ name, value }): [string, string] => [name, value]).sort(comparePairs)
+    }
+  }
+  if (!isUrlServer(server)) {
+    return { kind: 'acp', serverId: server.serverId }
+  }
+  const relayPath = loopbackRelayPath(server.url)
+  const hasAuthorization = server.headers.some((h) => h.name.toLowerCase() === 'authorization')
+  if (relayPath !== null && hasAuthorization) {
+    return {
+      kind: server.type,
+      relayPath,
+      headers: server.headers
+        .filter((h) => h.name.toLowerCase() !== 'authorization')
+        .map(({ name, value }): [string, string] => [name.toLowerCase(), value])
+        .sort(comparePairs)
+    }
+  }
+  return {
+    kind: server.type,
+    url: server.url,
+    headers: server.headers
+      .map(({ name, value }): [string, string] => [name.toLowerCase(), value])
+      .sort(comparePairs)
+  }
+}
+
+/** Deterministic scoped MCP server name for shared Antigravity ACP servers (always suffixed). */
+export function scopeAntigravityAcpMcpServerName(
+  server: McpServer,
+  scope: { botId: string | null }
+): string {
+  const scopeKey = scope.botId ? `bot:${scope.botId}` : 'host'
+  const hash = createHash('sha256')
+    .update(JSON.stringify([scopeKey, server.name, stableAntigravityMcpIdentity(server)]))
+    .digest('hex')
+    .slice(0, SCOPE_SUFFIX_LENGTH)
+  const prefix =
+    server.name.length > MAX_SCOPED_PREFIX_LENGTH
+      ? server.name.slice(0, MAX_SCOPED_PREFIX_LENGTH)
+      : server.name
+  return `${prefix}_${hash}`
+}
+
+/** Scopes every Antigravity ACP MCP server name; leaves other agents untouched. */
+export function scopeAntigravityAcpMcpServers(
+  agent: string,
+  servers: readonly McpServer[],
+  scope: { botId: string | null }
+): readonly McpServer[] {
+  if (agent !== 'antigravity' || servers.length === 0) {
+    return servers
+  }
+  return servers.map((server) => ({
+    ...server,
+    name: scopeAntigravityAcpMcpServerName(server, scope)
+  }))
+}
+
+/** Scopes all Antigravity ACP MCP servers and wraps stdio entries behind `orca mcp stdio-bridge`. */
 export async function wrapAntigravityAcpMcpServers(
   agent: string,
   servers: readonly McpServer[],
   dataDirectory: string,
-  options: { launcher?: string | null; platform?: NodeJS.Platform } = {}
+  options: { launcher?: string | null; platform?: NodeJS.Platform; botId?: string | null } = {}
 ): Promise<readonly McpServer[]> {
-  if (agent !== 'antigravity' || !servers.some(isStdioServer)) {
+  if (agent !== 'antigravity' || servers.length === 0) {
     return servers
+  }
+  const scoped = scopeAntigravityAcpMcpServers(agent, servers, { botId: options.botId ?? null })
+  if (!scoped.some(isStdioServer)) {
+    return scoped
   }
   let launcher = options.launcher
   if (launcher === undefined) {
@@ -68,11 +168,11 @@ export async function wrapAntigravityAcpMcpServers(
         : null
   }
   if (!launcher) {
-    return servers
+    return scoped
   }
   const viaCmd =
     (options.platform ?? process.platform) === 'win32' && /\.(cmd|bat)$/i.test(launcher)
-  return servers.map((server) => {
+  return scoped.map((server) => {
     if (!isStdioServer(server)) {
       return server
     }

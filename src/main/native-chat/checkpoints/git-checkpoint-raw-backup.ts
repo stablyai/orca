@@ -47,19 +47,20 @@ function errorCode(error: unknown): unknown {
 export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
-  private readonly startedAtNs: bigint
   private counter = 0
 
-  private constructor(readonly backupDir: string) {
-    // Round up 1 ms so sub-millisecond filesystem mtimeNs from before create() never compares newer.
-    this.startedAtNs = BigInt(Date.now() + 1) * 1_000_000n
-  }
+  private constructor(
+    readonly backupDir: string,
+    private readonly startedAtNs: bigint
+  ) {}
 
   static async create(parentDir: string, operationId: string): Promise<RawWorkspaceBackup> {
     const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
     const dir = path.join(parentDir, `orca-rewind-backup-${safeOp}-${randomUUID().slice(0, 8)}`)
     await mkdir(dir, { recursive: true })
-    return new RawWorkspaceBackup(dir)
+    // Stamp the start with the workspace's own filesystem clock (same device): Windows file times
+    // run ~1 ms ahead of Date.now(), which flagged files written just before rewind as edited.
+    return new RawWorkspaceBackup(dir, (await lstat(dir, { bigint: true })).mtimeNs)
   }
 
   /** Record a file/symlink/directory (or blocking ancestor) before `git restore` overwrites it. */

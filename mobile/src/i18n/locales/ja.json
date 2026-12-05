@@ -2409,7 +2409,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "ファイル一覧に戻る",
-      "chooseWorkspaceFile": "このワークスペース内のファイルを選択してください。",
       "discard": "破棄",
       "discardMessage": "未保存の編集内容は失われます。",
       "discardMessageSaving": "進行中の保存は完了しない可能性があります。未保存の編集内容は失われます。",
@@ -5515,7 +5514,8 @@
       "trustFailed": "セットアップスクリプトの信頼設定に失敗しました。"
     },
     "worktreeCreateRetry": {
-      "createFailed": "ワークスペースの作成に失敗しました"
+      "createFailed": "ワークスペースの作成に失敗しました",
+      "hostBusy": "このホストは混み合っています。しばらくしてから、もう一度お試しください。"
     },
     "jiraConnect": {
       "title": "Jira を接続",

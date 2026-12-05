@@ -22425,7 +22425,9 @@
           "gitListFailed": "Git はワークツリーをリストできませんでした",
           "multipleErrorsWithMore_other": "{{count}} 件のリポジトリ（{{names}}、ほか {{moreCount}} 件）を確認できませんでした。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
           "multipleErrorsCount_other": "{{count}} 件のリポジトリ（{{names}}）を確認できませんでした。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
-          "readyCount_other": "{{count}} 件のワークスペースが見つかりました。"
+          "readyCount_other": "{{count}} 件のワークスペースが見つかりました。",
+          "pairedServerDisconnected": "ペアリング済みの Orca サーバーとの接続が切断されています。",
+          "pairedScanStreamClosed": "ワークスペースのクリーンアップスキャンのストリームが閉じられました"
         },
         "relativeTime": {
           "never": "一度もない",
@@ -24061,6 +24063,38 @@
       "hoverReadFailed": "ホバー中の要素を読み取れませんでした",
       "noHover": "ホバー中の要素がありません",
       "copyFailed": "コピーできませんでした"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} が{{permission}}を要求しましたが、Orca が拒否しました。",
+        "deniedFromThisPage": "このページが{{permission}}を要求しましたが、Orca が拒否しました。",
+        "media": "カメラまたはマイクへのアクセス",
+        "pointerLock": "ポインターロック",
+        "storageAccess": "このページに埋め込まれている間の自身の Cookie とストレージへのアクセス",
+        "topLevelStorageAccess": "埋め込みサイトに代わる Cookie へのアクセス",
+        "geolocation": "位置情報",
+        "notifications": "通知",
+        "clipboardRead": "クリップボードへのアクセス",
+        "idleDetection": "アイドル状態の検出許可",
+        "displayCapture": "画面キャプチャの許可",
+        "windowManagement": "画面情報とマルチスクリーンでのウィンドウ配置",
+        "keyboardLock": "キーボード入力のキャプチャ許可",
+        "openExternal": "Orca の外部でリンクを開く許可",
+        "fileSystem": "ファイルまたはフォルダへのアクセス",
+        "hid": "接続されたヒューマンインターフェースデバイスへのアクセス",
+        "usb": "USB デバイスへのアクセス",
+        "serial": "シリアルデバイスへのアクセス",
+        "midi": "MIDI デバイスへのアクセス",
+        "midiSysex": "システム排他 MIDI メッセージへのアクセス",
+        "mediaKeySystem": "保護されたメディア再生へのアクセス",
+        "speakerSelection": "音声出力デバイスの選択許可"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} が既定のブラウザで新しいウィンドウを開きました。",
+        "openedExternalFromSite": "サイトが既定のブラウザで新しいウィンドウを開きました。",
+        "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
+        "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
+      }
     }
   },
   "runtimeRpc": {
@@ -25011,6 +25045,8 @@
       "transcriptTooLarge": "{{label}} の会話が大きすぎるため、セッション履歴に読み込めません。{{label}} で直接再開してみてください。",
       "openCodeScannerUnavailable": "バックグラウンドスキャナーを起動できなかったため、OpenCode の履歴をスキップしました。アプリの応答性は保たれています。",
       "openCodeScanIncomplete": "OpenCode の履歴スキャンが完了しませんでした: {{detail}}",
+      "orcaJournalScannerUnavailable": "スキャナーを起動できなかったため、Orca のチャット履歴をスキップしました。",
+      "orcaJournalScanIncomplete": "Orca のチャット履歴スキャンが完了しませんでした: {{detail}}",
       "openCodeWslReaderPreparing": "WSL 用 SQLite リーダーを準備しています。セットアップ完了後に Vault を更新してください。",
       "openCodeWslReaderNotPrepared": "WSL 用 SQLite リーダーの準備ができていません。Vault を更新して再試行してください。",
       "openCodeDatabaseBusy": "{{label}} が現在 {{name}} に書き込み中のため、履歴をスキップしました。次回の更新時に再度読み取ります。",
@@ -30818,6 +30854,7 @@
     "caughtUp": "すべて確認済みです",
     "caughtUpDetail": "返信待ちの Agent、対応が必要なボットのタスク、完了した作業がここに表示されます。実行中の Agent はワークスペースカードに表示されます。",
     "itemNeedsYou": "要対応",
+    "itemNoLongerNeedsYou": "対応不要になりました",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応",
     "rowCount_other": "{{count}} 件"

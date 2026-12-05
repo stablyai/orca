@@ -2409,7 +2409,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "返回檔案",
-      "chooseWorkspaceFile": "請選擇此工作區內的檔案。",
       "discard": "放棄",
       "discardMessage": "未儲存的編輯內容將會遺失。",
       "discardMessageSaving": "正在進行的儲存可能無法完成。未儲存的編輯將會遺失。",
@@ -5516,7 +5515,8 @@
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
-      "createFailed": "建立工作區失敗"
+      "createFailed": "建立工作區失敗",
+      "hostBusy": "此主機忙碌中，請稍後再試一次。"
     },
     "jiraConnect": {
       "title": "連接 Jira",

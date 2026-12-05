@@ -3482,9 +3482,114 @@ html.native-shell .app-layout {
   animation: collapsible-up 180ms ease-out;
 }
 
+/* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
+.orca-collapse-mounted {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.orca-collapse-mounted[data-state='closed'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.orca-collapse-mounted[data-animated='true'] {
+  transition:
+    grid-template-rows 200ms ease-out,
+    opacity 180ms ease-out;
+}
+
+.orca-collapse-mounted[data-animated='true'][data-state='closed'] {
+  transition-duration: 180ms;
+}
+
+@starting-style {
+  .orca-collapse-mounted[data-animated='true'][data-state='open'] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* Horizontal panel collapse (diff file trees, TOC, review rails). */
+.orca-collapse-x {
+  display: grid;
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+.orca-collapse-x[data-state='closed'] {
+  grid-template-columns: 0fr;
+  opacity: 0;
+}
+
+.orca-collapse-x[data-animated='true'] {
+  transition:
+    grid-template-columns 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 160ms ease-out;
+}
+
+.orca-collapse-x[data-animated='true'][data-state='closed'] {
+  transition-duration: 180ms;
+}
+
+@starting-style {
+  .orca-collapse-x[data-animated='true'][data-state='open'] {
+    grid-template-columns: 0fr;
+    opacity: 0;
+  }
+}
+
+/* Animate native <details> disclosures smoothly across comments, markdown, and settings. */
+details {
+  interpolate-size: allow-keywords;
+}
+
+details::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: clip;
+  transition:
+    block-size 200ms ease-out,
+    opacity 180ms ease-out,
+    content-visibility 200ms allow-discrete;
+}
+
+details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+  overflow-clip-margin: 6px;
+}
+
+/* Element-scoped View Transitions for virtualized list folds. */
+[data-list-fold-viewport]:active-view-transition-type(list-fold)::view-transition-group(*) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-list-fold-viewport]:active-view-transition-type(list-fold)::view-transition-old(root),
+[data-list-fold-viewport]:active-view-transition-type(list-fold)::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .collapsible-height-content[data-state='open'],
   .collapsible-height-content[data-state='closed'] {
+    animation: none;
+  }
+
+  .orca-collapse-mounted,
+  .orca-collapse-mounted[data-animated='true'],
+  .orca-collapse-x,
+  .orca-collapse-x[data-animated='true'],
+  details::details-content {
+    transition: none;
+  }
+
+  [data-list-fold-viewport]::view-transition-group(*),
+  [data-list-fold-viewport]::view-transition-old(*),
+  [data-list-fold-viewport]::view-transition-new(*) {
     animation: none;
   }
 }

@@ -355,6 +355,8 @@
       "transcriptTooLarge": "Uma conversa de {{label}} é grande demais para carregar no Histórico de sessões. Tente retomá-la diretamente no {{label}}.",
       "openCodeScannerUnavailable": "O histórico do OpenCode foi ignorado porque seu verificador em segundo plano não pôde ser iniciado; o aplicativo continua respondendo.",
       "openCodeScanIncomplete": "A verificação do histórico do OpenCode não foi concluída: {{detail}}",
+      "orcaJournalScannerUnavailable": "O histórico de chats do Orca foi ignorado porque seu verificador não pôde ser iniciado.",
+      "orcaJournalScanIncomplete": "A verificação do histórico de chats do Orca não foi concluída: {{detail}}",
       "openCodeWslReaderPreparing": "Preparando o leitor SQLite do WSL. Atualize o Vault após a conclusão da configuração.",
       "openCodeWslReaderNotPrepared": "O leitor SQLite do WSL não está preparado. Atualize o Vault para tentar novamente.",
       "openCodeDatabaseBusy": "{{label}} está gravando em {{name}}, por isso seu histórico foi ignorado. Ele será lido novamente na próxima atualização.",
@@ -1660,6 +1662,38 @@
       "hoverReadFailed": "Não foi possível ler o elemento sob o cursor",
       "noHover": "Nenhum elemento sob o cursor",
       "copyFailed": "Não foi possível copiar"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} pediu {{permission}}, e o Orca negou.",
+        "deniedFromThisPage": "Esta página pediu {{permission}}, e o Orca negou.",
+        "media": "acesso à câmera ou ao microfone",
+        "pointerLock": "bloqueio do ponteiro",
+        "storageAccess": "acesso aos próprios cookies e armazenamento em conteúdo incorporado nesta página",
+        "topLevelStorageAccess": "acesso a cookies em nome de um site incorporado",
+        "geolocation": "sua localização",
+        "notifications": "notificações",
+        "clipboardRead": "acesso à sua área de transferência",
+        "idleDetection": "permissão para detectar quando você está inativo",
+        "displayCapture": "permissão para capturar sua tela",
+        "windowManagement": "informações da tela e posicionamento de janelas em várias telas",
+        "keyboardLock": "permissão para capturar entradas do teclado",
+        "openExternal": "permissão para abrir um link fora do Orca",
+        "fileSystem": "acesso aos seus arquivos ou pastas",
+        "hid": "acesso a um dispositivo de interface humana conectado",
+        "usb": "acesso a um dispositivo USB",
+        "serial": "acesso a um dispositivo serial",
+        "midi": "acesso aos seus dispositivos MIDI",
+        "midiSysex": "acesso a mensagens MIDI exclusivas do sistema",
+        "mediaKeySystem": "acesso à reprodução de mídia protegida",
+        "speakerSelection": "permissão para escolher um dispositivo de saída de áudio"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} abriu uma nova janela no seu navegador padrão.",
+        "openedExternalFromSite": "Um site abriu uma nova janela no seu navegador padrão.",
+        "blockedFromOrigin": "{{origin}} tentou abrir um pop-up que o Orca não suporta aqui.",
+        "blockedFromSite": "Um site tentou abrir um pop-up que o Orca não suporta aqui."
+      }
     }
   },
   "settings": {
@@ -24596,7 +24630,9 @@
           "multipleErrorsCount_many": "Não foi possível verificar {{count}} repositórios ({{names}}). Alguns espaços de trabalho podem estar faltando. Atualize para tentar novamente.",
           "readyCount_one": "{{count}} espaço de trabalho encontrado.",
           "readyCount_other": "{{count}} espaços de trabalho encontrados.",
-          "readyCount_many": "{{count}} espaços de trabalho encontrados."
+          "readyCount_many": "{{count}} espaços de trabalho encontrados.",
+          "pairedServerDisconnected": "O servidor Orca pareado está desconectado.",
+          "pairedScanStreamClosed": "O fluxo da varredura de limpeza de espaços de trabalho foi fechado"
         },
         "relativeTime": {
           "never": "Nunca",
@@ -32155,6 +32191,7 @@
     "caughtUp": "Tudo em dia",
     "caughtUpDetail": "Agentes esperando por você, bots com tarefas para você e trabalho concluído aparecem aqui. Agentes em execução permanecem nos cartões de espaço de trabalho.",
     "itemNeedsYou": "Precisa de você",
+    "itemNoLongerNeedsYou": "Não precisa mais de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer",
     "rowCount_one": "{{count}} item",
