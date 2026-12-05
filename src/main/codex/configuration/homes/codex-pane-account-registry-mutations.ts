@@ -69,6 +69,10 @@ export class CodexPaneAccountRegistryMutations {
     return registry
   }
 
+  getPendingRecord(ptyId: string): CodexPaneAccountRecord | null | undefined {
+    return this.pending.get(ptyId)
+  }
+
   persistReconciliation(registry: CodexPaneAccountRegistryFile, changed: boolean): void {
     if (!changed) {
       return

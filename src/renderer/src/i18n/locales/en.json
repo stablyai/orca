@@ -26256,6 +26256,9 @@
     "close": "Close"
   },
   "terminal": {
+    "codexRestart": {
+      "sharedWindowsHistory": "Orca can’t safely restart Codex with shared history on Windows."
+    },
     "recentImages": {
       "pasted": "Pasted image",
       "open": "Open preview",

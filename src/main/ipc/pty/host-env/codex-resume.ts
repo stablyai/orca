@@ -11,6 +11,8 @@ import type { CodexSessionResumePreparation } from '../../../codex/history/resum
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, codexHomePathsEqual } from './codex-home'
 import type { PrepareCodexSessionResume } from './types'
 
+export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
+
 export type CodexResumeLaunch = {
   codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null
   command: string | undefined
@@ -31,6 +33,7 @@ export type PrepareCodexResumeHomeArgs = {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
+  accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
 export function prepareCodexResumeHome(
@@ -50,6 +53,7 @@ export function prepareCodexResumeHome(
       providerSession,
       target: args.target,
       launchEnv: args.launchEnv,
+      accountRestart: args.accountRestart,
       ...(args.useSelectedAccount ? { useSelectedAccount: true } : {})
     })
   }

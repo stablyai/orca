@@ -26,6 +26,10 @@ import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 const MAX_TARGET_ID_CHARS = 64 * 1024
 
 export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspection {
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    return this.client.isConnected() && this.ptyInventory.hasProvenWslPty(id, expectedIncarnationId)
+  }
+
   async listProcesses(opts?: {
     deadlineMs?: number
     ptyIds?: readonly string[]
@@ -54,6 +58,8 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
           const admission = new PtyProcessListAdmission()
           const processes: PtyProcessInfo[] = []
           const aliveSessionIds = new Map<string, string | undefined>()
+          const wslIncarnations =
+            inventory && process.platform === 'win32' ? new Map<string, string>() : undefined
           for (const session of result.sessions) {
             if (requested && !requested.has(session.sessionId)) {
               continue
@@ -61,32 +67,39 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
             if (!session.isAlive) {
               continue
             }
+            const duplicate = wslIncarnations && aliveSessionIds.has(session.sessionId)
             aliveSessionIds.set(session.sessionId, session.incarnationId)
             const { worktreeId } = parsePtySessionId(session.sessionId)
-            processes.push(
-              admission.admit({
-                id: session.sessionId,
-                ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
-                ...(session.pid ? { rootProcessId: session.pid } : {}),
-                // Spawn cwd remains authoritative until the daemon reports live cwd.
-                cwd: session.cwd ?? this.initialCwds.get(session.sessionId) ?? '',
-                // The listing carries no title; attach seeds the live one from the daemon snapshot.
-                title: '',
-                ...(session.foregroundProcess
-                  ? { foregroundProcess: session.foregroundProcess }
-                  : {}),
-                ...(worktreeId ? { worktreeId } : {}),
-                ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
-                ...(session.paneKey ? { paneKey: session.paneKey } : {}),
-                ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {}),
-                ...(session.wslGuestRoot ? { wslGuestRoot: session.wslGuestRoot } : {}),
-                ...(session.state === 'exiting' ? { exiting: true as const } : {}),
-                ...this.validatedAgentSessionOwners(session.agentSessionOwners)
-              })
-            )
+            const process = admission.admit({
+              id: session.sessionId,
+              ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
+              ...(session.pid ? { rootProcessId: session.pid } : {}),
+              // Spawn cwd remains authoritative until the daemon reports live cwd.
+              cwd: session.cwd ?? this.initialCwds.get(session.sessionId) ?? '',
+              // The listing carries no title; attach seeds the live one from the daemon snapshot.
+              title: '',
+              ...(session.foregroundProcess
+                ? { foregroundProcess: session.foregroundProcess }
+                : {}),
+              ...(worktreeId ? { worktreeId } : {}),
+              ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
+              ...(session.paneKey ? { paneKey: session.paneKey } : {}),
+              ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {}),
+              ...(session.wslGuestRoot ? { wslGuestRoot: session.wslGuestRoot } : {}),
+              ...(session.state === 'exiting' ? { exiting: true as const } : {}),
+              ...this.validatedAgentSessionOwners(session.agentSessionOwners)
+            })
+            processes.push(process)
+            if (wslIncarnations) {
+              if (duplicate) {
+                wslIncarnations.delete(process.id)
+              } else if (process.incarnationId && process.wslDistro?.trim() && !process.exiting) {
+                wslIncarnations.set(process.id, process.incarnationId)
+              }
+            }
           }
           if (inventory) {
-            this.ptyInventory.commit(inventory, aliveSessionIds)
+            this.ptyInventory.commit(inventory, aliveSessionIds, wslIncarnations)
             this.publishAuditObservation(
               recordAuthenticatedInventory(this.auditContext, this.exactDaemonIncarnation)
             )
