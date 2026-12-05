@@ -2,6 +2,8 @@ import { vi } from 'vitest'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import type { DiffCommentBaseMutation } from '../../../../../shared/file-review/diff-comment-mutation'
 import { applyDiffCommentWrite } from '../../../../../shared/file-review/diff-comment-mutation'
+import type { FolderDiffCommentMergeRequest } from '../../../../../shared/file-review/folder-diff-comment-merge'
+import { mergeFolderDiffCommentsOnHost } from '../../../../../shared/file-review/folder-diff-comment-merge-operation'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -71,6 +73,8 @@ export function folder(diffComments: DiffComment[], id = FOLDER_ID): FolderWorks
   }
 }
 
+const folderRows = () => [folder(host.notes), ...host.otherFolders]
+
 export const folderWorkspaces = {
   update: vi.fn(async ({ updates }: { updates: Updates }) => {
     await applyWrite(updates)
@@ -79,7 +83,25 @@ export const folderWorkspaces = {
   get: vi.fn(async ({ folderWorkspaceId }: { folderWorkspaceId: string }) =>
     folderWorkspaceId === FOLDER_ID ? folder(host.notes) : null
   ),
-  list: vi.fn(async () => [folder(host.notes), ...host.otherFolders])
+  list: vi.fn(async () => folderRows()),
+  mergeDiffComments: vi.fn(async (request: FolderDiffCommentMergeRequest) =>
+    mergeFolderDiffCommentsOnHost(
+      {
+        rows: folderRows,
+        visibleRows: folderRows,
+        assertWritable: () => {},
+        update: (id, updates) => {
+          if (id !== FOLDER_ID) {
+            return null
+          }
+          host.notes = applyDiffCommentWrite(host.notes, updates) ?? host.notes
+          return folder(host.notes)
+        },
+        notify: () => {}
+      },
+      request
+    )
+  )
 }
 vi.stubGlobal('window', {
   api: { worktrees: { updateMeta }, folderWorkspaces, ui: { set: vi.fn() } }

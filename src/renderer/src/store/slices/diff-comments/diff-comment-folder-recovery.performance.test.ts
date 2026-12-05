@@ -21,18 +21,27 @@ describe('folder review-note recovery read', () => {
   it.each([50, 500])('reads one folder row with %i other folders listed', async (count) => {
     host.otherFolders = otherFolders(count)
     const store = createFolderStore([note('a', undefined, FOLDER_KEY)])
-    host.dropNextAck = true
-    await store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'First edit')
     vi.clearAllMocks()
+    host.dropNextAck = true
+    await expect(store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'First edit')).resolves.toBe(
+      false
+    )
 
-    await store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'Second edit')
+    await expect(
+      store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'Second edit')
+    ).resolves.toBe(true)
 
-    const results = await Promise.all([
-      ...folderWorkspaces.get.mock.results.map((r) => r.value),
-      ...folderWorkspaces.list.mock.results.map((r) => r.value)
-    ])
-    const rowsRead = results.flat().filter(Boolean).length
-    expect(rowsRead).toBe(1)
+    const reads = folderWorkspaces.mergeDiffComments.mock.calls.flatMap(([request], index) =>
+      request.mode === 'read' ? [folderWorkspaces.mergeDiffComments.mock.results[index].value] : []
+    )
+    expect(reads).toHaveLength(1)
+    expect(await reads[0]).toMatchObject({
+      outcome: 'read',
+      folderWorkspaceId: 'folder-1',
+      snapshot: [expect.objectContaining({ id: 'a' })]
+    })
+    expect(folderWorkspaces.get).not.toHaveBeenCalled()
+    expect(folderWorkspaces.list).not.toHaveBeenCalled()
   })
 
   it('leaves no recovery read behind for a copy a catalog replacement dropped', async () => {
@@ -47,5 +56,8 @@ describe('folder review-note recovery read', () => {
     await store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'Second edit')
 
     expect(folderWorkspaces.get).not.toHaveBeenCalled()
+    expect(
+      folderWorkspaces.mergeDiffComments.mock.calls.filter(([request]) => request.mode === 'read')
+    ).toEqual([])
   })
 })

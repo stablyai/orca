@@ -868,6 +868,7 @@
     "folderWorkspace.create",
     "folderWorkspace.delete",
     "folderWorkspace.getPathStatus",
+    "folderWorkspace.mergeDiffComments",
     "folderWorkspace.update",
     "github.project.clearItemField",
     "github.project.listAccessible",

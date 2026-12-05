@@ -1,5 +1,5 @@
 // @orca-isolated-worker: stubs `window` at load and shares its mock objects with every importer.
-import { vi } from 'vitest'
+import { vi, type Mock } from 'vitest'
 import { createModelHost, type HostKind } from './folder-note-test-model-host'
 import { create } from 'zustand'
 import type { AppState } from '../../types'
@@ -51,7 +51,7 @@ export function note(id: string, body: string, lineNumber = 1): DiffComment {
   }
 }
 
-export const folderWorkspacesApi = {
+export const folderWorkspacesApi: Record<'update' | 'mergeDiffComments' | 'list', Mock> = {
   update: vi.fn(),
   mergeDiffComments: vi.fn(),
   list: vi.fn()
