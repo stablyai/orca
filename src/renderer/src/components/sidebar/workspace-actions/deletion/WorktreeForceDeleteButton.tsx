@@ -123,7 +123,7 @@ export function WorktreeForceDeleteButton({
     >
       <ButtonGroup
         ref={groupRef}
-        className={fullWidth ? 'w-full' : undefined}
+        className={fullWidth ? 'w-full' : 'max-w-full'}
         onBlur={(event) => {
           if (
             event.relatedTarget instanceof HTMLElement &&
@@ -139,7 +139,7 @@ export function WorktreeForceDeleteButton({
           variant="destructive"
           size={size}
           disabled={disabled || isSaving}
-          className={fullWidth ? 'min-w-0 flex-1' : undefined}
+          className={fullWidth ? 'min-w-0 flex-1' : 'min-w-0 shrink'}
           onClick={forceDelete}
         >
           {children ?? t('auto.components.sidebar.delete.worktree.flow.2b20ce87b3', 'Force Delete')}
