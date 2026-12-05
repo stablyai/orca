@@ -27,7 +27,6 @@ import {
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recomputeOn } from '@/lib/recompute-on'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
@@ -89,9 +88,6 @@ export function useStructuredAgentSessionOptionState(args: {
     [agent, sessionId, hostKey, identity, controller]
   )
   const acceptedSupport = recomputeOn([readerSnapshot], () => reader.supportFor(owner))
-  const accountSwitchingEnabled = useAppStateValue((state) =>
-    target.kind === 'local' ? state.settings?.experimentalAccountSwitching === true : undefined
-  )
   // Projected once per accepted answer so consumers keep stable references between answers.
   const conversationSupport = useMemo(
     () =>
@@ -109,10 +105,7 @@ export function useStructuredAgentSessionOptionState(args: {
             canSwitchAccount: acceptedSupport.result.canSwitchAccount === true,
             canSwitchAntigravityAccount:
               acceptedSupport.result.canSwitchAntigravityAccount === true,
-            accountRecovery:
-              accountSwitchingEnabled !== false
-                ? acceptedSupport.result.accountRecovery
-                : undefined,
+            accountRecovery: acceptedSupport.result.accountRecovery,
             rewind: acceptedSupport.result.rewind ?? {
               supported: false as const,
               reason: 'unsupported' as const
@@ -121,7 +114,7 @@ export function useStructuredAgentSessionOptionState(args: {
             fence: acceptedSupport.fence
           }
         : null,
-    [acceptedSupport, accountSwitchingEnabled]
+    [acceptedSupport]
   )
   const contextRefresh = conversationSupport?.contextUsage ? (args.unloadedTurnRevisions ?? 0) : 0
   const {
@@ -204,17 +197,9 @@ export function useStructuredAgentSessionOptionState(args: {
   )
 
   const seenContextRefresh = useRef(contextRefresh)
-  const lastAccountSwitchingEnabled = useRef(accountSwitchingEnabled)
-  useEffect(() => {
-    if (lastAccountSwitchingEnabled.current !== accountSwitchingEnabled) {
-      lastAccountSwitchingEnabled.current = accountSwitchingEnabled
-      rereadOptions()
-    }
-  }, [accountSwitchingEnabled, rereadOptions])
   const orderHostId = getRuntimeTargetHostId(target)
   const watchesAccountOrder =
-    target.kind === 'environment' ||
-    (accountSwitchingEnabled && (agent === 'claude' || agent === 'codex'))
+    target.kind === 'environment' || agent === 'claude' || agent === 'codex'
   useEffect(
     () =>
       watchesAccountOrder

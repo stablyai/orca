@@ -1,12 +1,15 @@
 import { spawnProcess } from '@orca/process-host'
 import type { Writable } from 'node:stream'
+import { recordConptySpawnStartedAt } from '../../windows/conpty-spawn-time'
 import { getPtyActiveProcessLimit } from '../../windows/windows-pty-process-limit'
 import { RustPtyHandle, type RustPtyBridgeTransport } from './rust-pty-handle'
 import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
 import { attachPtySpawnRetirement } from './rust-pty-spawn-retirement'
 import {
-  encodeEnvPairs,
+  buildRustPtySpawnPayload,
   isRecord,
+  parseHostEventMessage,
+  resolveBundledConptyDllPath,
   RustPtyFrameDecoder,
   type BufferedPtyEvent,
   type DecodedHostFrame,
@@ -17,7 +20,7 @@ export type { RustPtySpawnOptions }
 
 const DEFAULT_RPC_TIMEOUT_MS = 10_000
 const DISPOSE_RETIREMENT_TIMEOUT_MS = 15_000
-const FORCE_KILL_GRACE_MS = 750
+const FORCE_KILL_GRACE_MS = 1_500
 
 export class RustPtyHostClient {
   private readonly child: ReturnType<typeof spawnProcess>
@@ -27,6 +30,7 @@ export class RustPtyHostClient {
   private readonly handles = new Map<number, RustPtyHandle>()
   private readonly earlyEvents = new Map<number, BufferedPtyEvent[]>()
   private readonly transport: RustPtyBridgeTransport
+  private readonly conptyDllPathPromise: Promise<string | undefined>
   private nextPtyId = 1
   private closed = false
   private shuttingDown = false
@@ -37,6 +41,7 @@ export class RustPtyHostClient {
 
   constructor(binaryPath: string, onClosed: () => void) {
     this.onClosed = onClosed
+    this.conptyDllPathPromise = resolveBundledConptyDllPath(binaryPath)
     this.child = spawnProcess({
       program: binaryPath,
       args: ['--pty-bridge'],
@@ -46,8 +51,13 @@ export class RustPtyHostClient {
     if (!stdin || !stdout || !stderr) {
       throw new Error('orca-terminal-host spawned without stdio pipes')
     }
+    const failClosed = (error: unknown): void => {
+      if (!this.closed) {
+        this.closeInternal(error instanceof Error ? error : new Error(String(error)))
+      }
+    }
     this.stdin = stdin
-    this.rpc = new RustPtyRpcChannel(stdin, () => this.closed)
+    this.rpc = new RustPtyRpcChannel(stdin, () => this.closed, failClosed)
 
     this.transport = {
       isClosed: () => this.closed,
@@ -59,6 +69,7 @@ export class RustPtyHostClient {
       unregisterHandle: (ptyId) => {
         this.handles.delete(ptyId)
         this.earlyEvents.delete(ptyId)
+        this.rpc.dropPtyWrites(ptyId)
       }
     }
 
@@ -67,7 +78,7 @@ export class RustPtyHostClient {
       try {
         frames = this.decoder.push(chunk)
       } catch (error) {
-        this.closeInternal(error instanceof Error ? error : new Error(String(error)))
+        failClosed(error)
         return
       }
       for (const frame of frames) {
@@ -93,7 +104,8 @@ export class RustPtyHostClient {
         console.warn(`[rust-pty-host] ${text}`)
       }
     })
-    this.stdin.on('error', () => {})
+    this.stdin.on('error', failClosed)
+    this.stdin.once('close', () => failClosed(new Error('orca-terminal-host stdin closed')))
     this.child.once('error', (error) => this.closeInternal(error))
     this.child.once('close', (code, signal) => {
       this.childExited = true
@@ -135,13 +147,24 @@ export class RustPtyHostClient {
     const ptyId = this.nextPtyId++
     const cols = Math.max(1, Math.trunc(options.cols ?? 80))
     const rows = Math.max(1, Math.trunc(options.rows ?? 24))
+    const conptyDllPath = options.conptyDllPath ?? (await this.conptyDllPathPromise)
+    options.signal?.throwIfAborted()
+    if (this.closed) {
+      throw new Error('orca-terminal-host bridge is closed')
+    }
+    const startedAt = Date.now()
     // Buffer frames arriving before the caller synchronously registers onData/onExit listeners.
     this.earlyEvents.set(ptyId, [])
-    const spawnEnv =
-      process.platform !== 'win32' && options.cwd
-        ? { ...(options.env ?? process.env), PWD: options.cwd }
-        : options.env
-    const activeProcessLimit = process.platform === 'win32' ? getPtyActiveProcessLimit() : null
+    const spawnPayload = buildRustPtySpawnPayload({
+      ptyId,
+      file,
+      args,
+      cols,
+      rows,
+      options,
+      conptyDllPath,
+      activeProcessLimit: process.platform === 'win32' ? getPtyActiveProcessLimit() : null
+    })
     const retireCancelledSpawn = (): Promise<void> =>
       this.closed
         ? Promise.resolve()
@@ -152,17 +175,7 @@ export class RustPtyHostClient {
     let payload: unknown
     try {
       payload = await this.rpc.call(
-        {
-          op: 'spawn',
-          ptyId,
-          file,
-          args,
-          ...(options.cwd ? { cwd: options.cwd } : {}),
-          ...(spawnEnv ? { env: encodeEnvPairs(spawnEnv) } : {}),
-          ...(activeProcessLimit ? { activeProcessLimit } : {}),
-          cols,
-          rows
-        },
+        spawnPayload,
         options.spawnTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS,
         options.signal
       )
@@ -198,23 +211,29 @@ export class RustPtyHostClient {
       shellPath: file,
       ...(typeof payload.ptsName === 'string' ? { ptsName: payload.ptsName } : {}),
       hasJob: payload.hasJob === true,
+      usesSystemConpty: payload.usesSystemConpty === true,
       transport: this.transport
     })
+    if (process.platform === 'win32') {
+      recordConptySpawnStartedAt(handle, startedAt)
+    }
     this.handles.set(ptyId, handle)
     setImmediate(() => {
       const queued = this.earlyEvents.get(ptyId)
       this.earlyEvents.delete(ptyId)
       for (const evt of queued ?? []) {
-        this.deliverEvent(handle, evt)
+        handle.deliverBufferedEvent(evt)
       }
     })
     return handle
   }
 
-  async shutdown(): Promise<void> {
+  async shutdown(options?: { skipRpc?: boolean }): Promise<void> {
     if (!this.closed) {
       this.shuttingDown = true
-      await this.rpc.call({ op: 'shutdown' }, 2_000).catch(() => {})
+      if (!options?.skipRpc) {
+        await this.rpc.call({ op: 'shutdown' }, 2_000).catch(() => {})
+      }
       this.closeInternal(new Error('orca-terminal-host shut down'))
     }
   }
@@ -227,17 +246,7 @@ export class RustPtyHostClient {
     }
     const handle = this.handles.get(ptyId)
     if (handle) {
-      this.deliverEvent(handle, event)
-    }
-  }
-
-  private deliverEvent(handle: RustPtyHandle, event: BufferedPtyEvent): void {
-    if (event.type === 'data') {
-      handle.handleData(event.fgPgid, event.data)
-    } else if (event.type === 'inputClosed') {
-      handle.handleInputClosed(event.reason)
-    } else {
-      handle.handleExit(event.exitCode, event.signal)
+      handle.deliverBufferedEvent(event)
     }
   }
 
@@ -249,19 +258,9 @@ export class RustPtyHostClient {
       this.rpc.resolveReply(message.id, message.ok === true, message.payload, message.error)
       return
     }
-    if (typeof message.event === 'string' && typeof message.ptyId === 'number') {
-      if (message.event === 'exit') {
-        const exitCode = typeof message.exitCode === 'number' ? message.exitCode : 1
-        const signal = typeof message.signal === 'number' ? message.signal : undefined
-        this.dispatchEvent(message.ptyId, {
-          type: 'exit',
-          exitCode,
-          ...(signal !== undefined ? { signal } : {})
-        })
-      } else if (message.event === 'inputClosed') {
-        const reason = typeof message.reason === 'string' ? message.reason : 'input_closed'
-        this.dispatchEvent(message.ptyId, { type: 'inputClosed', reason })
-      }
+    const parsed = parseHostEventMessage(message)
+    if (parsed) {
+      this.dispatchEvent(parsed.ptyId, parsed.event)
     }
   }
 

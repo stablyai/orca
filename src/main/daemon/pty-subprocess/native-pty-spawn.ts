@@ -19,6 +19,7 @@ import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-s
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
   signalProcess?: (signal: string) => void
+  fencedWrite?: (expectedFgPgid: number, data: string) => void
   // node-pty emits these when its master stream retires; writes then become silent no-ops.
   on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void
   // False once node-pty's _close() retired the master; Windows never emits 'close' for that.
@@ -54,6 +55,7 @@ export async function spawnNativeDaemonPty(args: {
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
   primaryArgsRespawnSafe?: boolean
+  useRustPtyHost?: boolean
   signal?: AbortSignal
   assertCreateAllowed?: () => void
   onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
@@ -85,6 +87,7 @@ export async function spawnNativeDaemonPty(args: {
         rows: args.rows,
         cwd,
         env: wrapped.env,
+        ...(args.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
         ...(args.signal ? { signal: args.signal } : {})
       })
       // Linux-only, and an older process-host left by a partial update lacks it (#51055).

@@ -49,7 +49,7 @@ function searchedWorkspace(key: { source: string; externalId: string } | undefin
   if (!workspace) {
     throw new ConnectorActError(
       'connector_invalid_request',
-      'Name the Slack workspace to search: `orca slack find --search "<words>" --workspace <name>` (`orca bot connectors` lists them).'
+      "Name the Slack workspace to search: `orca slack find --search '<words>' --workspace <name>` (`orca bot connectors` lists them)."
     )
   }
   return `slack:${workspace}:workspace`
@@ -141,12 +141,19 @@ export async function actAsBot(
   }
   const cloud = runtime.getConnectorCloud()
   const features = cloud?.cloudFeatures()
+  const cloudStatus = cloud?.status()
   // Signed out, or a sign-in Orca Cloud refused after its hello (features stay cached): say so, and
   // on a headless server how it signs in, before calling a cloud that would refuse it.
-  if (cloud && orcaCloudNeedsSignIn(cloud.status())) {
+  if (orcaCloudNeedsSignIn(cloudStatus)) {
     throw signedOutError({ server: orcaSignInServer(runtime), botName: bot.name })
   }
   if (!cloud || !features) {
+    if (cloudStatus === 'ok' && cloud?.isIdle()) {
+      throw new ConnectorActError(
+        'connector_not_connected',
+        'No bot on this host is connected to Slack, Linear, or GitHub yet. Run `orca bot connectors --offer <slack|linear|github>` to link one.'
+      )
+    }
     throw new ConnectorActError(
       'connector_not_connected',
       "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
@@ -312,6 +319,7 @@ export async function actAsBot(
 export const CONNECTOR_ACT_METHOD = defineMethod({
   name: 'connector.act',
   permission: 'workspace',
+  share: 'not-shared',
   params: ConnectorAct,
   handler: (params, context) => actAsBot(params, context)
 })

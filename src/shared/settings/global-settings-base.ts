@@ -99,6 +99,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   UiLanguageSettings &
   ChatDeleteSettings &
   FloatingWorkspaceRolloutSettings & {
-    experimentalAccountSwitching?: boolean
+    /** On by default: compact a long idle Claude chat before its prompt cache expires. */
+    nativeChatIdleCompaction?: boolean
+    experimentalRustTerminalHost?: boolean
     providerAccountOrder?: ProviderAccountOrder
   }

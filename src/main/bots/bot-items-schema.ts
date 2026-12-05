@@ -7,6 +7,14 @@ import {
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import {
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_PR_WATCH_STEP,
+  BOT_ITEMS_REASSIGN_STEP,
+  ensureItemsAccountsColumn,
+  NEEDS_YOU_COVERING_INDEXES_SQL,
+  SHARING_PREVIEW_CATCHUP_STEP
+} from './bot-items-accounts-column'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -14,8 +22,8 @@ import type {
   BotItemStatus
 } from '../../shared/bots/bot-items'
 
-/** Each step once, in order; exported so a test can build an older file. */
-export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
+/** Steps 1-4, which v1.4.287 and earlier know; nothing more goes here. */
+const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
   {
     raisesWriteFloor: true,
     sql: `
@@ -146,21 +154,24 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
-  },
-  // Assignee + pending handoff pointer; raises write floor so v4 builds cannot drop reassigned mail.
-  {
-    raisesWriteFloor: true,
-    sql: `ALTER TABLE items ADD COLUMN assignee_kind TEXT; ALTER TABLE items ADD COLUMN reassign_event INTEGER;`
   }
+]
+
+/** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
+ *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts. */
+export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
+  ...BOT_ITEMS_STEPS_THROUGH_4,
+  BOT_ITEMS_REASSIGN_STEP,
+  BOT_ITEMS_PR_WATCH_STEP,
+  SHARING_PREVIEW_CATCHUP_STEP,
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
 // to the previous release. Cross-bot queries read live items of one status from the index alone.
 const BOT_ITEMS_INDEX_SQL = `
   DROP INDEX IF EXISTS idx_items_needs_you;
-  CREATE INDEX IF NOT EXISTS idx_items_needs_you_covering
-    ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
-    WHERE status = 'needs_you';
+  ${NEEDS_YOU_COVERING_INDEXES_SQL}
   CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
   CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
   CREATE INDEX IF NOT EXISTS idx_item_events_item_mail_owed
@@ -253,6 +264,7 @@ const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
 export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
   const access = migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS)
   if (access === 'current') {
+    ensureItemsAccountsColumn(db)
     db.exec(BOT_ITEMS_INDEX_SQL)
     ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
   }
@@ -273,6 +285,8 @@ export type BotItemRecord = {
   chatId: string
   source: BotItemSource
   madeBy: BotItemMadeBy | null
+  /** The teammates it is for, by Orca account, sorted; null: the owner's. */
+  actsForAccounts: readonly string[] | null
   title: string
   description: string | null
   doneMeans: string | null

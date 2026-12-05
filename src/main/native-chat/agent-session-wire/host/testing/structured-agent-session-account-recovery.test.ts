@@ -126,8 +126,6 @@ it('reads the first reachable signed-in subscription in saved order from a chat 
       resetsAt: NOW + 2 * HOUR
     })
 
-    expect((await host.readOptions(SESSION)).accountRecovery).toBeUndefined()
-    settings.experimentalAccountSwitching = true
     expect((await host.readOptions(SESSION)).accountRecovery).toMatchObject({
       kind: 'account',
       id: 'room',

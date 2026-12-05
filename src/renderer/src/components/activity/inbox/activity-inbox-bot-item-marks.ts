@@ -6,6 +6,7 @@ import {
   botItemActivityMarkBotKey,
   botItemActivityMarkKey,
   botItemActivityMarkPrefix,
+  prunedBotItemActivityMark,
   type BotItemActivityMark
 } from '../../../../../shared/bots/bot-item-activity-marks'
 
@@ -104,8 +105,8 @@ export function botsWithItemMarkedUnread(
 
 /**
  * Drops marks for items that left Needs you, manual unread overrides superseded by newer events or on an item
- * not listed (snoozed or stale: it has no row to show, so it must not light the dot), and `seen`-only marks the
- * bot's cursor already covers. A snoozed or stale item keeps its other marks until it leaves Needs you.
+ * snoozed, and `seen`-only marks the bot's cursor already covers. A snoozed item keeps its other marks until
+ * it leaves Needs you.
  */
 export function pruneBotItemMarksPatch(
   marks: BotItemActivityMarks,
@@ -126,28 +127,12 @@ export function pruneBotItemMarksPatch(
   for (const key of botKeys ?? Object.keys(marks).filter((key) => key.startsWith(prefix))) {
     const othersLast = live.get(key)
     const mark = marks[key]
-    if (othersLast === undefined) {
-      patch ??= {}
-      patch[key] = null
-      continue
-    }
-    let next = mark
-    if (mark.unread !== undefined && (othersLast > mark.unread || (listed && !listed.has(key)))) {
-      const { unread: _unread, ...rest } = mark
-      next = rest
-    }
-    // Unread is `othersLast > seen && othersLast > mark.seen`: a mark.seen at or below the cursor decides nothing.
-    if (
-      next.cleared === undefined &&
-      next.unread === undefined &&
-      view?.seen != null &&
-      (next.seen ?? 0) <= view.seen
-    ) {
-      next = {}
-    }
+    const facts =
+      othersLast === undefined ? null : { othersLast, listed: !listed || listed.has(key) }
+    const next = prunedBotItemActivityMark(mark, facts, view?.seen ?? null)
     if (next !== mark) {
       patch ??= {}
-      patch[key] = Object.keys(next).length > 0 ? next : null
+      patch[key] = next
     }
   }
   return patch

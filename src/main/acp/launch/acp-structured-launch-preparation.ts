@@ -33,6 +33,7 @@ export async function prepareAcpLaunch<
   Launch extends {
     command: string
     env: Record<string, string>
+    envToDelete?: readonly string[]
     spec: {
       command: string
       managedRuntime?: Pick<NonNullable<AcpLaunchSpec['managedRuntime']>, 'label'>
@@ -70,7 +71,9 @@ export async function prepareAcpLaunch<
       const preparedAccount = await prepare(
         launch.env,
         launch.antigravityChatAuth,
-        closedBeforeSpawn
+        closedBeforeSpawn,
+        'chat',
+        launch.envToDelete
       ).catch((error: unknown) => {
         // A kept agent already runs on its login: only its reattach goes on, never a spawn.
         if (kept) {
@@ -106,26 +109,31 @@ export async function currentAcpLaunchAccount<
   Launch extends Pick<
     AcpStructuredLaunch,
     'spec' | 'env' | 'antigravityChatAuth' | 'preparedAccount' | 'release'
-  >
->(launch: Launch, closedBeforeSpawn: () => void): Promise<Launch> {
+  > & { envToDelete?: readonly string[] }
+>(launch: Launch, closedBeforeSpawn: () => void, options?: { force?: boolean }): Promise<Launch> {
   const prepared = launch.preparedAccount
   const current = launch.spec.launchAccount?.current()
   const { prepare } = launch.spec.account
-  if (
-    !prepared ||
-    'foreign' in prepared ||
-    !prepare ||
-    current == null ||
-    current === prepared.target
-  ) {
+  if (!prepared || 'foreign' in prepared || !prepare) {
     return launch
   }
-  const again = await prepare(launch.env, launch.antigravityChatAuth, closedBeforeSpawn).catch(
-    (error: unknown) => {
-      void launch.release?.().catch(() => undefined)
-      return preparationFailureFor(closedBeforeSpawn)(error)
-    }
-  )
+  const alreadyCurrent =
+    current == null ||
+    (current === prepared.target &&
+      (prepared.key === current || launch.spec.launchAccount?.target?.() !== current))
+  if (!options?.force && alreadyCurrent) {
+    return launch
+  }
+  const again = await prepare(
+    launch.env,
+    launch.antigravityChatAuth,
+    closedBeforeSpawn,
+    'chat',
+    launch.envToDelete
+  ).catch((error: unknown) => {
+    void launch.release?.().catch(() => undefined)
+    return preparationFailureFor(closedBeforeSpawn)(error)
+  })
   closedBeforeSpawn()
   return again ? { ...launch, preparedAccount: again } : launch
 }

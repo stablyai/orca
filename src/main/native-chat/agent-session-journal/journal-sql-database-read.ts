@@ -4,6 +4,11 @@ import {
   type PRWatchRead,
   type PRWatchReadValues
 } from '../../github/pr-watch/pr-watch-storage'
+import {
+  readRewindCheckpointStorage,
+  type RewindCheckpointRead,
+  type RewindCheckpointReadResult
+} from '../checkpoints/rewind-checkpoint-sqlite'
 import { loadAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import type { LoadedAgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
 import {
@@ -56,6 +61,7 @@ export type JournalRetiredHead = { sessionId: string; epoch: string | null; gene
 
 export type JournalSqlDatabaseRead =
   | { kind: 'pr-watch'; operation: PRWatchRead }
+  | { kind: 'rewind-checkpoints'; operation: RewindCheckpointRead }
   | { kind: 'records'; unreconciled?: true }
   | { kind: 'receipt'; scope: CommandReceiptScope; operationId: string }
   | { kind: 'epoch'; sessionId: string }
@@ -65,6 +71,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'message-chats'; messageId: string }
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
+  | { kind: 'attachment-sessions'; uploadId: string }
   | { kind: 'attachment-sweeps'; after: string | null }
   | { kind: 'legacy-compares'; after: string | null }
   | { kind: 'legacy-absorbed' }
@@ -82,6 +89,7 @@ export type JournalSqlDatabaseRead =
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
+  | RewindCheckpointReadResult
   | { kind: 'records'; records: JournalSqlStoredRecords }
   | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
   | { kind: 'epoch'; epoch: string | null }
@@ -97,6 +105,7 @@ export type JournalSqlDatabaseReadResult =
       claims: { rowid: number; uploadId: string; sessionId: string }[]
     }
   | { kind: 'attachment-sweeps'; uploadIds: string[] }
+  | { kind: 'attachment-sessions'; sessionIds: string[] }
   | { kind: 'forgotten-chats'; sessionIds: string[] }
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
@@ -126,6 +135,11 @@ function read(
   switch (operation.kind) {
     case 'pr-watch':
       return { kind: 'pr-watch', value: readPRWatchStorage(db, operation.operation) }
+    case 'rewind-checkpoints':
+      return {
+        kind: 'rewind-checkpoints',
+        value: readRewindCheckpointStorage(db, operation.operation)
+      }
     case 'records': {
       const records = loadAgentSessionStoreRows(db, operation.unreconciled)
       return {
@@ -241,6 +255,14 @@ function read(
             uploadId: String(row.upload_id),
             sessionId: String(row.session_id)
           }))
+      }
+    case 'attachment-sessions':
+      return {
+        kind: 'attachment-sessions',
+        sessionIds: db
+          .prepare('SELECT session_id FROM agent_session_attachment_claims WHERE upload_id=?')
+          .all(operation.uploadId)
+          .map((row) => String(row.session_id))
       }
     case 'attachment-sweeps': {
       const rows =
