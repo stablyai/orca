@@ -11,6 +11,7 @@ import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/
 import { recordAuthenticatedInventory } from '../../observability/daemon-audit-classifier'
 import { isMissingWindowsNamedPipeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { DaemonPtyProcessInspection } from './daemon-pty-process-inspection'
+import { PTY_INCARNATION_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
@@ -195,6 +196,25 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
 
   getActiveSessionIds(): string[] {
     return [...this.activeSessionIds]
+  }
+
+  /**
+   * Whether this session's exit may still reach this client: it attached the session and has not
+   * handled the exit. Before incarnation ids an attach leaves no such mark, so any session may.
+   */
+  awaitsExit(sessionId: string): boolean {
+    return (
+      this.sessionIncarnations.has(sessionId) ||
+      this.protocolVersion < PTY_INCARNATION_PROTOCOL_VERSION
+    )
+  }
+
+  /**
+   * Whether any session this client attached still owes it an exit, including one it already closed:
+   * a close leaves the mark for the exit event. Before incarnation ids nothing is marked (false).
+   */
+  awaitsAnyExit(): boolean {
+    return this.sessionIncarnations.size > 0
   }
 
   // Daemon shutdown suppresses exit fanout; notify panes before teardown so they stop writing to dead PTYs.
