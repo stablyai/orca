@@ -33,17 +33,20 @@ export {
 export const SHARED_BOT_HOSTS_FILENAME = 'shared-bot-hosts.json'
 
 export type SharedBotHostStoreOptions = {
-  /** Signed-in Orca account to scope reads and writes to; omitted for unscoped access. */
-  account?: () => string | null
+  /** Signed-in Orca account to scope reads and writes to. */
+  account: () => string | null
   /** Whether legacy rows with no account may be claimed now (e.g. while team sharing is on). */
   canClaim?: () => boolean
+  /** Read-only mode (e.g. `orca serve`): claims legacy rows in memory only, never writing to disk. */
+  readOnly?: boolean
 }
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
 export class SharedBotHostStore {
   private readonly path: string
-  private readonly account?: () => string | null
+  private readonly account: () => string | null
   private readonly canClaim: () => boolean
+  private readonly readOnly: boolean
   private entries: SharedBotHostEntry[] = []
   private declinedAt = new Map<string, DeclinedRow>()
   private kept = NOTHING_KEPT
@@ -58,10 +61,11 @@ export class SharedBotHostStore {
   private readonly removed = new Set<string>()
   private readonly removedListeners = new Set<() => void>()
 
-  constructor(userDataPath: string, options: SharedBotHostStoreOptions = {}) {
+  constructor(userDataPath: string, options: SharedBotHostStoreOptions) {
     this.path = join(userDataPath, SHARED_BOT_HOSTS_FILENAME)
     this.account = options.account
     this.canClaim = options.canClaim ?? (() => true)
+    this.readOnly = options.readOnly ?? false
   }
 
   async load(): Promise<void> {
@@ -82,7 +86,7 @@ export class SharedBotHostStore {
         return
       }
       // Not JSON: set aside for recovery by hand, so a fresh file can take new shares.
-      if (error instanceof SyntaxError) {
+      if (error instanceof SyntaxError && !this.readOnly) {
         try {
           await rename(this.path, `${this.path}.corrupt-${Date.now()}`)
           setAside = true
@@ -101,9 +105,8 @@ export class SharedBotHostStore {
     this.readWhole = file !== null && file.kept.shares.length === 0
     this.loaded = true
     this.hasUnassigned =
-      this.account !== undefined &&
-      (this.entries.some((entry) => entry.accountId === undefined) ||
-        [...this.declinedAt.values()].some((row) => row.accountId === undefined))
+      this.entries.some((entry) => entry.accountId === undefined) ||
+      [...this.declinedAt.values()].some((row) => row.accountId === undefined)
     this.claimUnassigned()
     if (!this.readWhole) {
       console.warn(
@@ -117,7 +120,7 @@ export class SharedBotHostStore {
     if (!this.loaded || this.unreadable || !this.hasUnassigned) {
       return false
     }
-    const accountId = targetAccountId ?? (this.canClaim() ? (this.account?.() ?? null) : null)
+    const accountId = targetAccountId ?? (this.canClaim() ? this.account() : null)
     if (!accountId) {
       return false
     }
@@ -127,7 +130,11 @@ export class SharedBotHostStore {
       return false
     }
     this.declinedAt = migrated.declinedAt
-    this.write(migrated.entries)
+    if (this.readOnly) {
+      this.entries = migrated.entries
+    } else {
+      this.write(migrated.entries)
+    }
     return true
   }
 
@@ -140,18 +147,12 @@ export class SharedBotHostStore {
     if (accountId === undefined) {
       this.claimUnassigned()
     }
-    if (!this.account) {
-      return this.entries
-    }
     const scope = accountId === undefined ? this.account() : accountId
     return scope ? this.entries.filter((entry) => entry.accountId === scope) : []
   }
 
   /** Environment ids of kept shares stored for accounts other than the currently signed-in one. */
   otherAccountsEnvironmentIds(): string[] {
-    if (!this.account) {
-      return []
-    }
     const scope = this.account()
     return this.entries
       .filter((entry) => scope === null || entry.accountId !== scope)
@@ -167,9 +168,6 @@ export class SharedBotHostStore {
     if (accountId === undefined) {
       this.claimUnassigned()
     }
-    if (!this.account) {
-      return this.entries.find((entry) => entry.shareId === shareId)
-    }
     const scope = accountId ?? this.account()
     return scope
       ? this.entries.find((entry) => entry.shareId === shareId && entry.accountId === scope)
@@ -182,13 +180,10 @@ export class SharedBotHostStore {
     if (this.unreadable) {
       return true
     }
-    const scope = this.account ? (accountId ?? this.account()) : undefined
+    const scope = accountId ?? this.account()
     return this.kept.shares.some((raw) => {
       if (shareIdOf(raw) !== shareId) {
         return false
-      }
-      if (!this.account) {
-        return true
       }
       const owner = accountIdOf(raw)
       return owner === undefined || owner === scope
@@ -197,13 +192,14 @@ export class SharedBotHostStore {
 
   /** Share ids of the entries this build can't read for the active (or given) account. */
   unreadShareIds(accountId?: string): string[] {
-    const scope = this.account ? (accountId ?? this.account()) : undefined
-    if (this.account && !scope) {
+    const scope = accountId ?? this.account()
+    if (!scope) {
       return []
     }
     return this.kept.shares.flatMap((raw) => {
       const shareId = shareIdOf(raw)
-      if (typeof shareId !== 'string' || (this.account && accountIdOf(raw) !== scope)) {
+      const owner = accountIdOf(raw)
+      if (typeof shareId !== 'string' || (owner !== undefined && owner !== scope)) {
         return []
       }
       return [shareId]
@@ -212,21 +208,19 @@ export class SharedBotHostStore {
 
   put(entry: SharedBotHostEntry): void {
     this.claimUnassigned()
-    const scope = this.account ? (entry.accountId ?? this.account()) : undefined
-    if (this.account && !scope) {
+    const scope = entry.accountId ?? this.account()
+    if (!scope) {
       return
     }
-    if (this.hasUnread(entry.shareId, scope ?? undefined)) {
+    if (this.hasUnread(entry.shareId, scope)) {
       console.warn('[shared-agents] not keeping a second entry for a share this Orca cannot read')
       return
     }
-    const stamped =
-      this.account && entry.accountId !== scope ? { ...entry, accountId: scope! } : entry
+    const stamped = entry.accountId === scope ? entry : { ...entry, accountId: scope }
     this.removed.delete(stamped.environmentId)
     this.write([
       ...this.entries.filter(
-        (other) =>
-          !(other.shareId === stamped.shareId && (!this.account || other.accountId === scope))
+        (other) => !(other.shareId === stamped.shareId && other.accountId === scope)
       ),
       stamped
     ])
@@ -245,18 +239,19 @@ export class SharedBotHostStore {
     if (accountId === undefined) {
       this.claimUnassigned()
     }
-    const scope = this.account ? (accountId ?? this.account()) : undefined
-    if (this.account && !scope) {
+    const scope = accountId ?? this.account()
+    if (!scope) {
       return
     }
     const matchesEntry = (entry: SharedBotHostEntry): boolean =>
-      shareIds.has(entry.shareId) && (!this.account || entry.accountId === scope)
+      shareIds.has(entry.shareId) && entry.accountId === scope
     const matchesUnread = (raw: unknown): boolean => {
       const shareId = shareIdOf(raw)
+      const owner = accountIdOf(raw)
       return (
         typeof shareId === 'string' &&
         shareIds.has(shareId) &&
-        (!this.account || accountIdOf(raw) === scope)
+        (owner === undefined || owner === scope)
       )
     }
     for (const entry of this.entries.filter(matchesEntry)) {
@@ -266,6 +261,9 @@ export class SharedBotHostStore {
     const unread = this.kept.shares.filter((raw) => !matchesUnread(raw))
     const unreadGone = unread.length !== this.kept.shares.length
     this.kept = { ...this.kept, shares: unread }
+    if (!this.unreadable && unread.length === 0) {
+      this.readWhole = true
+    }
     if (unreadGone || this.entries.some(matchesEntry)) {
       this.write(this.entries.filter((entry) => !matchesEntry(entry)))
       for (const listener of this.removedListeners) {
@@ -283,16 +281,13 @@ export class SharedBotHostStore {
   /** Keeps that this account declined the share at `at`, so it is never offered again. */
   decline(shareId: string, at: number): void {
     this.claimUnassigned()
-    const scope = this.account ? this.account() : undefined
-    if (this.account && !scope) {
+    const scope = this.account()
+    if (!scope) {
       return
     }
-    const key = declinedKey(shareId, scope ?? undefined)
-    if (!this.hasUnread(shareId, scope ?? undefined) && !this.declinedAt.has(key)) {
-      this.declinedAt.set(
-        key,
-        scope ? { shareId, accountId: scope, declinedAt: at } : { shareId, declinedAt: at }
-      )
+    const key = declinedKey(shareId, scope)
+    if (!this.hasUnread(shareId, scope) && !this.declinedAt.has(key)) {
+      this.declinedAt.set(key, { shareId, accountId: scope, declinedAt: at })
       this.write(this.entries)
     }
   }
@@ -302,11 +297,11 @@ export class SharedBotHostStore {
     if (accountId === undefined) {
       this.claimUnassigned()
     }
-    const scope = this.account ? (accountId ?? this.account()) : undefined
-    if (this.account && !scope) {
+    const scope = accountId ?? this.account()
+    if (!scope) {
       return {}
     }
-    const declinedAt = this.declinedAt.get(declinedKey(shareId, scope ?? undefined))?.declinedAt
+    const declinedAt = this.declinedAt.get(declinedKey(shareId, scope))?.declinedAt
     return declinedAt === undefined ? {} : { declinedAt }
   }
 
@@ -322,8 +317,10 @@ export class SharedBotHostStore {
 
   private write(entries: SharedBotHostEntry[]): void {
     // Memory follows only what the file keeps: an unsaved entry would pair with keys nothing keeps.
-    if (this.unreadable) {
-      console.warn('[shared-agents] not saving shared agents over a file this Orca cannot read')
+    if (this.unreadable || this.readOnly) {
+      if (this.unreadable) {
+        console.warn('[shared-agents] not saving shared agents over a file this Orca cannot read')
+      }
       return
     }
     this.entries = entries

@@ -202,9 +202,158 @@ describe('received shares across in-place cloud account switches', () => {
       await service.flushed()
     }
   })
+
+  it('removes A’s rows even when B signs in before A’s sign-out read lands', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-signout-race-'))
+    dirs.push(dir)
+    let account: string | null = 'acct-a'
+    let releaseFirstRead: () => void = () => {}
+    let mineCalls = 0
+    const cloud: SharedBotsCloud = {
+      mine: async () => {
+        mineCalls += 1
+        if (mineCalls === 2) {
+          await new Promise<void>((resolve) => {
+            releaseFirstRead = resolve
+          })
+          return { ok: true, value: { v: 1, shares: [makeShare('share-a')] } }
+        }
+        if (account === 'acct-a') {
+          return { ok: true, value: { v: 1, shares: [makeShare('share-a')] } }
+        }
+        if (account === 'acct-b') {
+          return { ok: true, value: { v: 1, shares: [makeShare('share-b')] } }
+        }
+        return SIGNED_OUT
+      },
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    const service = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => account,
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+
+    try {
+      await service.refresh()
+      const envA = service.store.get('share-a')!.environmentId
+
+      // Hold a read in flight for A, sign out of A, and immediately sign in as B before it lands.
+      const inFlight = service.refresh()
+      await vi.waitFor(() => expect(mineCalls).toBe(2))
+      account = null
+      void service.refresh()
+      account = 'acct-b'
+      const afterSignIn = service.refresh()
+      releaseFirstRead()
+      await Promise.all([inFlight, afterSignIn])
+      await service.flushed()
+
+      expect(service.store.wasRemoved(envA)).toBe(true)
+      expect(service.views().map((view) => view.shareId)).toEqual(['share-b'])
+      expect(readDisk(dir).shares.map((row) => [row.accountId, row.shareId])).toEqual([
+        ['acct-b', 'share-b']
+      ])
+    } finally {
+      service.stop()
+      await service.flushed()
+    }
+  })
+
+  it('removes ownerless unread rows on an empty list or sign-out without touching another account’s unread rows', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-unread-ownerless-'))
+    dirs.push(dir)
+    const ownerless = { shareId: 'share-unread-legacy', bad: 1 }
+    const otherAccount = { shareId: 'share-unread-b', accountId: 'acct-b', bad: 1 }
+    writeFileSync(
+      join(dir, SHARED_BOT_HOSTS_FILENAME),
+      JSON.stringify({ v: 1, shares: [ownerless, otherAccount], declined: [] })
+    )
+
+    let account: string | null = 'acct-a'
+    const cloud: SharedBotsCloud = {
+      mine: async () => (account ? { ok: true, value: { v: 1, shares: [] } } : SIGNED_OUT),
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    const service = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => account,
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+
+    try {
+      await service.refresh()
+      await service.flushed()
+      expect(service.store.hasUnread('share-unread-legacy')).toBe(false)
+      expect(readDisk(dir).shares).toEqual([otherAccount])
+
+      // Sign-out also clears an ownerless unread row on disk while keeping B's unread row.
+      const signOutDir = mkdtempSync(join(tmpdir(), 'shared-bot-unread-signout-'))
+      dirs.push(signOutDir)
+      writeFileSync(
+        join(signOutDir, SHARED_BOT_HOSTS_FILENAME),
+        JSON.stringify({ v: 1, shares: [ownerless, otherAccount], declined: [] })
+      )
+      let signOutAccount: string | null = 'acct-a'
+      const signOutService = new SharedBotHosts({
+        userDataPath: signOutDir,
+        account: () => signOutAccount,
+        cloud: () => ({
+          ...cloud,
+          mine: async () =>
+            signOutAccount ? { ok: true, value: { v: 1, shares: [] } } : SIGNED_OUT
+        }),
+        publish: () => {},
+        now: () => 1_000
+      })
+      signOutAccount = null
+      await signOutService.refresh()
+      signOutService.stop()
+      await signOutService.flushed()
+      expect(readDisk(signOutDir).shares).toEqual([otherAccount])
+    } finally {
+      service.stop()
+      await service.flushed()
+    }
+  })
 })
 
 describe('old-format shared-bot-hosts.json migration', () => {
+  it('claims legacy rows in memory only in read-only mode without writing to disk', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-readonly-'))
+    dirs.push(dir)
+    const legacy = newSharedBotHostEntry({
+      shareId: 'share-legacy',
+      botId: 'bot-legacy',
+      botName: 'Legacy',
+      ownerName: 'Owner'
+    })
+    const rawText = JSON.stringify({ v: 1, shares: [legacy], declined: [] })
+    writeFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), rawText)
+
+    let account: string | null = null
+    const store = new SharedBotHostStore(dir, {
+      account: () => account,
+      readOnly: true
+    })
+    await store.load()
+    expect(store.list()).toEqual([])
+
+    account = 'acct-a'
+    expect(store.list().map((entry) => [entry.accountId, entry.shareId])).toEqual([
+      ['acct-a', 'share-legacy']
+    ])
+    await store.flushed()
+    expect(readFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), 'utf8')).toBe(rawText)
+  })
   it('assigns legacy rows without accountId to the signed-in account on first load', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'shared-bot-migrate-signed-in-'))
     dirs.push(dir)

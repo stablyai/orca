@@ -44,7 +44,7 @@ const entry: SharedBotHostEntry = {
 function grants() {
   const dir = mkdtempSync(join(tmpdir(), 'shared-bot-phones-'))
   dirs.push(dir)
-  const store = new SharedBotHostStore(dir)
+  const store = new SharedBotHostStore(dir, { account: () => 'acct-teammate' })
   store.put(entry)
   let link: SharedBotLink = 'live'
   let devices = 0

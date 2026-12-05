@@ -83,6 +83,14 @@ export class SharedBotHostLinkPool {
     return step?.kind === 'connect' ? link.connect() : link.settled()
   }
 
+  /** Advances pairing/connections for every listed entry of the current account. */
+  async advanceAll(
+    entries: readonly SharedBotHostEntry[],
+    shares: ReadonlyMap<string, MineShare> | null
+  ): Promise<void> {
+    await Promise.all(entries.map((entry) => this.advance(entry, shares?.get(entry.shareId))))
+  }
+
   /** Accepts; dials a fresh invite at once so it is spent before it expires, and an online host so
    *  its agent is listed live. */
   async advance(entry: SharedBotHostEntry, share: MineShare | undefined): Promise<void> {

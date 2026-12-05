@@ -65,7 +65,7 @@ function savedSelection() {
 async function restartWith(
   sharedHostsFile: (entry: ReturnType<typeof newSharedBotHostEntry>) => Promise<void>
 ) {
-  const kept = new SharedBotHostStore(testState.dir)
+  const kept = new SharedBotHostStore(testState.dir, { account: () => 'ada' })
   const entry = newSharedBotHostEntry({
     shareId: 'share_1',
     botId: 'bot-1',
@@ -113,7 +113,7 @@ describe('startup cleanup of removed hosts', () => {
   it("keeps a shared agent's tabs and selection across a restart, like a paired server's", async () => {
     const { shared, session } = await restartWith(async (entry) => {
       // The share has no offer yet: it is kept all the same.
-      const kept = new SharedBotHostStore(testState.dir)
+      const kept = new SharedBotHostStore(testState.dir, { account: () => 'ada' })
       await kept.load()
       kept.put(entry)
       await kept.flushed()

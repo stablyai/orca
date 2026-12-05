@@ -57,7 +57,7 @@ export class SharedBotHosts {
   private loaded: Promise<void> | null = null
   private stopped = false
   private activeAccount: string | null
-  private signingOutAccount: string | null = null
+  private readonly signingOutAccounts = new Set<string>()
   private readonly sharing = new CloudSharesSupport(() => this.deps.account())
   /** This computer's phones' keys to the shared agents. */
   readonly phones: SharedBotPhoneGrants
@@ -93,7 +93,7 @@ export class SharedBotHosts {
     this.phones = new SharedBotPhoneGrants({
       store: this.store,
       listed: () => this.listed(),
-      reach: (entry) => this.links.reach(entry, this.currentShares()?.get(entry.shareId)),
+      reach: this.reach,
       request: (entry, method, params) => this.linkFor(entry).request(method, params),
       account: () => deps.account(),
       origin: () => deps.connectorOrigin?.() ?? null,
@@ -113,6 +113,8 @@ export class SharedBotHosts {
     link: this.linkFor(entry).current(),
     waiting: entry.held.some((held) => this.held.isWaiting(held))
   })
+  private readonly reach = (entry: SharedBotHostEntry) =>
+    this.links.reach(entry, this.currentShares()?.get(entry.shareId))
 
   /** The kept shares are loaded, so `views` lists them. */
   ready(): Promise<void> {
@@ -147,7 +149,9 @@ export class SharedBotHosts {
     if (switched) {
       const previous = this.activeAccount
       this.activeAccount = next
-      this.signingOutAccount = next === null ? previous : null
+      if (next === null && previous !== null) {
+        this.signingOutAccounts.add(previous)
+      }
       this.links.closeAll(
         previous === null ? [] : this.store.list(previous).map((entry) => entry.environmentId)
       )
@@ -206,6 +210,14 @@ export class SharedBotHosts {
     return this.reads.start()
   }
 
+  private drainPendingSignOuts(read: number): void {
+    for (const signingOut of this.signingOutAccounts) {
+      this.signingOutAccounts.delete(signingOut)
+      this.store.claimUnassigned(signingOut)
+      this.applyMine([], read, signingOut)
+    }
+  }
+
   private async readMine(applied: () => void): Promise<void> {
     await this.ready()
     this.syncAccount()
@@ -213,6 +225,10 @@ export class SharedBotHosts {
     const read = this.held.beginRead()
     const wait = this.offerWaits.take()
     const account = this.deps.account()
+    // If an earlier sign-out was followed right away by another sign-in, finish clearing it first.
+    if (!this.stopped && account !== null) {
+      this.drainPendingSignOuts(read)
+    }
     const answer = this.stopped
       ? null
       : await this.sharing.read(this.deps.cloud(), () => this.publish(), wait)
@@ -222,23 +238,14 @@ export class SharedBotHosts {
     }
     // Signed out: the account's shares, keys and links go with it. Any other failure keeps them.
     const shares = this.sharing.sharesIn(answer)
-    if (shares) {
-      if (account !== null) {
-        this.applyMine(shares, read, account)
-      } else if (this.signingOutAccount !== null) {
-        const signingOut = this.signingOutAccount
-        this.signingOutAccount = null
-        this.store.claimUnassigned(signingOut)
-        this.applyMine(shares, read, signingOut)
-      }
+    if (shares && account !== null) {
+      this.applyMine(shares, read, account)
+    } else if (shares) {
+      this.drainPendingSignOuts(read)
     }
     applied()
     if (shares && account !== null && this.deps.account() === account) {
-      await Promise.all(
-        this.store
-          .list()
-          .map((entry) => this.links.advance(entry, this.currentShares()?.get(entry.shareId)))
-      )
+      await this.links.advanceAll(this.store.list(), this.currentShares())
     }
     if (this.deps.account() === account) {
       this.offerWaits.settled(wait)
@@ -256,17 +263,14 @@ export class SharedBotHosts {
     send: (method: string, params: unknown) => Promise<RpcResponse>
   ): Promise<RuntimeRpcResponse<unknown> | null> {
     const ended = await this.endedAnswer(environmentId, method)
-    if (ended || !this.entryFor(environmentId)) {
+    if (ended || !this.entryFor(environmentId) || !SHARED_HOSTS_HOLD_WHILE_AWAY) {
       return ended
-    }
-    if (!SHARED_HOSTS_HOLD_WHILE_AWAY) {
-      return null
     }
     return reachAndCallHoldingHost(
       {
         held: this.held,
         entryFor: (id) => this.entryFor(id),
-        reach: (entry) => this.links.reach(entry, this.currentShares()?.get(entry.shareId)),
+        reach: this.reach,
         settled: () => this.settled()
       },
       environmentId,
@@ -310,29 +314,27 @@ export class SharedBotHosts {
   async accept(shareId: string): Promise<boolean> {
     await this.ready()
     this.syncAccount()
-    if (
-      !this.deps.account() ||
-      !acceptSharedBotInStore(this.store, this.currentShares(), shareId, this.now())
-    ) {
-      return false
+    const ok =
+      Boolean(this.deps.account()) &&
+      acceptSharedBotInStore(this.store, this.currentShares(), shareId, this.now())
+    if (ok) {
+      await this.refresh()
     }
-    await this.refresh()
-    return true
+    return ok
   }
 
   /** Decline: kept, so it is never offered again, and told to the cloud for the owner. */
   async decline(shareId: string): Promise<boolean> {
     await this.ready()
     this.syncAccount()
-    if (
-      !this.deps.account() ||
-      !declineSharedBotInStore(this.store, this.currentShares(), shareId, this.now())
-    ) {
-      return false
+    const ok =
+      Boolean(this.deps.account()) &&
+      declineSharedBotInStore(this.store, this.currentShares(), shareId, this.now())
+    if (ok) {
+      this.publish()
+      await this.deps.cloud()?.decline(shareId)
     }
-    this.publish()
-    await this.deps.cloud()?.decline(shareId)
-    return true
+    return ok
   }
 
   /** Once a cloud read under way or asked for has its list applied (not its pairings), capped. */
