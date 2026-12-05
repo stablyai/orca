@@ -22,14 +22,14 @@ function bootVisual(channel: string) {
     throw new Error('The visual bootstrap is missing')
   }
   const posted: unknown[] = []
-  const listeners = new Map<string, ((event: object) => void)[]>()
+  const listeners = new Map<string, ((event: unknown) => void)[]>()
   // postMessage clones into the host's realm, leaving the visual's prototypes behind.
   const host = { postMessage: (data: unknown) => posted.push(structuredClone(data)) }
   const globals: { sendPrompt?: (text: string) => Promise<unknown> } = {}
   const window = {
     parent: host,
     top: host,
-    addEventListener: (type: string, listener: (event: object) => void) => {
+    addEventListener: (type: string, listener: (event: unknown) => void) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener])
     },
     // The script installs its global here.
@@ -59,7 +59,7 @@ function bootVisual(channel: string) {
   }
   const context = createContext({ window, document, setTimeout, Event, KeyboardEvent })
   runInContext(script, context)
-  const fire = (type: string, event: object) =>
+  const fire = (type: string, event: unknown) =>
     listeners.get(type)?.forEach((listener) => listener(event))
   const { sendPrompt } = globals
   if (!sendPrompt) {
