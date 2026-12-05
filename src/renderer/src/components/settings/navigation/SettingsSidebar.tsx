@@ -1,16 +1,13 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Server } from 'lucide-react'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+import { ArrowLeft } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import type {
   SettingsNavIcon,
   SettingsNavInstallStatus
 } from '@/components/settings/navigation/settings-navigation-types'
-import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
-import { RepoIconGlyph } from '../../repo/repo-icon'
-import { RepoForkIndicator } from '../../repo/repo-fork-indicator'
 import { Button } from '../../ui/button'
 import { SetupGuideProgressRing } from '../../setup-guide/SetupGuideProgressRing'
 import {
@@ -31,6 +28,13 @@ import {
 import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
+import {
+  SettingsProjectNavRow,
+  selectSettingsCheckoutHostLabel,
+  type SettingsProjectNavSection
+} from './SettingsProjectNavRow'
+import type { SettingsProjectHostSelection } from './settings-project-list'
+import { getSettingsProjectNameSuffixes } from './settings-checkout-list'
 
 type NavSection = {
   id: string
@@ -47,23 +51,16 @@ type NavGroup = {
   sections: NavSection[]
 }
 
-type RepoNavSection = NavSection & {
-  badgeColor?: string
-  isRemote?: boolean
-  repoIcon?: RepoIcon | null
-  upstream?: GitHubRepositoryIdentity | null
-}
-
 type SettingsSidebarProps = {
   activeSectionId: string
   settings: GlobalSettings | null
   generalGroups: NavGroup[]
-  repoSections: RepoNavSection[]
+  repoSections: SettingsProjectNavSection[]
   searchCandidates: readonly SettingsSearchResult[]
   searchInputRef?: RefObject<HTMLInputElement | null>
   searchAutoFocus?: boolean
   onBack: () => void
-  onSelectSection: (sectionId: string) => void
+  onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
   onOpenSearchResult: (result: SettingsSearchResult) => void
 }
 
@@ -163,6 +160,31 @@ export function SettingsSidebar({
     () => new Map(repoSections.map((section) => [section.id, section] as const)),
     [repoSections]
   )
+  const sameNameProjects = useMemo(() => {
+    const titleCounts = new Map<string, number>()
+    for (const { title } of repoSections) {
+      titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1)
+    }
+    return repoSections.flatMap(({ id, title, project }) => {
+      if ((titleCounts.get(title) ?? 0) < 2 || !project) {
+        return []
+      }
+      const setup = project.setups.find((entry) => entry.repoId === project.representativeRepoId)
+      return setup ? [{ id, title, setup }] : []
+    })
+  }, [repoSections])
+  const sameNameHosts = useAppStore(
+    useShallow((state) =>
+      sameNameProjects.map(({ setup }) => selectSettingsCheckoutHostLabel(state, setup, t))
+    )
+  )
+  const projectSuffixes = useMemo(
+    () =>
+      getSettingsProjectNameSuffixes(
+        sameNameProjects.map((entry, index) => ({ ...entry, host: sameNameHosts[index] }))
+      ),
+    [sameNameHosts, sameNameProjects]
+  )
   const groupTitleById = useMemo(
     () => new Map(generalGroups.map((group) => [group.id, group.title] as const)),
     [generalGroups]
@@ -209,6 +231,7 @@ export function SettingsSidebar({
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
+  const activeCheckout = repoSectionById.get(activeSectionId)?.activeCheckout
   useEffect(() => {
     if (isSearching) {
       return
@@ -218,7 +241,7 @@ export function SettingsSidebar({
       scrollActiveSettingsNavItemIntoView(navScrollRef.current)
     )
     return () => cancelAnimationFrame(frameId)
-  }, [activeSectionId, isSearching, showSetupGuideTopRow, repoSections.length])
+  }, [activeSectionId, activeCheckout, isSearching, showSetupGuideTopRow, repoSections.length])
   const navItemClassName = (isActive: boolean): string =>
     cn(
       'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
@@ -357,34 +380,16 @@ export function SettingsSidebar({
 
               {repoSections.length > 0 ? (
                 <div className="space-y-1">
-                  {repoSections.map((section) => {
-                    const isActive = activeSectionId === section.id
-
-                    return (
-                      <button
-                        key={section.id}
-                        aria-current={isActive ? 'page' : undefined}
-                        data-current={isActive ? 'true' : undefined}
-                        onClick={() => onSelectSection(section.id)}
-                        className={navItemClassName(isActive)}
-                      >
-                        <RepoIconGlyph
-                          repoIcon={section.repoIcon}
-                          color={section.badgeColor}
-                          className="size-4 shrink-0 text-muted-foreground"
-                          iconClassName="size-3.5"
-                        />
-                        <span className="truncate">{section.title}</span>
-                        <RepoForkIndicator upstream={section.upstream} />
-                        {section.isRemote && (
-                          <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
-                            <Server className="size-3" />
-                            {t('auto.components.settings.SettingsSidebar.e0900f83e7', 'SSH')}
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
+                  {repoSections.map((section) => (
+                    <SettingsProjectNavRow
+                      key={section.project?.selectionKey ?? section.id}
+                      section={section}
+                      suffix={projectSuffixes.get(section.id)}
+                      active={activeSectionId === section.id}
+                      navItemClassName={navItemClassName}
+                      onSelectSection={onSelectSection}
+                    />
+                  ))}
                 </div>
               ) : (
                 <p className="px-3 text-xs text-muted-foreground">
