@@ -10,8 +10,6 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
 import type { AgentActivityFailure } from './use-agent-activity-writes'
-import { useAgentListReadGrace } from './agent-list-read-grace'
-
 /**
  * Tap opens the agent's tab and marks it read; long-press offers it, its workspace, its title and
  * the desktop's read and clear. Shared by Feed and Agents.
@@ -23,7 +21,7 @@ export function useAgentListRowActions(
     rows: readonly AgentListRow[],
     change: AgentActivityChange
   ) => Promise<AgentActivityFailure[]>,
-  readGrace: ReturnType<typeof useAgentListReadGrace>
+  markRead: (rowKey: string) => void
 ) {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
@@ -73,7 +71,7 @@ export function useAgentListRowActions(
         if (row.unread) {
           void applyActivity([row], { unread: false })
           // Mark as gracefully read for the 5-minute grace period
-          readGrace.markRead(row.key)
+          markRead(row.key)
         }
         open(row, true)
       },
@@ -90,7 +88,7 @@ export function useAgentListRowActions(
           { cleared: true }
         )
     }),
-    [applyActivity, change, open, readGrace]
+    [applyActivity, change, markRead, open]
   )
 
   const title = target?.title

@@ -92,7 +92,7 @@ export function MobileHomeScreen() {
     bottomCovered,
     data.sortedHosts,
     data.applyAgentActivity,
-    readGrace
+    readGrace.markRead
   )
 
   const selectTab = useCallback((next: HomeTabId) => {
