@@ -11,6 +11,19 @@ export const GiteaRepoSelector = lazyZodSchema(() =>
 )
 
 const IssueNumber = lazyZodSchema(() => z.number().int().positive())
+
+/** A `.` or `..` path segment, literal or percent-encoded, which URL parsing would resolve. */
+export function isDotSegment(segment: string): boolean {
+  return /^(?:\.|%2e){1,2}$/i.test(segment)
+}
+
+// A repository file path: an authenticated raw read must never climb out of the repository route.
+const RepoFilePath = lazyZodSchema(() =>
+  requiredString('Missing file path').refine(
+    (value) => !value.split('/').some((segment) => isDotSegment(segment)),
+    'Invalid file path'
+  )
+)
 const PositiveIds = lazyZodSchema(() => z.array(z.number().int().positive()))
 
 export const GiteaServerIdParams = lazyZodSchema(() =>
@@ -80,8 +93,8 @@ export const GiteaAddIssueComment = lazyZodSchema(() =>
 
 export const GiteaPullRequestFileContents = lazyZodSchema(() =>
   GiteaRepoSelector.extend({
-    path: requiredString('Missing file path'),
-    oldPath: OptionalString,
+    path: RepoFilePath,
+    oldPath: RepoFilePath.optional(),
     status: z.enum(['added', 'modified', 'deleted', 'renamed', 'copied', 'changed']),
     baseSha: z.string(),
     headSha: z.string()
@@ -106,6 +119,7 @@ export const GiteaAddPullRequestReviewComment = lazyZodSchema(() =>
     number: IssueNumber,
     path: requiredString('File path is required.'),
     line: z.number().int().positive(),
+    commitId: requiredString('Missing head commit'),
     body: z
       .string()
       .transform((value) => value.trim())

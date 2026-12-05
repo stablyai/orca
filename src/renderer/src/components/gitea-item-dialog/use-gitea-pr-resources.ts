@@ -11,6 +11,7 @@ import type {
 } from '../../../../shared/gitea/gitea-types'
 import type { GiteaWorkspaceSelection } from './GiteaIssueWorkspace'
 import { scoped } from './gitea-pr-request-scope'
+import { newestReadOnly } from './gitea-mutation'
 
 export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
   const requestRef = useRef(0)
@@ -23,6 +24,10 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
   const [comments, setComments] = useState<GiteaComment[]>([])
   const [reviewComments, setReviewComments] = useState<GiteaPRReviewComment[]>([])
   const [loading, setLoading] = useState(false)
+  // Shared with the post-write refreshes: of the initial read and later refreshes, only the newest
+  // started read may replace a list, so a slow initial read cannot drop a just-posted comment.
+  const commentReadRef = useRef(0)
+  const reviewCommentReadRef = useRef(0)
 
   useEffect(() => {
     if (!selection || !item || !scope) {
@@ -36,6 +41,8 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
     setComments([])
     setReviewComments([])
     setLoading(true)
+    const applyComments = newestReadOnly(commentReadRef, setComments)
+    const applyReviewComments = newestReadOnly(reviewCommentReadRef, setReviewComments)
     void Promise.allSettled([
       giteaApiFor(scope).prDetail(scoped(scope, { number: item.number })),
       giteaApiFor(scope).prFiles(scoped(scope, { number: item.number })),
@@ -52,10 +59,10 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
           setFiles(filesResult.value)
         }
         if (commentsResult.status === 'fulfilled') {
-          setComments(commentsResult.value)
+          applyComments(commentsResult.value)
         }
         if (reviewsResult.status === 'fulfilled') {
-          setReviewComments(reviewsResult.value)
+          applyReviewComments(reviewsResult.value)
         }
         if (
           [detailResult, filesResult, commentsResult, reviewsResult].some(
@@ -109,6 +116,8 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
     setComments,
     reviewComments,
     setReviewComments,
+    commentReadRef,
+    reviewCommentReadRef,
     loading
   }
 }

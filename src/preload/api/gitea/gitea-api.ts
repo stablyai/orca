@@ -111,6 +111,7 @@ export type GiteaApi = {
     path: string
     line: number
     body: string
+    commitId: string
   }) => Promise<GiteaMutationResult>
   createIssue: (args: {
     repoPath: string

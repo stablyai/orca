@@ -66,7 +66,8 @@ export function registerGiteaPullRequestHandlers(
     return addGiteaPullRequestReviewComment(target, params.number, {
       path: params.path,
       line: params.line,
-      body: params.body
+      body: params.body,
+      commitId: params.commitId
     })
   })
 }

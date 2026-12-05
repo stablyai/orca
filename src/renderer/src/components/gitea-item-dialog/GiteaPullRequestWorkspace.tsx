@@ -1,5 +1,5 @@
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { newestReadOnly, refreshAfterGiteaWrite, runGiteaMutation } from './gitea-mutation'
 import { ArrowRight, ExternalLink, GitPullRequest, LoaderCircle, Send, X } from 'lucide-react'
 import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
@@ -62,11 +62,10 @@ function GiteaPullRequestWorkspaceContent({
     setComments,
     reviewComments,
     setReviewComments,
+    commentReadRef,
+    reviewCommentReadRef,
     loading
   } = useGiteaPrResources(selection)
-  // Overlapping refreshes after back-to-back comments: only the newest read may replace a list.
-  const commentReadRef = useRef(0)
-  const reviewCommentReadRef = useRef(0)
 
   const handleSubmitComment = useCallback(async (): Promise<void> => {
     if (!scope || !item || submitting) {
@@ -93,11 +92,12 @@ function GiteaPullRequestWorkspaceContent({
       )
     }
     setSubmitting(false)
-  }, [commentDraft, item, scope, submitting, setComments])
+  }, [commentDraft, commentReadRef, item, scope, submitting, setComments])
 
   const handleMerge = useCallback(
     async (method: GiteaMergeMethod): Promise<void> => {
-      if (!scope || !item || merging) {
+      // The initial load would otherwise overwrite a successful merge with the pre-merge state.
+      if (!scope || !item || merging || loading || !detail) {
         return
       }
       setMerging(true)
@@ -114,19 +114,20 @@ function GiteaPullRequestWorkspaceContent({
         useAppStore.getState().noteGiteaWorkItemsChanged()
       }
     },
-    [item, merging, scope, setDetail]
+    [detail, item, loading, merging, scope, setDetail]
   )
 
   const handleAddReviewComment = useCallback(
     async (path: string, line: number, body: string): Promise<boolean> => {
-      if (!scope || !item) {
+      const commitId = detail?.headSha
+      if (!scope || !item || !commitId) {
         return false
       }
       // Once Gitea accepts the review, a failed refresh must not report it failed: a retry would post it twice.
       const added = await runGiteaMutation(
         () =>
           giteaApiFor(scope).prAddReviewComment(
-            scoped(scope, { number: item.number, path, line, body })
+            scoped(scope, { number: item.number, path, line, body, commitId })
           ),
         translate(
           'auto.components.GiteaPullRequestWorkspace.c7c84081fc',
@@ -145,7 +146,7 @@ function GiteaPullRequestWorkspaceContent({
       }
       return added
     },
-    [item, scope, setReviewComments]
+    [detail?.headSha, item, reviewCommentReadRef, scope, setReviewComments]
   )
 
   const state = detail?.state ?? (item?.state === 'merged' ? 'merged' : item?.state) ?? 'open'
@@ -274,6 +275,7 @@ function GiteaPullRequestWorkspaceContent({
                   <GiteaPrMergeButton
                     mergeable={detail?.mergeable}
                     merging={merging}
+                    disabled={loading || !detail}
                     onMerge={(method) => void handleMerge(method)}
                   />
                 ) : null}

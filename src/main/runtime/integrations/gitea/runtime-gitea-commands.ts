@@ -131,7 +131,8 @@ export class RuntimeGiteaCommands {
     return addGiteaPullRequestReviewComment(await this.target(params.repo), params.number, {
       path: params.path,
       line: params.line,
-      body: params.body
+      body: params.body,
+      commitId: params.commitId
     })
   }
 }

@@ -16,6 +16,8 @@ import {
 } from './requests/gitea-request'
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { mapGiteaUser, type RawGiteaUser } from './issues/gitea-work-item-mappers'
+import type { GiteaRepoRef } from './repository-ref'
+import { isDotSegment } from '../../shared/rpc-contract/source-control/gitea-params'
 
 type RawGiteaPullDetail = RawGiteaPullRequest & {
   body?: string | null
@@ -61,10 +63,12 @@ function mapCheckState(value: string | null | undefined): GiteaPRCheck['state'] 
 
 // Encodes a repo file path for the raw-content endpoint, preserving slashes.
 function encodePath(path: string): string {
-  return path
-    .split('/')
-    .map((segment) => encodeURIComponent(segment))
-    .join('/')
+  const segments = path.split('/')
+  // URL parsing resolves `.`/`..` (also percent-encoded), which would leave the repository's raw route.
+  if (segments.some((segment) => isDotSegment(segment))) {
+    throw new Error('Invalid file path')
+  }
+  return segments.map((segment) => encodeURIComponent(segment)).join('/')
 }
 
 function looksBinary(content: string): boolean {
@@ -194,10 +198,38 @@ export async function mergeGiteaPullRequest(
 }
 
 const REVIEW_PAGE_LIMIT = 50
-const MAX_REVIEW_PAGES = 10
 
-type RawGiteaReview = { id?: number; comments_count?: number }
+type RawGiteaReview = { id?: number; comments_count?: number; state?: string | null }
 
+// Gitea pages the review list (50 by default, servers may cap lower), so read until an empty page.
+// A server that ignores `page` repeats its first page; that ends the listing instead of looping.
+async function listGiteaPullRequestReviews(
+  repo: GiteaRepoRef,
+  base: string
+): Promise<RawGiteaReview[]> {
+  const reviews: RawGiteaReview[] = []
+  const seen = new Set<number>()
+  for (let page = 1; ; page += 1) {
+    const batch = await giteaRepoGet<RawGiteaReview[]>(
+      repo,
+      base,
+      { searchParams: { limit: REVIEW_PAGE_LIMIT, page } },
+      true
+    )
+    const fresh = (Array.isArray(batch) ? batch : []).filter(
+      (review) => typeof review.id !== 'number' || !seen.has(review.id)
+    )
+    if (fresh.length === 0) {
+      return reviews
+    }
+    for (const review of fresh) {
+      if (typeof review.id === 'number') {
+        seen.add(review.id)
+      }
+    }
+    reviews.push(...fresh)
+  }
+}
 type RawGiteaReviewComment = {
   id?: number
   body?: string | null
@@ -217,20 +249,7 @@ export async function listGiteaPullRequestReviewComments(
     return []
   }
   const base = `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}/reviews`
-  // Gitea pages the review list (50 by default), so a single read drops later reviews.
-  const reviews: RawGiteaReview[] = []
-  for (let page = 1; page <= MAX_REVIEW_PAGES; page += 1) {
-    const batch = await giteaRepoGet<RawGiteaReview[]>(
-      repo,
-      base,
-      { searchParams: { limit: REVIEW_PAGE_LIMIT, page } },
-      true
-    )
-    if (!Array.isArray(batch) || batch.length === 0) {
-      break
-    }
-    reviews.push(...batch)
-  }
+  const reviews = await listGiteaPullRequestReviews(repo, base)
   const withComments = reviews.filter(
     (review) => typeof review.id === 'number' && (review.comments_count ?? 0) > 0
   )
@@ -257,27 +276,36 @@ export async function listGiteaPullRequestReviewComments(
   })
 }
 
-// Adds a diff-anchored review comment on a file line (new-file line number).
+// Adds a diff-anchored review comment on a file line (new-file line number) of the displayed head.
 export async function addGiteaPullRequestReviewComment(
   target: GiteaRepoTarget,
   prNumber: number,
-  args: { path: string; line: number; body: string }
+  args: { path: string; line: number; body: string; commitId: string }
 ): Promise<GiteaMutationResult> {
   const repo = await resolveGiteaRepoTarget(target)
   if (!repo) {
     return { ok: false, error: 'This repository is not a recognized Gitea remote.' }
   }
-  const result = await giteaRepoWrite<unknown>(
-    repo,
-    `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}/reviews`,
-    {
-      method: 'POST',
-      body: {
-        event: 'COMMENT',
-        body: '',
-        comments: [{ path: args.path, body: args.body, new_position: args.line }]
-      }
+  const base = `/repos/${encodedRepoPath(repo)}/pulls/${encodeURIComponent(String(prNumber))}/reviews`
+  // Gitea adds a new review comment to the user's pending review and then submits that review,
+  // which would publish its unrelated draft comments. Only the owner sees a pending review.
+  const reviews = await listGiteaPullRequestReviews(repo, base)
+  if (reviews.some((review) => review.state?.toUpperCase() === 'PENDING')) {
+    return {
+      ok: false,
+      error:
+        'You have a pending review on this pull request in Gitea. Submit or discard it there first, so this comment does not publish it.'
     }
-  )
+  }
+  const result = await giteaRepoWrite<unknown>(repo, base, {
+    method: 'POST',
+    body: {
+      event: 'COMMENT',
+      body: '',
+      // Anchors the line to the commit the reviewer saw, not a head pushed since.
+      commit_id: args.commitId,
+      comments: [{ path: args.path, body: args.body, new_position: args.line }]
+    }
+  })
   return result.ok ? { ok: true } : { ok: false, error: result.error }
 }

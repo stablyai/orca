@@ -10,12 +10,14 @@ const MERGE_METHODS: GiteaMergeMethod[] = ['merge', 'squash', 'rebase']
 type GiteaPrMergeButtonProps = {
   mergeable: boolean | undefined
   merging: boolean
+  disabled?: boolean
   onMerge: (method: GiteaMergeMethod) => void
 }
 
 export function GiteaPrMergeButton({
   mergeable,
   merging,
+  disabled = false,
   onMerge
 }: GiteaPrMergeButtonProps): React.JSX.Element {
   const t = useTranslate()
@@ -23,7 +25,7 @@ export function GiteaPrMergeButton({
     <div className="ml-auto">
       <Popover>
         <PopoverTrigger asChild>
-          <Button size="sm" disabled={merging || mergeable === false}>
+          <Button size="sm" disabled={disabled || merging || mergeable === false}>
             {merging ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
             {mergeable === false
               ? t('auto.components.gitea.pr.merge.button.2378ab4908', 'Conflicts')
