@@ -192,9 +192,21 @@ export async function spawnAcpStructuredConnection(input: {
                 get: () => pendingRefresh
               }
               try {
+                const appBound = spawning.appBoundGrants === true || spawning.toolFree !== undefined
+                const movedBeforeResume = Boolean(
+                  spawning.resume &&
+                    spawning.spec.conversationBackend?.movedBeforeResume?.(
+                      spawning.resume.cursor,
+                      spawning
+                    )
+                )
                 opened = await input.sharedServers.open({
                   launch: { ...processLaunch, cwd },
                   sessionId,
+                  resumeSessionId: spawning.resume?.sessionId,
+                  appBound,
+                  kept: spawning.kept,
+                  movedBeforeResume,
                   credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
                   stripArgs,

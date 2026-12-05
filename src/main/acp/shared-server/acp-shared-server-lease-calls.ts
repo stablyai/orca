@@ -242,8 +242,14 @@ export async function closeSharedLease(input: {
   closeTimeoutMs: number
   unresolvedCreates: Set<InFlightSessionCreate>
   sessions: AcpLeaseSessionTracker
+  handedOff?: boolean
   onProven: () => void
 }): Promise<boolean> {
+  if (input.handedOff) {
+    input.sessions.clear()
+    input.onProven()
+    return true
+  }
   let createsSettled = true
   for (const create of Array.from(input.unresolvedCreates)) {
     if (input.host.exited) {

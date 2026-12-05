@@ -3,6 +3,7 @@
 import { createAcpAgentConnection } from '../process/acp-agent-connection'
 import type { AcpSharedServerRetireScope } from '../launch/acp-launch-contract'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
+import { AcpKeptServers } from './acp-shared-server-kept-servers'
 import * as serverKey from './acp-shared-server-key'
 import type { AcpSharedServer } from './acp-shared-server'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
@@ -36,9 +37,25 @@ export class AcpSharedServerPool {
   private readonly retireUnsubscribers = new Set<() => void>()
   private readonly retiredStarts = new Set<Promise<unknown>>()
   private readonly unprovenRelays = new Set<serverTypes.AcpUnprovenRelayOwner>()
+  private readonly kept: AcpKeptServers | null
   private closed = false
 
-  constructor(private readonly config: AcpSharedServerPoolConfig = {}) {}
+  constructor(private readonly config: AcpSharedServerPoolConfig = {}) {
+    if (config.relayOwnership) {
+      this.kept = new AcpKeptServers({
+        config,
+        isClosed: () => this.closed,
+        onFreed: (s) => this.onServerFreed(s),
+        onRetired: (s, m) => this.onServerRetired(s, m),
+        onStopping: (s, d) => this.trackStopping(s, d),
+        registerReattached: (s) => this.servers.set(s.spec.key, s),
+        remove: (s) => this.remove(s)
+      })
+      this.kept.subscribe(() => this.servers.values()).forEach((u) => this.retireUnsubscribers.add(u))
+    } else {
+      this.kept = null
+    }
+  }
 
   async open(input: AcpSharedServerOpenInput): Promise<AcpSharedServerLease> {
     this.assertOpen(input)
@@ -81,6 +98,12 @@ export class AcpSharedServerPool {
           needsRefresh = open.retired
           continue
         }
+        if (this.kept && input.sessionId) {
+          const keptRun = await this.kept.openKept(input.sessionId, spec, input)
+          if (keptRun) {
+            return this.attachForChat(keptRun.server, input, { workload: keptRun.workload, specKey: spec.key })
+          }
+        }
         const existing = this.servers.get(spec.key)
         if (existing && !existing.closed && !existing.retired) {
           if (readLoginRevision() !== spec.loginRevision) {
@@ -97,7 +120,7 @@ export class AcpSharedServerPool {
           const state = { waiters: 1, retired: false }
           const promise = startAcpSharedServer(spec, input, this.config, state, {
             isClosed: () => this.closed,
-            register: (server) => this.servers.set(spec.key, server),
+            register: (server) => (this.servers.set(spec.key, server), this.kept?.noteServer(server)),
             onUnproven: (managed) => this.trackUnproven(managed),
             onFreed: (server) => this.onServerFreed(server),
             onRetired: (server, mode) => this.onServerRetired(server, mode),
@@ -214,7 +237,7 @@ export class AcpSharedServerPool {
     const all = new Set([...this.servers.values(), ...this.guard.allGuarded()])
     all.forEach((server) => this.remove(server))
     const results = await Promise.allSettled([
-      ...[...all].map((server) => server.close()),
+      ...[...all].map((server) => (this.kept ? this.kept.closeServer(server) : server.close())),
       ...[...this.unprovenRelays].map((owner) => owner.close())
     ])
     all.forEach((server) => server.exited && this.guard.clearExited(server))
@@ -251,10 +274,11 @@ export class AcpSharedServerPool {
 
   private attachForChat(
     server: AcpSharedServer,
-    input: AcpSharedServerOpenInput
+    input: AcpSharedServerOpenInput,
+    keptRun?: { workload: string; specKey: string }
   ): AcpSharedServerLease {
     this.idleTimers.cancel(server)
-    return attachSharedServerLease(server, input)
+    return attachSharedServerLease(server, input, keptRun)
   }
 
   private onServerRetired(
@@ -286,7 +310,7 @@ export class AcpSharedServerPool {
       return
     }
     this.idleTimers.schedule(server, this.config.idleStopMs ?? DEFAULT_IDLE_STOP_MS, () =>
-      this.stopServer(server)
+      this.kept ? this.kept.onIdle(server, () => this.stopServer(server)) : this.stopServer(server)
     )
   }
 
@@ -302,6 +326,7 @@ export class AcpSharedServerPool {
 
   private remove(server: AcpSharedServer): void {
     this.idleTimers.cancel(server)
+    this.kept?.forget(server)
     if (this.servers.get(server.spec.key) === server) {
       this.servers.delete(server.spec.key)
     }

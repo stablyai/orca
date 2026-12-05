@@ -9,10 +9,15 @@ import type { ProviderProcessCloseResult } from '../../provider-process/provider
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import {
   launchRelayedProviderProcess,
+  providerRelayRouteInstalled,
   takeProviderRelayRunPlacement
 } from '../../provider-relay/app-provider-relays'
 import { KeptProviderRelayUnreachableError } from '../../provider-relay/provider-relay-kept-rebind'
 import { claimProviderRelayLaunch } from '../../provider-relay/provider-relay-shared-agents'
+import {
+  RELAYED_CHILD_HANDED_OFF,
+  type RelayedProviderChild
+} from '../../provider-relay/relayed-provider-child'
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
 import {
@@ -23,9 +28,9 @@ import {
   type AcpKeptTempFolder
 } from '../launch/acp-kept-temp-folders'
 import { proveKeptAcpAttemptExited, sweepAcpKeptTempRoot } from '../launch/acp-kept-temp-sweep'
-import { acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
+import { createSharedRelayLaunchKeep } from './acp-shared-server-kept-state'
 import { acpCredentialStoreKey } from './acp-shared-server-key'
-import type { AcpSharedServerProcess, AcpUnprovenRelayOwner } from './acp-shared-server-types'
+import type { AcpSharedServerProcess, AcpSharedServerRelayBinding, AcpUnprovenRelayOwner } from './acp-shared-server-types'
 
 type AcpSharedServerRelayPlacement = Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
 type AcpSharedServerRelayedLaunchResult =
@@ -35,6 +40,7 @@ type AcpSharedServerRelayedLaunchResult =
       kind: 'relayed'
       managed: AcpSharedServerProcess
       placement: AcpSharedServerRelayPlacement
+      relay: AcpSharedServerRelayBinding
       adoptOwner: () => void
     }
 
@@ -55,6 +61,7 @@ export const acpSharedRelayAgent = (agent: string): string => `acp-shared:${agen
 
 export async function launchRelayedSharedServerProcess(input: {
   launch: ProviderProcessLaunch
+  specKey: string
   dataDirectory: string
   agent: string
   accountKey?: string
@@ -64,6 +71,9 @@ export async function launchRelayedSharedServerProcess(input: {
   isCanceled: () => boolean
   onUnproven?: (owner: AcpUnprovenRelayOwner) => void
 }): Promise<AcpSharedServerRelayedLaunchResult> {
+  if (!providerRelayRouteInstalled()) {
+    return { kind: 'fallback' }
+  }
   const poolKey = createHash('sha256')
     .update(acpCredentialStoreKey(input.launch, input.credentialStoreKey))
     .digest('hex')
@@ -156,14 +166,16 @@ export async function launchRelayedSharedServerProcess(input: {
     settleOwner()
     launchFinished.resolve()
   }
+  const keep = createSharedRelayLaunchKeep(input.agent, input.specKey)
   let relayed
   try {
     relayed = await launchRelayedProviderProcess(input.launch, {
       chatKey,
-      markers: { ...acpRelayWorkMarkers(input.agent), agent: acpSharedRelayAgent(input.agent) },
+      markers: keep.markers,
+      keep: keep.keep,
       only: 'spawn',
       servesManyFolders: true,
-      durable: async () => true,
+      durable: keep.durable,
       beforeSpawn: async (spec, _daemon, client) => {
         assertBeforeSpawn()
         const reserved = await reserveAcpKeptTempFolder(client, { ...input, poolKey, attemptId })
@@ -210,6 +222,7 @@ export async function launchRelayedSharedServerProcess(input: {
   relayed.child.releaseOutput()
   const managed = withRelayExitProof(
     relayed.managed,
+    relayed.child,
     folder,
     relayed.child.noteOwnerExited,
     releaseClaim
@@ -233,12 +246,14 @@ export async function launchRelayedSharedServerProcess(input: {
     kind: 'relayed',
     managed,
     placement: { ...placement, ...agentStartTimeMs },
+    relay: keep.bind(chatKey, placement.relayId, relayed.child, false),
     adoptOwner: settleOwner
   }
 }
 
-function withRelayExitProof(
+export function withRelayExitProof(
   managed: ManagedProviderProcess,
+  child: RelayedProviderChild,
   folder: AcpKeptTempFolder,
   noteOwnerExited: () => void,
   releaseClaim: () => void
@@ -246,8 +261,9 @@ function withRelayExitProof(
   let observed: ProviderProcessExit | null = null
   let closeResult: ProviderProcessCloseResult | null = null
   const listeners = new Set<(exit: ProviderProcessExit) => void>()
+  child.once(RELAYED_CHILD_HANDED_OFF, () => (releaseClaim(), void folder.removeIfProvenExited(false)))
   const acceptExit = (): true => {
-    if (!observed) {
+    if (!observed && !child.handedOff) {
       observed = managed.exitStatus ?? FALLBACK_EXIT
       releaseClaim()
       noteOwnerExited()
@@ -258,23 +274,26 @@ function withRelayExitProof(
     return true
   }
   const proveExit = (requestClose: boolean) =>
-    proveKeptAcpAttemptExited(folder.currentOwner(), {
-      requestClose,
-      ...(requestClose ? { closeWaitMs: 15_000 } : {})
-    }).then((proven) => (proven ? acceptExit() : false))
+    child.handedOff
+      ? Promise.resolve(true)
+      : proveKeptAcpAttemptExited(folder.currentOwner(), {
+          requestClose,
+          ...(requestClose ? { closeWaitMs: 15_000 } : {}),
+          shouldAbort: () => child.handedOff
+        }).then((proven) => (child.handedOff ? true : proven ? acceptExit() : false))
   managed.onExit(() => {
-    if (observed) {
+    if (observed || child.handedOff) {
       return
     }
     releaseClaim()
     void proveExit(false)
       .catch(() => false)
-      .then((proven) => !proven && !observed && folder.holdUntilSwept(() => void acceptExit()))
+      .then((proven) => !proven && !observed && !child.handedOff && folder.holdUntilSwept(() => void acceptExit()))
   })
   return {
     ...managed,
     get rootVerdict() {
-      return observed ? 'exited' : 'live'
+      return observed || child.handedOff ? 'exited' : 'live'
     },
     get exitStatus() {
       return observed
@@ -284,11 +303,11 @@ function withRelayExitProof(
     },
     onExit: (listener) => (observed ? listener(observed) : void listeners.add(listener)),
     async close() {
-      const isObserved = (): boolean => observed !== null
+      const isObserved = (): boolean => observed !== null || child.handedOff
       const exited = isObserved() || (await proveExit(true).catch(() => false)) || isObserved()
-      if (exited) {
+      if (exited && !child.handedOff) {
         await folder.removeIfProvenExited(true)
-      } else {
+      } else if (!exited) {
         releaseClaim()
         folder.holdUntilSwept(() => void acceptExit())
       }

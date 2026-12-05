@@ -1,4 +1,5 @@
 // Session-open and unclosed-session teardown helpers for AcpSharedServerLease.
+import type { AcpKeptSessionLike } from '../process/acp-structured-connection'
 import {
   setupAcpSession,
   type AcpSessionStarted,
@@ -148,6 +149,7 @@ export class AcpLeaseSessionTracker {
 export async function openSharedServerLeaseSession(input: {
   host: AcpSharedServerHost
   options: AcpSessionStartOptions
+  kept?: AcpKeptSessionLike | null
   isClosed: () => boolean
   initialize: () => ReturnType<AcpSharedServerHost['initialize']>
   trackPending: <T>(promise: Promise<T>) => Promise<T>
@@ -159,13 +161,41 @@ export async function openSharedServerLeaseSession(input: {
   onStarted: (started: AcpSessionStarted) => void
   received?: (started: AcpSessionStarted) => void
 }): Promise<AcpSessionStarted> {
-  const { host, options } = input
+  const { host, options, kept } = input
   if (input.isClosed()) {
     throw new AcpConnectionClosedError()
   }
   const initialized = await input.initialize()
   if (input.isClosed()) {
     throw new AcpConnectionClosedError()
+  }
+  if (kept) {
+    return await setupAcpSession(
+      initialized,
+      options,
+      (method, params, schema, onResponse) =>
+        kept.answerStart(method, params, schema, onResponse) ??
+        Promise.resolve(schema.parse({})),
+      (started) => {
+        if (input.isClosed()) {
+          throw new AcpConnectionClosedError()
+        }
+        input.bindSessionId(started.sessionId)
+        try {
+          if (input.isClosed()) {
+            throw new AcpConnectionClosedError()
+          }
+          input.received?.(started)
+          if (input.isClosed()) {
+            throw new AcpConnectionClosedError()
+          }
+          input.onStarted(started)
+        } catch (error) {
+          input.unbindSessionId()
+          throw error
+        }
+      }
+    )
   }
   const isNew = options.sessionId === undefined
   let accepted = false

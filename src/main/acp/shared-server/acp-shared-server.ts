@@ -11,6 +11,7 @@ import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import { callAcpSession } from '../protocol/acp-session-call'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
 import type { AcpJsonRpcPeer } from '../transport/acp-json-rpc-peer'
+import { AcpSharedServerKeep } from './acp-shared-server-keep'
 import type { AcpSharedServerSpec } from './acp-shared-server-key'
 import { AcpSharedServerLease } from './acp-shared-server-lease'
 import * as sharedProcess from './acp-shared-server-process'
@@ -25,6 +26,7 @@ export class AcpSharedServer
 {
   readonly leases = new Set<AcpSharedServerLease>()
   readonly relayPlacement: serverTypes.AcpSharedServerConfig['relayPlacement']
+  readonly keep: AcpSharedServerKeep | null
   private readonly router = new AcpSharedServerSessionRouter()
   private readonly exitListeners = new Set<() => void>()
   private readonly managed: serverTypes.AcpSharedServerProcess
@@ -61,6 +63,26 @@ export class AcpSharedServer
       onProcessError: (err) => (this.processError ??= err)
     })
     this.spawned = sharedProcess.awaitSharedServerSpawn(child)
+    this.keep = config.relay
+      ? new AcpSharedServerKeep(
+          {
+            leases: this.leases,
+            router: this.router,
+            peer: this.peer,
+            authPromises: this.authPromises,
+            isExited: () => this.exited,
+            close: () => this.close(),
+            setInitialized: (p) => (this.initialized = p),
+            onHandBack: () => {
+              this.closing = true
+              this.peer.close(new AcpConnectionClosedError())
+              this.router.clear()
+            }
+          },
+          config.relay,
+          config.parsedKeep ?? null
+        )
+      : null
     this.managed.onExit((exit) => this.onProcessExit(exit))
   }
 
@@ -97,12 +119,16 @@ export class AcpSharedServer
 
   stderrTail = (): string => sharedProcess.redactSharedServerStderr(this.managed)
 
-  attachLease(options: AcpAgentConnectionOptions): AcpSharedServerLease {
+  attachLease(
+    options: AcpAgentConnectionOptions,
+    keep?: serverTypes.AcpSharedLeaseKeepInput
+  ): AcpSharedServerLease {
     const lease = new AcpSharedServerLease(
       this,
       options,
       this.config.sessionCloseTimeoutMs,
-      this.relayPlacement && randomUUID()
+      keep?.workload ?? (this.relayPlacement && randomUUID()),
+      keep
     )
     this.leases.add(lease)
     return lease
@@ -192,7 +218,7 @@ export class AcpSharedServer
   }
 
   invoke: serverTypes.AcpSharedServerHost['invoke'] = (_l, m, p, s, a, r, t = null, o) =>
-    callAcpSession(this.peer, m, p, s, a, r, t, o)
+    this.keep ? this.keep.invoke(m, p, s, a, r, t, o) : callAcpSession(this.peer, m, p, s, a, r, t, o)
 
   requestRaw = (
     method: string,
@@ -304,6 +330,7 @@ export class AcpSharedServer
         exit
       })
       this.peer.close(err)
+      this.keep?.dispose(err)
       this.router.clear()
       const active = Array.from(this.leases)
       this.leases.clear()

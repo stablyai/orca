@@ -23,10 +23,7 @@ export type AcpSharedServerPoolConfig = Pick<
   'handshakeTimeoutMs' | 'sessionCloseTimeoutMs' | 'spawnProcess'
 > & { idleStopMs?: number; relayOwnership?: boolean }
 
-export const antigravityRelayOwnershipEnabled = (agent: string): boolean =>
-  agent === 'antigravity' &&
-  Boolean(process.env.ORCA_E2E_USER_DATA_DIR) &&
-  process.env.ORCA_E2E_AGY_RELAY_OWNERSHIP === '1'
+export const antigravityRelayOwnershipEnabled = (agent: string): boolean => agent === 'antigravity'
 
 export function checkSharedRelayFrontPin(
   relayOwnership: boolean | undefined,
@@ -40,10 +37,24 @@ export function checkSharedRelayFrontPin(
 
 export function attachSharedServerLease(
   server: AcpSharedServer,
-  input: Pick<AcpSharedServerOpenInput, 'options' | 'sessionId'>
+  input: Pick<
+    AcpSharedServerOpenInput,
+    'options' | 'sessionId' | 'resumeSessionId' | 'appBound' | 'movedBeforeResume'
+  >,
+  keptRun?: { workload: string; specKey: string }
 ): AcpSharedServerLease {
-  const lease = server.attachLease(input.options)
-  if (input.sessionId && server.relayPlacement && lease.leaseId) {
+  const keepable = !input.appBound
+  const freshOwed = Boolean(
+    keptRun && (input.appBound || input.movedBeforeResume || keptRun.specKey !== server.spec.key)
+  )
+  const lease = server.attachLease(input.options, {
+    chatKey: input.sessionId,
+    keepable,
+    workload: keptRun?.workload,
+    keptProviderSessionId: keptRun ? input.resumeSessionId : undefined,
+    freshOwed
+  })
+  if (input.sessionId && server.relayPlacement && lease.leaseId && keepable) {
     setProviderRelayRunPlacement(input.sessionId, {
       ...server.relayPlacement,
       workload: lease.leaseId
@@ -78,6 +89,7 @@ export async function startAcpSharedServer(
       ? await launchRelayedSharedServerProcess({
           ...input,
           launch: spec.launch,
+          specKey: spec.key,
           accountKey: spec.accountKey,
           isCanceled: () => isClosed() || state.waiters <= 0 || state.retired,
           onUnproven
@@ -113,7 +125,11 @@ export async function startAcpSharedServer(
       { ...spec, launch: temp?.launch ?? spec.launch },
       buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
         ...serverHooks,
-        ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
+        ...(relayed && {
+          managed: relayed.managed,
+          relayPlacement: relayed.placement,
+          relay: relayed.relay
+        })
       })
     )
     if (!relayed) {

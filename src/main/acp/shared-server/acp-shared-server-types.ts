@@ -9,18 +9,39 @@ import type {
 } from '../../provider-process/managed-provider-process'
 import type { ProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import type {
   AuthenticateResponse,
   ClientCapabilities,
   Implementation,
   InitializeResponse
 } from '../generated/acp-protocol.generated'
+import type { AcpKeptLaunch } from '../launch/acp-launch-contract'
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import type { AcpSharedServer } from './acp-shared-server'
+import type { AcpSharedServerKeep } from './acp-shared-server-keep'
+import type { AcpSharedCompositeAckFloor, ParsedKeptSharedServer } from './acp-shared-server-kept-state'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import type { AcpUnroutedFrame } from './acp-shared-server-session-router'
+
+export type AcpSharedServerRelayBinding = {
+  chatKey: string
+  relayId: string
+  child: RelayedProviderChild
+  ackFloor: AcpSharedCompositeAckFloor
+  reattached: boolean
+  bindDurable: (fn: (force: boolean) => Promise<boolean>) => void
+}
+
+export type AcpSharedLeaseKeepInput = {
+  chatKey?: string
+  keepable: boolean
+  workload?: string
+  keptProviderSessionId?: string
+  freshOwed?: boolean
+}
 
 export type AcpSharedServerHost = {
   readonly pid: number | undefined
@@ -33,6 +54,7 @@ export type AcpSharedServerHost = {
   readonly exitStatus: ProviderProcessExit | null
   readonly lastCloseResult: Readonly<ManagedProviderProcess['lastCloseResult']>
   readonly lostBeforeExit: Error | undefined
+  readonly keep: AcpSharedServerKeep | null
   stderrTail(): string
   initialize(): Promise<InitializeResponse>
   authenticate(methodId: string): Promise<AuthenticateResponse>
@@ -110,6 +132,8 @@ export type AcpSharedServerConfig = {
   spawnProcess?: SpawnAcpSharedServerProcess
   managed?: AcpSharedServerProcess
   relayPlacement?: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
+  relay?: AcpSharedServerRelayBinding
+  parsedKeep?: ParsedKeptSharedServer
   cleanupTemp?: () => Promise<void>
   handshakeTimeoutMs?: number
   sessionCloseTimeoutMs?: number
@@ -118,6 +142,10 @@ export type AcpSharedServerConfig = {
 export type AcpSharedServerOpenInput = {
   launch: ProviderProcessLaunch
   sessionId?: string
+  resumeSessionId?: string
+  appBound?: boolean
+  kept?: AcpKeptLaunch
+  movedBeforeResume?: boolean
   credentialStoreKey?: string
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]

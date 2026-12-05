@@ -9,6 +9,7 @@ import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
+import { antigravityRelayOwnershipEnabled } from '../shared-server/acp-shared-server-start'
 import {
   overlayEnvironmentVariables,
   overlayLaunchEnvironment
@@ -172,7 +173,7 @@ async function readAcpLaunchInvocation(
   )
   const kept =
     deps.chat !== undefined &&
-    acpSpecRelays(spec) &&
+    (acpSpecRelays(spec) || antigravityRelayOwnershipEnabled(spec.agent)) &&
     keptRunningProviderRelayPid(deps.chat) !== null
   let invocation: StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch }
   try {
