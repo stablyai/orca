@@ -88,7 +88,39 @@ export function senderVisibility(
   return base ? { ...shown, tab: (tab) => shown.tab(tab) && base.tab(tab) } : shown
 }
 
-/** `layout.apply` for a window or client: its share, S6 transfers and S7 claim joins (§4, §5). */
+const OPENS: ReadonlySet<WindowLayoutCommand['type']> = new Set([
+  'createTerminalTab',
+  'openEditorTab',
+  'openSimulatorTab',
+  'openBrowserTab',
+  'openAgentSessionTab',
+  'openRoomTab'
+])
+
+/**
+ * §4: an open that names no group, from a sender with no window (CLI, agents, phones), lands in the
+ * workspace owner's groups, not in a tab window that happens to hold the layout's first group.
+ */
+export function ownerPlacementVisibility(
+  deps: SplitWorkspaceLayoutDeps,
+  command: WindowLayoutCommand
+): LayoutClientVisibility | undefined {
+  if (
+    !OPENS.has(command.type) ||
+    !('workspace' in command) ||
+    ('groupId' in command && command.groupId) ||
+    ('split' in command && command.split) ||
+    ('afterTabId' in command && command.afterTabId)
+  ) {
+    return undefined
+  }
+  const ws = deps.resolveWorkspace(command.workspace)
+  return deps.ownership.groups.isSplitWorkspace(ws)
+    ? senderVisibility(deps, command, deps.ownership.ownerOf(ws), undefined)
+    : undefined
+}
+
+/** `layout.apply` for a window or client: the command runs in its share (S6/S7 route in the apply). */
 export function applyClientLayoutCommand(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand,
@@ -96,9 +128,42 @@ export function applyClientLayoutCommand(
   base: LayoutClientVisibility | undefined
 ): Promise<LayoutApplyReply> {
   const visibility = senderVisibility(deps, command, windowKey, base)
-  const routed =
-    command.type === 'renameTabs'
+  return deps.apply(command, visibility ? { visibility } : undefined)
+}
+
+/** Main's side of split workspaces for the runtime, over its own layout stream and apply. */
+export class RuntimeSplitWorkspaces {
+  constructor(private readonly deps: SplitWorkspaceLayoutDeps) {}
+
+  layoutPort(): ReturnType<typeof splitWorkspaceLayoutPort> {
+    return splitWorkspaceLayoutPort(this.deps)
+  }
+
+  /** `layout.apply` from a window or client: its share of a split workspace (§4, §5). */
+  applyClient(
+    command: WindowLayoutCommand,
+    windowKey: string | undefined,
+    base: LayoutClientVisibility | undefined
+  ): Promise<LayoutApplyReply> {
+    return applyClientLayoutCommand(this.deps, command, windowKey, base)
+  }
+
+  /** S6/S7 for every sender; the ownership commit's own apply (`onApplied`) is already routed. */
+  route(
+    command: WindowLayoutCommand,
+    run: Pick<LayoutCommandRunOptions, 'visibility' | 'onApplied'> | undefined
+  ): Promise<LayoutApplyReply> | null {
+    return run?.onApplied || command.type === 'renameTabs'
       ? null
-      : deps.ownership.groups.routeLayoutCommand(command, visibility)
-  return routed ?? deps.apply(command, visibility ? { visibility } : undefined)
+      : this.deps.ownership.groups.routeLayoutCommand(command, run?.visibility)
+  }
+
+  /** A windowless sender's open with no group lands in the owner's groups of a split workspace. */
+  withOwnerPlacement<R extends { visibility?: LayoutClientVisibility }>(
+    command: WindowLayoutCommand,
+    run: R | undefined
+  ): R | { visibility?: LayoutClientVisibility } {
+    const visibility = run?.visibility ?? ownerPlacementVisibility(this.deps, command)
+    return { ...run, ...(visibility ? { visibility } : {}) }
+  }
 }

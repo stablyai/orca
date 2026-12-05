@@ -5,7 +5,6 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { ownerOfTab, ptyTabResolver } from './window-group-ownership'
-import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
@@ -41,7 +40,7 @@ export function bindWindowPty(
   const holder = state.appliedGroups.has(ws)
     ? ownerOfTab(
         state,
-        layoutReaderOf(ports),
+        state.readWorkspace,
         ws,
         ptyTabResolver(state, state.readWorkspace(ws))(ptyId)
       )
@@ -79,7 +78,7 @@ export function syncWindowPtyHolders(
     if (!split && (state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== windowKey) {
       continue
     }
-    const read = layoutReaderOf(ports)
+    const read = state.readWorkspace
     const tabOf = split ? ptyTabResolver(state, read(ws)) : undefined
     for (const ptyId of ptyIds) {
       if (!tabOf || ownerOfTab(state, read, ws, tabOf(ptyId)) === windowKey) {

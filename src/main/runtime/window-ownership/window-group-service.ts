@@ -40,7 +40,10 @@ import {
   pruneMissingGroupClaims,
   splitByWorkspaceOf
 } from './window-group-ownership'
-import { editorTabOfFile } from '../../../shared/window-ownership/window-group-layout-moves'
+import {
+  editorTabOfFile,
+  fileTabElsewhere
+} from '../../../shared/window-ownership/window-group-layout-moves'
 import { executeGroupRelease } from './window-group-release'
 import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
@@ -64,7 +67,7 @@ export class WindowGroupOwnership {
       readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>
     }
   ) {
-    state.readWorkspace = (ws) => this.read(ws)
+    state.readWorkspace = (ws) => layoutReaderOf(this.ports())(ws)
   }
 
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
@@ -79,7 +82,7 @@ export class WindowGroupOwnership {
 
   /** The window drawing a tab; reads the layout only when the workspace has a claimed group. */
   ownerOfTab(ws: WorkspaceIdentity, tabId: string | null | undefined): string {
-    return ownerOfTab(this.state, layoutReaderOf(this.ports()), ws, tabId ?? undefined)
+    return ownerOfTab(this.state, this.state.readWorkspace, ws, tabId ?? undefined)
   }
 
   /** The window drawing a bound PTY's pane; the workspace's owner unless its tab is in a tab window. */
@@ -213,6 +216,16 @@ export class WindowGroupOwnership {
     if (!ws || !layout) {
       return null
     }
+    // S10: a file another window shows is focused there, not opened twice.
+    const elsewhere =
+      command.type === 'openEditorTab' && visibility
+        ? fileTabElsewhere(layout, command, visibility.tab)
+        : undefined
+    if (elsewhere) {
+      const owner = this.ownerOfTab(ws, elsewhere)
+      this.ports().windows.focusWindow(owner, 'focus')
+      return Promise.resolve({ ok: true, result: { tabId: elsewhere } })
+    }
     const levels = ownershipLevelsOf(this.state)
     const crosses = movesAcrossGroupOwners(
       { workspaces: { [command.workspace]: layout } },
@@ -293,8 +306,9 @@ export class WindowGroupOwnership {
     return layouts
   }
 
+  /** The one layout reader; a commit inside a layout write points it at the written layout. */
   private read(ws: WorkspaceIdentity): WorkspaceLayout | undefined {
-    return layoutReaderOf(this.ports())(ws)
+    return this.state.readWorkspace(ws)
   }
 
   private ports(): WindowOwnershipPorts {

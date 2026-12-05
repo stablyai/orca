@@ -30,7 +30,6 @@ import {
 import { groupOfTab, ownerOfTab } from './window-group-ownership'
 import { joinGroup, moveIntoTabWindow } from './window-group-join'
 import { moveBack } from './window-group-release'
-import { layoutReaderOf } from './window-ownership-commit'
 
 export type TabsMoveParams = {
   readonly hostId: ExecutionHostId
@@ -98,7 +97,7 @@ export async function executeTabsMove(
         return failMove(ctx, windowKey, createdWindow, 'target_failed')
       }
     }
-    const read = layoutReaderOf(ports)
+    const read = state.readWorkspace
     // Re-validated after the wait: tabs closed meanwhile stay out of the move.
     const quiescing = present(ports, ws, tabIds).filter(
       (tabId) => ownerOfTab(state, read, ws, tabId) !== windowKey

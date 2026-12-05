@@ -5,7 +5,6 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { activeGroupOf, claimedGroupsOf } from './window-group-commit'
-import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
@@ -26,7 +25,7 @@ export function tabWindowTabsOf(
     return undefined
   }
   const ws = workspaceIdentityOf(first.hostId, first.workspaceKey)
-  const layout = layoutReaderOf(ports)(ws)
+  const layout = state.readWorkspace(ws)
   if (!layout) {
     return { ws, tabIds: [], activeTabId: undefined }
   }

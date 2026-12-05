@@ -73,7 +73,7 @@ export function deliverHeldInputToCurrentOwners(
     if (!ws) {
       continue
     }
-    const read = layoutReaderOf(ports)
+    const read = state.readWorkspace
     const tabId = state.appliedGroups.has(ws) ? ptyTabResolver(state, read(ws))(ptyId) : undefined
     const owner = ownerOfTab(state, read, ws, tabId)
     if (ports.ptys.movePtyToWindow(ptyId, owner, heldInput)) {
@@ -203,7 +203,7 @@ export function commitOwnershipTransferSync(params: {
   }
 
   // 2 & 3. Move PTY holders (attach-before-detach) and pass heldInput.
-  const read = layoutReaderOf(ports)
+  const read = state.readWorkspace
   const ptyMoves: { ptyId: string; from: string; to: string }[] = []
   for (const change of applicableChanges) {
     // A tab window keeps its PTYs when the workspace moves (N5).

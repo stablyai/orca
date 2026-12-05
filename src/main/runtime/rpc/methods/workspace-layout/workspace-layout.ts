@@ -161,7 +161,7 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
-      return runtime.applyClientLayoutCommand(
+      return runtime.splitWorkspaces.applyClient(
         withCallerClientHost(params.command, pairedDeviceId),
         windowKey,
         readsGitGraph(clientCapabilities) ? undefined : withoutGitGraph

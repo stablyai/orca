@@ -18,6 +18,16 @@ const WORKSPACE_ONLY = new Set([
   'ownerWindowKeyForWorkspaceKey'
 ])
 const TAB_NAMES = new Set(['tabId', 'paneKey', 'leafId', 'ptyId', 'browserPageId', 'sourceTabId'])
+/** Channels whose payload names its tab inside an event object, which the name check cannot see. */
+const TAB_PAYLOAD_CHANNELS = new Set([
+  'ui:agentLaunchPaneVerdict',
+  'ui:startupDraftNotPasted',
+  'ui:publishAgentLaunchTab',
+  'ui:focusTerminal',
+  'ui:focusEditorTab',
+  'ui:revealEditorTabFromRuntime',
+  'ui:splitTerminal'
+])
 
 /** Fallbacks for what has no tab yet: each resolves by workspace only when the tab is unknown. */
 const ALLOWED = new Set([
@@ -112,7 +122,16 @@ export function workspaceOnlyTabReaders(file: string, text: string): string[] {
       while (fn && !ts.isFunctionLike(fn)) {
         fn = fn.parent
       }
+      const channel = node.arguments.find((argument) => ts.isStringLiteralLike(argument))
       if (
+        callee &&
+        WORKSPACE_ONLY.has(callee) &&
+        channel &&
+        ts.isStringLiteralLike(channel) &&
+        TAB_PAYLOAD_CHANNELS.has(channel.text)
+      ) {
+        found.push(callee)
+      } else if (
         callee &&
         WORKSPACE_ONLY.has(callee) &&
         fn &&
@@ -147,6 +166,12 @@ describe('tab-owner census (R4)', () => {
       workspaceOnlyTabReaders('c.ts', 'const at = (ws: W, paneKey: string) => ownerOf(ws, paneKey)')
     ).toEqual([])
     expect(workspaceOnlyTabReaders('d.ts', 'const at = (ws: W) => ownerOf(ws)')).toEqual([])
+    expect(
+      workspaceOnlyTabReaders(
+        'e.ts',
+        "const v = (event: E) => sendToWorktreeOwner(event.worktreeId, 'ui:agentLaunchPaneVerdict', event)"
+      )
+    ).toEqual(['sendToWorktreeOwner'])
   })
 
   it('every main reader that holds a tab, pane or PTY resolves its tab owner', () => {

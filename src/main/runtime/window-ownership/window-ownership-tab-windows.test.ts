@@ -56,6 +56,8 @@ function harness(
   }
   const extra = options.more ? build(context, options.more(built.model), built.model) : undefined
   let model: WorkspaceLayoutModel = extra?.model ?? built.model
+  /** The layout a write is committing; the oracle sees it, the service's reads still see `model`. */
+  let writing: WorkspaceLayoutModel | null = null
   const live = new Set<string>([MAIN_WINDOW_KEY])
   const holders = new Map<string, string>()
   const held: { ptyId: string; to: string; text?: string }[] = []
@@ -68,7 +70,7 @@ function harness(
     observations.push({
       at,
       ownerOfB: service.groups.ownerOfTab(WS_ID, b),
-      groups: model.workspaces[WS]!.groups.length,
+      groups: (writing ?? model).workspaces[WS]!.groups.length,
       holderOfB: holders.get('pty-b')
     })
   const ports: WindowOwnershipPorts = {
@@ -121,14 +123,23 @@ function harness(
       publishOwnerChange: () => observe('publish'),
       readWorkspace: (ws) => (ws === WS_ID ? model.workspaces[WS] : undefined),
       hasLayoutPartition: () => true,
-      // Main's write: the model changes, the ownership commit runs inside it, then the frame goes out.
+      // Main's write, as the real stream does it: reads still see the old layout while the ownership
+      // commit runs inside the write, a failed commit vetoes it, and an unchanged layout skips it.
       applyInCommit: async (_ws, command, commit, visibility) => {
         const applied = applyLayoutCommand(model, command, { ...context, visibility })
         if (!applied.ok) {
           return { ok: false, code: applied.code }
         }
+        if (applied.model === model) {
+          return { ok: true, result: applied.result }
+        }
+        writing = applied.model
+        const committed = commit(applied.result, applied.model.workspaces[WS])
+        writing = null
+        if (!committed) {
+          return { ok: false, code: 'group_set_changed' }
+        }
         model = applied.model
-        commit(applied.result, model.workspaces[WS])
         observe('frame')
         return { ok: true, result: applied.result }
       }

@@ -49,6 +49,28 @@ export function editorTabOfFile(
   )?.id
 }
 
+/**
+ * S10: the tab of another window that already shows the file an open names, when the sender draws none
+ * on it; the open then focuses that tab instead of making a second one.
+ */
+export function fileTabElsewhere(
+  workspace: WorkspaceLayout,
+  open: { fileId?: string; file?: { filePath: string; runtimeEnvironmentId?: string | null } },
+  shows: (tab: WorkspaceLayout['tabs'][number]) => boolean
+): string | undefined {
+  const filePath = open.file?.filePath ?? open.fileId
+  if (!filePath) {
+    return undefined
+  }
+  const file = { filePath, runtimeEnvironmentId: open.file?.runtimeEnvironmentId ?? undefined }
+  const onFile = workspace.tabs.filter(
+    (tab) =>
+      TAB_CONTENT_TRAITS[tab.kind].visibleType === 'editor' &&
+      (tab.entityId === open.fileId || editorTabShowsFile(tab.entityId, file, workspace.worktreeId))
+  )
+  return onFile.some(shows) ? undefined : onFile[0]?.id
+}
+
 /** S10: a tab and every other tab of the workspace on the same editor file, in group then strip order. */
 export function tabsPoppedOutWith(workspace: WorkspaceLayout, tabId: string): string[] {
   const tab = workspace.tabs.find((entry) => entry.id === tabId)

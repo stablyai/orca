@@ -18,12 +18,7 @@ import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-termi
 import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-stream'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import { WindowOwnershipService } from './window-ownership'
-import {
-  applyClientLayoutCommand,
-  splitWorkspaceLayoutPort,
-  type SplitWorkspaceLayoutDeps
-} from './runtime-split-workspace-layout'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type {
   LayoutCommandRunOptions,
@@ -33,6 +28,14 @@ import type {
 /** Adds multi-window ownership, layout-ready tracking, and PTY ownership binding to the runtime. */
 export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClosedTabReopen {
   readonly windowOwnership = new WindowOwnershipService()
+  /** Split workspaces in main: layout reads, `layout.apply` shares, S6/S7 routing and placement (§4). */
+  readonly splitWorkspaces = new RuntimeSplitWorkspaces({
+    ownership: this.windowOwnership,
+    sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
+    readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
+    resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
+    apply: (command, run) => this.applyLayoutCommand(command, run)
+  })
   private ownStoreInstallationId: string | undefined
   private readonly pendingCreatedWorktrees = new Map<WorkspaceIdentity, Worktree>()
   private readonly layoutReadyWindowCounts = new Map<string, number>()
@@ -58,7 +61,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       layout: {
         publishOwnerChange: (workspaces) =>
           this.getOwnershipLayoutStream().publishOwnerChange(workspaces),
-        ...splitWorkspaceLayoutPort(this.splitWorkspaceLayoutDeps())
+        ...this.splitWorkspaces.layoutPort()
       },
       catalog: createRuntimeWindowOwnershipCatalog({
         getStore: () => this.store,
@@ -227,26 +230,18 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     }
   }
 
-  /** `layout.apply` from a window or client: its share of a split workspace, S6 and S7 (§4, §5). */
-  applyClientLayoutCommand(
+  /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
+  applyLayoutCommand(
     command: WindowLayoutCommand,
-    windowKey: string | undefined,
-    base: LayoutClientVisibility | undefined
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
   ): Promise<LayoutApplyReply> {
-    return applyClientLayoutCommand(this.splitWorkspaceLayoutDeps(), command, windowKey, base)
+    const placed = this.splitWorkspaces.withOwnerPlacement(command, run)
+    return (
+      this.splitWorkspaces.route(command, run) ?? this.applyRoutedLayoutCommand(command, placed)
+    )
   }
 
-  private splitWorkspaceLayoutDeps(): SplitWorkspaceLayoutDeps {
-    return {
-      ownership: this.windowOwnership,
-      sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
-      readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
-      resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
-      apply: (command, run) => this.applyLayoutCommand(command, run)
-    }
-  }
-
-  abstract applyLayoutCommand(
+  protected abstract applyRoutedLayoutCommand(
     command: WindowLayoutCommand,
     run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
   ): Promise<LayoutApplyReply>

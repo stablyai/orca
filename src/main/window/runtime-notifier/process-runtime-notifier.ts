@@ -127,11 +127,7 @@ export function ensureProcessRuntimeNotifier(
           state.trackedWindows.sendToDeliveryWindow(target, channel, payload),
         resolveTarget: targets.revealTargetArgs()
       }),
-    ...agentLaunchWindowNotices({
-      resolveWindowForWorktree: targets.resolveWindowForWorktree,
-      sendToWorktreeOwner: targets.sendToWorktreeOwner,
-      sendToTabOwner: targets.sendToTabOwner
-    }),
+    ...agentLaunchWindowNotices(targets),
     splitTerminal: (tabId, paneRuntimeId, opts) => {
       const payload = {
         tabId,

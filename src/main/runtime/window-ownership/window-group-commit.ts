@@ -20,8 +20,7 @@ import type {
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   commitOwnershipTransferSync,
-  deliverHeldInputToCurrentOwners,
-  layoutReaderOf
+  deliverHeldInputToCurrentOwners
 } from './window-ownership-commit'
 import { ownerOfTab, ptyTabResolver, pruneMissingGroupClaims } from './window-group-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -92,7 +91,7 @@ export async function quiesceTabs(
   skipWindows: ReadonlySet<string>
 ): Promise<HeldInput & { readonly transfers: { windowKey: string; transferId: string }[] }> {
   const { state, ports } = ctx
-  const read = layoutReaderOf(ports)
+  const read = state.readWorkspace
   const sources = new Set(tabIds.map((tabId) => ownerOfTab(state, read, ws, tabId)))
   const byPty = new Map<string, string>()
   const transfers: { windowKey: string; transferId: string }[] = []
@@ -151,7 +150,7 @@ function commitGroups(
   try {
     const result = commitOwnershipTransferSync({
       state,
-      ports: written ? withLayoutRead(ports, ws, written) : ports,
+      ports,
       mutate: (current) => {
         const mutated = mutate(current)
         const pruned = pruneMissingGroupClaims(mutated.windows, layouts)
@@ -180,21 +179,6 @@ function commitGroups(
     return { ok: false, code: 'commit_failed' }
   } finally {
     state.readWorkspace = previousRead
-  }
-}
-
-function withLayoutRead(
-  ports: WindowOwnershipPorts,
-  ws: WorkspaceIdentity,
-  written: WorkspaceLayout
-): WindowOwnershipPorts {
-  const read = ports.layout.readWorkspace
-  return {
-    ...ports,
-    layout: {
-      ...ports.layout,
-      readWorkspace: (key) => (key === ws ? written : read?.(key))
-    }
   }
 }
 
