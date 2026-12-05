@@ -1,4 +1,4 @@
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 import { structuredCallerFor } from './creation/structured-agent-session-gate'
 import {
   AgentPromptListPendingParams,
@@ -25,13 +25,13 @@ function serviceFor(runtime: AgentPromptRuntime): AgentPromptService {
 export const AGENT_PROMPT_METHODS = [
   defineMethod({
     name: 'agentPrompt.listPending',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: AgentPromptListPendingParams,
     handler: (_params, ctx) => serviceFor(ctx.runtime).listPending()
   }),
   defineMethod({
     name: 'agentPrompt.respond',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: AgentPromptRespondParams,
     handler: (params, ctx) =>
       serviceFor(ctx.runtime).respond({
