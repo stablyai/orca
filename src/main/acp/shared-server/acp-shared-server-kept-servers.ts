@@ -301,7 +301,7 @@ export class AcpKeptServers {
       const entry: DeleteOnly = { users: 0, settling: false, settled: Promise.withResolvers() }
       this.deleteOnly.set(server, entry)
       void server.ready.catch(() => {
-        if (this.deleteOnly.get(server) === entry && entry.users === 0) {
+        if (this.deleteOnly.get(server) === entry && entry.users === 0 && !entry.settling) {
           this.deleteOnly.delete(server)
           this.servers.forget(server)
           entry.settled.resolve()
