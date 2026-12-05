@@ -190,7 +190,7 @@ export async function assertTerminalMarkersExactlyOnce(
   label: string
 ): Promise<void> {
   for (const marker of markers) {
-    await waitForTerminalOutput(page, marker, 20_000)
+    await waitForTerminalOutput(page, marker, 20_000, 32_000)
   }
   const content = await getTerminalContent(page, 32_000)
   for (const marker of markers) {

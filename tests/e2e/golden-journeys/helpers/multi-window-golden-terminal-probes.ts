@@ -73,7 +73,7 @@ export async function assertRestoredTerminal(
   await waitForActiveTerminalManager(page, 30_000)
   const restoredPtyId = await waitForActivePanePtyId(page, 30_000)
   expect(restoredPtyId).toBeTruthy()
-  await waitForTerminalOutput(page, expectedOutput, 30_000)
+  await waitForTerminalOutput(page, expectedOutput, 30_000, 32_000)
 }
 
 export async function assertReadmeDraftInStoreAndEditor(
