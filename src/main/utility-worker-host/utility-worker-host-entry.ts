@@ -39,9 +39,9 @@ const LOADED = 'orca-hosted-worker-loaded'
 const control = parent
 const workers = new Map<number, Worker>()
 const ports = new Map<number, WorkerPort>()
-const heaps = process.argv.includes('--no-periodic-heap-samples')
-  ? undefined
-  : sampleUtilityWorkerHeaps(workers, (report) => control.postMessage({ type: 'heap', report }))
+const heaps = sampleUtilityWorkerHeaps(workers, (report) =>
+  control.postMessage({ type: 'heap', report })
+)
 
 function failure(error: unknown): UtilityWorkerFailure {
   const value = error instanceof Error ? error : new Error(String(error))
@@ -131,14 +131,14 @@ function host(
       : budget.offer(id, bytes)
   )
   workers.set(id, worker)
-  heaps?.workersChanged()
+  heaps.workersChanged()
   worker.on('error', (error) =>
     budget.after(id, () => send(port, { type: 'error', error: failure(error) }))
   )
   // The consumer closes the port once it reads this, so the frame is never cut off.
   worker.once('exit', (code) => {
     workers.delete(id)
-    heaps?.workersChanged()
+    heaps.workersChanged()
     budget.after(id, () => {
       budget.forget(id)
       ports.delete(id)

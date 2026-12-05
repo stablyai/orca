@@ -29,9 +29,11 @@ export type RotatingPokeSlice = {
   limit: number
   cursor: number
   onNextCursor: (nextCursor: number) => void
+  allowFullScan?: boolean
+  slices?: number
 }
 
-async function snapshotSignatures(
+export async function snapshotSignatures(
   paths: Iterable<string>,
   commonDirPath: string | undefined,
   signal?: AbortSignal
@@ -96,7 +98,12 @@ export async function snapshotGitCommon(
 
   const entries = new Map<string, GitCommonEntrySnapshot>()
   let pathsToStat = entryPaths
-  if (pokeSlice && previous && !forceFullScan && entryPaths.length > pokeSlice.limit) {
+  if (
+    pokeSlice &&
+    previous &&
+    (!forceFullScan || pokeSlice.allowFullScan) &&
+    entryPaths.length > pokeSlice.limit
+  ) {
     const existing: string[] = []
     pathsToStat = []
     for (const entryPath of entryPaths) {
@@ -107,8 +114,14 @@ export async function snapshotGitCommon(
       }
     }
     if (existing.length > 0) {
-      const count = Math.min(pokeSlice.limit, existing.length)
-      const start = pokeSlice.cursor % existing.length
+      const start = pokeSlice.allowFullScan
+        ? pokeSlice.cursor < existing.length
+          ? pokeSlice.cursor
+          : 0
+        : pokeSlice.cursor % existing.length
+      const count = pokeSlice.allowFullScan
+        ? Math.min(pokeSlice.limit, existing.length - start)
+        : Math.min(pokeSlice.limit, existing.length)
       const selected = new Set<string>()
       for (let i = 0; i < count; i += 1) {
         const entryPath = existing[(start + i) % existing.length]
@@ -116,6 +129,7 @@ export async function snapshotGitCommon(
         pathsToStat.push(entryPath)
       }
       pokeSlice.onNextCursor((start + count) % existing.length)
+      pokeSlice.slices = Math.ceil(existing.length / pokeSlice.limit)
       for (const entryPath of existing) {
         if (!selected.has(entryPath)) {
           entries.set(entryPath, previous.entries.get(entryPath)!)

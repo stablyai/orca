@@ -5,7 +5,9 @@ import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
 import { startGitCommonPolling } from './worktree-git-common-polling'
 import { notifyWorktreeActivity, onRepoActivity } from './worktree-activity-signal'
+import { UtilityWorkerHostPausedError } from '../../../utility-worker-host/utility-worker-host-protocol'
 import { createWorktreeStatDispatcher } from '../stat-worker/worktree-stat-dispatcher'
+import { installWorktreeStatWorker } from '../stat-worker/worktree-stat-client'
 
 // Perf contract (#48030): the watcher backstop stat'ed every worktree's git metadata every 30 s while the window was
 // visible (~200 stats/s at 1,900 worktrees) even though the native watcher already reports changes.
@@ -166,6 +168,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await Promise.all(started.splice(0).map((reconciliation) => reconciliation.unsubscribe()))
+  installWorktreeStatWorker()
   vi.useRealTimers()
 })
 
@@ -480,5 +483,25 @@ it('bounds activity pokes to a rotating slice on large fleets while still detect
   expect(fs.stats).toBeLessThanOrEqual(800)
   // Prove we cut stats dramatically below a full 1,900-entry in-place sweep (5,700+ stats).
   expect(fs.stats).toBeLessThan(FLEET)
+  await stop()
+})
+
+it('slices 5-minute sweeps on main-thread fallback when heavy host is paused', async () => {
+  installWorktreeStatWorker(() => {
+    throw new UtilityWorkerHostPausedError('Paused after repeated crashes')
+  })
+  const { unsubscribe: stop } = await startReconciliation()
+  // Modify the last entry in place without changing its directory mtime; only a full cover catches it.
+  const target = join(WORKTREES, `w${FLEET - 1}`)
+  fs.nodes.get(join(target, 'index'))!.mtimeMs = fs.clock++
+  fs.stats = 0
+  await vi.advanceTimersByTimeAsync(37_500)
+  // One 256-entry slice (<= 256 * 7 + 1 = 1,793 stats) rather than a 13,301-stat burst.
+  expect(fs.stats).toBeGreaterThan(0)
+  expect(fs.stats).toBeLessThanOrEqual(256 * 7 + 1)
+  expect(events.some((event) => event.path.startsWith(target))).toBe(false)
+
+  await vi.advanceTimersByTimeAsync(5 * 60_000 - 37_500)
+  expect(events.some((event) => event.path.startsWith(target))).toBe(true)
   await stop()
 })

@@ -6,7 +6,6 @@ import {
   WORKTREE_STAT_CAPACITY,
   type WorktreeStatQuery,
   type WorktreeStatReply,
-  type WorktreeStatRequest,
   type WorktreeStatResponse,
   type WorktreeStatResult
 } from './worktree-stat-protocol'
@@ -14,63 +13,70 @@ import {
 const WORKTREE_STAT_TIMEOUT_MS = 30_000
 const ACTIVITY_REPLY_TIMEOUT_MS = 2_000
 const MAX_QUEUED_READS = 2048
+const DEGRADED_CRASH_LIMIT = 3
+const DEGRADED_COOLDOWN_MS = 5 * 60_000
 export const WORKTREE_STAT_RETRY_MS = 2_000
 const statOwners = new Set<number>()
 
-type PendingRead = {
-  resolve: (response: WorktreeStatReply) => void
-  reject: (error: Error) => void
-}
+type Pending = { resolve: (r: WorktreeStatReply) => void; reject: (e: Error) => void }
 
 class WorktreeStatClient {
   private nextId = 0
   private nextRestartAt = 0
+  private deaths = 0
+  private degradedUntil = 0
   private readonly reads = new PrioritySemaphore(8)
-  private readonly pending = new Map<number, PendingRead>()
+  private readonly pending = new Map<number, Pending>()
   private readonly host: LazyWorkerThreadHost<WorktreeStatReply>
 
-  constructor(factory: WorkerThreadFactory, restart?: () => void) {
+  constructor(factory: WorkerThreadFactory) {
     this.host = new LazyWorkerThreadHost({
       factory,
       idleTeardownMs: 10 * 60_000,
-      onMessage: (response) => {
-        if (
-          'ok' in response &&
-          !response.ok &&
-          response.error === WORKTREE_STAT_CAPACITY &&
-          this.pending.has(response.id) &&
-          Date.now() >= this.nextRestartAt
-        ) {
+      onMessage: (reply) => {
+        const cap = 'ok' in reply && !reply.ok && reply.error === WORKTREE_STAT_CAPACITY
+        if (cap && this.pending.has(reply.id) && Date.now() >= this.nextRestartAt) {
           this.nextRestartAt = Date.now() + WORKTREE_STAT_TIMEOUT_MS
-          restart?.()
-          this.disconnect(new Error(response.error))
+          this.disconnect(new Error(reply.error))
         } else {
-          this.pending.get(response.id)?.resolve(response)
+          this.pending.get(reply.id)?.resolve(reply)
         }
       },
-      onExit: (code) => this.disconnect(new Error(`Worktree stat worker exited with code ${code}`)),
-      onError: (error) => this.disconnect(error),
+      onExit: (code) => this.fail(new Error(`Worktree stat worker exited with code ${code}`)),
+      onError: (error) => this.fail(error),
       isIdle: () => this.pending.size === 0 && statOwners.size === 0,
       onUnavailable: (error) => console.warn('[worktree-stat] Worker unavailable:', error),
       awaitRetirement: true
     })
   }
 
-  private disconnect(error: Error): void {
-    this.host.destroy()
-    for (const read of this.pending.values()) {
-      read.reject(error)
+  private fail(error: Error): void {
+    if (++this.deaths >= DEGRADED_CRASH_LIMIT) {
+      this.degradedUntil = Date.now() + DEGRADED_COOLDOWN_MS
+      this.deaths = 0
     }
+    this.disconnect(error)
   }
 
-  async read(query: WorktreeStatQuery, signal?: AbortSignal): Promise<WorktreeStatResponse> {
+  resetFallback(): void {
+    this.degradedUntil = 0
+    this.deaths = 0
+  }
+
+  disconnect(error: Error): void {
+    this.host.destroy()
+    this.pending.forEach((read) => read.reject(error))
+  }
+
+  async read(query: WorktreeStatQuery, signal?: AbortSignal): Promise<WorktreeStatResponse | null> {
+    if (Date.now() < this.degradedUntil) {
+      return null
+    }
     if (this.reads.pendingCount >= MAX_QUEUED_READS) {
       throw new Error('Worktree stat queue is full')
     }
-    const release = await this.reads.acquire(
-      query.type === 'git-common' || query.type === 'folder-markers' ? 1 : 0,
-      signal
-    )
+    const priority = query.type === 'git-common' || query.type === 'folder-markers' ? 1 : 0
+    const release = await this.reads.acquire(priority, signal)
     const id = ++this.nextId
     const response = Promise.withResolvers<WorktreeStatResponse>()
     const abort = () => {
@@ -83,15 +89,13 @@ class WorktreeStatClient {
       signal?.throwIfAborted()
       const worker = this.host.ensure()
       if (!worker) {
-        throw new Error('Worktree stat worker unavailable')
+        return null
       }
       this.host.clearIdleTimer()
-      const request: WorktreeStatRequest = { ...query, id }
       const armReadCheck = (): void => {
         timeout = setTimeout(() => {
-          timeout = setTimeout(() => {
-            this.disconnect(new Error('Worktree stat worker stopped responding'))
-          }, ACTIVITY_REPLY_TIMEOUT_MS)
+          const stall = () => this.disconnect(new Error('Worktree stat worker stopped responding'))
+          timeout = setTimeout(stall, ACTIVITY_REPLY_TIMEOUT_MS)
           timeout.unref?.()
           try {
             worker.postMessage({ id, type: 'read-active' })
@@ -103,7 +107,10 @@ class WorktreeStatClient {
       }
       this.pending.set(id, {
         resolve: (reply) => {
-          if ('active' in reply) {
+          if (!('active' in reply)) {
+            this.deaths = 0
+            response.resolve(reply)
+          } else {
             clearTimeout(timeout)
             if (reply.active) {
               release()
@@ -111,14 +118,12 @@ class WorktreeStatClient {
             } else {
               response.reject(new Error('Worktree stat reply was lost'))
             }
-          } else {
-            response.resolve(reply)
           }
         },
         reject: response.reject
       })
       armReadCheck()
-      worker.postMessage(request)
+      worker.postMessage({ ...query, id })
       return await response.promise
     } finally {
       clearTimeout(timeout)
@@ -144,6 +149,7 @@ class WorktreeStatClient {
 let client: WorktreeStatClient | undefined
 let nextOwner = 0
 let localRevision = 0
+let hasLocalCheckpoints = false
 let localQueries: Promise<WorktreeStatQueries> | undefined
 
 export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
@@ -154,17 +160,17 @@ export function createWorktreeStatOwner(): { owner: number; forget: () => void }
     forget: () => {
       statOwners.delete(owner)
       client?.postControl({ owner, type: 'forget' })
-      void localQueries?.then((queries) => queries.forget(owner))
+      void localQueries?.then((q) => q.forget(owner))
     }
   }
 }
 
-export function installWorktreeStatWorker(
-  factory: WorkerThreadFactory,
-  restart?: () => void
-): void {
-  client = new WorktreeStatClient(factory, restart)
+export function installWorktreeStatWorker(factory?: WorkerThreadFactory): void {
+  client?.disconnect(new Error('Worktree stat worker replaced'))
+  client = factory ? new WorktreeStatClient(factory) : undefined
 }
+
+export const resetWorktreeStatFallback = (): void => client?.resetFallback()
 
 export async function readWorktreeStats(
   query: WorktreeStatQuery,
@@ -184,15 +190,18 @@ export async function readWorktreeStats(
       clearTimeout(timeout)
     )
   }
-  if (!client) {
-    localQueries ??= import('./worktree-stat-queries').then(
-      ({ WorktreeStatQueries }) => new WorktreeStatQueries()
-    )
-    return (await localQueries).run(query, ++localRevision, signal)
+  const response = client ? await client.read(query, signal) : null
+  if (response) {
+    if (hasLocalCheckpoints) {
+      hasLocalCheckpoints = false
+      void localQueries?.then((q) => q.clear())
+    }
+    if (!response.ok) {
+      throw new Error(response.error)
+    }
+    return response.result
   }
-  const response = await client.read(query, signal)
-  if (!response.ok) {
-    throw new Error(response.error)
-  }
-  return response.result
+  localQueries ??= import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
+  hasLocalCheckpoints = true
+  return (await localQueries).run(query, --localRevision, signal, client !== undefined)
 }

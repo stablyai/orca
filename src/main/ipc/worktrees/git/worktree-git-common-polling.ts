@@ -46,6 +46,7 @@ export async function startGitCommonPolling(
   let ticking = false
   let tickCount = 0
   let pokeSliceCursor = 0
+  let sweepSliceCursor = 0
   const reconciliationFullScanEveryTicks = options.reconciliationFullScanEveryTicks
   const isReconciliation = reconciliationFullScanEveryTicks !== undefined
   // Filesystems can ignore child renames in directory metadata; detected misses force ungated sweeps.
@@ -84,7 +85,7 @@ export async function startGitCommonPolling(
     }
     return result
   }
-  const initial = await read(false, false, undefined, true).catch(() => undefined)
+  const initial = await read(false, isReconciliation, undefined, true).catch(() => undefined)
   if (initial) {
     revision = initial.revision
     rootIdentity = initial.rootIdentity
@@ -123,19 +124,27 @@ export async function startGitCommonPolling(
     onDemand.scanStarted(!poked)
     // Measure start-to-start cadence so scan duration does not add a full interval of lag.
     const startedAt = Date.now()
-    if (!poked) {
+    const continuingSlice = !poked && sweepSliceCursor > 0
+    if (!poked && !continuingSlice) {
       tickCount++
     }
     const shouldForceFullScan =
+      continuingSlice ||
       (isReconciliation && !entryDirGateTrusted) ||
       forceFullScan ||
       (!poked && tickCount % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)
+    const timedFullSweep = !poked && !forceFullScan && isReconciliation && shouldForceFullScan
     let failed = false
+    let sweepSlices = 1
     try {
       const next = await read(
         shouldForceFullScan,
         isReconciliation,
-        poked && isReconciliation && !shouldForceFullScan ? pokeSliceCursor : undefined
+        timedFullSweep
+          ? sweepSliceCursor
+          : poked && isReconciliation && !shouldForceFullScan
+            ? pokeSliceCursor
+            : undefined
       )
       if (disposed) {
         return
@@ -147,12 +156,23 @@ export async function startGitCommonPolling(
       }
       revision = next.revision
       rootIdentity = next.rootIdentity
-      pokeSliceCursor = next.pokeCursor ?? pokeSliceCursor
       if (next.dirGateMissed && ++dirGateMissTicks >= DIR_GATE_MISS_TICKS_TO_DISTRUST) {
         entryDirGateTrusted = false
       }
-      if (next.didFullScan) {
-        onFullScan?.()
+      if (timedFullSweep && next.sweepSlices && next.sweepSlices > 1) {
+        sweepSliceCursor = next.pokeCursor ?? 0
+        sweepSlices = next.sweepSlices
+        if (sweepSliceCursor === 0) {
+          onFullScan?.()
+        }
+      } else {
+        pokeSliceCursor = next.pokeCursor ?? pokeSliceCursor
+        if (!poked) {
+          sweepSliceCursor = 0
+        }
+        if (next.didFullScan) {
+          onFullScan?.()
+        }
       }
       const events = recoveringBaseline
         ? [
@@ -202,6 +222,7 @@ export async function startGitCommonPolling(
       // A gated timed tick that landed mid-poke is covered by it; forced and full-sweep ticks still run.
       const fullSweepDue =
         deferred.forceFullScan ||
+        sweepSliceCursor > 0 ||
         (isReconciliation && !entryDirGateTrusted) ||
         (tickCount + 1) % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0
       if (fullSweepDue) {
@@ -213,11 +234,16 @@ export async function startGitCommonPolling(
       void tick(true)
       return
     }
+    const nextFullSweep =
+      isReconciliation &&
+      (!entryDirGateTrusted ||
+        (tickCount + 1) % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)
+    const cadenceMs =
+      sweepSlices > 1 && (sweepSliceCursor > 0 || nextFullSweep)
+        ? Math.max(WORKTREE_STAT_RETRY_MS, Math.floor(pollIntervalMs / sweepSlices))
+        : pollIntervalMs
     // Clamp wall-clock jumps so NTP cannot postpone refreshes beyond one interval.
-    const nextDelay = Math.max(
-      0,
-      Math.min(pollIntervalMs, pollIntervalMs - (Date.now() - startedAt))
-    )
+    const nextDelay = Math.max(0, Math.min(cadenceMs, cadenceMs - (Date.now() - startedAt)))
     timerDueAt = performance.now() + nextDelay
     timer = setTimeout(() => void tick(), nextDelay)
     timer.unref?.()
@@ -234,7 +260,12 @@ export async function startGitCommonPolling(
     void tick(true)
   })
 
-  const initialDelay = revision ? pollIntervalMs : Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+  const initialDelay =
+    revision === undefined
+      ? Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+      : initial?.sweepSlices && initial.sweepSlices > 1 && reconciliationFullScanEveryTicks === 1
+        ? Math.max(WORKTREE_STAT_RETRY_MS, Math.floor(pollIntervalMs / initial.sweepSlices))
+        : pollIntervalMs
   timerDueAt = performance.now() + initialDelay
   timer = setTimeout(() => void tick(), initialDelay)
   timer.unref?.()

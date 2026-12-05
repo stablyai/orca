@@ -31,6 +31,7 @@ export type WorktreeStatResult =
       rootStatMissing: boolean
       rootIdentity: string | null
       pokeCursor?: number
+      sweepSlices?: number
     }
   | { type: 'git-primary'; revision: number; reset: boolean; events: WorktreeBasePollEvent[] }
   | { type: 'directory'; exists: boolean }

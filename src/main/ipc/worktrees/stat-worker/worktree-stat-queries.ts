@@ -7,13 +7,18 @@ import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../../lib/worktree-background-fs-semaphore'
+import { PRIMARY_CHECKOUT_METADATA_FILES } from '../git/worktree-git-common-metadata-files'
 import {
+  diffGitCommon,
   diffPrimaryMetadata,
-  snapshotPrimaryCheckoutMetadata,
+  type GitCommonSnapshot,
   type PrimaryMetadataSnapshot
-} from '../git/worktree-git-common-primary-snapshot'
-import { diffGitCommon, type GitCommonSnapshot } from '../git/worktree-git-common-snapshot-diff'
-import { RECONCILIATION_POKE_SLICE, snapshotGitCommon } from '../git/worktree-git-common-snapshot'
+} from '../git/worktree-git-common-snapshot-diff'
+import {
+  RECONCILIATION_POKE_SLICE,
+  snapshotGitCommon,
+  snapshotSignatures
+} from '../git/worktree-git-common-snapshot'
 import {
   WORKTREE_STAT_CAPACITY,
   type WorktreeStatQuery,
@@ -22,6 +27,7 @@ import {
 
 type Checkpoint<T> = { revision: number; snapshot: T }
 type Marker = { timely: Promise<string | null | undefined>; signature?: string | null }
+const BG = BACKGROUND_WORKTREE_FS_PRIORITY.background
 
 export class WorktreeStatQueries {
   private readonly gitCommon = new Map<number, Checkpoint<GitCommonSnapshot>>()
@@ -33,16 +39,32 @@ export class WorktreeStatQueries {
     this.gitPrimary.delete(owner)
   }
 
+  clear(): void {
+    this.gitCommon.clear()
+    this.gitPrimary.clear()
+  }
+
   private async readGitCommon(
     query: Extract<WorktreeStatQuery, { type: 'git-common' }>,
     revision: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    sliceSweep = false
   ): Promise<WorktreeStatResult> {
-    const checkpoint = this.gitCommon.get(query.owner)
-    const previous = checkpoint?.revision === query.previous ? checkpoint?.snapshot : undefined
+    const c = this.gitCommon.get(query.owner)
+    const previous = c && c.revision === query.previous ? c.snapshot : undefined
     let dirGateMissed = false
     let rootStatMissing = false
     let pokeCursor = query.pokeCursor
+    const allowFullScan = sliceSweep && query.reconcile && query.forceFullScan
+    const slice: Parameters<typeof snapshotGitCommon>[8] =
+      pokeCursor !== undefined && (!query.forceFullScan || allowFullScan)
+        ? {
+            limit: RECONCILIATION_POKE_SLICE,
+            cursor: pokeCursor,
+            allowFullScan,
+            onNextCursor: (next) => void (pokeCursor = next)
+          }
+        : undefined
     const next = await snapshotGitCommon(
       query.commonDirPath,
       previous,
@@ -50,27 +72,17 @@ export class WorktreeStatQueries {
       query.forceFullScan,
       new Set(query.statusRefPaths),
       query.reconcile,
-      query.reconcile
-        ? () => {
-            dirGateMissed = true
-          }
-        : undefined,
-      () => {
-        rootStatMissing = true
-      },
-      pokeCursor === undefined
-        ? undefined
-        : {
-            limit: RECONCILIATION_POKE_SLICE,
-            cursor: pokeCursor,
-            onNextCursor: (nextCursor) => {
-              pokeCursor = nextCursor
-            }
-          },
+      query.reconcile ? () => void (dirGateMissed = true) : undefined,
+      () => void (rootStatMissing = true),
+      slice,
       signal
     )
     signal?.throwIfAborted()
     this.gitCommon.set(query.owner, { revision, snapshot: next })
+    const initialSlices =
+      sliceSweep && !previous && next.entries.size > RECONCILIATION_POKE_SLICE
+        ? Math.ceil(next.entries.size / RECONCILIATION_POKE_SLICE)
+        : undefined
     return {
       type: query.type,
       events: previous ? diffGitCommon(query.commonDirPath, previous, next) : [],
@@ -80,7 +92,8 @@ export class WorktreeStatQueries {
       dirGateMissed,
       rootStatMissing,
       rootIdentity: next.worktreesDirIdentity,
-      pokeCursor
+      pokeCursor,
+      sweepSlices: slice?.slices ?? initialSlices
     }
   }
 
@@ -90,24 +103,17 @@ export class WorktreeStatQueries {
       if (this.markers.size >= 16) {
         throw new Error(WORKTREE_STAT_CAPACITY)
       }
-      const read = withBackgroundWorktreeFsSlot(
-        async () => {
-          try {
-            const value = await stat(join(path, '.git'))
-            return `${value.mtimeMs}:${value.ctimeMs}:${value.ino}`
-          } catch {
-            return null
-          }
-        },
-        { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: path, signal }
-      )
+      const statGit = () =>
+        stat(join(path, '.git')).then(
+          (v) => `${v.mtimeMs}:${v.ctimeMs}:${v.ino}`,
+          () => null
+        )
+      const read = withBackgroundWorktreeFsSlot(statGit, { priority: BG, scopeKey: path, signal })
       const pending: Marker = { timely: withTimeout(read, 2_000, undefined) }
       this.markers.set(path, pending)
       void read.then(
-        (signature) => {
-          pending.signature = signature
-        },
-        () => this.markers.delete(path)
+        (sig) => void (pending.signature = sig),
+        () => void this.markers.delete(path)
       )
       marker = pending
     }
@@ -121,55 +127,54 @@ export class WorktreeStatQueries {
   async run(
     query: WorktreeStatQuery,
     revision: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    sliceSweep = false
   ): Promise<WorktreeStatResult> {
-    switch (query.type) {
-      case 'git-common':
-        return this.readGitCommon(query, revision, signal)
-      case 'git-primary': {
-        const checkpoint = this.gitPrimary.get(query.owner)
-        const previous = checkpoint?.revision === query.previous ? checkpoint?.snapshot : undefined
-        const snapshot = await snapshotPrimaryCheckoutMetadata(
-          query.commonDirPath,
-          query.statusRefPaths,
-          query.includePrimary,
-          signal
-        )
-        signal?.throwIfAborted()
-        this.gitPrimary.set(query.owner, { revision, snapshot })
-        return {
-          type: query.type,
-          events: previous ? diffPrimaryMetadata(previous, snapshot) : [],
-          revision,
-          reset: !previous && query.previous !== undefined
-        }
-      }
-      case 'directory': {
-        const value = await withBackgroundWorktreeFsSlot(() => stat(query.path), {
-          scopeKey: dirname(query.path),
-          priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
-          signal
-        }).catch(() => undefined)
-        return { type: query.type, exists: value?.isDirectory() ?? false }
-      }
-      case 'folder-markers': {
-        const live = new Set(query.paths)
-        for (const [path, marker] of this.markers) {
-          if (marker.signature !== undefined && !live.has(path)) {
-            this.markers.delete(path)
-          }
-        }
-        const signatures = await mapWithConcurrency(
-          query.paths,
-          BACKGROUND_WORKTREE_FS_CONCURRENCY,
-          async (path, index): Promise<[number, string] | null> => {
-            signal?.throwIfAborted()
-            const signature = await this.readFolderMarker(path, signal)
-            return signature === null ? null : [index, signature]
-          }
-        )
-        return { type: query.type, signatures: signatures.filter((value) => value !== null) }
+    if (query.type === 'git-common') {
+      return this.readGitCommon(query, revision, signal, sliceSweep)
+    }
+    if (query.type === 'git-primary') {
+      const c = this.gitPrimary.get(query.owner)
+      const previous = c && c.revision === query.previous ? c.snapshot : undefined
+      const statusRefPaths = new Set(query.statusRefPaths)
+      const paths = [
+        ...(query.includePrimary
+          ? PRIMARY_CHECKOUT_METADATA_FILES.map((n) => join(query.commonDirPath, n))
+          : []),
+        ...statusRefPaths
+      ]
+      const signatures = await withBackgroundWorktreeFsSlot(
+        () => snapshotSignatures(paths, undefined, signal),
+        { priority: BG, scopeKey: query.commonDirPath, signal }
+      )
+      signal?.throwIfAborted()
+      const snapshot = { signatures, statusRefPaths }
+      this.gitPrimary.set(query.owner, { revision, snapshot })
+      return {
+        type: query.type,
+        events: previous ? diffPrimaryMetadata(previous, snapshot) : [],
+        revision,
+        reset: !previous && query.previous !== undefined
       }
     }
+    if (query.type === 'directory') {
+      const opts = { scopeKey: dirname(query.path), priority: BG, signal }
+      const v = await withBackgroundWorktreeFsSlot(() => stat(query.path), opts).catch(() => null)
+      return { type: query.type, exists: v?.isDirectory() ?? false }
+    }
+    const live = new Set(query.paths)
+    this.markers.forEach(
+      (m, p) => m.signature !== undefined && !live.has(p) && this.markers.delete(p)
+    )
+    const sigs = await mapWithConcurrency(
+      query.paths,
+      BACKGROUND_WORKTREE_FS_CONCURRENCY,
+      async (path, index): Promise<[number, string] | null> => {
+        signal?.throwIfAborted()
+        const sig = await this.readFolderMarker(path, signal)
+        return sig === null ? null : [index, sig]
+      }
+    )
+    return { type: query.type, signatures: sigs.filter((v) => v !== null) }
   }
 }

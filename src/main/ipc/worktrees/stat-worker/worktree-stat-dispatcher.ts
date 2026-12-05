@@ -6,17 +6,12 @@ import {
 } from './worktree-stat-protocol'
 import { WorktreeStatQueries } from './worktree-stat-queries'
 
-function statScope(request: WorktreeStatRequest): string {
-  switch (request.type) {
-    case 'directory':
-      return `directory:${request.path}`
-    case 'folder-markers':
-      return request.type
-    case 'git-common':
-    case 'git-primary':
-      return `git:${request.owner}`
-  }
-}
+const statScope = (request: WorktreeStatRequest): string =>
+  request.type === 'directory'
+    ? `directory:${request.path}`
+    : request.type === 'folder-markers'
+      ? request.type
+      : `git:${request.owner}`
 
 export function createWorktreeStatDispatcher(queries = new WorktreeStatQueries()) {
   const scopes = new Set<string>()
@@ -31,11 +26,7 @@ export function createWorktreeStatDispatcher(queries = new WorktreeStatQueries()
     }
     if (message.type === 'forget') {
       queries.forget(message.owner)
-      for (const read of inFlight.values()) {
-        if (read.owner === message.owner) {
-          read.stop.abort()
-        }
-      }
+      inFlight.forEach((read) => read.owner === message.owner && read.stop.abort())
       return
     }
     const { id } = message

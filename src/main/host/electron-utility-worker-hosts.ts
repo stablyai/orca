@@ -23,7 +23,10 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
-import { installWorktreeStatWorker } from '../ipc/worktrees/stat-worker/worktree-stat-client'
+import {
+  installWorktreeStatWorker,
+  resetWorktreeStatFallback
+} from '../ipc/worktrees/stat-worker/worktree-stat-client'
 import {
   setWorktreeCatalogWorkerSpawner,
   shutdownWorktreeCatalogWorkerTransport
@@ -87,31 +90,6 @@ export function installElectronJournalReaderHost(): void {
   )
 }
 
-export function installElectronWorktreeStatHost(): void {
-  const host = new UtilityWorkerHost(
-    'Orca worktree stat worker',
-    hostEntry,
-    () => {
-      throw new Error('Worktree stats require an isolated filesystem pool')
-    },
-    undefined,
-    undefined,
-    undefined,
-    { args: ['--no-periodic-heap-samples'], retryWorkerStart: true }
-  )
-  installWorktreeStatWorker(
-    () =>
-      host.spawn({
-        filename: resolveWorkerThreadEntryPath(
-          currentWorkerEntryLayout(__dirname),
-          'worktree-stat-worker-entry.js'
-        ),
-        name: 'orca-worktree-stat'
-      }),
-    host.stop
-  )
-}
-
 /**
  * Whole-transcript parses and tree scans get their own process, apart from chat reads, so an OOM
  * in one never stops the other. Repeated crashes pause it until a user asks again.
@@ -120,14 +98,23 @@ export function installElectronHeavyWorkerHost(): void {
   const host = new UtilityWorkerHost(
     HEAVY_WORKER_HOST_NAME,
     hostEntry,
-    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
+    ({ filename, name, workerData }) => {
+      // Unavailable/backing-off stat reads fall back to main's shared FS semaphore, never an in-process thread.
+      if (name === 'orca-worktree-stat') {
+        throw new Error('Worktree stat worker requires the utility host')
+      }
+      return spawnWorkerThread(filename, { name, workerData })
+    },
     undefined,
     {
       crashes: CRASH_LIMIT,
       windowMs: CRASH_WINDOW_MS,
       message: `Paused after crashing ${CRASH_LIMIT} times in 5 minutes. Try again to resume.`,
       onPause: () => broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL),
-      onResume: () => broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
+      onResume: () => {
+        resetWorktreeStatFallback()
+        broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
+      }
     }
   )
   ipcMain.removeHandler(BACKGROUND_WORKER_RETRY_CHANNEL)
@@ -143,6 +130,16 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
+  installWorktreeStatWorker(() =>
+    host.spawn({
+      filename: resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        'worktree-stat-worker-entry.js'
+      ),
+      name: 'orca-worktree-stat',
+      ...largeSendLog()
+    })
+  )
 }
 
 /** Keeps heavy worktree listing classification off Electron main; repeated crashes fall back in-process. */

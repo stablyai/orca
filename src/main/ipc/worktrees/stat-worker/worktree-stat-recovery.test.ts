@@ -3,13 +3,22 @@ import type * as FsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { UtilityWorkerHostPausedError } from '../../../utility-worker-host/utility-worker-host-protocol'
 import { inProcessWorker } from '../../../worker-threads/in-process-worker.test-fixture'
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 import { startGitCommonPolling } from '../git/worktree-git-common-polling'
-import { installWorktreeStatWorker, readWorktreeStats } from './worktree-stat-client'
+import {
+  installWorktreeStatWorker,
+  readWorktreeStats,
+  resetWorktreeStatFallback
+} from './worktree-stat-client'
 import { createWorktreeStatDispatcher } from './worktree-stat-dispatcher'
 import type { WorktreeStatMessage } from './worktree-stat-protocol'
+
+afterEach(() => {
+  installWorktreeStatWorker()
+})
 
 const delayedStats = vi.hoisted(() => new Map<string, () => Promise<Stats>>())
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -223,19 +232,13 @@ it.each(['scopes', 'markers'])(
     const first = createWorktreeStatDispatcher()
     let dispatch = first
     const worker = inProcessWorker((message: WorktreeStatMessage) => dispatch(message))
-    let restarted = false
-    installWorktreeStatWorker(
-      () => {
-        if (worker.controls.spawned > 0) {
-          dispatch = createWorktreeStatDispatcher()
-        }
-        return worker.factory()
-      },
-      () => {
-        restarted = true
+    installWorktreeStatWorker(() => {
+      if (worker.controls.spawned > 0) {
         held.resolve(directory)
+        dispatch = createWorktreeStatDispatcher()
       }
-    )
+      return worker.factory()
+    })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       if (kind === 'scopes') {
@@ -253,11 +256,11 @@ it.each(['scopes', 'markers'])(
       await started.promise
       await vi.advanceTimersByTimeAsync(80_000)
       await rejected
-      expect(restarted).toBe(true)
       expect(await readWorktreeStats({ type: 'directory', path: fixture })).toEqual({
         type: 'directory',
         exists: true
       })
+      expect(worker.controls.spawned).toBe(2)
     } finally {
       held.resolve(directory)
       delayedStats.clear()
@@ -290,6 +293,81 @@ it('enforces the setup deadline before a local native stat can complete', async 
     held.resolve(directory)
     delayedStats.delete(fixture)
     vi.useRealTimers()
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
+
+it('falls back to main thread when the heavy host is paused and resumes on recovery', async () => {
+  const commonDirPath = await mkdtemp(join(tmpdir(), 'orca-paused-stat-'))
+  await mkdir(join(commonDirPath, 'worktrees', 'linked'), { recursive: true })
+  let paused = true
+  const dispatch = createWorktreeStatDispatcher()
+  const worker = inProcessWorker(async (message: WorktreeStatMessage) => {
+    return (await dispatch(message)) ?? new Promise(() => {})
+  })
+  installWorktreeStatWorker(() => {
+    if (paused) {
+      throw new UtilityWorkerHostPausedError('Paused after repeated crashes')
+    }
+    return worker.factory()
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let onBatch = Promise.withResolvers<WorktreeBasePollEvent[]>()
+  const polling = await startGitCommonPolling(
+    commonDirPath,
+    (next) => onBatch.resolve(next),
+    2_000,
+    { isWindowVisible: () => true, onWindowBecameVisible: () => () => {} },
+    undefined,
+    false
+  )
+  try {
+    const added = join(commonDirPath, 'worktrees', 'added-during-pause')
+    await mkdir(added)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await onBatch.promise).toContainEqual({ type: 'create', path: added })
+    expect(worker.controls.spawned).toBe(0)
+
+    onBatch = Promise.withResolvers<WorktreeBasePollEvent[]>()
+    paused = false
+    resetWorktreeStatFallback()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await onBatch.promise).toContainEqual({
+      type: 'update',
+      path: join(commonDirPath, 'worktrees')
+    })
+    expect(worker.controls.spawned).toBe(1)
+  } finally {
+    await polling.unsubscribe()
+    vi.useRealTimers()
+    await rm(commonDirPath, { recursive: true, force: true })
+  }
+})
+
+it('enters main-thread fallback after repeated worker crashes until reset', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-degraded-stat-'))
+  const worker = inProcessWorker(createWorktreeStatDispatcher())
+  worker.controls.crashesOn = () => true
+  installWorktreeStatWorker(worker.factory)
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await expect(readWorktreeStats({ type: 'directory', path: fixture })).rejects.toThrow()
+    }
+    expect(worker.controls.spawned).toBe(3)
+    expect(await readWorktreeStats({ type: 'directory', path: fixture })).toEqual({
+      type: 'directory',
+      exists: true
+    })
+    expect(worker.controls.spawned).toBe(3)
+
+    worker.controls.crashesOn = () => false
+    resetWorktreeStatFallback()
+    expect(await readWorktreeStats({ type: 'directory', path: fixture })).toEqual({
+      type: 'directory',
+      exists: true
+    })
+    expect(worker.controls.spawned).toBe(4)
+  } finally {
     await rm(fixture, { recursive: true, force: true })
   }
 })

@@ -57,6 +57,22 @@ function diffSignatureMaps(
   return events
 }
 
+export type PrimaryMetadataSnapshot = {
+  signatures: Map<string, string>
+  statusRefPaths: Set<string>
+}
+
+export function diffPrimaryMetadata(
+  prev: PrimaryMetadataSnapshot,
+  next: PrimaryMetadataSnapshot
+): WorktreeBasePollEvent[] {
+  return diffSignatureMaps(prev.signatures, next.signatures, (path) => path).filter(
+    ({ path }) =>
+      !(prev.statusRefPaths.has(path) || next.statusRefPaths.has(path)) ||
+      (prev.statusRefPaths.has(path) && next.statusRefPaths.has(path))
+  )
+}
+
 export function diffGitCommon(
   commonDirPath: string,
   prev: GitCommonSnapshot,
