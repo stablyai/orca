@@ -57,10 +57,6 @@ export async function resolveQueuedStructuredAgentSessionTarget(
   }
 }
 
-/** Dead compat stubs removed with the staging paths in follow-up PR 3. */
-export const stageResolvedStructuredAgentSessionTarget = async (..._args: unknown[]) => false
-export const stageQueuedStructuredAgentSessionTarget = async (..._args: unknown[]) => false
-
 async function failSwitch(
   session: StructuredAgentSessionHostSession,
   fence: number,

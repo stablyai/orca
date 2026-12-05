@@ -16,9 +16,7 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
@@ -40,18 +38,6 @@ export type QueuedMessageDrainDeps = {
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** Commits a staged harness switch before claiming queued messages so the divider precedes them. */
   commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
-  /** Reads the account a claimed card's pick launches under; runs outside the chat's lane. */
-  resolveTargetSelection?: (
-    sessionId: string,
-    target: StructuredAgentSessionTargetSelection
-  ) => Promise<AgentSessionAccountHome | null>
-  /** Stages that pick inside the lane; the delivery loop commits it before handover. */
-  stageTargetSelection?: (
-    sessionId: string,
-    target: StructuredAgentSessionTargetSelection,
-    clientMessageId: string,
-    accountHome: AgentSessionAccountHome | null
-  ) => Promise<boolean>
   /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
   isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
