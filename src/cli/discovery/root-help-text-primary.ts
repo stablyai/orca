@@ -265,6 +265,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  tab switch                Switch the active browser tab by --index or --page',
   '  tab close                 Close a browser tab by --index/--page or the current tab',
   '  extension list            List installed browser extensions',
+  '  extension load            Install an unpacked extension folder and turn it on',
   '  extension reload          Reload an unpacked extension across enabled profiles',
   '  snapshot                  Accessibility snapshot with element refs (e.g. @e1, @e2)',
   '  goto                      Navigate the active tab to --url',

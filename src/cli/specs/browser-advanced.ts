@@ -11,6 +11,17 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     notes: ['Desktop only. Defaults to the default browser profile on this Orca host.']
   },
   {
+    path: ['extension', 'load'],
+    summary: 'Install an unpacked browser extension folder, like Settings › Load unpacked',
+    usage: 'orca extension load <folder> [--profile <id>] [--json]',
+    positionalArgs: ['path'],
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'profile'],
+    notes: [
+      'Desktop only. Installs once on this Orca host and turns the extension on for --profile, default: the default browser profile.',
+      'Loading a folder that is already installed reloads it from the folder and turns it on for --profile.'
+    ]
+  },
+  {
     path: ['extension', 'reload'],
     summary: 'Reload an installed unpacked browser extension',
     usage:
@@ -18,7 +29,7 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     positionalArgs: ['extension-id'],
     allowedFlags: [...GLOBAL_FLAGS, 'extension-id', 'path'],
     notes: [
-      'Desktop only. --path selects an already installed unpacked source folder; it never installs one.',
+      'Desktop only. --path selects an already installed unpacked source folder; it never installs one; use orca extension load.',
       'Like the Settings reload button, this restarts the extension in every profile where it is enabled.'
     ]
   },

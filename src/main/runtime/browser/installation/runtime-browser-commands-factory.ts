@@ -1,5 +1,7 @@
 import type {
   BrowserExtensionListParams,
+  BrowserExtensionLoadParams,
+  BrowserExtensionLoadResult,
   BrowserExtensionReloadParams,
   BrowserExtensionReloadResult,
   BrowserExtensionSummaryListResult
@@ -39,6 +41,7 @@ export type RuntimeBrowserCommandsFactoryOptions = {
   extensions?: {
     list(params: BrowserExtensionListParams): Promise<BrowserExtensionSummaryListResult>
     reload(params: BrowserExtensionReloadParams): Promise<BrowserExtensionReloadResult>
+    load(params: BrowserExtensionLoadParams): Promise<BrowserExtensionLoadResult>
   }
   /** Capabilities only the browser engine can serve; absent means none. */
   supportsEngineCapability?: (capability: string) => boolean
