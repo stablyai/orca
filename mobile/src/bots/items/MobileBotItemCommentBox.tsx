@@ -1,3 +1,4 @@
+import { useBotItemCommentNotificationDraft } from './use-bot-item-comment-notification-draft'
 // The item page's comment box, docked at the bottom: it sends with the chat composer's arrow, and a sent
 // comment shows in Activity at once while it goes (one that fails stays there with Retry). Closing the
 // panel keeps each item's draft, photos too, for the session. Offline, Comment waits. While the agent's
@@ -112,11 +113,11 @@ export function MobileBotItemCommentBox({
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
   const key = botItemCommentDraftKey(hostId, item.uid)
+  useBotItemCommentNotificationDraft(key)
   const [text, setTextState] = useState(() => drafts.get(key) ?? '')
   const quote = question && !replyMark.hidden ? question : null
   const [error, setError] = useState<string | null>(null)
   const cancelRef = useRef<HostInstance>(null)
-  const { uid } = item
   const [compactMeasure, setCompactMeasure] = useState(ZERO_COMPACT_TEXT_MEASUREMENT)
   const setText = useCallback(
     (next: string) => {
@@ -179,7 +180,7 @@ export function MobileBotItemCommentBox({
     focusField: () => input.current?.focus()
   })
   const placeCaret = menu.placeCaret
-  const scope = `bot-item-comment:${uid}`
+  const scope = `bot-item-comment:${item.uid}`
   const { fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
@@ -189,7 +190,7 @@ export function MobileBotItemCommentBox({
   })
   const photos = useBotDraftImages({
     client,
-    draftKey: uid,
+    draftKey: item.uid,
     sessionId: attachTo,
     editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
     showToast

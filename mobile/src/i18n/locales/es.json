@@ -2962,6 +2962,12 @@
       "needsMeHint": "Solo permisos y preguntas",
       "notWhileViewing": "No para el espacio de trabajo que estoy viendo",
       "sound": "Sonido de notificación"
+    },
+    "reply": {
+      "failed": "Respuesta no enviada",
+      "unconfirmed": "Entrega sin confirmar. Revisa el chat antes de reenviar.",
+      "refused": "El equipo rechazó la respuesta. Revisa el chat.",
+      "unreachable": "No se pudo conectar con el equipo. Tu respuesta se guardó."
     }
   },
   "onboarding": {
