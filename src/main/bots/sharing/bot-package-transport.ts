@@ -12,6 +12,7 @@ import {
 } from '../../../shared/bots/bot-package'
 import {
   SkillPackageFileSchema,
+  rejectSkillPackagePathCollisions,
   validateSkillPackageName,
   validateSkillPackagePath
 } from '../../../shared/skills/packages/skill-package-manifest'
@@ -103,7 +104,6 @@ export function parseBotTransportManifest(value: unknown): BotTransportManifest 
     throw new Error('bot-package-transport-invalid')
   }
   const manifest = parsed.data
-  const folded = new Set<string>()
   let previous: string | null = null
   let totalBytes = 0
   for (const file of manifest.files) {
@@ -112,11 +112,6 @@ export function parseBotTransportManifest(value: unknown): BotTransportManifest 
       throw new Error('bot-package-transport-order')
     }
     previous = file.path
-    const key = file.path.toLocaleLowerCase('en-US')
-    if (folded.has(key)) {
-      throw new Error('bot-package-case-collision')
-    }
-    folded.add(key)
     const part = botPackagePartOf(file.path)
     if (!part) {
       throw new Error('bot-package-path-not-allowed')
@@ -139,6 +134,10 @@ export function parseBotTransportManifest(value: unknown): BotTransportManifest 
     }
     totalBytes += file.size
   }
+  rejectSkillPackagePathCollisions(
+    manifest.files.map((file) => file.path),
+    'bot-package'
+  )
   if (totalBytes > MAX_TOTAL_BYTES) {
     throw new Error('bot-package-size-limit')
   }

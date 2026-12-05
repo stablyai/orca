@@ -24205,6 +24205,38 @@
     },
     "claimedDownload": {
       "saved": "已保存到 {{place}}"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} 请求{{permission}}，已被 Orca 拒绝。",
+        "deniedFromThisPage": "此页面请求{{permission}}，已被 Orca 拒绝。",
+        "media": "访问摄像头或麦克风",
+        "pointerLock": "指针锁定",
+        "storageAccess": "在嵌入此页面时访问其自身的 Cookie 和存储空间",
+        "topLevelStorageAccess": "代表嵌入的网站访问 Cookie",
+        "geolocation": "获取你的位置信息",
+        "notifications": "发送通知",
+        "clipboardRead": "访问你的剪贴板",
+        "idleDetection": "检测你处于空闲状态的权限",
+        "displayCapture": "捕获你的屏幕的权限",
+        "windowManagement": "屏幕信息和多屏窗口排列权限",
+        "keyboardLock": "捕获键盘输入的权限",
+        "openExternal": "在 Orca 外部打开链接的权限",
+        "fileSystem": "访问你的文件或文件夹",
+        "hid": "访问已连接的人机接口设备 (HID)",
+        "usb": "访问 USB 设备",
+        "serial": "访问串行设备",
+        "midi": "访问你的 MIDI 设备",
+        "midiSysex": "访问系统独占 MIDI 消息",
+        "mediaKeySystem": "访问受保护的媒体播放",
+        "speakerSelection": "选择音频输出设备的权限"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} 已在你的默认浏览器中打开新窗口。",
+        "openedExternalFromSite": "某个网站已在你的默认浏览器中打开新窗口。",
+        "blockedFromOrigin": "{{origin}} 尝试打开 Orca 在此不支持的弹窗。",
+        "blockedFromSite": "某个网站尝试打开 Orca 在此不支持的弹窗。"
+      }
     }
   },
   "runtimeRpc": {
@@ -31454,6 +31486,7 @@
     "caughtUp": "已全部处理",
     "caughtUpDetail": "等待你的代理、有待办任务的机器人以及已完成的工作会显示在这里。运行中的代理留在工作区卡片上。",
     "itemNeedsYou": "需要你",
+    "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办",
     "rowCount_other": "{{count}} 项"

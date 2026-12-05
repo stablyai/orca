@@ -340,6 +340,8 @@ export type ProviderRelayInfo = {
   pid: number | null
   spawnedAtMs: number
   attached: boolean
+  /** Attached to the client that sent this `relayList` (absent on older daemons or other clients). */
+  attachedByCaller?: true
   exit: ProviderRelayExit | null
   nextSeq: number
   ackedSeq: number
