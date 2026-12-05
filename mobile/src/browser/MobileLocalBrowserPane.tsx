@@ -76,7 +76,8 @@ export function MobileLocalBrowserPane({
   const safeArea = useSafeAreaInsets()
   const occlusion = useKeyboardOcclusion()
   const viewRef = useRef<OrcaProxiedBrowserViewHandle>(null)
-  const [url, setUrl] = useState(initialUrl)
+  // The view's first page; entered addresses load through its handle, so a repeat of an earlier one still loads.
+  const [url] = useState(initialUrl)
   const [navigation, setNavigation] = useState(IDLE_STATE)
   const [addressValue, setAddressValue] = useState(displayBrowserUrl(initialUrl))
   const [addressFocused, setAddressFocused] = useState(false)
@@ -101,7 +102,7 @@ export function MobileLocalBrowserPane({
       return
     }
     setAddressFocused(false)
-    setUrl(next)
+    void viewRef.current?.load(next)
   }
 
   return (

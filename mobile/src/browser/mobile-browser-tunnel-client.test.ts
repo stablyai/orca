@@ -122,15 +122,17 @@ describe('MobileBrowserTunnelClient', () => {
     expect(tunnel.sentOf(BrowserNetworkTunnelOpcode.HalfClose)).toHaveLength(1)
   })
 
-  it('hands host bytes to the page and returns their credit', () => {
+  it('hands host bytes to the page and returns their credit only once the page took them', () => {
     const tunnel = harness()
     tunnel.ready(1)
     const stream = sink()
-    tunnel.client.open({ host: 'example.test', port: 80 }, stream)
+    const opened = tunnel.client.open({ host: 'example.test', port: 80 }, stream)
     tunnel.host(BrowserNetworkTunnelOpcode.Opened, 1)
 
     tunnel.host(BrowserNetworkTunnelOpcode.Data, 1, new Uint8Array([1, 2, 3]))
     expect(stream.data).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]))
+    expect(tunnel.sentOf(BrowserNetworkTunnelOpcode.WindowUpdate)).toHaveLength(1)
+    opened.written(3)
     const grants = tunnel.sentOf(BrowserNetworkTunnelOpcode.WindowUpdate)
     expect(decodeBrowserNetworkTunnelWindowUpdate(grants.at(-1)!.payload)).toBe(3)
 
@@ -138,6 +140,30 @@ describe('MobileBrowserTunnelClient', () => {
     expect(stream.end).toHaveBeenCalledOnce()
     tunnel.host(BrowserNetworkTunnelOpcode.Error, 1, new TextEncoder().encode('destination_error'))
     expect(stream.closed).toHaveBeenCalledWith('destination_error')
+  })
+
+  it('pauses the page while host credit is short, resumes when it drains, and fails past the cap', () => {
+    const tunnel = harness()
+    tunnel.ready(1)
+    const stream = { ...sink(), drained: vi.fn() }
+    const opened = tunnel.client.open({ host: 'example.test', port: 80 }, stream)
+    tunnel.host(BrowserNetworkTunnelOpcode.Opened, 1)
+
+    expect(opened.write(new Uint8Array(128 * KIB))).toBe(true)
+    expect(opened.write(new Uint8Array(128 * KIB))).toBe(false)
+    tunnel.host(
+      BrowserNetworkTunnelOpcode.WindowUpdate,
+      1,
+      encodeBrowserNetworkTunnelWindowUpdate(64 * KIB)
+    )
+    expect(stream.drained).toHaveBeenCalledOnce()
+
+    for (let i = 0; i < 6; i += 1) {
+      opened.write(new Uint8Array(128 * KIB))
+    }
+    expect(opened.write(new Uint8Array(128 * KIB))).toBe(false)
+    expect(stream.closed).toHaveBeenCalledWith('send_buffer_full')
+    expect(tunnel.sentOf(BrowserNetworkTunnelOpcode.Close)).toHaveLength(1)
   })
 
   it('answers host pings', () => {

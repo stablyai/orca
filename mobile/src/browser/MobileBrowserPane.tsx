@@ -19,7 +19,7 @@ import {
   peekCachedBrowserFrame,
   type PinchGesture
 } from './screencast/mobile-browser-frame-state'
-import { displayBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
+import { displayBrowserUrl, isBlankBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
 import { useMobileBrowserCertificateProceed } from './certificate/mobile-browser-certificate-proceed'
 import type { BrowserDialogState } from './screencast/mobile-browser-stream-events'
 import {
@@ -57,6 +57,9 @@ type MobileBrowserPaneProps = {
   pageOverlay?: ReactNode
   // Offered when this phone can draw the page itself instead of streaming it.
   drawing?: MobileBrowserStreamedDrawing
+  // The page the user left the phone-drawn tab on; the host page goes there before it streams.
+  resumeUrl?: string
+  onResumed?: () => void
 }
 
 type PanGesture = {
@@ -79,7 +82,9 @@ export function MobileBrowserPane({
   onToast,
   bare,
   pageOverlay,
-  drawing
+  drawing,
+  resumeUrl,
+  onResumed
 }: MobileBrowserPaneProps) {
   const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
     getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
@@ -264,6 +269,16 @@ export function MobileBrowserPane({
     },
     [resetBrowserZoomState, sendBrowserRequest]
   )
+
+  useEffect(() => {
+    if (!resumeUrl) {
+      return
+    }
+    onResumed?.()
+    if (resumeUrl !== tab.url && !isBlankBrowserUrl(resumeUrl)) {
+      void navigateTo(resumeUrl)
+    }
+  }, [navigateTo, onResumed, resumeUrl, tab.url])
 
   const navigateToAddress = useCallback(async () => {
     const url = normalizeBrowserUrl(addressValue)

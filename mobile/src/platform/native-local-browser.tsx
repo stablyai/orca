@@ -14,6 +14,7 @@ import {
   browserViewParamsSchema,
   type BridgeBrowserViewEnding,
   type BridgeBrowserViewFrame,
+  type BridgeBrowserViewResult,
   type ShellChainVerb
 } from '../mobile-web-shell/bridge/native-capabilities/bridge-browser-verbs'
 import type { BridgeNativeVerb } from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
@@ -38,7 +39,7 @@ type Placed = Tab & {
   frame: BridgeBrowserViewFrame
   // Bumped when full screen hands a page back, so the placed view reopens it.
   generation: number
-  end: (ending: BridgeBrowserViewEnding, viewMode?: MobileBrowserViewMode) => void
+  end: (ending: BridgeBrowserViewEnding, left?: Pick<Tab, 'viewMode' | 'url'>) => void
 }
 
 type FullScreen = Tab & { fromPlaced: boolean }
@@ -91,9 +92,11 @@ export function useNativeLocalBrowser(
   }, [])
   const endPlaced = useCallback(
     (ending: BridgeBrowserViewEnding) => {
-      placedRef.current?.end(ending, live.current?.viewMode)
+      placedRef.current?.end(ending, live.current ?? undefined)
       live.current = null
       place(null)
+      // Full screen opened from the placed view belongs to it, so it goes with it.
+      setFullScreen((open) => (open?.fromPlaced ? null : open))
     },
     [place]
   )
@@ -178,27 +181,26 @@ export function useNativeLocalBrowser(
         return { ended: 'setting' }
       }
       endPlaced('replaced')
-      return new Promise<{ ended: BridgeBrowserViewEnding; viewMode?: MobileBrowserViewMode }>(
-        (resolve) => {
-          const tab = {
-            worktreeId: parsed.worktreeId,
-            url: startingUrl.current ?? parsed.url,
-            viewMode: parsed.viewMode,
-            network: parsed.network ?? settingNetwork(drawing)
-          }
-          live.current = tab
-          place({
-            ...tab,
-            id: parsed.id,
-            frame: startingFrame.current ?? parsed.frame,
-            generation: 0,
-            end: (ended, viewMode) => resolve({ ended, ...(viewMode ? { viewMode } : {}) })
-          })
-          if (parsed.fullScreen) {
-            setFullScreen({ ...tab, fromPlaced: true })
-          }
+      return new Promise<BridgeBrowserViewResult>((resolve) => {
+        const tab = {
+          worktreeId: parsed.worktreeId,
+          url: startingUrl.current ?? parsed.url,
+          viewMode: parsed.viewMode,
+          network: parsed.network ?? settingNetwork(drawing)
         }
-      )
+        live.current = tab
+        place({
+          ...tab,
+          id: parsed.id,
+          frame: startingFrame.current ?? parsed.frame,
+          generation: 0,
+          end: (ended, left) =>
+            resolve({ ended, ...(left ? { viewMode: left.viewMode, url: left.url } : {}) })
+        })
+        if (parsed.fullScreen) {
+          setFullScreen({ ...tab, fromPlaced: true })
+        }
+      })
     },
     [endPlaced, place, requireLocal]
   )

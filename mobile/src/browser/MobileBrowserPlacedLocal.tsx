@@ -18,7 +18,8 @@ type Props = {
   // Absent: the browser settings pick the network.
   network?: MobileLocalBrowserNetwork
   fullScreen: boolean
-  onEnded: (ending: BridgeBrowserViewEnding, viewMode?: MobileBrowserViewMode) => void
+  // With the layout and page the user left the view on, when the shell reports them.
+  onEnded: (ending: BridgeBrowserViewEnding, viewMode?: MobileBrowserViewMode, url?: string) => void
   onRefused: (error: unknown) => void
 }
 
@@ -90,9 +91,9 @@ export function MobileBrowserPlacedLocal({
     const id = `placed-${++nextPlacementId}`
     placementId.current = id
     void placed.show({ id, worktreeId, ...opening.current, frame }).then(
-      ({ ended, viewMode: leftIn }) => {
+      ({ ended, viewMode: leftIn, url: leftOn }) => {
         if (active) {
-          callbacks.current.onEnded(ended ?? 'hidden', leftIn)
+          callbacks.current.onEnded(ended ?? 'hidden', leftIn, leftOn)
         }
       },
       (error: unknown) => {

@@ -42,6 +42,11 @@ export function isBlankBrowserUrl(value: string | null | undefined): boolean {
   return !trimmed || trimmed === 'about:blank' || trimmed.startsWith('data:text/html')
 }
 
+/** Whether the phone's own web view can load this page; it refuses host files and custom schemes. */
+export function isPhoneDrawableBrowserUrl(value: string): boolean {
+  return isBlankBrowserUrl(value) || /^https?:/i.test(value.trim())
+}
+
 /** What the bottom bar's pill shows while reading: the site alone, as Safari does. Null for a blank page. */
 export function mobileBrowserAddressLabel(
   value: string

@@ -43,6 +43,13 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
     webView.load(URLRequest(url: url))
   }
 
+  /// Loads an address the user entered, even one the view already loaded before following links away from it.
+  func load(_ value: String) {
+    requestedUrl = value
+    loadedUrl = nil
+    propsDidUpdate()
+  }
+
   func goBack() { webView?.goBack() }
   func goForward() { webView?.goForward() }
   func reload() { webView?.reload() }

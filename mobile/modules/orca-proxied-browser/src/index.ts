@@ -9,6 +9,8 @@ export type ProxiedBrowserProxyEvents = {
   // The page finished sending on this connection.
   onProxyEnd: (event: { connection: number }) => void
   onProxyClosed: (event: { connection: number }) => void
+  // The web view took this many bytes of a proxyWrite.
+  onProxyWritten: (event: { connection: number; bytes: number }) => void
 }
 
 export type OrcaProxiedBrowserModule = {
@@ -22,6 +24,9 @@ export type OrcaProxiedBrowserModule = {
   proxyWrite(connection: number, data: Uint8Array): void
   // The destination finished sending.
   proxyEnd(connection: number): void
+  // Stop reading the page while the host has no room for its bytes; proxyResume reads again.
+  proxyPause(connection: number): void
+  proxyResume(connection: number): void
   proxyClose(connection: number): void
   addListener<E extends keyof ProxiedBrowserProxyEvents>(
     event: E,
@@ -57,6 +62,8 @@ export type OrcaProxiedBrowserViewProps = ViewProps & {
 }
 
 export type OrcaProxiedBrowserViewHandle = {
+  // Loads an entered address, even one the view loaded before following links away from it.
+  load: (url: string) => Promise<void>
   goBack: () => Promise<void>
   goForward: () => Promise<void>
   reload: () => Promise<void>

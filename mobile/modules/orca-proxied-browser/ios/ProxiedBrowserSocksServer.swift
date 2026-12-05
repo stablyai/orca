@@ -7,6 +7,8 @@ protocol ProxiedBrowserSocksServerDelegate: AnyObject {
   func socksData(connection: Int, data: Data)
   func socksEnd(connection: Int)
   func socksClosed(connection: Int)
+  // The web view took this many bytes of a proxyWrite.
+  func socksWritten(connection: Int, bytes: Int)
 }
 
 /// A loopback SOCKS5 listener for one host's web views. A per-launch credential keeps other apps out.
@@ -105,6 +107,9 @@ final class ProxiedBrowserSocksServer {
     }
     connection.onData = { [weak self] data in self?.delegate?.socksData(connection: id, data: data) }
     connection.onEnd = { [weak self] in self?.delegate?.socksEnd(connection: id) }
+    connection.onWritten = { [weak self] bytes in
+      self?.delegate?.socksWritten(connection: id, bytes: bytes)
+    }
     connection.onClosed = { [weak self] in
       guard let self, self.connections.removeValue(forKey: id) != nil else { return }
       self.delegate?.socksClosed(connection: id)
@@ -130,11 +135,14 @@ final class ProxiedBrowserSocksConnection {
   private var buffer = Data()
   private var tunneling = false
   private var closed = false
+  private var paused = false
+  private var receiving = false
 
   var onConnect: ((String, Int) -> Void)?
   var onData: ((Data) -> Void)?
   var onEnd: (() -> Void)?
   var onClosed: (() -> Void)?
+  var onWritten: ((Int) -> Void)?
 
   init(id: Int, connection: NWConnection, queue: DispatchQueue, handshake: ProxiedBrowserSocksRequest) {
     self.id = id
@@ -177,7 +185,28 @@ final class ProxiedBrowserSocksConnection {
 
   func write(_ data: Data) {
     guard !closed, tunneling else { return }
-    send(data)
+    let count = data.count
+    connection.send(
+      content: data,
+      completion: .contentProcessed { [weak self] error in
+        if error != nil {
+          self?.close()
+        } else {
+          self?.onWritten?(count)
+        }
+      })
+  }
+
+  func pause() {
+    paused = true
+  }
+
+  func resume() {
+    guard paused else { return }
+    paused = false
+    if !receiving && !closed {
+      receive()
+    }
   }
 
   /// The destination finished sending; tell the web view with a FIN.
@@ -203,9 +232,11 @@ final class ProxiedBrowserSocksConnection {
   }
 
   private func receive() {
+    receiving = true
     connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) {
       [weak self] data, _, isComplete, error in
       guard let self, !self.closed else { return }
+      self.receiving = false
       if let data, !data.isEmpty {
         self.handle(data)
       }
@@ -221,7 +252,9 @@ final class ProxiedBrowserSocksConnection {
         self.close()
         return
       }
-      self.receive()
+      if !self.paused {
+        self.receive()
+      }
     }
   }
 

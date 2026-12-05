@@ -19,6 +19,8 @@ function nativeModule() {
     proxyReject: vi.fn(),
     proxyWrite: vi.fn(),
     proxyEnd: vi.fn(),
+    proxyPause: vi.fn(),
+    proxyResume: vi.fn(),
     proxyClose: vi.fn(),
     addListener: <E extends keyof ProxiedBrowserProxyEvents>(
       event: E,
@@ -43,7 +45,12 @@ function nativeModule() {
 
 function tunnel() {
   const sinks: MobileBrowserTunnelStreamSink[] = []
-  const stream: MobileBrowserTunnelStream = { write: vi.fn(), end: vi.fn(), close: vi.fn() }
+  const stream: MobileBrowserTunnelStream = {
+    write: vi.fn(() => true),
+    written: vi.fn(),
+    end: vi.fn(),
+    close: vi.fn()
+  }
   const open = vi.fn(
     (_target: { host: string; port: number }, sink: MobileBrowserTunnelStreamSink) => {
       sinks.push(sink)
@@ -132,7 +139,12 @@ describe('proxiedBrowserStoreId', () => {
 describe('a stream the tunnel closes while opening it', () => {
   it('rejects the proxy connection and forgets it', () => {
     const native = nativeModule()
-    const stream: MobileBrowserTunnelStream = { write: vi.fn(), end: vi.fn(), close: vi.fn() }
+    const stream: MobileBrowserTunnelStream = {
+      write: vi.fn(() => true),
+      written: vi.fn(),
+      end: vi.fn(),
+      close: vi.fn()
+    }
     bridgeProxiedBrowserToTunnel(native.module, 'host-a', {
       open: (_target, sink) => {
         sink.closed('tunnel_closed')

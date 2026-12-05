@@ -5,7 +5,7 @@ import type { BridgeBrowserViewEnding } from '../mobile-web-shell/bridge/native-
 import { useShellLocalBrowser } from '../platform/shell-local-browser'
 import { loadBrowserDrawing, type MobileBrowserDrawing } from '../storage/preferences'
 import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
-import { isBlankBrowserUrl } from './pane-view/browser-url'
+import { isBlankBrowserUrl, isPhoneDrawableBrowserUrl } from './pane-view/browser-url'
 import { mobileBrowserPaneStylesSheet } from './pane-view/mobile-browser-pane-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
@@ -48,6 +48,10 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const [shellFullScreen, setShellFullScreen] = useState(false)
   // Bumped when the drawn tab must reopen: full screen came or went, or the tab came back from streaming.
   const [resume, setResume] = useState({ url: tab.url, generation: 0 })
+  // The drawn tab's page when the user switched to streaming; the streamed pane sends the host page there first.
+  const [handoffUrl, setHandoffUrl] = useState<string | null>(null)
+  // Host files and custom schemes cannot load on the phone, so those tabs stay streamed.
+  const drawable = isPhoneDrawableBrowserUrl(tab.url)
   // A new tab opens blank and learns its address from the host a moment later; reopen the drawn tab there. The drawn
   // tab does not report where it went, so later addresses are the host's page moving, not the tab's first page. The
   // shell keeps a placed view open and decides itself, so the placed view is not reopened here.
@@ -64,7 +68,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         : current
     )
   }, [openedAt, placesViews, tab.url])
-  const mode = picked ?? (localPossible ? drawing : null)
+  const mode = drawable ? (picked ?? (localPossible ? drawing : null)) : 'stream'
   // The host serves one tunnel per connection, so it outlives the drawn tab moving in and out of full screen.
   const tunnel = useMobileBrowserLocalTunnel(client, hostId, worktreeId, mode === 'host')
   // The streamed pane and the drawn tab share the page's desktop or mobile layout.
@@ -72,6 +76,9 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
     getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
 
   const choose = (next: MobileBrowserDrawing): void => {
+    if (next === 'stream' && mode !== 'stream') {
+      setHandoffUrl(resume.url)
+    }
     if (next !== 'stream' && (picked ?? mode) === 'stream') {
       // The streamed page is where the drawn tab picks up.
       setResume((current) => ({
@@ -111,7 +118,9 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       <MobileBrowserPane
         {...paneProps}
         bottomInset={fullScreen ? 0 : paneProps.bottomInset}
-        drawing={offer}
+        drawing={drawable ? offer : undefined}
+        resumeUrl={handoffUrl ?? undefined}
+        onResumed={() => setHandoffUrl(null)}
       />
     )
 
@@ -150,11 +159,19 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
 
   const placed = shell.placed
   if (placed) {
-    if (picked !== 'stream') {
+    if (picked !== 'stream' && drawable) {
       // The shell draws full screen itself; the page streams there only after the user picks streaming in it.
-      const onEnded = (ending: BridgeBrowserViewEnding, leftIn?: MobileBrowserViewMode): void => {
+      const onEnded = (
+        ending: BridgeBrowserViewEnding,
+        leftIn?: MobileBrowserViewMode,
+        leftOn?: string
+      ): void => {
         if (leftIn) {
           saveMobileBrowserViewMode(worktreeId, tab.browserPageId, leftIn)
+        }
+        if (leftOn && ending !== 'hidden') {
+          setResume((current) => ({ ...current, url: leftOn }))
+          setHandoffUrl(leftOn)
         }
         setShellFullScreen(false)
         if (ending !== 'hidden') {
@@ -194,7 +211,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
     <MobileBrowserPane
       {...paneProps}
       drawing={
-        openFullScreen
+        openFullScreen && drawable
           ? {
               onDrawingChange: (next) => {
                 if (next !== 'stream') {

@@ -36,6 +36,7 @@ export function bridgeProxiedBrowserToTunnel(
           },
           data: (bytes) => native.proxyWrite(id, bytes),
           end: () => native.proxyEnd(id),
+          drained: () => native.proxyResume(id),
           closed: () => {
             if (!connections.delete(id)) {
               return
@@ -50,7 +51,13 @@ export function bridgeProxiedBrowserToTunnel(
       )
     }),
     native.addListener('onProxyData', (event) => {
-      connections.get(event.connection)?.stream?.write(decodeBase64Bytes(event.data))
+      const stream = connections.get(event.connection)?.stream
+      if (stream && !stream.write(decodeBase64Bytes(event.data))) {
+        native.proxyPause(event.connection)
+      }
+    }),
+    native.addListener('onProxyWritten', (event) => {
+      connections.get(event.connection)?.stream?.written(event.bytes)
     }),
     native.addListener('onProxyEnd', (event) => {
       connections.get(event.connection)?.stream?.end()

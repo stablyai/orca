@@ -18,7 +18,7 @@ public class OrcaProxiedBrowserModule: Module, ProxiedBrowserSocksServerDelegate
   public func definition() -> ModuleDefinition {
     Name("OrcaProxiedBrowser")
 
-    Events("onProxyOpen", "onProxyData", "onProxyEnd", "onProxyClosed")
+    Events("onProxyOpen", "onProxyData", "onProxyEnd", "onProxyClosed", "onProxyWritten")
 
     Function("isSupported") { () -> Bool in
       if #available(iOS 17.0, *) {
@@ -85,6 +85,9 @@ public class OrcaProxiedBrowserModule: Module, ProxiedBrowserSocksServerDelegate
       self.onConnection(connection) { $0.write(data) }
     }
     Function("proxyEnd") { (connection: Int) in self.onConnection(connection) { $0.end() } }
+    // Stops reading the page while the host has no room for its bytes; resume reads again.
+    Function("proxyPause") { (connection: Int) in self.onConnection(connection) { $0.pause() } }
+    Function("proxyResume") { (connection: Int) in self.onConnection(connection) { $0.resume() } }
     Function("proxyClose") { (connection: Int) in self.onConnection(connection) { $0.close() } }
 
     View(OrcaProxiedBrowserView.self) {
@@ -96,6 +99,7 @@ public class OrcaProxiedBrowserModule: Module, ProxiedBrowserSocksServerDelegate
       Prop("direct") { (view: OrcaProxiedBrowserView, value: Bool) in view.setDirect(value) }
       Prop("desktopSite") { (view: OrcaProxiedBrowserView, value: Bool) in view.setDesktopSite(value) }
 
+      AsyncFunction("load") { (view: OrcaProxiedBrowserView, url: String) in view.load(url) }
       AsyncFunction("goBack") { (view: OrcaProxiedBrowserView) in view.goBack() }
       AsyncFunction("goForward") { (view: OrcaProxiedBrowserView) in view.goForward() }
       AsyncFunction("reload") { (view: OrcaProxiedBrowserView) in view.reload() }
@@ -131,5 +135,9 @@ public class OrcaProxiedBrowserModule: Module, ProxiedBrowserSocksServerDelegate
 
   func socksClosed(connection: Int) {
     sendEvent("onProxyClosed", ["connection": connection])
+  }
+
+  func socksWritten(connection: Int, bytes: Int) {
+    sendEvent("onProxyWritten", ["connection": connection, "bytes": bytes])
   }
 }

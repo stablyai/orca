@@ -15,6 +15,9 @@ import type { BrowserTunnelFrameChannel } from '../transport/rpc/browser-tunnel-
 // Matches the host session's window: credit beyond it is a protocol error.
 const RECEIVE_WINDOW_BYTES = 256 * 1024
 const MAX_STREAMS = 128
+// Page bytes held for host credit: past the window the page is paused, past the cap the stream fails.
+const SEND_PAUSE_BYTES = RECEIVE_WINDOW_BYTES
+const SEND_BUFFER_CAP_BYTES = 4 * RECEIVE_WINDOW_BYTES
 
 export type MobileBrowserTunnelStreamSink = {
   opened: () => void
@@ -22,10 +25,15 @@ export type MobileBrowserTunnelStreamSink = {
   // The destination finished sending; the page may still write.
   end: () => void
   closed: (reason?: string) => void
+  // The bytes held for host credit fell back under the pause line after a write returned false.
+  drained?: () => void
 }
 
 export type MobileBrowserTunnelStream = {
-  write: (bytes: Uint8Array) => void
+  // False once the bytes held for host credit pass the pause line: stop reading the page until drained.
+  write: (bytes: Uint8Array) => boolean
+  // The page took this many bytes of host data, which the host may now send again.
+  written: (bytes: number) => void
   // The page finished sending.
   end: () => void
   close: () => void
@@ -37,6 +45,8 @@ type StreamState = {
   sink: MobileBrowserTunnelStreamSink
   sendCredit: number
   pending: Uint8Array[]
+  pendingBytes: number
+  paused: boolean
   endRequested: boolean
   halfCloseSent: boolean
 }
@@ -76,6 +86,8 @@ export class MobileBrowserTunnelClient {
       sink,
       sendCredit: 0,
       pending: [],
+      pendingBytes: 0,
+      paused: false,
       endRequested: false,
       halfCloseSent: false
     }
@@ -89,10 +101,14 @@ export class MobileBrowserTunnelClient {
       this.start(state)
     }
     return {
-      write: (bytes) => {
-        if (bytes.byteLength > 0 && !state.endRequested) {
-          state.pending.push(bytes)
-          this.flush(state)
+      write: (bytes) => this.write(state, bytes),
+      written: (bytes) => {
+        if (bytes > 0 && state.id !== null && this.streams.get(state.id) === state) {
+          this.send(
+            BrowserNetworkTunnelOpcode.WindowUpdate,
+            state.id,
+            encodeBrowserNetworkTunnelWindowUpdate(bytes)
+          )
         }
       },
       end: () => {
@@ -101,6 +117,24 @@ export class MobileBrowserTunnelClient {
       },
       close: () => this.closeStream(state)
     }
+  }
+
+  private write(state: StreamState, bytes: Uint8Array): boolean {
+    const live =
+      this.queued.has(state) || (state.id !== null && this.streams.get(state.id) === state)
+    if (!live || bytes.byteLength === 0 || state.endRequested) {
+      return true
+    }
+    state.pending.push(bytes)
+    state.pendingBytes += bytes.byteLength
+    this.flush(state)
+    if (state.pendingBytes > SEND_BUFFER_CAP_BYTES) {
+      this.closeStream(state)
+      state.sink.closed('send_buffer_full')
+      return false
+    }
+    state.paused ||= state.pendingBytes >= SEND_PAUSE_BYTES
+    return !state.paused
   }
 
   close(): void {
@@ -181,13 +215,8 @@ export class MobileBrowserTunnelClient {
         return
       case BrowserNetworkTunnelOpcode.Data:
         if (frame.payload.byteLength > 0) {
+          // Credit returns through `written` once the page took the bytes, so a slow page slows the host.
           state.sink.data(frame.payload)
-          // The native proxy writes to a loopback socket at once, so hand the credit straight back.
-          this.send(
-            BrowserNetworkTunnelOpcode.WindowUpdate,
-            frame.streamId,
-            encodeBrowserNetworkTunnelWindowUpdate(frame.payload.byteLength)
-          )
         }
         return
       case BrowserNetworkTunnelOpcode.HalfClose:
@@ -223,11 +252,16 @@ export class MobileBrowserTunnelClient {
         return
       }
       state.sendCredit -= size
+      state.pendingBytes -= size
       if (size === head.byteLength) {
         state.pending.shift()
       } else {
         state.pending[0] = head.subarray(size)
       }
+    }
+    if (state.paused && state.pendingBytes < SEND_PAUSE_BYTES) {
+      state.paused = false
+      state.sink.drained?.()
     }
     if (state.endRequested && state.pending.length === 0 && !state.halfCloseSent) {
       state.halfCloseSent = true
