@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import type { BackendChannelLimits } from './backend-port-rpc-limits'
 
 export type BackendServiceKeepAlive = 'demand' | 'while-enabled'
 
@@ -65,7 +64,10 @@ export const BackendServiceNameSchema = lazyZodSchema(() => z.enum(BACKEND_SERVI
 export const BACKEND_CAPABILITIES: readonly string[] = BACKEND_SERVICE_NAMES.flatMap(
   (name) => BACKEND_SERVICE_REGISTRY[name].capabilities
 )
-export const BACKEND_RPC_CHANNEL_LIMITS: BackendChannelLimits = {
+export const BACKEND_RPC_CHANNEL_LIMITS: {
+  readonly defaultLimit: number
+  readonly channels: Readonly<Record<string, number>>
+} = {
   defaultLimit: 32,
   channels: Object.fromEntries(
     BACKEND_SERVICE_NAMES.map((name) => [
