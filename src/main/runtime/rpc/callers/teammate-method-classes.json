@@ -1264,7 +1264,13 @@
     "workspacePorts.probePage",
     "worktree.persistSortOrder",
     "worktree.releaseBotHome",
-    "worktree.resolveCallerParent"
+    "worktree.resolveCallerParent",
+    "localTasks.list",
+    "localTasks.create",
+    "localTasks.update",
+    "localTasks.claim",
+    "localTasks.release",
+    "localTasks.renew"
   ],
   "hostWindow": {
     "refused": ["terminal.reveal"],
