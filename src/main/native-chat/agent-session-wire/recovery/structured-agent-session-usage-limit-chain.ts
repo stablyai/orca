@@ -10,6 +10,14 @@ export const usageLimitContinueIdentity = (
   cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => JSON.stringify([cut.turnItemId, cut.resetsAt])
 
+/** Set on a cut whose reset is the time its chat moved accounts (see `withSwitchReset`). */
+export type SwitchReset = { resetFromSwitch?: true }
+
+/** The identity of the cut as its journal reads, before a switch stood in for its reset. */
+export const switchFreeIdentity = (
+  cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
+): string => usageLimitContinueIdentity(cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut)
+
 /** Names the cut an automatic continue answers; its message id carries this, so the journal keeps the chain. */
 export const usageLimitContinueTag = (
   cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'>
@@ -31,4 +39,28 @@ export async function readSavedUsageLimitCut(
 ): Promise<HostUsageLimitCut | null> {
   const epoch = await database.ensureSessionEpoch(id)
   return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitCut()
+}
+
+export const CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS = 64
+
+export type MigratedUsageLimitCutRead =
+  | { kind: 'read'; cut: HostUsageLimitCut | null }
+  | { kind: 'unmigrated' }
+  | { kind: 'bounded' }
+
+/** Read-only, signal-cancellable, row-bounded saved cut lookup that never promotes legacy journal conversion. */
+export async function readMigratedSavedUsageLimitCut(
+  database: Pick<JournalSqlDatabase, 'sessionEpoch' | 'readers'>,
+  id: string,
+  options?: { signal?: AbortSignal; maxRows?: number }
+): Promise<MigratedUsageLimitCutRead> {
+  const epoch = await database.sessionEpoch(id, options)
+  if (epoch === null) {
+    return { kind: 'unmigrated' }
+  }
+  const { bounded, cut } = await journalSqlReads(database.readers, id).usageLimitCutBounded(
+    options?.maxRows ?? CLEANUP_USAGE_LIMIT_MAX_SCAN_ROWS,
+    options
+  )
+  return bounded ? { kind: 'bounded' } : { kind: 'read', cut }
 }

@@ -1,5 +1,5 @@
 // The Items tab's list part: the bot's items grouped, Orca's own asks leading Needs you whatever the item
-// read says, then what it says of items: loading, failed, a new bot, all clear, or nothing matching.
+// read says, then what it says of items: all clear above them; loading, failed, a new bot or nothing matching below.
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,6 +11,7 @@ import {
   type BotItemFilter,
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
+import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
@@ -21,6 +22,7 @@ import type { BotHostReadState } from '../use-bot-host-read'
 const NO_GROUPS: BotItemGroups = {
   needs_you: [],
   working: [],
+  waiting: [],
   planned: [],
   snoozed: [],
   stale: [],
@@ -40,7 +42,9 @@ export function BotItemsSection({
   asks,
   offline,
   focusFallback,
-  scroller
+  scroller,
+  personMark = null,
+  teammate = null
 }: {
   bot: Bot
   list: BotItemsShownList
@@ -60,6 +64,10 @@ export function BotItemsSection({
   focusFallback: React.RefObject<HTMLElement | null>
   /** The panel's scroller, for windowing long groups. */
   scroller?: React.RefObject<HTMLDivElement | null>
+  /** Each row's person before its age (`botItemPersonMark`): the list shows everyone's. */
+  personMark?: ((item: BotItem) => string | null) | null
+  /** The teammate whose items the list shows, by name. */
+  teammate?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, shown, staleDays } = list
@@ -76,6 +84,13 @@ export function BotItemsSection({
       ) : (
         // Needs you shows only for counted asks; runs a sign-in stopped, alone, leave it out.
         <BotItemsLoading afterAsks={asks.needs.length > 0} />
+      )
+    }
+    if (items.length === 0 && teammate) {
+      return (
+        <p className="px-6 py-10 text-center text-xs text-muted-foreground">
+          {t('bots.items.empty.person', 'No items from {{name}}.', { name: teammate })}
+        </p>
       )
     }
     if (items.length === 0 && !filtered) {
@@ -104,21 +119,25 @@ export function BotItemsSection({
     if (asking) {
       return null
     }
-    if (filtered) {
-      return shown.length === 0 ? (
-        <FilteredEmpty onClear={() => onFilter(BOT_ITEM_NO_FILTER)} />
-      ) : null
-    }
-    return groups.needs_you.length === 0 && groups.working.length === 0 ? (
-      <p className="px-6 py-6 text-center text-xs text-muted-foreground">
-        {t('bots.items.empty.allClear', 'Nothing needs you and nothing is running.')}
-      </p>
+    return filtered && shown.length === 0 ? (
+      <FilteredEmpty onClear={() => onFilter(BOT_ITEM_NO_FILTER)} />
     ) : null
   }
+  // Paused and offline say so elsewhere; the line leads the folded sections rather than trailing them.
+  const allClear =
+    read !== null &&
+    items.length > 0 &&
+    !asking &&
+    !filtered &&
+    !bot.paused &&
+    !offline &&
+    groups.needs_you.length === 0 &&
+    groups.working.length === 0
   return (
     <>
       {/* Mounted in every read state, so an ask keeps its place and focus as items arrive. */}
       <BotItemsList
+        allClear={allClear ? <BotItemsAllClear /> : null}
         bot={bot}
         groups={groups}
         seenEventId={seenEventId ?? ''}
@@ -132,6 +151,7 @@ export function BotItemsSection({
         offline={offline}
         focusFallback={focusFallback}
         scroller={scroller}
+        personMark={personMark}
       />
       {itemsNote()}
     </>

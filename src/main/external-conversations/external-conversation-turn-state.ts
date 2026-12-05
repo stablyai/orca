@@ -7,6 +7,9 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
+import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { promptRaisedBy } from './external-conversation-prompt-audience'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 
 /** The lead agent's own state; background work can keep the combined row working across turns. */
 export function leadOf(row: AgentStatusIpcPayload): {
@@ -34,6 +37,21 @@ export function conversationOwnsTurn(
   )
 }
 
+/** Which mail audience a linked chat's running turn may read; null when no audience split applies. */
+export function conversationMailReadAudience(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'bot'> | undefined,
+  ownedByConversation: boolean,
+  opener: AgentJournalRenderItem | null
+): 'conversation' | 'orca' | null {
+  if (!link) {
+    return null
+  }
+  if (ownedByConversation || promptRaisedBy(link, opener) === 'conversation') {
+    return 'conversation'
+  }
+  return link.bot?.kind === 'bot-chat' ? null : 'orca'
+}
+
 /** A chat's turn is its lead's; background work alone is no turn. */
 export function conversationWorking(row: AgentStatusIpcPayload | null): boolean {
   return row ? leadOf(row).state === 'working' : false
@@ -47,13 +65,22 @@ export function conversationWorking(row: AgentStatusIpcPayload | null): boolean 
 export function chatTurnFor(
   origin: ConnectorTurnOrigin,
   actsFor: ConnectorActsFor | undefined
-): (turn: Pick<EndedChatTurn, 'opener' | 'stamps'>) => { turnFor?: ConnectorTurnFor } {
+): (turn: Pick<EndedChatTurn, 'opener' | 'stamps' | 'typedByAnother'>) => {
+  turnFor?: ConnectorTurnFor
+} {
   return (turn) => {
     const opened = origin === 'delivery' ? 'delivery' : journalTurnOpening(turn)
     if (opened === 'delivery') {
       return {}
     }
-    return { turnFor: opened === 'local' && actsFor === 'owner' ? 'owner' : 'someone_else' }
+    // A paired device Orca can't place as the owner opened it or steered into it: never the
+    // owner's, as bot-turn-for.ts.
+    const owner =
+      opened === 'local' &&
+      actsFor === 'owner' &&
+      turn.typedByAnother !== true &&
+      !(turn.opener && typedOnAnotherDevice(turn.opener))
+    return { turnFor: owner ? 'owner' : 'someone_else' }
   }
 }
 

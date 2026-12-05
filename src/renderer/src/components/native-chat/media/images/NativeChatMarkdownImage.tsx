@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { FileText } from 'lucide-react'
 import { ExpandableMarkdownImage } from '@/components/comment-markdown/MarkdownImageLightbox'
 import {
   GitHubUserAttachmentImage,
@@ -10,14 +9,6 @@ import {
   getLocalImageCacheKey,
   useLocalImageSrc
 } from '@/components/editor/document-images/useLocalImageSrc'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { basename } from '@/lib/path'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,6 +24,12 @@ import {
   nativeChatImageFileLinkContext
 } from './native-chat-markdown-image-owner'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
+import { NativeChatImageActionsMenu } from './NativeChatImageActionsMenu'
+import {
+  NativeChatGalleryMessageContext,
+  useNativeChatGalleryRecord,
+  type NativeChatGalleryImageSource
+} from './gallery/native-chat-image-gallery-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from './native-chat-image-copy'
 import { resolveNativeChatFileLink } from '../../links/actions/native-chat-file-link'
 import { useNativeChatFileLinkClick } from '../../links/actions/use-native-chat-file-link-click'
@@ -58,6 +55,8 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
       ? `${window.location.protocol}${props.src}`
       : props.src
   if (isGitHubUserAttachmentUrl(props.src)) {
+    // Why: these stay out of the chat's image set. They show a separately resolved, short-lived
+    // URL and fall back to a link, so a captured source could be stale by the time it is shown.
     return <GitHubUserAttachmentImage src={props.src} alt={props.alt} />
   }
   const identity = owner?.runtimeContext
@@ -91,6 +90,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
   const [menuOpen, setMenuOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState<string>()
   const handingOff = useRef(false)
+  const refocusTrigger = useRef(false)
   const runtimeContext = owner?.runtimeContext ?? null
   const fileLinkContext = nativeChatImageFileLinkContext(owner)
   const route = routeNativeChatHref(src)
@@ -99,7 +99,13 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
   const external = Boolean(src && /^(?:https?|data|blob):/i.test(src))
   const attachment = src ? jiraImageReference(src) !== null : false
   const visible = owner?.isVisible ?? true
+  if (!visible && near) {
+    setNear(false)
+  }
   const leaseActive = visible && (near || open)
+  if (!leaseActive && !external && !attachment && failedSrc !== undefined) {
+    setFailedSrc(undefined)
+  }
   const media = useNativeChatMediaHref({
     href: originalImageHref,
     runtimeContext,
@@ -129,6 +135,9 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     retryKey
   )
   useEffect(() => {
+    if (!visible) {
+      return
+    }
     const element = triggerRef.current
     if (!element) {
       return
@@ -142,28 +151,57 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       }
       setNear(nextNear)
     })
-  }, [])
+  }, [visible])
   const imageSrc = external || attachment ? src : leaseActive ? loadedSrc : undefined
   const displaySrc = imageSrc === failedSrc ? undefined : imageSrc
   const onFileLinkClick = useNativeChatFileLinkClick(fileLinkContext)
-  const title =
-    alt?.trim() ||
-    (target ? basename(target.absolutePath) : '') ||
-    t('auto.components.sidebar.MarkdownImageLightbox.image', 'Image')
+  // The image's own name, when it has one; a failure in the image set names it.
+  const name = alt?.trim() || (target ? basename(target.absolutePath) : '') || undefined
+  const title = name ?? t('auto.components.sidebar.MarkdownImageLightbox.image', 'Image')
   if (!visible && (open || menuOpen)) {
     setOpen(false)
     setMenuOpen(false)
   }
-  const actions =
-    menuOpen && fileLinkContext && imageHref
-      ? nativeChatLinkActions(imageHref, fileLinkContext, t)
-      : null
   const canOfferActions = Boolean(fileLinkContext && (target || /^https?:/i.test(src ?? '')))
-  const actionsLabel = target
-    ? t('components.native-chat.imagePreview.fileActions', 'File actions')
-    : t('components.native-chat.imagePreview.linkActions', 'Link actions')
+  const galleryMessageId = useContext(NativeChatGalleryMessageContext)
+  const gallerySource: NativeChatGalleryImageSource | null =
+    (external || attachment) && src
+      ? { kind: 'url', url: src }
+      : localSrc && target
+        ? {
+            kind: 'local',
+            rawSrc: localSrc,
+            filePath: target.absolutePath,
+            connectionId: runtimeContext?.connectionId,
+            runtimeContext: imageRuntimeContext,
+            access: IMAGE_ACCESS
+          }
+        : null
+  const gallery = useNativeChatGalleryRecord(
+    triggerRef,
+    galleryMessageId && gallerySource
+      ? {
+          kind: 'image',
+          messageId: galleryMessageId,
+          near,
+          ready: Boolean(displaySrc),
+          image: {
+            title,
+            label: name,
+            source: gallerySource,
+            actions: canOfferActions ? { href: imageHref, isFile: Boolean(target) } : undefined
+          }
+        }
+      : null
+  )
   const runAction = (action: LinkAction): void => {
-    handingOff.current = true
+    // A web link opened in the background takes no focus, so the closing preview returns it to the image;
+    // the system browser keeps its handoff.
+    refocusTrigger.current =
+      target === null &&
+      fileLinkContext?.openWebLinksInBackground === true &&
+      action.external !== true
+    handingOff.current = !refocusTrigger.current
     flushSync(() => {
       setMenuOpen(false)
       setOpen(false)
@@ -187,6 +225,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       onOpenChange={(nextOpen) => {
         if (nextOpen) {
           handingOff.current = false
+          refocusTrigger.current = false
           setRetryKey((key) => key + 1)
         }
         setOpen(nextOpen)
@@ -204,11 +243,19 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
         }
         setLoadedImageSrc(displaySrc)
       }}
-      triggerAttributes={copyAttributes}
+      triggerAttributes={{
+        ...copyAttributes,
+        'data-native-chat-gallery-item': gallery ? '' : undefined
+      }}
       triggerRef={triggerRef}
       triggerStyle={displaySrc && displaySrc === loadedImageSrc ? undefined : footprint}
       onClick={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+        if (!modified && gallery?.tryOpen(event.currentTarget)) {
+          event.preventDefault()
+          return
+        }
+        if (modified) {
           if (route.kind === 'file' && imageHref) {
             onFileLinkClick?.(event, imageHref)
           } else {
@@ -239,42 +286,24 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
         onCloseAutoFocus: (event) => {
           if (handingOff.current) {
             event.preventDefault()
+          } else if (refocusTrigger.current) {
+            refocusTrigger.current = false
+            event.preventDefault()
+            triggerRef.current?.focus({ preventScroll: true })
           }
         },
         onInteractOutside: keepPreviewOpenForChatMenu,
         ...copyAttributes,
         toolbarActions: canOfferActions ? (
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={actionsLabel}>
-                    <FileText />
-                  </Button>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{actionsLabel}</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent
-              align="end"
-              onCloseAutoFocus={(event) => {
-                if (handingOff.current || !open) {
-                  event.preventDefault()
-                }
-              }}
-            >
-              {actions
-                ? [actions.primary, actions.alternate, ...(actions.secondaryActions ?? [])].map(
-                    (action) =>
-                      action ? (
-                        <DropdownMenuItem key={action.label} onSelect={() => runAction(action)}>
-                          {action.label}
-                        </DropdownMenuItem>
-                      ) : null
-                  )
-                : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <NativeChatImageActionsMenu
+            href={imageHref}
+            fileLinkContext={fileLinkContext}
+            isFile={Boolean(target)}
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            onRun={runAction}
+            restoresFocus={() => !handingOff.current && open}
+          />
         ) : null
       }}
     />

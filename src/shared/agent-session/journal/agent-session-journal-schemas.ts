@@ -13,6 +13,7 @@ import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-threa
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import { SubagentEntry } from './agent-session-journal-subagent-schema'
+import { AgentJournalHarnessSwitchSchema } from './agent-session-harness-switch-schema'
 import { AgentJournalApprovalSubjectSchema } from './agent-session-journal-approval-subject-schema'
 import type {
   AgentJournalItemBody,
@@ -21,12 +22,14 @@ import type {
   AgentJournalRenderItem
 } from './agent-session-journal-types'
 import { AGENT_JOURNAL_PROMPT_INTENTS } from './agent-session-journal-types'
+import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 
 const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
-  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional()
+  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
+  outputImagePaths: z.array(z.string()).optional()
 }
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
@@ -103,13 +106,6 @@ const PromptOption = z.object({
   intent: z.enum(AGENT_JOURNAL_PROMPT_INTENTS).optional()
 })
 
-const FreeTextInput = z.object({
-  allowEmpty: z.boolean().optional(),
-  multiline: z.boolean().optional(),
-  initialValue: z.string().optional(),
-  placeholder: z.string().optional()
-})
-
 const Question = z.object({
   id: z.string(),
   question: z.string(),
@@ -117,7 +113,8 @@ const Question = z.object({
   multiSelect: z.boolean(),
   options: z.array(PromptOption),
   freeTextQuestionId: z.string().optional(),
-  freeTextInput: FreeTextInput.optional()
+  freeTextInput: FreeTextInput.optional(),
+  skippable: z.literal(true).optional()
 })
 
 const Resolution = z.object({
@@ -128,7 +125,8 @@ const Resolution = z.object({
       z.object({
         questionId: z.string(),
         optionIds: z.array(z.string()),
-        other: z.string().optional()
+        other: z.string().optional(),
+        attachments: z.array(z.string()).optional()
       })
     )
     .optional(),
@@ -255,11 +253,13 @@ const KnownItemBody = z.discriminatedUnion('kind', [
         sourceForked: z.literal(true).optional(),
         sourceMissing: z.literal(true).optional()
       })
-      .optional()
+      .optional(),
+    harnessSwitch: AgentJournalHarnessSwitchSchema.optional()
   }),
   z.object({
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
+    steered: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional()
   }),

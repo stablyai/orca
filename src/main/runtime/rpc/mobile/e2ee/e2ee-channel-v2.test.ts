@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { gzipSync } from 'node:zlib'
 import nacl from 'tweetnacl'
 import type { WebSocket } from 'ws'
 import {
@@ -14,6 +15,8 @@ import {
 import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
+import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
+import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
 
 const server = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -217,5 +220,30 @@ describe('E2EEChannel v2', () => {
     expect(openServerFrame(ctx.ws.sent[2]!.data, 'binary', schedule, 1n)).toEqual(
       new Uint8Array([1])
     )
+  })
+
+  it('keeps a binary frame plain when the 6-byte compressed header would make it larger than the payload', () => {
+    const base = new Uint8Array(2048)
+    let state = 1
+    for (let i = 0; i < base.length; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      base[i] = state >>> 24
+    }
+    // Find a prefix length where this runtime's zlib shrinks by 1..5 bytes so the 6-byte header would grow the frame.
+    let boundaryPayload: Uint8Array | undefined
+    for (let zeros = 1; zeros <= 200; zeros++) {
+      const payload = base.slice()
+      payload.fill(0, 0, zeros)
+      const gzipped = gzipSync(payload, { level: 1 })
+      if (gzipped.byteLength < payload.byteLength && gzipped.byteLength + 6 > payload.byteLength) {
+        boundaryPayload = payload
+        break
+      }
+    }
+    expect(boundaryPayload).toBeDefined()
+    const plain = { kind: 'binary' as const, plaintext: boundaryPayload! }
+    expect(
+      compressMobileE2EEV2Item(plain, [COMPRESSED_FRAMES_CLIENT_CAPABILITY], { compressible: true })
+    ).toBe(plain)
   })
 })

@@ -8,6 +8,7 @@ import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
 import { callRuntimeEnvironmentWithRevision } from './runtime-rpc-environment-call'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
+import { hasRecentUserGestureFor, isBackgroundRuntimeCall } from './runtime-rpc-background-read'
 import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
@@ -18,10 +19,21 @@ type RuntimeRpcCallOptions = {
   reuseRecentCompatibilityFailure?: boolean
   skipCompatibilityCheck?: boolean
   signal?: AbortSignal
+  /** Opt-in: route a local call through runtime:subscribe so aborting `signal` cancels main-process work. */
+  abortableLocal?: boolean
+  /** Stops waiting for compatibility without changing how the admitted RPC is transported. */
+  admissionSignal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
   beforeSend?: () => void
   paramsForStatus?: (status: RuntimeStatus | null) => unknown
+  /** A poll or refresh the user didn't ask for: no use of an idle WSL host (#46567). */
+  background?: boolean
+  /** The user asked for it: it may wake a WSL host Orca stopped idle. Defaults to a recent gesture. */
+  wake?: boolean
+  /** A paired host keeps this orchestration write's receipt under this key, as local IPC does.
+   *  Not with `signal`: an abortable call carries none. */
+  orchestrationRequestId?: string
 }
 
 export async function callRuntimeRpc<TResult>(
@@ -33,15 +45,74 @@ export async function callRuntimeRpc<TResult>(
   return (await callRuntimeRpcResponse<TResult>(target, method, params, options)).result
 }
 
+async function callLocalRuntimeRpcAbortable(
+  method: string,
+  params: unknown,
+  signal: AbortSignal
+): Promise<RuntimeRpcResponse<unknown>> {
+  if (signal.aborted) {
+    throw createRuntimeRpcAbortError()
+  }
+  return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) => {
+    let settled = false
+    let handle: { unsubscribe: () => void } | null = null
+    const cleanup = () => {
+      signal.removeEventListener('abort', onAbort)
+      handle?.unsubscribe()
+      handle = null
+    }
+    const onAbort = () => {
+      if (settled) {
+        return
+      }
+      settled = true
+      cleanup()
+      reject(createRuntimeRpcAbortError())
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    void window.api.runtime
+      .subscribe({ method, params }, (response) => {
+        if (settled) {
+          return
+        }
+        settled = true
+        cleanup()
+        resolve(response)
+      })
+      .then(
+        (opened) => {
+          if (settled) {
+            opened.unsubscribe()
+            return
+          }
+          handle = opened
+        },
+        (error) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          cleanup()
+          reject(error)
+        }
+      )
+  })
+}
+
 export async function callRuntimeRpcResponse<TResult>(
   target: RuntimeClientTarget,
   method: string,
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<RuntimeRpcSuccess<TResult>> {
-  if (options.signal?.aborted) {
+  if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
   }
+  const background = isBackgroundRuntimeCall(options.background, params)
+  // Captured before any await: only a call made while the user acts may boot a stopped host.
+  const wake =
+    options.wake ??
+    (!background && target.kind === 'environment' && hasRecentUserGestureFor(target.environmentId))
   const expectedEnvironmentPairingRevision =
     target.kind === 'environment'
       ? captureRuntimeEnvironmentRequestRevision(
@@ -56,12 +127,13 @@ export async function callRuntimeRpcResponse<TResult>(
       ? await waitForPromiseWithSignal(
           ensureRuntimeEnvironmentCompatible(target.environmentId, {
             ...options,
-            expectedEnvironmentPairingRevision
+            expectedEnvironmentPairingRevision,
+            wake
           }),
-          options.signal
+          options.admissionSignal ?? options.signal
         )
       : null
-  if (options.signal?.aborted) {
+  if (options.signal?.aborted || options.admissionSignal?.aborted) {
     throw createRuntimeRpcAbortError()
   }
   const selectedParams = options.paramsForStatus
@@ -73,7 +145,11 @@ export async function callRuntimeRpcResponse<TResult>(
   options.beforeSend?.()
   const response =
     target.kind === 'local'
-      ? await window.api.runtime.call({ method, params: nextParams })
+      ? options.abortableLocal &&
+        options.signal &&
+        typeof window.api.runtime.subscribe === 'function'
+        ? await callLocalRuntimeRpcAbortable(method, nextParams, options.signal)
+        : await window.api.runtime.call({ method, params: nextParams })
       : await callRuntimeEnvironmentWithRevision({
           environmentId: target.environmentId,
           method,
@@ -83,8 +159,20 @@ export async function callRuntimeRpcResponse<TResult>(
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId:
             options.expectedEnvironmentRuntimeId ??
-            (options.paramsForStatus ? compatibilityStatus?.runtimeId : undefined)
+            (options.paramsForStatus ? compatibilityStatus?.runtimeId : undefined),
+          background,
+          wake,
+          ...(options.orchestrationRequestId
+            ? { orchestrationRequestId: options.orchestrationRequestId }
+            : {})
         })
+  return successOf<TResult>(response, target)
+}
+
+function successOf<TResult>(
+  response: unknown,
+  target: RuntimeClientTarget
+): RuntimeRpcSuccess<TResult> {
   const envelope = response as RuntimeRpcResponse<TResult>
   if (!envelope.ok) {
     throw new RuntimeRpcCallError(envelope, target)

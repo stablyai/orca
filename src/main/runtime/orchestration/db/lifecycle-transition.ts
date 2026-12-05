@@ -1,5 +1,6 @@
 import { noteQuestionEdge } from './messages/question-edges'
 import type Database from '../../../sqlite/sync-database'
+import { workerDockSourcesFor } from './worker-dock-source-presence'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from './orchestration-db'
 import { notifyPeerMailQueued } from '../federation/peer-mail/peer-mail-waiters'
@@ -13,13 +14,14 @@ type LifecycleWriteTransaction = {
 
 export function beginLifecycleWriteTransaction(
   db: Database.Database,
-  savepoint: string
+  savepoint: string,
+  mode: 'read' | 'write' = 'write'
 ): LifecycleWriteTransaction {
   if (!/^[a-z][a-z0-9_]*$/.test(savepoint)) {
     throw new Error(`Invalid lifecycle savepoint: ${savepoint}`)
   }
   const nested = db.isTransaction
-  db.exec(nested ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE')
+  db.exec(nested ? `SAVEPOINT ${savepoint}` : mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE')
   return { savepoint: nested ? savepoint : null }
 }
 
@@ -95,6 +97,9 @@ const LEGAL_TRANSITIONS: Record<LifecycleEntity, Record<string, readonly string[
     abandoned: ['abandoned']
   }
 }
+
+// Every settle (report, stop, abandon, failure) ends here.
+const SETTLED_DISPATCH_STATES = new Set(['completed', 'failed', 'circuit_broken'])
 
 // Keep this allow-list narrow: projection values are bound parameters, while
 // column names are interpolated into SQL.
@@ -173,6 +178,10 @@ export function transitionLifecycleWithDb(
     }
   }
   const assignments = [`${entity.state} = ?`, ...projection.map(([column]) => `${column} = ?`)]
+  if (params.entity === 'dispatch' && SETTLED_DISPATCH_STATES.has(params.to)) {
+    // A settled worker's last note is no longer progress.
+    assignments.push('progress_note = NULL', 'progress_updated_at = NULL')
+  }
   const values: unknown[] = [
     params.to,
     ...projection.map(([, value]) => value),
@@ -190,6 +199,9 @@ export function transitionLifecycleWithDb(
       'lifecycle_conflict',
       `${params.entity} ${params.id} changed while transitioning.`
     )
+  }
+  if (params.entity === 'worker' && current.state !== params.to) {
+    workerDockSourcesFor(db)?.changedDispatch(params.id)
   }
   // A peer Run's change is queued home by trigger in this statement.
   notifyPeerMailQueued(db)

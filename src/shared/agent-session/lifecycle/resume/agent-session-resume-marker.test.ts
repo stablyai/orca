@@ -5,6 +5,10 @@ import {
   type AgentSessionResumeMarker
 } from './agent-session-resume-marker'
 import { restartActivityWaitsOnPerson } from '../stopping/agent-session-restart-activity'
+import {
+  AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
+  restartContinuationMessage
+} from '../stopping/agent-session-restart-continuation'
 
 const marker: AgentSessionResumeMarker = {
   sessionId: 's1',
@@ -39,4 +43,23 @@ describe('exitUnproven activity round trip', () => {
 
     expect(parseAgentSessionResumeMarker(storedAgentSessionResumeMarker(bare))).toEqual(bare)
   })
+})
+
+it('round-trips claudeQuestionInterrupted and adds the question note only when it is set', () => {
+  const waiting = {
+    ...marker,
+    activity: {
+      state: 'blocked',
+      prompts: [{ kind: 'question', label: 'Choose an option' }],
+      tasks: []
+    }
+  } satisfies AgentSessionResumeMarker
+  const captured: AgentSessionResumeMarker = {
+    ...waiting,
+    activity: { ...waiting.activity, claudeQuestionInterrupted: true }
+  }
+
+  expect(parseAgentSessionResumeMarker(storedAgentSessionResumeMarker(captured))).toEqual(captured)
+  expect(restartContinuationMessage(waiting)).toBe(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE)
+  expect(restartContinuationMessage(captured)).toContain('Treat the question as unanswered')
 })
