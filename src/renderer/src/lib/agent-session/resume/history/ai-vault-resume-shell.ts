@@ -3,8 +3,12 @@ import '../../../workspace/ownership/folder-workspace-connection'
 import { findFolderWorkspaceCandidateRepos } from '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getAiVaultResumeWorkspaceExecutionHostId } from './ai-vault-resume-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
-import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
+import {
+  isWslShellName,
+  resolveLocalWindowsTerminalShellOverrideForTab
+} from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveWindowsShellStartupFamily
@@ -14,6 +18,8 @@ import { resolveStartupShell } from '../../../../../../shared/agent-launch/start
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { getIndexedWorktreeById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -29,22 +35,24 @@ type AiVaultResumeShellState = Pick<
   | 'repos'
   | 'settings'
   | 'worktreesByRepo'
->
+> &
+  Partial<Pick<AppState, 'projectGroups'>>
 
 /** The shell a new local Windows tab in this workspace opens, as its PTY spawn resolves it. */
 export function resolveAiVaultResumeWindowsShell(args: {
   state: AiVaultResumeShellState
   worktreeId?: string | null
+  projectRuntime?: ProjectExecutionRuntimeResolution
+  workspacePath?: string | null
 }): string | null | undefined {
-  const projectRuntime = getLocalProjectExecutionRuntimeContext(
-    args.state,
-    args.worktreeId,
-    CLIENT_PLATFORM
-  )
-  const workspacePath = getAiVaultResumeWorkspacePath(
-    args.state,
-    args.worktreeId ?? args.state.activeWorktreeId
-  )
+  const projectRuntime =
+    'projectRuntime' in args
+      ? args.projectRuntime
+      : getLocalProjectExecutionRuntimeContext(args.state, args.worktreeId, CLIENT_PLATFORM)
+  const workspacePath =
+    'workspacePath' in args
+      ? args.workspacePath
+      : getAiVaultResumeWorkspacePath(args.state, args.worktreeId ?? args.state.activeWorktreeId)
   const rawShellOverride = resolveLocalWindowsTerminalShellOverrideForTab({
     explicitShellOverride: undefined,
     defaultWindowsShell: args.state.settings?.terminalWindowsShell,
@@ -77,19 +85,17 @@ export function getAiVaultResumeWorkspacePath(
   }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {
-    return (
-      selectFolderWorkspaces(state).find(
-        (workspace) => workspace.id === workspaceScope.folderWorkspaceId
-      )?.folderPath ?? null
-    )
+    const folders = selectFolderWorkspaces(state)
+    return folders
+      ? (findFolderWorkspaceRecord(folders, workspaceScope.folderWorkspaceId)?.folderPath ?? null)
+      : null
   }
   const targetWorktreeId =
     workspaceScope?.type === 'worktree' ? workspaceScope.worktreeId : worktreeId
-  return (
-    Object.values(selectWorktreesByRepo(state) ?? {})
-      .flat()
-      .find((candidate) => candidate.id === targetWorktreeId)?.path ?? null
-  )
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  return worktreesByRepo
+    ? (getIndexedWorktreeById(worktreesByRepo, targetWorktreeId)?.path ?? null)
+    : null
 }
 
 export function getAiVaultResumeWorkspaceWslDistro(
@@ -114,29 +120,50 @@ export function getAiVaultResumeWorkspaceWslDistro(
     repos: state.repos,
     worktreesByRepo: selectWorktreesByRepo(state)
   }
-  if (workspaceKey?.type === 'folder') {
-    if (
-      getAiVaultResumeWorkspaceExecutionHostId(runtimeState, workspaceId ?? null) !==
+  const isFolder = workspaceKey?.type === 'folder'
+  if (
+    isFolder &&
+    getAiVaultResumeWorkspaceExecutionHostId(runtimeState, workspaceId ?? null) !==
       LOCAL_EXECUTION_HOST_ID
-    ) {
-      return null
-    }
-    if (
-      findFolderWorkspaceCandidateRepos(runtimeState, workspaceKey.folderWorkspaceId).length > 1
-    ) {
-      return undefined
-    }
+  ) {
+    return null
   }
-  const runtime = getLocalProjectExecutionRuntimeContext(
-    runtimeState,
-    workspaceKey?.type === 'worktree' ? workspaceKey.worktreeId : workspaceId,
-    CLIENT_PLATFORM
-  )
+  const hasAmbiguousFolderRepos =
+    isFolder &&
+    findFolderWorkspaceCandidateRepos(runtimeState, workspaceKey.folderWorkspaceId).length > 1
+  const runtime = hasAmbiguousFolderRepos
+    ? undefined
+    : getLocalProjectExecutionRuntimeContext(
+        runtimeState,
+        workspaceKey?.type === 'worktree' ? workspaceKey.worktreeId : workspaceId,
+        CLIENT_PLATFORM
+      )
   if (runtime?.status === 'repair-required') {
     return undefined
   }
   if (runtime?.status === 'resolved') {
     return runtime.runtime.kind === 'wsl' ? runtime.runtime.distro : null
   }
-  return workspacePath ? (parseWslUncPath(workspacePath)?.distro ?? null) : null
+  const uncDistro = workspacePath ? (parseWslUncPath(workspacePath)?.distro ?? null) : null
+  if (uncDistro) {
+    return uncDistro
+  }
+  if (
+    CLIENT_PLATFORM === 'win32' &&
+    isWslShellName(
+      resolveAiVaultResumeWindowsShell({
+        state: runtimeState,
+        worktreeId: workspaceId,
+        projectRuntime: runtime,
+        workspacePath
+      }) ?? undefined
+    ) &&
+    (isFolder ||
+      getAiVaultResumeWorkspaceExecutionHostId(runtimeState, workspaceId ?? null) ===
+        LOCAL_EXECUTION_HOST_ID)
+  ) {
+    // Match PTY spawn: local Windows tabs opening wsl.exe belong to the configured distro (or unknown default).
+    return state.settings?.terminalWindowsWslDistro?.trim() || undefined
+  }
+  return hasAmbiguousFolderRepos ? undefined : null
 }

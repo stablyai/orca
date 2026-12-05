@@ -48,7 +48,14 @@ export function getAiVaultResumePlatform(
   // A Windows folder whose tabs open wsl.exe runs the agent in Linux, so its transcript path and
   // homes need their Linux spellings, like a WSL project's.
   return CLIENT_PLATFORM === 'win32' &&
-    isWslShellName(resolveAiVaultResumeWindowsShell({ state, worktreeId }) ?? undefined)
+    isWslShellName(
+      resolveAiVaultResumeWindowsShell({
+        state,
+        worktreeId: targetWorktreeId,
+        projectRuntime,
+        workspacePath
+      }) ?? undefined
+    )
     ? 'linux'
     : CLIENT_PLATFORM
 }

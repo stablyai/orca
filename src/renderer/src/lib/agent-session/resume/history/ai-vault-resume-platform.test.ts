@@ -1,15 +1,24 @@
 import { describe, expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { resolveAiVaultSessionLaunchTarget } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-target'
 import type { AiVaultResumePlatformState } from './ai-vault-resume-platform'
 import { buildAiVaultResumeStartupForWorktree } from './ai-vault-resume-command'
 
 vi.mock('@/lib/workspace/creation/new-workspace', () => ({ CLIENT_PLATFORM: 'win32' }))
 
 const WORKSPACE = folderWorkspaceKey('scratch')
-const TRANSCRIPT =
+const UBUNTU_TRANSCRIPT =
   '\\\\wsl.localhost\\Ubuntu\\home\\me\\.omp\\agent\\sessions\\-repo\\2026-12-04_01a2.jsonl'
+const LEGACY_WSL_TRANSCRIPT =
+  '\\\\wsl$\\Ubuntu\\home\\me\\.omp\\agent\\sessions\\-repo\\2026-12-04_01a2.jsonl'
+const DEBIAN_TRANSCRIPT =
+  '\\\\wsl.localhost\\Debian\\home\\me\\.omp\\agent\\sessions\\-repo\\2026-12-04_01a2.jsonl'
+const WINDOWS_TRANSCRIPT = 'C:\\Users\\me\\.omp\\agent\\sessions\\-repo\\2026-12-04_01a2.jsonl'
 
-function stateWithShell(terminalWindowsShell: string): AiVaultResumePlatformState {
+function stateWithShell(
+  terminalWindowsShell: string,
+  options?: { terminalWindowsWslDistro?: string | null; multiRepo?: boolean }
+): AiVaultResumePlatformState {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a folder workspace reads only these fields.
   return {
     activeRepoId: null,
@@ -26,14 +35,23 @@ function stateWithShell(terminalWindowsShell: string): AiVaultResumePlatformStat
         isUnread: false
       }
     ],
+    projectGroups: [{ id: 'group', parentGroupId: null }],
     projects: [],
-    repos: [],
+    repos: options?.multiRepo
+      ? [
+          { id: 'repo-a', path: 'C:\\Users\\me\\a', projectGroupId: 'group' },
+          { id: 'repo-b', path: 'C:\\Users\\me\\b', projectGroupId: 'group' }
+        ]
+      : [],
     worktreesByRepo: {},
-    settings: { terminalWindowsShell }
+    settings: {
+      terminalWindowsShell,
+      terminalWindowsWslDistro: options?.terminalWindowsWslDistro ?? null
+    }
   } as unknown as AiVaultResumePlatformState
 }
 
-function resumeCommand(terminalWindowsShell: string): string {
+function resumeCommand(terminalWindowsShell: string, filePath: string = UBUNTU_TRANSCRIPT): string {
   return buildAiVaultResumeStartupForWorktree({
     state: stateWithShell(terminalWindowsShell),
     worktreeId: WORKSPACE,
@@ -42,19 +60,69 @@ function resumeCommand(terminalWindowsShell: string): string {
       sessionId: '01a2',
       cwd: '/home/me/repo',
       codexHome: null,
-      filePath: TRANSCRIPT
+      filePath
     }
   }).command
 }
 
 describe('resuming from a Windows folder workspace', () => {
-  it('passes the Linux transcript path when its tabs open WSL', () => {
-    const command = resumeCommand('wsl.exe')
-    expect(command).toContain('/home/me/.omp/agent/sessions/-repo/2026-12-04_01a2.jsonl')
-    expect(command).not.toContain('wsl.localhost')
+  it('translates WSL UNC transcripts to Linux paths and admits launch when tabs open WSL', () => {
+    const state = stateWithShell('wsl.exe')
+    expect(
+      resolveAiVaultSessionLaunchTarget({
+        sessionFilePath: UBUNTU_TRANSCRIPT,
+        activeWorktreeId: WORKSPACE,
+        targetState: state
+      })
+    ).toEqual({ status: 'ready', worktreeId: WORKSPACE })
+    expect(resumeCommand('wsl.exe', UBUNTU_TRANSCRIPT)).toBe(
+      "omp --resume '/home/me/.omp/agent/sessions/-repo/2026-12-04_01a2.jsonl'"
+    )
+    expect(resumeCommand(' C:\\Windows\\System32\\WSL.EXE ', LEGACY_WSL_TRANSCRIPT)).toBe(
+      "omp --resume '/home/me/.omp/agent/sessions/-repo/2026-12-04_01a2.jsonl'"
+    )
   })
 
-  it('keeps the UNC path when its tabs open PowerShell', () => {
-    expect(resumeCommand('powershell.exe')).toContain('wsl.localhost')
+  it('enforces the configured terminal WSL distro across standalone and multi-repo folders', () => {
+    for (const multiRepo of [false, true]) {
+      const state = stateWithShell('wsl.exe', {
+        terminalWindowsWslDistro: 'Ubuntu',
+        multiRepo
+      })
+      expect(
+        resolveAiVaultSessionLaunchTarget({
+          sessionFilePath: UBUNTU_TRANSCRIPT,
+          activeWorktreeId: WORKSPACE,
+          targetState: state
+        }).status
+      ).toBe('ready')
+      expect(
+        resolveAiVaultSessionLaunchTarget({
+          sessionFilePath: DEBIAN_TRANSCRIPT,
+          activeWorktreeId: WORKSPACE,
+          targetState: state
+        }).status
+      ).toBe('unsupported')
+      expect(
+        resolveAiVaultSessionLaunchTarget({
+          sessionFilePath: WINDOWS_TRANSCRIPT,
+          activeWorktreeId: WORKSPACE,
+          targetState: state
+        }).status
+      ).toBe('unsupported')
+    }
+  })
+
+  it('keeps the UNC path and rejects WSL launch targets when tabs open PowerShell or Git Bash', () => {
+    for (const shell of ['powershell.exe', 'git-bash']) {
+      expect(resumeCommand(shell)).toContain('wsl.localhost')
+      expect(
+        resolveAiVaultSessionLaunchTarget({
+          sessionFilePath: UBUNTU_TRANSCRIPT,
+          activeWorktreeId: WORKSPACE,
+          targetState: stateWithShell(shell)
+        }).status
+      ).toBe('unsupported')
+    }
   })
 })
