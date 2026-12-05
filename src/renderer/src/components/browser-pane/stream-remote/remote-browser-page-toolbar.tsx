@@ -122,6 +122,7 @@ export function RemoteBrowserPageToolbar({
   const onOpenExternal = useServerPageOpenExternal(pageUrl, runtimeEnvironmentId, worktreeId)
   return (
     <BrowserChromeToolbar
+      closeTabOwner={{ worktreeId, browserPageId }}
       controls={{
         canGoBack: history.canGoBack,
         canGoForward: history.canGoForward,

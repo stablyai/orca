@@ -22398,7 +22398,11 @@
         "accountNotMoved": "Não foi possível mover este chat para {{to}}: {{reason}}",
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
-        "forkedFromUnknown": "Ramificado de outro chat"
+        "forkedFromUnknown": "Ramificado de outro chat",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "de {{before}} tokens",
+        "compactionTokensAfter": "agora {{after}} tokens",
+        "idleCompaction": "Contexto compactado enquanto ocioso"
       },
       "composer": {
         "planMode": "Planejar",
@@ -22694,7 +22698,8 @@
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",
-        "failedAfter": "Falhou após {{value0}}"
+        "failedAfter": "Falhou após {{value0}}",
+        "compacting": "Compactando o contexto…"
       },
       "backgroundTasks": {
         "monitoring": "Monitorando tarefas em segundo plano",

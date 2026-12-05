@@ -6,32 +6,12 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-
-import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
-
-export function worktreeRemovalTargetHost(
-  target: RuntimeWorktreeRemovalTarget,
-  requestedHost?: ExecutionHostId
-): ExecutionHostId | undefined {
-  return (
-    requestedHost ??
-    (target.owner?.kind === 'resolved'
-      ? getRepoExecutionHostId(target.owner.repo)
-      : target.registered?.hostId)
-  )
-}
 
 export type RuntimeWorktreeRemovalTarget = {
   id: string
   repoId: string
-  owner?: WorktreeRemovalRepoOwner
   path: string
   pushTarget?: GitPushTarget
-  instanceId?: string
-  registered?: ResolvedWorktree
-  checkoutGuard?: AcceptedCheckoutGuard
 }
 
 /** Named options prevent interchangeable safety-waiver booleans from silently authorizing the wrong destructive delete. */
@@ -44,8 +24,6 @@ export type RemoveManagedWorktreeOptions = {
   /** Waives a FAILED archive hook (#19334). Never implied by `force`, never by `runHooks`. */
   allowFailedArchiveHook?: boolean
   hostId?: string
-  /** The guard resolved this target on the same host before admitting removal. */
-  resolvedTarget?: RuntimeWorktreeRemovalTarget
   /** Reply with the finished delete's result; otherwise a background delete replies on acceptance. */
   waitForBackgroundRemoval?: boolean
   /** Archive marks the row after every refusal, before Git deletes the checkout; purge then keeps it. */

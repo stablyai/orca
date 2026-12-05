@@ -29,8 +29,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     private readonly closeAdapters: () => Promise<void>
   ) {}
 
-  supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean =>
-    this.agents.registration(agent)?.adapter.supportsLocation?.(location) ?? false
+  supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean => {
+    const adapter = this.agents.registration(agent)?.adapter
+    return adapter ? (adapter.supportsLocation?.(location) ?? false) : false
+  }
 
   supportsLocation = (location: AgentSessionExecutionLocation): boolean =>
     this.adapters().some((adapter) => adapter.supportsLocation?.(location) ?? false)
@@ -306,9 +308,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     )
   }
 
-  stoppedAcquisition = (
-    sessionId: string
-  ): StructuredAgentSessionAcquisitionReceipt | undefined => {
+  stoppedAcquisition = (sessionId: string) => {
     const route = this.routes.get(sessionId)
     return route?.state === 'stopped' || route?.state === 'kill-delivered'
       ? route.acquisition

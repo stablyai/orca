@@ -2659,12 +2659,6 @@
         "erase": "erase",
         "closeAccount": "close account",
         "gdpr": "GDPR"
-      },
-      "nativeConfirm": {
-        "confirm": "Delete account",
-        "cancel": "Cancel",
-        "message": "Delete Orca account {{email}}?",
-        "detail": "This permanently deletes your Orca cloud account and signs you out on every device. You can’t undo this."
       }
     },
     "projects": {
@@ -22194,7 +22188,10 @@
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
-        "harnessSwitched": "Switched from {{from}} to {{to}}"
+        "harnessSwitched": "Switched from {{from}} to {{to}}",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "from {{before}} tokens",
+        "compactionTokensAfter": "now {{after}} tokens"
       },
       "composer": {
         "send": "Send",
@@ -22468,7 +22465,8 @@
         "workedFor": "Worked for {{value0}}",
         "interruptedAfter": "Interrupted after {{value0}}",
         "failedAfter": "Failed after {{value0}}",
-        "toggleDetails": "Toggle turn details"
+        "toggleDetails": "Toggle turn details",
+        "compacting": "Compacting context…"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",

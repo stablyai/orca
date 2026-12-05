@@ -21578,7 +21578,8 @@
         "workedFor": "A travaillé pendant {{value0}}",
         "interruptedAfter": "Interrompu après {{value0}}",
         "failedAfter": "Échoué après {{value0}}",
-        "toggleDetails": "Basculer les détails du tour"
+        "toggleDetails": "Basculer les détails du tour",
+        "compacting": "Compaction du contexte…"
       },
       "jumpToLatest": "Aller au dernier message",
       "newRowsAnnouncement": "De nouveaux messages sont arrivés en votre absence",
@@ -21793,7 +21794,11 @@
         "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
         "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
         "orcaStopReboot": "{{machine}} a redémarré pendant cette réponse.",
-        "orcaStopRebootUnnamed": "Le serveur distant a redémarré pendant cette réponse."
+        "orcaStopRebootUnnamed": "Le serveur distant a redémarré pendant cette réponse.",
+        "compactionTokens": "{{before}} → {{after}} jetons",
+        "compactionTokensBefore": "depuis {{before}} jetons",
+        "compactionTokensAfter": "maintenant {{after}} jetons",
+        "idleCompaction": "Contexte compacté pendant l’inactivité"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",

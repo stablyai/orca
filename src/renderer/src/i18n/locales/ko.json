@@ -20987,7 +20987,8 @@
         "workedFor": "{{value0}} 작업 완료",
         "interruptedAfter": "{{value0}} 후 중단됨",
         "failedAfter": "{{value0}} 후 실패",
-        "toggleDetails": "턴 세부 정보 전환"
+        "toggleDetails": "턴 세부 정보 전환",
+        "compacting": "컨텍스트 압축 중…"
       },
       "jumpToLatest": "최신으로 이동",
       "newRowsAnnouncement": "자리를 비운 동안 새 메시지가 도착했습니다",
@@ -21200,7 +21201,11 @@
         "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
         "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
-        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다."
+        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
+        "compactionTokens": "{{before}} → {{after}} 토큰",
+        "compactionTokensBefore": "{{before}} 토큰에서",
+        "compactionTokensAfter": "현재 {{after}} 토큰",
+        "idleCompaction": "유휴 중 컨텍스트 압축됨"
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",

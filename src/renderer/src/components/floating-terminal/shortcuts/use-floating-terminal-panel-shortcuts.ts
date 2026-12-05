@@ -2,8 +2,8 @@ import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindin
 import { useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { isTerminalPaneCloseChord } from '@/components/terminal-pane/input/keyboard/terminal-shortcut-policy'
+import { ensureClientCreationActionAllowed } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 import {
-  FLOATING_WORKSPACE_SHORTCUT_SURFACE_SELECTOR,
   matchFloatingWorkspacePanelOwnedAction,
   matchFloatingWorkspacePanelShortcut
 } from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
@@ -25,18 +25,20 @@ import type {
   FloatingShortcutOutcome
 } from '../state/floating-terminal-panel-types'
 import type { FloatingTerminalCloseActions } from '../workspace/use-floating-terminal-close-actions'
-import type { floatingWorkspaceTabCreationCommands } from '../workspace/floating-workspace-tab-creation'
+import type { FloatingTerminalCreateActions } from '../workspace/use-floating-terminal-create-actions'
 import type { FloatingWorkspaceChromeModel } from '../workspace/use-floating-workspace-chrome-model'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 import type { FloatingTerminalPanelMaximize } from '../geometry/use-floating-terminal-panel-maximize'
 
+const FLOATING_TERMINAL_SHORTCUT_SURFACE_SELECTOR = '[data-floating-terminal-shortcut-surface]'
+
 type FloatingTerminalPanelShortcutsInput = Pick<
   FloatingWorkspaceChromeModel,
-  'activeTab' | 'activeClosableTab' | 'visibleFloatingTabOrder' | 'activateFloatingItem'
+  'activeTab' | 'activeClosableTab' | 'visibleFloatingTabOrder'
 > &
   Pick<FloatingTerminalPanelLocalState, 'panelRef'> &
   Pick<FloatingTerminalCloseActions, 'closeFloatingItemConfirmed'> &
-  ReturnType<typeof floatingWorkspaceTabCreationCommands> &
+  FloatingTerminalCreateActions &
   FloatingTerminalPanelMaximize & {
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -49,10 +51,10 @@ export function useFloatingTerminalPanelShortcuts({
   panelRef,
   closeFloatingItemConfirmed,
   activateFloatingItem,
-  newTerminalTab,
-  newBrowserTab,
-  newFileTab,
-  openFileTab,
+  createFloatingTerminalTab,
+  createFloatingBrowserTab,
+  createFloatingMarkdownTab,
+  openFloatingMarkdownTab,
   toggleMaximized,
   open,
   onOpenChange
@@ -134,13 +136,18 @@ export function useFloatingTerminalPanelShortcuts({
       if (resolution.kind === 'create') {
         consume()
         if (resolution.action === 'tab.newTerminal') {
-          newTerminalTab()
+          createFloatingTerminalTab()
         } else if (resolution.action === 'tab.newBrowser') {
-          newBrowserTab()
+          if (
+            !ensureClientCreationActionAllowed(FLOATING_TERMINAL_WORKTREE_ID, 'managed-browser')
+          ) {
+            return 'handled'
+          }
+          createFloatingBrowserTab()
         } else if (resolution.action === 'tab.newMarkdown') {
-          void newFileTab()
+          createFloatingMarkdownTab()
         } else {
-          openFileTab()
+          openFloatingMarkdownTab()
         }
         return 'handled'
       }
@@ -196,11 +203,11 @@ export function useFloatingTerminalPanelShortcuts({
       activateFloatingItem,
       closeActiveFloatingTerminalPane,
       closeFloatingItemConfirmed,
-      newBrowserTab,
-      newFileTab,
-      newTerminalTab,
+      createFloatingBrowserTab,
+      createFloatingMarkdownTab,
+      createFloatingTerminalTab,
       onOpenChange,
-      openFileTab,
+      openFloatingMarkdownTab,
       toggleMaximized,
       visibleFloatingTabOrder
     ]
@@ -245,7 +252,7 @@ export function useFloatingTerminalPanelShortcuts({
       if (
         !(target instanceof HTMLElement) ||
         (target !== panelRef.current &&
-          target.closest(FLOATING_WORKSPACE_SHORTCUT_SURFACE_SELECTOR) === null)
+          target.closest(FLOATING_TERMINAL_SHORTCUT_SURFACE_SELECTOR) === null)
       ) {
         return
       }

@@ -4,7 +4,10 @@ import type { AgentJournalItemBody } from '../../../shared/agent-session/journal
 import type { JournalHistoryItem } from '../../native-chat/agent-session-journal/journal-history-items'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
-import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
+import {
+  claudeRestoredItemBody,
+  createClaudeTranscriptItemReader
+} from './claude-transcript-item-reader'
 
 const SESSION = 'orca-chat'
 const PROVIDER = '2abbdce5-4589-40ed-b849-0cec8fcfda83'
@@ -189,5 +192,24 @@ describe('Claude compaction rows on transcript catch-up', () => {
       ]
     )
     expect(resumed.keys).toEqual([])
+  })
+})
+
+describe('a saved compaction row on catch-up', () => {
+  // The live stream reported the size after; Claude saved only the size before.
+  it('keeps the sizes live delivery recorded', () => {
+    const live: AgentJournalItemBody = {
+      kind: 'status',
+      text: 'Context compacted',
+      presentation: 'compaction',
+      compaction: { tokensBefore: 39559, tokensAfter: 10108 }
+    }
+    const transcript: AgentJournalItemBody = {
+      kind: 'status',
+      text: 'Context compacted',
+      presentation: 'compaction',
+      compaction: { tokensBefore: 39559 }
+    }
+    expect(claudeRestoredItemBody(transcript, live)).toEqual(live)
   })
 })

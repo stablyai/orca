@@ -20755,7 +20755,8 @@
         "workedFor": "工作了 {{value0}}",
         "interruptedAfter": "{{value0}} 后中断",
         "failedAfter": "{{value0}} 后失败",
-        "toggleDetails": "切换回合详情"
+        "toggleDetails": "切换回合详情",
+        "compacting": "正在压缩上下文…"
       },
       "jumpToLatest": "跳到最新消息",
       "find": {
@@ -20979,7 +20980,11 @@
         "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
         "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
-        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。"
+        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
+        "compactionTokens": "{{before}} → {{after}} 个 token",
+        "compactionTokensBefore": "原 {{before}} 个 token",
+        "compactionTokensAfter": "现 {{after}} 个 token",
+        "idleCompaction": "空闲时已压缩上下文"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节"
