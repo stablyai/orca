@@ -92,7 +92,8 @@ function renumberFollowing(
     }
     const { digits } = sibling.ordered
     const from = below.start + sibling.indent.length
-    const number = String(next++).padStart(digits, '0')
+    // Only a number written with a leading zero keeps its width; 10 moving to 9 is not 09.
+    const number = String(next++).padStart(text[from] === '0' ? digits : 0, '0')
     if (number !== text.slice(from, from + digits)) {
       changes.push({ from, to: from + digits, text: number })
       // 9 to 10 moves the item's text a column, and what is nested under it with it.

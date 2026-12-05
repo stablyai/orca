@@ -9,7 +9,8 @@ const MARK_CLASS = {
   strong: 'nc-md-strong',
   emphasis: 'nc-md-em',
   strike: 'nc-md-strike',
-  code: 'nc-md-code'
+  code: 'nc-md-code',
+  link: 'nc-md-link'
 } as const
 // Both themes ride on the token, as the transcript's code blocks color theirs.
 const TOKEN_CLASS = 'text-(color:--syntax-light) dark:text-(color:--syntax-dark)'

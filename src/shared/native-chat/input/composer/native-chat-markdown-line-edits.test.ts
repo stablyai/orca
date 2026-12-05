@@ -110,6 +110,22 @@ describe('markdown line edits', () => {
     expect(shiftTab('- a|')).toBeNull()
   })
 
+  it('pads a renumbered item only when its number was written with a leading zero', () => {
+    expect(tab('8. a\n9. b|\n10. c\n11. d')).toBe('8. a\n   1. b|\n9. c\n10. d')
+    expect(tab('08. a\n09. b|\n10. c\n11. d')).toBe('08. a\n    1. b|\n9. c\n10. d')
+    expect(tab('07. a\n08. b|\n09. c')).toBe('07. a\n    1. b|\n08. c')
+    expect(lineBreak('1. a|\n09. b')).toBe('1. a\n2. |\n03. b')
+  })
+
+  it('continues a quote, and ends it from an empty quoted line', () => {
+    expect(lineBreak('> a|')).toBe('> a\n> |')
+    expect(lineBreak('>> a|b')).toBe('>> a\n>> |b')
+    expect(lineBreak('> a\n> |')).toBe('> a\n|')
+    expect(lineBreak('>|')).toBe('|')
+    expect(lineBreak('|> a')).toBeNull()
+    expect(enter('> a|')).toBeNull()
+  })
+
   it('indents the code lines a selection covers', () => {
     expect(tab('```\na|\n```')).toBe('```\na  |\n```')
     expect(tab('```\n«a\nb»\n```')).toBe('```\n  «a\n  b»\n```')

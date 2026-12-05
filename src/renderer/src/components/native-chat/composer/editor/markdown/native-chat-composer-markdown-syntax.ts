@@ -10,14 +10,25 @@ import {
   type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 
-export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code'
+export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code' | 'link'
+
+type MarkdownLineStyle =
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'quote'
+  | 'rule'
+  | 'muted'
+  | 'table'
+  | 'table-header'
+  | 'table-separator'
 
 /** Offsets are in the prompt text, which has one editor paragraph per line. */
 export type MarkdownSyntax = {
   /** A styled run; its `open`/`close` markers show only while the selection touches it. */
   marks: { mark: MarkdownMark; from: number; to: number; open: number; close: number }[]
   /** A line style; `marker` shows only while the caret is on the line. */
-  lines: { line: number; style: 'h1' | 'h2' | 'h3' | 'quote' | 'rule' | 'muted'; marker?: Range }[]
+  lines: { line: number; style: MarkdownLineStyle; marker?: Range }[]
   /** `-`, `*` or `+` drawn as a dot, and `[ ]`/`[x]` drawn as a checkbox, until the caret touches. */
   bullets: Range[]
   tasks: (Range & { checked: boolean })[]
@@ -182,6 +193,18 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       const run = runLength(source, from)
       block.marks.push({ mark: 'code', from, to, open: run, close: run })
       return
+    }
+    if (node.type === 'table') {
+      for (let line = firstLine; line <= lastLine; line++) {
+        const offset = line - firstLine
+        const style = offset === 0 ? 'table-header' : offset === 1 ? 'table-separator' : 'table'
+        block.lines.push({ line, style })
+      }
+    } else if (node.type === 'link') {
+      // `[label](address)` and `<address>` hide what surrounds the label; a bare address is all label.
+      const first = node.children.at(0)?.position?.start.offset ?? from
+      const last = node.children.at(-1)?.position?.end.offset ?? to
+      block.marks.push({ mark: 'link', from, to, open: first - from, close: to - last })
     }
     if (node.type === 'thematicBreak') {
       block.lines.push({ line: firstLine, style: 'rule', marker: { from, to } })

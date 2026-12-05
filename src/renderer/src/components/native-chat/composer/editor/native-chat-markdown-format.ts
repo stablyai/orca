@@ -1,4 +1,14 @@
+import { renderTableRow } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
+import {
+  edit,
+  lineBlock,
+  linePrefixEdit,
+  transformLines,
+  type MarkdownFormatEdit
+} from './native-chat-markdown-line-prefix'
+
+export type { MarkdownFormatEdit }
 
 /** The toolbar's commands: only what markdown can express. */
 export type MarkdownFormatCommand =
@@ -12,11 +22,11 @@ export type MarkdownFormatCommand =
   | 'paragraph'
   | 'bulletList'
   | 'numberedList'
+  | 'taskList'
   | 'quote'
   | 'link'
   | 'codeBlock'
   | 'horizontalRule'
-  | 'table'
   | 'tableInsertRowAbove'
   | 'tableInsertRowBelow'
   | 'tableInsertColumnLeft'
@@ -26,17 +36,7 @@ export type MarkdownFormatCommand =
   | 'tableDelete'
   | 'clearFormatting'
 
-/** Replaces text in [from, to) with `insert`, then selects [selectionStart, selectionEnd). */
-export type MarkdownFormatEdit = {
-  from: number
-  to: number
-  insert: string
-  selectionStart: number
-  selectionEnd: number
-}
-
 type WrapCommand = 'bold' | 'italic' | 'strike' | 'inlineCode'
-type LinePrefixCommand = 'bulletList' | 'numberedList' | 'quote'
 type TableCommand = Extract<MarkdownFormatCommand, `table${string}`>
 
 const WRAP_MARKERS: Record<WrapCommand, string> = {
@@ -46,7 +46,7 @@ const WRAP_MARKERS: Record<WrapCommand, string> = {
   inlineCode: '`'
 }
 
-const TABLE_OPERATIONS: Record<Exclude<TableCommand, 'table'>, TableOperation> = {
+const TABLE_OPERATIONS: Record<TableCommand, TableOperation> = {
   tableInsertRowAbove: 'insertRowAbove',
   tableInsertRowBelow: 'insertRowBelow',
   tableInsertColumnLeft: 'insertColumnLeft',
@@ -57,28 +57,11 @@ const TABLE_OPERATIONS: Record<Exclude<TableCommand, 'table'>, TableOperation> =
 }
 
 const HEADING_MARKER = /^#{1,6} /
-const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
-  bulletList: /^(\s*)[-*+] /,
-  numberedList: /^(\s*)\d+\. /,
-  quote: /^(\s*)> /
-}
-
-const ANY_LINE_PREFIX = /^(\s*)(?:[-*+]|\d+\.|>) /
 const LINK = /\[([^\]]*)\]\([^)]*\)/g
 const PAIRED_MARKER = /(\*\*|~~|`)(.+?)\1/g
 const ITALIC = /\*(.+?)\*/g
-const TABLE_LABEL = 'Column 1'
+const TABLE_LABEL = 'Column'
 const LINK_TARGET = 'https://'
-
-function edit(
-  from: number,
-  to: number,
-  insert: string,
-  selectionStart: number,
-  selectionEnd: number
-): MarkdownFormatEdit {
-  return { from, to, insert, selectionStart, selectionEnd }
-}
 
 function runEnding(text: string, char: string): number {
   let count = 0
@@ -145,7 +128,7 @@ function tableCommandEdit(
   text: string,
   start: number,
   end: number,
-  command: Exclude<TableCommand, 'table'>
+  command: TableCommand
 ): MarkdownFormatEdit {
   // Outside a table, or when the operation has no effect, the text and selection stay as they are.
   return tableEdit(text, start, TABLE_OPERATIONS[command]) ?? edit(start, start, '', start, end)
@@ -159,48 +142,33 @@ function blockPrefix(text: string, start: number): string {
   return text[start - 1] === '\n' ? '\n' : '\n\n'
 }
 
-type LineBlock = { start: number; end: number; lines: string[] }
-
-function lineBlock(text: string, start: number, end: number): LineBlock {
-  const probe = end > start && text[end - 1] === '\n' ? end - 1 : end
-  const blockStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1
-  const newline = text.indexOf('\n', probe)
-  const blockEnd = newline === -1 ? text.length : newline
-  return { start: blockStart, end: blockEnd, lines: text.slice(blockStart, blockEnd).split('\n') }
+/** The heading level all the selected lines share, 0 for plain lines; null when they differ. */
+export function headingLevelAt(text: string, start: number, end: number): number | null {
+  const levels = new Set(
+    lineBlock(text, start, end).lines.map(
+      (line) => HEADING_MARKER.exec(line)?.[0].trim().length ?? 0
+    )
+  )
+  return levels.size === 1 ? [...levels][0] : null
 }
 
-function transformLines(
+/** A table of `columns` by `rows`, the header counting as a row, with its first cell selected. */
+export function markdownTableInsert(
   text: string,
-  start: number,
-  end: number,
-  transform: (lines: string[]) => string[]
+  selectionStart: number,
+  selectionEnd: number,
+  columns: number,
+  rows: number
 ): MarkdownFormatEdit {
-  const block = lineBlock(text, start, end)
-  const next = transform(block.lines).join('\n')
-  return edit(block.start, block.end, next, block.start, block.start + next.length)
-}
-
-function linePrefixMarker(command: LinePrefixCommand, index: number): string {
-  if (command === 'bulletList') {
-    return '- '
-  }
-  if (command === 'numberedList') {
-    return `${index + 1}. `
-  }
-  return '> '
-}
-
-function toggleLinePrefix(command: LinePrefixCommand, lines: string[]): string[] {
-  const pattern = LINE_PREFIX[command]
-  if (lines.every((line) => pattern.test(line))) {
-    return lines.map((line) => line.replace(pattern, '$1'))
-  }
-  return lines.map((line, index) => {
-    const prefix = ANY_LINE_PREFIX.exec(line)
-    const indent = prefix ? prefix[1] : /^\s*/.exec(line)![0]
-    const rest = line.slice(prefix ? prefix[0].length : indent.length)
-    return `${indent}${linePrefixMarker(command, index)}${rest}`
-  })
+  const header = Array.from({ length: columns }, (_, index) => `${TABLE_LABEL} ${index + 1}`)
+  const lines = [
+    renderTableRow(header),
+    renderTableRow(header.map(() => '---')),
+    ...Array<string>(rows - 1).fill(renderTableRow(header.map(() => '')))
+  ]
+  const start = Math.min(selectionStart, selectionEnd)
+  const end = Math.max(selectionStart, selectionEnd)
+  return insertBlock(text, start, end, `${lines.join('\n')}\n`, 2, header[0].length)
 }
 
 function clearInline(text: string): string {
@@ -271,18 +239,15 @@ export function markdownFormatEdit(
       return headingEdit(text, start, end, 0)
     case 'bulletList':
     case 'numberedList':
+    case 'taskList':
     case 'quote':
-      return transformLines(text, start, end, (lines) => toggleLinePrefix(command, lines))
+      return linePrefixEdit(text, start, end, command)
     case 'link':
       return linkEdit(text, start, end)
     case 'codeBlock':
       return codeBlockEdit(text, start, end)
     case 'horizontalRule':
       return insertBlock(text, start, end, '---\n', 3, 0)
-    case 'table': {
-      const block = `| ${TABLE_LABEL} | Column 2 |\n| --- | --- |\n|   |   |\n`
-      return insertBlock(text, start, end, block, 2, TABLE_LABEL.length)
-    }
     case 'tableInsertRowAbove':
     case 'tableInsertRowBelow':
     case 'tableInsertColumnLeft':

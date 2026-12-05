@@ -44,6 +44,9 @@ export type NativeChatComposerInput = Pick<
   stagePastedText?: (token: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
   applyTextEdit?: (edit: MarkdownTextEdit) => boolean
+  /** The editor's own history, for the formatting toolbar's buttons. */
+  undo?: () => void
+  redo?: () => void
   /** True only for collapsed carets at the first/last visual line, including wraps. */
   isCaretOnVisualEdge?: (edge: 'start' | 'end') => boolean
 }

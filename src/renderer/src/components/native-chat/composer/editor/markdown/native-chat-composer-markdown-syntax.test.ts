@@ -32,12 +32,43 @@ describe('composer Markdown syntax', () => {
     })
   })
 
+  it('styles a table by its header, separator and rows', () => {
+    const table = styled('intro\n\n| a | **b** |\n| --- | --- |\n| 1 | 2 |')
+    expect(table.lines).toEqual(['2:table-header', '3:table-separator', '4:table'])
+    expect(table.marks).toEqual(['strong:**b**'])
+    expect(styled('a | b\n--- | ---\n1 | 2').lines).toEqual([
+      '0:table-header',
+      '1:table-separator',
+      '2:table'
+    ])
+    // Pipes without a separator are plain text.
+    expect(styled('| a | b |').lines).toEqual([])
+  })
+
+  it('styles a link label, hiding its brackets and address, and a bare address whole', () => {
+    const text = 'see [**the** docs](https://x.dev/a) or <https://y.dev>'
+    const { syntax } = readMarkdownSyntax(text)
+    expect(
+      syntax.marks.map((mark) => [
+        mark.mark,
+        text.slice(mark.from, mark.from + mark.open),
+        text.slice(mark.from + mark.open, mark.to - mark.close),
+        text.slice(mark.to - mark.close, mark.to)
+      ])
+    ).toEqual([
+      ['link', '[', '**the** docs', '](https://x.dev/a)'],
+      ['strong', '**', 'the', '**'],
+      ['link', '<', 'https://y.dev', '>']
+    ])
+    expect(styled('go to https://z.dev now').marks).toEqual(['link:https://z.dev'])
+  })
+
   it('leaves delimiters inside paths and filenames as text', () => {
     expect(
       styled(
         'edit src/__init__.py, [__init__.py](x), __icon__.webmanifest, src/*.ts or lib/*.js, but (_src/app.ts_) is'
       ).marks
-    ).toEqual(['emphasis:_src/app.ts_'])
+    ).toEqual(['link:[__init__.py](x)', 'emphasis:_src/app.ts_'])
   })
 
   it('finds headings inside quotes and lists, and survives a bare carriage return', () => {

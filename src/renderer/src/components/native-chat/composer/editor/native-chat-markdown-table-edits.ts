@@ -1,3 +1,7 @@
+import {
+  renderTableRow,
+  splitTableCells
+} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
 import type { MarkdownFormatEdit } from './native-chat-markdown-format'
 
 export type TableOperation =
@@ -15,42 +19,12 @@ type RowPlan = { lines: string[]; caretLine: number }
 
 const SEPARATOR_CELL = /^:?-+:?$/
 
-function endsWithUnescapedPipe(inner: string): boolean {
-  const trailing = /(\\*)\|$/.exec(inner)
-  return trailing !== null && trailing[1].length % 2 === 0
-}
-
-/** Cell texts of a row, without the outer pipes; an escaped pipe stays inside its cell. */
-function splitCells(line: string): string[] {
-  const trimmed = line.trim()
-  const inner = trimmed.startsWith('|') ? trimmed.slice(1) : trimmed
-  const body = endsWithUnescapedPipe(inner) ? inner.slice(0, -1) : inner
-  const cells: string[] = []
-  let current = ''
-  let backslashes = 0
-  for (const char of body) {
-    if (char === '|' && backslashes % 2 === 0) {
-      cells.push(current.trim())
-      current = ''
-    } else {
-      current += char
-    }
-    backslashes = char === '\\' ? backslashes + 1 : 0
-  }
-  cells.push(current.trim())
-  return cells
-}
-
-function renderRow(cells: readonly string[]): string {
-  return `| ${cells.join(' | ')} |`
-}
-
 function isTableLine(line: string | undefined): boolean {
   return line !== undefined && line.includes('|') && line.trim() !== ''
 }
 
 function isSeparatorLine(line: string): boolean {
-  return splitCells(line).every((cell) => SEPARATOR_CELL.test(cell))
+  return splitTableCells(line).every((cell) => SEPARATOR_CELL.test(cell))
 }
 
 /** The table holding line `caret`: a header, its delimiter row, and the body rows under it. */
@@ -97,8 +71,8 @@ function planRowInsert(
   caret: number,
   above: boolean
 ): RowPlan | null {
-  const columns = splitCells(lines[table.first]).length
-  const row = renderRow(Array(columns).fill(''))
+  const columns = splitTableCells(lines[table.first]).length
+  const row = renderTableRow(Array(columns).fill(''))
   if (above) {
     // The header and delimiter rows cannot have a row above them.
     if (caret <= table.separator) {
@@ -133,10 +107,10 @@ function planColumnInsert(
   side: 'left' | 'right'
 ): RowPlan {
   const next = lines.map((line, index) => {
-    const cells = splitCells(line)
+    const cells = splitTableCells(line)
     const at = Math.min(side === 'left' ? caretCell : caretCell + 1, cells.length)
     const fill = index === table.separator ? '---' : ''
-    return renderRow([...cells.slice(0, at), fill, ...cells.slice(at)])
+    return renderTableRow([...cells.slice(0, at), fill, ...cells.slice(at)])
   })
   return { lines: next, caretLine }
 }
@@ -147,13 +121,15 @@ function planColumnDelete(
   caretLine: number,
   caretCell: number
 ): RowPlan | null {
-  const columns = splitCells(lines[table.first]).length
+  const columns = splitTableCells(lines[table.first]).length
   if (columns <= 1) {
     return null
   }
   const next = lines.map((line) => {
-    const cells = splitCells(line)
-    return renderRow(cells.filter((_, index) => index !== Math.min(caretCell, cells.length - 1)))
+    const cells = splitTableCells(line)
+    return renderTableRow(
+      cells.filter((_, index) => index !== Math.min(caretCell, cells.length - 1))
+    )
   })
   return { lines: next, caretLine }
 }

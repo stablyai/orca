@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { applyMarkdownTextEdit, markdownKeyEdit } from './native-chat-markdown-line-edits'
+
+// `^` marks the caret, since `|` is the table's own delimiter; null means the key keeps its default.
+function lineBreak(marked: string): string | null {
+  const caret = marked.indexOf('^')
+  const text = marked.replace('^', '')
+  const edit = markdownKeyEdit(text, caret, caret, 'Enter', true)
+  if (!edit) {
+    return null
+  }
+  const next = applyMarkdownTextEdit(text, edit)
+  return `${next.slice(0, edit.selection.end)}^${next.slice(edit.selection.end)}`
+}
+
+describe('Shift+Enter on a markdown table', () => {
+  it('gives a lone header its separator and a first body row', () => {
+    expect(lineBreak('| a | b |^')).toBe('| a | b |\n| --- | --- |\n| ^ |  |')
+    expect(lineBreak('intro\n\n  | a |^  ')).toBe('intro\n\n  | a |\n  | --- |\n  | ^ |')
+    expect(lineBreak('| a \\| b |^')).toBe('| a \\| b |\n| --- |\n| ^ |')
+  })
+
+  it('adds a row under the separator and under a body row', () => {
+    expect(lineBreak('| a |\n| --- |^')).toBe('| a |\n| --- |\n| ^ |')
+    expect(lineBreak('| a |\n| --- |\n| 1 |^\n| 2 |')).toBe('| a |\n| --- |\n| 1 |\n| ^ |\n| 2 |')
+    expect(lineBreak('intro\n| a |\n| - |\n| 1 |^')).toBe('intro\n| a |\n| - |\n| 1 |\n| ^ |')
+  })
+
+  it('takes the column count from the header, not from a ragged row', () => {
+    expect(lineBreak('| a | b | c |\n|---|---|---|\n| 1 |^')).toBe(
+      '| a | b | c |\n|---|---|---|\n| 1 |\n| ^ |  |  |'
+    )
+  })
+
+  it('continues a table written without outer pipes, loose lines included', () => {
+    expect(lineBreak('a | b\n--- | :-:\n1 | 2^')).toBe('a | b\n--- | :-:\n1 | 2\n| ^ |  |')
+    expect(lineBreak('a | b\n-- | --\nloose^')).toBe('a | b\n-- | --\nloose\n| ^ |  |')
+  })
+
+  it('leaves everything that is not a table alone', () => {
+    expect(lineBreak('run a | grep b^')).toBeNull()
+    expect(lineBreak('a | b | c\n--- | ---^')).toBeNull()
+    // A header already over its separator gets a plain newline, as does a split row.
+    expect(lineBreak('| a |^\n| --- |')).toBeNull()
+    expect(lineBreak('| a^ |')).toBeNull()
+    expect(lineBreak('| a |\n^')).toBeNull()
+    expect(lineBreak('| a |\n| --- |\n# heading^')).toBeNull()
+    expect(lineBreak('```\n| a |\n```\ntext | x^')).toBeNull()
+  })
+
+  it('keeps a table inside a code block as code', () => {
+    expect(lineBreak('```\n| a |^\n```')).toBe('```\n| a |\n^\n```')
+  })
+
+  it('leaves plain Enter to send', () => {
+    expect(markdownKeyEdit('| a |', 5, 5, 'Enter', false)).toBeNull()
+  })
+})

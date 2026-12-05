@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { markdownFormatEdit, type MarkdownFormatEdit } from './native-chat-markdown-format'
+import {
+  headingLevelAt,
+  markdownFormatEdit,
+  markdownTableInsert,
+  type MarkdownFormatEdit
+} from './native-chat-markdown-format'
 
 function applyEdit(text: string, edit: MarkdownFormatEdit): string {
   return text.slice(0, edit.from) + edit.insert + text.slice(edit.to)
@@ -43,6 +48,46 @@ describe('markdown formatting round trips', () => {
   it('switches a heading level to a paragraph', () => {
     const edit = markdownFormatEdit('## hello', 3, 8, 'paragraph')
     expect(applyEdit('## hello', edit)).toBe('hello')
+  })
+
+  it('numbers each nesting level from 1, and a level that returns carries on', () => {
+    const text = 'a\n  b\n    c\n  d\ne\n  f'
+    const edit = markdownFormatEdit(text, 0, text.length, 'numberedList')
+    expect(applyEdit(text, edit)).toBe('1. a\n  1. b\n    1. c\n  2. d\n2. e\n  1. f')
+  })
+
+  it('carries a list on from the numbered item above at the same level', () => {
+    const below = (text: string) =>
+      applyEdit(text, markdownFormatEdit(text, text.length, text.length, 'numberedList'))
+    expect(below('5. a\nb')).toBe('5. a\n6. b')
+    expect(below('5. a\n   1. x\n\nb')).toBe('5. a\n   1. x\n\n6. b')
+    expect(below('5. a\n   b')).toBe('5. a\n   1. b')
+    expect(below('5. a\ntext\nb')).toBe('5. a\ntext\n1. b')
+  })
+
+  it('switches between bullets and a task list, and toggles each off', () => {
+    const run = (text: string, command: 'bulletList' | 'taskList') =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
+    expect(run('a', 'taskList')).toBe('- [ ] a')
+    expect(run('- a', 'taskList')).toBe('- [ ] a')
+    expect(run('- [x] a', 'taskList')).toBe('a')
+    expect(run('- [x] a', 'bulletList')).toBe('- a')
+  })
+
+  it('inserts a table of the chosen size with its first header cell selected', () => {
+    const edit = markdownTableInsert('abc', 3, 3, 3, 3)
+    const text = applyEdit('abc', edit)
+    expect(text).toBe(
+      'abc\n\n| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n'
+    )
+    expect(text.slice(edit.selectionStart, edit.selectionEnd)).toBe('Column 1')
+    expect(applyEdit('', markdownTableInsert('', 0, 0, 1, 1))).toBe('| Column 1 |\n| --- |\n')
+  })
+
+  it('reports a heading level only when every selected line has it', () => {
+    expect(headingLevelAt('## a\n## b', 0, 9)).toBe(2)
+    expect(headingLevelAt('a', 0, 0)).toBe(0)
+    expect(headingLevelAt('## a\nb', 0, 6)).toBeNull()
   })
 
   it('inserts a column after the caret cell in every row', () => {

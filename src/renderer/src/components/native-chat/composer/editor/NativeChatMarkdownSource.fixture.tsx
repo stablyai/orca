@@ -37,8 +37,26 @@ function Composer({ initialValue }: { initialValue: string }): React.JSX.Element
   )
 }
 
+const TABLE_QUOTE_LINK = [
+  '## Release notes',
+  'See [the docs](https://example.com) and https://example.org',
+  '> Quoted line',
+  '- [x] done',
+  '- [ ] open',
+  '',
+  '| Column 1 | Column 2 |',
+  '| --- | --- |',
+  '| one | two |'
+].join('\n')
+
 /** Nested lists, numbered items and a rule render as the composer's markdown preview. */
 export const nestedLists = defineFixture({
   width: 420,
   render: () => <Composer initialValue={NESTED_LISTS} />
+})
+
+/** A heading, links, a quote, tasks and a table, in the narrowest composer width. */
+export const tableQuoteLink = defineFixture({
+  width: 320,
+  render: () => <Composer initialValue={TABLE_QUOTE_LINK} />
 })

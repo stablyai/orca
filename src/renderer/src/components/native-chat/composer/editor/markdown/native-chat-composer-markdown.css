@@ -25,6 +25,27 @@
   font-size: var(--chat-inline-code-ratio, 0.8571428571em);
 }
 
+.nc-md-link {
+  color: var(--chat-link);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.25em;
+}
+
+/* Table source lines up in a monospace face; the cells stay as typed. */
+:is(.nc-md-table, .nc-md-table-header, .nc-md-table-separator) {
+  font-family: var(--font-mono);
+  font-size: 0.9285714286em;
+}
+
+.nc-md-table-header {
+  font-weight: 600;
+}
+
+.nc-md-table-separator {
+  color: var(--chat-foreground-faint);
+}
+
 .nc-md-hidden {
   display: none;
 }

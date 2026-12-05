@@ -8,6 +8,7 @@ import {
   mapOffset,
   type MarkdownTextChange
 } from './native-chat-markdown-lines'
+import { tableLineBreak } from './native-chat-markdown-tables'
 
 export type { MarkdownTextChange } from './native-chat-markdown-lines'
 
@@ -91,9 +92,25 @@ function indentCode(
   }
 }
 
+const QUOTE_PREFIX = /^[ \t]{0,3}(?:>[ \t]?)+/
+
+/** Shift+Enter on a quoted line keeps the quote; on an empty quoted line it ends it. */
+function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | null {
+  const line = lineAt(text, caret)
+  const prefix = QUOTE_PREFIX.exec(line.text)?.[0]
+  if (!prefix || caret < line.start + prefix.length) {
+    return null
+  }
+  if (line.text.slice(prefix.length).trim() === '') {
+    return [{ from: line.start, to: line.end, text: '' }]
+  }
+  return [{ from: caret, to: caret, text: `\n${prefix.trimEnd()} ` }]
+}
+
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also
- *  continues a list. Tab and Shift+Tab indent a code block's selected lines or nest the list item at
- *  the caret. Null leaves the key's default: send, a plain newline, or focus moving. */
+ *  continues a list, a quote or a table. Tab and Shift+Tab indent a code block's selected lines or
+ *  nest the list item at the caret. Null leaves the key's default: send, a plain newline, or focus
+ *  moving. */
 export function markdownKeyEdit(
   text: string,
   start: number,
@@ -108,8 +125,15 @@ export function markdownKeyEdit(
       key === 'Tab'
         ? indentCode(text, start, end, block, shift)
         : codeLineBreak(text, start, end, block)
-  } else if (start === end && (key === 'Tab' || shift)) {
-    changes = key === 'Tab' ? indentListItem(text, start, shift) : listLineBreak(text, start)
+  } else if (start === end && key === 'Tab') {
+    changes = indentListItem(text, start, shift)
+  } else if (start === end && shift) {
+    // A table places the caret in its new row, not after the inserted text.
+    const table = tableLineBreak(text, start)
+    if (table) {
+      return table
+    }
+    changes = listLineBreak(text, start) ?? quoteLineBreak(text, start)
   }
   if (!changes?.length) {
     return null
