@@ -27,3 +27,12 @@ export function getKeyedSerializedQueueTail(
 ): Promise<void> {
   return queues.get(key) ?? Promise.resolve()
 }
+
+/** Await a serialized promise tail until no newer operation has chained onto it. */
+export async function drainSerializedPromiseQueue(readTail: () => Promise<unknown>): Promise<void> {
+  let current: Promise<unknown>
+  do {
+    current = readTail()
+    await current.catch(() => undefined)
+  } while (readTail() !== current)
+}
