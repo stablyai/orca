@@ -70,6 +70,23 @@ describe('MCP App host bridge', () => {
     ])
   })
 
+  it('tells a view that loads again its input and result again', async () => {
+    const { bridge, sent, request, notify, connect, settled } = harness()
+    bridge.setToolInput({ start: 3 })
+    bridge.setToolResult({ content: [] })
+    connect()
+    await settled()
+    const before = sent.length
+    request(2, 'ui/initialize', { appCapabilities: {}, protocolVersion: '2026-01-26' })
+    await settled()
+    notify('ui/notifications/initialized')
+    expect(sent.slice(before).map((message) => message.method ?? message.id)).toEqual([
+      2,
+      'ui/notifications/tool-input',
+      'ui/notifications/tool-result'
+    ])
+  })
+
   it('holds a result until the input is known', () => {
     const { bridge, sent, connect } = harness()
     connect()

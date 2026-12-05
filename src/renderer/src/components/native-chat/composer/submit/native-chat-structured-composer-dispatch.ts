@@ -12,6 +12,7 @@ import type { StructuredAgentSessionCommandOutcome } from '../../../../../../sha
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
+import { settleNativeChatMcpAppModelContextCarry } from '../../mcp-apps/native-chat-mcp-app-model-context'
 
 /** The prompt a structured send carries: image chips become `[Image #N]`, numbered by their
  *  attachment order in this message. */
@@ -73,9 +74,12 @@ export async function dispatchNativeChatStructuredComposerText(
     Object.keys(request).length > 0
       ? transport.send(prompt, attachments, request)
       : transport.send(prompt, attachments)
+  const settleCarriedViewContext = settleNativeChatMcpAppModelContextCarry()
   if (admission instanceof Promise) {
     onPending?.()
   }
   const accepted = await admission
+  // A refused send hands back what the chat's MCP App views had saved for the model.
+  settleCarriedViewContext?.(accepted !== false)
   return { accepted: accepted !== false, error: null, revealsTranscript: accepted === true }
 }

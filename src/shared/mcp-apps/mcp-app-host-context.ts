@@ -104,6 +104,46 @@ export function mcpAppStyleVariables(theme: McpAppHostTheme): Record<string, str
   )
 }
 
+/** Where a client draws a view right now; the rest of the host context follows from it. */
+export type McpAppHostSurface = {
+  theme: McpAppHostTheme
+  displayMode: McpAppDisplayMode
+  availableDisplayModes: McpAppDisplayMode[]
+  /** The box a lifted view fills; an inline view sizes itself up to `maxInlineHeight`. */
+  container: { width?: number; height?: number }
+  maxInlineHeight: number
+  platform: 'web' | 'desktop' | 'mobile'
+  toolDefinition?: McpAppToolDefinition
+  locale?: string
+  timeZone?: string
+  touch: boolean
+  hover: boolean
+}
+
+export function mcpAppHostContextOf(surface: McpAppHostSurface): McpAppHostContext {
+  const { toolDefinition: tool, container } = surface
+  const width = container.width === undefined ? {} : { width: Math.round(container.width) }
+  return {
+    ...(tool
+      ? { toolInfo: { tool: { ...tool, inputSchema: tool.inputSchema ?? { type: 'object' } } } }
+      : {}),
+    theme: surface.theme.colorScheme,
+    styles: { variables: mcpAppStyleVariables(surface.theme) },
+    displayMode: surface.displayMode,
+    availableDisplayModes: surface.availableDisplayModes,
+    containerDimensions:
+      surface.displayMode === 'inline' || container.height === undefined
+        ? { ...width, maxHeight: surface.maxInlineHeight }
+        : { ...width, height: Math.round(container.height) },
+    ...(surface.locale ? { locale: surface.locale } : {}),
+    ...(surface.timeZone ? { timeZone: surface.timeZone } : {}),
+    userAgent: 'orca',
+    platform: surface.platform,
+    deviceCapabilities: { touch: surface.touch, hover: surface.hover },
+    safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 }
+  }
+}
+
 /** The fields of `next` that differ from `previous`, as `host-context-changed` carries them; null when none do. */
 export function changedMcpAppHostContext(
   previous: McpAppHostContext,

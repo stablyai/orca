@@ -28,6 +28,7 @@ import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
 import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
+import { NativeChatMcpAppViews } from '../../mcp-apps/NativeChatMcpAppViews'
 import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
@@ -219,6 +220,7 @@ export function NativeChatToolRun({
         runtimeContext={runtimeContext}
         className="mb-0 mt-1"
       />
+      <NativeChatMcpAppViews blocks={blocks} />
       <NativeChatExpandable open={open && showsHeader}>
         <NativeChatToolRunMemberList
           blocks={blocks}

@@ -105,10 +105,10 @@ export function createMcpAppHostBridge(options: McpAppHostBridgeOptions): McpApp
   }
 
   const initialize = (params: unknown): unknown => {
-    if (phase !== 'new') {
-      throw new McpAppHostError('Already initialized.', MCP_APP_ERROR.invalidRequest)
-    }
+    // A second `ui/initialize` is the view's document loading again: the exchange starts over.
     phase = 'initializing'
+    inputSent = false
+    outcomeSent = false
     viewModes = readMcpAppViewDisplayModes(params)
     sentContext = options.hostContext()
     return {

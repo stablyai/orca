@@ -1,5 +1,6 @@
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
+import { withNativeChatMcpAppModelContext } from '@/components/native-chat/mcp-apps/native-chat-mcp-app-model-context'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
@@ -177,6 +178,8 @@ export function useNativeChatStructuredComposerTransport(args: {
           onError(nativeChatSessionAttachmentNotReadyNotice(props.agent, true))
           return false
         }
+        // What the chat's MCP App views saved for the model rides on the person's message.
+        text = withNativeChatMcpAppModelContext(props.sessionId, text)
         return sendThroughLaunch(text, requiresSession, () =>
           controller.send(
             text,

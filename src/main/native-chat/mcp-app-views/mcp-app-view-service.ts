@@ -79,7 +79,7 @@ async function documentOf(
 
 export async function readMcpAppView(
   deps: McpAppViewServiceDeps,
-  input: { sessionId: string; callId: string; htmlOffset?: number }
+  input: { sessionId: string; callId: string; htmlOffset?: number; withoutHtml?: boolean }
 ): Promise<AgentSessionReadMcpAppViewResult> {
   const record = await deps.store.read(input.sessionId, input.callId)
   if (!record) {
@@ -90,7 +90,9 @@ export async function readMcpAppView(
     return document
   }
   const offset = input.htmlOffset ?? 0
-  const page = document.html.slice(offset, offset + MCP_APP_VIEW_HTML_PAGE_CHARS)
+  const page = input.withoutHtml
+    ? ''
+    : document.html.slice(offset, offset + MCP_APP_VIEW_HTML_PAGE_CHARS)
   if (offset > 0) {
     return { ok: true, htmlPage: page }
   }

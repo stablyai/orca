@@ -20,6 +20,8 @@ export const ReadMcpAppViewParams = lazyZodSchema(() =>
     .object({
       sessionId: SessionId,
       callId: CallId,
+      // The client already holds the document and asks for the call's input and result only.
+      withoutHtml: z.boolean().optional(),
       // A later page of a document too large for one reply.
       htmlOffset: z.number().int().min(0).max(MCP_APP_VIEW_HTML_MAX_BYTES).optional()
     })
