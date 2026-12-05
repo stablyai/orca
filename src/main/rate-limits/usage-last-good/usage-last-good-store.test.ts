@@ -153,6 +153,7 @@ it('does not restore windows whose reset passed while the process was down', asy
 const emptyReadings = {
   claude: null,
   codex: null,
+  gemini: null,
   opencodeGo: null,
   kimi: null,
   minimax: null,
