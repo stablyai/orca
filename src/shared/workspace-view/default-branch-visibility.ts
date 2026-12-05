@@ -1,26 +1,23 @@
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 
-export const DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE = true
-
-type DefaultBranchVisibilityFields = Pick<
+/** Seeded only when this build creates a new profile (no persisted UI state existed on disk). */
+export const NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY = {
+  defaultBranchHidden: true,
+  defaultBranchHiddenNoticeSeen: false,
+  _defaultBranchHiddenByDefaultMigrated: true
+} as const satisfies Pick<
   PersistedUIState,
-  | 'hideDefaultBranchWorkspace'
-  | 'defaultBranchHiddenNoticeSeen'
-  | '_defaultBranchHiddenByDefaultMigrated'
+  'defaultBranchHidden' | 'defaultBranchHiddenNoticeSeen' | '_defaultBranchHiddenByDefaultMigrated'
 >
 
-/** Moves a profile onto hiding the default branch once; null when it already moved. */
-export function migrateDefaultBranchHiddenByDefault(
-  ui: Partial<PersistedUIState> | undefined
-): DefaultBranchVisibilityFields | null {
-  if (ui?._defaultBranchHiddenByDefaultMigrated === true) {
-    return null
+/** Resolves the effective default-branch hide state, preferring the new persisted key over legacy hideDefaultBranchWorkspace. */
+export function resolveHideDefaultBranchWorkspace(
+  ui:
+    | Pick<Partial<PersistedUIState>, 'defaultBranchHidden' | 'hideDefaultBranchWorkspace'>
+    | undefined
+): boolean {
+  if (typeof ui?.defaultBranchHidden === 'boolean') {
+    return ui.defaultBranchHidden
   }
-  return {
-    hideDefaultBranchWorkspace: true,
-    // Why: someone who already hid it chose this, so there is nothing to announce.
-    defaultBranchHiddenNoticeSeen:
-      ui?.defaultBranchHiddenNoticeSeen === true || ui?.hideDefaultBranchWorkspace === true,
-    _defaultBranchHiddenByDefaultMigrated: true
-  }
+  return ui?.hideDefaultBranchWorkspace === true
 }

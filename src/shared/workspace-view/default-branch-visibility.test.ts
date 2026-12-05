@@ -8,27 +8,28 @@ import {
   summarizeActiveWorkspaceFilters,
   type WorkspaceRowFactReader
 } from './workspace-row-filters'
-import { migrateDefaultBranchHiddenByDefault } from './default-branch-visibility'
+import {
+  NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY,
+  resolveHideDefaultBranchWorkspace
+} from './default-branch-visibility'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 
-it('hides the default branch once, announcing it only to profiles that showed it', () => {
-  expect(migrateDefaultBranchHiddenByDefault({ hideDefaultBranchWorkspace: false })).toEqual({
-    hideDefaultBranchWorkspace: true,
-    defaultBranchHiddenNoticeSeen: false,
-    _defaultBranchHiddenByDefaultMigrated: true
-  })
-  expect(migrateDefaultBranchHiddenByDefault({ hideDefaultBranchWorkspace: true })).toEqual({
-    hideDefaultBranchWorkspace: true,
-    defaultBranchHiddenNoticeSeen: true,
-    _defaultBranchHiddenByDefaultMigrated: true
-  })
-  // A later Show must survive every restart after the move.
+it('resolves the new persisted key over legacy hideDefaultBranchWorkspace and keeps legacy false on new profiles', () => {
+  expect(NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY.defaultBranchHidden).toBe(true)
   expect(
-    migrateDefaultBranchHiddenByDefault({
+    resolveHideDefaultBranchWorkspace({
       hideDefaultBranchWorkspace: false,
-      _defaultBranchHiddenByDefaultMigrated: true
+      ...NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY
     })
-  ).toBeNull()
+  ).toBe(true)
+  expect(resolveHideDefaultBranchWorkspace({ hideDefaultBranchWorkspace: false })).toBe(false)
+  expect(resolveHideDefaultBranchWorkspace({ hideDefaultBranchWorkspace: true })).toBe(true)
+  expect(
+    resolveHideDefaultBranchWorkspace({
+      hideDefaultBranchWorkspace: true,
+      defaultBranchHidden: false
+    })
+  ).toBe(false)
 })
 
 it('keeps the default-branch hide through Clear filters and out of the badge, but lets reveal lift it', () => {

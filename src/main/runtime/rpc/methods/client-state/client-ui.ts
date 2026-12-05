@@ -38,20 +38,43 @@ import {
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
 import { DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { resolveHideDefaultBranchWorkspace } from '../../../../../shared/workspace-view/default-branch-visibility'
+
+/** Persists default-branch hide writes into the separate R6 key so legacy hideDefaultBranchWorkspace never turns true for pre-PR rollbacks. */
+export function normalizeDefaultBranchUiUpdates(
+  updates: Partial<PersistedUIState>
+): Partial<PersistedUIState> {
+  if (
+    updates.defaultBranchHidden === undefined &&
+    updates.hideDefaultBranchWorkspace === undefined
+  ) {
+    return updates
+  }
+  const { hideDefaultBranchWorkspace, ...rest } = updates
+  const nextHidden =
+    updates.defaultBranchHidden !== undefined
+      ? updates.defaultBranchHidden
+      : hideDefaultBranchWorkspace
+  return { ...rest, defaultBranchHidden: nextHidden }
+}
 
 export function uiForCaller(
   state: PersistedUIState,
   context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId' | 'clientCapabilities'>
 ): PairedUiState & Pick<PersistedUIState, 'hideWorkspacesFromOtherDevices'> {
   const ui = omitPairingLocalUiFields(state)
+  const effectiveHide = resolveHideDefaultBranchWorkspace(state)
   // Older paired clients lack the per-project sibling floor and would hide single-checkout default projects.
-  const hideDefaultBranchForLegacyClient =
+  const isLegacyClient =
     context.clientKind !== undefined &&
-    state.hideDefaultBranchWorkspace === true &&
     !context.clientCapabilities?.includes(DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY)
-  const projected = hideDefaultBranchForLegacyClient
-    ? { ...ui, hideDefaultBranchWorkspace: false }
-    : ui
+  let projected: PairedUiState
+  if (isLegacyClient) {
+    const { defaultBranchHidden: _omitted, ...legacyUi } = ui
+    projected = { ...legacyUi, hideDefaultBranchWorkspace: false }
+  } else {
+    projected = { ...ui, hideDefaultBranchWorkspace: effectiveHide }
+  }
   // Presence tells the phone this host shares the filter; older hosts omit it, preserving the phone's local value.
   return isHostOwnPhone(context)
     ? {
@@ -239,11 +262,11 @@ export const CLIENT_UI_METHODS = [
       // Why: the wire schema keeps workspaceHostScope a plain string for older clients; drop unknown scopes.
       const { workspaceHostScope, ...uiUpdates } = omitPairingLocalUiFields(params)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys match PersistedUIState (ui-state-schema-parity-checks.ts); wider wire values such as host-id lists are not narrowed here.
-      const updates = {
+      const updates = normalizeDefaultBranchUiUpdates({
         ...uiUpdates,
         ...(isWorkspaceHostScope(workspaceHostScope) ? { workspaceHostScope } : {}),
         ...ownPhoneFilter
-      } as Partial<PersistedUIState>
+      } as Partial<PersistedUIState>)
       return { ui: uiForCaller(context.runtime.updateUIState(updates), context) }
     }
   }),
