@@ -30,7 +30,10 @@ import {
   type NativeChatSessionSkill,
   type SlashCommandSuggestion
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import type {
+  NativeChatPickerItem,
+  NativeChatPromptSource
+} from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { useNativeChatSkills } from './use-native-chat-skills'
 import { useNativeChatPreferredSuggestion } from './use-native-chat-preferred-suggestion'
@@ -70,6 +73,8 @@ export function useNativeChatPickerState(args: {
   /** Skill names the running session reports; undefined keeps the host disk scan. */
   commandAvailable?: (name: string) => boolean
   sessionSkills?: readonly NativeChatSessionSkill[]
+  /** Saved prompts the `/` menu lists after the commands. */
+  prompts?: readonly NativeChatPromptSource[]
   /** A room's `@` query may hold spaces while this says a pickable member's name still matches. */
   mentionNameMatches?: (query: string) => boolean
   /** Refresh host catalogs on every / or $ menu opening, even in resting chats. */
@@ -93,6 +98,7 @@ export function useNativeChatPickerState(args: {
     disabled,
     isComposing,
     sessionSkills,
+    prompts,
     commandAvailable,
     mentionNameMatches,
     onPickerOpened,
@@ -146,7 +152,8 @@ export function useNativeChatPickerState(args: {
             dismissed?.context === dismissalContext ? dismissed.triggerKey : null,
             sessionSkills,
             commandAvailable,
-            mentionNameMatches
+            mentionNameMatches,
+            prompts
           ),
     [
       caret,
@@ -159,6 +166,7 @@ export function useNativeChatPickerState(args: {
       mentionNameMatches,
       pickerCommands,
       profile,
+      prompts,
       recalledFromHistory,
       sessionSkills
     ]
@@ -239,7 +247,8 @@ export function useNativeChatPickerState(args: {
         null,
         sessionSkills,
         commandAvailable,
-        mentionNameMatches
+        mentionNameMatches,
+        prompts
       )
       if (next.mode === 'none' || next.triggerKey !== dismissed.triggerKey) {
         clearDismissed()
@@ -256,6 +265,7 @@ export function useNativeChatPickerState(args: {
       mentionNameMatches,
       pickerCommands,
       profile,
+      prompts,
       sessionSkills
     ]
   )

@@ -1,5 +1,6 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { prepareQueuedMessageEditText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-command'
+import { useNativeChatPickerPrompts } from './use-native-chat-picker-prompts'
 import { useNativeChatComposerCatalog } from './use-native-chat-composer-catalog'
 import {
   useNativeChatPickerState,
@@ -24,6 +25,7 @@ export function useNativeChatComposerCommandPicker(
     PickerArgs,
     | 'agentCommands'
     | 'sessionSkills'
+    | 'prompts'
     | 'onPickerOpened'
     | 'onPickerDemand'
     | 'skillsChecking'
@@ -67,6 +69,10 @@ export function useNativeChatComposerCommandPicker(
     (name: string) => mode === undefined || acceptsText(`/${name}`),
     [mode, acceptsText]
   )
+  const { prompts, refreshRemote: refreshPrompts } = useNativeChatPickerPrompts({
+    ...pickerArgs,
+    worktreeId: structuredTransport?.worktreeId
+  })
   const listed = useNativeChatPickerState({
     ...pickerArgs,
     ...(mode === 'launch' ? { launchWorktreeId: structuredTransport?.worktreeId } : {}),
@@ -74,6 +80,7 @@ export function useNativeChatComposerCommandPicker(
     agentCommands,
     commandAvailable,
     sessionSkills,
+    prompts,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
     onPickerDemand: structuredTransport?.setCommandsMenuOpen,
     skillsChecking: structuredTransport?.commandsChecking === true,
@@ -81,7 +88,14 @@ export function useNativeChatComposerCommandPicker(
       ? { onPickerOpened: structuredTransport.refreshCommands }
       : {})
   })
-  const { completeItem: complete } = listed
+  const { autocomplete, completeItem: complete } = listed
+  const slashMenuKey =
+    autocomplete.mode === 'slash' && autocomplete.prefix === '/' ? autocomplete.triggerKey : null
+  useEffect(() => {
+    if (slashMenuKey !== null) {
+      refreshPrompts()
+    }
+  }, [refreshPrompts, slashMenuKey])
   const { textareaRef } = editor
   // Tab, Enter or a click: a picked `/btw` reads as the pill, as a typed `/btw ` does.
   const completeItem = useCallback(

@@ -59,6 +59,11 @@ export function isSkillPickerTriggered(
   )
 }
 
+/** Whether the caret sits in a token that needs the saved prompts loaded. */
+export function isPromptPickerTriggered(before: string): boolean {
+  return LEADING_SLASH_TRIGGER.test(before) || MID_PROMPT_SLASH_TRIGGER.test(before)
+}
+
 export function deriveComposerAutocomplete(
   draft: string,
   caret: number,
