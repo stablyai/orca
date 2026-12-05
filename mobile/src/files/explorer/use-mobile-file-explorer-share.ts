@@ -18,6 +18,7 @@ export function useMobileFileExplorerShare(
   const sharer = useFileSharer()
   // The row whose file is downloading; its sheet row spins until the share sheet is up.
   const [sharing, setSharing] = useState<string | null>(null)
+  const [, refreshActions] = useState(0)
   const scopeRef = useRef({ key: scope, generation: 0 })
   if (scopeRef.current.key !== scope) {
     scopeRef.current = { key: scope, generation: 0 }
@@ -88,6 +89,7 @@ export function useMobileFileExplorerShare(
   // Closing the sheet while the file downloads abandons it, so no share sheet opens later.
   const cancel = () => {
     scopeToken.generation++
+    refreshActions((version) => version + 1)
     if (pending.current?.scope === scopeToken) {
       pending.current = null
       setSharing(null)

@@ -32,6 +32,7 @@ type Source = {
 export function useMobileDocumentArtifactShare(source: Source) {
   const t = useMobileTranslation()
   const executionHostId = useWorkspaceExecutionHost()
+  const [, refreshActions] = useState(0)
   const scopeRef = useRef({ key: source.scope, generation: 0 })
   if (scopeRef.current.key !== source.scope) {
     scopeRef.current = { key: source.scope, generation: 0 }
@@ -45,6 +46,7 @@ export function useMobileDocumentArtifactShare(source: Source) {
   const active = useRef(true)
   const close = useCallback(() => {
     scopeToken.generation++
+    refreshActions((version) => version + 1)
     setHeld((current) => (current?.scope === scopeToken ? null : current))
   }, [scopeToken])
   useFocusEffect(
