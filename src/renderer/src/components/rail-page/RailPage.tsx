@@ -50,10 +50,8 @@ export function RailPageScroll({
   containerGutter?: boolean
   ref?: React.Ref<HTMLDivElement>
 }): React.JSX.Element {
-  const scrollRef = useComposedRefs<HTMLDivElement>(
-    ref,
-    containerGutter ? undefined : trackRailPageScrollGutter
-  )
+  // Why: container-gutter scrollers still need the width for the strip Chromium hides at full sideways scroll.
+  const scrollRef = useComposedRefs<HTMLDivElement>(ref, trackRailPageScrollGutter)
   return (
     <Element
       ref={scrollRef}

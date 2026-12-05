@@ -5,9 +5,14 @@
 export const LIST_TABLE_HEADER_CLASS =
   'sticky top-0 z-30 h-8 items-center gap-3 border-b border-border/50 bg-[color-mix(in_srgb,var(--muted)_40%,var(--background))] ps-[var(--list-table-gutter,0.75rem)] pe-[var(--list-table-gutter-end,var(--list-table-gutter,0.75rem))] text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground'
 
+// Why: an outward ring on a full-width row is clipped by the scroller, so table rows draw an inset ring on an overlay.
+// Its right edge skips the strip Chromium hides at full sideways scroll (see main.css). Rows add the ring width/color with
+// `focus-visible:after:`, and `focus-visible:after:z-25` when they hold sticky cells (z-20) under a z-30+ header.
+export const LIST_TABLE_ROW_FOCUS_RING_CLASS =
+  'relative focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-y-0 focus-visible:after:left-0 focus-visible:after:right-[var(--rail-page-scroll-end-hidden,0px)] focus-visible:after:ring-inset'
+
 // Why: keep keyboard-selected rows clear of the sticky table header.
-export const LIST_TABLE_ROW_CLASS =
-  'group/list-table-row w-full min-h-11 scroll-mt-8 cursor-pointer items-center gap-3 ps-[var(--list-table-gutter,0.75rem)] pe-[var(--list-table-gutter-end,var(--list-table-gutter,0.75rem))] py-3 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+export const LIST_TABLE_ROW_CLASS = `group/list-table-row w-full min-h-11 scroll-mt-8 cursor-pointer items-center gap-3 ps-[var(--list-table-gutter,0.75rem)] pe-[var(--list-table-gutter-end,var(--list-table-gutter,0.75rem))] py-3 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ${LIST_TABLE_ROW_FOCUS_RING_CLASS} focus-visible:after:z-25 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50`
 
 // Why: a table whose tracks outgrow a narrow pane must widen its rows/header too, or hover, dividers and header tint stop short when scrolled sideways.
 export const LIST_TABLE_SPAN_TRACKS_CLASS = 'w-fit min-w-full'
