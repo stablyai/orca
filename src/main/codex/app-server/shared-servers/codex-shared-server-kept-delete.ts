@@ -1,4 +1,8 @@
-import { providerRelayDeleteRunOf } from '../../../provider-relay/provider-relay-delete-proof'
+import {
+  providerRelayDeleteRunCurrent,
+  providerRelayDeleteRunOf,
+  type ProviderRelayDeleteRun
+} from '../../../provider-relay/provider-relay-delete-proof'
 import type { CodexSharedServer } from './codex-shared-server'
 import { codexPooledRunIs, type CodexPooledRun } from './codex-shared-server-kept-runs'
 import type { CodexKeptServers } from './codex-shared-server-kept-servers'
@@ -26,9 +30,20 @@ export function stopKeptCodexChat(
   input: CodexKeptChatDelete
 ): Promise<boolean> {
   const { sessionId, run } = input
-  const key = [sessionId, run.relayId, run.workload, run.daemon.instance]
-    .concat(String(run.daemon.pid), String(run.daemon.startedAtMs))
-    .join('\0')
+  const captured = providerRelayDeleteRunOf(sessionId)
+  if (!captured || !codexPooledRunIs(captured, run)) {
+    return Promise.resolve(false)
+  }
+  const { instance, pid, startedAtMs } = run.daemon
+  const key = JSON.stringify([
+    sessionId,
+    captured.fence,
+    run.relayId,
+    run.workload,
+    instance,
+    pid,
+    startedAtMs
+  ])
   let deletes = inFlight.get(host.owner)
   if (!deletes) {
     deletes = new Map()
@@ -39,7 +54,7 @@ export function stopKeptCodexChat(
     return joined
   }
   const active = deletes
-  const deleting = stopOnce(host, input).finally(() => {
+  const deleting = stopOnce(host, input, captured).finally(() => {
     if (active.get(key) === deleting) {
       active.delete(key)
     }
@@ -48,16 +63,18 @@ export function stopKeptCodexChat(
   return deleting
 }
 
-async function stopOnce(host: KeptDeleteHost, input: CodexKeptChatDelete): Promise<boolean> {
-  // The record's run now is the one every answer below must be about.
-  const captured = providerRelayDeleteRunOf(input.sessionId)
-  if (!captured || !codexPooledRunIs(captured, input.run)) {
-    return false
-  }
+async function stopOnce(
+  host: KeptDeleteHost,
+  input: CodexKeptChatDelete,
+  captured: ProviderRelayDeleteRun
+): Promise<boolean> {
   // A second resolve only after an unobserved exit (a lost relay, a hand-back): it asks the run's
   // daemon start, since the exited server is off the relay map by then.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const resolved = await host.kept.serverForDelete(input.sessionId, input.run, captured)
+    if (!providerRelayDeleteRunCurrent(input.sessionId, captured)) {
+      return false
+    }
     if (resolved.kind !== 'server') {
       return resolved.kind === 'ended'
     }
@@ -65,10 +82,15 @@ async function stopOnce(host: KeptDeleteHost, input: CodexKeptChatDelete): Promi
     const stopped = await stopUnopenedKeptCodexChat(resolved.server, {
       sessionId: input.sessionId,
       workload: input.run.workload,
+      fence: captured.fence,
       rootThreadIds: input.rootThreadIds
     })
-    if (stopped || !resolved.server.exited || !resolved.server.keep.exitUnobserved) {
-      return stopped
+    if (stopped) {
+      const current = providerRelayDeleteRunOf(input.sessionId)
+      return current === null || providerRelayDeleteRunCurrent(input.sessionId, captured)
+    }
+    if (!resolved.server.exited || !resolved.server.keep.exitUnobserved) {
+      return false
     }
   }
   return false

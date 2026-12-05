@@ -411,7 +411,7 @@ describe('ProviderRelayHost.close', () => {
       if (key === chatKey) {
         const listed = host.list([relayId]).relays[0]
         if (listed && keptProviderRelayOutstanding(listed)) {
-          rememberKeptProviderRelay(chatKey, { channel, info: listed })
+          rememberKeptProviderRelay(chatKey, { channel, info: listed, daemonInstance: 'd1' })
           return 'kept'
         }
       }

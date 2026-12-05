@@ -200,16 +200,17 @@ export function withScriptedRelay(actual: typeof CodexRelay): typeof CodexRelay 
 }
 
 /** A pool that runs its servers under the (scripted) daemon, with a test-held process sweep. */
-export function relayedPool(sweep: (leaseId: string) => Promise<boolean>): CodexSharedServerPool {
+export function relayedPool(
+  sweep: (leaseId: string) => Promise<boolean>,
+  pool = new CodexSharedServerPool(undefined, async (_pid, leaseId) => sweep(leaseId))
+): CodexSharedServerPool {
   installProviderRelayRoute({
     current: async () => null,
     all: async () => [],
     appVersion: 'test',
     idleStopMs: () => null
   })
-  return withKnownVersion(
-    new CodexSharedServerPool(undefined, async (_pid, leaseId) => sweep(leaseId))
-  )
+  return withKnownVersion(pool)
 }
 
 /** Lets queued microtasks and immediates run, a bounded number of turns. */

@@ -77,7 +77,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   readonly requests = new CodexSharedServerRequests()
   /** Chats whose close here proved their part ended (until one opens here again): their run is
    *  over though the server runs on for others. */
-  readonly endedChats = new Set<string>()
+  readonly endedChats = new Map<string, string>()
 
   /** Null until the server exits; true when that exit was no observation of it (its relay lost,
    *  or it handed to its daemon). */
@@ -105,7 +105,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     if (this.exitUnproven === true) {
       return
     }
-    this.endedChats.add(sessionId)
+    this.endedChats.set(sessionId, workload)
     void endProviderRelayPooledRunPart(sessionId, workload)
   }
 
