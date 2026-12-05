@@ -154,7 +154,7 @@ export function createRuntimeWindowOwnershipCatalog(
       const pairedMetaOf = (row: Worktree) =>
         pairedMetaByIdentity.get(workspaceIdentityOf(rowHostOf(row.hostId), row.id))
       const ownOf = <T>(map: Record<string, T>, id: string): T | undefined =>
-        map[workspaceKeyOfRow(id)] ?? map[id]
+        map[workspaceKeyOfRow(id)]
       const crossStoreLineage = buildCrossStoreLineageViewOfRows(
         rows,
         (row) => {

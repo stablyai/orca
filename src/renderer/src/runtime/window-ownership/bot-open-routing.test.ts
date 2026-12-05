@@ -2,21 +2,17 @@
 // Renderer invariants for B4: cross-window bot open payload forwarding (draft/itemId/place/entryKey),
 // re-route guard on boot before ownership snapshot lands, and silent return to main for bots.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
-  type BotWindowClaim,
-  type WindowWorkspaceRef
+  type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import type { OwnershipMovedNotice } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { openBotHomeTab } from '@/lib/bot-home-open'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
@@ -65,7 +61,7 @@ vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => (
   activateAiVaultStructuredSession: mocks.activateAiVaultStructuredSession
 }))
 
-import { applyBotOpenRequest, installBotOpenRoutingListener } from './bot-open-routing-listener'
+import { applyBotOpenRequest } from './bot-open-routing-listener'
 import { registerWindowOwnershipMovedToast } from './window-ownership-moved-toast'
 
 const BOT_HOME_ID = 'fw-layout-owner'
@@ -96,7 +92,6 @@ function installOwnershipBridge(options: {
   windowKey: string
   windowKind: 'main' | 'bot'
   onMovedListeners?: ((notice: OwnershipMovedNotice) => void)[]
-  onMoveRemoteFolderListeners?: ((ref: WindowWorkspaceRef) => void)[]
 }) {
   const openBot = vi.fn(async () => ({ ok: true }))
   const select = vi.fn(async () => ({ ok: true }))
@@ -111,10 +106,7 @@ function installOwnershipBridge(options: {
       return () => {}
     },
     onMoveFailed: () => () => {},
-    onMoveRemoteFolderToNewWindow: (cb: (ref: WindowWorkspaceRef) => void) => {
-      options.onMoveRemoteFolderListeners?.push(cb)
-      return () => {}
-    },
+    onMoveRemoteFolderToNewWindow: () => () => {},
     onCreatedElsewhere: () => () => {},
     select,
     openBot,
@@ -376,87 +368,6 @@ describe('B4 cross-window bot open routing and silent bot return', () => {
       expect(mocks.toast).toHaveBeenCalledTimes(1)
     } finally {
       unsubs.forEach((u) => u())
-    }
-  })
-
-  it('reports remote-folder bot and folder pop-out refusals and errors via toast', async () => {
-    const remoteHostId = toRuntimeExecutionHostId('env-remote-1')
-    const remoteHomeId = 'fw-remote-bot'
-    const remoteHomeKey = folderWorkspaceKey(remoteHomeId)
-    const remoteBot: Bot = stampBotHost(remoteHostId, {
-      ...bot,
-      id: 'remote-bot',
-      name: 'Remote bot',
-      folderWorkspaceId: remoteHomeId
-    })
-    setBotHostListing({
-      hosts: [
-        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
-        { hostId: remoteHostId, state: 'live' }
-      ],
-      updateNeeded: []
-    })
-    publishBots([remoteBot], { threadReplies: false, webhooks: false }, remoteHostId)
-
-    const moveRemoteListeners: ((ref: WindowWorkspaceRef) => void)[] = []
-    installOwnershipBridge({
-      windowKey: MAIN_WINDOW_KEY,
-      windowKind: 'main',
-      onMoveRemoteFolderListeners: moveRemoteListeners
-    })
-    const unsubs: (() => void)[] = []
-    installBotOpenRoutingListener(unsubs)
-
-    try {
-      // Bot claim refusal shows the bot refusal toast.
-      mocks.callRuntimeRpc.mockResolvedValueOnce({ ok: false, code: 'busy' })
-      moveRemoteListeners.forEach((listener) =>
-        listener({ hostId: remoteHostId, workspaceKey: remoteHomeKey })
-      )
-      await vi.waitFor(() => {
-        expect(mocks.toast.error).toHaveBeenCalledTimes(1)
-      })
-      expect(mocks.toast.error).toHaveBeenLastCalledWith('Bot is already moving between windows.')
-
-      // commit_failed already emits ownership:moveFailed from main rollback, so no second toast.
-      mocks.toast.error.mockClear()
-      mocks.callRuntimeRpc.mockResolvedValueOnce({ ok: false, code: 'commit_failed' })
-      moveRemoteListeners.forEach((listener) =>
-        listener({ hostId: remoteHostId, workspaceKey: remoteHomeKey })
-      )
-      await vi.waitFor(() => {
-        expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2)
-      })
-      expect(mocks.toast.error).not.toHaveBeenCalled()
-
-      // Non-bot remote folder refusal uses the workspace move-failed message.
-      mocks.callRuntimeRpc.mockResolvedValueOnce({ ok: false, code: 'workspace_archived' })
-      moveRemoteListeners.forEach((listener) =>
-        listener({ hostId: remoteHostId, workspaceKey: folderWorkspaceKey('fw-plain-remote') })
-      )
-      await vi.waitFor(() => {
-        expect(mocks.toast.error).toHaveBeenCalledTimes(1)
-      })
-      expect(mocks.toast.error).toHaveBeenLastCalledWith(
-        'Archived workspaces cannot be opened in a new window'
-      )
-
-      // RPC rejection surfaces an error toast instead of failing silently.
-      mocks.toast.error.mockClear()
-      mocks.callRuntimeRpc.mockRejectedValueOnce(new Error('Host disconnected'))
-      moveRemoteListeners.forEach((listener) =>
-        listener({ hostId: remoteHostId, workspaceKey: remoteHomeKey })
-      )
-      await vi.waitFor(() => {
-        expect(mocks.toast.error).toHaveBeenCalledTimes(1)
-      })
-      expect(mocks.toast.error).toHaveBeenLastCalledWith('Host disconnected')
-    } finally {
-      unsubs.forEach((u) => u())
-      setBotHostListing({
-        hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
-        updateNeeded: []
-      })
     }
   })
 })

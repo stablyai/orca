@@ -24,14 +24,19 @@ import { assertRestoredTerminal } from './multi-window-golden-terminal-probes'
 import {
   assertBotJourneyInvariants,
   assertHomeChatRefusesTabPopout,
+  assertNoMoveBackToast,
   verifyCliBotChatsOpenFocusRouting,
   waitForBotWindowPage,
   waitForSideChatReturnedBehindHome
 } from './multi-window-bot-golden-assertions'
-import { activateBotHomeChatTab, seedBotWithChatsAndWorker } from './multi-window-bot-golden-setup'
+import {
+  activateBotHomeChatTab,
+  installClaudeStubForGolden,
+  seedBotWithChatsAndWorker
+} from './multi-window-bot-golden-setup'
 import {
   installBotJourneyMainSpies,
-  installClaudeStubForGolden
+  triggerOffscreenBotChatNotification
 } from './multi-window-bot-golden-spies'
 
 /** End-to-end 8-step golden journey for multi-window bot pop-out (B6). */
@@ -127,12 +132,7 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       })
       .toBeGreaterThan(repliesBefore)
 
-    await checkStep(
-      '2. after sending message in Home Chat inside bot window',
-      2,
-      botWindowKey,
-      null
-    )
+    await checkStep('2. after Home Chat reply in bot window', 2, botWindowKey, null)
 
     // 3. Open the worker inside the bot window and verify the running terminal is live (same PTY & PID).
     const unfoldHome = botPage.getByRole('button', { name: /Unfold Home Chat/i }).first()
@@ -163,6 +163,15 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       echoSuffix: '-ok',
       expectedMarkers: ['mw-bot-w0-ok', 'mw-bot-w1-ok'],
       label: 'worker terminal opened inside bot window'
+    })
+    // Real bot notification while popped out (bot views worker, main views mainWt): exactly 1 from botWindowKey.
+    await triggerOffscreenBotChatNotification({
+      app: currentApp,
+      rpcPage: botPage,
+      sessionId: seeded.homeSessionId,
+      expectedOwnerWindowKey: botWindowKey,
+      promptText: 'bot-popout-offscreen-notify-1',
+      stepLabel: '3. off-screen Home Chat notification while popped out'
     })
     await checkStep('3. after opening worker inside bot window', 2, botWindowKey, null)
 
@@ -200,26 +209,25 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
       sideSessionId: seeded.sideSessionId
     })
 
-    await checkStep(
-      '5. after running orca bot chats open --focus from main terminal',
-      3,
-      botWindowKey,
-      sideTabWindowKey
-    )
+    await checkStep('5. after CLI bot chats open --focus', 3, botWindowKey, sideTabWindowKey)
 
     // 6. Move the bot back to main while the side chat tab window is still open (silent, no toast).
     await botPage.locator('[data-bot-window-actions]').click()
     await botPage.getByRole('menuitem', { name: /Move Back to Main Window/i }).click()
-    await checkStep(
-      '6. after moving bot back to main while side chat tab window stays open',
-      2,
-      'main',
-      sideTabWindowKey
-    )
-    await expect(
-      mainPage.locator('[data-sonner-toast]').filter({ hasText: /moved back|Reopen/i })
-    ).toHaveCount(0)
+    await checkStep('6. after moving bot back to main', 2, 'main', sideTabWindowKey)
+    await assertNoMoveBackToast(mainPage)
     await expectConversationText(sideTabPage, seeded.sidePromptMarker, 15_000)
+
+    // Real bot notification after move-back (main views mainWt, sideTabPage stays open): exactly 1 from main.
+    await mainPage.evaluate((wt) => window.__store!.getState().setActiveWorktree(wt), mainWt)
+    await triggerOffscreenBotChatNotification({
+      app: currentApp,
+      rpcPage: mainPage,
+      sessionId: seeded.homeSessionId,
+      expectedOwnerWindowKey: 'main',
+      promptText: 'bot-moveback-offscreen-notify-2',
+      stepLabel: '6. off-screen Home Chat notification after move back to main'
+    })
 
     // 7. Close the tab window: side chat returns to main's bot home strip behind pinned Home Chat.
     await closeWindowByKey(currentApp, sideTabWindowKey)

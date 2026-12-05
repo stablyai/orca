@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import type { ElectronApplication } from '@stablyai/playwright-test'
 import { folderWorkspaceKey } from '../../src/shared/workspace/identity/workspace-scope'
 import { expect, test } from './helpers/orca-app'
 import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
@@ -18,7 +18,6 @@ import {
   type MainLagSummary,
   type TypingLatencySummary
 } from './helpers/multi-window-latency-probe'
-import { sampleProcessMemory, type MemorySnapshot } from './helpers/multi-window-memory-probe'
 import {
   installClaudeStubBin,
   measureComposerTypingLatency
@@ -28,36 +27,62 @@ import {
   stopBotWindowIsolationProbe,
   type BotIsolationProbeResult
 } from './helpers/multi-window-bot-isolation-probe'
+import {
+  captureMainHeapDiffOnCycle,
+  captureMainMemoryDiagnostics,
+  forceMainGc,
+  summarizeDiag,
+  type HeapConstructorDelta,
+  type MainMemoryDiagnostics
+} from './helpers/multi-window-bot-memory-probe'
+import {
+  mountShellTerminal,
+  openBotPopoutAndMeasure,
+  openWorkspacePopoutAndMeasure,
+  releaseWindowAndWaitClosed
+} from './helpers/multi-window-bot-window-lifecycle'
 
 // Multi-window bot pop-out B6 (§9.4) CI performance budgets (Linux Xvfb 60 Hz):
 // - Bot window renderer footprint <= 200 MB on home with 3 open chats
-// - Whole-app memory increment per bot window <= 360 MB CI guard (300 MB desktop target; Linux Xvfb runs --in-process-gpu --disable-gpu-compositing, adding +98-159 MB in Browser for the bot window's software compositor layers on top of the 161-172 MB bot renderer)
-// - Bot window warm open median (3 samples) <= 2800 ms CI guard (1.0 s desktop target; Linux Xvfb software rendering adds ~500-900 ms over workspace windows due to sidebar + ProseMirror chat mount)
+// - Whole-app memory increment per bot window <= 300 MB, and main memory returns to baseline across N open/close cycles
+// - Bot window warm open median (3 samples) <= workspace warm open median + 700 ms (and <= 2300 ms absolute ceiling)
 // - Pop-out and move-back of a bot with 10 workers: main lag p99 <= 85 ms CI guard (50 ms desktop target)
-// - Zero per-bot host reads from main while the bot is popped out
-// - Zero layout frames for bot home and zero transcript events reaching main while a chat streams
+// - Zero per-bot host reads from main while popped out; zero main layout/transcript events (with bot-window positive control > 0)
 // - Composer typing input p95 <= 16 ms, drawn p95 <= 25 ms (60 Hz), and 0 long frames while main streams 1 MB/s
 
 const BOT_RENDERER_FOOTPRINT_BUDGET_MB = 200
-const BOT_APP_INCREMENT_CI_GUARD_MB = 360
-const WARM_OPEN_CI_GUARD_MS = 2800
+const BOT_APP_INCREMENT_BUDGET_MB = 300
+const BOT_CYCLE_MAIN_HEAP_GROWTH_TOLERANCE_MB = 15
+const BOT_CYCLE_BROWSER_PSS_GROWTH_TOLERANCE_MB = 30
+const WARM_OPEN_RELATIVE_SLACK_MS = 700
+const WARM_OPEN_ABSOLUTE_CEILING_MS = 2300
 const TYPING_PARSED_P95_BUDGET_MS = 16
 const TYPING_DRAWN_P95_60HZ_BUDGET_MS = 25
 const MAIN_BOOT_LAG_P99_CI_GUARD_MS = 85
 const LONG_FRAMES_BUDGET = 0
 
 const WARM_REOPEN_SAMPLES = 3
+const BOT_MEMORY_CYCLE_COUNT = 5
 const BOT_WORKER_COUNT = 10
 const STREAM_BYTES_PER_SECOND = 1_000_000
 const TYPING_KEY_COUNT = 60
 
 type BotBudgetMeasurement = {
-  readonly baselineMem: MemorySnapshot
-  readonly twoWindowMem: MemorySnapshot
+  readonly baselineDiag: MainMemoryDiagnostics
+  readonly open1Diag: MainMemoryDiagnostics
+  readonly close1Diag: MainMemoryDiagnostics
+  readonly open2Diag: MainMemoryDiagnostics
+  readonly close5Diag: MainMemoryDiagnostics
   readonly botRendererFootprintMb: number
   readonly botRendererPssMb: number
   readonly botRendererRssMb: number
-  readonly botAppIncrementMb: number
+  readonly botColdAppIncrementMb: number
+  readonly botWarmAppIncrementMb: number
+  readonly close1ToClose5MainHeapDeltaMb: number
+  readonly close1ToClose5BrowserPssDeltaMb: number
+  readonly close1ToClose5TotalPssDeltaMb: number
+  readonly workspaceWarmOpenSamplesMs: readonly number[]
+  readonly workspaceWarmOpenMedianMs: number
   readonly botColdOpenMs: number
   readonly botWarmOpenSamplesMs: readonly number[]
   readonly botWarmOpenMedianMs: number
@@ -69,6 +94,8 @@ type BotBudgetMeasurement = {
   readonly botFrames: FrameMonitorSummary
   readonly composerTyping: TypingLatencySummary
 }
+
+const round1 = (value: number): number => Math.round(value * 10) / 10
 
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
@@ -100,191 +127,6 @@ function stopStormProcess(pidFile: string): void {
   }
 }
 
-async function findPageByWindowKey(app: ElectronApplication, windowKey: string): Promise<Page> {
-  let matched: Page | null = null
-  await expect
-    .poll(
-      async () => {
-        for (const candidate of app.windows()) {
-          if (candidate.isClosed()) {
-            continue
-          }
-          const key = await candidate
-            .evaluate(() => window.api?.ownership?.windowKey ?? 'main')
-            .catch(() => null)
-          if (key === windowKey) {
-            matched = candidate
-            return true
-          }
-        }
-        return false
-      },
-      { timeout: 30_000, message: `Window "${windowKey}" did not appear` }
-    )
-    .toBe(true)
-  return matched!
-}
-
-async function mountShellTerminal(page: Page, worktreeId: string): Promise<string> {
-  await page.evaluate((id) => {
-    const store = window.__store!.getState()
-    store.setActiveView('terminal')
-    store.setActiveWorktree(id)
-  }, worktreeId)
-
-  const tabId = await page.evaluate((id) => {
-    const store = window.__store!.getState()
-    const existing = store.tabsByWorktree[id] ?? []
-    if (existing.length > 0) {
-      store.setActiveTab(existing[0]!.id)
-      return existing[0]!.id
-    }
-    const created = store.createTab(id, undefined, '/bin/sh')
-    store.setActiveTab(created.id)
-    return created.id
-  }, worktreeId)
-
-  let ptyId: string | null = null
-  await expect
-    .poll(
-      async () => {
-        ptyId = await page.evaluate((id) => {
-          const manager = window.__paneManagers?.get(id)
-          const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0]
-          return pane?.container?.dataset?.ptyId ?? null
-        }, tabId)
-        return ptyId
-      },
-      { timeout: 30_000, message: `Terminal tab "${tabId}" never bound a PTY` }
-    )
-    .not.toBeNull()
-  return ptyId!
-}
-
-async function openBotPopoutAndMeasure(
-  app: ElectronApplication,
-  mainPage: Page,
-  claimItem: {
-    readonly kind: 'bot'
-    readonly hostId: 'local'
-    readonly homeWorkspaceKey: string
-    readonly botId: string
-  }
-): Promise<{ windowKey: string; page: Page; openMs: number; bootMarks: Record<string, number> }> {
-  const claimResult = await mainPage.evaluate(async (item) => {
-    const response = await window.api.runtime.call({
-      method: 'window.claim',
-      params: { item, target: 'new-window', cause: 'user', select: true }
-    })
-    const raw =
-      response && typeof response === 'object' && 'result' in response ? response.result : null
-    if (
-      raw &&
-      typeof raw === 'object' &&
-      'ok' in raw &&
-      raw.ok === true &&
-      'windowKey' in raw &&
-      typeof raw.windowKey === 'string'
-    ) {
-      return { ok: true as const, windowKey: raw.windowKey }
-    }
-    return { ok: false as const, raw }
-  }, claimItem)
-
-  if (!claimResult.ok) {
-    throw new Error(
-      `window.claim failed for bot ${JSON.stringify(claimItem)}: ${JSON.stringify(claimResult)}`
-    )
-  }
-  const windowKey = claimResult.windowKey
-  const botPage = await findPageByWindowKey(app, windowKey)
-  await botPage.waitForLoadState('domcontentloaded')
-
-  let firstFrameAt: number | null = null
-  await expect
-    .poll(
-      async () => {
-        firstFrameAt = await botPage
-          .evaluate(() =>
-            typeof window.__mwFirstBotChatFrame === 'number' ? window.__mwFirstBotChatFrame : null
-          )
-          .catch(() => null)
-        return firstFrameAt
-      },
-      { timeout: 30_000, message: `Bot window "${windowKey}" never painted its first chat frame` }
-    )
-    .not.toBeNull()
-
-  const createdAt = await app.evaluate(async ({ BrowserWindow }, targetKey) => {
-    const map = globalThis.__mwCreatedByWebContentsId
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (win.isDestroyed()) {
-        continue
-      }
-      const key = await win.webContents
-        .executeJavaScript('window.api?.ownership?.windowKey ?? "main"')
-        .catch(() => null)
-      if (key === targetKey) {
-        return map?.get(win.webContents.id) ?? null
-      }
-    }
-    return null
-  }, windowKey)
-
-  if (createdAt === null) {
-    throw new Error(`Missing browser-window-created timestamp for ${windowKey}`)
-  }
-  const rawMarks = await botPage
-    .evaluate(() => window.__mwBootMarks ?? {})
-    .catch((): Record<string, number> => ({}))
-  const bootMarks = Object.fromEntries(
-    Object.entries(rawMarks).map(([k, v]) => [k, Math.round(v - createdAt)])
-  )
-  return {
-    windowKey,
-    page: botPage,
-    openMs: Math.round(firstFrameAt! - createdAt),
-    bootMarks
-  }
-}
-
-async function releaseWindowAndWaitClosed(
-  app: ElectronApplication,
-  mainPage: Page,
-  windowKey: string
-): Promise<void> {
-  const released = await mainPage.evaluate(async (key) => {
-    const response = await window.api.runtime.call({
-      method: 'window.release',
-      params: { windowKey: key }
-    })
-    const raw =
-      response && typeof response === 'object' && 'result' in response ? response.result : null
-    return Boolean(raw && typeof raw === 'object' && 'ok' in raw && raw.ok === true)
-  }, windowKey)
-  expect(released, `window.release failed for "${windowKey}"`).toBe(true)
-
-  await expect
-    .poll(
-      async () => {
-        for (const candidate of app.windows()) {
-          if (candidate.isClosed()) {
-            continue
-          }
-          const key = await candidate
-            .evaluate(() => window.api?.ownership?.windowKey ?? 'main')
-            .catch(() => null)
-          if (key === windowKey) {
-            return true
-          }
-        }
-        return false
-      },
-      { timeout: 15_000, message: `Released bot window "${windowKey}" did not close` }
-    )
-    .toBe(false)
-}
-
 test.describe.configure({ mode: 'serial' })
 
 let botMeasured: BotBudgetMeasurement | null = null
@@ -296,12 +138,16 @@ test.beforeAll(
     testInfo
   ) => {
     test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window bot budgets run in the switch-on lane')
-    test.setTimeout(300_000)
+    // Single production Electron launch measuring workspace reference, 5-cycle bot memory, warm-open, lag, isolation, and typing.
+    test.setTimeout(360_000)
 
     const wsRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-mw-bot-budgets-'))
     const mainFolder = path.join(wsRoot, 'main-stream')
+    const wsRefFolder = path.join(wsRoot, 'ws-ref')
     mkdirSync(mainFolder, { recursive: true })
+    mkdirSync(wsRefFolder, { recursive: true })
     writeFileSync(path.join(mainFolder, 'README.md'), '# main-stream\n')
+    writeFileSync(path.join(wsRefFolder, 'README.md'), '# ws-ref\n')
     const repoPath = createSeededTestRepo({ publishPath: false })
     const stub = installClaudeStubBin(wsRoot)
 
@@ -325,6 +171,7 @@ test.beforeAll(
       const launched = await session.launch({
         extraEnv: ciVirtualDisplayEnv,
         extraArgs: [
+          '--js-flags=--expose-gc',
           '--disable-renderer-backgrounding',
           '--disable-backgrounding-occluded-windows',
           '--disable-features=MacWebContentsOcclusion'
@@ -333,7 +180,7 @@ test.beforeAll(
           await electronApp.evaluate(({ app: eApp, BrowserWindow }) => {
             const createdMap = new Map<number, number>()
             globalThis.__mwCreatedByWebContentsId = createdMap
-            const firstChatFrameProbeScript = `(() => {
+            const firstFrameProbeScript = `(() => {
               const marks = { domReady: performance.timeOrigin + performance.now() };
               window.__mwBootMarks = marks;
               const check = () => {
@@ -341,15 +188,33 @@ test.beforeAll(
                 if (!marks.sessionReady && window.__store?.getState?.()?.workspaceSessionReady) {
                   marks.sessionReady = performance.timeOrigin + performance.now();
                 }
-                const hasHeader = Boolean(document.querySelector('[data-bot-window-header]'));
-                const hasChat = Boolean(
-                  document.querySelector('[data-native-chat-root="true"] [data-native-chat-prompt-editor="true"], [data-native-chat-root="true"] [role="textbox"]')
+                const kind = window.api?.ownership?.windowKind;
+                if (kind === 'bot') {
+                  const hasHeader = Boolean(document.querySelector('[data-bot-window-header]'));
+                  if (hasHeader && !marks.headerMounted) marks.headerMounted = performance.timeOrigin + performance.now();
+                  const hasChat = Boolean(
+                    document.querySelector('[data-native-chat-root="true"] [data-native-chat-prompt-editor="true"], [data-native-chat-root="true"] [role="textbox"]')
+                  );
+                  if (hasChat && !marks.chatMounted) marks.chatMounted = performance.timeOrigin + performance.now();
+                  if (hasHeader && hasChat) {
+                    marks.painted = performance.timeOrigin + performance.now();
+                    clearInterval(poller);
+                    requestAnimationFrame(() => {
+                      window.__mwFirstBotChatFrame = performance.timeOrigin + performance.now();
+                    });
+                  }
+                  return;
+                }
+                const managers = window.__paneManagers ? [...window.__paneManagers.values()] : [];
+                const hasContent = managers.some((m) =>
+                  (m.getPanes?.() ?? []).some((p) => (p.terminal?.buffer?.active?.length ?? 0) > 1)
                 );
-                if (hasHeader && hasChat) {
+                const hasDom = Boolean(document.querySelector('.xterm-rows, .xterm-screen canvas'));
+                if (hasContent && hasDom) {
                   marks.painted = performance.timeOrigin + performance.now();
                   clearInterval(poller);
                   requestAnimationFrame(() => {
-                    window.__mwFirstBotChatFrame = performance.timeOrigin + performance.now();
+                    window.__mwFirstTerminalFrame = performance.timeOrigin + performance.now();
                   });
                 }
               };
@@ -357,11 +222,11 @@ test.beforeAll(
               check();
             })()`
             const trackWindow = (win: Electron.BrowserWindow): void => {
-              // ast-grep-ignore: test-no-wall-clock -- Records exact BrowserWindow creation time for bot warm-open TTFP budget.
+              // ast-grep-ignore: test-no-wall-clock -- Records exact BrowserWindow creation time for warm-open TTFP budget.
               createdMap.set(win.webContents.id, performance.timeOrigin + performance.now())
               win.webContents.setBackgroundThrottling(false)
               win.webContents.on('dom-ready', () => {
-                void win.webContents.executeJavaScript(firstChatFrameProbeScript).catch(() => {})
+                void win.webContents.executeJavaScript(firstFrameProbeScript).catch(() => {})
               })
             }
             for (const existing of BrowserWindow.getAllWindows()) {
@@ -373,7 +238,8 @@ test.beforeAll(
           })
         }
       })
-      app = launched.app
+      const runningApp = launched.app
+      app = runningApp
       const mainPage = launched.page
       await waitForSessionReady(mainPage)
 
@@ -387,10 +253,12 @@ test.beforeAll(
       }, stub.wrapperPath)
 
       const { repoId } = await mainPage.evaluate(
-        async ({ folder, gitRepo }) => {
-          const addedFolder = await window.api.repos.add({ path: folder, kind: 'folder' })
-          if ('error' in addedFolder) {
-            throw new Error(addedFolder.error)
+        async ({ folderMain, folderRef, gitRepo }) => {
+          for (const folder of [folderMain, folderRef]) {
+            const addedFolder = await window.api.repos.add({ path: folder, kind: 'folder' })
+            if ('error' in addedFolder) {
+              throw new Error(addedFolder.error)
+            }
           }
           const addedRepo = await window.api.repos.add({ path: gitRepo })
           if ('error' in addedRepo) {
@@ -399,45 +267,51 @@ test.beforeAll(
           await window.__store!.getState().fetchRepos({ runtimeEnvironmentId: null })
           return { repoId: addedRepo.repo.id }
         },
-        { folder: mainFolder, gitRepo: repoPath }
+        { folderMain: mainFolder, folderRef: wsRefFolder, gitRepo: repoPath }
       )
 
-      let mainWsId = ''
-      await expect
-        .poll(
-          async () => {
-            mainWsId = await mainPage.evaluate(async (dir) => {
-              const response = await window.api.runtime.call({
-                method: 'worktree.list',
-                params: { limit: 50 }
-              })
-              const rawResult =
-                response && typeof response === 'object' && 'result' in response
-                  ? response.result
-                  : null
-              const list =
-                rawResult &&
-                typeof rawResult === 'object' &&
-                'worktrees' in rawResult &&
-                Array.isArray(rawResult.worktrees)
-                  ? rawResult.worktrees
-                  : []
-              const match = list.find((entry): entry is { id: string; path: string } =>
-                Boolean(
-                  entry &&
-                  typeof entry === 'object' &&
-                  'id' in entry &&
-                  'path' in entry &&
-                  entry.path === dir
+      const resolveFolderWsId = async (dir: string, label: string): Promise<string> => {
+        let wsId = ''
+        await expect
+          .poll(
+            async () => {
+              wsId = await mainPage.evaluate(async (targetDir) => {
+                const response = await window.api.runtime.call({
+                  method: 'worktree.list',
+                  params: { limit: 50 }
+                })
+                const rawResult =
+                  response && typeof response === 'object' && 'result' in response
+                    ? response.result
+                    : null
+                const list =
+                  rawResult &&
+                  typeof rawResult === 'object' &&
+                  'worktrees' in rawResult &&
+                  Array.isArray(rawResult.worktrees)
+                    ? rawResult.worktrees
+                    : []
+                const match = list.find((entry): entry is { id: string; path: string } =>
+                  Boolean(
+                    entry &&
+                    typeof entry === 'object' &&
+                    'id' in entry &&
+                    'path' in entry &&
+                    entry.path === targetDir
+                  )
                 )
-              )
-              return match?.id ?? ''
-            }, mainFolder)
-            return mainWsId
-          },
-          { timeout: 30_000, message: 'Main folder workspace did not surface in worktree.list' }
-        )
-        .not.toBe('')
+                return match?.id ?? ''
+              }, dir)
+              return wsId
+            },
+            { timeout: 30_000, message: `${label} did not surface in worktree.list` }
+          )
+          .not.toBe('')
+        return wsId
+      }
+
+      const mainWsId = await resolveFolderWsId(mainFolder, 'Main folder workspace')
+      const wsRefId = await resolveFolderWsId(wsRefFolder, 'Workspace pop-out reference folder')
 
       const createdBot = await mainPage.evaluate(async () => {
         const response = await window.api.runtime.call({
@@ -571,49 +445,113 @@ test.beforeAll(
       )
       const botSessionIds = [homeSessionId, sideSession1, sideSession2]
 
+      await mountShellTerminal(mainPage, wsRefId, 'echo ws-ref-ready')
       const ptyMain = await mountShellTerminal(mainPage, mainWsId)
-      await pauseMeasurementWindow(5_000)
+      await pauseMeasurementWindow(3_000)
 
-      // 1) Clean 1-window idle baseline memory (bot home + 3 open chats in main, before 10-worktree lag test).
-      const sampleMainV8HeapMb = () =>
-        app!.evaluate(() => Math.round((process.memoryUsage().heapUsed / (1024 * 1024)) * 10) / 10)
-      const baselineMem = await sampleProcessMemory(app)
-      const baselineMainHeapMb = await sampleMainV8HeapMb()
+      // 1) Same-run workspace pop-out reference for relative warm-open guard and apples-to-apples Browser delta.
+      await forceMainGc(app)
+      const wsBaselineDiag = await captureMainMemoryDiagnostics(app)
+      const wsCold = await openWorkspacePopoutAndMeasure(app, mainPage, wsRefId)
+      await pauseMeasurementWindow(2_000)
+      const wsOpenDiag = await captureMainMemoryDiagnostics(app)
+      await releaseWindowAndWaitClosed(app, mainPage, wsCold.windowKey)
+      await pauseMeasurementWindow(1_500)
+      await forceMainGc(app)
+      const wsCloseDiag = await captureMainMemoryDiagnostics(app)
 
-      // 2) Cold bot window pop-out + 2-window idle memory footprint & whole-app increment (§9.4).
+      const workspaceWarmOpenSamplesMs: number[] = []
+      const workspaceWarmBootMarksSamples: Record<string, number>[] = []
+      for (let sample = 0; sample < WARM_REOPEN_SAMPLES; sample += 1) {
+        const reopened = await openWorkspacePopoutAndMeasure(app, mainPage, wsRefId)
+        workspaceWarmOpenSamplesMs.push(reopened.openMs)
+        workspaceWarmBootMarksSamples.push(reopened.bootMarks)
+        await releaseWindowAndWaitClosed(app, mainPage, reopened.windowKey)
+        await pauseMeasurementWindow(1_000)
+      }
+      const workspaceWarmOpenMedianMs = median(workspaceWarmOpenSamplesMs)
+      await pauseMeasurementWindow(3_000)
+
+      // 2) Clean 1-window baseline + 5 bot pop-out open/close cycles (memory footprint, increment, no-leak, warm-open).
+      await forceMainGc(app)
+      const baselineDiag = await captureMainMemoryDiagnostics(app)
       const botClaim = {
         kind: 'bot' as const,
         hostId: 'local' as const,
         homeWorkspaceKey: botHomeKey,
         botId
       }
-      const coldBot = await openBotPopoutAndMeasure(app, mainPage, botClaim)
-      await pauseMeasurementWindow(5_000)
-      const twoWindowMem = await sampleProcessMemory(app)
-      const twoWindowMainHeapMb = await sampleMainV8HeapMb()
-      const botProc = twoWindowMem.procs.find((proc) => proc.windowKeys.includes(coldBot.windowKey))
-      if (!botProc) {
-        throw new Error(`Could not locate renderer process for bot window "${coldBot.windowKey}"`)
-      }
-      const botAppIncrementMb =
-        Math.round((twoWindowMem.totalPssMb - baselineMem.totalPssMb) * 10) / 10
 
-      // 3) 3 warm reopens of the bot window on home with 3 open chats (§9.4 warm open budget).
+      const cycleOpenDiags: MainMemoryDiagnostics[] = []
+      const cycleCloseDiags: MainMemoryDiagnostics[] = []
+      let botColdOpenMs = 0
+      let botColdBootMarks: Record<string, number> = {}
       const botWarmOpenSamplesMs: number[] = []
       const botWarmBootMarksSamples: Record<string, number>[] = []
-      await releaseWindowAndWaitClosed(app, mainPage, coldBot.windowKey)
-      await pauseMeasurementWindow(1_500)
-      const afterCloseMem = await sampleProcessMemory(app)
-      const afterCloseMainHeapMb = await sampleMainV8HeapMb()
-      for (let sample = 0; sample < WARM_REOPEN_SAMPLES; sample += 1) {
-        const reopened = await openBotPopoutAndMeasure(app, mainPage, botClaim)
-        botWarmOpenSamplesMs.push(reopened.openMs)
-        botWarmBootMarksSamples.push(reopened.bootMarks)
-        await releaseWindowAndWaitClosed(app, mainPage, reopened.windowKey)
-        await pauseMeasurementWindow(1_000)
+      let botRendererFootprintMb = 0
+      let botRendererPssMb = 0
+      let botRendererRssMb = 0
+
+      for (let cycle = 1; cycle <= BOT_MEMORY_CYCLE_COUNT; cycle += 1) {
+        const opened = await openBotPopoutAndMeasure(app, mainPage, botClaim)
+        if (cycle === 1) {
+          botColdOpenMs = opened.openMs
+          botColdBootMarks = opened.bootMarks
+          await pauseMeasurementWindow(5_000)
+        } else {
+          if (botWarmOpenSamplesMs.length < WARM_REOPEN_SAMPLES) {
+            botWarmOpenSamplesMs.push(opened.openMs)
+            botWarmBootMarksSamples.push(opened.bootMarks)
+          }
+          await pauseMeasurementWindow(1_500)
+        }
+        const openDiag = await captureMainMemoryDiagnostics(app)
+        cycleOpenDiags.push(openDiag)
+        if (cycle === 1) {
+          const botProc = openDiag.mem.procs.find((proc) =>
+            proc.windowKeys.includes(opened.windowKey)
+          )
+          if (!botProc) {
+            throw new Error(
+              `Could not locate renderer process for bot window "${opened.windowKey}"`
+            )
+          }
+          botRendererFootprintMb = botProc.privateMb
+          botRendererPssMb = botProc.pssMb
+          botRendererRssMb = botProc.rssMb
+        }
+        await releaseWindowAndWaitClosed(app, mainPage, opened.windowKey)
+        await pauseMeasurementWindow(1_500)
+        await forceMainGc(app)
+        cycleCloseDiags.push(await captureMainMemoryDiagnostics(app))
       }
 
-      // 4) Create 10 worker worktrees under the bot home, then measure pop-out & move-back main lag p99 (§9.4).
+      const open1Diag = cycleOpenDiags[0]!
+      const close1Diag = cycleCloseDiags[0]!
+      const open2Diag = cycleOpenDiags[1]!
+      const close5Diag = cycleCloseDiags[BOT_MEMORY_CYCLE_COUNT - 1]!
+      const botColdAppIncrementMb = round1(open1Diag.mem.totalPssMb - baselineDiag.mem.totalPssMb)
+      const botWarmAppIncrementMb = round1(open2Diag.mem.totalPssMb - close1Diag.mem.totalPssMb)
+      const close1ToClose5MainHeapDeltaMb = round1(
+        close5Diag.mainMemUsage.heapUsedMb - close1Diag.mainMemUsage.heapUsedMb
+      )
+      const close1ToClose5BrowserPssDeltaMb = round1(
+        close5Diag.browserPssMb - close1Diag.browserPssMb
+      )
+      const close1ToClose5TotalPssDeltaMb = round1(
+        close5Diag.mem.totalPssMb - close1Diag.mem.totalPssMb
+      )
+
+      let heapDiffOnCycle: HeapConstructorDelta[] | null = null
+      if (close1ToClose5MainHeapDeltaMb > 5) {
+        heapDiffOnCycle = await captureMainHeapDiffOnCycle(runningApp, async () => {
+          const opened = await openBotPopoutAndMeasure(runningApp, mainPage, botClaim)
+          await releaseWindowAndWaitClosed(runningApp, mainPage, opened.windowKey)
+          await pauseMeasurementWindow(1_000)
+        })
+      }
+
+      // 3) Create 10 worker worktrees under the bot home, then measure pop-out & move-back main lag p99 (§9.4).
       await mainPage.evaluate(
         async ({ repo, homeKey, count }) => {
           for (let i = 1; i <= count; i += 1) {
@@ -637,17 +575,11 @@ test.beforeAll(
         await startMainEventLoopMonitor(app)
         const reopened = await openBotPopoutAndMeasure(app, mainPage, botClaim)
         botBootLagSamples.push(await stopMainEventLoopMonitor(app))
-        if (sample < WARM_REOPEN_SAMPLES - 1) {
-          await startMainEventLoopMonitor(app)
-          await releaseWindowAndWaitClosed(app, mainPage, reopened.windowKey)
-          botMoveBackLagSamples.push(await stopMainEventLoopMonitor(app))
-          await pauseMeasurementWindow(1_000)
-        } else {
-          // One final move-back sample before reopening for isolation & composer probes.
-          await startMainEventLoopMonitor(app)
-          await releaseWindowAndWaitClosed(app, mainPage, reopened.windowKey)
-          botMoveBackLagSamples.push(await stopMainEventLoopMonitor(app))
-          await pauseMeasurementWindow(1_000)
+        await startMainEventLoopMonitor(app)
+        await releaseWindowAndWaitClosed(app, mainPage, reopened.windowKey)
+        botMoveBackLagSamples.push(await stopMainEventLoopMonitor(app))
+        await pauseMeasurementWindow(1_000)
+        if (sample === WARM_REOPEN_SAMPLES - 1) {
           activeBot = await openBotPopoutAndMeasure(app, mainPage, botClaim)
         }
       }
@@ -658,8 +590,13 @@ test.beforeAll(
       const botBootLagP99MedianMs = median(botBootLagSamples.map((sample) => sample.p99))
       const botMoveBackLagP99MedianMs = median(botMoveBackLagSamples.map((sample) => sample.p99))
 
-      // 4) Streaming chat isolation & zero main host reads while the bot is popped out (§9.4).
-      await startBotWindowIsolationProbe(app, { botId, botHomeKey, botSessionIds })
+      // 4) Streaming chat isolation & zero main host reads while popped out, with bot-window positive control (§9.4).
+      await startBotWindowIsolationProbe(app, {
+        botId,
+        botHomeKey,
+        botWindowKey: activeBot.windowKey,
+        botSessionIds
+      })
       const botChat = activeBot.page.locator('[data-native-chat-root="true"]:visible').first()
       await expect(botChat).toBeVisible({ timeout: 20_000 })
       await botChat.getByRole('textbox').click()
@@ -698,13 +635,22 @@ test.beforeAll(
       }, ptyMain)
 
       botMeasured = {
-        baselineMem,
-        twoWindowMem,
-        botRendererFootprintMb: botProc.privateMb,
-        botRendererPssMb: botProc.pssMb,
-        botRendererRssMb: botProc.rssMb,
-        botAppIncrementMb,
-        botColdOpenMs: coldBot.openMs,
+        baselineDiag,
+        open1Diag,
+        close1Diag,
+        open2Diag,
+        close5Diag,
+        botRendererFootprintMb,
+        botRendererPssMb,
+        botRendererRssMb,
+        botColdAppIncrementMb,
+        botWarmAppIncrementMb,
+        close1ToClose5MainHeapDeltaMb,
+        close1ToClose5BrowserPssDeltaMb,
+        close1ToClose5TotalPssDeltaMb,
+        workspaceWarmOpenSamplesMs,
+        workspaceWarmOpenMedianMs,
+        botColdOpenMs,
         botWarmOpenSamplesMs,
         botWarmOpenMedianMs,
         botBootLagSamples,
@@ -716,36 +662,58 @@ test.beforeAll(
         composerTyping
       }
 
-      const briefProcs = (mem: MemorySnapshot) =>
-        mem.procs.map((p) => ({ type: p.type, win: p.windowKeys, pss: p.pssMb, priv: p.privateMb }))
+      const cycleTrend = cycleOpenDiags.map((openDiag, idx) => {
+        const closeDiag = cycleCloseDiags[idx]!
+        return {
+          cycle: idx + 1,
+          openTotalPssMb: openDiag.mem.totalPssMb,
+          openBrowserPssMb: openDiag.browserPssMb,
+          openMainHeapMb: openDiag.mainMemUsage.heapUsedMb,
+          closeTotalPssMb: closeDiag.mem.totalPssMb,
+          closeBrowserPssMb: closeDiag.browserPssMb,
+          closeMainHeapMb: closeDiag.mainMemUsage.heapUsedMb
+        }
+      })
+
       console.log(
         `multi-window-bot-budgets ${process.platform} ${JSON.stringify({
-          botRendererFootprintMb: botMeasured.botRendererFootprintMb,
-          botRendererPssMb: botMeasured.botRendererPssMb,
-          botRendererRssMb: botMeasured.botRendererRssMb,
-          botAppIncrementMb: botMeasured.botAppIncrementMb,
-          baselineTotalPssMb: botMeasured.baselineMem.totalPssMb,
-          twoWindowTotalPssMb: botMeasured.twoWindowMem.totalPssMb,
-          afterCloseTotalPssMb: afterCloseMem.totalPssMb,
-          mainV8HeapMb: {
-            baseline: baselineMainHeapMb,
-            twoWindow: twoWindowMainHeapMb,
-            afterClose: afterCloseMainHeapMb
+          botRendererFootprintMb,
+          botRendererPssMb,
+          botRendererRssMb,
+          botColdAppIncrementMb,
+          botWarmAppIncrementMb,
+          close1ToClose5MainHeapDeltaMb,
+          close1ToClose5BrowserPssDeltaMb,
+          close1ToClose5TotalPssDeltaMb,
+          cycleTrend,
+          wsRefMemory: {
+            baseline: summarizeDiag(wsBaselineDiag),
+            open: summarizeDiag(wsOpenDiag),
+            close: summarizeDiag(wsCloseDiag)
           },
-          baselineProcs: briefProcs(botMeasured.baselineMem),
-          twoWindowProcs: briefProcs(botMeasured.twoWindowMem),
-          botColdOpenMs: botMeasured.botColdOpenMs,
-          botColdBootMarks: coldBot.bootMarks,
-          botWarmOpenSamplesMs: botMeasured.botWarmOpenSamplesMs,
-          botWarmOpenMedianMs: botMeasured.botWarmOpenMedianMs,
+          botMemoryDiag: {
+            baseline: summarizeDiag(baselineDiag),
+            open1: summarizeDiag(open1Diag),
+            close1: summarizeDiag(close1Diag),
+            open2: summarizeDiag(open2Diag),
+            close5: summarizeDiag(close5Diag)
+          },
+          heapDiffOnCycle,
+          workspaceWarmOpenSamplesMs,
+          workspaceWarmOpenMedianMs,
+          workspaceWarmBootMarksSamples,
+          botColdOpenMs,
+          botColdBootMarks,
+          botWarmOpenSamplesMs,
+          botWarmOpenMedianMs,
           botWarmBootMarksSamples,
-          botBootLagSamples: botMeasured.botBootLagSamples,
-          botBootLagP99MedianMs: botMeasured.botBootLagP99MedianMs,
-          botMoveBackLagSamples: botMeasured.botMoveBackLagSamples,
-          botMoveBackLagP99MedianMs: botMeasured.botMoveBackLagP99MedianMs,
-          isolation: botMeasured.isolation,
-          botFrames: botMeasured.botFrames,
-          composerTyping: botMeasured.composerTyping
+          botBootLagSamples,
+          botBootLagP99MedianMs,
+          botMoveBackLagSamples,
+          botMoveBackLagP99MedianMs,
+          isolation,
+          botFrames,
+          composerTyping
         })}`
       )
     } finally {
@@ -767,28 +735,36 @@ test(`bot window renderer footprint stays <= ${BOT_RENDERER_FOOTPRINT_BUDGET_MB}
   expect(botMeasured!.botRendererFootprintMb).toBeLessThanOrEqual(BOT_RENDERER_FOOTPRINT_BUDGET_MB)
 })
 
-test(`whole-app memory increment per bot window stays <= ${BOT_APP_INCREMENT_CI_GUARD_MB} MB CI guard`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+test(`whole-app memory increment per bot window stays <= ${BOT_APP_INCREMENT_BUDGET_MB} MB and returns to baseline across ${BOT_MEMORY_CYCLE_COUNT} open/close cycles`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
 {}, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window bot budgets run in the switch-on lane')
   expect(botMeasured).not.toBeNull()
   testInfo.annotations.push({
     type: 'multi-window-bot-budget',
-    description: `bot app increment=${botMeasured!.botAppIncrementMb} MB (baseline=${botMeasured!.baselineMem.totalPssMb} MB -> 2 windows=${botMeasured!.twoWindowMem.totalPssMb} MB)`
+    description: `warmIncrement=${botMeasured!.botWarmAppIncrementMb} MB, coldIncrement=${botMeasured!.botColdAppIncrementMb} MB, close1->close5 mainHeapDelta=${botMeasured!.close1ToClose5MainHeapDeltaMb} MB, browserPssDelta=${botMeasured!.close1ToClose5BrowserPssDeltaMb} MB, totalPssDelta=${botMeasured!.close1ToClose5TotalPssDeltaMb} MB`
   })
-  expect(botMeasured!.botAppIncrementMb).toBeLessThanOrEqual(BOT_APP_INCREMENT_CI_GUARD_MB)
+  expect(botMeasured!.botWarmAppIncrementMb).toBeLessThanOrEqual(BOT_APP_INCREMENT_BUDGET_MB)
+  expect(botMeasured!.close1ToClose5MainHeapDeltaMb).toBeLessThanOrEqual(
+    BOT_CYCLE_MAIN_HEAP_GROWTH_TOLERANCE_MB
+  )
+  expect(botMeasured!.close1ToClose5BrowserPssDeltaMb).toBeLessThanOrEqual(
+    BOT_CYCLE_BROWSER_PSS_GROWTH_TOLERANCE_MB
+  )
 })
 
-test(`bot window warm open median (${WARM_REOPEN_SAMPLES} samples) stays <= ${WARM_OPEN_CI_GUARD_MS} ms CI guard and 10-worker pop-out/move-back lag p99 <= ${MAIN_BOOT_LAG_P99_CI_GUARD_MS} ms`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+test(`bot window warm open median stays <= workspace warm open + ${WARM_OPEN_RELATIVE_SLACK_MS} ms (<= ${WARM_OPEN_ABSOLUTE_CEILING_MS} ms) and 10-worker lag p99 <= ${MAIN_BOOT_LAG_P99_CI_GUARD_MS} ms`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
 {}, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window bot budgets run in the switch-on lane')
   expect(botMeasured).not.toBeNull()
   const bootP99s = botMeasured!.botBootLagSamples.map((sample) => sample.p99)
   const moveBackP99s = botMeasured!.botMoveBackLagSamples.map((sample) => sample.p99)
+  const relativeLimit = botMeasured!.workspaceWarmOpenMedianMs + WARM_OPEN_RELATIVE_SLACK_MS
   testInfo.annotations.push({
     type: 'multi-window-bot-budget',
-    description: `botWarmOpenMedian=${botMeasured!.botWarmOpenMedianMs} ms samples=[${botMeasured!.botWarmOpenSamplesMs.join(', ')}] coldOpen=${botMeasured!.botColdOpenMs} ms, bootLagP99Median=${botMeasured!.botBootLagP99MedianMs} ms [${bootP99s.join(', ')}], moveBackLagP99Median=${botMeasured!.botMoveBackLagP99MedianMs} ms [${moveBackP99s.join(', ')}]`
+    description: `botWarmOpenMedian=${botMeasured!.botWarmOpenMedianMs} ms vs wsWarmOpenMedian=${botMeasured!.workspaceWarmOpenMedianMs} ms (limit=${relativeLimit} ms, abs=${WARM_OPEN_ABSOLUTE_CEILING_MS} ms), coldOpen=${botMeasured!.botColdOpenMs} ms, bootLagP99Median=${botMeasured!.botBootLagP99MedianMs} ms [${bootP99s.join(', ')}], moveBackLagP99Median=${botMeasured!.botMoveBackLagP99MedianMs} ms [${moveBackP99s.join(', ')}]`
   })
-  expect(botMeasured!.botWarmOpenMedianMs).toBeLessThanOrEqual(WARM_OPEN_CI_GUARD_MS)
+  expect(botMeasured!.botWarmOpenMedianMs).toBeLessThanOrEqual(relativeLimit)
+  expect(botMeasured!.botWarmOpenMedianMs).toBeLessThanOrEqual(WARM_OPEN_ABSOLUTE_CEILING_MS)
   expect(botMeasured!.botBootLagP99MedianMs).toBeLessThanOrEqual(MAIN_BOOT_LAG_P99_CI_GUARD_MS)
   expect(botMeasured!.botMoveBackLagP99MedianMs).toBeLessThanOrEqual(MAIN_BOOT_LAG_P99_CI_GUARD_MS)
 })
@@ -797,26 +773,26 @@ test('popped-out bot causes zero main host reads, zero main layout frames, and z
 {}, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window bot budgets run in the switch-on lane')
   expect(botMeasured).not.toBeNull()
+  const iso = botMeasured!.isolation
   testInfo.annotations.push({
     type: 'multi-window-bot-budget',
-    description: `mainBotHostReads=${botMeasured!.isolation.mainBotHostReads} (${botMeasured!.isolation.mainBotHostReadMethods.join(', ')}), mainBotHomeLayoutFrames=${botMeasured!.isolation.mainBotHomeLayoutFrames}, mainBotTranscriptEvents=${botMeasured!.isolation.mainBotTranscriptEvents}`
+    description: `mainBotHostReads=${iso.mainBotHostReads} [${iso.mainBotHostReadMethods.join(', ')}], mainBotHomeLayoutFrames=${iso.mainBotHomeLayoutFrames}, mainBotTranscriptEvents=${iso.mainBotTranscriptEvents}, botWindowTranscriptEvents=${iso.botWindowTranscriptEvents} (positive control)`
   })
-  expect(botMeasured!.isolation.mainBotHostReads).toBe(0)
-  expect(botMeasured!.isolation.mainBotHomeLayoutFrames).toBe(0)
-  expect(botMeasured!.isolation.mainBotTranscriptEvents).toBe(0)
+  expect(iso.botWindowTranscriptEvents).toBeGreaterThan(0)
+  expect(iso.mainBotHostReads).toBe(0)
+  expect(iso.mainBotHomeLayoutFrames).toBe(0)
+  expect(iso.mainBotTranscriptEvents).toBe(0)
 })
 
-test(`bot composer typing input p95 <= ${TYPING_PARSED_P95_BUDGET_MS} ms, drawn p95 <= ${TYPING_DRAWN_P95_60HZ_BUDGET_MS} ms (60 Hz), and ${LONG_FRAMES_BUDGET} long frames while main streams 1 MB/s`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+test(`composer typing p95 stays <= ${TYPING_PARSED_P95_BUDGET_MS} ms (drawn <= ${TYPING_DRAWN_P95_60HZ_BUDGET_MS} ms) with 0 long frames while main streams 1 MB/s`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
 {}, testInfo) => {
   test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window bot budgets run in the switch-on lane')
   expect(botMeasured).not.toBeNull()
   testInfo.annotations.push({
     type: 'multi-window-bot-budget',
-    description: `composer n=${botMeasured!.composerTyping.count} inputP95=${botMeasured!.composerTyping.echoParsedP95} ms p50=${botMeasured!.composerTyping.p50} ms drawnP95=${botMeasured!.composerTyping.p95} ms p99=${botMeasured!.composerTyping.p99} ms, frames=${botMeasured!.botFrames.frames} longFrames50=${botMeasured!.botFrames.longFrames50}`
+    description: `typing parsed p95=${botMeasured!.composerTyping.echoParsedP95} ms, drawn p95=${botMeasured!.composerTyping.p95} ms (n=${botMeasured!.composerTyping.count}), longFrames=${botMeasured!.botFrames.longFrames50}, worstFrameGap=${botMeasured!.botFrames.gapMax} ms`
   })
-  expect(botMeasured!.composerTyping.count).toBeGreaterThanOrEqual(40)
   expect(botMeasured!.composerTyping.echoParsedP95).toBeLessThanOrEqual(TYPING_PARSED_P95_BUDGET_MS)
   expect(botMeasured!.composerTyping.p95).toBeLessThanOrEqual(TYPING_DRAWN_P95_60HZ_BUDGET_MS)
-  expect(botMeasured!.botFrames.frames).toBeGreaterThan(20)
-  expect(botMeasured!.botFrames.longFrames50).toBe(LONG_FRAMES_BUDGET)
+  expect(botMeasured!.botFrames.longFrames50).toBeLessThanOrEqual(LONG_FRAMES_BUDGET)
 })

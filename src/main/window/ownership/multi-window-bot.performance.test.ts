@@ -13,9 +13,13 @@ vi.mock(
   }
 )
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
+  projectIdentityOf,
   workspaceIdentityOf,
   type BotWindowClaim,
   type WorkspaceIdentity
@@ -25,6 +29,7 @@ import {
   type WorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import { projectLayoutGroups } from '../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { FolderLineageRecordOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
@@ -71,18 +76,23 @@ function makeWorktreeRow(id: string, repoId: string, path: string): Worktree {
 }
 
 describe('multi-window bot pop-out main-process performance contracts (B6 §9.4)', () => {
-  it('routes bot home, popped-out side chat, and 10-worker frames exclusively to their owning windows', () => {
-    const botHomeKey = folderWorkspaceKey('fw-bot-perf')
+  it('routes bot home, popped-out side chat, and 10-worker frames exclusively to their owning windows', async () => {
+    const botHomeKey: WorkspaceKey = folderWorkspaceKey('fw-bot-perf')
+    const botHomeId = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, botHomeKey)
     const workerKeys = Array.from({ length: 10 }, (_, i) => `repo-bot::/work/worker-${i + 1}`)
-    const chatTab = (id: string, sessionId: string): PublishedWorkspaceLayout['tabs'][number] => ({
+    const workerKeySet = new Set(workerKeys)
+    const otherProjKey = 'repo-other-proj::/work/other-proj'
+    const otherWsKey = 'repo-other-ws::/work/other-ws'
+    const hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+    const chatTab = (id: string, sessionId: string) => ({
       id,
-      kind: 'agent-session',
+      kind: 'agent-session' as const,
       entityId: sessionId,
-      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      executionHostId: hostId,
       createdAt: 1,
       customTitle: null,
       color: null,
-      agentSessionAgent: 'claude'
+      agentSessionAgent: 'claude' as const
     })
     const homeLayout: PublishedWorkspaceLayout = {
       worktreeId: botHomeKey,
@@ -101,10 +111,125 @@ describe('multi-window bot pop-out main-process performance contracts (B6 §9.4)
       editorFiles: [],
       browserTabs: []
     }
+    const homeWorkspaceLayout: WorkspaceLayout = {
+      worktreeId: botHomeKey,
+      groups: [
+        { id: 'g-home', tabOrder: ['tab-home-chat'] },
+        { id: 'g-side', tabOrder: ['tab-side-chat'] }
+      ],
+      groupLayout: homeLayout.groupLayout,
+      tabs: [chatTab('tab-home-chat', 'sess-home'), chatTab('tab-side-chat', 'sess-side')]
+    }
     const layouts = new Map<string, PublishedWorkspaceLayout>([[botHomeKey, homeLayout]])
     for (const workerKey of workerKeys) {
       layouts.set(workerKey, makeLayout(workerKey))
     }
+
+    const rows: Worktree[] = [
+      makeWorktreeRow(botHomeKey, 'folder-group:bots', '/bots/bot-perf'),
+      ...workerKeys.map((id) => makeWorktreeRow(id, 'repo-bot', id.split('::')[1]!)),
+      makeWorktreeRow(otherProjKey, 'repo-other-proj', '/work/other-proj'),
+      makeWorktreeRow(otherWsKey, 'repo-other-ws', '/work/other-ws')
+    ]
+    const folderRecordOf: FolderLineageRecordOf<Worktree> = (row) =>
+      workerKeySet.has(row.id) ? { parentWorkspaceKey: botHomeKey } : null
+
+    const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
+    const service = new WindowOwnershipService({
+      windows: {
+        isLive: (key) => liveWindows.has(key),
+        isReady: (key) => liveWindows.has(key),
+        openWindow: (req) => {
+          liveWindows.add(req.windowKey)
+          return true
+        },
+        waitUntilReady: async (key) => liveWindows.has(key),
+        destroyWindow: (key) => liveWindows.delete(key),
+        closeWindow: (key) => liveWindows.delete(key),
+        focusWindow: () => true,
+        requestRelease: async (_windowKey, request) => ({
+          transferId: request.transferId,
+          heldInput: {}
+        }),
+        notifyReleaseAborted: () => {},
+        broadcastChanged: () => {},
+        sendMoved: () => {},
+        sendMoveFailed: () => {},
+        getBounds: () => null,
+        listRegisteredWindowKeys: () => [...liveWindows]
+      },
+      ptys: {
+        movePtyToWindow: () => true,
+        bindPtyToWindow: () => {},
+        clearPtyHolder: () => {}
+      },
+      layout: {
+        publishOwnerChange: () => {},
+        readWorkspace: (ws) => (ws === botHomeId ? homeWorkspaceLayout : undefined),
+        hasLayoutPartition: () => true,
+        applyInCommit: async (_ws, _command, commit) => {
+          const committed = commit({ groupId: 'g-side' }, homeWorkspaceLayout)
+          return committed
+            ? { ok: true, result: { groupId: 'g-side' } }
+            : { ok: false, code: 'group_set_changed' }
+        }
+      },
+      persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} },
+      catalog: {
+        getMembershipInput: () => ({ rows, folderRecordOf }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set([
+            projectIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-other-proj')
+          ]),
+          existingFolderWorkspaces: new Set([botHomeId]),
+          existingBotIdsByHome: new Map([[botHomeId, 'bot-perf']])
+        }),
+        hasProject: (_hostId, repoId) => repoId === 'repo-other-proj',
+        hasBot: (_hostId, homeWorkspaceKey, botId) =>
+          homeWorkspaceKey === botHomeKey && botId === 'bot-perf',
+        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null
+      }
+    })
+
+    const botPopped = await service.claim(
+      {
+        kind: 'bot',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        homeWorkspaceKey: botHomeKey,
+        botId: 'bot-perf'
+      },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    const tabPopped = await service.claim(
+      {
+        kind: 'group',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceKey: botHomeKey,
+        groupId: 'g-side'
+      },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    const projPopped = await service.claim(
+      { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-other-proj' },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    const wsPopped = await service.claim(
+      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: otherWsKey },
+      'new-window',
+      { cause: 'user', select: true }
+    )
+    if (!botPopped.ok || !tabPopped.ok || !projPopped.ok || !wsPopped.ok) {
+      throw new Error('Expected all ownership claims to succeed')
+    }
+    const botWin = botPopped.windowKey
+    const tabWin = tabPopped.windowKey
+    const projWin = projPopped.windowKey
+    const wsWin = wsPopped.windowKey
 
     const pool = new WindowLayoutSubscriptionPool({
       epoch: 'epoch-bot',
@@ -114,9 +239,7 @@ describe('multi-window bot pop-out main-process performance contracts (B6 §9.4)
     })
     const baseListeners = new Set<LayoutListener>()
     const received = new Map<string, number>()
-    const botHomeShare = new Set(['g-home'])
-    const sideTabShare = new Set(['g-side'])
-    const windows = [MAIN_WINDOW_KEY, 'bot-win', 'tab-win', 'proj-win', 'ws-win'] as const
+    const windows = [MAIN_WINDOW_KEY, botWin, tabWin, projWin, wsWin] as const
     const unsubs: (() => void)[] = []
 
     for (const windowKey of windows) {
@@ -124,18 +247,8 @@ describe('multi-window bot pop-out main-process performance contracts (B6 §9.4)
       const sub = pool.subscribe(
         {
           windowKey,
-          shareOf: (key) => {
-            if (key === botHomeKey) {
-              if (windowKey === 'bot-win') {
-                return { kind: 'groups', groupIds: botHomeShare }
-              }
-              if (windowKey === 'tab-win') {
-                return { kind: 'groups', groupIds: sideTabShare }
-              }
-              return { kind: 'none' }
-            }
-            return windowKey === 'bot-win' ? { kind: 'all' } : { kind: 'none' }
-          },
+          shareOf: (key) =>
+            service.shareOf(windowKey, workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)),
           onEvent: () => received.set(windowKey, received.get(windowKey)! + 1)
         },
         (listener) => {
@@ -154,7 +267,7 @@ describe('multi-window bot pop-out main-process performance contracts (B6 §9.4)
     }
     vi.mocked(projectLayoutGroups).mockClear()
 
-    // 50 streaming/record ticks on Home Chat (bot-win) + 50 on popped-out side chat (tab-win).
+    // 50 streaming/record ticks on Home Chat (botWin) + 50 on popped-out side chat (tabWin).
     for (let seq = 2; seq <= 101; seq += 1) {
       const tabId = seq % 2 === 0 ? 'tab-home-chat' : 'tab-side-chat'
       const frame: WorkspaceLayoutStreamEvent = {
@@ -183,7 +296,7 @@ describe('multi-window bot pop-out main-process performance contracts (B6 §9.4)
       }
     }
 
-    // 50 layout frames spread across the bot's 10 workers (5 each): only bot-win receives them.
+    // 50 layout frames spread across the bot's 10 workers (5 each): only botWin receives them.
     let seq = 102
     for (let round = 0; round < 5; round += 1) {
       for (const workerKey of workerKeys) {
@@ -203,11 +316,11 @@ describe('multi-window bot pop-out main-process performance contracts (B6 §9.4)
     }
 
     expect(projectLayoutGroups).not.toHaveBeenCalled()
-    expect(received.get('bot-win')).toBe(100)
-    expect(received.get('tab-win')).toBe(50)
+    expect(received.get(botWin)).toBe(100)
+    expect(received.get(tabWin)).toBe(50)
     expect(received.get(MAIN_WINDOW_KEY)).toBe(0)
-    expect(received.get('proj-win')).toBe(0)
-    expect(received.get('ws-win')).toBe(0)
+    expect(received.get(projWin)).toBe(0)
+    expect(received.get(wsWin)).toBe(0)
 
     for (const unsubscribe of unsubs) {
       unsubscribe()

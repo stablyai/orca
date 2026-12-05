@@ -1,7 +1,42 @@
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { ensureTerminalAndTypeMarker } from './multi-window-golden-terminal-probes'
 import { readShellPidInTerminal } from './multi-window-pane-move-probes'
+
+/** Write an executable `claude` wrapper around structured-claude-stub.cjs inside `rootDir`. */
+export function installClaudeStubForGolden(rootDir: string): {
+  readonly binDir: string
+  readonly wrapperPath: string
+  readonly launchLogPath: string
+} {
+  const binDir = path.join(rootDir, 'stub-bin')
+  mkdirSync(binDir, { recursive: true })
+  const stubPath = path.join(
+    process.cwd(),
+    'tests',
+    'e2e',
+    'fixtures',
+    'structured-claude-stub.cjs'
+  )
+  const launchLogPath = path.join(rootDir, 'claude-stub-launches.jsonl')
+  if (process.platform === 'win32') {
+    const wrapperPath = path.join(binDir, 'claude.cmd')
+    writeFileSync(
+      wrapperPath,
+      `@echo off\r\n"${process.execPath}" "${stubPath}" "${launchLogPath}" %*\r\n`
+    )
+    return { binDir, wrapperPath, launchLogPath }
+  }
+  const wrapperPath = path.join(binDir, 'claude')
+  writeFileSync(
+    wrapperPath,
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(stubPath)} ${JSON.stringify(launchLogPath)} "$@"\n`
+  )
+  chmodSync(wrapperPath, 0o755)
+  return { binDir, wrapperPath, launchLogPath }
+}
 
 export type SeededBotJourneyFixture = {
   readonly botName: string

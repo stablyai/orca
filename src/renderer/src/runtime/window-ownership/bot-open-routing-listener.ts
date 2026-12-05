@@ -127,12 +127,10 @@ async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promi
             })
       )
     }
-  } catch (error: unknown) {
+  } catch {
     toast.error(
       bot
-        ? error instanceof Error
-          ? error.message
-          : translate('bots.windowMenu.failed', 'Could not open bot in a new window.')
+        ? translate('bots.windowMenu.failed', 'Could not open bot in a new window.')
         : moveFailedMessage({
             workspaces: [workspaceIdentityOf(ref.hostId, ref.workspaceKey)],
             targetWindowKey: '',

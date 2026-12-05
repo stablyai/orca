@@ -1,6 +1,7 @@
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
-import { expect, type ElectronApplication } from '@stablyai/playwright-test'
+import { randomUUID } from 'node:crypto'
+import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { structuredAgentSessionMessageSendMutation } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/structured-agent-session-projection'
 
 export type RecordedNotificationDispatch = {
   readonly senderWebContentsId: number
@@ -33,39 +34,6 @@ type GoldenMainSpyState = {
 
 declare global {
   var __mwBotGoldenSpy: GoldenMainSpyState | undefined
-}
-
-/** Write an executable `claude` wrapper around structured-claude-stub.cjs inside `rootDir`. */
-export function installClaudeStubForGolden(rootDir: string): {
-  readonly binDir: string
-  readonly wrapperPath: string
-  readonly launchLogPath: string
-} {
-  const binDir = path.join(rootDir, 'stub-bin')
-  mkdirSync(binDir, { recursive: true })
-  const stubPath = path.join(
-    process.cwd(),
-    'tests',
-    'e2e',
-    'fixtures',
-    'structured-claude-stub.cjs'
-  )
-  const launchLogPath = path.join(rootDir, 'claude-stub-launches.jsonl')
-  if (process.platform === 'win32') {
-    const wrapperPath = path.join(binDir, 'claude.cmd')
-    writeFileSync(
-      wrapperPath,
-      `@echo off\r\n"${process.execPath}" "${stubPath}" "${launchLogPath}" %*\r\n`
-    )
-    return { binDir, wrapperPath, launchLogPath }
-  }
-  const wrapperPath = path.join(binDir, 'claude')
-  writeFileSync(
-    wrapperPath,
-    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(stubPath)} ${JSON.stringify(launchLogPath)} "$@"\n`
-  )
-  chmodSync(wrapperPath, 0o755)
-  return { binDir, wrapperPath, launchLogPath }
 }
 
 /**
@@ -236,4 +204,73 @@ export async function assertNoDuplicateNotifications(
     }
   }
   return recorded
+}
+
+/**
+ * Send a real turn to an off-screen bot chat via `agentSession.send`, wait for the owning window
+ * to dispatch `notifications:dispatch`, then settle briefly to catch any duplicate from other windows.
+ */
+export async function triggerOffscreenBotChatNotification(args: {
+  readonly app: ElectronApplication
+  readonly rpcPage: Page
+  readonly sessionId: string
+  readonly expectedOwnerWindowKey: string
+  readonly promptText: string
+  readonly stepLabel: string
+}): Promise<RecordedNotificationDispatch> {
+  const expectedPaneKey = chatPaneKey(args.sessionId)
+  const beforeCount = await args.app.evaluate(
+    () => globalThis.__mwBotGoldenSpy?.notifications.length ?? 0
+  )
+  const mutation = structuredAgentSessionMessageSendMutation({
+    sessionId: args.sessionId,
+    clientOperationId: randomUUID(),
+    expectedRuntimeFence: null,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: args.promptText }] }
+  })
+  const sendReply = await args.rpcPage.evaluate(
+    (params) => window.api.runtime.call({ method: 'agentSession.send', params }),
+    mutation
+  )
+  expect(
+    sendReply && typeof sendReply === 'object' && 'ok' in sendReply && sendReply.ok === true,
+    `agentSession.send failed at "${args.stepLabel}": ${JSON.stringify(sendReply)}`
+  ).toBe(true)
+
+  await expect
+    .poll(
+      async () =>
+        args.app.evaluate(
+          (_electron, { fromIndex, paneKey }) =>
+            (globalThis.__mwBotGoldenSpy?.notifications ?? [])
+              .slice(fromIndex)
+              .filter((entry) => entry.paneKey === paneKey).length,
+          { fromIndex: beforeCount, paneKey: expectedPaneKey }
+        ),
+      {
+        timeout: 30_000,
+        message: `Expected bot notification for "${expectedPaneKey}" at "${args.stepLabel}"`
+      }
+    )
+    .toBeGreaterThanOrEqual(1)
+
+  // ast-grep-ignore: test-no-real-time-wait -- Bounded settle window to catch any duplicate notification from another window.
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  const dispatched = await args.app.evaluate(
+    (_electron, { fromIndex, paneKey }) =>
+      (globalThis.__mwBotGoldenSpy?.notifications ?? [])
+        .slice(fromIndex)
+        .filter((entry) => entry.paneKey === paneKey),
+    { fromIndex: beforeCount, paneKey: expectedPaneKey }
+  )
+  expect(
+    dispatched,
+    `Expected exactly 1 notification for "${expectedPaneKey}" at "${args.stepLabel}", got ${JSON.stringify(dispatched)}`
+  ).toHaveLength(1)
+  expect(
+    dispatched[0]!.senderWindowKey,
+    `Notification for "${expectedPaneKey}" at "${args.stepLabel}" came from wrong window`
+  ).toBe(args.expectedOwnerWindowKey)
+  await assertNoDuplicateNotifications(args.app, args.stepLabel)
+  return dispatched[0]!
 }

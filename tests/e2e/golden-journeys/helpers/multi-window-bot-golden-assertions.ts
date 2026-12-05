@@ -196,6 +196,9 @@ export async function verifyCliBotChatsOpenFocusRouting(args: {
   expect(
     sideFocusEvents.some((ev) => ev.kind === 'focusEditorTab' && ev.windowKey === 'main')
   ).toBe(false)
+  expect(
+    sideFocusEvents.some((ev) => ev.kind === 'focusEditorTab' && ev.windowKey === args.botWindowKey)
+  ).toBe(false)
   expect(await args.mainPage.evaluate(() => window.__store?.getState().activeWorktreeId)).toBe(
     args.mainWorktreeId
   )
@@ -225,6 +228,17 @@ export async function assertHomeChatRefusesTabPopout(
     { homeKey: botHomeKey, tabId: homeUnifiedTabId }
   )
   expect(refusal).toMatchObject({ ok: false, code: 'invalid_target' })
+}
+
+/** Verify moving a bot back to main shows no moved-back/Reopen toast even after a short settle. */
+export async function assertNoMoveBackToast(mainPage: Page): Promise<void> {
+  const movedBackToast = mainPage
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: /moved back|Reopen/i })
+  await expect(movedBackToast).toHaveCount(0)
+  // ast-grep-ignore: test-no-real-time-wait -- Bounded settle to catch any async moved-back toast after release.
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  await expect(movedBackToast).toHaveCount(0)
 }
 
 /** Verify a returned side chat lands in the bot home's strip behind pinned Home Chat. */
