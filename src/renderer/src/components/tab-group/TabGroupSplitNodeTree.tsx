@@ -12,8 +12,8 @@ import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/pers
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
 
-// Allow the pane actions container query to keep its trigger beside the 160px chrome.
-const FLOATING_CONTROLS_STRIP_MIN_WIDTH = 280
+// Fit the tab floor, both scroll buttons, +, pane actions, and the 160px window chrome.
+const FLOATING_CONTROLS_STRIP_MIN_WIDTH = 320
 
 function SplitNode({
   node,
