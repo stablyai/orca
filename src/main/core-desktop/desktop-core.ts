@@ -61,6 +61,7 @@ export class DesktopCore {
   automations: AutomationService | null = null
   pluginService: PluginService | null = null
   stopTeamPluginPolicy: (() => void) | null = null
+  stopRemoteToolHookBridge: (() => void) | null = null
   pluginKillListService: PluginKillListService | null = null
   pluginInstallStatsService: PluginInstallStatsService | null = null
   pluginMarketplaceService: PluginMarketplaceService | null = null
