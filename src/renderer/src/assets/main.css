@@ -5290,34 +5290,3 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
 }
-
-/* Hover-only 6px scrollbar lane on top of scrollbar-sleek: reserves space so content never reflows, thumb shows only on hover. */
-.scrollbar-sleek.scrollbar-hover-only {
-  --hover-sb-thumb: transparent;
-  scrollbar-color: transparent transparent;
-}
-
-.scrollbar-sleek.scrollbar-hover-only:hover {
-  --hover-sb-thumb: color-mix(in srgb, var(--foreground) 20%, transparent);
-  scrollbar-color: color-mix(in srgb, var(--foreground) 20%, transparent) transparent;
-}
-
-.scrollbar-sleek.scrollbar-hover-only::-webkit-scrollbar {
-  width: 6px;
-}
-
-.scrollbar-sleek.scrollbar-hover-only::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.scrollbar-sleek.scrollbar-hover-only::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background-color: var(--hover-sb-thumb);
-  border: 1px solid transparent;
-  background-clip: padding-box;
-  min-height: 24px;
-}
-
-.scrollbar-sleek.scrollbar-hover-only::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--foreground) 34%, transparent);
-}
