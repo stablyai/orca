@@ -1,6 +1,7 @@
 // A sign-in to a bot's app in the user's browser: registration, PKCE and the code exchange, owned by
 // the caller that started it, spent once, and expiring.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { basename, dirname } from 'node:path'
 import type { startAuthorization as StartAuthorizationFn } from '@modelcontextprotocol/sdk/client/auth.js'
 import type {
   AuthorizationServerMetadata,
@@ -29,6 +30,8 @@ import {
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
+import { botsRootFolder } from '../bot-home'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 
 /**
  * One sign-in waiting for the browser. The caller that started it owns it: the callback that
@@ -58,7 +61,11 @@ export type BotToolSignInAttempt = {
 }
 
 /** What Orca registers as: a public native client (RFC 8252) for one exact redirect. */
-function clientMetadata(redirectUri: string, metadata: AuthorizationServerMetadata) {
+function clientMetadata(
+  redirectUri: string,
+  metadata: AuthorizationServerMetadata,
+  botFolder: string
+) {
   const methods = metadata.token_endpoint_auth_methods_supported
   const method = methods?.includes('none')
     ? 'none'
@@ -66,12 +73,25 @@ function clientMetadata(redirectUri: string, metadata: AuthorizationServerMetada
       ? 'client_secret_post'
       : undefined
   return {
-    client_name: 'Orca',
+    client_name: botClientName(botFolder),
     redirect_uris: [redirectUri],
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
     ...(method ? { token_endpoint_auth_method: method } : {})
   } satisfies OAuthClientMetadata
+}
+
+/**
+ * The name an app's authorized-clients list shows. Every bot signing in to the same app must be
+ * told apart there, so it carries the bot's home folder name, which is unique among bots; the
+ * host's own MCP list is not a bot and stays plain Orca. A paired host's paths may sit under no
+ * bots root this process knows, so that comparison is lenient about the root itself.
+ */
+function botClientName(botFolder: string, botsRoot = botsRootFolder()): string {
+  const parent =
+    normalizeRuntimePathForComparison(dirname(botFolder)) ===
+    normalizeRuntimePathForComparison(botsRoot)
+  return parent ? `Orca (${basename(botFolder)})` : 'Orca'
 }
 
 /** The scope to ask for, with `offline_access` added only where the server offers it. */
@@ -117,12 +137,15 @@ export async function beginBotToolSignIn(
   }
   const fetchFn = fetchFor(entry.url, signal)
   const stored = entry.record
-  // A registration is reused only for the issuer and exact redirect it was made for.
+  const clientName = botClientName(key.folder)
+  // A registration is reused only for the issuer, exact redirect and client name it was made for;
+  // one from before per-bot client names is registered again, so the app lists this bot by name.
   let client: OAuthClientInformationMixed | undefined =
     stored.client &&
     stored.issuer &&
     sameIssuer(stored.issuer, need.issuer) &&
-    stored.redirectUri === redirectUri
+    stored.redirectUri === redirectUri &&
+    stored.clientName === clientName
       ? stored.client
       : undefined
   const { registerClient, startAuthorization } =
@@ -131,7 +154,7 @@ export async function beginBotToolSignIn(
     try {
       client = await registerClient(need.issuer, {
         metadata: need.metadata,
-        clientMetadata: clientMetadata(redirectUri, need.metadata),
+        clientMetadata: clientMetadata(redirectUri, need.metadata, key.folder),
         fetchFn
       })
     } catch {
@@ -161,6 +184,7 @@ export async function beginBotToolSignIn(
   }
   return makeAttempt(key, entry, need, {
     client,
+    clientName,
     state,
     redirectUri,
     codeVerifier: started.codeVerifier,
@@ -175,6 +199,7 @@ function makeAttempt(
   server: BotToolAuthServer,
   started: {
     client: OAuthClientInformationMixed
+    clientName: string
     state: string
     redirectUri: string
     codeVerifier: string
@@ -233,6 +258,7 @@ function makeAttempt(
         ...(server.resourceMetadataUrl ? { resourceMetadataUrl: server.resourceMetadataUrl } : {}),
         ...(started.scope ? { scope: started.scope } : {}),
         client: started.client,
+        clientName: started.clientName,
         redirectUri: started.redirectUri,
         tokens,
         obtainedAt: now()

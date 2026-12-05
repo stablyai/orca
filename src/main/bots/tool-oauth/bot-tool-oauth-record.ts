@@ -21,6 +21,8 @@ export const BotToolOAuthRecordSchema = lazyZodSchema(() =>
       })
       .optional(),
     redirectUri: z.string().optional(),
+    /** The name the client was registered under; a sign-in without one predates per-bot names. */
+    clientName: z.string().optional(),
     tokens: z
       .looseObject({
         access_token: z.string(),
