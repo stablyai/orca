@@ -44,6 +44,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'hermes-context-'))
 })
 afterEach(async () => {
+  saveAfterNextRead = null
   process.umask(previousUmask)
   await rm(dir, { recursive: true, force: true })
 })
@@ -137,6 +138,30 @@ describe('Hermes context file', () => {
     expect(content).not.toContain('old')
   })
 })
+
+it.each(['keeps changing', 'becomes non-UTF-8'])(
+  'reports no write when a context file %s before publication',
+  async (change) => {
+    const path = join(dir, 'AGENTS.md')
+    await writeFile(path, 'Initial user rules.\n')
+    let revision = 0
+    const save = async () => {
+      await writeFile(
+        path,
+        change === 'keeps changing' ? `User revision ${++revision}.\n` : Buffer.from([0xff, 0xfe])
+      )
+      if (change === 'keeps changing') {
+        saveAfterNextRead = save
+      }
+    }
+    saveAfterNextRead = save
+    const result = await writeFolderContextFile(dir, 'AGENTS.md', 'ZCode', 'Private bot rules.')
+    saveAfterNextRead = null
+    expect(result).toBeNull()
+    expect((await readFile(path)).includes(Buffer.from('Private bot rules.'))).toBe(false)
+    expect(await readdir(dir)).toEqual(['AGENTS.md'])
+  }
+)
 
 it("takes Orca's text back out of a context file and keeps the user's", async () => {
   const orcaOwn = join(dir, 'own')

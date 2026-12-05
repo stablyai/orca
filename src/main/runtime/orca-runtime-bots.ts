@@ -281,9 +281,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     if (change !== 'deleted') {
       this.botItems.dispatchChanged(dispatchId)
     }
-    if (this.botChatTreeIndex) {
-      this.botChatTreeIndex.dispatchLinkChanged(dispatchId, change)
-    } else {
+    this.botChatTreeIndex?.dispatchLinkChanged(dispatchId, change)
+    if (!this.botChatTreeIndex) {
       this.botChangeNotices.changed({ kinds: ['workers'] })
     }
   }

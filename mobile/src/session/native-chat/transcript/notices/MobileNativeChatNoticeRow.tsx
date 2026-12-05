@@ -85,6 +85,11 @@ export function MobileNativeChatNoticeRow({
   const openForkSource = useContext(MobileNativeChatForkedFromContext)
   const notice = nativeChatNoticeBlock(blocks)
   const aside = [styles.faint, scaledType(typography.bodySize, fontScale)]
+  const faintAside = (children: React.ReactNode) => (
+    <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
+      {children}
+    </Text>
+  )
   if (notice?.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return (
       <MobileNativeChatGoalCheckNotice
@@ -100,11 +105,7 @@ export function MobileNativeChatNoticeRow({
       .filter(isTextBlock)
       .map((block) => block.text)
       .join('\n')
-    return text ? (
-      <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
-        {text}
-      </Text>
-    ) : null
+    return text ? faintAside(text) : null
   }
   if (notice.automationResult) {
     return (
@@ -242,28 +243,26 @@ export function MobileNativeChatNoticeRow({
         />
       )
     case 'account-switch':
-      return (
-        <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
-          {'reason' in look
-            ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
-                to: look.to,
-                reason: look.reason
-              })
-            : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
-                from: look.from,
-                to: look.to
-              })}
-        </Text>
+      return faintAside(
+        'reason' in look
+          ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
+              to: look.to,
+              reason: look.reason
+            })
+          : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
+              from: look.from,
+              to: look.to
+            })
       )
+    case 'model-switch':
+      return faintAside(notice.text)
     case 'model-fallback':
-      return (
-        <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
-          {t(
-            'chat.notice.modelFallback',
-            Fallback.CLAUDE_MODEL_FALLBACK_COPY,
-            Fallback.claudeModelFallbackLabels(look)
-          )}
-        </Text>
+      return faintAside(
+        t(
+          'chat.notice.modelFallback',
+          Fallback.CLAUDE_MODEL_FALLBACK_COPY,
+          Fallback.claudeModelFallbackLabels(look)
+        )
       )
     case 'plan':
       return (
