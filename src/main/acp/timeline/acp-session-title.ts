@@ -14,6 +14,10 @@ export class AcpSessionTitleTracker {
 
   constructor(private readonly shared?: AcpSessionTitleStore) {}
 
+  knows(providerSessionId: string): boolean {
+    return this.local.has(providerSessionId) || this.shared?.get(providerSessionId) !== undefined
+  }
+
   observe(
     providerSessionId: string,
     update: SessionUpdate,
