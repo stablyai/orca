@@ -1,4 +1,4 @@
-import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
+import { BotTidyUpPatchSchema } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
@@ -175,9 +175,7 @@ export const BotUpdate = lazyZodSchema(() =>
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
         // Only the changed fields, like Look around.
-        tidyUp: z
-          .object({ on: z.boolean().optional(), every: z.enum(TIDY_UP_EVERY_CHOICES).optional() })
-          .optional(),
+        tidyUp: BotTidyUpPatchSchema.optional(),
         /** One card's answer, merged on the host into what the bot has, so answers on other cards are kept.
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),

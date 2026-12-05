@@ -6625,6 +6625,8 @@
       "everyWeek": "Once a week",
       "title": "Memory upkeep",
       "on": "Tidy memory overnight",
+      "useBotSettings": "Use bot settings",
+      "useAgentDefaults": "Use agent defaults",
       "turnedOff": "Turned off after 10 tidy-ups in a row failed.",
       "every": "How often",
       "lastTidied": "Last tidied",
