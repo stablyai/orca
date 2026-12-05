@@ -1,4 +1,4 @@
-import * as sharedPool from '../shared-server/acp-shared-server-pool'
+import * as sharedPool from '../shared-server/acp-shared-server-pool-resolve'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 import { readAgyQuotaLaunch, witnessAgyQuotaPrompt } from './acp-antigravity-quota-witness'
 

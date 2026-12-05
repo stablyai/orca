@@ -1,8 +1,12 @@
-import { setProviderRelayRunPlacement } from '../../provider-relay/app-provider-relays'
+import {
+  providerRelayRouteInstalled,
+  setProviderRelayRunPlacement
+} from '../../provider-relay/app-provider-relays'
 import {
   launchProviderRelayFrontPin,
   refuseUnrelayedFront
 } from '../../provider-relay/provider-relay-front-pins'
+import type { AcpKeptSession } from '../process/acp-kept-session'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
 import {
   buildPooledSharedServerConfig,
@@ -21,18 +25,20 @@ import type {
 export type AcpSharedServerPoolConfig = Pick<
   AcpSharedServerConfig,
   'handshakeTimeoutMs' | 'sessionCloseTimeoutMs' | 'spawnProcess'
-> & { idleStopMs?: number; relayOwnership?: boolean }
+> & { idleStopMs?: number; relayOwnership?: boolean | (() => boolean) }
 
 export const antigravityRelayOwnershipEnabled = (agent: string): boolean =>
-  agent === 'antigravity' &&
-  Boolean(process.env.ORCA_E2E_USER_DATA_DIR) &&
-  process.env.ORCA_E2E_AGY_RELAY_OWNERSHIP === '1'
+  agent === 'antigravity' && process.platform !== 'win32' && providerRelayRouteInstalled()
+
+export const isRelayOwnershipEnabled = (
+  relayOwnership: AcpSharedServerPoolConfig['relayOwnership']
+): boolean => (typeof relayOwnership === 'function' ? relayOwnership() : Boolean(relayOwnership))
 
 export function checkSharedRelayFrontPin(
-  relayOwnership: boolean | undefined,
+  relayOwnership: AcpSharedServerPoolConfig['relayOwnership'],
   input: Pick<AcpSharedServerOpenInput, 'sessionId' | 'launch'>
 ): void {
-  if (relayOwnership && input.sessionId) {
+  if (isRelayOwnershipEnabled(relayOwnership) && input.sessionId) {
     const chat = { chatKey: input.sessionId }
     refuseUnrelayedFront(chat, launchProviderRelayFrontPin(chat, input.launch.env), null)
   }
@@ -40,9 +46,20 @@ export function checkSharedRelayFrontPin(
 
 export function attachSharedServerLease(
   server: AcpSharedServer,
-  input: Pick<AcpSharedServerOpenInput, 'options' | 'sessionId'>
+  input: Pick<AcpSharedServerOpenInput, 'options' | 'sessionId' | 'resumeSessionId'>,
+  kept?: { keptSession: AcpKeptSession; workload: string; restored: boolean }
 ): AcpSharedServerLease {
-  const lease = server.attachLease(input.options)
+  const lease = server.attachLease(input.options, {
+    sessionId: input.sessionId,
+    ...(kept
+      ? {
+          kept: kept.keptSession,
+          workload: kept.workload,
+          restored: kept.restored,
+          claimedSessionId: input.resumeSessionId
+        }
+      : {})
+  })
   if (input.sessionId && server.relayPlacement && lease.leaseId) {
     setProviderRelayRunPlacement(input.sessionId, {
       ...server.relayPlacement,
@@ -74,7 +91,7 @@ export async function startAcpSharedServer(
   }
   const managedTemp = input.privateTempDirectory && !config.spawnProcess
   const relay =
-    managedTemp && config.relayOwnership
+    managedTemp && isRelayOwnershipEnabled(config.relayOwnership)
       ? await launchRelayedSharedServerProcess({
           ...input,
           launch: spec.launch,

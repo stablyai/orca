@@ -9,6 +9,10 @@ import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
+import { antigravityRelayOwnershipEnabled } from '../shared-server/acp-shared-server-start'
+
+const acpSpecUsesRelay = (spec: AcpLaunchSpec): boolean =>
+  acpSpecRelays(spec) || (Boolean(spec.sharedServer) && antigravityRelayOwnershipEnabled(spec.agent))
 import {
   overlayEnvironmentVariables,
   overlayLaunchEnvironment
@@ -171,9 +175,7 @@ async function readAcpLaunchInvocation(
     spec.env
   )
   const kept =
-    deps.chat !== undefined &&
-    acpSpecRelays(spec) &&
-    keptRunningProviderRelayPid(deps.chat) !== null
+    deps.chat !== undefined && acpSpecUsesRelay(spec) && keptRunningProviderRelayPid(deps.chat) !== null
   let invocation: StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch }
   try {
     invocation = {
@@ -255,7 +257,7 @@ export function acpStructuredLaunchPart(
         })) ?? [])
     // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
     const also = ownServers.map((one) => one.name)
-    const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
+    const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecUsesRelay(spec) }
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
     // Why a bot's tools are off for this agent; its chat starts without them and is told so.
     const toolsOff = tools.servers.length > 0 ? spec.botToolsOff : undefined
