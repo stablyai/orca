@@ -84,15 +84,16 @@ export async function codexBotToolProblems(
       async (rpc) => {
         const added = codexServerKindsOf(candidates)
         const loaded = await codexLoadedServers(rpc, cli.folder)
+        // The config's conflicts are known whether or not a thread then opens.
+        for (const name of loaded ? codexRefusedOf(loaded, added) : []) {
+          known.add(name)
+        }
         // A remote check starts no command, so it opens only once every other server can be off.
         if ((remote && !loaded?.offable) || (!loaded && startable.length === 0)) {
           // Without the config, neither a signed-in tool's name nor a command-free thread is known.
           return sofar()
         }
         read = loaded !== null
-        for (const name of loaded ? codexRefusedOf(loaded, added) : []) {
-          known.add(name)
-        }
         const open = startable.filter((server) => !known.has(server.name))
         if (open.length === 0) {
           return sofar()
