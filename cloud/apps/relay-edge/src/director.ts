@@ -4,7 +4,7 @@
 // treat its absence as "none"; their reports are accepted and ignored).
 //   POST /v1/assign             relay JWT  -> {v, cellUrl, assignmentEpoch, lease}
 //   POST /v1/resolve            resume     -> {v, cellUrl, assignmentEpoch, leaseExpiresAt}
-//   GET  /v1/regions                       -> {v, regions: [{region, probeOrigins}]}
+//   GET  /v1/regions (and HEAD)            -> {v, regions: [{region, probeOrigins}]}
 //   WS   /v1/connect/<host>     invite     -> relay-moved {v, cellUrl, assignmentEpoch}
 // Lease: an opaque random string. Shipped desktops only check it is a string of 1..8192 chars and
 // the edge never reads it (the legacy director's HS256 lease is verified by the legacy cells only, and
