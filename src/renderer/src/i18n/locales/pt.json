@@ -9561,7 +9561,8 @@
           "c5a273a809": "De {{value0}}",
           "80bffd32bf": "Importar Cookies",
           "bd7d68f138": "De um Arquivo…",
-          "removeProfile": "Remover perfil"
+          "removeProfile": "Remover perfil",
+          "removeFailed": "Não foi possível remover o perfil \"{{value0}}\"."
         },
         "GhosttyImportModal": {
           "f96688b6bc": "Cancelar",
