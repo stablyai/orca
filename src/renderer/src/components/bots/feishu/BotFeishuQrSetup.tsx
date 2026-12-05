@@ -21,6 +21,7 @@ export function BotFeishuQrSetup({
   group,
   disabled,
   onOpen,
+  onOpenApp,
   onActiveChange
 }: {
   bot: Bot
@@ -28,6 +29,7 @@ export function BotFeishuQrSetup({
   group: FeishuGroupPolicy | null
   disabled: boolean
   onOpen: (url: string) => void
+  onOpenApp: (appId: string) => void
   onActiveChange?: (active: boolean) => void
 }): React.JSX.Element {
   const [view, setView] = useState<FeishuQrView>({ kind: 'idle' })
@@ -114,7 +116,7 @@ export function BotFeishuQrSetup({
             setSession(null)
             setView({ kind: 'replaced' })
           } else {
-            setView({ kind: 'error', error: next.error })
+            setView({ kind: 'error', error: next.error, appId: next.appId })
           }
           return
         }
@@ -157,6 +159,7 @@ export function BotFeishuQrSetup({
       disabled={disabled}
       onShow={() => void start()}
       onOpen={open}
+      onOpenApp={onOpenApp}
       onCancel={cancel}
       onRetry={() => void start()}
     />

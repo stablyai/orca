@@ -1,13 +1,14 @@
-import type { FeishuLocalState } from '../../shared/bots/feishu-local'
+import type { FeishuLocalState, FeishuLocalStatus } from '../../shared/bots/feishu-local'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import type { Binding } from './feishu-binding'
 import type { FeishuStore } from './feishu-store-ops'
+import { feishuConnectionStatus } from './feishu-connection-status'
 
 export async function feishuConnectionState(
   binding: Binding,
   inbox: Pick<FeishuStore, 'lastRefused' | 'needsReview'>,
-  phase: FeishuLocalState['status'],
+  phase: FeishuLocalStatus,
   deliveryRetry: 'retrying' | 'upload-permission' | null,
   pairingText: string | undefined,
   botActive: boolean
@@ -16,16 +17,13 @@ export async function feishuConnectionState(
     inbox.lastRefused(binding.account),
     inbox.needsReview(binding.account)
   ])
-  const status =
-    phase === 'credentials-required'
-      ? phase
-      : needsReview
-        ? 'review'
-        : !botActive
-          ? 'paused'
-          : deliveryRetry && phase === 'listening'
-            ? deliveryRetry
-            : phase
+  const { status, listenerStatus } = feishuConnectionStatus({
+    binding,
+    phase,
+    needsReview,
+    botActive,
+    deliveryRetry
+  })
   return {
     method: binding.profile === null ? 'sdk' : 'cli',
     ...(binding.profile === null ? {} : { profile: binding.profile }),
@@ -34,6 +32,7 @@ export async function feishuConnectionState(
     ...(binding.group ? { group: binding.group } : {}),
     lastRefused,
     status,
+    ...(listenerStatus ? { listenerStatus } : {}),
     ...((status === 'pairing' || status === 'verification-failed') && pairingText !== undefined
       ? { pairingText }
       : {})

@@ -25,8 +25,10 @@ function certificates(value: unknown): string[] {
 }
 
 /**
- * Builds the CA list for the QR authorization requests only. TLS verification
- * stays on, and process-wide defaults are never changed.
+ * Builds the merged CA list for the QR authorization lease only. The lease
+ * installs it on the SDK's shared axios instance and restores the prior
+ * defaults when the call settles; Node's process-wide TLS defaults never
+ * change, and normal transports use explicit agents instead of the lease.
  */
 export function mergeSystemCa(api: TlsCaApi = tls): FeishuCaTrust {
   const result: FeishuCaTrust = { ca: [], default: 0, system: 0, total: 0 }

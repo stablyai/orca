@@ -43,6 +43,7 @@ function qrScene(view: FeishuQrView) {
           disabled={false}
           onShow={noop}
           onOpen={noop}
+          onOpenApp={noop}
           onCancel={noop}
           onRetry={noop}
         />
@@ -53,8 +54,16 @@ function qrScene(view: FeishuQrView) {
 
 export const idle = qrScene({ kind: 'idle' })
 
+export const starting = qrScene({ kind: 'starting' })
+
 export const waiting = qrScene({ kind: 'waiting', authUrl: AUTH_URL, expireIn: 600 })
 
 export const replaced = qrScene({ kind: 'replaced' })
 
 export const error = qrScene({ kind: 'error', error: 'tls' })
+
+export const saveFailed = qrScene({
+  kind: 'error',
+  error: 'save-failed',
+  appId: 'cli_0123456789abcdef'
+})

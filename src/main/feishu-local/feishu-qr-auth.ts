@@ -244,7 +244,7 @@ export class FeishuQrAuth {
         session.controller.signal
       )
     } catch {
-      this.fail(session, 'save-failed')
+      this.fail(session, 'save-failed', appId)
       return
     }
     if (session.settled) {
@@ -275,12 +275,16 @@ export class FeishuQrAuth {
     this.fail(session, feishuQrErrorCode(error))
   }
 
-  private fail(session: Session, code: FeishuQrErrorCode): void {
+  private fail(session: Session, code: FeishuQrErrorCode, appId?: string): void {
     if (session.settled) {
       return
     }
     this.settle(session)
-    session.status = { status: 'error', error: code }
+    session.status = {
+      status: 'error',
+      error: code,
+      ...(appId && FEISHU_APP_ID.test(appId) ? { appId } : {})
+    }
     this.settleBegin(session, { ok: false, error: code })
     session.authUrl = null
     if (code !== 'cancelled') {

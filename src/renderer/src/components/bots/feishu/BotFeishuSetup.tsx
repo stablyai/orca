@@ -23,7 +23,7 @@ import { BotFeishuRulesFields } from './BotFeishuRulesFields'
 import { BotFeishuRefusedSource } from './BotFeishuRefusedSource'
 import { BotFeishuConnectFields, type FeishuConnectMethod } from './BotFeishuConnectFields'
 import { BotFeishuQrSetup } from './BotFeishuQrSetup'
-import { BotFeishuPairingFields } from './BotFeishuPairingFields'
+import { BotFeishuPairingFields, BotFeishuPairingCode } from './BotFeishuPairingFields'
 import { feishuCall, feishuSourceOwner, useFeishuState } from './feishu-local-client'
 import { feishuIds, feishuIdText } from './feishu-rules-text'
 
@@ -37,7 +37,7 @@ export function BotFeishuSetup({
   const t = useTranslate()
   const state = useFeishuState(bot)
   const sdkAvailable = botHostHas(bot.hostId, BOTS_FEISHU_SDK_CAPABILITY)
-  const [method, setMethod] = useState<FeishuConnectMethod>(sdkAvailable ? 'qr' : 'cli')
+  const [chosenMethod, setMethod] = useState<FeishuConnectMethod>(sdkAvailable ? 'qr' : 'cli')
   const [appId, setAppId] = useState('')
   const [secret, setSecret] = useState('')
   const [dmText, setDmText] = useState('')
@@ -54,9 +54,12 @@ export function BotFeishuSetup({
   const [rulesLoaded, setRulesLoaded] = useState(false)
   const sourceOwner = feishuSourceOwner(bot)
   const off = state?.status === 'off'
+  const qrAvailable = state?.qrAvailable !== false
+  // Why: fall back to credentials when the host cannot store a scanned secret.
+  const method = off && !qrAvailable && chosenMethod === 'qr' ? 'sdk' : chosenMethod
   const sdk = off ? sdkAvailable && method === 'sdk' : state?.method === 'sdk'
   const appMethod = off ? sdkAvailable && method !== 'cli' : state?.method === 'sdk'
-  const qrMethod = off && sdkAvailable && method === 'qr'
+  const qrMethod = off && sdkAvailable && qrAvailable && method === 'qr'
   const groupAvailable = appMethod && botHostHas(bot.hostId, BOTS_FEISHU_GROUP_CAPABILITY)
   const dm = FeishuDmAllowlist.safeParse(feishuIds(dmText))
   const group =
@@ -241,6 +244,7 @@ export function BotFeishuSetup({
           onSelected={select}
           busy={busy}
           onError={() => setError(true)}
+          qrAvailable={qrAvailable}
         />
         {qrMethod ? (
           <BotFeishuQrSetup
@@ -249,6 +253,12 @@ export function BotFeishuSetup({
             group={group?.success ? group.data : null}
             disabled={busy || rulesInvalid}
             onOpen={(url) => openOwnedHttpLink(url, { sourceOwner, forceSystemBrowser: true })}
+            onOpenApp={(appId) =>
+              openOwnedHttpLink(
+                `https://open.feishu.cn/app/${encodeURIComponent(appId)}/baseinfo`,
+                { sourceOwner, forceSystemBrowser: true }
+              )
+            }
             onActiveChange={setQrActive}
           />
         ) : null}
@@ -269,6 +279,15 @@ export function BotFeishuSetup({
                 : t('bots.feishu.loading', 'Checking the host…')}
           </p>
         )}
+        {state?.listenerStatus ? (
+          <p className="text-xs text-muted-foreground" role="status">
+            {feishuSetupStatus(t, state.listenerStatus, {
+              sdk: appMethod,
+              off,
+              groupEnabled: Boolean(state.group)
+            })}
+          </p>
+        ) : null}
         {state?.status === 'awaiting-pair' ? (
           <BotFeishuPairingFields
             bot={bot}
@@ -328,37 +347,12 @@ export function BotFeishuSetup({
           </p>
         ) : null}
         {state?.pairingText ? (
-          <div className="space-y-2">
-            <code className="block select-all break-all rounded-md bg-muted p-2 text-xs">
-              {state.pairingText}
-            </code>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  void window.api.ui
-                    .writeClipboardText(state.pairingText!)
-                    .catch(() => setError(true))
-                }
-              >
-                {t('bots.feishu.copyCode', 'Copy code')}
-              </Button>
-              {state.appId && FEISHU_APP_ID.test(state.appId) ? (
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    openOwnedHttpLink(
-                      `https://applink.feishu.cn/client/bot/open?appId=${encodeURIComponent(state.appId!)}`,
-                      { sourceOwner, forceSystemBrowser: true }
-                    )
-                  }
-                >
-                  {t('bots.feishu.openDm', 'Open Feishu DM')}
-                </Button>
-              ) : null}
-            </div>
-          </div>
+          <BotFeishuPairingCode
+            text={state.pairingText}
+            appId={state.appId}
+            sourceOwner={sourceOwner}
+            onError={() => setError(true)}
+          />
         ) : null}
         {error ? (
           <p role="alert" className="text-xs text-destructive">
