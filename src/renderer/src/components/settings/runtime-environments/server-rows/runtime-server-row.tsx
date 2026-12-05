@@ -46,6 +46,7 @@ import {
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
+import { hasRemoteServerUpdateActionPhase } from '@/store/slices/runtime-host-updates/remote-server-update-eligibility'
 
 const NO_SSH_TARGETS: SshTarget[] = []
 const NO_DUPLICATES: readonly string[] = []
@@ -124,7 +125,7 @@ export function RuntimeServerRow({
   const repairable = row.repairRoute === 'access-link'
   // Revoked access-link tokens fail every Connect; only Re-pair can restore access.
   const canConnect = !(row.accessRevoked && repairable)
-  const updateActionable = remoteUpdate?.phase === 'available' || remoteUpdate?.phase === 'failed'
+  const updateActionable = hasRemoteServerUpdateActionPhase(remoteUpdate) && !row.updateWithdrawn
   const deployment = getOrcadSshDeployment(environment)
   const sshAccess = environment.sshAccess
   const pendingSshAccess = environment.pendingSshAccessOperation
@@ -189,13 +190,14 @@ export function RuntimeServerRow({
       row.descriptorStatus?.appVersion,
     t
   )
-  const availableText =
-    getRuntimeServerAvailableUpdateText(remoteUpdate, t) ??
-    (managed?.status?.availableUpdate
-      ? t('auto.components.settings.RemoteServerUpdateStatus.available', 'Update available')
-      : null)
+  const availableText = row.updateWithdrawn
+    ? null
+    : (getRuntimeServerAvailableUpdateText(remoteUpdate, t) ??
+      (managed?.status?.availableUpdate
+        ? t('auto.components.settings.RemoteServerUpdateStatus.available', 'Update available')
+        : null))
   const availableVersion =
-    remoteUpdate?.phase === 'available'
+    !row.updateWithdrawn && remoteUpdate?.phase === 'available'
       ? getRuntimeServerVersionText(undefined, remoteUpdate.targetVersion, t)
       : null
   const infoParts = [sshRoute ?? address, versionText].filter(Boolean)
@@ -284,11 +286,14 @@ export function RuntimeServerRow({
       </Button>
     ) : null
 
+  const managedRowProps = managed
+    ? { lifecycle: managed, forgettable: managedForgettable, updateWithdrawn: row.updateWithdrawn }
+    : null
   const showSshAccess = sshAccessApi !== null && !deployment && !pendingSshAccess
   const footer =
     pendingSshAccess ||
     expanded ||
-    (managed && managedServerHasConfirmation(managed, managedForgettable)) ? (
+    (managed && managedServerHasConfirmation(managed, managedForgettable, row.updateWithdrawn)) ? (
       <>
         {pendingSshAccess && sshAccessApi ? (
           <RuntimeSshAccessControl
@@ -298,9 +303,7 @@ export function RuntimeServerRow({
             onChanged={() => onChanged?.()}
           />
         ) : null}
-        {managed ? (
-          <ManagedServerConfirmations lifecycle={managed} forgettable={managedForgettable} />
-        ) : null}
+        {managedRowProps ? <ManagedServerConfirmations {...managedRowProps} /> : null}
         {expanded ? (
           <RuntimeServerRowDetails
             endpoint={endpoint}
@@ -363,11 +366,7 @@ export function RuntimeServerRow({
             actionBusy={actionBusy}
             isBusy={isBusy}
             connectDisabled={row.connectionState === 'checking'}
-            managedItems={
-              managed ? (
-                <ManagedServerMenuItems lifecycle={managed} forgettable={managedForgettable} />
-              ) : null
-            }
+            managedItems={managedRowProps ? <ManagedServerMenuItems {...managedRowProps} /> : null}
             onUpdate={() => openRemoteServerUpdateDialog(() => menuTriggerRef.current)}
             onConnect={() => onConnect(environment)}
             onDisconnect={() => onDisconnect(environment)}

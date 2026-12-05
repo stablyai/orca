@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { RuntimeAddServerMenu } from '../runtime-add-server-menu'
@@ -11,6 +12,7 @@ import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialo
 export function RuntimeServerListHeader(): React.JSX.Element {
   const t = useTranslate()
   const remoteServerUpdates = useAppStore((state) => state.remoteServerUpdates)
+  const actionable = useRemoteServerUpdateActionable()
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const { addButtonRef } = useRuntimeServersPage()
   const updateButtonRef = useRef<HTMLButtonElement>(null)
@@ -18,7 +20,7 @@ export function RuntimeServerListHeader(): React.JSX.Element {
     openRemoteServerUpdateDialog(() => updateButtonRef.current ?? addButtonRef.current)
   let availableCount = 0
   for (const entry of remoteServerUpdates.values()) {
-    if (entry.phase === 'available') {
+    if (entry.phase === 'available' && actionable(entry)) {
       availableCount += 1
     }
   }

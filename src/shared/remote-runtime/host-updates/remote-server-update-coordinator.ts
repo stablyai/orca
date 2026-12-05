@@ -122,14 +122,16 @@ export async function inspectRemoteServerUpdate(
           ...base,
           ...statusFields,
           phase: 'available',
-          targetVersion: checked.status.version
+          targetVersion: checked.status.version,
+          checkOptions
         }
       }
       return {
         ...base,
         ...statusFields,
         phase: 'current',
-        targetVersion: currentVersion
+        targetVersion: currentVersion,
+        checkOptions
       }
     } catch (error) {
       return {

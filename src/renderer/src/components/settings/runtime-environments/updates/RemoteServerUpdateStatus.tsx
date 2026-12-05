@@ -1,5 +1,13 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Download, Loader2, ServerOff, Wrench } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  Link2,
+  Loader2,
+  ServerOff,
+  Wrench
+} from 'lucide-react'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
@@ -68,23 +76,27 @@ function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
 
 export function RemoteServerUpdateStatus({
   entry,
-  compact = false
+  compact = false,
+  withdrawn = false
 }: {
   entry: RemoteServerUpdateEntry
   compact?: boolean
+  withdrawn?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const progress =
-    entry.phase === 'downloading' && entry.progress !== null
+    !withdrawn && entry.phase === 'downloading' && entry.progress !== null
       ? ` ${Math.round(entry.progress)}%`
       : ''
   return (
     <Badge
-      variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
+      variant={withdrawn ? 'comingSoon' : entry.phase === 'failed' ? 'destructive' : 'outline'}
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
-      {phaseIcon(entry.phase)}
-      {getRemoteServerUpdatePhaseLabel(entry.phase, t)}
+      {withdrawn ? <Link2 /> : phaseIcon(entry.phase)}
+      {withdrawn
+        ? t('runtime.health.repair', 'Re-pair needed')
+        : getRemoteServerUpdatePhaseLabel(entry.phase, t)}
       {progress}
     </Badge>
   )

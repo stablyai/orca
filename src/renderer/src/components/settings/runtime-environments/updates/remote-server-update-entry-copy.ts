@@ -24,7 +24,10 @@ export function getRemoteServerEntryHelp(
   t: Translate = translate
 ): string | null {
   if (entry.error) {
-    return entry.error
+    // A failed explicit attempt names its own target; the version line shows the current offer.
+    return entry.phase === 'failed' && entry.failedTargetVersion
+      ? `v${entry.failedTargetVersion} · ${entry.error}`
+      : entry.error
   }
   if (entry.phase === 'manual') {
     return getRemoteServerManualUpdateHelp(entry, t)

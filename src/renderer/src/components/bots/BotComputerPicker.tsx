@@ -17,6 +17,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { joinAndReconcileRemoteServerUpdates } from '@/runtime/hosts/updates/reconcile-uncovered-remote-server-updates'
 import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 const PENGUIN = <LinuxPenguinIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -64,19 +65,27 @@ export function BotComputerPicker({
     return () => setListing(false)
   }, [listOpen, setListing])
   // The update check asks every server, so it waits for the list, as it did behind New bot's Change.
-  const needsUpdateCheck =
-    listOpen &&
-    hosts.some(
-      (entry) =>
-        entry.blocked === 'no-bots' &&
-        entry.environmentId &&
-        !remoteServerUpdates.has(entry.environmentId)
-    )
+  const missingUpdateKey = listOpen
+    ? hosts
+        .filter(
+          (entry): entry is typeof entry & { environmentId: string } =>
+            entry.blocked === 'no-bots' &&
+            typeof entry.environmentId === 'string' &&
+            entry.environmentId.length > 0 &&
+            !remoteServerUpdates.has(entry.environmentId)
+        )
+        .map((entry) => entry.environmentId)
+        .join('\n')
+    : ''
   useEffect(() => {
-    if (needsUpdateCheck) {
-      void refreshUpdates()
+    if (!missingUpdateKey) {
+      return
     }
-  }, [needsUpdateCheck, refreshUpdates])
+    return joinAndReconcileRemoteServerUpdates({
+      refresh: refreshUpdates,
+      requestedIds: missingUpdateKey.split('\n')
+    })
+  }, [missingUpdateKey, refreshUpdates])
 
   const reconnect = (environmentId: string): void => {
     setReconnecting((previous) => new Set(previous).add(environmentId))

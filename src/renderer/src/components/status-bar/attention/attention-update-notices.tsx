@@ -117,11 +117,15 @@ export function appUpdateNotice(
   }
 }
 
-export function serverUpdatesNotice(
-  entries: readonly { phase: string }[],
+export function serverUpdatesNotice<TEntry extends { phase: string }>(
+  allEntries: readonly TEntry[],
   running: boolean,
-  t: Translate
+  t: Translate,
+  isWithdrawn: (entry: TEntry) => boolean = () => false
 ): AttentionUpdateNotice | null {
+  // Running or idle, one rule: every failure on a server still paired counts, the same as the
+  // Servers summary, so the number does not change when the run ends.
+  const entries = allEntries.filter((entry) => !isWithdrawn(entry))
   const failed = entries.filter((entry) => entry.phase === 'failed').length
   const updated = entries.filter((entry) => entry.phase === 'updated').length
   if (!running && failed === 0 && updated === 0) {

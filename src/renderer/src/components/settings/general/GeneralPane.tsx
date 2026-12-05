@@ -1,7 +1,9 @@
 import type React from 'react'
 import { useEffect, useRef } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { useAppStore } from '../../../store/index'
+import { joinAndReconcileRemoteServerUpdates } from '@/runtime/hosts/updates/reconcile-uncovered-remote-server-updates'
 import { CliSection } from '../cli/install/CliSection'
 import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSection'
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
@@ -79,15 +81,34 @@ type GeneralPaneProps = {
 export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   const query = useAppStore((state) => state.settingsSearchQuery)
   const refreshRemoteUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
-  const remoteUpdatesRequested = useRef(false)
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const listedIdsKey = runtimeEnvironments
+    .filter(isListedRemoteServer)
+    .map((environment) => environment.id)
+    .join('\n')
+  const remoteUpdatesSettled = useRef(false)
   const showAbout =
     !props.subPage && matchesSettingsSearch(query, getGeneralUpdatesCardSearchEntries())
   useEffect(() => {
-    if (showAbout && !remoteUpdatesRequested.current) {
-      remoteUpdatesRequested.current = true
-      void refreshRemoteUpdates()
+    if (!showAbout) {
+      return
     }
-  }, [showAbout, refreshRemoteUpdates])
+    const listedIds = listedIdsKey ? listedIdsKey.split('\n') : []
+    const updates = useAppStore.getState().remoteServerUpdates
+    const allCovered = listedIds.every((id) => {
+      const entry = updates.get(id)
+      return Boolean(entry && entry.phase !== 'checking')
+    })
+    if (remoteUpdatesSettled.current && allCovered) {
+      return
+    }
+    return joinAndReconcileRemoteServerUpdates({
+      refresh: refreshRemoteUpdates,
+      onSettled: () => {
+        remoteUpdatesSettled.current = true
+      }
+    })
+  }, [showAbout, listedIdsKey, refreshRemoteUpdates])
   return <GeneralPaneView key={props.subPage ?? 'root'} {...props} query={query} />
 }
 

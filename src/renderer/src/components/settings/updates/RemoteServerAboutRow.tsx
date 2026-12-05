@@ -14,6 +14,7 @@ import {
 } from '../runtime-environments/updates/remote-server-update-entry-copy'
 import { MiddleEllipsisLabel } from '../../new-workspace/run-target/MiddleEllipsisLabel'
 import { ServerRestartButton } from './ServerRestartButton'
+import { isRemoteServerUpdateRetry } from '@/store/slices/runtime-host-updates/remote-server-update-eligibility'
 import {
   UPDATING_PHASES,
   getServerRestartQuestion,
@@ -44,7 +45,16 @@ function statusDotClass(entry: RemoteServerUpdateEntry): string {
   }
 }
 
-function StatusGlyph({ entry }: { entry: RemoteServerUpdateEntry }): React.JSX.Element {
+function StatusGlyph({
+  entry,
+  withdrawn
+}: {
+  entry: RemoteServerUpdateEntry
+  withdrawn: boolean
+}): React.JSX.Element {
+  if (withdrawn) {
+    return <span className="size-2 rounded-full bg-muted-foreground" />
+  }
   if (entry.phase === 'checking' || UPDATING_PHASES.has(entry.phase)) {
     return <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
   }
@@ -79,6 +89,8 @@ function statusText(
 
 export function RemoteServerAboutRow({
   entry,
+  canUpdate,
+  withdrawn = false,
   armed,
   disabled,
   onArm,
@@ -86,6 +98,9 @@ export function RemoteServerAboutRow({
   onConfirm
 }: {
   entry: RemoteServerUpdateEntry
+  /** Matches Start's eligibility so withdrawn or non-automatic rows never offer Update/Retry. */
+  canUpdate: boolean
+  withdrawn?: boolean
   armed: boolean
   /** Updates can't start right now (one is running, or the list's fresh check isn't in). */
   disabled: boolean
@@ -96,19 +111,26 @@ export function RemoteServerAboutRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const errorId = useId()
-  const failed = entry.phase === 'failed'
-  const help = getRemoteServerEntryHelp(entry, t)
-  const version = getRemoteServerVersionDescription(entry, t)
+  const failed = !withdrawn && entry.phase === 'failed'
+  // A kept diagnostic whose fresh offer is another build installs that offer: "Update", not "Retry".
+  const retry = failed && isRemoteServerUpdateRetry(entry)
+  const help = withdrawn ? null : getRemoteServerEntryHelp(entry, t)
+  const version = getRemoteServerVersionDescription(
+    withdrawn ? { ...entry, targetVersion: null } : entry,
+    t
+  )
   // Manual and restarting help are long sentences; the status on the right already says it.
   const sub =
     help && entry.phase !== 'manual' && entry.phase !== 'restarting' && !failed
       ? `${version} · ${help}`
       : version
   const progress =
-    entry.phase === 'downloading' && entry.progress !== null
+    !withdrawn && entry.phase === 'downloading' && entry.progress !== null
       ? Math.max(0, Math.min(100, Math.round(entry.progress)))
       : null
-  const status = statusText(entry, t, intlLocale)
+  const status = withdrawn
+    ? t('runtime.health.repair', 'Re-pair needed')
+    : statusText(entry, t, intlLocale)
   const manualHelpTitle = t('settings.about.servers.manualHelp', 'Manual update for {{name}}', {
     name: entry.name
   })
@@ -154,7 +176,7 @@ export function RemoteServerAboutRow({
         aria-hidden
         className="col-start-1 row-start-1 row-end-3 grid size-3.5 place-items-center"
       >
-        <StatusGlyph entry={entry} />
+        <StatusGlyph entry={entry} withdrawn={withdrawn} />
       </span>
       {/* Shortened in the middle so hosts sharing a long prefix stay distinguishable. */}
       <div title={entry.name} className="col-start-2 row-start-1 flex min-w-0 text-sm">
@@ -173,10 +195,10 @@ export function RemoteServerAboutRow({
         ) : null}
       </div>
       <div className="col-start-3 row-start-1 row-end-3 flex justify-end @max-xs/about-servers:row-end-2">
-        {entry.phase === 'available' || failed ? (
+        {canUpdate ? (
           <ServerRestartButton
             label={
-              failed
+              retry
                 ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
                 : t('settings.about.action.update', 'Update')
             }
@@ -187,7 +209,7 @@ export function RemoteServerAboutRow({
             confirmBlocked={disabled}
             target={entry.name}
             restingName={
-              failed
+              retry
                 ? t('settings.about.servers.retryOne', 'Retry {{name}}', { name: entry.name })
                 : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
             }
@@ -196,7 +218,7 @@ export function RemoteServerAboutRow({
             onDisarm={onDisarm}
             onConfirm={onConfirm}
           />
-        ) : entry.phase === 'manual' && help ? (
+        ) : !withdrawn && entry.phase === 'manual' && help ? (
           // The install procedure is a long, host-specific sentence; it opens from the status.
           <span className="shrink-0 whitespace-nowrap text-settings-detail">
             <Popover>

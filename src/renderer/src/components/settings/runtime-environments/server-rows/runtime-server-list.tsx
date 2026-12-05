@@ -7,6 +7,7 @@ import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runti
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { duplicatePairedServerNames } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
@@ -27,7 +28,18 @@ function ManagedRuntimeServerRow({
   api: ManagedOrcadPreloadApi
   onChanged: () => void
 }): React.JSX.Element {
-  const lifecycle = useManagedServerLifecycle({ api, environment: props.environment, onChanged })
+  const refreshRemoteServerUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
+  const lifecycle = useManagedServerLifecycle({
+    api,
+    environment: props.environment,
+    onChanged,
+    // Why: the shared update entry predates this update; refresh only this server's entry.
+    onUpdateSettled: () =>
+      void refreshRemoteServerUpdates(undefined, {
+        environmentIds: [props.environment.id],
+        preserveFailureDetails: true
+      }).catch(() => {})
+  })
   return <RuntimeServerRow {...props} managed={lifecycle} onChanged={onChanged} />
 }
 
