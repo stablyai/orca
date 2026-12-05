@@ -11,7 +11,7 @@ reviews:
           Fail if any of them appears to show real user data: real chat or agent conversations,
           real repository, project or workspace names, real file paths or usernames in paths,
           email addresses, account names or avatars, API keys or tokens, or customer data.
-          Pass if there are no images, or if every image clearly uses seeded test profile data,
-          fixtures, mockups, or has real data cropped or blurred.
+          Pass if there are no images, GIFs or videos, or if every one clearly uses seeded test
+          profile data, fixtures, mockups, or has real data cropped or blurred.
           On failure, ask the author to replace the capture with one from a dev build with a
           seeded test profile, fixtures or mockups.
