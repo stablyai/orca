@@ -38,6 +38,7 @@ import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragOverlay } from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { useBotsEnabled } from '@/lib/bot-catalog'
+import { useSidebarBotsSectionShown } from '@/components/bots/sidebar-bots-section-shown'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
@@ -118,6 +119,7 @@ function Sidebar({
   const setAgentGroupBy = useAppStore((s) => s.setAgentsGroupBy)
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
+  const [activityCountTarget, setActivityCountTarget] = React.useState<HTMLSpanElement | null>(null)
   const [projectsCollapseTarget, setProjectsCollapseTarget] = React.useState<HTMLDivElement | null>(
     null
   )
@@ -207,7 +209,7 @@ function Sidebar({
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } })
   )
-  const botsShown = sidebarBody !== 'agents' && botsEnabled
+  const botsShown = useSidebarBotsSectionShown(sidebarBody !== 'agents' && botsEnabled)
   // Projects folds only when Bots is shown, so turning bots off always brings the list back.
   const projectsCollapsed = useAppStore(
     (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
@@ -240,6 +242,7 @@ function Sidebar({
         activityTooltipTarget={setAgentBadgeTooltipTarget}
         onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
         activityOptionsTarget={setAgentOptionsTarget}
+        activityCountTarget={setActivityCountTarget}
         collapsible={botsShown}
         projectsCollapseTarget={setProjectsCollapseTarget}
       />
@@ -259,6 +262,7 @@ function Sidebar({
             query={agentQuery}
             setQuery={setAgentQuery}
             optionsTarget={agentOptionsTarget}
+            countTarget={activityCountTarget}
             badgeTarget={agentBadgeTarget}
             badgeTooltipTarget={agentBadgeTooltipTarget}
             scrollTopRef={agentsScrollTopRef}

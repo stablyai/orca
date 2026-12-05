@@ -44,6 +44,7 @@ import type {
 } from '../session-scanner-types'
 import {
   AI_VAULT_SCOPE_CWD_SOURCES,
+  matchesScopeCwd,
   scopeOnlyScan,
   scopeWalksAgentFiles
 } from './session-scope-cwd'
@@ -298,7 +299,7 @@ async function mayBeInScope(
     }
     known = resolve()
   }
-  return typeof known === 'string' || (known.cwd !== null && inScope(known.cwd, file.path))
+  return typeof known === 'string' || matchesScopeCwd(candidate, known.cwd, inScope, signal)
 }
 
 function stampMatchesFile(

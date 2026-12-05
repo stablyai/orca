@@ -63,7 +63,8 @@ export function MobileDocumentPreview({
   media,
   kind
 }: {
-  media: MobileFileMedia
+  /** A workspace file, or a chat attachment in the host's attachment store. */
+  media: Pick<MobileFileMedia, 'worktreeId' | 'relativePath'> | { attachmentPath: string }
   kind: DocumentKind
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
@@ -92,16 +93,22 @@ export function MobileDocumentPreview({
       settle({ status: 'idle' })
     }
     setState({ status: 'opening' })
-    opener.open({ worktreeId: media.worktreeId, relativePath: media.relativePath }).then(
-      () => settle({ status: 'idle' }),
-      (error: unknown) =>
-        settle({
-          status: 'failed',
-          message: error instanceof Error ? error.message : openFailedCopy(kind),
-          retryable: !(error instanceof DocumentOpenRefusedError),
-          hostOutdated: error instanceof DocumentHostOutdatedError
-        })
-    )
+    opener
+      .open(
+        'attachmentPath' in media
+          ? { attachmentPath: media.attachmentPath }
+          : { worktreeId: media.worktreeId, relativePath: media.relativePath }
+      )
+      .then(
+        () => settle({ status: 'idle' }),
+        (error: unknown) =>
+          settle({
+            status: 'failed',
+            message: error instanceof Error ? error.message : openFailedCopy(kind),
+            retryable: !(error instanceof DocumentOpenRefusedError),
+            hostOutdated: error instanceof DocumentHostOutdatedError
+          })
+      )
   }
   // Hidden stack screens stay mounted, so blur, unmount and app backgrounding stop an open still downloading.
   useFocusEffect(useCallback(() => () => stopPending.current?.(), []))
