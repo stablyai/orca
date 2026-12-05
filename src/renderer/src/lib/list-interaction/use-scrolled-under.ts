@@ -13,7 +13,11 @@ export function useScrolledUnder(): [RefObject<HTMLDivElement | null>, boolean] 
     }
     // A zero-height sentinel stops intersecting on the first positive scroll offset.
     const observer = new IntersectionObserver(
-      ([entry]) => setScrolledUnder(entry ? !entry.isIntersecting : false),
+      (entries) => {
+        // Batched records arrive oldest first; the last one is the current state.
+        const entry = entries.at(-1)
+        setScrolledUnder(entry ? !entry.isIntersecting : false)
+      },
       { root }
     )
     observer.observe(node)

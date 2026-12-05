@@ -1831,9 +1831,9 @@ html.native-shell .app-layout {
   transform: translateX(-50%);
 }
 
-/* Right sidebar handle overlays the panel's left border (x = 0..1px); center the band on that 1px seam. */
+/* The right sidebar handle sits on the pane-card gap before its card; center the band in that gap. */
 .panel-drag-handle.is-vertical.is-edge-left > .panel-drag-handle-band {
-  left: 0.5px;
+  left: calc(var(--pane-card-gap) / 2);
 }
 
 .panel-drag-handle.is-horizontal > .panel-drag-handle-band {
@@ -1871,7 +1871,7 @@ html.native-shell .app-layout {
   transform: translateY(-50%);
 }
 
-/* The right sidebar's borderLeft paints the resting 1px line, and card gutters have none; reveal the handle line only when active. */
+/* Card edges paint the resting lines beside the right sidebar gap and card gutters; reveal the handle line only when active. */
 .panel-drag-handle:is(.is-edge-left, .is-gutter) > .panel-drag-handle-band::before {
   background-color: color-mix(
     in srgb,

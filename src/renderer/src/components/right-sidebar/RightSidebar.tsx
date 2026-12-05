@@ -47,6 +47,7 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { ActivityBarPositionMenuHost } from './activity-bar/lazy-activity-bar-position-menu'
 import { useActivityBarContextPlugin } from './activity-bar/use-activity-bar-context-plugin'
 import { RightSidebarTopActivityBar } from './activity-bar/right-sidebar-top-activity-bar'
+import { RightSidebarPanelCard } from './layout/right-sidebar-panel-card'
 import { cancelActivityBarFocusHandoff } from './activity-bar/activity-bar-focus-handoff'
 import { activityBarDragAnnouncements } from './activity-bar/activity-bar-drag-announcements'
 import {
@@ -281,6 +282,21 @@ function RightSidebarInner(): React.JSX.Element {
     </Tooltip>
   ) : null
 
+  const topActivityBarProps = {
+    hasDesktopWindowChrome,
+    topActivityStripRef,
+    topActivityLayout,
+    effectiveTab,
+    onSelectTab: selectActivityTab,
+    checksStatus,
+    closeButton,
+    activityBarPosition,
+    onChangeActivityBarPosition: setActivityBarPosition,
+    arrangementItems: orderedItems,
+    hiddenActiveItem,
+    isBotPage
+  }
+
   return (
     <DndContext
       sensors={sensors}
@@ -321,20 +337,7 @@ function RightSidebarInner(): React.JSX.Element {
       >
         <div className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden" {...seamBand}>
           {activityBarPosition === 'top' ? (
-            <RightSidebarTopActivityBar
-              hasDesktopWindowChrome={hasDesktopWindowChrome}
-              topActivityStripRef={topActivityStripRef}
-              topActivityLayout={topActivityLayout}
-              effectiveTab={effectiveTab}
-              onSelectTab={selectActivityTab}
-              checksStatus={checksStatus}
-              closeButton={closeButton}
-              activityBarPosition={activityBarPosition}
-              onChangeActivityBarPosition={setActivityBarPosition}
-              arrangementItems={orderedItems}
-              hiddenActiveItem={hiddenActiveItem}
-              isBotPage={isBotPage}
-            />
+            <RightSidebarTopActivityBar {...topActivityBarProps} />
           ) : (
             /* The 40px activity bar absorbs part of the 138px window-control overlay; inset the header by the remaining 98px. */
             <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between px-3 right-sidebar-header-side-inset right-sidebar-header-drag">
@@ -347,16 +350,13 @@ function RightSidebarInner(): React.JSX.Element {
             </div>
           )}
 
-          {/* The panel is a card on the canvas like the pane cards; it reaches the window edge unless the side strip sits there. */}
-          <div
-            className={cn(
-              'ml-pane-card-gap flex min-h-0 flex-1 flex-col overflow-hidden border border-sidebar-border bg-sidebar',
-              activityBarPosition === 'side' ? 'rounded-md' : 'rounded-l-md border-r-0'
-            )}
-          >
+          <RightSidebarPanelCard activityBarPosition={activityBarPosition}>
+            {activityBarPosition === 'top' && hasDesktopWindowChrome ? (
+              <RightSidebarTopActivityBar {...topActivityBarProps} placement="card" />
+            ) : null}
             {shownPluginPanel ? null : panelContent}
             <RetainedPluginPanels shownTabKey={shownPluginPanel} />
-          </div>
+          </RightSidebarPanelCard>
         </div>
 
         {rightSidebarOpen ? (
