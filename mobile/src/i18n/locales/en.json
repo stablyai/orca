@@ -3766,6 +3766,7 @@
     "notice": {
       "stoppedManually": "Stopped manually",
       "compaction": "Context compacted",
+      "idleCompaction": "Context compacted while idle",
       "contextCleared": "Context cleared",
       "plan": "Plan",
       "botCreated": "Bot created",

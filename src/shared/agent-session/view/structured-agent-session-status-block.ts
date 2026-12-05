@@ -100,6 +100,7 @@ export function structuredAgentSessionStatusBlock(
           }
         }
       : {}),
+    ...(body.compaction?.idle === true ? { compaction: { idle: true as const } } : {}),
     ...(failure?.kind === 'usageLimitReached' && turnScope?.kind === 'turn'
       ? { usageLimitTurnItemId: turnScope.turnItemId }
       : {}),
