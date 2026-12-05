@@ -42,7 +42,11 @@ type PointerSubmitDependencies = {
   verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
   armDeliveryRecheck?: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
-  settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
+  settle: (
+    ptyId: string,
+    flight: OrchestrationMailboxDeliveryFlight,
+    excludedMailbox?: string | null
+  ) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
 } & OrchestrationPointerSubmitCheck
 
@@ -245,7 +249,11 @@ export function submitOrchestrationMailboxPointer(
                 input.flight
               )
       }
-      deps.settle(input.ptyId, input.flight)
+      deps.settle(
+        input.ptyId,
+        input.flight,
+        clearAndRedrive && !redriveClearedPointer ? input.mailboxHandle : undefined
+      )
       if (
         released &&
         rollbackPersisted &&

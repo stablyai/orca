@@ -610,6 +610,11 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       pty.lastAgentStatus = 'idle'
 
+      // New mail arrives while the deferred flight is stuck in unreadable retries, parking the same
+      // mailbox behind it; hitting the cap must NOT drain-restage a second pointer into the stuck pane.
+      insertDirectRunMessage(db, run.id, 'Parked while unreadable')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+
       // Advance past 15 * 2 s bounded unreadable resumes: flight must release cleanly without Enter,
       // without delivered_at, and without leaving a permanent polling timer behind.
       await vi.advanceTimersByTimeAsync(35_000)

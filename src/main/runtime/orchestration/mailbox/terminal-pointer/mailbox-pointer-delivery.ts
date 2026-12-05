@@ -11,7 +11,7 @@ import {
 } from '../routing/mailbox-owner'
 import {
   OrchestrationMailboxPointerState,
-  type OrchestrationMailboxDeliveryFlight
+  type OrchestrationMailboxDeliveryFlight as Flight
 } from './mailbox-pointer-state'
 import {
   releaseStaleActiveMailboxWatermark,
@@ -161,7 +161,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       messages: unread,
       heldDeliveryId,
       newestSequence,
-      settle: (ptyId, flight) => this.settle(ptyId, flight),
+      settle: (ptyId, flight, excludedMailbox) => this.settle(ptyId, flight, excludedMailbox),
       redrive: (redriveMailbox, force) => this.redrive(redriveMailbox, force)
     })
   }
@@ -289,27 +289,27 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     return 'resumed'
   }
 
-  private settle(ptyId: string, flight: OrchestrationMailboxDeliveryFlight): void {
+  private settle(ptyId: string, flight: Flight, excludedMailbox?: string | null): void {
     const parked = this.state.settleFlight(ptyId, flight)
     noteQuestionEdge({ kind: 'pane', ptyId })
-    this.drainParkedDeliveries(ptyId, parked)
+    this.drainParkedDeliveries(ptyId, parked, excludedMailbox)
   }
 
   private drainParkedDeliveries(
     ptyId: string,
     parked: ReadonlyMap<string, ReadonlySet<string> | undefined> | null,
-    excludedMailbox?: string | null
+    excluded?: string | null
   ): void {
     if (!parked) {
       return
     }
     const current = this.deps.getTerminal(ptyId)
     for (const [mailboxHandle, reservedTypes] of parked) {
-      if (current && mailboxHandle !== excludedMailbox) {
+      if (current && mailboxHandle !== excluded) {
         this.deliver(current, { mailboxHandle, reservedTypes })
       } else {
         this.parkRedelivery(mailboxHandle, reservedTypes)
-        if (mailboxHandle !== excludedMailbox) {
+        if (mailboxHandle !== excluded) {
           this.redrive(mailboxHandle)
         }
       }
