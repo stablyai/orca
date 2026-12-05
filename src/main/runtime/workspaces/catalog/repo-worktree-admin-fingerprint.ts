@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -18,43 +18,17 @@ import {
   WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
   WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
 } from './worktree-scan-admin-budget'
+import {
+  isMissingEntryError,
+  joinLeaf,
+  MISSING,
+  readExistenceStamp,
+  readFileStamp,
+  readTrimmedFile
+} from './repo-worktree-admin-file-stamps'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
 const FIELD_SEPARATOR = '\u0000'
-const MISSING = '-'
-const PATH_SEP = path.sep
-
-function joinLeaf(dir: string, leaf: string): string {
-  const len = dir.length
-  if (len === 0) {
-    return leaf
-  }
-  const last = dir.charCodeAt(len - 1)
-  if (last === 0x2f || (PATH_SEP === '\\' && last === 0x5c)) {
-    return `${dir}${leaf}`
-  }
-  return `${dir}${PATH_SEP}${leaf}`
-}
-
-function isAsciiWhitespace(b: number): boolean {
-  return b === 0x20 || (b >= 0x09 && b <= 0x0d)
-}
-
-function decodeTrimmedUtf8(buf: Buffer): string {
-  let start = 0
-  let end = buf.length
-  while (start < end && isAsciiWhitespace(buf[start])) {
-    start += 1
-  }
-  while (end > start && isAsciiWhitespace(buf[end - 1])) {
-    end -= 1
-  }
-  if (start === end) {
-    return ''
-  }
-  const text = buf.toString('utf8', start, end)
-  return buf[start] >= 0x80 || buf[end - 1] >= 0x80 ? text.trim() : text
-}
 // Bound per-repo filesystem probes through the shared background semaphore so large repos cannot saturate libuv.
 const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 // Above this threshold, native events cover linked metadata and the probe only checks checkout existence.
@@ -325,45 +299,4 @@ async function readLinkedWorktreeNames(adminDir: string): Promise<string[]> {
     }
     throw err
   }
-}
-
-async function readTrimmedFile(filePath: string): Promise<string | null> {
-  try {
-    const trimmed = decodeTrimmedUtf8(await readFile(filePath))
-    return trimmed.length > 0 ? trimmed : null
-  } catch (err) {
-    if (isMissingEntryError(err)) {
-      return null
-    }
-    throw err
-  }
-}
-
-async function readFileStamp(filePath: string): Promise<string> {
-  try {
-    const stats = await stat(filePath)
-    return `${stats.mtimeMs}:${stats.size}`
-  } catch (err) {
-    if (isMissingEntryError(err)) {
-      return MISSING
-    }
-    throw err
-  }
-}
-
-async function readExistenceStamp(targetPath: string): Promise<string> {
-  try {
-    await stat(targetPath)
-    return 'y'
-  } catch (err) {
-    if (isMissingEntryError(err)) {
-      return 'n'
-    }
-    throw err
-  }
-}
-
-function isMissingEntryError(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }

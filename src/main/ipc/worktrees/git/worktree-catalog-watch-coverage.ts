@@ -19,3 +19,21 @@ export function dropWorktreeCatalogWatchCoverage(commonDir: string, token: numbe
 export function readWorktreeCatalogWatchCoverage(commonDir: string): number | undefined {
   return coverage.get(normalizeWatchKey(commonDir))
 }
+
+export function createWorktreeCatalogWatchCoverage(commonDir: string): {
+  arm: () => void
+  drop: () => void
+} {
+  let token: number | undefined
+  return {
+    arm: () => {
+      token = armWorktreeCatalogWatchCoverage(commonDir)
+    },
+    drop: () => {
+      if (token !== undefined) {
+        dropWorktreeCatalogWatchCoverage(commonDir, token)
+        token = undefined
+      }
+    }
+  }
+}

@@ -13,10 +13,7 @@ import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-
 import { onRepoActivity } from './worktree-activity-signal'
 import { startGitCommonPolling } from './worktree-git-common-polling'
 import { createNativeUpgradePoll } from './worktree-git-common-native-upgrade-poll'
-import {
-  armWorktreeCatalogWatchCoverage,
-  dropWorktreeCatalogWatchCoverage
-} from './worktree-catalog-watch-coverage'
+import { createWorktreeCatalogWatchCoverage } from './worktree-catalog-watch-coverage'
 
 // Isolate native watchers in children: unsubscribe races can corrupt the host heap when prune deletes a root (#8732).
 
@@ -43,12 +40,12 @@ export async function startGitCommonNarrowWatch(
   let parkedWhileHidden = false
   let usingPollingFallback = false
   let nativeSubscriptionGeneration = 0
-  let coverageToken: number | undefined
-  const dropCoverage = (): void => {
-    if (coverageToken !== undefined) {
-      dropWorktreeCatalogWatchCoverage(target.path, coverageToken)
-      coverageToken = undefined
-    }
+  const coverage = createWorktreeCatalogWatchCoverage(target.path)
+  const unsubscribeCurrent = (): Promise<void> | undefined => {
+    coverage.drop()
+    const current = subscription
+    subscription = null
+    return current?.unsubscribe().catch(() => {})
   }
   const reconciliation = createGitCommonWatchReconciliation({
     commonDirPath: target.path,
@@ -57,13 +54,8 @@ export async function startGitCommonNarrowWatch(
     canStart: () => !disposed && !usingPollingFallback && subscription !== null,
     shouldKeep: () => !disposed && !usingPollingFallback,
     onRootReplacement: () => {
-      dropCoverage()
       nativeSubscriptionGeneration++
-      const current = subscription
-      subscription = null
-      if (current) {
-        void current.unsubscribe().catch(() => {})
-      }
+      void unsubscribeCurrent()
       armExistencePoll()
     },
     onEvents,
@@ -84,7 +76,6 @@ export async function startGitCommonNarrowWatch(
 
   const ensurePollingFallback = (): Promise<void> =>
     pollingFallback.run(() => {
-      dropCoverage()
       stopExistencePoll()
       usingPollingFallback = true
       return reconciliation
@@ -206,16 +197,11 @@ export async function startGitCommonNarrowWatch(
     const generation = ++nativeSubscriptionGeneration
     let active = true
     const teardown = (): void => {
-      dropCoverage()
       active = false
       if (generation === nativeSubscriptionGeneration) {
         nativeSubscriptionGeneration++
       }
-      const current = subscription
-      subscription = null
-      if (current) {
-        void current.unsubscribe().catch(() => {})
-      }
+      void unsubscribeCurrent()
     }
     const teardownAndRearm = (): void => {
       teardown()
@@ -293,7 +279,7 @@ export async function startGitCommonNarrowWatch(
         return active || subscription !== null
       }
       subscription = { unsubscribe: () => sub.unsubscribe() }
-      coverageToken = armWorktreeCatalogWatchCoverage(target.path)
+      coverage.arm()
       return true
     } catch (error) {
       if (disposed || generation !== nativeSubscriptionGeneration) {
@@ -320,19 +306,14 @@ export async function startGitCommonNarrowWatch(
     syncRepos: () => reconciliation.syncRepoIds(),
     unsubscribe: async () => {
       disposed = true
-      dropCoverage()
+      coverage.drop()
       stop.abort()
       stopExistencePoll()
       upgradePoll.stop()
       unsubscribeVisibility()
       await pollingFallback.pending()?.catch(() => {})
       nativeSubscriptionGeneration++
-      const current = subscription
-      subscription = null
-      await Promise.all([
-        current?.unsubscribe().catch(() => {}),
-        reconciliation.unsubscribe().catch(() => {})
-      ])
+      await Promise.all([unsubscribeCurrent(), reconciliation.unsubscribe().catch(() => {})])
     }
   }
 }
