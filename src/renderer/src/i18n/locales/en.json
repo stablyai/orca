@@ -22425,7 +22425,10 @@
           "triedSearch": "Tried to search",
           "triedList": "Tried to list",
           "triedFetch": "Tried to fetch",
-          "triedSearchWeb": "Tried to search the web"
+          "triedSearchWeb": "Tried to search the web",
+          "plan": "Updated the plan",
+          "task": "Task",
+          "scheduled": "Scheduled"
         },
         "runBrowserOne": "Used the browser",
         "runPlanOne": "Updated the plan",

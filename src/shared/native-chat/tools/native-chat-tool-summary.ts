@@ -6,6 +6,7 @@ import {
 import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 import * as textSlice from '../../text/surrogate-safe-text-slice'
+import { aliasToolInputKeys } from './native-chat-tool-input-alias'
 
 const MAX_PREVIEW_STRING_INPUT = 160
 const MAX_PREVIEW_COLLECTION_ITEMS = 8
@@ -178,10 +179,11 @@ function isToolInputRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** Decode Codex JSON-string arguments for structural readers; retain prose strings. */
+/** Decode Codex JSON-string arguments for structural readers, and map Gemini/agy's capitalised keys
+ *  to the spellings the rows read; prose strings come back as they are. */
 export function normalizeToolInput(input: unknown): unknown {
   if (typeof input !== 'string') {
-    return input
+    return aliasToolInputKeys(input)
   }
   const first = input.trimStart()[0]
   if (first !== '{' && first !== '[') {
@@ -189,7 +191,7 @@ export function normalizeToolInput(input: unknown): unknown {
   }
   try {
     const parsed: unknown = JSON.parse(input)
-    return parsed !== null && typeof parsed === 'object' ? parsed : input
+    return parsed !== null && typeof parsed === 'object' ? aliasToolInputKeys(parsed) : input
   } catch {
     return input
   }
