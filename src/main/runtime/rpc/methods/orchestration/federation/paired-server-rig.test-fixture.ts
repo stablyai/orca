@@ -98,6 +98,8 @@ export function usePairedServerRig() {
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
     vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+    // Each side is its own Orca; the real read goes to disk and outlives a test's database.
+    vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue(`install_${name}`)
     runtime.setOrchestrationDb(db)
     return {
       db,

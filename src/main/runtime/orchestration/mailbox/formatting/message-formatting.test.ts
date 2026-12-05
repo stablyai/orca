@@ -69,21 +69,29 @@ describe('the mail header', () => {
   it("names a paired computer's bot, or an agent there, never its raw address", () => {
     const fromBot = message({
       from_handle: PAIRED_LABEL,
-      answer_sender_snapshot: peerMailSenderSnapshot(PAIRED_LABEL, {
-        name: 'Fix the sidebar',
-        computer: 'MacBook Pro (7)',
-        bot: { id: 'eng', name: 'Eng-Bot-Builder', avatar: null }
-      })
+      answer_sender_snapshot: peerMailSenderSnapshot(
+        PAIRED_LABEL,
+        {
+          name: 'Fix the sidebar',
+          computer: 'MacBook Pro (7)',
+          bot: { id: 'eng', name: 'Eng-Bot-Builder', avatar: null }
+        },
+        undefined
+      )
     })
     expect(header(fromBot, linkedPeer(fromBot))).toBe(
       '──── From: Eng-Bot-Builder on MacBook Pro (7) (handoff) ────'
     )
     const fromAgent = message({
       from_handle: PAIRED_LABEL,
-      answer_sender_snapshot: peerMailSenderSnapshot(PAIRED_LABEL, {
-        name: 'Fix RAM',
-        computer: "Brennan's MacBook Pro"
-      })
+      answer_sender_snapshot: peerMailSenderSnapshot(
+        PAIRED_LABEL,
+        {
+          name: 'Fix RAM',
+          computer: "Brennan's MacBook Pro"
+        },
+        undefined
+      )
     })
     expect(header(fromAgent, linkedPeer(fromAgent))).toBe(
       "──── From: an agent on Brennan's MacBook Pro (handoff) ────"
@@ -110,11 +118,15 @@ describe('the mail header', () => {
   it("names a paired bot request as its own record does, over the sender's own snapshot", () => {
     const pulled = message({
       from_handle: PAIRED_LABEL,
-      answer_sender_snapshot: peerMailSenderSnapshot(PAIRED_LABEL, {
-        name: 'Ranger',
-        computer: 'Lab Mac',
-        bot: { id: 'ranger', name: 'Ranger', avatar: null }
-      })
+      answer_sender_snapshot: peerMailSenderSnapshot(
+        PAIRED_LABEL,
+        {
+          name: 'Ranger',
+          computer: 'Lab Mac',
+          bot: { id: 'ranger', name: 'Ranger', avatar: null }
+        },
+        undefined
+      )
     })
     const recorded = (
       record: Pick<
@@ -143,11 +155,15 @@ describe('the mail header', () => {
   it('names a paired sender from records saved in the older shapes', () => {
     const row = message({
       from_handle: PAIRED_LABEL,
-      answer_sender_snapshot: peerMailSenderSnapshot(PAIRED_LABEL, {
-        name: 'Ranger',
-        computer: 'Lab Mac',
-        bot: { id: 'ranger', name: 'Ranger', avatar: null }
-      })
+      answer_sender_snapshot: peerMailSenderSnapshot(
+        PAIRED_LABEL,
+        {
+          name: 'Ranger',
+          computer: 'Lab Mac',
+          bot: { id: 'ranger', name: 'Ranger', avatar: null }
+        },
+        undefined
+      )
     })
     const saved = (record: string): MessageFormattingOptions => ({
       peerMail: {
@@ -189,14 +205,62 @@ describe('the mail header', () => {
     const row = message({
       from_handle: PAIRED_LABEL,
       priority: 'high',
-      answer_sender_snapshot: peerMailSenderSnapshot(PAIRED_LABEL, {
-        name: null,
-        computer: 'MacBook Pro (7)'
-      })
+      answer_sender_snapshot: peerMailSenderSnapshot(
+        PAIRED_LABEL,
+        {
+          name: null,
+          computer: 'MacBook Pro (7)'
+        },
+        undefined
+      )
     })
     const { text, content } = formatMessageBannerWithContent(row, linkedPeer(row))
     expect(text.split('\n')[0]).toBe('──── From: an agent on MacBook Pro (7) [HIGH] (handoff) ────')
     expect(text.slice(...content.subject)).toBe(row.subject)
     expect(text.slice(...content.body!)).toBe(row.body)
+  })
+})
+
+function row(fields: Partial<MessageRow>): MessageRow {
+  return {
+    id: 'msg_1',
+    run_id: 'run_1',
+    from_handle: 'dispatch:d1',
+    to_handle: 'term_coordinator',
+    subject: 'Re: Question',
+    body: 'Use the second plan.',
+    type: 'status',
+    priority: 'normal',
+    thread_id: null,
+    payload: null,
+    read: 0,
+    sequence: 1,
+    created_at: '2026-11-21 10:00:00',
+    delivered_at: null,
+    sender_pane_key: null,
+    whole_offer_operation_id: null,
+    ...fields
+  }
+}
+
+const snapshot = (address: string, name: string) =>
+  JSON.stringify({
+    version: 1,
+    sender: { party: { address, terminalHandle: null, orcaSessionId: null }, name }
+  })
+
+describe('formatMessageBanner sender name', () => {
+  it('names a locally accepted answer by the name saved with it', () => {
+    const banner = formatMessageBanner(
+      row({ answer_sender_snapshot: snapshot('dispatch:d1', 'Tech Lead') })
+    )
+    expect(banner).toContain('From: Tech Lead (dispatch:d1)')
+  })
+
+  it('keeps the handle when the saved name is for another party or is missing', () => {
+    expect(
+      formatMessageBanner(row({ answer_sender_snapshot: snapshot('dispatch:d2', 'Other') }))
+    ).toContain('From: DISPATCH:D1 (dispatch:d1)')
+    expect(formatMessageBanner(row({}))).toContain('From: DISPATCH:D1 (dispatch:d1)')
   })
 })

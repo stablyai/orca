@@ -200,13 +200,18 @@ export const expanded = defineFixture({
   }
 })
 // Mail from a paired computer: an agent there by its carried avatar, and a terminal agent, each with its host pill.
+// The second sender carries its origin, so its name opens it on that computer's Orca.
 export const fromAnotherComputer = defineFixture({
   width: 440,
   render: () => (
     <div className="space-y-4 bg-chat-pane p-4">
       {[
         { name: 'Release helper', bot: true as const, botAvatar: 'mascot:A1', agent: 'claude' },
-        { name: 'Release check', agent: 'codex' }
+        {
+          name: 'Release check',
+          agent: 'codex',
+          origin: { hostId: 'install-alice', address: 'term_release_check' }
+        }
       ].map((sender) => {
         const from: AgentMessageSource = {
           kind: 'agent',
