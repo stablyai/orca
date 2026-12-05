@@ -139,6 +139,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'orchestration check': {
     format: '--format               Also render the returned rows as local text'
   },
+  'orchestration worker-start': {
+    'retry-of':
+      '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
+  },
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'

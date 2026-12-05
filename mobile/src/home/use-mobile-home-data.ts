@@ -34,20 +34,15 @@ import { loadHostCatalog } from '../host-catalog/host-store'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { hostObserverOptions, type HostQuery } from '../query/host-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import {
-  homeWorktreeCountsQuery,
-  type HomeWorktreeCounts
-} from '../worktree/catalog/home-host-worktree-fetch'
-import { homeWorktreeInfo, type HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
 import { projectHomeHostConnections } from './home-host-connection-projection'
 import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
-import { homeWorktreeRead } from './home-worktree-read'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
 import { useHomeActiveAgents } from './use-home-active-agents'
+import { useHomeWorktreeInfo } from './use-home-wsl-agents'
 
 export type MobileHomeData = ReturnType<typeof useMobileHomeData>
 
@@ -94,30 +89,8 @@ export function useMobileHomeData() {
     hostCatalogLoaded
   )
 
-  const countsQueries = useMemo(
-    () => homeHosts.map((host) => homeQueryOptions(homeWorktreeCountsQuery, host)),
-    [homeHosts]
-  )
-  const combineCounts = useCallback(
-    (results: QueryObserverResult<HomeWorktreeCounts>[]): Record<string, HostWorktreeInfo> => {
-      const byHost: Record<string, HostWorktreeInfo> = {}
-      homeHosts.forEach(({ hostId }, at) => {
-        const result = results[at]
-        const info = result && homeWorktreeInfo(hostId, homeWorktreeRead(result), isLive)
-        if (info) {
-          byHost[hostId] = info
-        }
-      })
-      return byHost
-    },
-    [homeHosts, isLive]
-  )
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
-  const worktreeInfo = useQueries({
-    queries: countsQueries,
-    combine: combineCounts,
-    subscribed: homeFocused
-  })
+  const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused)
   const statsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeStatsQuery, host)),
     [homeHosts]

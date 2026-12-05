@@ -19,6 +19,7 @@ import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
 import {
   type CodexActiveJournalItem,
   type CodexItemTranslation,
+  type CodexJournalItemNotification,
   type CodexJournalTranslationAdmission,
   type CodexJournalTranslatorDeps,
   CODEX_JOURNAL_ADMITTED
@@ -32,7 +33,7 @@ import {
 import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structured-journal-sink'
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { readCodexDispatchEcho } from '../turns/codex-structured-dispatch-echo'
+import { readCodexDispatchEcho } from '../turns/codex-dispatch-receipt-correlation'
 import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import {
   endedJournalReasoning,
@@ -85,7 +86,7 @@ export class CodexJournalItems {
   }
 
   handle(
-    event: { threadId: string; method: string; params: unknown; observedAt?: number },
+    event: CodexJournalItemNotification,
     source: 'live' | 'history' = 'live'
   ): CodexItemTranslation {
     const params =
@@ -103,7 +104,7 @@ export class CodexJournalItems {
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
     if (source === 'live' && item.type === 'userMessage') {
-      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes)
+      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes, event)
       return {
         handled: true,
         admission: CODEX_JOURNAL_ADMITTED,

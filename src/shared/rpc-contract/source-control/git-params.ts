@@ -82,7 +82,7 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
     sourceControlAi: SourceControlAiSettings.optional(),
     sourceControlAiResolvedParams: ResolvedSourceControlAiGenerationParams.optional(),
     agentCmdOverrides: z.record(z.string(), z.string()).optional(),
-    // Why: 'blank' (Blank terminal) and a removed agent (an older client's saved Gemini CLI) pick the same fallback as null.
+    // Why: 'blank' (Blank terminal) and an agent this build doesn't know pick the same fallback as null.
     defaultTuiAgent: z.preprocess(
       (value) =>
         value === 'blank' || (typeof value === 'string' && !isTuiAgent(value)) ? null : value,
