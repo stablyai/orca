@@ -103,3 +103,20 @@ describe('worker dock activity verdict', () => {
     expect(current.identities.map((row) => row.dispatchId)).toEqual([recent])
   })
 })
+
+describe('a worker Orca put to sleep for inactivity', () => {
+  it('reads as sleeping, with its last state, never as stopped unexpectedly', () => {
+    const asleep = readyStructuredWorker('structworker_asleep', 'session-asleep')
+    sessions.set('structworker_asleep', { status: 'asleep' })
+
+    refreshWorkerDockActivity(db, party, runtime)
+    const rows = readWorkerDock(db, { party, direction: 'around', currentOnly: true }).rows
+
+    // No status row: idle, which "Sleeping" alone already says; Stop still settles its Dispatch.
+    expect(rows.find((row) => row.dispatchId === asleep)).toMatchObject({
+      state: 'idle',
+      agentAsleep: true,
+      stoppable: true
+    })
+  })
+})

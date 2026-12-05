@@ -23902,6 +23902,8 @@
         "starting": "Starting",
         "running": "Running",
         "idle": "Idle",
+        "sleeping": "Sleeping",
+        "sleepingHint": "Paused after inactivity. Wakes when messaged or given a task.",
         "saving": "Saving result…",
         "failed": "Failed",
         "unexpected": "Stopped unexpectedly",

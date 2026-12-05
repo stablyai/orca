@@ -194,8 +194,9 @@ export function createStructuredAgentSessionConversationLifetime(
     hasOpenDispatch,
     providerHoldsDispatch,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
-    // Host eviction is reportable interruption, not personal cancellation.
-    stopAgent: (sessionId) => stopAgent(sessionId, { cause: 'evict', resting: true }),
+    // Host eviction is reportable interruption, not personal cancellation; the chat then sleeps.
+    stopAgent: (sessionId) =>
+      stopAgent(sessionId, { cause: 'evict', resting: true, restMark: 'inactivity' }),
     // Word handed-over and queued startup failures from the same hostStopped fact.
     stopStartingAgent: (sessionId) => stopAgent(sessionId, { cause: 'host-stop' }),
     startTimed: (id, child) => host.context().runtimeState.startupAttempts.onClock(id, child),

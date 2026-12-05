@@ -21,6 +21,9 @@ export type StructuredAgentSessionStopEnding =
       quit?: AgentSessionResumeTrigger
       /** Idle retirement of unanswered sends records no active-work Stop. */
       resting?: true
+      /** Stopped for inactivity: the chat reads as sleeping, not exited, once the agent is gone.
+       *  Only the idle sweep and outgrown retirement pass it. */
+      restMark?: 'inactivity'
       /** Decided at the instant the child would be marked closing: false, or provider work still
        *  entering the journal, leaves it running. */
       onlyIf?: () => boolean

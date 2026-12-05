@@ -182,7 +182,16 @@ function readWorkerDockOnce(
             nextExpiry = Math.min(nextExpiry ?? expires, expires)
           }
         }
-        return [live ? { ...identity, state: live.state, changedAt: live.changedAt } : identity]
+        return [
+          live
+            ? {
+                ...identity,
+                state: live.state,
+                changedAt: live.changedAt,
+                ...(live.agentAsleep ? { agentAsleep: true } : {})
+              }
+            : identity
+        ]
       })
     const providerFailures = current ? null : readProviderFailureIdentities(db, source)
     if (providerFailures?.length) {

@@ -22530,6 +22530,8 @@
         "starting": "Iniciando",
         "running": "En ejecución",
         "idle": "Inactivo",
+        "sleeping": "Durmiendo",
+        "sleepingHint": "En pausa por inactividad. Se reactiva al recibir un mensaje o una tarea.",
         "saving": "Guardando resultado…",
         "failed": "Con error",
         "unexpected": "Se detuvo inesperadamente",

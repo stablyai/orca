@@ -2,6 +2,7 @@ import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
 } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import { projectOrchestrationFleetWorker } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import {
   ORCHESTRATION_SESSION_WORKERS_LIMIT,
   ORCHESTRATION_SESSION_WORKERS_METHOD,
@@ -241,6 +242,10 @@ export async function withStructuredLiveness(
       ...worker,
       liveness: { verdict: 'live', observedAt: Date.now(), source: 'execution_host' }
     }
+  }
+  if (observed?.status === 'exited' && observed.agentAsleep) {
+    // Re-project, so the derived stage, waits, evidence and next action agree with Fleet's.
+    return projectOrchestrationFleetWorker(durable, undefined, Date.now(), { status: 'asleep' })
   }
   if (observed?.status === 'exited') {
     return { ...worker, liveness: { verdict: 'exited', source: 'execution_host' } }

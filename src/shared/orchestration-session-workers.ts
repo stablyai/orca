@@ -37,6 +37,9 @@ export type OrchestrationSessionWorker = {
   pendingQuestion?: boolean
   /** The execution host's own verdict; contact loss is never read as an exit. */
   liveness: 'live' | 'unverifiable' | 'exited'
+  /** Live as a worker, but Orca stopped its agent for inactivity; a message or task wakes it.
+   *  Absent otherwise and from older hosts. */
+  agentAsleep?: true
   /** Where the worker runs, relative to the host that answered. */
   host: 'local' | 'remote'
   /** The paired server a remote worker runs on, as the answering host names it. Absent from older hosts. */

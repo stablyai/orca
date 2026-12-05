@@ -262,7 +262,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       senderSnapshotReader: () => this.orchestrationSenderNames.snapshotReader(),
       senderSnapshot: (party, reportedDispatchId, recorded) =>
         this.orchestrationSenderNames.snapshotOf(party, reportedDispatchId, recorded),
-      host: createStructuredMailboxPointerHost(this.structuredMailOwner?.())
+      host: createStructuredMailboxPointerHost(
+        this.structuredMailOwner?.(),
+        () => this._orchestrationDb
+      )
     })
 
   readonly orchestrationSenderNames = new RuntimeOrchestrationSenderNames({

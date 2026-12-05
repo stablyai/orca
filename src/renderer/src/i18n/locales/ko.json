@@ -22299,6 +22299,8 @@
         "starting": "시작 중",
         "running": "실행 중",
         "idle": "유휴",
+        "sleeping": "절전 중",
+        "sleepingHint": "활동이 없어 일시 중지되었습니다. 메시지나 작업을 받으면 다시 시작합니다.",
         "saving": "결과 저장 중…",
         "failed": "실패",
         "unexpected": "예기치 않게 중지됨",

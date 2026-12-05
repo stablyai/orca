@@ -58,6 +58,8 @@ export type OrchestrationWorkerReadTranscriptResult = {
     worker: string
     terminal: RuntimeTerminalState
     liveness?: PtyLivenessVerdict['status']
+    /** Beside the process verdicts: the held worker's agent was stopped for inactivity. */
+    agentAsleep?: true
   }
   /** Fleet agent verdict for this Dispatch; absent from hosts that predate it. */
   projection?: OrchestrationFleetWorker | null

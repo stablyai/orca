@@ -24190,6 +24190,8 @@
         "starting": "Iniciando",
         "running": "Executando",
         "idle": "Inativo",
+        "sleeping": "Em suspensão",
+        "sleepingHint": "Pausado após inatividade. Retoma ao receber uma mensagem ou uma tarefa.",
         "saving": "Salvando resultado…",
         "failed": "Falhou",
         "unexpected": "Parou inesperadamente",

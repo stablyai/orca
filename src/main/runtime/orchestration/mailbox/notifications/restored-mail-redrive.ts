@@ -12,7 +12,8 @@ export const RESTORED_MAIL_MAX_IN_FLIGHT = RESTORED_MAIL_BATCH
 export const RESTORED_MAIL_TICK_MS = 500
 const RESTORED_MAIL_MAX_CONSECUTIVE_PROBE_ERRORS = 3
 
-export type RestoredChatAgent = 'running' | 'unknown' | 'none'
+/** `rested`: no agent runs, but the chat is a held worker Orca put to sleep, which its mail wakes. */
+export type RestoredChatAgent = 'running' | 'rested' | 'unknown' | 'none'
 
 type Entry = { handle: string; dueAt: number }
 
@@ -262,7 +263,7 @@ export class RestoredMailRedrive {
           continue
         }
         this.queued.delete(entry.handle)
-        if (agent === 'running') {
+        if (agent === 'running' || agent === 'rested') {
           this.launch(entry.handle)
         }
       }
@@ -280,6 +281,8 @@ export function createRuntimeRestoredMailRedrive(deps: {
   hasDb: () => boolean
   closedForQuit: () => boolean
   resolveTarget: (handle: string) => { sessionId: string } | null
+  /** A held worker asleep for inactivity, its custody already resolved to `sessionId`. */
+  restedWorker?: (handle: string, sessionId: string) => boolean
   deliver: (handle: string) => void | Promise<void>
   now?: () => number
 }): RestoredMailRedrive {
@@ -298,6 +301,9 @@ export function createRuntimeRestoredMailRedrive(deps: {
       }
       if (host.agentRunning(sessionId)) {
         return 'running'
+      }
+      if (deps.restedWorker?.(handle, sessionId)) {
+        return 'rested'
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease
       if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {

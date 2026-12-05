@@ -22718,6 +22718,8 @@
         "starting": "啟動中",
         "running": "執行中",
         "idle": "閒置",
+        "sleeping": "睡眠",
+        "sleepingHint": "因閒置而暫停。收到訊息或任務時會喚醒。",
         "saving": "正在儲存結果…",
         "failed": "失敗",
         "unexpected": "意外停止",

@@ -28,6 +28,7 @@ import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems } from './structured-mail-report-items'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
+import { restedWorkerWakeEligible } from './restored-mail-rested-wake'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -68,7 +69,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     return 'next'
   }
   const retryRefusal = () =>
-    !again && !restoredMailNeedsRunningAgent(mailboxHandle)
+    !again &&
+    (!restoredMailNeedsRunningAgent(mailboxHandle) ||
+      restedWorkerWakeEligible(mailboxHandle, sessionId, db))
       ? ctx.deps.escalationAdmission
       : undefined
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.

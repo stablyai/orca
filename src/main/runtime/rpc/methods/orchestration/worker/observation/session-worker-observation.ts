@@ -9,6 +9,7 @@ import {
   holdStructuredWorker,
   observeStructuredSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { heldStructuredWorkerAsleep } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-rest'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 
 export type SessionWorkerObservation = {
@@ -17,6 +18,8 @@ export type SessionWorkerObservation = {
   status: 'identity_changed' | 'live' | 'exited' | 'unverifiable'
   reason?: string
   addressable?: boolean
+  /** `status` stays the process verdict; this says the held worker's agent was stopped for inactivity. */
+  agentAsleep?: true
   terminalHandle: null
 }
 
@@ -59,12 +62,14 @@ export async function inspectSessionWorker(
       ? { status: 'unverifiable' as const, reason: hold.reason }
       : observeStructuredSession(hold.running.sessionId)
   const addressable = hold.kind === 'unverifiable' ? null : hold.kind === 'held'
+  const asleep = exact && heldStructuredWorkerAsleep(observation.status, hold, db)
   return {
     terminal: null,
     exact,
     status: exact ? observation.status : 'identity_changed',
     ...(exact && observation.reason ? { reason: observation.reason } : {}),
     ...(exact && addressable !== null ? { addressable } : {}),
+    ...(asleep ? { agentAsleep: true as const } : {}),
     terminalHandle: null
   }
 }

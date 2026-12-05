@@ -116,15 +116,13 @@ export class StructuredAgentSessionEventRecovery {
         }
         const failure = agentSessionFailureFact('hostFault')
         const reason = `journal sink failure: ${error instanceof Error ? error.message : String(error)}`
-        child.close = {
-          ...(child.close ?? {
-            cause: 'host-stop',
-            recorded: Promise.resolve(null),
-            requestedAt: session.journal.cursor()
-          }),
-          reason,
-          failure
+        // A journal failure is never a rest, whatever close it overtook.
+        const { restMark: _restMark, ...overtaken } = child.close ?? {
+          cause: 'host-stop' as const,
+          recorded: Promise.resolve(null),
+          requestedAt: session.journal.cursor()
         }
+        child.close = { ...overtaken, reason, failure }
         session.workChanged?.()
         const stopped = stop && (await stopAgentSessionProviderRoot(() => stop(sessionId)))
         if (!stopped) {

@@ -1,3 +1,4 @@
+import { WorkerSleepingLabel } from '@/components/native-chat/tools/tasks/dock/WorkerSleepingLabel'
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
@@ -79,7 +80,13 @@ function Elapsed({
   const counting = open && look.group === 'working'
   const now = useNow(1_000, counting)
   if (open && !counting) {
-    return <>{sessionWorkerRestingLabel(look, coordinator)}</>
+    const resting = sessionWorkerRestingLabel(look, coordinator)
+    if (worker.agentAsleep) {
+      // A plain Idle is what sleeping already says; any other state stays, then Sleeping.
+      const plainIdle = look.group === 'idle' && !look.waitsOnBackground && !look.asksCoordinator
+      return <WorkerSleepingLabel prior={plainIdle ? '' : resting} />
+    }
+    return <>{resting}</>
   }
   // An end the host never recorded (the process just exited) has no honest duration.
   const end = counting ? now : worker.settledAt

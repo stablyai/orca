@@ -67,6 +67,7 @@ export function projectSessionWorker(
       ? null
       : (epochMs(dispatch?.completed_at ?? null) ?? null)
   const chatSessionId = structured?.sessionId ?? chatAssigneeSessionId(durable.agentTerminalHandle)
+  const asleep = worker.liveness.verdict === 'live' && worker.liveness.agentAsleep === true
   return {
     dispatchId: worker.dispatchId,
     taskId: worker.taskId,
@@ -75,9 +76,11 @@ export function projectSessionWorker(
     agent: worker.provider?.id ?? provider ?? requestedAgent(workerDispatch?.start_options),
     state,
     activity: sessionWorkerActivity(worker, chatSessionId, chatStatusRows),
-    ...sessionWorkerBackgroundWait(worker, state, chatSessionId, chatStatusRows),
+    // An asleep worker's agent runs nothing, so a background wait its last row named is over.
+    ...(asleep ? {} : sessionWorkerBackgroundWait(worker, state, chatSessionId, chatStatusRows)),
     pendingQuestion: hasPendingQuestion(worker),
     liveness: worker.liveness.verdict,
+    ...(asleep ? { agentAsleep: true as const } : {}),
     host: worker.host.kind,
     ...(worker.host.kind === 'remote' ? { hostEnvironmentId: worker.host.id } : {}),
     worktreeId: durable.worktreeId ?? structured?.worktreeId ?? null,
@@ -108,7 +111,9 @@ export function sessionWorkerActivity(
   if (worker.stage.activity !== 'unknown' || !chatSessionId) {
     return worker.stage.activity
   }
-  return chatStatusRows.get(chatPaneKey(chatSessionId))?.state ?? 'unknown'
+  const row = chatStatusRows.get(chatPaneKey(chatSessionId))?.state ?? 'unknown'
+  // No agent runs while asleep: a row left saying working is not current.
+  return worker.liveness.agentAsleep && row === 'working' ? 'unknown' : row
 }
 
 /** A worker report is stored as JSON; its body (else its short subject) is the readable result. */

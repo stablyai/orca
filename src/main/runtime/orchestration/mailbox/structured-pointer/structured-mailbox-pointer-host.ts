@@ -1,5 +1,7 @@
 import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
+import { restedWorkerWakeEligible } from './restored-mail-rested-wake'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -145,7 +147,8 @@ async function observeMailSend(
 }
 
 export function createStructuredMailboxPointerHost(
-  owner?: StructuredMailOwner
+  owner?: StructuredMailOwner,
+  getDb?: () => OrchestrationDb | null
 ): StructuredMailboxPointerHost {
   return {
     narrowBatch: owner?.narrowBatch,
@@ -277,10 +280,12 @@ export function createStructuredMailboxPointerHost(
             beforeRun: () => {
               const running =
                 host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
+              // Re-checked at this instant: a held worker asleep for inactivity is woken by its mail.
               if (
                 input.mailboxHandle &&
                 restoredMailNeedsRunningAgent(input.mailboxHandle) &&
-                !running
+                !running &&
+                !restedWorkerWakeEligible(input.mailboxHandle, input.sessionId, getDb?.())
               ) {
                 throw new StructuredMailNoRunningAgentError()
               }

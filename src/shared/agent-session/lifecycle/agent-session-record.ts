@@ -1,3 +1,4 @@
+import type { AgentSessionRestedAt } from './leases/agent-session-rested-at'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
 import {
@@ -154,6 +155,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   conversationNameSource?: 'user'
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
+  /** Orca stopped this chat's agent for inactivity; valid only while its release is the lease's
+   *  latest change (`agentSessionRestValid`), so it is never cleared. */
+  restedAt?: AgentSessionRestedAt
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs

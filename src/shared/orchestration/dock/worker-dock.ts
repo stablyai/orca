@@ -57,7 +57,9 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     settlement: z.string().nullable(),
     resultId: z.string().nullable(),
     stoppable: z.boolean(),
-    ownerActionsAvailable: z.boolean().default(true)
+    ownerActionsAvailable: z.boolean().default(true),
+    /** Orca stopped the worker's agent for inactivity; a message or task wakes it. Absent on older hosts. */
+    agentAsleep: z.boolean().optional()
   })
 )
 export type WorkerDockEntry = z.infer<typeof WorkerDockEntry>
@@ -68,7 +70,8 @@ export const WorkerDockIdentity = lazyZodSchema(() =>
     state: true,
     changedAt: true,
     ownerActionsAvailable: true,
-    settlement: true
+    settlement: true,
+    agentAsleep: true
   }).extend({ kind: WorkerDockEntry.shape.kind.optional(), hasModel: z.boolean().default(false) })
 )
 /** Work running in a chat this chat handed work to by mail: a read-only count per owning chat. */

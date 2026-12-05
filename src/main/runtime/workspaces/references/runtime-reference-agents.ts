@@ -24,6 +24,7 @@ import {
   type AgentSessionRecordReader
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { observeStructuredSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { agentSessionRecordRestValid } from '../../../../shared/agent-session/lifecycle/leases/agent-session-rested-at'
 import { structuredWorkerHostScope } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { ReferenceAgentCandidate, ReferenceAgentIndex } from './runtime-reference-find'
 
@@ -90,6 +91,7 @@ export function createReferenceAgentIndex(
       local && sessions
         ? structuredSessionMailReach(sessions, record, db, canonicalStore).kind === 'reachable'
         : false
+    const liveness = local ? observeStructuredSession(record.sessionId).status : 'unverifiable'
     append(record.location.workspaceId, {
       hostId: record.location.executionHostId,
       agent: record.provider,
@@ -99,7 +101,10 @@ export function createReferenceAgentIndex(
         record.sessionId,
         ...record.providerHandleChain.map(({ handle }) => handle.nativeId)
       ],
-      liveness: local ? observeStructuredSession(record.sessionId).status : 'unverifiable',
+      liveness,
+      ...(liveness === 'exited' && reachable && agentSessionRecordRestValid(record)
+        ? { agentAsleep: true as const }
+        : {}),
       ...(reachable && isOrcaSessionId(record.sessionId)
         ? { mailbox: formatOrcaSessionAddress(record.sessionId) }
         : {})

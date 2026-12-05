@@ -22932,6 +22932,8 @@
         "starting": "Démarrage",
         "running": "En cours",
         "idle": "Inactif",
+        "sleeping": "En veille",
+        "sleepingHint": "En pause après une période d'inactivité. Se réveille à la réception d'un message ou d'une tâche.",
         "saving": "Enregistrement du résultat…",
         "failed": "Échec",
         "unexpected": "Arrêté de manière inattendue",

@@ -237,6 +237,8 @@ export type RuntimeTerminalRead = {
   source?: 'stream' | 'screen' | 'screen-unavailable'
   /** UI-only composer text, excluded from `tail`. */
   draft?: string
+  /** A structured worker whose agent Orca stopped for inactivity; `status` stays its process state. */
+  agentAsleep?: true
 }
 
 export type RuntimeTerminalRename = {

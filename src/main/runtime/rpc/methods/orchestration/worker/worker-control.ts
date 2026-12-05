@@ -278,7 +278,10 @@ async function readLocalWorkerOutput(
     limit: params.limit
   })
   if (structured) {
-    return structured
+    // The process verdicts stay main's; sleeping is said beside them.
+    return observation.agentAsleep
+      ? { ...structured, status: { ...structured.status, agentAsleep: true } }
+      : structured
   }
   const output = await readExactWorkerOutput({
     runtime,
