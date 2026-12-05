@@ -232,6 +232,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     }
   }
 
+  noteOwnerExited = (): void => this.end({ code: null, signal: null }, true)
+
   /** Everything handed on is durable and acked, so a later attach replays nothing twice. */
   /** `waitMs`: a hand-off of this chat alone waits its own time for its reader, not quit's. */
   async settle(handingOff = false, waitMs?: number): Promise<void> {

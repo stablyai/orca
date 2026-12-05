@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 
 // The one stand-in: the key Settings saved, as the store decrypts it. Everything else (the pinned
@@ -164,4 +164,36 @@ it('leaves an existing host-home chat on agy own Google login under oauth-person
   expect(invocation.spec.launchAccount?.usedBy?.(invocation)).toBe(true)
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, '')).toBe('auth:oauth-personal')
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, 'acct-1')).toBe('acct-1')
+})
+
+it('clears a persisted key method before a Google chat on agy own home, never for a listing', async () => {
+  const home = folder()
+  const statePath = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
+  mkdirSync(dirname(statePath), { recursive: true })
+  writeFileSync(statePath, '{"methodId":"gemini-api-key"}')
+  // ADC makes the account restore step aside, so only the auth-state clear touches disk.
+  const shell = { PATH: '/usr/bin', HOME: home, USERPROFILE: home, ProgramData: home }
+  const invocation = await resolveAcpLaunchInvocation(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    antigravityHostAccountHome(home),
+    {
+      resolveEnvironment: async () => ({ ...shell, GEMINI_API_KEY: 'env-key', AGY_ADC_AUTH: '1' }),
+      resolveCommandSettings: () => ({
+        antigravityChatAuth: { method: 'oauth-business', gcpProject: 'proj', gcpLocation: 'global' }
+      }),
+      resolveCommand: () => '/opt/agy/bin/agy',
+      inheritedEnv: {},
+      dataDirectory: folder()
+    }
+  )
+  const prepare = invocation.spec.account.prepare
+  const auth = invocation.antigravityChatAuth
+  await expect(prepare?.(invocation.env, auth, undefined, 'listing')).resolves.toEqual({
+    foreign: true
+  })
+  expect(existsSync(statePath)).toBe(true)
+  await expect(prepare?.(invocation.env, auth, undefined, 'chat')).resolves.toEqual({
+    foreign: true
+  })
+  expect(existsSync(statePath)).toBe(false)
 })

@@ -28,16 +28,17 @@ import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 import {
   AntigravitySelectionSuperseded,
   type AntigravityAccountLogin,
+  type AntigravityAccountSwitchedCallback,
   commitAntigravityAccountSelection,
   type AntigravityCredentialBackend,
   reconcilePendingAntigravitySelection,
   requireVerifiedLogin,
-  writeAntigravitySelectionCredential,
+  runBriefKeychainSelection,
+  writeAndVerifyAntigravitySelection,
   type AntigravitySelectionGuard
 } from './native-account-selection-commit'
 
-export type { AntigravityLaunchRestore }
-export type { AntigravityCredentialBackend } from './native-account-selection-commit'
+export type { AntigravityLaunchRestore, AntigravityCredentialBackend }
 
 export class AntigravityAccountService {
   private mutation: Promise<unknown> = Promise.resolve()
@@ -72,10 +73,13 @@ export class AntigravityAccountService {
     return this.serialize(async () => {}, false)
   }
 
-  readonly automaticSelectionIdle = () => this.backend.automaticSelection && this.pending === 0
+  readonly automaticSelectionIdle = () =>
+    Boolean(this.backend.automaticSelection) && !this.logins.briefAccessFailed && this.pending === 0
 
   readonly automaticSelectionReady = async () =>
-    this.pending === 0 && (await this.backend.automaticSelection?.()) === true && this.pending === 0
+    this.automaticSelectionIdle() &&
+    (await this.backend.automaticSelection?.()) === true &&
+    this.automaticSelectionIdle()
 
   /** Never reads a login whose read could raise a keychain dialog: such a login is named from
    *  the last read while its keychain item is unchanged, else listed as signed in but unread. */
@@ -99,11 +103,11 @@ export class AntigravityAccountService {
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
   async readSelection(): Promise<{ selectedAccountId: string | null; accountIds: string[] }> {
-    const { selectedAccountId, accounts } = orderedAntigravityVault(
-      await this.store.read(),
-      this.accountSwitchingEnabled()
-    )
-    return { selectedAccountId, accountIds: accounts.map(({ id }) => id) }
+    const ordered = orderedAntigravityVault(await this.store.read(), this.accountSwitchingEnabled())
+    return {
+      selectedAccountId: ordered.selectedAccountId,
+      accountIds: ordered.accounts.map(({ id }) => id)
+    }
   }
 
   reorderAccounts(accountIds: readonly string[]): Promise<void> {
@@ -190,25 +194,30 @@ export class AntigravityAccountService {
    *  with the selection it replaced (read in this serialized step, so each sees its own). */
   selectAccount(
     id: string,
-    switched?: (previous: string | null) => void,
+    switched?: AntigravityAccountSwitchedCallback,
     guard?: AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {
     if (guard && !this.automaticSelectionIdle()) {
       return Promise.reject(new AntigravitySelectionSuperseded())
     }
-    return this.serialize(async () => {
-      const current = guard
+    const commit = async () => {
+      const login = guard
         ? { vault: await this.store.read(), current: await this.backend.read() }
         : await this.reconcile(id)
-      const selected = await commitAntigravityAccountSelection(id, current, switched, guard, {
-        ...this.usageReadDeps(),
-        now: this.now,
-        stillIdle: () => this.pending === 1,
-        switchNative: this.switchNative.bind(this),
-        updateSnapshot: this.updateSnapshot.bind(this)
-      })
-      return this.state(selected)
-    }, !guard)
+      return this.state(
+        await commitAntigravityAccountSelection(id, login, switched, guard, {
+          ...this.usageReadDeps(),
+          now: this.now,
+          stillIdle: () => this.pending === 1,
+          switchNative: this.switchNative.bind(this),
+          updateSnapshot: this.updateSnapshot.bind(this)
+        })
+      )
+    }
+    return this.serialize(
+      () => (guard ? runBriefKeychainSelection(this.logins, commit) : commit()),
+      !guard || process.platform === 'darwin'
+    )
   }
 
   removeAccount(id: string): Promise<AntigravityAccountState> {
@@ -222,10 +231,7 @@ export class AntigravityAccountService {
         throw new Error('Switch agy to another account before removing the one it is signed in to.')
       }
       vault.accounts = vault.accounts.filter((entry) => entry.id !== id)
-      // Only Orca's snapshot goes; agy keeps its own login, so a removed selection must stop gating launches.
-      if (vault.selectedAccountId === id) {
-        vault.selectedAccountId = null
-      }
+      vault.selectedAccountId = vault.selectedAccountId === id ? null : vault.selectedAccountId
       await this.store.write(vault)
       return this.state({ vault, current })
     })
@@ -251,29 +257,24 @@ export class AntigravityAccountService {
     )
   }
 
-  private async switchNative(
+  private switchNative(
     selected: StoredAntigravityAccount,
     current: AntigravityNativeCredential | null,
     wrote?: () => void,
     beforeWrite?: () => void
   ) {
-    if (!current || !this.matches(selected, current)) {
-      await writeAntigravitySelectionCredential(this.backend, selected, current, wrote, beforeWrite)
-    }
-    const { current: readback, fingerprint } = await this.logins.read()
-    this.logins.note(fingerprint, readback)
-    if (!readback || !this.matches(selected, readback)) {
-      throw new Error(
-        'Antigravity account switching could not be verified; refresh before retrying.'
-      )
-    }
-    return readback
+    return writeAndVerifyAntigravitySelection(
+      this.backend,
+      selected,
+      current,
+      this.matches.bind(this),
+      this.logins,
+      wrote,
+      beforeWrite
+    )
   }
 
-  private matches(
-    account: StoredAntigravityAccount,
-    current: AntigravityNativeCredential
-  ): boolean {
+  private matches(account: StoredAntigravityAccount, current: AntigravityNativeCredential) {
     return antigravityLoginMatches(account, current, this.backend.parse)
   }
 
@@ -319,12 +320,8 @@ export class AntigravityAccountService {
   }
 
   private summary(vault: AntigravityAccountVault, login: AntigravityLoginView | 'unread' | null) {
-    return antigravityAccountState(
-      orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
-      login,
-      Boolean(this.launchRestore),
-      this.now()
-    )
+    const ordered = orderedAntigravityVault(vault, this.accountSwitchingEnabled())
+    return antigravityAccountState(ordered, login, Boolean(this.launchRestore), this.now())
   }
 
   private serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {

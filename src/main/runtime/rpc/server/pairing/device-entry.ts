@@ -58,6 +58,8 @@ export type DeviceEntry = {
   bearerRetired?: true
   // Session-only browser key (memory only); the row is dropped on host restart and after idling.
   ephemeral?: true
+  // A relayed web client's runtime child: a browser caller, as an Origin or `ephemeral` makes one.
+  delegatedBrowser?: true
   // A never-seen offer stops authenticating here; absent (older rows, headless offers) never expires.
   offerExpiresAt?: number
   // Last sign-in used the older E2EE framing (set then; a v2 sign-in clears it). Local-only notice data.

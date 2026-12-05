@@ -158,6 +158,7 @@ export function createStableLogicalRpcClient(
     getLastInboundAt: () => activeSession.getLastInboundAt?.() ?? null,
     getTranscriptHashB64: () => activeSession.getTranscriptHashB64?.() ?? null,
     isDeviceKeyAuthenticated: () => activeSession.isDeviceKeyAuthenticated?.() ?? false,
+    getAuthenticatedDeviceKeyId: () => activeSession.getAuthenticatedDeviceKeyId?.() ?? null,
     onInbound: (listener) => (
       inboundListeners.add(listener),
       () => inboundListeners.delete(listener)

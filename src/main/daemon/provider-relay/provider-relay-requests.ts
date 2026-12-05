@@ -94,7 +94,11 @@ export function answerProviderRelayRequest(
       return relays.close(relayId, payload.grace).then((closed) => ({ closed }))
     case 'relayList':
       return Promise.resolve({
-        ...relays.list(namedRelays(payload.relayIds), payload.chatKeys),
+        ...relays.list(
+          namedRelays(payload.relayIds),
+          payload.chatKeys,
+          payload.spawnFenceProof === true
+        ),
         ...instance,
         listsChats: true,
         closesFinishedRelays: true
