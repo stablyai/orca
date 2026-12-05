@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
+import { hasNativeLoaders, NATIVE_SENTINEL } from '@/components/ui/native-loaders'
 import { handleDotWaveAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
@@ -13,18 +14,35 @@ const DOT_GRID_CELLS: readonly CSSProperties[] = Array.from({ length: 9 }, (_, i
   animationDelay: `${((2000 * (Math.floor(index / 3) + (index % 3))) / 7.5).toFixed(1)}ms`
 }))
 
-/** The chip's running mark: a small dot grid whose opacity wave runs on the compositor (main.css),
- *  stops offscreen and holds still under reduced motion. */
+const NATIVE_DOT_GRID_CELLS: readonly CSSProperties[] = Array.from({ length: 9 }, (_, index) => ({
+  opacity: NATIVE_SENTINEL.gridPhase(Math.floor(index / 3) + (index % 3))
+}))
+
+/** The chip's running mark: a small dot grid whose opacity wave runs on the OS compositor when
+ *  available, or CSS compositor (main.css), stops offscreen and holds still under reduced motion. */
 function WorkerDockDotGrid() {
+  const native = hasNativeLoaders()
+  const cells = native ? NATIVE_DOT_GRID_CELLS : DOT_GRID_CELLS
   return (
     <span
       ref={observeOffscreenAnimation}
-      onAnimationStart={handleDotWaveAnimationStart}
+      onAnimationStart={native ? undefined : handleDotWaveAnimationStart}
       data-worker-dock-dot-grid=""
-      className="worker-dock-dot-grid grid grid-cols-[repeat(3,2px)] gap-px"
+      data-native-loader={native ? 'grid' : undefined}
+      className={cn(
+        native ? 'native-loader-grid' : 'worker-dock-dot-grid',
+        'grid grid-cols-[repeat(3,2px)] gap-px'
+      )}
     >
-      {DOT_GRID_CELLS.map((style, index) => (
-        <span key={index} style={style} className="block size-0.5 rounded-[1px] bg-agent-working" />
+      {cells.map((style, index) => (
+        <span
+          key={index}
+          style={style}
+          className={cn(
+            native && 'native-loader-grid-cell',
+            'block size-0.5 rounded-[1px] bg-agent-working'
+          )}
+        />
       ))}
     </span>
   )
