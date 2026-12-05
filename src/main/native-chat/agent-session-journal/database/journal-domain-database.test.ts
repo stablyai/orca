@@ -18,16 +18,33 @@ import {
   createJournalTablesSql,
   createAgentSessionRecordTablesSql
 } from './journal-database-schema'
-import { openJournalDatabase } from './journal-database'
+import { openJournalDatabase, runJournalTransaction } from './journal-database'
+import { openJournalLegacySource } from './journal-legacy-source'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
+import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/journal-row-table'
+import { journalSqlRetryRows } from '../journal-sql-retry-rows.test-fixture'
+import { prepareJournalDomainImport } from '../journal-domain-import'
+import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
 import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase
 } from './journal-domain-database'
 import { readMailWithdrawal } from '../writing/mail-withdrawal-receipts'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { migrateJournalDomainSchema } from '../journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
+import { readJournalDomainOutline } from '../journal-domain-outline'
+import { readJournalDomainEarliestAcceptedOperationSequence } from '../journal-domain-send-and-prompt-reads'
+import { sqlJournalStatusItems } from '../journal-sql-status-items'
+import { JournalSqlScope } from '../journal-sql-scope'
+import { JournalSqlStatusContext } from '../journal-sql-status-context'
+import {
+  readJournalSqlTurnUsageLimit,
+  readJournalSqlTurnUsageLimitBetween
+} from '../journal-sql-usage-limit-lookup'
+import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './journal-submission-window-indexes'
+import { hasJournalLookupIndex } from '../journal-sql-index-presence'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -289,6 +306,57 @@ it.each([1, 100])(
   }
 )
 
+it('upgrades a minimal populated version-3 source read-only and converts its transcript', async () => {
+  const root = directory()
+  const sourceFilename = journalDatabasePath(root)
+  const seed = new Database(sourceFilename)
+  seed.exec(createJournalTablesSql())
+  seed.pragma('user_version=3')
+  runJournalTransaction(seed, () => {
+    publishJournalSessionEpoch(seed, { sessionId: 'chat', workspaceId: 'workspace' }, 'epoch')
+    for (const row of journalSqlRetryRows(false)) {
+      insertJournalRow(seed, 'chat', row)
+    }
+  })
+  seed.close()
+  const before = hash(sourceFilename)
+  const destination = open(await initializeJournalDomainDatabase(root))
+  expect(
+    destination.prepare('SELECT session_id,workspace_id,epoch FROM journal_chat_state').all()
+  ).toEqual([{ session_id: 'chat', workspace_id: 'workspace', epoch: null }])
+  expect(destination.prepare('SELECT session_id FROM agent_session_records').all()).toEqual([])
+  const legacySource = openJournalLegacySource(sourceFilename)
+  cleanup.push(() => legacySource.close())
+  const prepared = prepareJournalDomainImport(legacySource, 'chat')
+  expect(prepared).not.toBeNull()
+  const { pages, ...header } = prepared!
+  runJournalTransaction(destination, () => {
+    for (const page of pages) {
+      applyJournalSqlMaintenance(destination, { kind: 'import-page', target: header, page })
+    }
+    applyJournalSqlMaintenance(destination, { kind: 'import-finish', header })
+  })
+  expect(
+    destination.prepare('SELECT item_id,kind,revision FROM journal_items ORDER BY ordinal').all()
+  ).toEqual([
+    { item_id: 'orca:command-turn%3Acompact', kind: 'turn', revision: 2 },
+    { item_id: 'orca:first', kind: 'message', revision: 0 },
+    { item_id: 'orca:retry', kind: 'message', revision: 0 },
+    { item_id: 'orca:send', kind: 'message', revision: 1 }
+  ])
+  expect(hash(sourceFilename)).toBe(before)
+})
+
+it('refuses a version-4 source missing required agent_session_records without publishing', async () => {
+  const root = directory()
+  const source = legacy(root)
+  source.exec('DROP TABLE agent_session_records')
+  await expect(initializeJournalDomainDatabase(root)).rejects.toThrow(
+    /no such table: agent_session_records/
+  )
+  expect(existsSync(journalDomainDatabasePath(root))).toBe(false)
+})
+
 it('opens a newer store read-only before changing persistent pragmas or its only version ledger', () => {
   const filename = join(directory(), 'newer.db')
   const seed = new Database(filename)
@@ -416,4 +484,218 @@ it('records the original as last absorbed without copying its later profile meta
       .get()
   ).toEqual({ value: 'history still owed' })
   reopened.close()
+})
+
+it('skips full-table journal_items index builds on populated upgrades and serves reads via baseline indexes', () => {
+  const deferredIndexes = [
+    'journal_items_outline_source',
+    'journal_items_opener_sequence',
+    'journal_items_root_turn_position',
+    'journal_items_usage_limit_status'
+  ]
+  const indexNames = (db: Database.Database): string[] =>
+    db
+      .prepare("SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'journal_items_%'")
+      .all()
+      .map((row) => String(row.name))
+
+  // A brand-new empty DB creates all additive journal_items indexes immediately.
+  const freshFile = join(directory(), 'fresh.db')
+  const fresh = open(freshFile)
+  for (const name of deferredIndexes) {
+    expect(indexNames(fresh)).toContain(name)
+  }
+
+  // Simulate an existing v1.4.286 DB with populated journal_items and without the 4 post-v1.4.286 indexes.
+  const upgradedFile = join(directory(), 'upgraded.db')
+  const seeded = new Database(upgradedFile)
+  seeded.exec(JOURNAL_DOMAIN_SCHEMA_001)
+  seeded.pragma('user_version = 2')
+  seeded.exec(`
+    INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+      VALUES('s1', 'w1', 'ep1', 2, 0, 1);
+    INSERT INTO journal_items(
+      session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+      hidden, root, kind, message_role, turn_id, turn_item_id, opener_item_id,
+      payload_json, outline_source_json, placement_json
+    ) VALUES (
+      's1', 'ep1', 'turn-1', 1, 1, 1, 0, 1,
+      0, 1, 'turn', NULL, 't1', 'turn-1', '${agentJournalSubmissionKey('op-1')}',
+      '{"itemId":"turn-1","sequence":1,"body":{"kind":"turn","turnId":"t1","state":"completed"}}',
+      NULL, '{}'
+    );
+    INSERT INTO journal_submission_attempts(
+      session_id, epoch, message_id, attempt_sequence, attempt_index, current, item_id, ordinal,
+      submitted_at, fingerprint, dispatch_state, dispatch_fence, payload_json, outline_json
+    ) VALUES (
+      's1', 'ep1', 'op-1', 1, 0, 1, 'msg-1', 1,
+      1000, 'fp-1', 'accepted', 1, '{"messageId":"op-1","itemId":"msg-1"}', '{"messageId":"op-1"}'
+    );
+  `)
+  seeded.close()
+
+  const upgraded = open(upgradedFile)
+  for (const name of deferredIndexes) {
+    expect(indexNames(upgraded)).not.toContain(name)
+  }
+
+  // All 4 query paths succeed without requiring the deferred indexes.
+  const scope = new JournalSqlScope(upgraded, 's1', 'ep1')
+  expect(readJournalDomainOutline(scope, 64 * 1024).outline.sessionId).toBe('s1')
+  expect(readJournalDomainEarliestAcceptedOperationSequence(scope, ['op-1'], 2, 'ep1')).toBe(1)
+  const statusContext = new JournalSqlStatusContext(scope)
+  const rootTurns = [
+    ...sqlJournalStatusItems(scope, (itemId) => statusContext.item(itemId), {
+      kind: 'turns',
+      root: true
+    })
+  ]
+  expect(rootTurns.map((entry) => entry.item.itemId)).toEqual(['turn-1'])
+  expect(readJournalSqlTurnUsageLimit(statusContext, 'turn-1')).toBeNull()
+  expect(
+    readJournalSqlTurnUsageLimitBetween(
+      statusContext,
+      'turn-1',
+      { sequence: 0, sequenceIndex: 0, ordinal: 0 },
+      { sequence: 3, sequenceIndex: 0, ordinal: 3 }
+    )
+  ).toBeNull()
+
+  // Usage-limit fallback must use turn-scoped journal_items_stop_turn, never journal_items_kind.
+  const usagePlan = upgraded
+    .prepare(
+      `EXPLAIN QUERY PLAN SELECT item_id FROM journal_items INDEXED BY journal_items_stop_turn
+       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=? AND turn_item_id IS NOT NULL
+       AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
+       ORDER BY sequence ASC,sequence_index ASC,ordinal ASC LIMIT 1`
+    )
+    .all('s1', 'ep1', 'turn-1')
+    .map((row) => String(row.detail))
+    .join(' | ')
+  expect(usagePlan).toContain(
+    'journal_items_stop_turn (session_id=? AND epoch=? AND turn_item_id=?)'
+  )
+  expect(usagePlan).not.toContain('journal_items_kind')
+
+  // Outline fallback must use v1.4.286 journal_items_visible_position with zero temp B-tree sort.
+  const outlinePlan = upgraded
+    .prepare(
+      `EXPLAIN QUERY PLAN SELECT outline_source_json FROM journal_items
+       INDEXED BY journal_items_visible_position WHERE session_id=? AND epoch=? AND hidden=0
+       AND outline_source_json IS NOT NULL ORDER BY sequence,sequence_index,ordinal`
+    )
+    .all('s1', 'ep1')
+    .map((row) => String(row.detail))
+    .join(' | ')
+  expect(outlinePlan).toContain('journal_items_visible_position (session_id=? AND epoch=?)')
+  expect(outlinePlan).not.toContain('TEMP B-TREE FOR ORDER BY')
+  expect(outlinePlan).not.toContain('journal_items_send_place')
+
+  for (const name of deferredIndexes) {
+    expect(hasJournalLookupIndex(upgraded, name)).toBe(false)
+    expect(hasJournalLookupIndex(fresh, name)).toBe(true)
+  }
+})
+
+it('matches v1.4.286 fallback results and index plans for usage-limit and outline reads', () => {
+  const populate = (db: Database.Database): void => {
+    const usageStatusPayload = JSON.stringify({
+      itemId: 'status-ul',
+      sequence: 2,
+      body: {
+        kind: 'status',
+        failure: { kind: 'usageLimitReached', message: 'limit reached', resetAt: 1_700_000_000_000 }
+      }
+    })
+    const outlineSource = JSON.stringify({
+      item: {
+        itemId: 'msg-1',
+        sequence: 1,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
+      },
+      message: { id: 'msg-1', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
+      preview: { text: 'hello', imageCount: 0 }
+    })
+    db.exec(`
+      INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+        VALUES('s1', 'w1', 'ep1', 3, 0, 1);
+      INSERT INTO journal_items(
+        session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+        hidden, root, kind, message_role, turn_id, turn_item_id, opener_item_id,
+        payload_json, outline_source_json, placement_json
+      ) VALUES
+        ('s1', 'ep1', 'msg-1', 1, 1, 1, 0, 1, 0, 1, 'message', 'user', 't1', 'turn-1', NULL,
+          '{"itemId":"msg-1","sequence":1,"body":{"kind":"message","role":"user","blocks":[{"type":"text","text":"hello"}]}}',
+          '${outlineSource}', '{}'),
+        ('s1', 'ep1', 'status-ul', 2, 1, 2, 0, 1, 0, 1, 'status', NULL, 't1', 'turn-1', NULL,
+          '${usageStatusPayload}', NULL, '{}'),
+        ('s1', 'ep1', 'status-other', 3, 1, 3, 0, 1, 0, 1, 'status', NULL, 't2', 'turn-2', NULL,
+          '{"itemId":"status-other","sequence":3,"body":{"kind":"status","failure":{"kind":"other"}}}',
+          NULL, '{}');
+    `)
+  }
+
+  // Fresh DB has the new additive indexes.
+  const freshDb = open(join(directory(), 'parity-fresh.db'))
+  populate(freshDb)
+
+  // Upgraded v1.4.286 DB lacks the 4 post-v1.4.286 indexes.
+  const upgradedPath = join(directory(), 'parity-upgraded.db')
+  const seeded = new Database(upgradedPath)
+  seeded.exec(JOURNAL_DOMAIN_SCHEMA_001)
+  seeded.pragma('user_version = 2')
+  populate(seeded)
+  seeded.close()
+  const upgradedDb = open(upgradedPath)
+
+  // Spy on real SQL executed by the fallback paths on upgradedDb.
+  const prepareSpy = vi.spyOn(upgradedDb, 'prepare')
+
+  const freshScope = new JournalSqlScope(freshDb, 's1', 'ep1')
+  const upgradedScope = new JournalSqlScope(upgradedDb, 's1', 'ep1')
+  const freshStatus = new JournalSqlStatusContext(freshScope)
+  const upgradedStatus = new JournalSqlStatusContext(upgradedScope)
+
+  // 1. Usage-limit lookups return identical results and execute INDEXED BY journal_items_stop_turn.
+  expect(readJournalSqlTurnUsageLimit(upgradedStatus, 'turn-1')).toEqual(
+    readJournalSqlTurnUsageLimit(freshStatus, 'turn-1')
+  )
+  expect(readJournalSqlTurnUsageLimit(upgradedStatus, 'turn-1')).not.toBeNull()
+  expect(
+    readJournalSqlTurnUsageLimitBetween(
+      upgradedStatus,
+      'turn-1',
+      { sequence: 1, sequenceIndex: 0, ordinal: 1 },
+      { sequence: 3, sequenceIndex: 0, ordinal: 3 }
+    )
+  ).toEqual(
+    readJournalSqlTurnUsageLimitBetween(
+      freshStatus,
+      'turn-1',
+      { sequence: 1, sequenceIndex: 0, ordinal: 1 },
+      { sequence: 3, sequenceIndex: 0, ordinal: 3 }
+    )
+  )
+  const seenSql = (): string[] => prepareSpy.mock.calls.map(([sql]) => sql)
+  const usageSqls = seenSql().filter((sql) => sql.includes('usageLimitReached'))
+  expect(usageSqls.length).toBeGreaterThanOrEqual(2)
+  for (const sql of usageSqls) {
+    expect(sql).toContain('INDEXED BY journal_items_stop_turn')
+    expect(sql).not.toContain('journal_items_kind')
+  }
+
+  // 2. Outline fallback returns identical populated results and executes INDEXED BY journal_items_visible_position.
+  const upgradedOutline = readJournalDomainOutline(upgradedScope, 64 * 1024)
+  const freshOutline = readJournalDomainOutline(freshScope, 64 * 1024)
+  expect(upgradedOutline).toEqual(freshOutline)
+  expect(upgradedOutline.outline.entries).toHaveLength(1)
+  expect(upgradedOutline.outline.entries[0]).toMatchObject({
+    itemId: 'msg-1',
+    preview: 'hello',
+    imageCount: 0
+  })
+  const outlineSql = seenSql().find((sql) => sql.includes('SELECT outline_source_json'))
+  expect(outlineSql).toContain('INDEXED BY journal_items_visible_position')
+  expect(outlineSql).not.toContain('journal_items_send_place')
+  prepareSpy.mockRestore()
 })

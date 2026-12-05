@@ -2,7 +2,10 @@ import type {
   WorkerTerminalResourceRow,
   WorkerTerminalOwnershipState
 } from '../../terminal-authority/release/worker-terminal-ownership'
-import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
+import {
+  KEPT_OPEN_WORKER_TERMINAL_SQL,
+  WORKER_SETTLED_STATES
+} from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
@@ -183,9 +186,6 @@ export function recordWorkerTerminalRecoveryAttempt(
   return this.getWorkerTerminalResource(resourceId)
 }
 
-const KEPT_OPEN_SQL =
-  "release_state = 'retained' AND retained_reason IN ('user_kept', 'user_requested')"
-
 // Transfer an exact settled resource and fence the prior owner; caller owns the transaction.
 export function transferWorkerTerminalResourceStatement(
   this: OrchestrationDb,
@@ -214,9 +214,9 @@ export function transferWorkerTerminalResourceStatement(
     .prepare(
       `UPDATE worker_terminal_resources
        SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ?,
-           release_state = CASE WHEN ${KEPT_OPEN_SQL}
+           release_state = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN release_state ELSE 'not_requested' END,
-           retained_reason = CASE WHEN ${KEPT_OPEN_SQL}
+           retained_reason = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN retained_reason END,
            release_requested_at = NULL, release_completed_at = NULL,
            release_error = NULL, auto_release_at = NULL, auto_release_dispatch_id = NULL,

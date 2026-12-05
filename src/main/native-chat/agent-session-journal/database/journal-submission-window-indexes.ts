@@ -13,6 +13,8 @@ export const SETTLED_SEND_STATE_SQL = `dispatch_state IN ('accepted','rejected')
 export const OPENER_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
 /** The settled send a queued card was consumed as, indexed without reading card bodies. */
 export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.consumedAs') END)`
+/** A queued card's sender kind ('agent' for another agent's card); a malformed payload has none. */
+export const QUEUE_CARD_SENDER_KIND_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from.kind') END)`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
 /** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */
@@ -20,7 +22,7 @@ export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(pay
 
 // No user_version change: older builds never name these indexes, and SQLite keeps them current on
 // every write. They let a window through one turn find its sends without visiting every send.
-const JOURNAL_SUBMISSION_WINDOW_INDEXES = `
+const JOURNAL_BASELINE_LOOKUP_INDEXES = `
 CREATE INDEX IF NOT EXISTS journal_submission_queued_card
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
@@ -32,12 +34,16 @@ CREATE INDEX IF NOT EXISTS journal_submission_answered_turn
 CREATE INDEX IF NOT EXISTS journal_submission_provider_item
   ON journal_submission_attempts(session_id, epoch, provider_item_id) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_items_send_place
-  ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};
-CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
-  ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};
+  ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};`
+
+// Additive journal_items indexes added after v1.4.286: only created on brand-new databases,
+// never synchronously over an existing populated journal_items table at startup.
+const JOURNAL_NEW_DB_ITEMS_INDEXES = `
 CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
   ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
   WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL};
+CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
+  ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_outline_source
   ON journal_items(session_id, epoch, sequence, sequence_index, ordinal) WHERE ${OUTLINE_SOURCE_ROW_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_opener_sequence
@@ -48,6 +54,13 @@ const AGENT_SESSION_TAB_LOOKUP_INDEX = `
 CREATE INDEX IF NOT EXISTS agent_session_tabs_session ON agent_session_tabs(session_id);`
 
 /** Lookup indexes added without a user_version change. */
-export function ensureJournalLookupIndexes(db: Database.Database): void {
-  db.exec(`${JOURNAL_SUBMISSION_WINDOW_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`)
+export function ensureJournalLookupIndexes(
+  db: Database.Database,
+  includeNewItemsIndexes = false
+): void {
+  db.exec(
+    includeNewItemsIndexes
+      ? `${JOURNAL_BASELINE_LOOKUP_INDEXES}${JOURNAL_NEW_DB_ITEMS_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
+      : `${JOURNAL_BASELINE_LOOKUP_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
+  )
 }

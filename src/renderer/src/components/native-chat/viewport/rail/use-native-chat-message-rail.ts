@@ -19,7 +19,7 @@ import {
   type NativeChatRailTurnRows
 } from './native-chat-message-rail-items'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import type { NativeChatTranscriptWindow } from '../virtualization/use-native-chat-transcript-window'
+import type { NativeChatTranscriptWindow } from '../virtualization/native-chat-transcript-window-types'
 
 export const NATIVE_CHAT_RAIL_IDLE_MS = 120
 

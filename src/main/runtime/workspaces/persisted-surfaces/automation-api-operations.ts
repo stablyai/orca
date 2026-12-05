@@ -108,14 +108,17 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   createAutomation(
     input: RuntimeAutomationCreateInput,
     destination?: AutomationDestination,
-    beforeWrite?: () => void
+    beforeWrite?: () => void,
+    pendingOfferBotId?: string
   ): Promise<Automation> {
     return this.automation.withExternalProbePriority(() =>
-      this.automation.create(input, destination, beforeWrite).then((automation) => {
-        const selector = this.automationChangeSelector(automation.id)
-        this.publishAutomationDefinitionChange(selector, selector)
-        return automation
-      })
+      this.automation
+        .create(input, destination, beforeWrite, pendingOfferBotId)
+        .then((automation) => {
+          const selector = this.automationChangeSelector(automation.id)
+          this.publishAutomationDefinitionChange(selector, selector)
+          return automation
+        })
     )
   }
 

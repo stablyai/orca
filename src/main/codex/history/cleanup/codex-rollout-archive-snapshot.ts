@@ -41,6 +41,27 @@ export async function resolveCodexSubdirRoot(args: {
   }
 }
 
+export async function resolveCodexSubdirRoots(args: {
+  homes: readonly string[]
+  subdir: 'sessions' | 'archived_sessions'
+  resolvedRoots: Map<string, ResolvedRoot>
+  onReadError: () => void
+  signal?: AbortSignal
+}): Promise<{ paths: Set<string>; complete: boolean }> {
+  let complete = true
+  const paths = new Set<string>()
+  for (const home of args.homes) {
+    args.signal?.throwIfAborted()
+    const resolved = await resolveCodexSubdirRoot({ ...args, home })
+    if (resolved.kind === 'path') {
+      paths.add(resolved.path)
+    } else if (resolved.kind === 'failed') {
+      complete = false
+    }
+  }
+  return { paths, complete }
+}
+
 function isNotDirectoryError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOTDIR'
 }

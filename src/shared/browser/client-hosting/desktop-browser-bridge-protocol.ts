@@ -12,6 +12,9 @@ export const DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY = 'browser.desktopBridge.
 export const DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY = 'browser.desktopBridge.cancel.v1'
 /** Older desktops re-parse params and would drop expectUrl, so commands carrying it need this. */
 export const DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY = 'browser.desktopBridge.expect-url.v1'
+/** Older desktops check expectUrl only before mouseClick's press, not before its release. */
+export const DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY =
+  'browser.desktopBridge.mouse-click-expect-url.v1'
 /** Older desktops drop the whole attachment on a method they don't allow, so tab annotations need this. */
 export const DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY =
   'browser.desktopBridge.tab-annotations.v1'

@@ -335,7 +335,14 @@ Keep the Orca desktop app open and the PC awake while you use it as a server. `o
 
 ### The access link was shared with the wrong person
 
-On the server, open **Settings → Remote Orca Servers → Share this computer** and revoke that link under **Active links**. Create a new link for the intended client.
+Run these commands in a shell on the server as the user running Orca. An SSH shell works. A paired desktop CLI cannot manage server access through `--environment <server>`.
+
+```bash
+orca pair devices --environment local
+orca pair revoke <id> --environment local
+```
+
+The list shows device names, IDs, access type, and timestamps without revealing pairing credentials. Revoking an ID immediately disconnects its active sessions and removes access through links it created. Run `orca pair` to create a new link for the intended client.
 
 ### The server cannot find an agent CLI
 

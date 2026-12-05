@@ -140,6 +140,65 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
 }
 
 describe('Codex chat delete subtree stop and unsubscribe', () => {
+  it.each(['child', 'grandchild'])('accounts for a late %s before closing', async (depth) => {
+    const fake = scriptedCodexServer({})
+    const pool = new CodexSharedServerPool(
+      fake.connect,
+      async () => true,
+      () => undefined
+    )
+    const a = await pool.open(launch(), chat().handlers, {
+      sessionId: 'a',
+      skillRoots: [],
+      codexVersion: 'codex-cli 0.167.0'
+    })
+    const b = await pool.open(launch(), chat().handlers, {
+      sessionId: 'b',
+      skillRoots: [],
+      codexVersion: 'codex-cli 0.167.0'
+    })
+    const root = await startThread(a)
+    const sibling = await startThread(b)
+    fake.threads.get(root)!.runningTurnId = 'root-turn'
+    fake.threads.get(sibling)!.runningTurnId = 'sibling-turn'
+    const request = fake.connection.request.bind(fake.connection)
+    fake.connection.request = (method, params, options) => {
+      if (method === 'thread/turns/list') {
+        if (params?.threadId === root && !fake.threads.has('late-child')) {
+          fake.threads.get(root)!.runningTurnId = null
+          fake.threads.set('late-child', { parentThreadId: root, runningTurnId: 'child-turn' })
+          fake.loaded.add('late-child')
+        }
+        if (
+          depth === 'grandchild' &&
+          params?.threadId === 'late-child' &&
+          !fake.threads.has('late-grandchild')
+        ) {
+          fake.threads.get('late-child')!.runningTurnId = null
+          fake.threads.set('late-grandchild', {
+            parentThreadId: 'late-child',
+            runningTurnId: 'grandchild-turn'
+          })
+          fake.loaded.add('late-grandchild')
+        }
+      }
+      return request(method, params, options)
+    }
+
+    if (depth === 'grandchild') {
+      expect(await a.close()).toBe(false)
+      expect(fake.threads.get('late-grandchild')?.runningTurnId).toBe('grandchild-turn')
+    }
+    expect(await a.close()).toBe(true)
+    const lateThread = `late-${depth}`
+    expect(fake.threads.get(lateThread)?.runningTurnId).toBeNull()
+    expect(fake.loaded.has(lateThread)).toBe(false)
+    expect(fake.threads.get(sibling)?.runningTurnId).toBe('sibling-turn')
+    expect(fake.requests.filter(({ method }) => method === 'turn/interrupt')).toEqual([
+      { method: 'turn/interrupt', params: { threadId: lateThread, turnId: `${depth}-turn` } }
+    ])
+  })
+
   it('interrupts root, nested native subagents, and post-interrupt mailbox turns without archiving', async () => {
     const fake = scriptedCodexServer({
       'sub-1': {

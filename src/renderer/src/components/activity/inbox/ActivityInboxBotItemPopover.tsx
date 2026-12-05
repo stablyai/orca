@@ -21,7 +21,9 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 
 // Toasts render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
-const KEEP_OPEN_OUTSIDE_SELECTOR = '[data-sonner-toaster], [data-activity-inbox-item-row]'
+// The whole row, so its read/clear actions and checkbox don't dismiss the popover either.
+const KEEP_OPEN_OUTSIDE_SELECTOR =
+  '[data-sonner-toaster], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
 
 function shouldIgnoreOutsideInteraction(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(KEEP_OPEN_OUTSIDE_SELECTOR) !== null
@@ -42,7 +44,7 @@ export function ActivityInboxBotItemPopover({
   canOpenInBot?: boolean
   onOpenChange: (open: boolean) => void
   onOpenInBot: () => void
-  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLLIElement>) => React.ReactNode
+  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }): React.JSX.Element {
   return (
     <ActivityInboxBotItemPopoverFrame
@@ -84,11 +86,11 @@ export function ActivityInboxBotItemPopoverFrame({
   canOpenInBot?: boolean
   onOpenChange: (open: boolean) => void
   onOpenInBot: () => void
-  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLLIElement>) => React.ReactNode
+  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
   children: (commentRef: React.RefObject<BotItemCommentBoxHandle | null>) => React.ReactNode
 }): React.JSX.Element {
   const contentId = useId()
-  const anchorRef = useRef<HTMLLIElement | null>(null)
+  const anchorRef = useRef<HTMLDivElement | null>(null)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<BotItemCommentBoxHandle | null>(null)
   // Radix fires onCloseAutoFocus in a setTimeout after unmount, so record inside-dismissal intent before closing.
@@ -126,9 +128,11 @@ export function ActivityInboxBotItemPopoverFrame({
           if (dismissedFromInsideRef.current) {
             dismissedFromInsideRef.current = false
             event.preventDefault()
-            anchorRef.current?.querySelector<HTMLButtonElement>('button')?.focus({
-              preventScroll: true
-            })
+            anchorRef.current
+              ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
+              ?.focus({
+                preventScroll: true
+              })
           }
         }}
         onEscapeKeyDown={(event) => {

@@ -9,7 +9,7 @@ import type {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
-import { finishRelayedProviderExit } from './relayed-provider-exit'
+import { RelayedProviderExitCleanup } from './relayed-provider-exit'
 import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
 import type { ProviderRelayRecordTaking } from './relayed-provider-consumption'
 import {
@@ -80,15 +80,17 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   /** Settles once a dropped stream is attached again (or given up), so input waits for it. */
   private reattached: Promise<void> = Promise.resolve()
   private handingOff = false
+  private readonly exitCleanup: RelayedProviderExitCleanup
   private transportEpoch = 0
 
   constructor(private readonly options: RelayedProviderChildOptions) {
     super()
     this.pid = options.pid
+    this.exitCleanup = new RelayedProviderExitCleanup(options.channel, options.relayId)
     this.output = new RelayedProviderOutput({
       stdout: this.stdout,
       ack: (seq, keepFrom, flags, signal) =>
-        options.channel.ack(options.relayId, seq, keepFrom, flags, signal),
+        this.exitCleanup.ack(options.channel.ack(options.relayId, seq, keepFrom, flags, signal)),
       scheduleAck: (run) => options.channel.scheduleAck(run),
       canScheduleAck: () => !this.handingOff,
       ...(options.durable ? { durable: options.durable } : {}),
@@ -225,11 +227,12 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
 
   async close(grace?: 'brief'): Promise<void> {
     this.releaseOutput()
-    if (this.state === 'exited' || this.handedOff) {
-      return
+    if (this.state !== 'exited' && !this.handedOff) {
+      await this.exitCleanup.close(grace)
     }
-    await this.options.channel.close(this.relayId, grace).catch(() => {})
   }
+
+  noteOwnerExited = (): void => this.end({ code: null, signal: null }, true)
 
   /** Everything handed on is durable and acked, so a later attach replays nothing twice. */
   /** `waitMs`: a hand-off of this chat alone waits its own time for its reader, not quit's. */
@@ -340,17 +343,16 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.exitStatus = exit
     this.exitCode = exit.code
     this.signalCode = isProviderExitSignal(exit.signal) ? exit.signal : null
-    if (lost) {
-      this.outcomeLost = true
-    }
-    if (exit.stderrTail) {
-      this.stderr.push(exit.stderrTail)
-    }
+    this.outcomeLost ||= lost || undefined
+    void (exit.stderrTail && this.stderr.push(exit.stderrTail))
     this.stderr.push(null)
     this.stdout.push(null)
     this.stdin.destroy()
-    finishRelayedProviderExit(this.output, this.unbindRelay, (event) =>
-      notifyProviderChild(this, event, exit.code, this.signalCode)
+    this.exitCleanup.finish(
+      this.output,
+      this.unbindRelay,
+      (event) => notifyProviderChild(this, event, exit.code, this.signalCode),
+      lost
     )
   }
 }

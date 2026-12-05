@@ -8,6 +8,7 @@ import {
 } from './local-browser-webrtc-probe-targets'
 import {
   FOCUS_REVERIFY_COOLDOWN_MS,
+  fenceSessionForCooldownReverify,
   getOrCreateSessionEntry,
   getTrackedSessionEntries,
   isLocalBrowserProfileSession,
@@ -40,13 +41,14 @@ function reverifyTrackedSessionsOnFocus(): void {
       reverifyOrInvalidateSessionEntry(entry, now)
       continue
     }
-    if (entry.focusReverifyTimer !== null) {
+    const shouldScheduleReverify = fenceSessionForCooldownReverify(entry)
+    if (!shouldScheduleReverify || entry.focusReverifyTimer !== null) {
       continue
     }
     const delayMs = Math.max(1, Math.ceil(FOCUS_REVERIFY_COOLDOWN_MS - elapsed))
     const timer = setTimeout(() => {
       entry.focusReverifyTimer = null
-      reverifyOrInvalidateSessionEntry(entry)
+      reverifyOrInvalidateSessionEntry(entry, performance.now())
     }, delayMs)
     timer.unref?.()
     entry.focusReverifyTimer = timer

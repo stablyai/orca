@@ -3,7 +3,7 @@ import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
+import { detectTuiIdleBlockedReason } from './terminal-wait-detection'
 import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
@@ -328,7 +328,9 @@ export class RuntimeTerminalIdlePolls {
     }
     entry.screenReadInFlight = true
     return screenRead
-      .then((screen) => (screen ? detectTerminalWaitBlockedReason(screen) : null))
+      .then((screen) =>
+        screen ? detectTuiIdleBlockedReason(screen, this.deps.getPaneAgent(ptyId)) : null
+      )
       .finally(() => {
         entry.screenReadInFlight = false
       })

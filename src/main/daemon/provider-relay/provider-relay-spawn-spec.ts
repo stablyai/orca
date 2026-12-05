@@ -6,6 +6,19 @@ const PROVIDER_OWNER_EXECUTABLE = 'orca-provider-exec'
 const launchString = (value: unknown): value is string =>
   typeof value === 'string' && !value.includes('\0')
 
+export class ProviderRelaySpawnFence {
+  private through = 0
+
+  advance(): number {
+    // An inventory's absence stays authoritative even if the system clock moves backwards.
+    return (this.through = Math.max(this.through, Date.now()))
+  }
+
+  admits(fence: ProviderRelaySpawnSpec['spawnFence'], instance: string | null): boolean {
+    return !fence || (fence.instance === instance && fence.deadlineAtMs > this.advance())
+  }
+}
+
 /** Untrusted wire input: a launch only of the provider owner, with absolute paths and plain strings. */
 export function validProviderRelaySpawnSpec(
   spec: ProviderRelaySpawnSpec | undefined
@@ -25,6 +38,11 @@ export function validProviderRelaySpawnSpec(
     typeof spec.env === 'object' &&
     Object.entries(spec.env).every(([key, value]) => launchString(key) && launchString(value)) &&
     (spec.appVersion === undefined || typeof spec.appVersion === 'string') &&
+    (spec.spawnFence === undefined ||
+      (spec.spawnFence !== null &&
+        typeof spec.spawnFence.instance === 'string' &&
+        spec.spawnFence.instance.length > 0 &&
+        Number.isSafeInteger(spec.spawnFence.deadlineAtMs))) &&
     (spec.entryPath === undefined || typeof spec.entryPath === 'string')
   )
 }

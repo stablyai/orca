@@ -19,4 +19,37 @@ describe('skill frontmatter', () => {
       "Routes to that format's skill."
     )
   })
+
+  it('folds a description wrapped onto indented lines and still reads the next key', () => {
+    for (const description of [
+      'Show a chart inline\n  as an HTML page. Use when\n  a visual helps.',
+      '"Show a chart inline\n  as an HTML page. Use when\n  a visual helps."'
+    ]) {
+      expect(
+        summarizeSkillMarkdown(
+          ['---', `description: ${description}`, 'name: wrapped', '---'].join('\n')
+        )
+      ).toEqual({
+        name: 'wrapped',
+        description: 'Show a chart inline as an HTML page. Use when a visual helps.'
+      })
+    }
+  })
+
+  it('ends a wrapped plain description at an inline comment but keeps # inside quotes', () => {
+    expect(
+      summarizeSkillMarkdown(
+        [
+          '---',
+          'description: Show a chart inline',
+          '  as an HTML page. # internal note',
+          'name: wrapped',
+          '---'
+        ].join('\n')
+      )
+    ).toEqual({ name: 'wrapped', description: 'Show a chart inline as an HTML page.' })
+    expect(skillDescription('"Show a chart inline\n  for issue #12 # not a comment"')).toBe(
+      'Show a chart inline for issue #12 # not a comment'
+    )
+  })
 })

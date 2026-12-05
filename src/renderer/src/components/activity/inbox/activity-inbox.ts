@@ -1,16 +1,20 @@
 // Activity as an inbox (app rail on): it lists what is addressed to you, requests only you can move and
-// outcomes you haven't read, never work that is merely running. Live progress stays on workspace cards.
+// outcomes, read or not, until you clear them; never work that is merely running. Live progress stays on workspace cards.
 import type { AppState } from '@/store/types'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
 import {
+  readBotHostIds,
+  readBotHostListed,
   readBotHostState,
   readBotItemsNeedingOwner,
   readBotNeedsYouOthersLast,
   readBots,
+  readHostBots,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import {
@@ -39,8 +43,8 @@ export function activityInboxKind(thread: AgentPaneThread): ActivityInboxKind | 
   }
   const status = activityThreadStatusId(thread)
   if (ASK_STATUSES.has(status)) {
-    // A wait whose agent went quiet still asks only while unread; the rail dot reads it the same way.
-    return thread.currentAgentState || thread.unread ? 'ask' : null
+    // A wait whose agent went quiet stays listed once read, like any read row, until you clear it.
+    return 'ask'
   }
   return OUTCOME_STATUSES.has(status) ? 'outcome' : null
 }
@@ -194,6 +198,27 @@ export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] 
     }
   }
   return result
+}
+
+/** The counted bots' `botRefKey`s as one primitive, so a store selector can key on it. */
+export function readActivityInboxBotKeys(botsEnabled: boolean): string {
+  return readActivityInboxBots(botsEnabled)
+    .map(({ bot }) => botRefKey(bot))
+    .join('\u0001')
+}
+
+/**
+ * Whether the bot's live host has read its list and no longer lists the bot. Not a paused bot, a bot with no
+ * Needs you count (which excludes snoozed items), nor an offline or unlisted host's: those come back.
+ * Nor any bot of an empty list, which a host without its store answers.
+ */
+export function isBotDroppedByLiveHost(hostId: string, botId: string): boolean {
+  const host = readBotHostIds().find((id) => id === hostId)
+  if (host === undefined || readBotHostState(host) !== 'live' || !readBotHostListed(host)) {
+    return false
+  }
+  const bots = readHostBots(host)
+  return bots.length > 0 && !bots.some((bot) => bot.id === botId)
 }
 
 /**

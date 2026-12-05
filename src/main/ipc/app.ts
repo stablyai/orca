@@ -212,8 +212,9 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     }
   )
   ipcMain.handle('pwsh:isAvailable', async (): Promise<boolean> => {
-    const { isPwshAvailableAsync } = await import('../pty/shell-startup/pwsh')
-    return isPwshAvailableAsync()
+    const { isWindowsPwshInstalledAsync } =
+      await import('../providers/shell-launch/windows/powershell-launch-async')
+    return isWindowsPwshInstalledAsync()
   })
   ipcMain.handle('gitBash:isAvailable', async (): Promise<boolean> => {
     const { isGitBashAvailable } = await import('../pty/shell-startup/git-bash')

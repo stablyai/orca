@@ -8,3 +8,7 @@ it('drops the whole address of a link whose address contains parentheses', () =>
     )
   ).toBe('Updated page.tsx, see Orca.')
 })
+
+it('drops a ~~~ fence line with its info string, like a ``` one', () => {
+  expect(subagentMessageText('Run:\n~~~bash\npnpm test\n~~~')).toBe('Run:\n\npnpm test')
+})
