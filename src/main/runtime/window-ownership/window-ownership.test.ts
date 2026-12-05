@@ -678,12 +678,16 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
 
     const mainSub = stream.subscribeForWindow({
       windowKey: MAIN_WINDOW_KEY,
-      ownsWorkspaceKey: (key) => ownerOf(workspaceIdentityOf(HOST, key)) === MAIN_WINDOW_KEY,
+      shareOf: (key) =>
+        ownerOf(workspaceIdentityOf(HOST, key)) === MAIN_WINDOW_KEY
+          ? { kind: 'all' }
+          : { kind: 'none' },
       onEvent: (event) => mainEvents.push(event)
     })
     const win2Sub = stream.subscribeForWindow({
       windowKey: 'win-2',
-      ownsWorkspaceKey: (key) => ownerOf(workspaceIdentityOf(HOST, key)) === 'win-2',
+      shareOf: (key) =>
+        ownerOf(workspaceIdentityOf(HOST, key)) === 'win-2' ? { kind: 'all' } : { kind: 'none' },
       onEvent: (event) => win2Events.push(event)
     })
     const globalSub = stream.subscribe((event) => globalEvents.push(event))

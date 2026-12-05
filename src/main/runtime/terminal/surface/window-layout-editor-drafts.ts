@@ -204,31 +204,55 @@ export function createWindowDraftSync(params: {
   readonly epoch: string | undefined
   readonly drawn: ReadonlySet<string>
   readonly wanted: (key: string) => boolean
-  readonly ownsWorkspaceKey: (key: string) => boolean
+  readonly shows: (key: string) => boolean
   readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
   readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
   readonly getWorkspaceBrowserHydration?: (key: string) => WorkspaceBrowserHydration | undefined
+  /** Narrows a workspace's drafts and browser state to the part this window draws. */
+  readonly visible: {
+    readonly drafts: (
+      key: string,
+      drafts: Record<string, EditorDraft> | undefined
+    ) => Record<string, EditorDraft> | undefined
+    readonly browserHydration: (
+      key: string,
+      hydration: WorkspaceBrowserHydration | undefined
+    ) => WorkspaceBrowserHydration | undefined
+  }
   readonly nextSeq: () => number
   readonly onEvent: (event: WorkspaceLayoutStreamEvent) => void
 }) {
   const lastSentByKey = new Map<string, Record<string, EditorDraft> | undefined>()
+  const draftsOf = (key: string) =>
+    params.visible.drafts(key, params.getWorkspaceEditorDrafts?.(key))
   return {
     attach(key: string, layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
-      const drafts = params.getWorkspaceEditorDrafts?.(key)
+      const drafts = draftsOf(key)
       lastSentByKey.set(key, drafts)
-      return attachEditorDrafts(layout, drafts, params.getWorkspaceBrowserHydration?.(key))
+      return attachEditorDrafts(
+        layout,
+        drafts,
+        params.visible.browserHydration(key, params.getWorkspaceBrowserHydration?.(key))
+      )
     },
     forget(key: string): void {
       lastSentByKey.delete(key)
+    },
+    /** The window's part changed: the drafts it gains or loses. */
+    refilter(key: string): LayoutRecordChanges<PublishedEditorDraftRecord> | undefined {
+      const next = draftsOf(key)
+      const diff = diffEditorDraftMaps(lastSentByKey.get(key), next)
+      lastSentByKey.set(key, next)
+      return diff
     },
     sync(keys: ReadonlySet<string> | 'all', writerOf: (key: string) => string | null): void {
       const candidates = keys === 'all' ? params.drawn : keys
       const changes: WorkspaceLayoutRecordChange[] = []
       for (const key of candidates) {
-        if (!params.drawn.has(key) || !params.wanted(key) || !params.ownsWorkspaceKey(key)) {
+        if (!params.drawn.has(key) || !params.wanted(key) || !params.shows(key)) {
           continue
         }
-        const nextDrafts = params.getWorkspaceEditorDrafts?.(key)
+        const nextDrafts = draftsOf(key)
         const diff = diffEditorDraftMaps(lastSentByKey.get(key), nextDrafts)
         if (!diff) {
           continue

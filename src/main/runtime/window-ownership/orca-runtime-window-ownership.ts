@@ -272,8 +272,10 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribeForWindow']> {
     return this.getOwnershipLayoutStream().subscribeForWindow({
       windowKey,
-      ownsWorkspaceKey: (key) =>
-        this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(key)) === windowKey,
+      shareOf: (key) =>
+        this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(key)) === windowKey
+          ? { kind: 'all' }
+          : { kind: 'none' },
       wanted,
       onEvent: listener
     })

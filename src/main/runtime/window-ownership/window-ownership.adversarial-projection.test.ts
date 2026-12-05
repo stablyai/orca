@@ -153,8 +153,10 @@ describe('REVIEW-55819 adversarial: per-window gapless sequence (D7)', () => {
       const events: WorkspaceLayoutStreamEvent[] = []
       const sub = stream.subscribeForWindow({
         windowKey,
-        ownsWorkspaceKey: (k) =>
-          (owners.get(workspaceIdentityOf(HOST, k)) ?? MAIN_WINDOW_KEY) === windowKey,
+        shareOf: (k) =>
+          (owners.get(workspaceIdentityOf(HOST, k)) ?? MAIN_WINDOW_KEY) === windowKey
+            ? { kind: 'all' }
+            : { kind: 'none' },
         onEvent: (event) => events.push(event)
       })
       return { events, sub }

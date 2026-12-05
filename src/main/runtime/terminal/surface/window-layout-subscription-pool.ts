@@ -1,5 +1,6 @@
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -12,6 +13,8 @@ import {
   resolveOwnerChangeEntries,
   type WorkspaceLayoutOwnerChangeEntry
 } from './window-layout-editor-drafts'
+import { WindowGroupShareProjector } from './window-layout-group-share'
+import { createWindowShareFrames } from './window-layout-share-frames'
 import {
   createStreamBrowserHydrationReader,
   type StreamBrowserHydrationSource
@@ -19,11 +22,14 @@ import {
 
 export type { WorkspaceLayoutOwnerChangeEntry } from './window-layout-editor-drafts'
 
+const NONE: WorkspaceShare = { kind: 'none' }
+
 export type LayoutListener = (event: WorkspaceLayoutStreamEvent) => void
 
 export type WindowLayoutSubscriptionOptions = {
   readonly windowKey: string
-  readonly ownsWorkspaceKey: (key: string) => boolean
+  /** What this window draws of a workspace; read on every frame, so it must be cheap. */
+  readonly shareOf: (key: string) => WorkspaceShare
   readonly wanted?: (key: string) => boolean
   readonly onEvent: LayoutListener
 }
@@ -47,8 +53,9 @@ type BaseSubscription = {
 }
 
 /**
- * Per-window layout subscription pool (D7): filters snapshots and frames per owner window,
- * tracks drawn keys so ownership loss emits `removed`, and maintains a gapless local sequence.
+ * Per-window layout subscription pool (D7): filters snapshots and frames to what each window draws
+ * (a whole workspace, or some of its groups), tracks drawn keys so ownership loss emits `removed`,
+ * and maintains a gapless local sequence.
  */
 export class WindowLayoutSubscriptionPool {
   private readonly edgeListeners = new Set<LayoutListener>()
@@ -90,78 +97,57 @@ export class WindowLayoutSubscriptionPool {
     unsubscribe: () => void
   } {
     const wanted = options.wanted ?? (() => true)
+    const shareOf = (key: string): WorkspaceShare => (wanted(key) ? options.shareOf(key) : NONE)
     const drawn = new Set<string>()
+    const groups = new WindowGroupShareProjector()
     let localSeq = 0
     const drafts = createWindowDraftSync({
       windowKey: options.windowKey,
       epoch: this.deps.epoch,
       drawn,
       wanted,
-      ownsWorkspaceKey: options.ownsWorkspaceKey,
+      shows: (key) => shareOf(key).kind !== 'none',
       getShownLayout: this.deps.getShownLayout,
       getWorkspaceEditorDrafts: this.deps.getWorkspaceEditorDrafts,
       getWorkspaceBrowserHydration: createStreamBrowserHydrationReader(
         this.deps.browserHydrationSource,
         this.deps.homeHostId
       ),
+      visible: {
+        drafts: (key, all) => groups.drafts(key, all),
+        browserHydration: (key, all) => groups.browserHydration(key, all)
+      },
       nextSeq: () => ++localSeq,
       onEvent: options.onEvent
     })
 
+    const { whole, drop, project, ownerChange } = createWindowShareFrames({
+      shareOf,
+      drawn,
+      groups,
+      drafts,
+      getShownLayout: this.deps.getShownLayout
+    })
+
     const edgeListener: LayoutListener = (event) => {
       if (event.type !== 'records') {
-        if (wanted(event.key) && options.ownsWorkspaceKey(event.key)) {
-          if (event.type === 'removed') {
-            if (drawn.delete(event.key)) {
-              drafts.forget(event.key)
-              options.onEvent({ ...event, seq: ++localSeq })
-            }
-          } else {
-            drawn.add(event.key)
-            options.onEvent({
-              ...event,
-              layout: drafts.attach(event.key, event.layout),
-              seq: ++localSeq
-            })
-          }
-        } else if (drawn.delete(event.key)) {
-          drafts.forget(event.key)
+        const share = shareOf(event.key)
+        if (event.type === 'workspace' && share.kind !== 'none') {
+          options.onEvent({
+            ...event,
+            layout: whole(event.key, share, event.layout),
+            seq: ++localSeq
+          })
+        } else if (drop(event.key)) {
           options.onEvent({ type: 'removed', key: event.key, seq: ++localSeq })
         }
         return
       }
       const filtered: WorkspaceLayoutRecordChange[] = []
       for (const change of event.workspaces) {
-        if (wanted(change.key) && options.ownsWorkspaceKey(change.key)) {
-          if (change.change === 'removed') {
-            if (drawn.delete(change.key)) {
-              drafts.forget(change.key)
-              filtered.push(change)
-            }
-          } else if (change.change === 'layout') {
-            drawn.add(change.key)
-            filtered.push({
-              key: change.key,
-              change: 'layout',
-              layout: drafts.attach(change.key, change.layout)
-            })
-          } else if (!drawn.has(change.key)) {
-            const full = this.deps.getShownLayout(change.key)
-            if (full) {
-              drawn.add(change.key)
-              filtered.push({
-                key: change.key,
-                change: 'layout',
-                layout: drafts.attach(change.key, full)
-              })
-            }
-          } else {
-            drawn.add(change.key)
-            filtered.push(change)
-          }
-        } else if (drawn.delete(change.key)) {
-          drafts.forget(change.key)
-          filtered.push({ key: change.key, change: 'removed' })
+        const projected = project(change)
+        if (projected) {
+          filtered.push(projected)
         }
       }
       if (filtered.length === 0) {
@@ -178,11 +164,10 @@ export class WindowLayoutSubscriptionPool {
     const base = subscribeBase(edgeListener)
     this.edgeListeners.add(edgeListener)
     const filteredSnapshot = base.snapshot.flatMap((entry) => {
-      if (!wanted(entry.key) || !options.ownsWorkspaceKey(entry.key)) {
-        return []
-      }
-      drawn.add(entry.key)
-      return [{ key: entry.key, layout: drafts.attach(entry.key, entry.layout) }]
+      const share = shareOf(entry.key)
+      return share.kind === 'none'
+        ? []
+        : [{ key: entry.key, layout: whole(entry.key, share, entry.layout) }]
     })
 
     const record: WindowSubscriptionRecord = {
@@ -192,18 +177,17 @@ export class WindowLayoutSubscriptionPool {
       onOwnerChange: (entries) => {
         if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.deps.epoch) {
           for (const { key, layout } of entries) {
-            if (wanted(key) && options.ownsWorkspaceKey(key)) {
+            const share = shareOf(key)
+            if (share.kind !== 'none') {
               if (layout) {
-                drawn.add(key)
                 options.onEvent({
                   type: 'workspace',
                   key,
-                  layout: drafts.attach(key, layout),
+                  layout: whole(key, share, layout),
                   seq: ++localSeq
                 })
               }
-            } else if (drawn.delete(key)) {
-              drafts.forget(key)
+            } else if (drop(key)) {
               options.onEvent({ type: 'removed', key, seq: ++localSeq })
             }
           }
@@ -211,14 +195,16 @@ export class WindowLayoutSubscriptionPool {
         }
         const filtered: WorkspaceLayoutRecordChange[] = []
         for (const { key, layout } of entries) {
-          if (wanted(key) && options.ownsWorkspaceKey(key)) {
-            if (layout) {
-              drawn.add(key)
-              filtered.push({ key, change: 'layout', layout: drafts.attach(key, layout) })
+          const share = shareOf(key)
+          if (share.kind === 'none') {
+            if (drop(key)) {
+              filtered.push({ key, change: 'removed' })
             }
-          } else if (drawn.delete(key)) {
-            drafts.forget(key)
-            filtered.push({ key, change: 'removed' })
+          } else if (layout) {
+            const change = ownerChange(key, share, layout)
+            if (change) {
+              filtered.push(change)
+            }
           }
         }
         if (filtered.length === 0) {
