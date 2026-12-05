@@ -23,6 +23,7 @@ import {
   type ClaudeMessageEnvelope
 } from '../journal/claude-structured-item-translation'
 import { claudeResultOutcome } from '../turns/claude-result-outcome'
+import { claudeStreamTurnSource, isRootClaudeFrame } from '../turns/claude-turn-opening'
 import { isUnmodeledClaudeSystemFrame } from '../../../native-chat/agent-session-wire/providers/provider-frame-disposition'
 import {
   isClaudeToolUseContent,
@@ -164,11 +165,12 @@ export function createClaudeProviderFrameFallback(
         } as const
         const baseBody = claudeApiRetryRowBody(retrying)
         const rowOptions = stamp?.(identity, baseBody) ?? { turnScope: turnScope() }
-        const body =
+        const canShowLiveRetry =
           rowOptions.agentId === undefined &&
-          (rowOptions.turnScope.kind === 'turn' || options?.liveRetryShown === true)
-            ? { ...baseBody, liveRetryShown: true as const }
-            : baseBody
+          isRootClaudeFrame(retrying) &&
+          (rowOptions.turnScope.kind === 'turn' ||
+            (options?.liveRetryShown === true && claudeStreamTurnSource(retrying) !== null))
+        const body = canShowLiveRetry ? { ...baseBody, liveRetryShown: true as const } : baseBody
         sink.appendItem(identity, body, rowOptions)
         sink.publish()
         return true

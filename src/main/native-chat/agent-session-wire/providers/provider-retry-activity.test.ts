@@ -5,7 +5,10 @@ import type {
 } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession
@@ -17,6 +20,7 @@ import {
   CLAUDE_API_RETRY_FRAME_KIND,
   claudeApiRetryRowBody
 } from '../../../claude/structured/journal/claude-api-retry-row'
+import { createClaudeJournalTranslator } from '../../../claude/structured/journal/claude-structured-journal-translation'
 import { createClaudeProviderFrameFallback } from '../../../claude/structured/launch/claude-structured-provider-fallback'
 import { ClaudeOpenTurn } from '../../../claude/structured/turns/claude-open-turn'
 import { createClaudeTurnActivityPublisher } from '../../../claude/structured/turns/claude-turn-activity'
@@ -33,10 +37,10 @@ const BASE_TIME = 1_700_000_000_000
 function createRecordingSink(): {
   sink: StructuredAgentSessionEventSink
   activities: (AgentSessionTurnActivity | null)[]
-  written: unknown[]
+  written: AgentJournalItemBody[]
 } {
   const activities: (AgentSessionTurnActivity | null)[] = []
-  const written: unknown[] = []
+  const written: AgentJournalItemBody[] = []
   const sink: StructuredAgentSessionEventSink = {
     appendItem: (_id, body) => {
       written.push(body)
@@ -451,6 +455,66 @@ describe('provider retry activity mapping and clearing', () => {
     expect(claudeSink.written[0]).toMatchObject({ kind: 'status', liveRetryShown: true })
     expect(isAdmissibleAgentJournalItemBody(claudeSink.written[0])).toBe(true)
     expect(claudeSink.written[1]).not.toHaveProperty('liveRetryShown')
+
+    // Real Claude translator: liveRetryShown is set only when live retry activity is also published.
+    const startedSend = { clientMessageId: 'send-1', requestedAt: BASE_TIME }
+    const noSourceSink = createRecordingSink()
+    const noSourceTranslator = createClaudeJournalTranslator({ sink: noSourceSink.sink })
+    noSourceTranslator.handle({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 100,
+      startedSend,
+      message: {
+        ...claudeRetryPayload,
+        // Missing session_id and uuid: cannot open a turn, so no live retry activity is published.
+        parent_tool_use_id: null
+      }
+    })
+    expect(noSourceSink.activities).toEqual([])
+    const noSourceRetryRow = noSourceSink.written.find(
+      (body) => body.kind === 'status' && body.failure?.kind === 'providerRetrying'
+    )
+    expect(noSourceRetryRow).toBeDefined()
+    expect(noSourceRetryRow).not.toHaveProperty('liveRetryShown')
+
+    // With session_id and uuid on a started send, live retry IS published and row IS stamped;
+    // a child frame with empty parent_tool_use_id (unresolved link) neither publishes nor stamps.
+    const translatorSink = createRecordingSink()
+    const claudeTranslator = createClaudeJournalTranslator({ sink: translatorSink.sink })
+    claudeTranslator.handle({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 200,
+      startedSend,
+      message: {
+        ...claudeRetryPayload,
+        session_id: 'claude-session-1',
+        uuid: 'retry-turn-1',
+        parent_tool_use_id: null
+      }
+    })
+    const activitiesAfterRootRetry = translatorSink.activities.length
+    expect(translatorSink.activities.at(-1)?.turnId).toBe('retry-turn-1')
+    claudeTranslator.handle({
+      type: 'message',
+      sessionId: 'claude-session-1',
+      observedAt: BASE_TIME + 300,
+      message: {
+        ...claudeRetryPayload,
+        attempt: 2,
+        session_id: 'claude-session-1',
+        uuid: 'retry-child-1',
+        parent_tool_use_id: ''
+      }
+    })
+    expect(translatorSink.activities).toHaveLength(activitiesAfterRootRetry)
+    const translatorRetryRows = translatorSink.written.filter(
+      (body) => body.kind === 'status' && body.failure?.kind === 'providerRetrying'
+    )
+    expect(translatorRetryRows).toHaveLength(2)
+    expect(translatorRetryRows[0]).toMatchObject({ kind: 'status', liveRetryShown: true })
+    expect(translatorRetryRows[1]).not.toHaveProperty('liveRetryShown')
 
     // Codex translator stamps liveRetryShown only on primary-thread retries with an active turn.
     const codexSink = createRecordingSink()
