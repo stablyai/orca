@@ -293,3 +293,25 @@ export const openRows360 = defineFixture({
   width: 360,
   render: () => <div className="pt-[260px]">{dock(true, rows)}</div>
 })
+// A chat's own subagents: tokens beside the age, and a running one's current tool under its title.
+const subagents = [
+  worker(6, 'Explore', 'Map the worker dock data flow', 'running', 2, {
+    kind: 'agent',
+    tokens: 27_900,
+    toolLine: 'Read: NativeChatBackgroundTasksStatus.tsx'
+  }),
+  worker(7, 'general-purpose', 'Add a token formatter test', 'running', 4, {
+    kind: 'agent',
+    tokens: 67_400,
+    toolLine: 'Bash: pnpm vitest run worker-dock'
+  }),
+  worker(8, 'Explore', 'Search for similar issues', 'idle', 1, {
+    kind: 'agent',
+    tokens: 12_400,
+    stoppable: false
+  })
+]
+export const openSubagentRows360 = defineFixture({
+  width: 360,
+  render: () => <div className="pt-[200px]">{dock(true, subagents)}</div>
+})

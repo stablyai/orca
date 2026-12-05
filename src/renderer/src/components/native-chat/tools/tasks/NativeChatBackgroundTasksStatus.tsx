@@ -150,6 +150,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         .map((row): WorkerDockRowView => {
           const view = views.get(row.id)
           const state = providerRowState(row)
+          const detailText = agentChildRowDetailText(row, Date.now())
+          const title = view?.description ?? agentChildRowName(row) ?? detailText
+          const toolLine = row.detail?.kind === 'operation' ? detailText : ''
           return {
             id: JSON.stringify([
               props.sessionId ?? '',
@@ -162,10 +165,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             source: props.sessionId ?? '',
             kind: row.kind,
             name: view?.name ?? row.agentType ?? workerDockKindLabel(t, row.kind),
-            title:
-              view?.description ??
-              agentChildRowName(row) ??
-              agentChildRowDetailText(row, Date.now()),
+            title,
             model: row.model ?? null,
             state,
             changedAt: view?.settledAt ?? row.firstObservedAt ?? null,
@@ -176,6 +176,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             resultId: null,
             stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,
             providerId: row.providerId,
+            ...(row.totalTokens === undefined ? {} : { tokens: row.totalTokens }),
+            // A row titled by its tool line already shows it.
+            ...(toolLine && toolLine !== title ? { toolLine } : {}),
             ...(view && row.kind === 'command'
               ? { commandDetail: commandDetailTupleOf(view) }
               : {}),

@@ -26,6 +26,8 @@ import {
   workerActivityBadgeLabel,
   workerDockActivityBadge
 } from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
+import { formatContextTokenCount } from '../../../../../../../shared/native-chat/native-chat-context-usage-summary'
+import { sayNativeChatSubagentGroupTranslated as say } from '../../../subagents/native-chat-subagent-group-words-text'
 
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
@@ -34,6 +36,10 @@ export type WorkerDockRowView = WorkerDockEntry & {
   commandDetail?: AgentSessionCommandDetailTuple
   /** The open question a needs-you worker asked: the row's title while it waits. */
   question?: string
+  /** A subagent's running token total, when its provider reports one. */
+  tokens?: number
+  /** A working subagent's current tool line, e.g. `Bash: pnpm test`. */
+  toolLine?: string
 }
 
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
@@ -126,19 +132,23 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  const toolLine = row?.state === 'running' && !progressNote ? (row.toolLine ?? '') : ''
+  const tokens =
+    row?.tokens === undefined ? '' : say('tokens', { value0: formatContextTokenCount(row.tokens) })
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent) : '',
     state,
-    progress,
+    progress || toolLine,
+    tokens,
     remote
   ]
     .filter(Boolean)
     .join(' · ')
   // Line 2 only when it says something the icon and title do not: a state other than plain running,
-  // else its note (the label above also says when the note was written).
-  const detail = row && row.state !== 'running' ? state : progressNote
+  // else its note or its current tool (the label above also says when the note was written).
+  const detail = row && row.state !== 'running' ? state : progressNote || toolLine
   return (
     <div
       data-worker-dock-row={rowId}
@@ -189,7 +199,17 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           </span>
         }
         meta={
-          row && row.changedAt !== null ? <Age at={row.changedAt} visible={visible} /> : undefined
+          row && (row.changedAt !== null || row.tokens !== undefined) ? (
+            <>
+              {row.tokens === undefined ? null : (
+                <span className="tabular-nums" title={tokens}>
+                  {formatContextTokenCount(row.tokens)}
+                  {row.changedAt === null ? null : ' · '}
+                </span>
+              )}
+              <Age at={row.changedAt} visible={visible} />
+            </>
+          ) : undefined
         }
         // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
         metaClassName={
