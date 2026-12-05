@@ -124,8 +124,8 @@ it.skipIf(process.platform === 'win32')(
       maxCandidates: 1,
       minimumBytes: 1,
       interimBytes: bytes,
-      chunkRestMs: 0,
-      sliceRestMs: 0,
+      chunkRestMs: 1,
+      sliceRestMs: 1,
       onChunkYield: () => {
         yields++
       },
