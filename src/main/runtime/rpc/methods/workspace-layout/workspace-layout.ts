@@ -150,10 +150,11 @@ export const LAYOUT_APPLY_METHODS = [
     name: 'layout.apply',
     permission: 'workspace',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
-      return runtime.applyLayoutCommand(
+    handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
+      return runtime.applyClientLayoutCommand(
         withCallerClientHost(params.command, pairedDeviceId),
-        readsGitGraph(clientCapabilities) ? undefined : { visibility: withoutGitGraph }
+        windowKey,
+        readsGitGraph(clientCapabilities) ? undefined : withoutGitGraph
       )
     }
   }),

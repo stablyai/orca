@@ -18,6 +18,17 @@ import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-termi
 import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-stream'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import { WindowOwnershipService } from './window-ownership'
+import {
+  applyClientLayoutCommand,
+  splitWorkspaceLayoutPort,
+  type SplitWorkspaceLayoutDeps
+} from './runtime-split-workspace-layout'
+import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  LayoutCommandRunOptions,
+  WindowLayoutCommand
+} from '../terminal/layout/runtime-layout-apply'
 
 /** Adds multi-window ownership, layout-ready tracking, and PTY ownership binding to the runtime. */
 export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClosedTabReopen {
@@ -42,10 +53,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   protected wireWindowOwnership(): void {
+    this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) =>
-          this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
+          this.getOwnershipLayoutStream().publishOwnerChange(workspaces),
+        ...splitWorkspaceLayoutPort(this.splitWorkspaceLayoutDeps())
       },
       catalog: createRuntimeWindowOwnershipCatalog({
         getStore: () => this.store,
@@ -139,10 +152,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         }
         this.windowOwnership.itemGone(event)
       })
+      // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
+      const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(() =>
+        this.windowOwnership.groups.noteLayoutCommitted()
+      )
       stopMembershipWatches = () => {
         unsubRows?.()
         unsubPaired?.()
         unsubGone()
+        unsubLayout()
       }
     })
   }
@@ -202,9 +220,36 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
     if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
-      this.windowOwnership.bindPty(pty.ptyId, ws)
+      // Only a split workspace needs the tab (§7); the lookup stays off every other spawn.
+      const split = this.windowOwnership.groups.isSplitWorkspace(ws)
+      const tabId = split ? this.paneOfPty(pty).tabId : null
+      this.windowOwnership.bindPty(pty.ptyId, ws, tabId ?? undefined)
     }
   }
+
+  /** `layout.apply` from a window or client: its share of a split workspace, S6 and S7 (§4, §5). */
+  applyClientLayoutCommand(
+    command: WindowLayoutCommand,
+    windowKey: string | undefined,
+    base: LayoutClientVisibility | undefined
+  ): Promise<LayoutApplyReply> {
+    return applyClientLayoutCommand(this.splitWorkspaceLayoutDeps(), command, windowKey, base)
+  }
+
+  private splitWorkspaceLayoutDeps(): SplitWorkspaceLayoutDeps {
+    return {
+      ownership: this.windowOwnership,
+      sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
+      readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
+      resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
+      apply: (command, run) => this.applyLayoutCommand(command, run)
+    }
+  }
+
+  abstract applyLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+  ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {
     return (this.layoutReadyWindowCounts.get(windowKey) ?? 0) > 0

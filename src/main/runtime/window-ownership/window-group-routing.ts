@@ -2,21 +2,20 @@
 
 import { joinAnchorGroupClaim } from '../../../shared/window-ownership/window-group-claims'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type {
-  LayoutCommand,
-  LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import {
   claimedGroupsOf,
   finishHeld,
   noClaimChange,
   quiesceTabs,
   runCommit,
+  type GroupLayoutCommand,
   type GroupTransferContext
 } from './window-group-commit'
 
 /** The tabs a cross-owner command moves, whose panes hold input during the transfer. */
-export function movedTabIdsOf(command: LayoutCommand): string[] {
+export function movedTabIdsOf(command: GroupLayoutCommand): string[] {
   switch (command.type) {
     case 'moveTab':
     case 'movePane':
@@ -33,7 +32,7 @@ export function movedTabIdsOf(command: LayoutCommand): string[] {
 }
 
 /** The group a command makes a new group beside (S7), if any. */
-export function splitAnchorOf(command: LayoutCommand): string | undefined {
+export function splitAnchorOf(command: GroupLayoutCommand): string | undefined {
   switch (command.type) {
     case 'splitGroup':
       return command.besideGroupId
@@ -51,65 +50,47 @@ export function splitAnchorOf(command: LayoutCommand): string | undefined {
   }
 }
 
-export async function executeCrossOwnerLayoutCommand(
-  ctx: GroupTransferContext,
-  ws: WorkspaceIdentity,
-  command: LayoutCommand,
-  movedTabIds: readonly string[]
-): Promise<
-  { ok: true; result: LayoutCommandResult } | { ok: false; code: 'busy' | 'commit_failed' }
-> {
-  if (ctx.state.isTransferring(ws)) {
-    return { ok: false, code: 'busy' }
-  }
-  ctx.state.lockWorkspaces([ws])
-  try {
-    const held = await quiesceTabs(ctx, ws, movedTabIds, new Set())
-    const committed = await runCommit(ctx, ws, command, noClaimChange, held, 'claim')
-    finishHeld(ctx, held, held.transfers, committed.ok)
-    return committed.ok && committed.result
-      ? { ok: true, result: committed.result }
-      : { ok: false, code: 'commit_failed' }
-  } finally {
-    ctx.state.unlockWorkspaces([ws])
-  }
-}
+/** A busy transfer answers as a changed group set: the sender redraws from main's next frame and may retry. */
+const BUSY: LayoutApplyReply = { ok: false, code: 'group_set_changed' }
 
-/** S7: a group split beside a claimed group joins its claim, in the same write; a tab it moves is quiesced. */
-export async function executeAnchoredSplit(
+/**
+ * S6: a command moving tabs across owners runs as a transfer (lock, quiesce the moved tabs, holders
+ * re-resolved inside its write). S7: a group it splits beside a claimed group joins that claim.
+ */
+export async function executeSplitWorkspaceCommand(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
-  command: LayoutCommand,
-  anchorGroupId: string
-): Promise<
-  { ok: true; result: LayoutCommandResult } | { ok: false; code: 'busy' | 'commit_failed' }
-> {
+  command: GroupLayoutCommand,
+  visibility: LayoutClientVisibility | undefined,
+  crossesOwners: boolean
+): Promise<LayoutApplyReply> {
   const { state } = ctx
-  const holder = state.appliedGroups.get(ws)?.get(anchorGroupId)
+  const anchorId = splitAnchorOf(command)
+  const holder = anchorId ? state.appliedGroups.get(ws)?.get(anchorId) : undefined
   const anchor = holder
-    ? claimedGroupsOf(state, holder).find((claim) => claim.groupId === anchorGroupId)
+    ? claimedGroupsOf(state, holder).find((claim) => claim.groupId === anchorId)
     : undefined
   if (state.isTransferring(ws)) {
-    return { ok: false, code: 'busy' }
+    return BUSY
   }
   state.lockWorkspaces([ws])
   try {
-    const held = await quiesceTabs(ctx, ws, movedTabIdsOf(command), new Set(holder ? [holder] : []))
+    const moved = crossesOwners ? movedTabIdsOf(command) : []
+    const held = await quiesceTabs(ctx, ws, moved, new Set())
     const committed = await runCommit(
       ctx,
       ws,
       command,
       (windows, result) =>
-        anchor && result?.groupId && result.groupId !== anchorGroupId
+        anchor && result?.groupId && result.groupId !== anchor.groupId
           ? joinAnchorGroupClaim(windows, anchor, result.groupId)
           : noClaimChange(windows),
       held,
-      'claim'
+      'claim',
+      visibility ? { visibility } : {}
     )
     finishHeld(ctx, held, held.transfers, committed.ok)
-    return committed.ok && committed.result
-      ? { ok: true, result: committed.result }
-      : { ok: false, code: 'commit_failed' }
+    return committed.reply ?? { ok: false, code: 'invalid_params' }
   } finally {
     state.unlockWorkspaces([ws])
   }

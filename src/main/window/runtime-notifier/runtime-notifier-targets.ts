@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
@@ -59,25 +60,42 @@ export function createRuntimeNotifierTargets(
   const resolveWindowForWorktree = (worktreeId: string): BrowserWindow | null =>
     resolveOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
 
+  // R4: a tab, pane or PTY goes to the window drawing its tab, which in a split workspace may be a tab window.
+  const resolveTabOwnerWindow = (ws: WorkspaceIdentity, tabId: string): BrowserWindow | null =>
+    resolveLiveWindow(runtime.windowOwnership.groups.ownerOfTab(ws, tabId))
+
+  const resolveWindowForWorktreeTab = (
+    worktreeId: string,
+    tabId: string,
+    hostId?: ExecutionHostId | null
+  ): BrowserWindow | null =>
+    resolveTabOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId, hostId), tabId)
+
+  const sendToWorktreeTabOwner = (
+    worktreeId: string,
+    tabId: string,
+    channel: string,
+    payload?: unknown
+  ): boolean => sendToWindow(resolveWindowForWorktreeTab(worktreeId, tabId), channel, payload)
+
   const resolveWindowForTab = (tabId: string): BrowserWindow | null => {
     if (!runtime.windowOwnership.hasNonMainOwners()) {
       return resolveLiveWindow(MAIN_WINDOW_KEY)
     }
     const ws = runtime.findWorkspaceForTab(tabId)
-    return ws ? resolveOwnerWindow(ws) : resolveLiveWindow(MAIN_WINDOW_KEY)
+    return ws ? resolveTabOwnerWindow(ws, tabId) : resolveLiveWindow(MAIN_WINDOW_KEY)
   }
 
-  const sendToTabOwner = (tabId: string, channel: string, payload?: unknown): boolean => {
-    if (!runtime.windowOwnership.hasNonMainOwners()) {
-      return sendToMain(channel, payload)
-    }
-    const ws = runtime.findWorkspaceForTab(tabId)
-    return ws ? sendToWorkspaceOwner(ws, channel, payload) : sendToMain(channel, payload)
-  }
+  const sendToTabOwner = (tabId: string, channel: string, payload?: unknown): boolean =>
+    sendToWindow(resolveWindowForTab(tabId), channel, payload)
 
   const sendToPtyOwner = (ptyId: string, channel: string, payload?: unknown): boolean => {
     if (!runtime.windowOwnership.hasNonMainOwners()) {
       return sendToMain(channel, payload)
+    }
+    const owner = runtime.windowOwnership.groups.ownerOfPty(ptyId)
+    if (owner !== undefined) {
+      return sendToWindow(resolveLiveWindow(owner), channel, payload)
     }
     const ws = runtime.findWorkspaceForPty(ptyId)
     return ws ? sendToWorkspaceOwner(ws, channel, payload) : sendToMain(channel, payload)
@@ -95,7 +113,13 @@ export function createRuntimeNotifierTargets(
     const ws = worktreeId
       ? runtime.resolveWorkspaceIdentity(worktreeId)
       : runtime.findWorkspaceForBrowserPage(browserPageId)
-    return ws ? sendToWorkspaceOwner(ws, channel, payload) : sendToMain(channel, payload)
+    return ws
+      ? sendToWindow(
+          resolveLiveWindow(runtime.windowOwnership.groups.ownerOfBrowserPage(ws, browserPageId)),
+          channel,
+          payload
+        )
+      : sendToMain(channel, payload)
   }
 
   const revealTargetArgs = () => ({
@@ -115,6 +139,8 @@ export function createRuntimeNotifierTargets(
     sendToWorktreeOwner,
     resolveWindowForWorktree,
     resolveWindowForTab,
+    resolveWindowForWorktreeTab,
+    sendToWorktreeTabOwner,
     sendToTabOwner,
     sendToPtyOwner,
     sendToBrowserPageOwner,

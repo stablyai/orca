@@ -104,7 +104,7 @@ export class WindowOwnershipState {
   }
 
   hasNonMainOwners(): boolean {
-    return this.applied.size > 0
+    return this.applied.size > 0 || this.appliedGroups.size > 0
   }
 
   hasProjectClaims(): boolean {

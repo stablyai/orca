@@ -14,11 +14,12 @@ import type {
   WindowWorkspaceRef,
   WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
-  LayoutCommand,
   LayoutCommandResult
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import type {
   OwnershipMoveFailedNotice,
@@ -81,8 +82,9 @@ export type WindowOwnershipLayoutPort = {
    */
   applyInCommit?(
     ws: WorkspaceIdentity,
-    command: LayoutCommand,
-    commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => void
+    command: Exclude<WindowLayoutCommand, { type: 'renameTabs' }>,
+    commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => void,
+    visibility?: LayoutClientVisibility
   ): Promise<LayoutApplyReply>
 }
 

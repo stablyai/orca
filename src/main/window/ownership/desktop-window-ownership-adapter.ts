@@ -71,7 +71,7 @@ export function installDesktopWindowOwnershipAdapter(
       if (!ws || !allowedWorkspaces.has(ws)) {
         return
       }
-      const ownerKey = runtime.windowOwnership.ownerOf(ws)
+      const ownerKey = runtime.windowOwnership.groups.ownerOfPty(ptyId) ?? MAIN_WINDOW_KEY
       movePtyToOwnerKey(ptyId, ownerKey, text)
     }
   })

@@ -13,8 +13,9 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
 import { EDITOR_KINDS } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-workspace-move'
+import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
-  LayoutCommand,
+  LayoutApplyReply,
   LayoutCommandResult
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
@@ -25,6 +26,10 @@ import {
 } from './window-ownership-commit'
 import { ownerOfTab, ptyTabResolver, pruneMissingGroupClaims } from './window-group-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
+
+/** A command main applies inside a group commit; renames never move a tab. */
+export type GroupLayoutCommand = Exclude<WindowLayoutCommand, { type: 'renameTabs' }>
 import type { WindowOwnershipState } from './window-ownership-state'
 
 export type GroupTransferContext = {
@@ -41,6 +46,8 @@ export type Committed = { ok: true } | { ok: false; code: 'commit_failed' | 'tar
 export type CommitExtra = {
   readonly closedItem?: WindowClaim
   readonly closingFromWindowKey?: string
+  /** The sender's share when a client's command runs as a transfer (S6/S7). */
+  readonly visibility?: LayoutClientVisibility
   /** Read inside the commit, after `mutate` ran. */
   readonly targetView?: () =>
     | { readonly windowKey: string; readonly view: WindowOwnershipView }
@@ -197,7 +204,7 @@ function withLayoutRead(
 export async function runCommit(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
-  command: LayoutCommand | null,
+  command: GroupLayoutCommand | null,
   mutate: (
     current: readonly WindowClaims[],
     result: LayoutCommandResult | null
@@ -205,7 +212,7 @@ export async function runCommit(
   held: HeldInput,
   reason: TransferReason,
   extra: CommitExtra = {}
-): Promise<Committed & { result?: LayoutCommandResult }> {
+): Promise<Committed & { result?: LayoutCommandResult; reply?: LayoutApplyReply }> {
   if (!command) {
     return commitGroups(ctx, ws, undefined, (current) => mutate(current, null), held, reason, {
       ...extra,
@@ -218,17 +225,30 @@ export async function runCommit(
   }
   let committed: Committed = { ok: false, code: 'commit_failed' }
   let applied: LayoutCommandResult | undefined
-  const reply = await apply(ws, command, (result, written) => {
-    applied = result
-    committed = commitGroups(ctx, ws, written, (current) => mutate(current, result), held, reason, {
-      ...extra,
-      insideLayoutWrite: true
-    })
-  })
+  const reply = await apply(
+    ws,
+    command,
+    (result, written) => {
+      applied = result
+      committed = commitGroups(
+        ctx,
+        ws,
+        written,
+        (current) => mutate(current, result),
+        held,
+        reason,
+        {
+          ...extra,
+          insideLayoutWrite: true
+        }
+      )
+    },
+    extra.visibility
+  )
   if (!reply.ok) {
-    return { ok: false, code: 'commit_failed' }
+    return { ok: false, code: 'commit_failed', reply }
   }
-  return applied ? { ...committed, result: applied } : committed
+  return { ...committed, reply, ...(applied ? { result: applied } : {}) }
 }
 
 export function groupClaim(

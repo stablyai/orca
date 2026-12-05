@@ -23,23 +23,20 @@ import {
   ownerOfGroup,
   type WorkspaceShare
 } from '../../../shared/window-ownership/window-group-claims'
-import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import type { GroupTransferContext } from './window-group-commit'
+import type { GroupLayoutCommand, GroupTransferContext } from './window-group-commit'
 import {
   ownerOfTab,
   ownershipLevelsOf,
+  ptyTabResolver,
   shareOf,
   pruneMissingGroupClaims,
   splitByWorkspaceOf
 } from './window-group-ownership'
 import { executeGroupRelease } from './window-group-release'
-import {
-  executeAnchoredSplit,
-  executeCrossOwnerLayoutCommand,
-  movedTabIdsOf,
-  splitAnchorOf
-} from './window-group-routing'
+import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
 import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -76,6 +73,28 @@ export class WindowGroupOwnership {
   /** The window drawing a tab; reads the layout only when the workspace has a claimed group. */
   ownerOfTab(ws: WorkspaceIdentity, tabId: string): string {
     return ownerOfTab(this.state, layoutReaderOf(this.ports()), ws, tabId)
+  }
+
+  /** The window drawing a bound PTY's pane; the workspace's owner unless its tab is in a tab window. */
+  ownerOfPty(ptyId: string): string | undefined {
+    const ws = this.state.workspaceByPty.get(ptyId)
+    if (ws === undefined) {
+      return undefined
+    }
+    const tabId = this.state.appliedGroups.has(ws)
+      ? ptyTabResolver(this.state, this.read(ws))(ptyId)
+      : undefined
+    return ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
+  }
+
+  /** The window drawing the browser tab that shows a page (R4: the extension's page lookup). */
+  ownerOfBrowserPage(ws: WorkspaceIdentity, browserPageId: string): string {
+    const layout = this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
+    const browserTab = layout?.browserTabs?.find(
+      (tab) => tab.id === browserPageId || tab.pageIds?.includes(browserPageId) === true
+    )
+    const tab = browserTab && layout?.tabs.find((entry) => entry.entityId === browserTab.id)
+    return ownerOfTab(this.state, (key) => this.read(key), ws, tab?.id)
   }
 
   /** True while some group of the workspace is in a tab window. */
@@ -152,10 +171,13 @@ export class WindowGroupOwnership {
   }
 
   /**
-   * S6/S7 for a command from a window or client: a tab moving across owners runs as a transfer, and a
-   * group split beside a claimed group joins its claim. Null when the command needs neither.
+   * S6/S7 for a command from a window or client on a split workspace: a tab moving across owners runs
+   * as a transfer, and a group split beside a claimed group joins its claim. Null when neither applies.
    */
-  routeLayoutCommand(command: LayoutCommand): ReturnType<typeof executeAnchoredSplit> | null {
+  routeLayoutCommand(
+    command: GroupLayoutCommand,
+    visibility?: LayoutClientVisibility
+  ): Promise<LayoutApplyReply> | null {
     if (this.state.appliedGroups.size === 0) {
       return null
     }
@@ -171,12 +193,9 @@ export class WindowGroupOwnership {
       (workspaceKey, groupId) =>
         ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey) ?? ws, groupId)
     )
-    if (crosses) {
-      return executeCrossOwnerLayoutCommand(this.ctx(), ws, command, movedTabIdsOf(command))
-    }
     const anchor = splitAnchorOf(command)
-    return anchor && this.state.appliedGroups.get(ws)?.has(anchor)
-      ? executeAnchoredSplit(this.ctx(), ws, command, anchor)
+    return crosses || (anchor !== undefined && this.state.appliedGroups.get(ws)?.has(anchor))
+      ? executeSplitWorkspaceCommand(this.ctx(), ws, command, visibility, crosses)
       : null
   }
 
