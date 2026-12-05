@@ -10,6 +10,7 @@ import {
   extractWorktreeVirtualRowIndexes,
   getStickyHeaderIndexes,
   getVirtualRowIndex,
+  SINGLE_LINE_CARD_HEIGHT,
   WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP
 } from './virtual-rows'
 import { getRenderRowKey } from '../listing/render-row'
@@ -36,6 +37,7 @@ export function useSidebarRowsVirtualizer<TItemElement extends Element>(
 // Guard virtual row identity so recycled DOM nodes cannot overwrite another slot’s measured height.
 export function useWorktreeListVirtualizer(args: {
   projection: LineageRowProjection
+  singleLineCards: boolean
   renderRows: RenderRow[]
   firstHeaderIndex: number
   scrollRef: React.RefObject<HTMLDivElement | null>
@@ -138,17 +140,18 @@ export function useWorktreeListVirtualizer(args: {
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => {
       const frame = args.projection.frames[index]
-      return (
-        estimateRenderRowSize(
-          renderRows,
-          index,
-          firstHeaderIndex,
-          activeStickyHeaderIndexRef.current
-        ) +
-        (renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
-          ? frame.before + frame.closing + frame.after
-          : 0)
-      )
+      const isCard =
+        renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
+      const size =
+        isCard && args.singleLineCards
+          ? SINGLE_LINE_CARD_HEIGHT
+          : estimateRenderRowSize(
+              renderRows,
+              index,
+              firstHeaderIndex,
+              activeStickyHeaderIndexRef.current
+            )
+      return size + (isCard ? frame.before + frame.closing + frame.after : 0)
     },
     measureElement: measureCurrentVirtualRowElement,
     // Why: TanStack memoizes rangeExtractor by identity; header indexes must be deps or sticky slots go stale.

@@ -1,3 +1,4 @@
+import type { WorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supported-group-hook-settings'
 import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -16,7 +17,8 @@ export type SettingsNavigationBuildOptions = {
   typedChatPermissions?: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
-  showWorkspaceCardLayout: boolean
+  /** The card style the sidebar draws. */
+  worktreeCardStyle: WorktreeCardStyle
   worktreeCardStyleInSettings: boolean
   /** Frozen cohort: only profiles from before the new default keep the Floating Workspace section. */
   floatingWorkspaceInSettings: boolean

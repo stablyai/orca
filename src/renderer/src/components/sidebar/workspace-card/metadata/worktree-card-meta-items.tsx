@@ -3,6 +3,7 @@ import { AlertCircle, AlertTriangle } from 'lucide-react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import '../activity/worktree-card-empty-inputs'
 import { conflictOperationLabel } from './worktree-conflict-label'
 import { getDirectoryName } from '../controller/worktree-card-model'
@@ -19,15 +20,22 @@ export function WorktreeCardFolderPath({ path }: { path: string }): React.JSX.El
 }
 
 export function WorktreeCardConflictBadge({
-  operation
+  operation,
+  compact = false
 }: {
   operation: Parameters<typeof conflictOperationLabel>[0]
+  /** Shares the title row: the label gives way to the title on a narrow card. */
+  compact?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const label = conflictOperationLabel(operation, t)
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-2xs leading-none text-muted-foreground">
+    <span
+      title={compact ? label : undefined}
+      className="inline-flex shrink-0 items-center gap-1 text-2xs leading-none text-muted-foreground"
+    >
       <AlertCircle className="size-3 shrink-0 text-status-warning-text" aria-hidden="true" />
-      <span>{conflictOperationLabel(operation, t)}</span>
+      <span className={cn(compact && '@max-[18rem]/workspace-card:sr-only')}>{label}</span>
     </span>
   )
 }

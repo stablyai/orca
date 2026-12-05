@@ -78,7 +78,13 @@ function titleTimeTone(exceptions: readonly SlotException[]): 'unread' | 'workin
 type PillSignal = Extract<SlotSignal, { kind: 'needs' } | { kind: 'failed' }>
 
 /** The loud statuses get a labelled pill, so a card that needs you is hard to miss. */
-export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): React.JSX.Element {
+export function WorktreeCardStatusPill({
+  signal,
+  crowded = false
+}: {
+  signal: PillSignal
+  crowded?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <span
@@ -98,13 +104,19 @@ export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): Reac
         // A crossed circle, not a red dot, so failed never reads like the blue unread dot.
         <CircleX className="size-2.5 shrink-0" aria-hidden="true" />
       )}
-      {signal.kind === 'failed'
-        ? t('sidebar.cardSlot.failed', 'Failed')
-        : signal.count > 1
-          ? t('sidebar.cardSlot.needYouCount', '{{count}} need you', {
-              count: signal.count
-            })
-          : t('sidebar.cardSlot.needsYou', 'Needs you')}
+      <span
+        className={
+          crowded ? '@max-[18rem]/workspace-card:sr-only' : '@max-[12.5rem]/workspace-card:sr-only'
+        }
+      >
+        {signal.kind === 'failed'
+          ? t('sidebar.cardSlot.failed', 'Failed')
+          : signal.count > 1
+            ? t('sidebar.cardSlot.needYouCount', '{{count}} need you', {
+                count: signal.count
+              })
+            : t('sidebar.cardSlot.needsYou', 'Needs you')}
+      </span>
     </span>
   )
 }
@@ -112,10 +124,12 @@ export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): Reac
 /** Title row: a labelled pill per loud status, each opening its sources. */
 export function WorktreeCardTitlePills({
   exceptions,
-  resolveTargets
+  resolveTargets,
+  crowded
 }: {
   exceptions: readonly SlotException[]
   resolveTargets: (kind: SlotException['kind']) => SlotTarget[]
+  crowded?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const pills = exceptions.filter(
@@ -134,7 +148,7 @@ export function WorktreeCardTitlePills({
           resolveTargets={() => resolveTargets(pill.kind)}
           className="-my-0.5 inline-flex min-w-0 items-center"
         >
-          <WorktreeCardStatusPill signal={pill} />
+          <WorktreeCardStatusPill signal={pill} crowded={crowded} />
         </SlotJumpTrigger>
       ))}
     </>

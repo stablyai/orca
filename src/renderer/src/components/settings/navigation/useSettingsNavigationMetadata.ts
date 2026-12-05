@@ -21,7 +21,7 @@ import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-hos
 import { useAppStore } from '@/store/index'
 import {
   isWorktreeCardStyleInSettings,
-  selectDrawsNewWorktreeCards
+  selectDrawnWorktreeCardStyle
 } from '@/store/appearance/worktree-card-style'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import {
@@ -73,7 +73,7 @@ export function buildSettingsNavigationMetadata(
     typedChatPermissions = false,
     managedBrowserCreationEnabled = !isWebClient,
     mobileEmulatorCreationEnabled = !isWebClient,
-    showWorkspaceCardLayout = true,
+    worktreeCardStyle = 'classic',
     worktreeCardStyleInSettings = false,
     floatingWorkspaceInSettings = false,
     floatingWorkspaceShortcutsActive = false,
@@ -98,7 +98,7 @@ export function buildSettingsNavigationMetadata(
     typedChatPermissions?: boolean
     managedBrowserCreationEnabled?: boolean
     mobileEmulatorCreationEnabled?: boolean
-    showWorkspaceCardLayout?: boolean
+    worktreeCardStyle?: SettingsNavigationBuildOptions['worktreeCardStyle']
     worktreeCardStyleInSettings?: boolean
     floatingWorkspaceInSettings?: boolean
     floatingWorkspaceShortcutsActive?: boolean
@@ -139,7 +139,7 @@ export function buildSettingsNavigationMetadata(
     typedChatPermissions,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
-    showWorkspaceCardLayout,
+    worktreeCardStyle,
     worktreeCardStyleInSettings,
     floatingWorkspaceInSettings,
     floatingWorkspaceShortcutsActive,
@@ -197,7 +197,7 @@ export function useSettingsNavigationMetadata(
         policy['mobile-emulator'].state === 'enabled'
       ] as const
     }, shallow)
-  const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
+  const worktreeCardStyle = useAppStore(selectDrawnWorktreeCardStyle)
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
@@ -257,7 +257,7 @@ export function useSettingsNavigationMetadata(
               typedChatPermissions,
               managedBrowserCreationEnabled,
               mobileEmulatorCreationEnabled,
-              showWorkspaceCardLayout,
+              worktreeCardStyle,
               worktreeCardStyleInSettings,
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
@@ -290,7 +290,7 @@ export function useSettingsNavigationMetadata(
       typedChatPermissions,
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
-      showWorkspaceCardLayout,
+      worktreeCardStyle,
       worktreeCardStyleInSettings,
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,

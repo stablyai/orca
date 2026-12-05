@@ -26,7 +26,7 @@ export function buildInterfaceSettingsSections(
     typedChatPermissions,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
-    showWorkspaceCardLayout,
+    worktreeCardStyle,
     worktreeCardStyleInSettings,
     floatingWorkspaceShortcutsActive
   }: SettingsNavigationBuildOptions,
@@ -48,7 +48,7 @@ export function buildInterfaceSettingsSections(
           showSystemTray: showDesktopOnlySettings && isWindows,
           showMenuBarIcon: showDesktopOnlySettings && isMac,
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
-          showWorkspaceCardLayout
+          worktreeCardStyle
         }),
         ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : [])
       ],

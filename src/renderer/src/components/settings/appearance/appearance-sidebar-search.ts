@@ -1,3 +1,4 @@
+import type { WorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
@@ -70,6 +71,36 @@ export const getWorkspaceCardLayoutEntry = createLocalizedCatalog((): SettingsSe
     )
   ]
 }))
+
+export const getSingleLineWorkspaceCardsEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.appearance.singleLineCards.title', 'Single-line workspace cards'),
+  description: translate(
+    'settings.appearance.singleLineCards.description',
+    'Keep each workspace’s title, badges, and status on one row in the sidebar.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('settings.appearance.singleLineCards.singleRow', 'single row'),
+    ...translateSearchKeyword('settings.appearance.singleLineCards.oneLine', 'one line'),
+    ...translateSearchKeyword('settings.appearance.singleLineCards.dense', 'dense'),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.workspaceCardLayout.compact',
+      'compact'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.appearance.search.workspaceCardLayout.worktreeCards',
+      'worktree cards'
+    ),
+    ...translateSearchKeyword('auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar')
+  ]
+}))
+
+/** The card layout setting each drawn style offers in the Sidebar subsection; PR focused has none. */
+export function getCardLayoutEntries(style: WorktreeCardStyle): SettingsSearchEntry[] {
+  if (style === 'v1') {
+    return []
+  }
+  return [style === 'v2' ? getSingleLineWorkspaceCardsEntry() : getWorkspaceCardLayoutEntry()]
+}
 
 export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({

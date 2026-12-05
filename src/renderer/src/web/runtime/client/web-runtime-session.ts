@@ -27,6 +27,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: string | null
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
   worktreeCardDetailsRowRuntimeEnvironmentId: string | null
+  worktreeCardSingleLineRuntimeEnvironmentId: string | null
   worktreeCardV2RuntimeEnvironmentId: string | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
@@ -38,6 +39,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: null,
   worktreeVisibilityDefaultsRuntimeValue: null,
   worktreeCardDetailsRowRuntimeEnvironmentId: null,
+  worktreeCardSingleLineRuntimeEnvironmentId: null,
   worktreeCardV2RuntimeEnvironmentId: null,
   activeClient: null,
   activeClientEnvironmentId: null,

@@ -49,7 +49,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     contentIndent
   } = card
   const isSleeping = useIsSleepingWorktree(worktree.id)
-  const { newCardStyleV2 } = card
+  const { newCardStyleV2, singleLineV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({
       flushSurface,
@@ -87,10 +87,14 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         titleOnlyCard
           ? card.compactLine
             ? 'py-px'
-            : 'py-2'
+            : singleLineV2
+              ? 'py-1'
+              : 'py-2'
           : newCardStyleV2
             ? 'py-1.5'
             : 'pt-1.25 pb-1.5',
+        // Crowded one-line cards drop chrome by this width so the title stays readable.
+        singleLineV2 && '@container/workspace-card',
         newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.
@@ -109,6 +113,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       )}
       data-worktree-card-surface="true"
       data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
+      data-worktree-card-v2-single-line={singleLineV2 && titleOnlyCard ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
         isActiveSurface && !isLineageDropTarget ? activeSurfaceVariant : undefined

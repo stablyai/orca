@@ -43,6 +43,8 @@ type AppearanceWindowSidebarSectionProps = {
   worktreeCardStyleEntry?: SettingsSearchEntry
   /** Absent when the drawn cards ignore the layout. */
   workspaceCardLayoutEntry?: SettingsSearchEntry
+  /** Minimal cards only. */
+  singleLineCardsEntry?: SettingsSearchEntry
   forceVisiblePrimary?: boolean
 }
 
@@ -53,6 +55,7 @@ export function AppearanceWindowSidebarSection({
   tilingWindowModeEntry,
   worktreeCardStyleEntry,
   workspaceCardLayoutEntry,
+  singleLineCardsEntry,
   forceVisiblePrimary = false
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -96,6 +99,7 @@ export function AppearanceWindowSidebarSection({
     )
   const sidebarAdvancedMatches = matchesSettingsSearch(searchQuery, [
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : []),
+    ...(singleLineCardsEntry ? [singleLineCardsEntry] : []),
     ...sidebarEntries
   ])
   const fileExplorerAdvancedMatches = matchesSettingsSearch(searchQuery, layoutEntries)
@@ -241,6 +245,20 @@ export function AppearanceWindowSidebarSection({
                           }
                         ]}
                       />
+                    }
+                  />
+                </SearchableSetting>
+              ) : null}
+              {singleLineCardsEntry ? (
+                <SearchableSetting {...singleLineCardsEntry}>
+                  <SettingsSwitchRow
+                    label={singleLineCardsEntry.title}
+                    description={singleLineCardsEntry.description}
+                    checked={settings.worktreeCardSingleLine === true}
+                    onChange={() =>
+                      updateSettings({
+                        worktreeCardSingleLine: settings.worktreeCardSingleLine !== true
+                      })
                     }
                   />
                 </SearchableSetting>

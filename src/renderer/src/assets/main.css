@@ -2585,6 +2585,11 @@ html.native-shell .app-layout {
   --worktree-lineage-title-center: 19px;
 }
 
+/* Why: single-line Minimal cards use py-1. */
+[data-worktree-lineage-row]:has(> * [data-worktree-card-v2-single-line]) {
+  --worktree-lineage-title-center: 15px;
+}
+
 /* Continuous segments must not cast a horizontal shadow at every virtual boundary.
    A closed family is one segment covering one card, so it keeps the card's shadow. */
 [data-worktree-family-segment]:not([data-worktree-family-closed]),

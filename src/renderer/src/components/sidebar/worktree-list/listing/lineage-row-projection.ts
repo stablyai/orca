@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
 import {
@@ -66,9 +65,14 @@ export function buildLineageRowProjection(
   statusLane = newCardStyle,
   // Compact lines (as under a bot) stack flush in normal flow, with no gaps between rows.
   // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
-  { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
+  // `singleLine`: v2 cards drawn on one line each, packed closer.
+  {
+    compactLine = false,
+    v2 = false,
+    singleLine = false
+  }: { compactLine?: boolean; v2?: boolean; singleLine?: boolean } = {}
 ) {
-  const rowGap = compactLine ? 0 : 6
+  const rowGap = compactLine ? 0 : singleLine ? 2 : 6
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
@@ -114,7 +118,7 @@ export function buildLineageRowProjection(
         right = ancestor.right
         // Why: v1 already carries pb-1.5 + border below its toggle; v2 starts the tree line below the card.
         const firstChildGap = !newCardStyle ? 6 : v2 ? 4 : 0
-        before = compactLine ? 0 : parent === index - 1 ? firstChildGap : 4
+        before = compactLine ? 0 : singleLine ? 2 : parent === index - 1 ? firstChildGap : 4
       } else if (row.type === 'folder-workspace') {
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
@@ -158,7 +162,7 @@ export function buildLineageRowProjection(
     for (let index = 0; index < frames.length; index += 1) {
       const frame = frames[index]
       if (frame.end > index && !compactLine) {
-        frames[frame.end].closing += 7
+        frames[frame.end].closing += singleLine ? 4 : 7
       }
       const next = frames[index + 1]
       frame.after = next?.root === frame.root ? 0 : rowGap
@@ -293,38 +297,4 @@ export function getActiveFamilyRoots(
     }
   }
   return roots
-}
-
-export function useLineageRowProjection({
-  rows,
-  groupBy,
-  newCardStyle,
-  newCardStyleV2 = false,
-  activeWorktreeId,
-  activeWorkspaceExecutionHostId
-}: {
-  rows: RenderRow[]
-  groupBy: WorktreeGroupBy
-  newCardStyle: boolean
-  newCardStyleV2?: boolean
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-}) {
-  const statusLane = useAppStore((s) =>
-    newCardStyle && !newCardStyleV2 ? s.worktreeCardProperties.includes('status') : false
-  )
-  const projection = useMemo(
-    () =>
-      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, { v2: newCardStyleV2 }),
-    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2]
-  )
-  const firstHeaderIndex = useMemo(
-    () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),
-    [rows]
-  )
-  const activeFamilyRoots = useMemo(
-    () => getActiveFamilyRoots(rows, projection, activeWorktreeId, activeWorkspaceExecutionHostId),
-    [activeWorktreeId, activeWorkspaceExecutionHostId, projection, rows]
-  )
-  return { projection, activeFamilyRoots, firstHeaderIndex }
 }

@@ -105,7 +105,7 @@ export const CARD_ACTIVITY_PARTS = {
       />
     </Suspense>
   )),
-  ChildToggle: part(['inline', 'hasHoverDetails'], (props, _children, card) => (
+  ChildToggle: part(['inline', 'compact', 'hasHoverDetails'], (props, _children, card) => (
     <WorktreeLineageToggle
       childWorktreeIds={card.lineageChildWorktreeIds}
       collapsed={card.lineageCollapsed}
@@ -113,6 +113,7 @@ export const CARD_ACTIVITY_PARTS = {
       label={card.childWorkspaceShortLabel}
       count={card.lineageChildCount}
       inline={props.inline === true}
+      compact={props.compact === true}
       card={card}
       hasHoverDetails={props.hasHoverDetails === true}
       onToggle={card.onLineageToggle}

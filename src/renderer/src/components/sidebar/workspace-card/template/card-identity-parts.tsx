@@ -79,7 +79,11 @@ function CardTitle({
       disabled={card.isDeleting || affiliateListMode}
       showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
       dimReadTitle={props.dimWhenRead === true && !card.isActiveSurface}
-      className="text-[13px] leading-5"
+      className={cn(
+        'text-[13px] leading-5',
+        // The title takes its full width before the branch gets any, and keeps some beside badges.
+        card.singleLineV2 && !card.titleRenaming && 'max-w-max grow-[999] basis-14'
+      )}
       editingClassName="flex-1"
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
@@ -204,7 +208,9 @@ export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <CardTitle props={props} card={card} />
   )),
-  TitleStatus: part([], () => <WorktreeCardTitleStatus />),
+  TitleStatus: part(['crowded'], (props) => (
+    <WorktreeCardTitleStatus crowded={props.crowded === true} />
+  )),
   TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
@@ -266,9 +272,20 @@ export const CARD_IDENTITY_PARTS = {
     <CardHostBadge card={card} label={typeof props.label === 'string' ? props.label : ''} />
   )),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
-  IdentityLabel: part(['tooltip'], (props, _children, card) =>
-    card.identityDisplay ? sidebarLabel(card.identityDisplay, props.tooltip) : null
-  ),
+  IdentityLabel: part(['tooltip', 'inline'], (props, _children, card) => {
+    if (!card.identityDisplay) {
+      return null
+    }
+    const label = sidebarLabel(card.identityDisplay, props.tooltip)
+    return props.inline === true ? (
+      // On the title row it takes leftover width, and hides rather than show a letter or two.
+      <span className="@container/inline-identity flex min-w-0 flex-1 items-center">
+        <span className="flex min-w-0 @max-[2.5rem]/inline-identity:hidden">{label}</span>
+      </span>
+    ) : (
+      label
+    )
+  }),
   FolderPath: part([], (_props, _children, { worktree }) => (
     <WorktreeCardFolderPath path={worktree.path} />
   )),
@@ -281,8 +298,10 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
-  ConflictBadge: part([], (_props, _children, { conflictOperation }) =>
-    conflictOperation ? <WorktreeCardConflictBadge operation={conflictOperation} /> : null
+  ConflictBadge: part(['compact'], (props, _children, { conflictOperation }) =>
+    conflictOperation ? (
+      <WorktreeCardConflictBadge operation={conflictOperation} compact={props.compact === true} />
+    ) : null
   ),
   CacheTimer: part([], (_props, _children, { cacheStartedAt, cacheTtlMs }) =>
     cacheStartedAt != null ? <CacheTimer startedAt={cacheStartedAt} ttlMs={cacheTtlMs} /> : null

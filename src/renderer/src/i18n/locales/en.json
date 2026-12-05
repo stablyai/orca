@@ -348,6 +348,9 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "cardDisplay": {
+      "singleLine": "Single-line cards"
     }
   },
   "app": {
@@ -1108,6 +1111,13 @@
       "worktreeCardStyle": {
         "prFocused": "PR focused",
         "minimal": "Minimal"
+      },
+      "singleLineCards": {
+        "title": "Single-line workspace cards",
+        "description": "Keep each workspace’s title, badges, and status on one row in the sidebar.",
+        "singleRow": "single row",
+        "oneLine": "one line",
+        "dense": "dense"
       }
     },
     "browser": {

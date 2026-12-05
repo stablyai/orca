@@ -49,6 +49,11 @@ export function selectDrawsWorktreeCardV2(state: DrawnWorktreeCardStyleState): b
   return selectDrawnWorktreeCardStyle(state) === 'v2'
 }
 
+/** Whether the sidebar draws Minimal (v2) cards on one line each. */
+export function selectDrawsSingleLineWorktreeCards(state: DrawnWorktreeCardStyleState): boolean {
+  return selectDrawsWorktreeCardV2(state) && state.settings?.worktreeCardSingleLine === true
+}
+
 /** Existing profiles always see the Card style switcher; new profiles stay on Minimal unless moved off v2. */
 export function isWorktreeCardStyleInSettings(
   settings:

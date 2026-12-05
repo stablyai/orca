@@ -7,6 +7,7 @@ type CardStyleSettings = Pick<
   | 'experimentalWorktreeCardV2'
   | 'worktreeCardStyleInSettings'
   | 'worktreeCardDetailsRow'
+  | 'worktreeCardSingleLine'
   | 'compactWorktreeCards'
 >
 
@@ -19,12 +20,17 @@ export function read(
   if (environmentStillActive) {
     webRuntimeState.worktreeCardDetailsRowRuntimeEnvironmentId =
       typeof host.worktreeCardDetailsRow === 'boolean' ? environmentId : null
+    webRuntimeState.worktreeCardSingleLineRuntimeEnvironmentId =
+      typeof host.worktreeCardSingleLine === 'boolean' ? environmentId : null
     webRuntimeState.worktreeCardV2RuntimeEnvironmentId =
       typeof host.experimentalWorktreeCardV2 === 'boolean' ? environmentId : null
   }
   return {
     ...(environmentStillActive && typeof host.worktreeCardDetailsRow === 'boolean'
       ? { worktreeCardDetailsRow: host.worktreeCardDetailsRow }
+      : {}),
+    ...(environmentStillActive && typeof host.worktreeCardSingleLine === 'boolean'
+      ? { worktreeCardSingleLine: host.worktreeCardSingleLine }
       : {}),
     ...(typeof host.compactWorktreeCards === 'boolean'
       ? { compactWorktreeCards: host.compactWorktreeCards }
@@ -48,12 +54,25 @@ export function read(
   }
 }
 
+/** Whether a patch holds a field only some hosts accept, so it must reach the host that was checked. */
+export function hasHostGatedFields(patch: CardStyleSettings): boolean {
+  return (
+    typeof patch.worktreeCardDetailsRow === 'boolean' ||
+    typeof patch.worktreeCardSingleLine === 'boolean' ||
+    typeof patch.experimentalWorktreeCardV2 === 'boolean'
+  )
+}
+
 /** Older hosts reject unknown setting keys; only send newer card preferences when advertised. */
 export function updates(patch: CardStyleSettings, environmentId: string): CardStyleSettings {
   return {
     ...(typeof patch.worktreeCardDetailsRow === 'boolean' &&
     webRuntimeState.worktreeCardDetailsRowRuntimeEnvironmentId === environmentId
       ? { worktreeCardDetailsRow: patch.worktreeCardDetailsRow }
+      : {}),
+    ...(typeof patch.worktreeCardSingleLine === 'boolean' &&
+    webRuntimeState.worktreeCardSingleLineRuntimeEnvironmentId === environmentId
+      ? { worktreeCardSingleLine: patch.worktreeCardSingleLine }
       : {}),
     ...(typeof patch.compactWorktreeCards === 'boolean'
       ? { compactWorktreeCards: patch.compactWorktreeCards }

@@ -11,7 +11,8 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
 import {
   isWorktreeCardStyleInSettings,
-  selectDrawsNewWorktreeCards
+  selectDrawsNewWorktreeCards,
+  selectDrawsWorktreeCardV2
 } from '@/store/appearance/worktree-card-style'
 import { getWorktreeCardStyleEntry } from './appearance-worktree-card-style-search'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
@@ -31,6 +32,7 @@ import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
+  getSingleLineWorkspaceCardsEntry,
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
@@ -89,6 +91,9 @@ export function AppearancePane({
   // The new card style ignores the layout, and switching it would reset the user's card picks.
   const drawsNewWorktreeCards = useAppStore(selectDrawsNewWorktreeCards)
   const workspaceCardLayoutEntry = drawsNewWorktreeCards ? undefined : getWorkspaceCardLayoutEntry()
+  const singleLineCardsEntry = useAppStore(selectDrawsWorktreeCardV2)
+    ? getSingleLineWorkspaceCardsEntry()
+    : undefined
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
     ? getWorktreeCardStyleEntry()
     : undefined
@@ -147,7 +152,8 @@ export function AppearancePane({
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
     getLeftSidebarAppearanceEntry(),
     ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
-    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
+    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : []),
+    ...(singleLineCardsEntry ? [singleLineCardsEntry] : [])
   ]
 
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)
@@ -202,6 +208,7 @@ export function AppearancePane({
             tilingWindowModeEntry={tilingWindowModeEntry}
             worktreeCardStyleEntry={worktreeCardStyleEntry}
             workspaceCardLayoutEntry={workspaceCardLayoutEntry}
+            singleLineCardsEntry={singleLineCardsEntry}
             forceVisiblePrimary={windowLabelMatches}
           />
         </SettingsGroup>
