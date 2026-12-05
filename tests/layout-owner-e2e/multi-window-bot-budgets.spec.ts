@@ -343,7 +343,7 @@ test.beforeAll(
                 }
                 const hasHeader = Boolean(document.querySelector('[data-bot-window-header]'));
                 const hasChat = Boolean(
-                  document.querySelector('[data-native-chat-root="true"] [data-composer-field] textarea, [data-native-chat-root="true"] textarea')
+                  document.querySelector('[data-native-chat-root="true"] [data-native-chat-prompt-editor="true"], [data-native-chat-root="true"] [role="textbox"]')
                 );
                 if (hasHeader && hasChat) {
                   marks.painted = performance.timeOrigin + performance.now();

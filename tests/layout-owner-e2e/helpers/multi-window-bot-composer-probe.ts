@@ -71,19 +71,30 @@ export async function measureComposerTypingLatency(
   keys: number,
   gapMs = 55
 ): Promise<TypingLatencySummary> {
+  const editorLocator = page
+    .locator(
+      '[data-native-chat-root="true"]:visible [data-native-chat-prompt-editor="true"], [data-native-chat-root="true"]:visible [role="textbox"]'
+    )
+    .first()
+  await editorLocator.click()
+
   await page.evaluate(() => {
     const candidates = [
-      ...document.querySelectorAll<HTMLTextAreaElement>(
-        '[data-native-chat-root="true"] [data-composer-field] textarea, [data-native-chat-root="true"] textarea'
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-native-chat-root="true"] [data-native-chat-prompt-editor="true"], [data-native-chat-root="true"] [role="textbox"]'
       )
     ]
-    const textarea =
+    const editor =
       candidates.find((el) => el.offsetParent !== null && el.getBoundingClientRect().width > 0) ??
       candidates[0]
-    if (!textarea) {
-      throw new Error('No native chat composer textarea available for typing probe')
+    if (!editor) {
+      throw new Error('No native chat prompt editor available for typing probe')
     }
-    textarea.focus()
+    const textLengthOf = (): number =>
+      editor instanceof HTMLTextAreaElement || editor instanceof HTMLInputElement
+        ? editor.value.length
+        : (editor.textContent ?? '').length
+    editor.focus()
     const probe: ComposerTypingProbeState = { samples: [], pending: null, cleanup: () => {} }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key.length !== 1) {
@@ -94,16 +105,16 @@ export async function measureComposerTypingLatency(
       const age = Math.max(0, now - event.timeStamp)
       probe.pending = {
         t: now - age,
-        len: textarea.value.length
+        len: textLengthOf()
       }
     }
-    const onInput = (): void => {
+    const checkCommitted = (): void => {
       const pending = probe.pending
       if (!pending || pending.parsedAt !== undefined) {
         return
       }
-      if (textarea.value.length !== pending.len) {
-        // ast-grep-ignore: test-no-wall-clock -- Stamps textarea input commit for composer typing latency breakdown.
+      if (textLengthOf() !== pending.len) {
+        // ast-grep-ignore: test-no-wall-clock -- Stamps prompt editor DOM commit for composer typing latency breakdown.
         pending.parsedAt = performance.now()
         const captured = pending
         probe.pending = null
@@ -114,11 +125,14 @@ export async function measureComposerTypingLatency(
         })
       }
     }
-    textarea.addEventListener('keydown', onKeyDown, true)
-    textarea.addEventListener('input', onInput)
+    const observer = new MutationObserver(checkCommitted)
+    observer.observe(editor, { childList: true, characterData: true, subtree: true })
+    editor.addEventListener('keydown', onKeyDown, true)
+    editor.addEventListener('input', checkCommitted)
     probe.cleanup = () => {
-      textarea.removeEventListener('keydown', onKeyDown, true)
-      textarea.removeEventListener('input', onInput)
+      observer.disconnect()
+      editor.removeEventListener('keydown', onKeyDown, true)
+      editor.removeEventListener('input', checkCommitted)
     }
     window.__mwBudgetComposerTyping = probe
   })
