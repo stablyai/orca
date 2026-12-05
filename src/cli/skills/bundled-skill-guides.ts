@@ -357,6 +357,8 @@ const ORCA_CLI_MARKDOWN = [
   "ORCA worktree create --name review-task --parent-worktree active --pr 123 --json",
   "```",
   "",
+  "Create a folder workspace with `ORCA folder-workspace create --project-group <id|name|current> [--name <name>] --json`; `ORCA project-group list --json` lists the group ids, and `current` is the group of the folder workspace terminal running the command.",
+  "",
   "A native folder parent with an explicit Git destination:",
   "",
   "```text",

@@ -10,6 +10,16 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca project list', 'orca project list --json']
   },
   {
+    path: ['project-group', 'list'],
+    summary: 'List project groups with their ids',
+    usage: 'orca project-group list [--json]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'A project group is the sidebar group that holds projects and folder workspaces. Pass its id or name to `orca folder-workspace create --project-group`.'
+    ],
+    examples: ['orca project-group list', 'orca project-group list --json']
+  },
+  {
     path: ['project', 'setups'],
     summary: 'List project host setups',
     usage: 'orca project setups [--project <id>] [--host <host>] [--json]',
