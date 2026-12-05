@@ -137,7 +137,7 @@ it('delivers a reused chat question only to the group member that assigned it', 
   const task = db.createTask({ spec: 'Implement pretty output', runId: run.id })
   const questions = () =>
     db.getAllMessagesForHandle(`run:${run.id}`).filter((mail) => mail.type === 'question')
-  expect(await groups.captureWorkerOperation(COORD)).toBe(operationId)
+  expect(await groups.captureLiveOperation(COORD)).toBe(operationId)
   current.dispatch.mockResolvedValue({
     state: 'accepted',
     providerIdentity: {

@@ -15,10 +15,8 @@ import type {
   BrowserOpenOutcome
 } from '../navigation/browser-link-destination'
 import { activateBrowserWorkspaceTab } from './browser-workspace-tab-activation'
-import {
-  getFloatingWorkspaceOperationRoute,
-  resolveWorktreeOperationRoute
-} from '../../workspace/ownership/worktree-operation-route'
+import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
 import { getWorkspaceClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
 import { selectWorkspaceSurface } from '../../workspace/activation/workspace-surface-reveal'
 import { showWorkspaceTabs } from '../navigation/http-link-browser-placement'
@@ -32,7 +30,7 @@ function ownsBrowserRoute(
   destination: BrowserLinkDestination
 ): boolean {
   const route =
-    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   if (!route?.executionHostId) {
     return false

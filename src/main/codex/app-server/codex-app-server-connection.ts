@@ -1,5 +1,4 @@
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
-import { isJsonRpcAnswerAbove as isCodexAnswerAbove } from '../../provider-relay/relayed-json-rpc-lines'
 import { spawnProcess } from '@orca/process-host'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
@@ -18,15 +17,18 @@ import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-
 import { createCodexRecordReader } from './codex-agent-message-delta-merging'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
+import {
+  directProviderSpawnAdmission,
+  spawnWithProviderAdmission
+} from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from './codex-app-server-connection-types'
-import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
 import {
-  CODEX_RELAY_WORK_MARKERS,
-  codexConnectionRelay,
-  keptInitializeResult
+  keptInitializeResult,
+  openRelayedCodexAppServer,
+  type CodexAppServerRelayAs
 } from './codex-app-server-relay'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
@@ -40,23 +42,21 @@ async function connectCodexAppServer(
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: ProviderProcessSpawner,
   initialize: boolean,
-  relayChatKey?: string
+  relayAs?: CodexAppServerRelayAs
 ): Promise<CodexAppServerConnection> {
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
-  const relayed = relayChatKey
-    ? await launchRelayedProviderProcess(launch, {
-        chatKey: relayChatKey,
-        markers: CODEX_RELAY_WORK_MARKERS,
-        passWhileHeld: (line) => isCodexAnswerAbove(line, requestFloor)
-      })
+  const relayed = relayAs
+    ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
-  const managed =
-    relayed?.managed ??
+  const direct = () =>
     spawnManagedProviderProcess(launch, {
       spawnImpl,
       site: 'codex-app-server-teardown'
     })
+  const admit = directProviderSpawnAdmission()
+  const managed =
+    relayed?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
   const { child } = managed
   // The daemon reaps a relayed agent's group itself.
   const tree = relayed
@@ -282,7 +282,7 @@ async function connectCodexAppServer(
     pauseReading: recordReader.pause,
     resumeReading: recordReader.resume,
     close,
-    ...(relayed ? { relay: codexConnectionRelay(relayed.child, reattached, relayed.keep) } : {})
+    ...(relayed ? { relay: relayed.connectionRelay } : {})
   }
 
   let handshaking = false
@@ -319,12 +319,12 @@ export function spawnCodexAppServerConnection(
   return connectCodexAppServer(launch, handlers, spawnImpl, false)
 }
 
-/** One chat's own app-server, run under the terminal daemon where it can, so it outlives a restart. */
+/** An app-server run under the terminal daemon where it can, so it outlives a restart. */
 export function spawnRelayedCodexAppServerConnection(
-  chatKey: string
+  relayAs: CodexAppServerRelayAs
 ): typeof spawnCodexAppServerConnection {
   return (launch, handlers = {}) =>
-    connectCodexAppServer(launch, handlers, spawnProcess, false, chatKey)
+    connectCodexAppServer(launch, handlers, spawnProcess, false, relayAs)
 }
 
 export function openCodexAppServerConnection(

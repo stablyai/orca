@@ -38,6 +38,9 @@ export function areDetectedWorktreeResultsEqual(
   current: DetectedWorktreeListResult | undefined,
   next: DetectedWorktreeListResult
 ): boolean {
+  if (current === next) {
+    return true
+  }
   return Boolean(
     current &&
     current.repoId === next.repoId &&
@@ -60,5 +63,8 @@ export function toVisibleWorktree(
     visible: _visible,
     ...base
   } = worktree
-  return { ...base, displayName: base.displayName || resolveWorktreeDisplayName(base) }
+  if (!base.displayName) {
+    base.displayName = resolveWorktreeDisplayName(base)
+  }
+  return base
 }

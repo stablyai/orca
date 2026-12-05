@@ -15,7 +15,9 @@ export function SavedHostScopeWidenGate(): null {
   const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
   const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
   const agentsVisibleHostIds = useAppStore((s) => s.agentsVisibleHostIds)
-  const { setVisibleWorkspaceHostIds, setAgentsVisibleHostIds } = getAppStoreState()
+  const botsVisibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const { setVisibleWorkspaceHostIds, setAgentsVisibleHostIds, setBotsVisibleHostIds } =
+    getAppStoreState()
 
   useEffect(() => {
     const sidebarScope: readonly ExecutionHostId[] | null =
@@ -29,10 +31,16 @@ export function SavedHostScopeWidenGate(): null {
     if (widenedAgents) {
       setAgentsVisibleHostIds(widenedAgents)
     }
+    const widenedBots = widenSavedExecutionHostIds(hostOptions, botsVisibleHostIds)
+    if (widenedBots) {
+      setBotsVisibleHostIds(widenedBots)
+    }
   }, [
     agentsVisibleHostIds,
+    botsVisibleHostIds,
     hostOptions,
     setAgentsVisibleHostIds,
+    setBotsVisibleHostIds,
     setVisibleWorkspaceHostIds,
     visibleWorkspaceHostIds,
     workspaceHostScope

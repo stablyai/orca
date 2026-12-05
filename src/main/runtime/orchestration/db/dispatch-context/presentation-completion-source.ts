@@ -95,10 +95,16 @@ class PresentationCompletionSource {
   private rebuild(now: number): void {
     this.db.prepare(`DELETE FROM temp.${completionTable}`).run()
     const insert = this.db.prepare(`INSERT INTO temp.${completionTable}(id, epoch) VALUES (?, ?)`)
+    // Bound the scan with idx_dispatch_crew_recent using a 24h cushion for non-UTC ISO timestamps;
+    // exact freshness is still enforced in JS by dispatchCompletionEpoch below.
+    const cutoffIso = new Date(now - AGENT_STATUS_STALE_AFTER_MS - 86_400_000).toISOString()
     for (const row of this.db
-      .prepare(`SELECT id, completed_at FROM dispatch_contexts
-        WHERE status NOT IN ('pending', 'dispatched')`)
-      .iterate()) {
+      .prepare(
+        `SELECT id, completed_at FROM dispatch_contexts
+          WHERE status NOT IN ('pending', 'dispatched')
+            AND julianday(completed_at) >= julianday(?)`
+      )
+      .iterate(cutoffIso)) {
       const epoch = dispatchCompletionEpoch(row.completed_at)
       if (epoch !== null && epoch >= now - AGENT_STATUS_STALE_AFTER_MS) {
         insert.run(row.id, epoch)

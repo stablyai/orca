@@ -137,7 +137,10 @@ export function createWorkspaceTabPaletteIndex() {
     return next
   }
 
-  return (options: BuildSearchableWorkspaceTabsOptions): SearchableWorkspaceTab[] => {
+  return (
+    options: BuildSearchableWorkspaceTabsOptions,
+    extraChangedWorkspaces?: ReadonlySet<string> | null
+  ): SearchableWorkspaceTab[] => {
     const agentTabs = agents.update(options)
     const dirtyTabs = agentTabs && new Set(agentTabs)
     let addressed = dirtyTabs !== null
@@ -167,6 +170,11 @@ export function createWorkspaceTabPaletteIndex() {
       }
     }
     const changedWorkspaces = previous ? workspaceScopedChanges(previous, options) : null
+    if (changedWorkspaces && extraChangedWorkspaces) {
+      for (const worktreeId of extraChangedWorkspaces) {
+        changedWorkspaces.add(worktreeId)
+      }
+    }
     previous = options
     if (scope && changedWorkspaces && addressed && dirtyTabs !== null) {
       let next = entries

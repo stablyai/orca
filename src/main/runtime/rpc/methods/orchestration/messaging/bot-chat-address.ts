@@ -2,6 +2,10 @@
 // session address does; `--chat new` starts a new chat for it.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import {
+  terminalWorkerStartCommand,
+  terminalWorkerTargetOfRef
+} from '../../../../../../shared/bots/bot-item-terminal-ref'
+import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress,
@@ -14,8 +18,10 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { resolveItem } from '../../bots-items-write-support'
 import { botChatTakingMail } from '../../bots-chats'
-import { refuse } from './bot-recipient'
-import { mayReachBot, sendToBot } from './bot-request-send'
+import { mayReachBot, refuse } from './bot-recipient'
+import { sendToBot } from './bot-request-send'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
@@ -36,13 +42,21 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
  *  receipt when a bot took it. */
 export async function routeBotMail(
   context: Parameters<typeof sendToBot>[0],
-  input: Omit<Parameters<typeof sendToBot>[1], 'newChat'> & {
+  input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked'> & {
     params: { chat?: string; item?: string; files?: string[] }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
   }
 ): Promise<{ to: string; body?: string } | { receipt: unknown }> {
-  const chat = await chatForItem(context.runtime, input.to, input.params)
+  const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  const statusSender = await recordedStatusSender(
+    context.runtime,
+    input,
+    input.sender,
+    callerSessionId
+  )
+  assertNoStatusFiles(statusSender, input.params.files)
+  const chat = await chatForItem(context.runtime, input.to, input.params, statusSender)
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
@@ -54,7 +68,13 @@ export async function routeBotMail(
   // Checked first so other mail keeps sending without a pause before it is stored.
   const toBot =
     mayReachBot(context.runtime, to, mail.sender) &&
-    (await sendToBot(context, { ...mail, to, newChat }))
+    (await sendToBot(context, {
+      ...mail,
+      to,
+      newChat,
+      chatPicked: mail.params.item !== undefined,
+      pairedDevice: !!context.pairedDeviceId
+    }))
   if (toBot) {
     return { receipt: toBot.receipt }
   }
@@ -67,7 +87,9 @@ export async function routeBotMail(
 async function chatForItem(
   runtime: OrcaRuntimeService,
   to: string,
-  { chat, item }: { chat?: string; item?: string }
+  { chat, item }: { chat?: string; item?: string },
+  /** A recorded status may name its sender's own item: it lands on that item, not in a chat. */
+  statusSender: Bot | null = null
 ): Promise<string | undefined> {
   if (item === undefined) {
     return chat
@@ -78,8 +100,11 @@ async function chatForItem(
       'Pass --item or --chat, not both. Nothing was sent.'
     )
   }
-  const bot = addressedBot(runtime, to, '--item')
+  const bot = addressedBot(runtime, to, '--item', item)
   const record = await resolveItem(runtime.botItems.store(), item)
+  if (record.ownerBotId === statusSender?.id) {
+    return undefined
+  }
   if (record.ownerBotId !== bot.id) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -89,9 +114,17 @@ async function chatForItem(
   return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
 }
 
-function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string): Bot {
+function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, item?: string): Bot {
   const name = parseBotAddress(to)
   if (name === null) {
+    const terminal = flag === '--item' ? terminalWorkerTargetOfRef(to) : null
+    if (terminal !== null) {
+      const itemRef = item?.trim() || '<n>'
+      throw new OrchestrationError(
+        'invalid_argument',
+        `--item names one of a bot's items, so send it with --to bot:<name>. To hand the task to that running agent, run \`${terminalWorkerStartCommand(terminal, itemRef)}\`.`
+      )
+    }
     throw new OrchestrationError(
       'invalid_argument',
       `${flag} names one of a bot's ${flag === '--chat' ? 'chats' : 'items'}, so send it with --to bot:<name>.`

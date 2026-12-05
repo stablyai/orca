@@ -4,7 +4,7 @@ import type {
   DiffComment,
   MobileDiffReviewState
 } from '../../../../../src/shared/file-review/diff-comment-types'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
@@ -22,15 +22,12 @@ import {
   markMobileDiffReviewFileReviewed
 } from '../diff-state/mobile-diff-review-state'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import type {
-  ComposerState,
-  ReviewScreenState
-} from '../diff-state/mobile-diff-review-screen-model'
+import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import {
   nextReviewIndexAfterMarkReviewed,
   reviewDescriptorFromItem
 } from '../diff-state/mobile-diff-review-screen-model'
-import type { ReviewSheetIntents } from '../diff-actions/mobile-diff-review-sheets'
+import type { ReviewSheet, ReviewSheetIntents } from '../diff-actions/mobile-diff-review-sheets'
 import type { MobileDiffReviewNoteDraft } from './use-mobile-diff-review-note-draft'
 
 type CommentActionsInput = {
@@ -42,7 +39,7 @@ type CommentActionsInput = {
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
-  composer: ComposerState | null
+  sheet: ReviewSheet | null
   composerBody: string
   setScreenState: Dispatch<SetStateAction<ReviewScreenState>>
   selectIndex: (index: number) => void
@@ -68,7 +65,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -142,7 +139,6 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
             state.comments === comments ? { ...state, comments: savedComments } : state
           )
         }
-        triggerSuccess()
       } catch (err) {
         // A newer save already carries this one's change; rolling back would erase that newer state.
         if (previous.kind === 'ready' && seq === saveSeqRef.current) {
@@ -170,13 +166,14 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
 
   const saveComposer = useCallback(async () => {
     if (
-      !composer ||
+      sheet?.kind !== 'composer' ||
       !currentItem ||
       screenState.kind !== 'ready' ||
       currentItem.scope === 'commit'
     ) {
       return
     }
+    const { composer } = sheet
     const now = Date.now()
     const result =
       composer.mode === 'edit'
@@ -199,45 +196,53 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     if (!result.comment) {
       return
     }
+    triggerSelection()
     await saveCommentsAndReviewState(result.comments, screenState.reviewState)
-    closeComposer()
+    closeSheet('composer', sheet)
     if (composer.mode === 'create') {
       clearSavedNote(composerBody)
     }
   }, [
     clearSavedNote,
-    closeComposer,
-    composer,
+    closeSheet,
     composerBody,
     currentItem,
     saveCommentsAndReviewState,
     screenState,
+    sheet,
     worktreeId
   ])
 
   const deleteComment = useCallback(async () => {
-    if (!composer || composer.mode !== 'edit' || screenState.kind !== 'ready') {
+    if (
+      sheet?.kind !== 'composer' ||
+      sheet.composer.mode !== 'edit' ||
+      screenState.kind !== 'ready'
+    ) {
       return
     }
     const nextComments = removeMobileDiffComments(
       screenState.comments,
-      new Set([composer.comment.id])
+      new Set([sheet.composer.comment.id])
     )
+    triggerSelection()
     await saveCommentsAndReviewState(nextComments, screenState.reviewState)
-    closeComposer()
-  }, [closeComposer, composer, saveCommentsAndReviewState, screenState])
+    closeSheet('composer', sheet)
+  }, [closeSheet, saveCommentsAndReviewState, screenState, sheet])
 
   // Resolves whether the file is now viewed: on GitHub for a PR file, otherwise in the phone's review state.
   const setItemViewed = useCallback(
     async (item: MobileDiffReviewQueueItem, viewed: boolean): Promise<boolean> => {
       const remote = remoteViewed(item, viewed)
       if (remote) {
+        triggerSelection()
         return remote
       }
       const descriptor = reviewDescriptorFromItem(item)
       if (!descriptor || screenState.kind !== 'ready') {
         return false
       }
+      triggerSelection()
       const now = Date.now()
       let nextReviewState = viewed
         ? markMobileDiffReviewFileReviewed(screenState.reviewState, descriptor, now)

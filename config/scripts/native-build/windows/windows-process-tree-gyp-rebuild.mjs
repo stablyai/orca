@@ -28,8 +28,12 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
   ['src/process.cc', 'GetProcessCreationTime(pinfo)'],
+  ['src/process.cc', 'WithholdsCommandLine'],
   ['src/process.cc', 'GetProcessTimes(hProcess, &creationTime'],
   ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
+  // A walk that stops early must fail, not return a partial list read as proof of absence.
+  ['src/process.cc', 'GetLastError() == ERROR_NO_MORE_FILES'],
+  ['src/process_worker.cc', 'SetError("windows process walk stopped'],
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
   ['lib/index.js', '["CreationTime"] = 4'],
   ['lib/index.js', 'exports.getProcessCreationTime'],
@@ -110,8 +114,20 @@ export function windowsProcessTreeAddonHasBreakawayLauncher(addonPath) {
   return readFileSync(addonPath).includes(RELAY_LAUNCHER_EXPORT)
 }
 
+/** Only an addon built with the walk-completion patch carries this error text. */
+const WALK_COMPLETION_ERROR = 'windows process walk stopped before the end of the list'
+
+// Without it a walk that stops early returns a partial list, which fence checks read as processes gone.
+export function windowsProcessTreeAddonHasWalkCompletion(addonPath) {
+  return readFileSync(addonPath).includes(WALK_COMPLETION_ERROR)
+}
+
 /** Only an addon built with the job patch registers this export (shared Codex servers need it). */
 export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
+/** Only an addon built with the release patch registers this (Windows chat relays need it). */
+export const RELEASE_JOB_EXPORT = 'releaseJob'
+/** Only an addon built with the suspended-spawn patch registers this (Windows chat relays need it). */
+export const SPAWN_IN_JOB_EXPORT = 'spawnSuspendedInJob'
 
 /**
  * Why this binary cannot ship as the `arch` relay addon, or null when it can.
@@ -138,8 +154,14 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   if (!windowsProcessTreeAddonHasBreakawayLauncher(addonPath)) {
     return `it does not export ${RELAY_LAUNCHER_EXPORT}, so it predates the relay launcher patch`
   }
-  if (!readFileSync(addonPath).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
-    return `it does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it predates the job patch`
+  const binary = readFileSync(addonPath)
+  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
+    if (!binary.includes(name)) {
+      return `it does not export ${name}, so it predates the job patch`
+    }
+  }
+  if (!windowsProcessTreeAddonHasWalkCompletion(addonPath)) {
+    return 'it can return a partial process list, so it predates the walk-completion patch'
   }
   return null
 }
@@ -157,7 +179,7 @@ export function assertWindowsProcessTreeCreationTimePatch(
     }
     if (!readFileSync(filePath, 'utf8').includes(expected)) {
       throw new Error(
-        `${relativePath} does not contain the process creation-time patch (${expected}). ` +
+        `${relativePath} does not contain the process reader patch (${expected}). ` +
           'Run pnpm install.'
       )
     }

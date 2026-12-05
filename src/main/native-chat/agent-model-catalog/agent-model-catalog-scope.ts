@@ -57,8 +57,8 @@ export async function resolveAgentModelCatalogScope(
     if (!current()) {
       return null
     }
-    if (resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(fingerprint, resolved.inputStamp)
+    if (!savedOnly() || resolved?.inputStamp !== undefined) {
+      deps.store.observeInputs(fingerprint, resolved?.inputStamp)
     }
     if (!savedOnly() && deps.store.probeDue(fingerprint)) {
       resolved = await probe?.resolveLegacy?.(home, operation, 'recover').catch(() => null)
@@ -66,8 +66,8 @@ export async function resolveAgentModelCatalogScope(
     if (!current()) {
       return null
     }
-    if (resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(fingerprint, resolved.inputStamp)
+    if (!savedOnly() || resolved?.inputStamp !== undefined) {
+      deps.store.observeInputs(fingerprint, resolved?.inputStamp)
     }
     return {
       base,
@@ -85,8 +85,8 @@ export async function resolveAgentModelCatalogScope(
     if (!current()) {
       return null
     }
-    if (resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(base, resolved.inputStamp)
+    if (!savedOnly() || resolved?.inputStamp !== undefined) {
+      deps.store.observeInputs(base, resolved?.inputStamp)
     }
     if (!savedOnly() && deps.store.probeDue(base)) {
       resolved = await probe?.resolve?.(home, cwd ?? '', 'recover', operation).catch(() => null)
@@ -94,8 +94,8 @@ export async function resolveAgentModelCatalogScope(
     if (!current()) {
       return null
     }
-    if (resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(base, resolved.inputStamp)
+    if (!savedOnly() || resolved?.inputStamp !== undefined) {
+      deps.store.observeInputs(base, resolved?.inputStamp)
     }
     return { base, fingerprint: base, exact: false, ...(resolved ? { resolved } : {}) }
   }
@@ -136,7 +136,7 @@ export async function resolveAgentModelCatalogScope(
   if (!current()) {
     return null
   }
-  if (resolved?.inputStamp !== undefined) {
+  if (resolved && (!savedOnly() || resolved.inputStamp !== undefined)) {
     deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp)
   }
   // Rerun shells only for reads due to list or refresh; saved-only reads must remain passive.
@@ -163,7 +163,7 @@ export async function resolveAgentModelCatalogScope(
       ? { base, fingerprint: refusedKey, exact: false, cwd: listIn, unavailable }
       : null
   }
-  if (resolved?.inputStamp !== undefined) {
+  if (resolved && (!savedOnly() || resolved.inputStamp !== undefined)) {
     deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp)
   }
   return {

@@ -5,6 +5,7 @@ import type { BrowserGuestDiscardApi } from '../../../shared/browser/guest-lifec
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
 import type { BrowserSetAnnotationViewportBridgeArgs } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import type { BrowserAgentPresenceApi } from './browser-agent-presence-api'
+import type { BrowserPasskeyRequestApi } from './browser-passkey-request-api'
 import type { BrowserTabAudioApi } from './browser-tab-audio-api'
 import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
 import type { BrowserExtensionToolbarApi } from './browser-extension-toolbar-api'
@@ -30,11 +31,7 @@ import type {
   BrowserClientPageMetadataPublishOutcome
 } from '../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type {
-  BrowserWebAuthnAccountRequest,
-  BrowserWebAuthnAccountResponse
-} from '../../../shared/browser/prompts/browser-webauthn-account'
-import type {
-  BrowserPagePromptRequest,
+  BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../../shared/browser/prompts/browser-page-prompt'
@@ -99,12 +96,7 @@ export type BrowserApi = {
     webContentsId?: number
     replacement?: boolean
   }) => Promise<void>
-  onWebAuthnAccountRequest: (
-    callback: (request: BrowserWebAuthnAccountRequest) => void
-  ) => () => void
-  onWebAuthnAccountRequestClosed: (callback: (event: { requestId: string }) => void) => () => void
-  respondWebAuthnAccount: (response: BrowserWebAuthnAccountResponse) => Promise<boolean>
-  onPagePromptRequest: (callback: (request: BrowserPagePromptRequest) => void) => () => void
+  onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void) => () => void
   onPagePromptClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondPagePrompt: (response: BrowserPagePromptResponse) => Promise<BrowserPagePromptResult>
   /** Opens a streamed server page's link in an app on this computer; false when none opened it. */
@@ -286,6 +278,7 @@ export type BrowserApi = {
   BrowserExtensionContextMenuApi &
   BrowserSessionCookieApi &
   BrowserAgentPresenceApi &
+  BrowserPasskeyRequestApi &
   BrowserTabAudioApi
 
 export type DetectedBrowserProfileInfo = {

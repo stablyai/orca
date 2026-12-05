@@ -146,6 +146,7 @@ export function useSourceControlCommitMessageGeneration({
                 // Route generation through workspace ownership rather than focused runtime.
                 target: activeRepoTarget,
                 prefs: useAppStore.getState().settings,
+                repo: activeRepo,
                 worktreeId: activeWorktreeId,
                 worktreePath,
                 connectionId
@@ -214,6 +215,7 @@ export function useSourceControlCommitMessageGeneration({
     [
       scope,
       activeCommitMessageGenerationKey,
+      activeRepo,
       activeRepoTarget,
       activeWorktreeId,
       allocateCommitMessageGenerationRequestId,

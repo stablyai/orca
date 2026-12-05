@@ -5,18 +5,26 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import type { BotRef } from '@/lib/bot-hosts'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
   slackConfigTokenKind
 } from '../../../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 
-// Where Slack lists "Your App Configuration Tokens".
+export type SlackBrowserHandoff = (
+  opening: Promise<boolean>,
+  cancel: () => void
+) => { beforeWorkspaceReveal: () => void } | void
+
 const SLACK_APPS_URL = 'https://api.slack.com/apps'
 
-/** Paste a workspace's configuration refresh token; it is cleared the moment it is sent. Slack's
- *  page opens on the host, so the token is made with that computer's own Slack login. */
+/** Paste a workspace's configuration refresh token; it is cleared the moment it is sent. */
 export function SlackConfigTokenForm({
   hostId,
   submitLabel,
@@ -28,7 +36,8 @@ export function SlackConfigTokenForm({
   onCancel,
   inlineSubmit = false,
   autoFocusField = false,
-  onTokenChange
+  onTokenChange,
+  browser
 }: {
   hostId: ExecutionHostId
   submitLabel: string
@@ -47,24 +56,37 @@ export function SlackConfigTokenForm({
   autoFocusField?: boolean
   /** Told each time the field's token changes, typed, pasted, read off the clipboard or sent. */
   onTokenChange?: (token: string) => void
+  browser?: {
+    bot: BotRef
+    draft?: string
+    clearSavedDraft: () => void
+    onLocalBrowserOpen?: SlackBrowserHandoff
+    stepAside: (token: string, localPage?: BrowserOpenResult) => void
+  }
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
-  const [token, setTokenState] = useState('')
+  const [token, setTokenState] = useState(browser?.draft ?? '')
+  const currentToken = useRef(token)
   const setToken = (value: string): void => {
+    currentToken.current = value
     setTokenState(value)
     onTokenChange?.(value)
+    browser?.clearSavedDraft()
   }
   const [accessPasted, setAccessPasted] = useState(false)
   const trimmed = token.trim()
   // Set once Slack's page is opened from here: the token copied there fills the field on the way back.
-  const awaitingCopy = useRef(false)
+  const awaitingCopy = useRef<Promise<boolean> | null>(null)
   // Counts clipboard reads, so one still pending when a later one starts, a token is sent, or the
   // form closes, is dropped.
   const reads = useRef(0)
-  const send = (value: string): void => {
-    awaitingCopy.current = false
+  const cancelClipboardRead = (): void => {
+    awaitingCopy.current = null
     reads.current++
+  }
+  const send = (value: string): void => {
+    cancelClipboardRead()
     setAccessPasted(false)
     setToken('')
     onSubmit(value)
@@ -88,9 +110,31 @@ export function SlackConfigTokenForm({
   }
 
   const openSlack = (): void => {
-    awaitingCopy.current =
+    awaitingCopy.current = Promise.resolve(
       openBotHostPageOrSay(hostId, SLACK_APPS_URL, { local: 'system' }) !== 'unrouted'
+    )
   }
+  const browserButton = browser && !compact && !isPairedWebClientWindow() && (
+    <ConnectorPageBrowserPicker
+      bot={browser.bot}
+      url={SLACK_APPS_URL}
+      service="Slack"
+      label={t('bots.slack.token.open', 'Get config token')}
+      choices={connectorBrowserChoices('paste', { hostId: browser.bot.hostId })}
+      onBeforeOpen={(destination, opening, cancel) => {
+        reads.current++
+        awaitingCopy.current = destination === 'regular' ? opening : null
+        if (destination === 'local' && !browser.bot.hostId.startsWith('runtime:')) {
+          return browser.onLocalBrowserOpen?.(opening, cancel)
+        }
+      }}
+      onOpened={(destination, localPage) => {
+        if (destination !== 'regular') {
+          browser.stepAside(currentToken.current, localPage)
+        }
+      }}
+    />
+  )
 
   useEffect(
     () => () => {
@@ -100,16 +144,19 @@ export function SlackConfigTokenForm({
   )
   useEffect(() => {
     const onFocus = (): void => {
-      if (!awaitingCopy.current) {
+      const opening = awaitingCopy.current
+      if (!opening) {
         return
       }
       // One read per opening of Slack's page, whatever it finds.
-      awaitingCopy.current = false
+      awaitingCopy.current = null
       const read = ++reads.current
-      void window.api.ui
-        .readClipboardText()
+      void opening
+        .then((opened) =>
+          opened && read === reads.current ? window.api.ui.readClipboardText() : null
+        )
         .then((text) => {
-          if (read === reads.current) {
+          if (text !== null && read === reads.current) {
             take(text, false)
           }
         })
@@ -177,10 +224,12 @@ export function SlackConfigTokenForm({
         </ol>
       ) : (
         <>
-          <Button type="button" variant="outline" className="w-full" onClick={openSlack}>
-            {t('bots.slack.token.open', 'Get config token')}
-            <ExternalLink />
-          </Button>
+          {browserButton || (
+            <Button type="button" variant="outline" className="w-full" onClick={openSlack}>
+              {t('bots.slack.token.open', 'Get config token')}
+              <ExternalLink />
+            </Button>
+          )}
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
             <li>
               {t(
@@ -194,7 +243,7 @@ export function SlackConfigTokenForm({
           <p className="text-sm text-muted-foreground">
             {t(
               'bots.slack.token.kept',
-              'Orca Cloud keeps this token encrypted, so your next bots in this workspace need one click.'
+              'Orca Cloud keeps this token encrypted so your next bots in this workspace can reuse it.'
             )}
           </p>
         </>
@@ -222,7 +271,14 @@ export function SlackConfigTokenForm({
       {inlineSubmit ? null : (
         <DialogFooter>
           {onCancel ? (
-            <Button type="button" variant="outline" onClick={onCancel}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                cancelClipboardRead()
+                onCancel()
+              }}
+            >
               {t('bots.slack.setup.cancel', 'Cancel')}
             </Button>
           ) : null}

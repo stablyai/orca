@@ -15,13 +15,15 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',
     usage:
-      'orca bot create --offer --name <name> --purpose <one sentence> [--template <id>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
+      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'name',
       'offer',
+      'on',
       'purpose',
       'template',
+      'agent',
       'watches',
       'does',
       'reports',
@@ -29,10 +31,11 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ],
     repeatableFlags: ['worktree'],
     notes: [
-      ...BOT_NOTES,
-      "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first); a Not now comes back as a message.",
+      "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
+      '--on names the saved Orca server where the bot would live. Omit it to propose a bot on this chat’s computer. --environment still selects the runtime receiving the command. A remote offer requires remote creation support to accept and cannot include --worktree.',
       '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
-      "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several."
+      "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several.",
+      '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.'
     ]
   },
   {
@@ -58,6 +61,19 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Earlier Home Chats, closed when a new one started, take no mail and are hidden; --all shows them too.',
       '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.'
     ]
+  },
+  {
+    path: ['bot', 'chats', 'open'],
+    summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",
+    usage: 'orca bot chats open <chat-id> [--bot <name>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat', 'focus'],
+    positionalArgs: ['chat'],
+    notes: [
+      ...BOT_NOTES,
+      "Gives the chat its tab in the bot's home again, for a chat that is still running but not shown (an Orca restart can drop its tab). --focus also makes it the active tab in the host's Orca window.",
+      'The id may carry its chat: prefix. Closed chats (orca bot chats --all) are not reopened.'
+    ],
+    examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
   },
   {
     path: ['bot', 'new-chat'],
@@ -95,7 +111,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'reply'],
     summary: 'Answer, as this bot, in the issue, pull request or thread that woke this run',
     usage:
-      'orca bot reply [--text <text> | --text-file <path|->] [--note <path:line:text>]... [--file <path>]... [--choice <label>]... [--react <emoji>] [--json]\n       orca bot reply --leave-thread [--json]',
+      'orca bot reply [--text <text> | --text-file <path|->] [--note <path:line:text>]... [--file <path>]... [--choice <label>]... [--react <emoji>] [--json]\n       orca bot reply --card-file <path|-> [--json]\n       orca bot reply --leave-thread [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'text',
@@ -103,6 +119,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'note',
       'file',
       'choice',
+      'card-file',
       'react',
       'leave-thread'
     ],
@@ -113,6 +130,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'On a pull request, each --note posts as an inline review note (up to 30) with --text as the review, and your final message is then not posted; elsewhere notes follow the text as path:line lines.',
       `--file attaches a file (up to ${CONNECTOR_REPLY_MAX_FILES} files, each up to what Slack takes) in the Slack thread that woke you. Repeat it to send several, and put their words in the same call's --text: they post together as one message. GitHub and Linear take no files: link to it instead.`,
       `--choice puts a button under your --text in the Slack thread that woke you (up to ${CONNECTOR_REPLY_MAX_CHOICES}, each up to ${CONNECTOR_REPLY_CHOICE_MAX_CHARS} characters). Repeat it for each option. When someone who can ask you presses one, it comes back to you as their next message in the thread, with the label as its text; the first press is the answer and the buttons close. GitHub and Linear take no buttons.`,
+      '--card-file <path|-> posts a JSON card (fields, table, charts, image, links) alone in the Slack thread that woke you; - reads stdin. GitHub and Linear take no cards: reply with --text.',
       'In a Slack thread, Orca manages the reactions on the message that woke you, so never add 👀 or ✅ yourself. Use `--react` only when a reaction such as 👍 is your whole response, and then make your final message only NO_REPLY.',
       '--leave-thread stops Orca waking you in the Slack thread that woke you, until someone @mentions you there. Only you and only that thread; Orca posts the confirmation. Use it alone, when the person asking wants you to leave.',
       TEXT_FILE,
@@ -245,6 +263,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'every-day',
       'focus'
     ],
+    booleanFlags: ['on', 'off', 'weekdays-only', 'every-day'],
     // Global --focus is a boolean; here it takes text, so `--focus "a b"` and `--focus ""` work.
     valueFlags: ['focus'],
     notes: [

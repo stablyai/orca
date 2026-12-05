@@ -26,6 +26,7 @@ import { withLostProviderOutcome } from '../../../provider-process/provider-proc
 import { acpRefusedStart } from './acp-startup-outcome'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -33,22 +34,27 @@ export async function startAcpStructuredSession(
   input: StructuredAgentSessionAcquireInput,
   attempt: ProviderStartAttempt<AcpStructuredConnection>,
   now: () => number,
-  graceMs: () => number
+  graceMs: () => number,
+  sharedServers?: AcpSharedServerPool
 ): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
   children.endings.admit(sessionId, generation)
+  let releaseSpawnWindow: (() => void) | undefined
   try {
     // The selection is read before the spawn; the key is the login preparation left, else the
     // selection as the child spawns.
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
+    let launchedAccountId: string | undefined
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
       deps: deps,
       generation,
+      ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch) => {
+      track: (connection, launch, releaseWindow) => {
+        releaseSpawnWindow = releaseWindow
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
         // A launch on another home or store, which no saved account names, records none.
@@ -58,6 +64,7 @@ export async function startAcpStructuredSession(
           account?.usedBy?.(launch) === false || foreign
             ? undefined
             : (login?.key ?? account?.current() ?? undefined)
+        launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -78,9 +85,11 @@ export async function startAcpStructuredSession(
         }
       },
       onConnectionLost: (session, error) => children.connectionLost(session, error),
+      poisoned: { has: children.isPoisonedSession, clear: children.clearPoisonedSession },
       onSettled: (settlement) => deps.onDispatchSettledLate?.({ sessionId, ...settlement }),
       forceClose: (id, reason) => children.stopAfterFailure(id, reason),
-      interrupt: (id, reason) => children.interrupt(id, reason)
+      interrupt: (id, reason) => children.interrupt(id, reason),
+      recycleAfterCancelTimeout: (id, reason) => children.recycleAfterCancelTimeout(id, reason)
     })
     if (attempt.signal.aborted) {
       session.dispose()
@@ -94,7 +103,11 @@ export async function startAcpStructuredSession(
     } else {
       children.endedBeforeAcquire.delete(sessionId)
     }
-    return accountKey === undefined ? acquisition : { ...acquisition, accountKey }
+    return {
+      ...acquisition,
+      ...(accountKey === undefined ? {} : { accountKey }),
+      ...(launchedAccountId === undefined ? {} : { launchedAccountId })
+    }
   } catch (error) {
     children.endings.retire(sessionId, generation)
     const { connection } = attempt
@@ -108,6 +121,11 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
+    // Keep the account spawn window held if a solo root failed to prove exit; release only when
+    // cleaned or when a drained shared root stays open solely for live sibling leases.
+    if (!connection || cleaned || connection.sharedHasLiveSiblings) {
+      releaseSpawnWindow?.()
+    }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.
     const refused = connection?.lostBeforeExit
     const cause = refused ? acpRefusedStart(refused) : error

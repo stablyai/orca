@@ -247,6 +247,7 @@ function subagentRowBlock(
       : saved.run === run
         ? (saved.startedAt ?? child.firstObservedAt)
         : child.observedAt
+  const earlierRunsMs = saved === null ? undefined : earlierSubagentRunsMs(saved, run)
   const agentType = child.agentType ?? saved?.agentType
   const model = child.model ?? saved?.model
   const effort = child.effort ?? saved?.effort
@@ -264,6 +265,7 @@ function subagentRowBlock(
     ...(tokens !== undefined ? { tokens } : {}),
     startedAt,
     ...(state !== 'working' && child.settledAt !== undefined ? { settledAt: child.settledAt } : {}),
+    ...(earlierRunsMs ? { earlierRunsMs } : {}),
     ...(agentType !== undefined ? { agentType } : {}),
     ...(model !== undefined ? { model } : {}),
     ...(effort !== undefined ? { effort } : {}),
@@ -282,6 +284,18 @@ function subagentRowBlock(
     ...(!running && child.outcomeBasis !== undefined ? { outcomeBasis: child.outcomeBasis } : {}),
     ...(child.residency === 'background' ? { background: true as const } : {})
   }
+}
+
+/** What the row's earlier runs worked: a new run adds the one it replaces, once. */
+function earlierSubagentRunsMs(saved: NativeChatSubagentBlock, run: string | undefined): number {
+  const before = saved.earlierRunsMs ?? 0
+  if (saved.run === run) {
+    return before
+  }
+  const { startedAt, settledAt } = saved
+  return typeof startedAt === 'number' && typeof settledAt === 'number'
+    ? before + Math.max(0, settledAt - startedAt)
+    : before
 }
 
 function subagentEnding(child: AgentChildWorkRowView): NativeChatSubagentState {

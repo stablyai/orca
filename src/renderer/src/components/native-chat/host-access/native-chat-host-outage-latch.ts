@@ -36,6 +36,8 @@ export function nativeChatHostOutageKind(
 
 type EarnedOutage = { environmentId: string; kind: NativeChatHostOutageKind } | null
 
+export type NativeChatHostOutageLatch = ReturnType<typeof createNativeChatHostOutageLatch>
+
 export function createNativeChatHostOutageLatch() {
   let earned: EarnedOutage = null
   const listeners = new Set<() => void>()
@@ -86,4 +88,64 @@ export function createNativeChatHostOutageLatch() {
       }
     }
   }
+}
+
+type SharedHostOutageEntry = {
+  latch: NativeChatHostOutageLatch
+  refs: number
+  stop: () => void
+}
+
+const sharedHostOutages = new Map<string, SharedHostOutageEntry>()
+
+function acquireSharedHostOutage(environmentId: string): {
+  entry: SharedHostOutageEntry
+  release: () => void
+} {
+  let entry = sharedHostOutages.get(environmentId)
+  if (!entry) {
+    const latch = createNativeChatHostOutageLatch()
+    entry = { latch, refs: 0, stop: latch.track(environmentId) }
+    sharedHostOutages.set(environmentId, entry)
+  }
+  entry.refs += 1
+  const acquired = entry
+  let released = false
+  return {
+    entry: acquired,
+    release: () => {
+      if (released) {
+        return
+      }
+      released = true
+      acquired.refs -= 1
+      if (acquired.refs === 0 && sharedHostOutages.get(environmentId) === acquired) {
+        sharedHostOutages.delete(environmentId)
+        acquired.stop()
+      }
+    }
+  }
+}
+
+/** Share one host-outage subscription and grace timer across all mounted chats on a host. */
+export function retainNativeChatHostOutage(environmentId: string): () => void {
+  return acquireSharedHostOutage(environmentId).release
+}
+
+export function subscribeNativeChatHostOutage(
+  environmentId: string,
+  listener: () => void
+): () => void {
+  const { entry, release } = acquireSharedHostOutage(environmentId)
+  const unsubscribe = entry.latch.subscribe(listener)
+  return () => {
+    unsubscribe()
+    release()
+  }
+}
+
+export function readNativeChatHostOutage(environmentId: string | null): EarnedOutage {
+  return environmentId === null
+    ? null
+    : (sharedHostOutages.get(environmentId)?.latch.read() ?? null)
 }

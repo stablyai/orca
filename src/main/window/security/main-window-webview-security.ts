@@ -7,6 +7,7 @@ import {
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { app, session, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
@@ -16,6 +17,10 @@ import {
   enforceLocalSshWebRtcPolicyForGuest,
   isLocalSshBrowserPartition
 } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
+import {
+  ensureLocalBrowserWebRtcGuard,
+  syncLocalBrowserWebRtcPolicyForGuest
+} from '../../browser/network/egress/local-browser-webrtc-policy'
 import {
   browserRouteSessionRegistry,
   browserRouteWebContentsRegistry
@@ -89,6 +94,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   installPrivilegedWindowNavigationPolicy(mainWindow.webContents)
   // Why: plugin panels are frames of this renderer; same IP-handling fence as doc preview guests.
   mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
+  ensureLocalBrowserWebRtcGuard()
   // Why here and on every fresh shell document: the renderer holds the only record of which
   // preview owns which grant, and a reload throws that record away. Grants it can no longer
   // release would stay live read authorities for the rest of the process.
@@ -118,10 +124,11 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   // Install containment before any plugin/chat srcdoc frame is created.
   registerHostFrameNavigationGuard(mainWindow.webContents)
 
-  const browserGuestPreload = join(__dirname, 'browser-guest-preload.js')
+  const mainBundleDir = resolveMainBundleDir(__dirname)
+  const browserGuestPreload = join(mainBundleDir, 'browser-guest-preload.js')
   // Only previews get this pinned editor-link preload; never accept renderer preload values or expose it to browsing guests.
-  const docPreviewLinkPreload = join(__dirname, 'doc-preview-link-preload.js')
-  const pluginFrameGuestPreload = join(__dirname, 'plugin-frame-guest-preload.js')
+  const docPreviewLinkPreload = join(mainBundleDir, 'doc-preview-link-preload.js')
+  const pluginFrameGuestPreload = join(mainBundleDir, 'plugin-frame-guest-preload.js')
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     const src = typeof params.src === 'string' ? params.src : ''
     let attachArgument: string | null = null
@@ -247,6 +254,10 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const routeGuest = browserRouteWebContentsRegistry.attachGuest(guest)
     // Proxies cannot block WebRTC UDP; enforce it per WebContents.
     enforceLocalSshWebRtcPolicyForGuest(guest)
+    // Chromium copies the host's disable_non_proxied_udp into new webviews; restore default only for direct local profiles.
+    if (!routeGuest) {
+      syncLocalBrowserWebRtcPolicyForGuest(guest)
+    }
     let domReadyFired = false
     const onEarlyDomReady = (): void => {
       domReadyFired = true

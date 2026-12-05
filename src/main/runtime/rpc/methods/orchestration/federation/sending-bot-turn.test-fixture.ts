@@ -1,4 +1,5 @@
 // A bot chat whose running turn a person opened, as the structured host serves it to Orca's readers.
+import { vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -7,6 +8,9 @@ import {
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 
 export function botChat(name: string, sessionId: string) {
   const bot = makeTestBot({ name, agent: 'claude', chatSessionId: sessionId })
@@ -65,4 +69,48 @@ export function runningTurnReads(opener: unknown) {
     promptItem: async () => items[0] ?? null,
     operationWindow: async () => ({ complete: true, snapshot: { items, submissions: [] } })
   })
+}
+
+/** Has `runtime` take mail for `home`'s bot through its Home Chat as the native host serves it, and
+ *  returns the journal notes that admission writes. `others`: more chats the host serves; `retired`:
+ *  one of them whose tab has closed; `held`: Home's queue holds failed mail; `opener`: what opened
+ *  the running turn of the chats the host serves. */
+export function receiveBotHomeMail(
+  runtime: OrcaRuntimeService,
+  home: ReturnType<typeof botChat>,
+  options: {
+    others?: readonly ReturnType<typeof botChat>['record'][]
+    retired?: string
+    held?: boolean
+    opener?: unknown
+  } = {}
+): string[] {
+  const { others = [], retired, held = false, opener } = options
+  const chats = [home.record, ...others]
+  const notes: string[] = []
+  const host = {
+    deps: {
+      store: {
+        getConversation: (id: string) => chats.find((chat) => chat.sessionId === id) ?? null,
+        listConversations: () => [home.record],
+        ...(retired ? { isSessionTabRetired: (id: string) => id === retired } : {})
+      }
+    },
+    journalReads: runningTurnReads(opener),
+    conversation: async () => ({
+      journal: { queuedMessages: { failureHolds: async () => held } }
+    }),
+    captureAgentStartDestination: async (id: string) => id,
+    appendAgentStart: async (_destination: string, line: { body: { text: string } }) => {
+      notes.push(line.body.text)
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the native host calls Home admission and journal notes use.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+  vi.spyOn(runtime.bots, 'list').mockReturnValue([home.bot])
+  vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
+  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  return notes
 }

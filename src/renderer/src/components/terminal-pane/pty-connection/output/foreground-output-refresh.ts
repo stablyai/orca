@@ -136,7 +136,11 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
       const previous = session.releaseHiddenDeliveryClaim
       if (!previous || claimRetainsGraphics !== retain) {
         // Replace the graphics flag without briefly revealing a still-hidden PTY.
-        session.releaseHiddenDeliveryClaim = acquireHiddenRendererPtyDeliveryClaim(ptyId, retain)
+        session.releaseHiddenDeliveryClaim = acquireHiddenRendererPtyDeliveryClaim(
+          ptyId,
+          retain,
+          true
+        )
         claimRetainsGraphics = retain
         previous?.()
       }

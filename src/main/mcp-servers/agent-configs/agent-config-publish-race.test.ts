@@ -13,7 +13,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
-import { readAgentConfigText, writeAgentConfigIfUnchanged } from './agent-config-file-write'
+import {
+  readAgentConfigText,
+  removeAgentConfigIfUnchanged,
+  writeAgentConfigIfUnchanged
+} from './agent-config-file-write'
 import { discoverAgentMcpServers } from './agent-mcp-config-read'
 import { removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 
@@ -107,6 +111,42 @@ it('puts back a config Orca held aside when it quit mid-publish', async () => {
   expect(await readAgentConfigText(config)).toBe('{ "mcpServers": { "mine": { "command": "m" } } }')
   expect(readdirSync(home)).toEqual(['mcp.json'])
 })
+
+it('recovers a dead process per-publish hold without touching a live foreign hold', async () => {
+  const config = join(home, 'mcp.json')
+  // PID 1 (init/launchd) is always alive on POSIX; a huge PID is dead.
+  const deadHold = `${config}.orca-publishing.2000000000.dead-uuid`
+  writeFileSync(deadHold, '{"recovered":true}')
+  expect(await readAgentConfigText(config)).toBe('{"recovered":true}')
+  expect(readdirSync(home)).toEqual(['mcp.json'])
+
+  if (process.platform !== 'win32') {
+    const liveHold = `${config}.orca-publishing.1.live-uuid`
+    writeFileSync(liveHold, '{"foreign":true}')
+    expect(await readAgentConfigText(config)).toBe('{"recovered":true}')
+    expect(readdirSync(home).sort()).toEqual(['mcp.json', 'mcp.json.orca-publishing.1.live-uuid'])
+  }
+})
+
+it.skipIf(process.platform === 'win32')(
+  'removes a dotfile symlink target without unlinking the symlink itself',
+  async () => {
+    mkdirSync(join(home, 'dotfiles'))
+    const real = join(home, 'dotfiles', 'mcp.json')
+    const linkPath = join(home, 'mcp.json')
+    writeFileSync(real, '{}\n')
+    symlinkSync(real, linkPath)
+
+    expect(
+      await removeAgentConfigIfUnchanged(linkPath, '{}\n', {
+        held: `${linkPath}.orca-held-test`,
+        emptyText: '{}\n'
+      })
+    ).toBe(true)
+    expect(lstatSync(linkPath).isSymbolicLink()).toBe(true)
+    expect(readdirSync(join(home, 'dotfiles'))).toEqual([])
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'edits the file a relative dotfile link names, read from its linked folder',

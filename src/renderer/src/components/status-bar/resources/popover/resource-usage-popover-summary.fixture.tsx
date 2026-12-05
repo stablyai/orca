@@ -10,7 +10,8 @@ const MiB = 1024 * 1024
 const HOST_36_GB = 36 * GiB
 
 const typicalOwnerSplit = {
-  orca: { memory: Math.round(5.92 * GiB) },
+  orca: { memory: Math.round(1.92 * GiB) },
+  browsers: { memory: Math.round(4 * GiB) },
   agents: { memory: Math.round(13.54 * GiB) },
   yourProcesses: { memory: Math.round(30.1 * MiB) }
 }
@@ -30,6 +31,7 @@ const overRamOwnerSplit = {
 const longLabelOverrides: Record<string, string> = {
   'resourceManager.memory': 'Speicherauslastung',
   'resourceManager.owner.orca': 'Orca-App',
+  'resourceManager.owner.browser': 'Browser-Tabs',
   'resourceManager.owner.agents': 'KI-Agenten',
   'resourceManager.owner.otherTerminals': 'Weitere Terminalprozesse'
 }
@@ -45,8 +47,7 @@ export const ownerBreakdown = defineFixture({
       ownerSplit: typicalOwnerSplit,
       hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: null,
-      commitToneClass: null,
-      orphanCount: 0
+      commitToneClass: null
     })
 })
 
@@ -57,8 +58,7 @@ export const lightUsage = defineFixture({
       ownerSplit: lightOwnerSplit,
       hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: null,
-      commitToneClass: null,
-      orphanCount: 0
+      commitToneClass: null
     })
 })
 
@@ -68,8 +68,7 @@ export const unknownCapacity = defineFixture({
     renderResourceUsageSummary({
       ownerSplit: typicalOwnerSplit,
       commitBadgeLabel: null,
-      commitToneClass: null,
-      orphanCount: 0
+      commitToneClass: null
     })
 })
 
@@ -80,8 +79,7 @@ export const overRamUsage = defineFixture({
       ownerSplit: overRamOwnerSplit,
       hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: '34.20 GB',
-      commitToneClass: 'text-red-500',
-      orphanCount: 1
+      commitToneClass: 'text-red-500'
     })
 })
 
@@ -94,23 +92,10 @@ export const narrowLongLabels = defineFixture({
         ownerSplit: typicalOwnerSplit,
         hostTotalMemory: HOST_36_GB,
         commitBadgeLabel: null,
-        commitToneClass: null,
-        orphanCount: 0
+        commitToneClass: null
       },
       longLabelTranslate
     )
-})
-
-export const orphanSummary = defineFixture({
-  width: 420,
-  render: () =>
-    renderResourceUsageSummary({
-      ownerSplit: typicalOwnerSplit,
-      hostTotalMemory: HOST_36_GB,
-      commitBadgeLabel: null,
-      commitToneClass: null,
-      orphanCount: 2
-    })
 })
 
 const windowsSnapshot: MemorySnapshot = {
@@ -145,10 +130,14 @@ const typicalPopoverSnapshot: MemorySnapshot = {
   app: {
     cpu: 0.4,
     memory: typicalOwnerSplit.orca.memory,
-    main: { cpu: 0.1, memory: Math.round(1.42 * GiB) },
-    renderer: { cpu: 0.3, memory: Math.round(4.5 * GiB) },
+    main: { cpu: 0.1, memory: Math.round(1 * GiB) },
+    renderer: { cpu: 0.3, memory: Math.round(0.92 * GiB) },
     other: { cpu: 0, memory: 0 },
     history: []
+  },
+  browserProcesses: {
+    cpu: 1.1,
+    memory: typicalOwnerSplit.browsers.memory
   },
   agentProcesses: {
     cpu: 4.2,
@@ -185,9 +174,10 @@ const typicalPopoverSnapshot: MemorySnapshot = {
     loadAverage1m: 2.1
   },
   processMemoryMetric: 'footprint',
-  totalCpu: 4.6,
+  totalCpu: 5.7,
   totalMemory:
     typicalOwnerSplit.orca.memory +
+    typicalOwnerSplit.browsers.memory +
     typicalOwnerSplit.agents.memory +
     typicalOwnerSplit.yourProcesses.memory,
   collectedAt: 1

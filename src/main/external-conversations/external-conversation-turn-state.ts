@@ -8,6 +8,8 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { promptRaisedBy } from './external-conversation-prompt-audience'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 
 /** The lead agent's own state; background work can keep the combined row working across turns. */
 export function leadOf(row: AgentStatusIpcPayload): {
@@ -33,6 +35,21 @@ export function conversationOwnsTurn(
     facts.delivered(link.sessionId) ||
     (link.bot?.kind !== 'bot-chat' && facts.reported(link.sessionId))
   )
+}
+
+/** Which mail audience a linked chat's running turn may read; null when no audience split applies. */
+export function conversationMailReadAudience(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'bot'> | undefined,
+  ownedByConversation: boolean,
+  opener: AgentJournalRenderItem | null
+): 'conversation' | 'orca' | null {
+  if (!link) {
+    return null
+  }
+  if (ownedByConversation || promptRaisedBy(link, opener) === 'conversation') {
+    return 'conversation'
+  }
+  return link.bot?.kind === 'bot-chat' ? null : 'orca'
 }
 
 /** A chat's turn is its lead's; background work alone is no turn. */

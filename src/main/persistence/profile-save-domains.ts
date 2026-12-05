@@ -9,14 +9,24 @@ export const WORKTREE_METADATA_DOMAINS = [
   'worktreeIdentityAliases'
 ] as const
 
+export const WORKSPACE_LINEAGE_DOMAINS = [
+  'worktreeLineageById',
+  'workspaceLineageByChildKey',
+  'crossStoreLineageByChildKey'
+] as const
+
 /** Split domains a save sends as changed entries once the writer holds a copy: sessions by
- *  identity, worktree metadata rows by their JSON (save projections clone every row). */
+ *  identity, worktree metadata and lineage rows by their JSON (save projections clone every row). */
 export const PATCHED_SAVE_DOMAINS: readonly string[] = [
   ...WORKSPACE_SESSION_DOMAINS,
-  ...WORKTREE_METADATA_DOMAINS
+  ...WORKTREE_METADATA_DOMAINS,
+  ...WORKSPACE_LINEAGE_DOMAINS
 ]
 const PATCHED: ReadonlySet<string> = new Set(PATCHED_SAVE_DOMAINS)
-const CONTENT_PATCHED: ReadonlySet<string> = new Set(WORKTREE_METADATA_DOMAINS)
+const CONTENT_PATCHED: ReadonlySet<string> = new Set([
+  ...WORKTREE_METADATA_DOMAINS,
+  ...WORKSPACE_LINEAGE_DOMAINS
+])
 
 export function isPatchedSaveDomain(domain: string): boolean {
   return PATCHED.has(domain)
@@ -25,12 +35,6 @@ export function isPatchedSaveDomain(domain: string): boolean {
 export function isContentPatchedSaveDomain(domain: string): boolean {
   return CONTENT_PATCHED.has(domain)
 }
-
-export const WORKSPACE_LINEAGE_DOMAINS = [
-  'worktreeLineageById',
-  'workspaceLineageByChildKey',
-  'crossStoreLineageByChildKey'
-] as const
 
 /** Records that carry sort stamps and unread flags: worktree metadata and folder workspaces. */
 export const WORKSPACE_RECORD_DOMAINS: readonly string[] = [

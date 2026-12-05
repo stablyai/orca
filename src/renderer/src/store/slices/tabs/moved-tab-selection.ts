@@ -96,7 +96,7 @@ export function showFramePatch(
   const shown = withMovedTabSelections(before, patch)
   const nextTabsByWorktree = shown.patch.unifiedTabsByWorktree ?? before.unifiedTabsByWorktree
   for (const key of rebuiltWorkspaces) {
-    retireRemovedNativeChatTabs(before.unifiedTabsByWorktree, nextTabsByWorktree, key)
+    retireRemovedNativeChatTabs(before.unifiedTabsByWorktree, nextTabsByWorktree, key, before)
   }
   store.setState(shown.patch)
   return shown.taken
