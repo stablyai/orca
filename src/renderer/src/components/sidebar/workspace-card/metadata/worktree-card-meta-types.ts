@@ -8,6 +8,7 @@ import type {
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import type { WorkspaceReferenceDetailsMap } from '../review/workspace-reference-details'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AutoNameFailure } from '../identity/use-auto-name-failure'
 
@@ -56,6 +57,7 @@ export type WorktreeCardMetaBadgesRootProps = WorktreeCardMetaBadgesProps &
 
 export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   workspace?: Worktree
+  workspaceRepo?: Repo
   onManageLinks?: (event: React.MouseEvent) => void
   children: React.ReactElement
   branchName?: string
