@@ -60,7 +60,8 @@ export const TerminalCreateParams = lazyZodSchema(() =>
           .string()
           .min(1)
           .max(32 * 1024)
-          .optional()
+          .optional(),
+        launchModelArgs: z.string().min(1).max(4096).optional()
       })
       .optional(),
     resumeProviderSession: ResumeProviderSessionParam.optional(),

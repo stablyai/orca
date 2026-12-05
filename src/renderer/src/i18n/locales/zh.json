@@ -22207,7 +22207,46 @@
       "htmlView": "HTML 视图",
       "htmlViewCode": "代码",
       "htmlViewPreview": "预览",
-      "htmlViewPreviewWaiting": "此代码块完成后即可预览"
+      "htmlViewPreviewWaiting": "此代码块完成后即可预览",
+      "agentPresence": {
+        "exited": "{{agent}} 已不在此终端中运行。已暂停发送，以免内容输入到 shell 中。",
+        "exitedWithCode": "{{agent}} 已退出（退出码 {{code}}）。已暂停发送，以免内容输入到 shell 中。",
+        "stoppedBySignal": "{{agent}} 被 {{signal}} 停止（退出码 {{code}}）。已暂停发送，以免内容输入到 shell 中。",
+        "killed": "{{agent}} 被终止（退出码 {{code}}，通常是内存不足）。已暂停发送，以免内容输入到 shell 中。",
+        "restartedNewSession": "{{agent}} 已在新会话中重启。之前的消息不在其上下文中。",
+        "runningAgain": "{{agent}} 已重新运行。",
+        "resumeSession": "恢复会话",
+        "noSessionToResume": "Orca 没有此聊天的会话 ID，因此无法恢复。",
+        "resumePreviousSession": "恢复上一个会话",
+        "resuming": "正在恢复 {{agent}}…",
+        "starting": "正在启动新的 {{agent}} 会话…",
+        "failed": {
+          "noResume": "Orca 没有可在此终端中恢复的 {{agent}} 会话。请改为开始新会话。",
+          "heldElsewhere": "另一个终端已在运行此 {{agent}} 会话。",
+          "paneUnavailable": "此终端未在 Orca 窗口中打开，因此无法在其中重启 {{agent}}。",
+          "noLaunchCommand": "Orca 无法在此处生成启动 {{agent}} 的命令。",
+          "didNotStart": "{{agent}} 未启动。请检查终端，然后重试。",
+          "suspended": "{{agent}} 在此终端中已挂起。请用 fg 将其恢复，而不是再次恢复会话。"
+        }
+      },
+      "agentWatchdog": {
+        "killedOom": "系统内存不足，{{agent}} 已被终止。",
+        "killed": "{{agent}} 已被终止（退出码 {{code}}）。",
+        "crashed": "{{agent}} 意外停止（退出码 {{code}}）。",
+        "clean": "{{agent}} 已退出。",
+        "interrupted": "{{agent}} 已被 Ctrl+C 停止。",
+        "gone": "{{agent}} 已不在运行。",
+        "restarting": "{{cause}} 正在同一会话中恢复（第 {{attempt}} 次，共 {{max}} 次）…",
+        "cannotResume": "{{cause}} 无法恢复此会话：历史文件已不存在或属于其他账号。",
+        "gaveUp": "{{cause}} 它在 {{minutes}} 分钟内停止了 {{count}} 次，因此 Orca 不再重新启动它。",
+        "exited": "{{cause}} 已暂停发送，避免任何内容输入到 shell。",
+        "held": "等待中的消息会在 {{agent}} 再次运行后发送。",
+        "stopRetrying": "停止重试",
+        "restartWithHistory": "带历史重新启动",
+        "startFresh": "重新开始",
+        "discardHeld": "丢弃等待中的消息",
+        "closeChat": "关闭聊天"
+      }
     },
     "tab": {
       "bar": {
@@ -22786,7 +22825,9 @@
         "copyOnSelectDescription": "自动将在终端或聊天中选择的文本复制到剪贴板",
         "scrollOnUserInputDescription": "向上滚动时键入或粘贴会跳至最新输出。关闭此项可保持当前位置",
         "4ed43d5060": "修剪副本上的装订线",
-        "4c690cdfc3": "输入时滚动到底部"
+        "4c690cdfc3": "输入时滚动到底部",
+        "agentExitResumeTitle": "提议恢复已停止的智能体",
+        "agentExitResumeDescription": "当终端中的智能体崩溃、被终止或失去其终端时，询问是否恢复其对话。正常退出仅以一行提示。"
       },
       "terminal": {
         "clipboard": {
@@ -22810,6 +22851,10 @@
           "scrollback": "回滚",
           "snap": "吸附",
           "position": "位置",
+          "resume": "恢复",
+          "crash": "崩溃",
+          "exit": "退出",
+          "session": "会话",
           "bold": "粗体",
           "bright": "亮色",
           "ansi": "ansi"
@@ -22878,7 +22923,12 @@
         "promptSuggestionsTitle": "建议的提示词",
         "promptSuggestionsCopy": "Claude 或 Codex 回复后，它对你下一条消息的猜测会显示在空的消息框中。按 Tab 即可使用。每次猜测都是一次额外请求，会计入该智能体的用量",
         "promptSuggestionsSearchNext": "下一条提示词",
-        "promptSuggestionsSearchGhost": "幽灵文本"
+        "promptSuggestionsSearchGhost": "幽灵文本",
+        "agentAutoRestartTitle": "重新启动已停止的聊天代理",
+        "agentAutoRestartCopy": "聊天的代理被终止或崩溃时，Orca 会以相同设置在同一会话中恢复它，10 分钟内最多 3 次。/exit 或 Ctrl+C 之后不会。",
+        "agentAutoRestartToggle": "切换聊天代理自动重新启动",
+        "agentAutoRestartSearchCrash": "崩溃",
+        "agentAutoRestartSearchMemory": "内存不足"
       },
       "voice": {
         "dictationLanguage": {
@@ -25694,6 +25744,19 @@
       "decline": "不用了",
       "failed": "无法开启 Claude Code 主题同步",
       "failedDescription": "请在设置中开启"
+    },
+    "agentExit": {
+      "resumePreviousChat": "恢复上一个聊天",
+      "terminalEndedTitle": "{{agent}} 运行时终端已结束",
+      "terminalEndedDetail": "终端进程以退出码 {{code}} 结束。其输出已保留。",
+      "exited": "{{agent}} 已退出。",
+      "resumeBody": "恢复上一个聊天，即可在此终端中继续对话。",
+      "killed": "{{agent}} 被终止（退出码 {{code}}，通常是内存不足）",
+      "stoppedBySignal": "{{agent}} 被 {{signal}} 停止",
+      "exitedWithCode": "{{agent}} 以代码 {{code}} 退出",
+      "resuming": "正在恢复 {{agent}}…",
+      "starting": "正在启动新的 {{agent}} 会话…",
+      "startNewSession": "开始新会话"
     }
   },
   "fileSearch": {

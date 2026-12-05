@@ -39,6 +39,7 @@ import { MarkdownReader } from '../files/session-documents/MobileSessionMarkdown
 import { markdownTabDraftKey } from '../drafts/document-edit-draft-rows'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { loadMarkdownPreviewImage } from '../files/markdown/mobile-markdown-image-source'
+import { MobileTerminalAgentExitBanner } from '../terminal/session/agent-exit/MobileTerminalAgentExitBanner'
 
 export function MobileSessionActiveContent(props: {
   controller: MobileSessionController
@@ -68,14 +69,12 @@ export function MobileSessionActiveContent(props: {
     notifyTerminalPaneFrame,
     diffComments,
     diffCommentBusy,
-    createError,
     dictationMode,
     dictationEnabled,
     toast: toastContent,
     handleTerminalInteraction,
     handleTerminalTap,
     browserScreencastSupported,
-    showToast,
     nativeChatSendError,
     nativeChatOverlayInputLockReason,
     nativeChatController,
@@ -138,7 +137,7 @@ export function MobileSessionActiveContent(props: {
     client,
     onPairedHost: executionHost === undefined,
     hostName: hostTitle,
-    onSignedIn: showToast,
+    onSignedIn: controller.showToast,
     openAccounts: openNativeChatAccounts
   })
   const navigateToSender = useCallback(
@@ -170,7 +169,7 @@ export function MobileSessionActiveContent(props: {
         lastTabs={controller.visibleTabs.length > 0 ? { hostId, worktreeId } : null}
         loading={showLoadingState}
         creating={controller.createTabBusy}
-        createError={createError}
+        createError={controller.createError}
         onReconnect={forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
         onRetryTabs={() => void retryPendingTerminalRecovery()}
         onNewTab={controller.handleOpenNewTab}
@@ -242,7 +241,7 @@ export function MobileSessionActiveContent(props: {
           hostSupport={controller.browserHostSupport}
           keyboardLift={keyboardLift}
           bottomInset={controller.insets.bottom}
-          onToast={showToast}
+          onToast={controller.showToast}
         />
         {toast}
       </View>
@@ -331,6 +330,7 @@ export function MobileSessionActiveContent(props: {
             />
           )}
         </MountedTerminalPanes>
+        <MobileTerminalAgentExitBanner controller={controller} />
         <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
           <MobileAgentMessageProvider
             key={JSON.stringify([hostId, executionHost, worktreeId])}

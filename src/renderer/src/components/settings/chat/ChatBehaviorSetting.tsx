@@ -59,6 +59,7 @@ export function ChatBehaviorSetting({
       ? [getChatPermissionSearchEntry(typedPermissions)]
       : []),
     entries.resumeOnRestart,
+    entries.agentAutoRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
@@ -107,6 +108,27 @@ export function ChatBehaviorSetting({
           )}
           onChange={() =>
             updateSettings({ nativeChatResumeWorkOnRestart: !resumeOnRestartEnabled })
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.agentAutoRestart}
+        id={entries.agentAutoRestart.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.agentAutoRestart.title}
+          description={entries.agentAutoRestart.description}
+          checked={settings.nativeChatAgentAutoRestart !== false}
+          ariaLabel={t(
+            'components.settings.nativeChat.agentAutoRestartToggle',
+            'Toggle automatic restart of chat agents'
+          )}
+          onChange={() =>
+            updateSettings({
+              nativeChatAgentAutoRestart: settings.nativeChatAgentAutoRestart === false
+            })
           }
         />
       </SearchableSetting>

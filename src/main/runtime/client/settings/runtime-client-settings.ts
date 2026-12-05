@@ -98,6 +98,8 @@ export class RuntimeClientSettingsController {
         settings.terminalScrollbackRows
       ),
       terminalWordSeparator: settings.terminalWordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR,
+      // Phones offer an exited agent back only while this desktop does; absence from older hosts means on.
+      terminalAgentExitResumePrompt: settings.terminalAgentExitResumePrompt !== false,
       defaultTaskSource: settings.defaultTaskSource ?? 'github',
       defaultTaskViewPreset: settings.defaultTaskViewPreset ?? 'issues',
       visibleTaskProviders: settings.visibleTaskProviders ?? [...TASK_PROVIDERS],

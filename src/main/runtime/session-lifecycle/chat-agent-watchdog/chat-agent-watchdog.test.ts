@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { ChatAgentWatchdog } from './chat-agent-watchdog'
+import { REPLACED_TERMINAL_EXIT_MS } from './replaced-chat-terminal-shells'
+import type { ChatAgentWatchdogPane, ChatAgentWatchdogRecord } from './chat-agent-watchdog-types'
+
+describe('ChatAgentWatchdog after Orca and its terminals restarted', () => {
+  it('resumes the saved session with its launch recipe once the replaced terminal shows only a shell', async () => {
+    let now = 1_000_000
+    const timers: (() => void)[] = []
+    const restarts: { sessionId: string | null; agentArgs?: string }[] = []
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-after-restart',
+      agent: 'claude',
+      sessionId: null
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: async (_pane, record) => {
+        restarts.push({
+          sessionId: record.state.sessionId,
+          agentArgs: record.launchConfig?.agentArgs
+        })
+        return { ok: true }
+      },
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => now,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {}
+      }
+    })
+    const saved: ChatAgentWatchdogRecord = {
+      seenPtyId: 'pty-killed-with-orca',
+      launchConfig: { agentArgs: '--model opus', agentEnv: {} },
+      state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+    }
+    watchdog.restore([[pane.paneKey, saved]])
+
+    await watchdog.tick()
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('running')
+
+    now += REPLACED_TERMINAL_EXIT_MS
+    await watchdog.tick()
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('restarting')
+    expect(watchdog.isAgentGone(pane.paneKey)).toBe(true)
+
+    for (const run of timers.splice(0)) {
+      run()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(restarts).toEqual([{ sessionId: 'session-1', agentArgs: '--model opus' }])
+  })
+})

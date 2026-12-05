@@ -22694,6 +22694,45 @@
         },
         "stillFailing": "Sigue fallando tras reconectar."
       },
+      "agentPresence": {
+        "exited": "{{agent}} ya no se está ejecutando en este terminal. El envío está en pausa para que no se escriba nada en el shell.",
+        "exitedWithCode": "{{agent}} salió (salida {{code}}). El envío está en pausa para que no se escriba nada en el shell.",
+        "stoppedBySignal": "{{agent}} fue detenido por {{signal}} (salida {{code}}). El envío está en pausa para que no se escriba nada en el shell.",
+        "killed": "{{agent}} fue terminado a la fuerza (salida {{code}}, a menudo por falta de memoria). El envío está en pausa para que no se escriba nada en el shell.",
+        "restartedNewSession": "{{agent}} se reinició en una sesión nueva. Los mensajes anteriores no forman parte de su contexto.",
+        "runningAgain": "{{agent}} vuelve a estar en ejecución.",
+        "resumeSession": "Reanudar sesión",
+        "noSessionToResume": "Orca no tiene un ID de sesión para este chat, así que no se puede reanudar.",
+        "resumePreviousSession": "Reanudar sesión anterior",
+        "resuming": "Reanudando {{agent}}…",
+        "starting": "Iniciando una nueva sesión de {{agent}}…",
+        "failed": {
+          "noResume": "Orca no tiene ninguna sesión de {{agent}} para reanudar en este terminal. Inicia una sesión nueva.",
+          "heldElsewhere": "Otro terminal ya está ejecutando esta sesión de {{agent}}.",
+          "paneUnavailable": "Este terminal no está abierto en una ventana de Orca, así que {{agent}} no se puede reiniciar en él.",
+          "noLaunchCommand": "Orca no pudo crear un comando para iniciar {{agent}} aquí.",
+          "didNotStart": "{{agent}} no se inició. Revisa el terminal y vuelve a intentarlo.",
+          "suspended": "{{agent}} está suspendido en este terminal. Recupéralo con fg en lugar de reanudarlo otra vez."
+        }
+      },
+      "agentWatchdog": {
+        "killedOom": "{{agent}} se cerró porque el sistema se quedó sin memoria.",
+        "killed": "{{agent}} se cerró (salida {{code}}).",
+        "crashed": "{{agent}} se detuvo inesperadamente (salida {{code}}).",
+        "clean": "{{agent}} terminó.",
+        "interrupted": "{{agent}} se detuvo con Ctrl+C.",
+        "gone": "{{agent}} ya no se está ejecutando.",
+        "restarting": "{{cause}} Reanudándolo en la misma sesión (intento {{attempt}} de {{max}})…",
+        "cannotResume": "{{cause}} Su sesión no se puede reanudar: el archivo de historial ya no existe o pertenece a otra cuenta.",
+        "gaveUp": "{{cause}} Se detuvo {{count}} veces en {{minutes}} minutos, así que Orca dejó de reiniciarlo.",
+        "exited": "{{cause}} El envío está en pausa para que no se escriba nada en la shell.",
+        "held": "Tus mensajes en espera se envían cuando {{agent}} vuelva a ejecutarse.",
+        "stopRetrying": "Dejar de reintentar",
+        "restartWithHistory": "Reiniciar con historial",
+        "startFresh": "Empezar de cero",
+        "discardHeld": "Descartar mensajes en espera",
+        "closeChat": "Cerrar chat"
+      },
       "reply": {
         "action": "Responder",
         "showOriginal": "Mostrar el mensaje original",
@@ -23211,6 +23250,11 @@
         "promptSuggestionsCopy": "Cuando Claude o Codex responde, su sugerencia para tu próximo mensaje aparece en el cuadro de mensaje vacío. Pulsa Tab para usarla. Cada sugerencia es una solicitud adicional que cuenta para tu uso de ese agente.",
         "promptSuggestionsSearchNext": "siguiente prompt",
         "promptSuggestionsSearchGhost": "texto fantasma",
+        "agentAutoRestartTitle": "Reiniciar agentes de chat detenidos",
+        "agentAutoRestartCopy": "Si el agente de un chat se cierra o falla, Orca lo reanuda en la misma sesión con la misma configuración, hasta 3 veces en 10 minutos. Nunca tras /exit o Ctrl+C.",
+        "agentAutoRestartToggle": "Activar o desactivar el reinicio automático de agentes de chat",
+        "agentAutoRestartSearchCrash": "fallo",
+        "agentAutoRestartSearchMemory": "sin memoria",
         "linkPreviewsToggleLabel": "Activar o desactivar las vistas previas de enlaces",
         "linkPreviewsTitle": "Vistas previas de enlaces",
         "linkPreviewsCopy": "Al pasar el cursor por un enlace web se muestra una tarjeta de vista previa. Orca obtiene la página para crearla, así que el sitio puede ver la solicitud.",
@@ -23233,7 +23277,9 @@
         "copyOnSelectDescription": "Copia automáticamente al portapapeles el texto que selecciones en un terminal o un chat.",
         "scrollOnUserInputDescription": "Escribir o pegar con el panel desplazado hacia arriba salta a la salida más reciente. Desactívalo para mantener tu posición.",
         "4ed43d5060": "Recortar margen al copiar",
-        "4c690cdfc3": "Desplazar al final al escribir"
+        "4c690cdfc3": "Desplazar al final al escribir",
+        "agentExitResumeTitle": "Ofrecer reanudar un agente que se detuvo",
+        "agentExitResumeDescription": "Cuando un agente en un terminal falla, se cierra a la fuerza o pierde su terminal, preguntar si reanudar su conversación. Una salida normal solo lo ofrece en una línea."
       },
       "terminal": {
         "clipboard": {
@@ -23257,6 +23303,10 @@
           "scrollback": "historial",
           "snap": "ajustar",
           "position": "posición",
+          "resume": "reanudar",
+          "crash": "fallo",
+          "exit": "salir",
+          "session": "sesión",
           "bold": "negrita",
           "bright": "brillante",
           "ansi": "ansi"
@@ -25942,6 +25992,19 @@
       "gotIt": "Entendido",
       "body": "Para ocultarlo, escriba /diff en Claude Code. Claude recuerda esa elección para sesiones posteriores.",
       "title": "Claude Code puede abrir su propio panel de diferencias al lado del chat en terminales anchas. Ese panel es de Claude, no de Orca."
+    },
+    "agentExit": {
+      "resumePreviousChat": "Reanudar chat anterior",
+      "terminalEndedTitle": "El terminal terminó mientras {{agent}} se ejecutaba",
+      "terminalEndedDetail": "El proceso del terminal terminó con el código de salida {{code}}. Su salida se conserva.",
+      "exited": "{{agent}} salió.",
+      "resumeBody": "Reanuda el chat anterior para continuar la conversación en este terminal.",
+      "killed": "{{agent}} fue terminado a la fuerza (salida {{code}}, a menudo por falta de memoria)",
+      "stoppedBySignal": "{{agent}} fue detenido por {{signal}}",
+      "exitedWithCode": "{{agent}} salió con el código {{code}}",
+      "resuming": "Reanudando {{agent}}…",
+      "starting": "Iniciando una nueva sesión de {{agent}}…",
+      "startNewSession": "Iniciar nueva sesión"
     },
     "recentImages": {
       "pasted": "Imagen pegada",
