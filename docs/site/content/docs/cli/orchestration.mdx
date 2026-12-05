@@ -22,7 +22,20 @@ Use it when you need ownership, completion tracking, or a DAG. To send another a
 
 ## Output
 
-Every orchestration command prints a short view by default: the IDs and state the next command needs, with the next step last. `--json` prints the same fields as one line of JSON (`{"ok":true,"result":{...}}`). `--full --json` prints the complete record Orca returned as pretty JSON; `--full` alone prints the longer text receipt. A failed or unconfirmed outcome exits non-zero and writes `error: <code>: <message>` to stderr.
+Every orchestration command prints a short view by default: the IDs and state the next command needs, with the next step last. `--json` prints the same fields as one line of JSON (`{"ok":true,"result":{...}}`). On commands that support full output, `--full --json` prints the complete record Orca returned as pretty JSON, still inside the `{"ok":...,"result":{...}}` envelope, and `--full` alone prints the longer text receipt; some commands, such as `approve` and `deny`, accept `--full` but still print their short view. Without `--full`, an outcome the command reports as failed or unconfirmed exits non-zero and writes one line, `error: <code>: <message>`, to stderr; `worker-start`, and `send` when it starts a follow-up task, report a worker that may still be starting as `warning: <code>: <message>` and exit 0. With `--full`, failure reporting varies by command and output mode: a failure can appear only in the stdout JSON with nothing on stderr, or only in the printed receipt, so read the receipt or error as well as the exit code. The next section covers the worker release and stop commands.
+
+### Unconfirmed worker release and stop
+
+`worker-release`, `worker-keep-open` (or its old name `worker-retain`) and `worker-stop` can return a receipt saying Orca could not confirm the outcome:
+
+- `worker-release`, `worker-keep-open`, `worker-retain`: `state` is `release_unknown` (code `release_unknown`).
+- `worker-stop`: `state` is `stop_unknown` (code `stop_unknown`), which takes precedence. Otherwise, an entry in `helpers` has `outcome` `unconfirmed`, or the receipt has a nonempty `helperStopError` (code `helper_stop_unknown`).
+
+For these receipts the command exits 1 in every output mode and writes one line, `error: <code>: <message>`, to stderr. `--json` prints `"ok": false` with the command's short-view fields in `result`. `--full --json` prints `"ok": false`, `id` and `_meta` at the top level, with the complete receipt under `result`.
+
+If one of these commands fails before Orca returns a receipt, for example a bad argument, a refused request, or a lost connection, it exits 1. With `--json` or `--full --json`, stdout has `"ok": false` with an `error` object in place of `result`. `--json` also writes the one-line `error:` diagnostic to stderr; `--full --json` writes nothing to stderr. Check for `result` or `error` to tell the two cases apart.
+
+If you validate `--full --json` output against Orca's runtime response envelope, where `ok: false` always comes with `error`, also accept `ok: false` with `result` for these commands.
 
 ## Core model
 
