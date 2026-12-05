@@ -221,15 +221,31 @@ async function fetchUsage(
   }
 
   const limits = reported.filter((value): value is QuotaLimit => isRecord(value))
-  const planLimits = limits
-    .filter((limit) => limit.type === 'TOKENS_LIMIT' || limit.type === 'CREDIT_LIMIT')
-    .map(asWindow)
-    .filter((limit): limit is RateLimitWindow => limit !== null)
-    .sort((left, right) => left.windowMinutes - right.windowMinutes)
-  const session = planLimits.find((limit) => limit.windowMinutes === 300) ?? null
-  const weekly = planLimits.find((limit) => limit.windowMinutes === 10080) ?? null
-  const monthly = asWindow(limits.find((limit) => limit.type === 'TIME_LIMIT'))
-  if (!session && !weekly && !monthly) {
+  const windows = limits.flatMap((limit) => {
+    const window = asWindow(limit)
+    return window ? [{ type: limit.type, window }] : []
+  })
+  const plan = windows.filter(
+    (limit) => limit.type === 'TOKENS_LIMIT' || limit.type === 'CREDIT_LIMIT'
+  )
+  const session = plan.find((limit) => limit.window.windowMinutes === 300)?.window ?? null
+  const weekly = plan.find((limit) => limit.window.windowMinutes === 10080)?.window ?? null
+  const monthly = windows.find((limit) => limit.type === 'TIME_LIMIT')?.window ?? null
+  const weeklyBuckets = windows.flatMap(({ type, window }) => {
+    if (window.windowMinutes !== 10080 || window === monthly || window === weekly) {
+      return []
+    }
+    const name =
+      type === 'TIME_LIMIT'
+        ? 'MCP'
+        : type === 'TOKENS_LIMIT'
+          ? 'Tokens'
+          : type === 'CREDIT_LIMIT'
+            ? 'Credits'
+            : null
+    return name ? [{ ...window, name }] : []
+  })
+  if (!session && !weekly && !monthly && !weeklyBuckets.length) {
     return failed(
       'ZCode quota response contained no usable limits',
       'parse',
@@ -242,6 +258,7 @@ async function fetchUsage(
     session,
     weekly,
     monthly,
+    ...(weeklyBuckets.length ? { weeklyBuckets } : {}),
     planType: typeof data?.level === 'string' ? data.level : null,
     updatedAt: Date.now(),
     error: null,

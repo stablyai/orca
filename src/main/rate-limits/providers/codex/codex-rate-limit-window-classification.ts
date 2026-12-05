@@ -12,6 +12,8 @@ export type CodexRateWindowSnapshot = {
 }
 
 export type CodexRateLimitWindowsSnapshot = {
+  limitId?: string | null
+  limitName?: string | null
   primary?: CodexRateWindowSnapshot | null
   secondary?: CodexRateWindowSnapshot | null
   /** Per-seat monthly spend cap on workspace plans. */

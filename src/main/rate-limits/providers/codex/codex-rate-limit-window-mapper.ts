@@ -1,6 +1,8 @@
 import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   CODEX_MONTHLY_WINDOW_MINUTES,
+  CODEX_WEEKLY_WINDOW_MINUTES,
+  classifyCodexRateLimitWindows,
   type CodexRateLimitWindowsSnapshot,
   type CodexRateWindowSnapshot
 } from './codex-rate-limit-window-classification'
@@ -39,6 +41,26 @@ export function mapCodexRateLimitWindow(
     resetsAt,
     resetDescription
   }
+}
+
+export function mapCodexWeeklyWindow(
+  raw: CodexRateWindowSnapshot | null,
+  displayMinutes = CODEX_WEEKLY_WINDOW_MINUTES
+): RateLimitWindow | null {
+  const window = mapCodexRateLimitWindow(raw, displayMinutes)
+  if (
+    window &&
+    (typeof raw?.windowDurationMins !== 'number' ||
+      Math.abs(raw.windowDurationMins - CODEX_WEEKLY_WINDOW_MINUTES) > 1)
+  ) {
+    window.durationEstimated = true
+  }
+  return window
+}
+
+export function mapCodexWeeklyBucket(name: string, snapshot: CodexRateLimitWindowsSnapshot) {
+  const window = mapCodexWeeklyWindow(classifyCodexRateLimitWindows(snapshot).weekly)
+  return window && !window.durationEstimated ? [{ name, ...window }] : []
 }
 
 export function mapCodexIndividualLimitWindow(

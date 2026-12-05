@@ -1,6 +1,6 @@
 import { formatWindowLabel } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
 import {
-  getUsageWindowSections,
+  getUsageDetailWindowSections,
   WEEKLY_WINDOW_MINUTES,
   type UsageWindowSection
 } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
@@ -55,6 +55,9 @@ function getWindowLabel(
   t: Translate
 ): string {
   if (section.kind === 'bucket') {
+    if (section.weekly) {
+      return `${section.name} · ${formatWindowLength(WEEKLY_WINDOW_MINUTES, t)}`
+    }
     return isGroupedUsagePool(section.window)
       ? formatPoolLabel(section.window, poolLabels, (minutes) => formatWindowLength(minutes, t))
       : section.name
@@ -80,7 +83,7 @@ export function resolveUsageWindowRows(
 ): UsageWindowRow[] {
   const showEmptyWindows = options.showEmptyWindows === true
   const poolLabels = createPoolGroupLabelIndex(limits?.buckets ?? [])
-  const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
+  const sections = (limits ? getUsageDetailWindowSections(limits) : EMPTY_SECTIONS).filter(
     (section) => showEmptyWindows || section.window !== null
   )
   // Pool names can repeat when a provider leaves a window unnamed, so count each name's occurrences.

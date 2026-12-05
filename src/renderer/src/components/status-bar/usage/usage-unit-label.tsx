@@ -5,12 +5,15 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
 
+import type { WeeklyUsageSection } from './usage-headline-sections'
+
 export function usageChipShowsPercentage(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
-  t?: Translate
+  t?: Translate,
+  weekly: WeeklyUsageSection | null = null
 ): boolean {
-  return getStatusBarUsageSections(p, mode, t).length > 0
+  return getStatusBarUsageSections(p, mode, t, weekly).length > 0
 }
 
 export function UsageUnitLabel({

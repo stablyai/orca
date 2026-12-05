@@ -1,12 +1,8 @@
+import { getWindowSections } from './usage-window-sections'
 import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  createPoolGroupLabelIndex,
-  isGroupedUsagePool,
-  type PoolGroupLabelIndex
-} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
@@ -15,9 +11,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
-  getUsageWindowSections,
-  hasUsageData,
-  type UsageWindowSection
+  hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
@@ -31,8 +25,6 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
-import { formatWindowLabel } from './rate-limit-window-localized-label'
-import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
 
@@ -147,45 +139,6 @@ function ErrorMessage({
   )
 }
 
-export function getWindowSections(
-  p: ProviderRateLimits,
-  t?: Translate
-): { label: string; window: RateLimitWindow | null }[] {
-  const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
-  return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, poolLabels, t),
-    window: section.window
-  }))
-}
-
-function getWindowSectionLabel(
-  section: UsageWindowSection,
-  poolLabels: PoolGroupLabelIndex,
-  t: Translate = translate
-): string {
-  switch (section.kind) {
-    case 'bucket':
-      return isGroupedUsagePool(section.window)
-        ? formatPoolCardLabel(section.window, poolLabels, t)
-        : section.name
-    case 'session':
-      // Why: name the window by its length ("5h") when known, matching the roster and status bar.
-      return section.window && section.window.windowMinutes > 0
-        ? formatWindowLabel(section.window.windowMinutes)
-        : t('auto.components.status.bar.tooltip.94038ad2fa', 'Session')
-    case 'weekly':
-      return t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
-    case 'fableWeekly':
-      return t('auto.components.status.bar.tooltip.a79c64f87e', 'Fable')
-    case 'monthly':
-      return t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')
-    case 'plan':
-      return t('auto.components.status.bar.tooltip.cursor.plan', 'Plan')
-    case 'mcp':
-      return t('auto.components.status.bar.tooltip.zcode.mcp', 'MCP')
-  }
-}
-
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 
 function ProviderRateLimitWindowSection({
@@ -260,7 +213,7 @@ export function ProviderPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
-  const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
+  const windowSections = p && !signInRequired ? getWindowSections(p, t, true) : []
   const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
   const textClass = inverted ? 'text-background' : 'text-foreground'
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'

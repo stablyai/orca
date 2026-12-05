@@ -15,7 +15,9 @@ import {
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import {
   mapCodexIndividualLimitWindow,
-  mapCodexRateLimitWindow
+  mapCodexRateLimitWindow,
+  mapCodexWeeklyWindow,
+  mapCodexWeeklyBucket
 } from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
@@ -34,6 +36,13 @@ type BackendUsageResponse = {
     primary_window?: BackendRateLimitWindow | null
     secondary_window?: BackendRateLimitWindow | null
   } | null
+  additional_rate_limits?:
+    | {
+        limit_name?: string
+        metered_feature?: string
+        rate_limit?: BackendUsageResponse['rate_limit']
+      }[]
+    | null
   spend_control?: {
     individual_limit?: { remaining_percent?: number; reset_at?: number } | null
   } | null
@@ -129,10 +138,21 @@ export async function requestCodexBackendUsage(
     classified.session,
     snapshotWindowMinutes(classified.session, CODEX_SESSION_WINDOW_MINUTES)
   )
-  const weekly = mapCodexRateLimitWindow(
+  const weekly = mapCodexWeeklyWindow(
     classified.weekly,
     snapshotWindowMinutes(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
   )
+  const weeklyBuckets = (
+    Array.isArray(payload.additional_rate_limits) ? payload.additional_rate_limits : []
+  ).flatMap((limit) => {
+    const name = limit?.limit_name || limit?.metered_feature
+    return typeof name === 'string' && name.trim()
+      ? mapCodexWeeklyBucket(name.trim(), {
+          primary: backendWindowToSnapshot(limit.rate_limit?.primary_window),
+          secondary: backendWindowToSnapshot(limit.rate_limit?.secondary_window)
+        })
+      : []
+  })
   const individualLimit = payload.spend_control?.individual_limit
   // Why: match the app-server mapping so an RPC fallback does not drop the monthly meter.
   const monthly =
@@ -148,6 +168,7 @@ export async function requestCodexBackendUsage(
     weekly,
     monthly,
     planType: payload.plan_type,
+    ...(weeklyBuckets.length ? { weeklyBuckets } : {}),
     ...(payload.rate_limit_reset_credits !== undefined
       ? {
           rateLimitResetCredits:
@@ -176,18 +197,28 @@ export async function supplementCodexUsageWindows(
     }
     const rateLimitResetCredits = backend.rateLimitResetCredits ?? limits.rateLimitResetCredits
     const planType = backend.planType ?? limits.planType
-    if (!backend.session) {
-      const monthly = limits.weekly ? null : backend.monthly
-      return !monthly &&
-        rateLimitResetCredits === limits.rateLimitResetCredits &&
-        planType === limits.planType
-        ? limits
-        : { ...limits, monthly, rateLimitResetCredits, planType }
+    const weekly =
+      backend.weekly && !backend.weekly.durationEstimated
+        ? backend.weekly
+        : (limits.weekly ?? backend.weekly)
+    const weeklyBuckets = backend.weeklyBuckets ?? limits.weeklyBuckets
+    const monthly = weekly ? null : backend.monthly
+    if (
+      !backend.session &&
+      weekly === limits.weekly &&
+      weeklyBuckets === limits.weeklyBuckets &&
+      !monthly &&
+      rateLimitResetCredits === limits.rateLimitResetCredits &&
+      planType === limits.planType
+    ) {
+      return limits
     }
     return {
       ...limits,
       session: backend.session,
-      weekly: backend.weekly ?? limits.weekly,
+      weekly,
+      ...(monthly ? { monthly } : {}),
+      ...(weeklyBuckets ? { weeklyBuckets } : {}),
       planType,
       ...(rateLimitResetCredits !== undefined ? { rateLimitResetCredits } : {}),
       updatedAt: backend.updatedAt

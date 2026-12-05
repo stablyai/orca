@@ -5671,6 +5671,8 @@
             "gotIt": "확인"
           },
           "UsageRosterPanel": {
+            "modelQuota": "모델 할당량",
+            "preferWeekly": "주간 할당량 우선 표시",
             "wslUsageNotShown": "WSL 사용량은 아직 표시되지 않습니다",
             "title": "사용량",
             "openDetails": "사용량 세부 정보 열기",

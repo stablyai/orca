@@ -56,6 +56,7 @@ function readingSlot<T extends StampedReading>(
       fableWeekly: null,
       monthly: null,
       buckets: [],
+      weeklyBuckets: [],
       planType: null,
       extraUsage: null,
       rateLimitResetCredits: null

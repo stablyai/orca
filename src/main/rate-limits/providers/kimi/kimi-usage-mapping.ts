@@ -1,13 +1,17 @@
 import type {
   ProviderRateLimits,
-  RateLimitWindow
+  RateLimitWindow,
+  RateLimitBucket
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10080
 const MONTHLY_WINDOW_MINUTES = 43_200
 
-type KimiUsageDetail = {
+type KimiUsageDetail = KimiUsageWindow & {
+  name?: string
+  title?: string
+  scope?: string
   limit?: string | number
   remaining?: string | number
   used?: string | number
@@ -16,11 +20,11 @@ type KimiUsageDetail = {
 }
 
 type KimiUsageWindow = {
-  duration?: number
+  duration?: number | string
   timeUnit?: string
 }
 
-type KimiUsageLimit = {
+type KimiUsageLimit = KimiUsageDetail & {
   window?: KimiUsageWindow
   detail?: KimiUsageDetail
 }
@@ -52,12 +56,18 @@ function windowToMinutes(window: KimiUsageWindow | undefined): number | null {
   if (duration === null) {
     return null
   }
-  const unit = (window?.timeUnit ?? '').toUpperCase()
+  if (typeof window?.timeUnit !== 'string') {
+    return null
+  }
+  const unit = window.timeUnit.toUpperCase()
   if (unit.includes('MINUTE')) {
     return duration
   }
   if (unit.includes('HOUR')) {
     return duration * 60
+  }
+  if (unit.includes('WEEK')) {
+    return duration * WEEKLY_WINDOW_MINUTES
   }
   if (unit.includes('DAY')) {
     return duration * 60 * 24
@@ -65,7 +75,7 @@ function windowToMinutes(window: KimiUsageWindow | undefined): number | null {
   if (unit.includes('SECOND')) {
     return Math.round(duration / 60)
   }
-  return duration
+  return null
 }
 
 function parseResetDescription(isoString: string | undefined): string | null {
@@ -127,12 +137,24 @@ function mapRatioWindow(
 export function mapKimiUsageResponse(data: KimiUsageResponse): ProviderRateLimits {
   // Top-level usage is weekly; limits carries shorter rolling windows, including the 5h session.
   const weekly = mapWindow(data.usage, WEEKLY_WINDOW_MINUTES)
+  const weeklyBuckets: RateLimitBucket[] = []
   let session: RateLimitWindow | null = null
-  for (const limit of data.limits ?? []) {
-    const minutes = windowToMinutes(limit.window) ?? SESSION_WINDOW_MINUTES
-    const mapped = mapWindow(limit.detail, minutes)
+  for (const [index, limit] of (data.limits ?? []).entries()) {
+    const detail = limit.detail ?? limit
+    const duration = limit.window?.duration ?? limit.duration ?? detail.duration
+    const timeUnit = limit.window?.timeUnit ?? limit.timeUnit ?? detail.timeUnit
+    const reportedMinutes = windowToMinutes({ duration, timeUnit })
+    const minutes = reportedMinutes ?? toFiniteNumber(duration) ?? SESSION_WINDOW_MINUTES
+    const mapped = mapWindow(detail, minutes)
     if (!mapped) {
       continue
+    }
+    if (reportedMinutes === WEEKLY_WINDOW_MINUTES) {
+      const name =
+        [limit.name, detail.name, limit.title, detail.title, limit.scope, detail.scope].find(
+          (value) => typeof value === 'string' && value.trim()
+        ) ?? `Limit #${index + 1}`
+      weeklyBuckets.push({ ...mapped, name })
     }
     // Prefer the window closest to a 5h session; otherwise keep the first seen.
     if (
@@ -149,6 +171,7 @@ export function mapKimiUsageResponse(data: KimiUsageResponse): ProviderRateLimit
     provider: 'kimi',
     session,
     weekly,
+    ...(weeklyBuckets.length ? { weeklyBuckets } : {}),
     ...(monthly ? { monthly } : {}),
     updatedAt: Date.now(),
     error:

@@ -302,6 +302,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       window.api.ui.set({ statusBarUsageFormat: normalized }).catch(console.error)
       set({ statusBarUsageFormat: normalized })
     },
+    statusBarWeeklyOnly: false,
+    setStatusBarWeeklyOnly: (weeklyOnly) => {
+      window.api.ui.set({ statusBarWeeklyOnly: weeklyOnly }).catch(console.error)
+      set({ statusBarWeeklyOnly: weeklyOnly })
+    },
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)

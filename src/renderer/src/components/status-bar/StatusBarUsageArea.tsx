@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store'
 import React, { useId } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,6 +22,7 @@ import {
   ProviderSegment,
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
+import { getPreferredWeeklySection } from './usage/usage-headline-sections'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
@@ -43,6 +45,7 @@ export function StatusBarUsageArea({
   controller: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
+  const preferWeekly = useAppStore((state) => state.statusBarWeeklyOnly)
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -68,15 +71,18 @@ export function StatusBarUsageArea({
   } = controller
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
-    provider: p.provider,
-    urgent: isUsageUrgent(p),
-    percentage: [
-      usageChipShowsPercentage(p, levelMode(0), t),
-      usageChipShowsPercentage(p, levelMode(1), t),
-      usageChipShowsPercentage(p, levelMode(2), t)
-    ]
-  }))
+  const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => {
+    const weekly = getPreferredWeeklySection(p, preferWeekly, t)
+    return {
+      provider: p.provider,
+      urgent: isUsageUrgent(p, weekly),
+      percentage: [
+        usageChipShowsPercentage(p, levelMode(0), t, weekly),
+        usageChipShowsPercentage(p, levelMode(1), t, weekly),
+        usageChipShowsPercentage(p, levelMode(2), t, weekly)
+      ]
+    }
+  })
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, chipFacts)
     : { level: 0, collapsed: [] }
@@ -84,7 +90,9 @@ export function StatusBarUsageArea({
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel = chipFacts.some(
+    (chip) => !usageLayout.collapsed.includes(chip.provider) && chip.percentage[usageLayout.level]
+  )
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
