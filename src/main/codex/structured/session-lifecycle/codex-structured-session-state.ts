@@ -78,7 +78,7 @@ export type CodexStructuredSessionEvent =
       params: unknown
       /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
       observedAt?: number
-      /** Highest dispatch sequence armed when this turn-start was first received. */
+      /** Latest dispatch sequence when this turn or item notification was first received. */
       dispatchSequenceAtReceipt?: number
     }
   | { type: 'server-request'; sessionId: string; threadId: string; method: string; params: unknown }

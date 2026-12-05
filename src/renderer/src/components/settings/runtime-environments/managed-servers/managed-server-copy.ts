@@ -1,6 +1,8 @@
-import type {
-  OrcadManagedPendingMigrationRow,
-  OrcadManagedRuntimeStatus
+import {
+  ORCAD_UPDATE_CHATS_RUNNING_CODE,
+  ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+  type OrcadManagedPendingMigrationRow,
+  type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { countOrcadTerminals } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadMigrationBlocker } from '../../../../../../shared/orcad-migration/orcad-migration-preflight'
@@ -212,6 +214,18 @@ export function managedServerOutcomeLabel(
     return t(
       'auto.components.settings.managedServers.outcome.preflightFailed',
       'Not done: the new Orca server failed its startup check on this host, so Orca left the host as it was.'
+    )
+  }
+  if (code === ORCAD_UPDATE_CHATS_RUNNING_CODE) {
+    return t(
+      'auto.components.settings.managedServers.outcome.chatsRunning',
+      'Not done yet: chats are running on this host. Update when they finish.'
+    )
+  }
+  if (code === ORCAD_UPDATE_CHATS_UNCOUNTED_CODE) {
+    return t(
+      'auto.components.settings.managedServers.outcome.chatsUncounted',
+      'Not done yet: this host’s server can’t say whether chats are running, and updating would end them. Update when the host is idle.'
     )
   }
   if (result.verdict === 'live' || LIVE_TERMINAL_CODES.has(code)) {

@@ -89,6 +89,14 @@ const devChangeCountOf = (plugin: DiscoveredPlugin) =>
 
 const withImages = (images: PluginHostImages | undefined) => (images ? { images } : {})
 
+/** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
+ *  a components panel ignores it. */
+export function projectPluginPanelRetention(
+  panel: Pick<PluginPanelContribution, 'whenHidden' | 'ui'>
+): Pick<PluginHostPanel, 'retainWhenHidden'> {
+  return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}
+}
+
 /** A name stays in `icon`; a path icon goes to `iconPath` so older clients never see an object. */
 export function projectPluginPanelIcon(
   icon: PluginPanelContribution['icon']
@@ -223,7 +231,8 @@ export async function buildPluginList(
           id: panel.id,
           title: panel.title,
           ...projectPluginPanelIcon(panel.icon),
-          tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id)
+          tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
+          ...projectPluginPanelRetention(panel)
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,
