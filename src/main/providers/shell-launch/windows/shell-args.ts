@@ -1,7 +1,8 @@
 import { win32 as pathWin32 } from 'node:path'
 import { isWindowsGitBashShellPath } from '../../../pty/shell-startup/git-bash'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
-import { toLinuxPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import {
   buildWslExecArgs,
@@ -106,15 +107,17 @@ function getPowerShellEncodedCommand(
   }
 }
 
-function buildWslShellArgs(linuxCwd: string, distro?: string): string[] {
+function buildWslShellArgs(cwd: string, distro?: string): string[] {
+  // The distro resolves a drive cwd itself: `[automount] root` may not be /mnt/.
+  const { prelude, words } = wslGuestShellPaths([cwd], 1)
   ensureShellReadyWrappersAt()
-  const setupCommand = [
-    `cd ${quotePosixShell(linuxCwd)}`,
+  const setupCommand = `${prelude}${[
+    `cd ${words[0]}`,
     'export PATH="$HOME/.local/bin:$PATH"',
     // Before any user startup file: the PTY owner binds this guest root to its live terminal.
     WSL_GUEST_ROOT_MARKER_COMMAND,
     buildWslInteractiveLoginShellCommand()
-  ].join(' && ')
+  ].join(' && ')}`
   // Match the distro login shell used by environment detection, including customized zsh.
   return buildWslExecArgs(distro, ['sh', '-c', setupCommand])
 }
@@ -184,9 +187,8 @@ export function resolveWindowsShellLaunchArgs(
       }
     }
     const driveMatch = nativeCwd.replace(/\\/g, '/').match(/^([A-Za-z]):\/?(.*)$/)
-    const linuxCwd = driveMatch ? toLinuxPath(nativeCwd) : '/mnt/c'
     return {
-      shellArgs: buildWslShellArgs(linuxCwd, wslContext?.distro),
+      shellArgs: buildWslShellArgs(driveMatch ? nativeCwd : 'C:\\', wslContext?.distro),
       effectiveCwd: defaultCwd,
       validationCwd: nativeCwd
     }
