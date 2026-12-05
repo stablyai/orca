@@ -130,12 +130,16 @@ it('resumes where the last idle read stopped, so later idle items come up too', 
   expect(await idleOnly(now + 32_000)).toEqual(Array.from({ length: 12 }, (_, i) => 36 - i))
 })
 
-it('gives a turn the result of a read that ended after the last turn stopped waiting', async () => {
+it.each([
+  [16_000, [13]],
+  [31_000, []]
+])('has a read that ended late only while it is fresh (%i ms on)', async (later, said) => {
   const now = 100 * DAY
   const waiting = Array.from({ length: 13 }, (_, i) =>
     makeTestBotItem(i + 1, { status: 'waiting', lastActivityAt: now - (2 + i) * DAY })
   )
   let release = (): void => {}
+  let woken = false
   const slow = new Promise<void>((resolve) => {
     release = resolve
   })
@@ -150,8 +154,15 @@ it('gives a turn the result of a read that ended after the last turn stopped wai
         }),
         views: async (items) => items,
         wakeViews: async (items) => {
-          await slow
-          return items
+          if (!woken) {
+            await slow
+            return items
+          }
+          // Since the late read, the bot linked a wait to each.
+          return items.map((item) => ({
+            ...item,
+            links: [{ kind: 'automation' as const, ref: 'a1', name: 'CI', active: true }]
+          }))
         },
         workers: async () => []
       },
@@ -162,5 +173,6 @@ it('gives a turn the result of a read that ended after the last turn stopped wai
   expect(await idleOnly(now)).toEqual([])
   release()
   await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(await idleOnly(now + 16_000)).toEqual([13])
+  woken = true
+  expect(await idleOnly(now + later)).toEqual(said)
 })

@@ -15,7 +15,15 @@ type Page<R extends Listed> = Awaited<ReturnType<BotActiveWorkReads<R>['items']>
 
 /** Its bound: items a read lists, idle items it keeps (as many as a note names), how long a turn
  *  waits on it, and when a read that never ended is given up. */
-export const IDLE_WAITING_READ = { page: 50, found: 12, waitMs: 400, abandonMs: 60_000 }
+export const IDLE_WAITING_READ = {
+  page: 50,
+  found: 12,
+  waitMs: 400,
+  /** A read that ended late is had only this soon after it started (the next section's read), so
+   *  it never speaks for a state long gone; items the bot touched since are rows, not idle. */
+  lateMs: 30_000,
+  abandonMs: 60_000
+}
 const KEYS_MAX = 500
 
 /** `read`: every item this read had, idle or not. */
@@ -110,7 +118,7 @@ export function createIdleWaitingReader() {
       entries.delete(entries.keys().next().value ?? '')
     }
     const { late } = entry
-    if (late && now - late.run.at < IDLE_WAITING_READ.abandonMs) {
+    if (late && now - late.run.at <= IDLE_WAITING_READ.lateMs) {
       return had(entry, late.run, late.result)
     }
     entry.late = undefined

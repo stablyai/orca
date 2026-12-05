@@ -5,7 +5,7 @@ import { waitingIdleText } from './bot-item-waiting-wake'
 
 const IDLE_MEMO_MAX = 500
 /** Said Waiting items a chat keeps while reads leave them out. */
-const WAITING_KEPT_MAX = 100
+const WAITING_KEPT_MAX = 500
 
 /** The note on idle items this chat hasn't heard of in their current state; null when none. `memo`
  *  holds, per chat, each idle item's state last said, recorded only once the note is delivered. */
