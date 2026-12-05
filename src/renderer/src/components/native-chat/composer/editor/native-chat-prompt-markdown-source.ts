@@ -1,0 +1,146 @@
+import { Extension } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import {
+  classifyMarkdownLines,
+  markdownLineContinuation,
+  type MarkdownSourceLine
+} from './native-chat-markdown-source-lines'
+import './native-chat-prompt-markdown-source.css'
+
+const key = new PluginKey<DecorationSet>('nativeChatPromptMarkdownSource')
+
+function lineClasses(roles: readonly MarkdownSourceLine[], index: number): string | null {
+  const role = roles[index]
+  switch (role.kind) {
+    case 'heading':
+      return `nc-md-heading nc-md-h${role.level}`
+    case 'listItem':
+      return 'nc-md-list'
+    case 'fence':
+      return 'nc-md-code nc-md-fence'
+    case 'code':
+      return 'nc-md-code'
+    case 'tableRow': {
+      const header = roles[index - 1]?.kind !== 'tableRow' && !role.separator
+      return [
+        'nc-md-table',
+        role.separator ? 'nc-md-table-separator' : '',
+        header ? 'nc-md-table-header' : ''
+      ]
+        .filter(Boolean)
+        .join(' ')
+    }
+    case 'text':
+      return null
+  }
+}
+
+function markdownSourceDecorations(doc: ProseMirrorNode): DecorationSet {
+  const blocks: { node: ProseMirrorNode; pos: number }[] = []
+  doc.forEach((node, pos) => blocks.push({ node, pos }))
+  const roles = classifyMarkdownLines(blocks.map(({ node }) => node.textContent))
+  const decorations = blocks.flatMap(({ node, pos }, index): Decoration[] => {
+    const classes = lineClasses(roles, index)
+    if (classes === null) {
+      return []
+    }
+    const found: Decoration[] = [Decoration.node(pos, pos + node.nodeSize, { class: classes })]
+    const role = roles[index]
+    const markerLength = role.kind === 'heading' || role.kind === 'listItem' ? role.markerLength : 0
+    if (markerLength > 0) {
+      found.push(Decoration.inline(pos + 1, pos + 1 + markerLength, { class: 'nc-md-syntax' }))
+    }
+    return found
+  })
+  return DecorationSet.create(doc, decorations)
+}
+
+function continueMarkdownLine(view: EditorView): boolean {
+  const { state } = view
+  const { selection } = state
+  if (!selection.empty || selection.$from.depth !== 1) {
+    return false
+  }
+  const { $from } = selection
+  if ($from.parentOffset !== $from.parent.content.size) {
+    return false
+  }
+  const lines: string[] = []
+  state.doc.forEach((node) => lines.push(node.textContent))
+  const plan = markdownLineContinuation(lines, $from.index(0))
+  if (plan.kind === 'none') {
+    return false
+  }
+  if (plan.kind === 'clearMarker') {
+    // A pill sits in the line's content but has no text, so it must not be cleared with the marker.
+    if ($from.parent.content.size !== $from.parent.textContent.length) {
+      return false
+    }
+    view.dispatch(state.tr.delete($from.start(), $from.end()).scrollIntoView())
+    return true
+  }
+  const { schema } = state
+  const paragraphs = plan.lines.map((text) =>
+    schema.nodes.paragraph.create(null, text ? schema.text(text) : null)
+  )
+  const after = $from.after()
+  const tr = state.tr.insert(after, paragraphs)
+  let caret = after + 1
+  for (let index = 0; index < plan.caretLine; index++) {
+    caret += paragraphs[index].nodeSize
+  }
+  caret += plan.lines[plan.caretLine].length
+  view.dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).scrollIntoView())
+  return true
+}
+
+/** Markdown in the composer is shown while typing; the text sent stays the markdown source. */
+export const NativeChatPromptMarkdownSource = Extension.create({
+  name: 'nativeChatPromptMarkdownSource',
+  // Ahead of StarterKit's Shift+Enter hard break, which runs only where no line continues.
+  priority: 1000,
+  addKeyboardShortcuts() {
+    return {
+      'Shift-Enter': () => continueMarkdownLine(this.editor.view)
+    }
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key,
+        state: {
+          init: (_, { doc }) => markdownSourceDecorations(doc),
+          apply: (tr, previous) => {
+            if (tr.getMeta(key) === true) {
+              return markdownSourceDecorations(tr.doc)
+            }
+            if (!tr.docChanged) {
+              return previous
+            }
+            // Redecorating mid-composition re-renders the IME's text node; rebuild once it ends.
+            if (tr.getMeta('composition') !== undefined) {
+              return previous.map(tr.mapping, tr.doc)
+            }
+            return markdownSourceDecorations(tr.doc)
+          }
+        },
+        props: {
+          decorations: (state) => key.getState(state),
+          handleDOMEvents: {
+            compositionend: (view) => {
+              setTimeout(() => {
+                if (!view.isDestroyed && !view.composing) {
+                  view.dispatch(view.state.tr.setMeta(key, true).setMeta('addToHistory', false))
+                }
+              })
+              return false
+            }
+          }
+        }
+      })
+    ]
+  }
+})
