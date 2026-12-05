@@ -200,7 +200,7 @@ export class WslOrcadConnectionManager {
       environmentId,
       label,
       intent: options.intent,
-      pastUncountedTerminals: options.pastUncountedTerminals,
+      pastLiveTerminals: options.pastLiveTerminals,
       pairedOffer: await this.enrolledOffer(key, environmentId),
       signal: options.signal,
       // Only a connect that showed "Connecting" says what it waits for and which step it is on.

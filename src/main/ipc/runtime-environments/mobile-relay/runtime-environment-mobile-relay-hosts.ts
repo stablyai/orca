@@ -141,6 +141,11 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         statusByEnvironmentId
       }
     },
+    // A WSL listing carries its reach; any other server's is null, and a hidden host is not listed.
+    isOwnWslHost: async (environmentId) =>
+      (await listRelayableEnvironments(userDataPath)).some(
+        ({ environment, reach }) => environment.id === environmentId && reach !== null
+      ),
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
     resolve: async (environmentId, openingMethod, signal) => {

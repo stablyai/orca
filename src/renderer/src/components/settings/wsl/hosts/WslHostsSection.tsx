@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import type {
   WslHostConnectIntent,
-  WslHostPastUncountedTerminals
+  WslHostPastLiveTerminals
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { toast } from 'sonner'
 import {
@@ -74,7 +74,7 @@ export function WslHostsSection({
   const connect = async (
     environmentId: string,
     intent?: WslHostConnectIntent,
-    pastUncountedTerminals?: WslHostPastUncountedTerminals
+    pastLiveTerminals?: WslHostPastLiveTerminals
   ): Promise<void> => {
     const api = window.api.runtimeEnvironments?.wslHosts
     if (!api || connectingId) {
@@ -86,7 +86,7 @@ export function WslHostsSection({
       await api.connect({
         environmentId,
         ...(intent ? { intent } : {}),
-        ...(pastUncountedTerminals ? { pastUncountedTerminals } : {})
+        ...(pastLiveTerminals ? { pastLiveTerminals } : {})
       })
       onChanged()
     } catch (error) {

@@ -3,7 +3,7 @@ import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
   type WslHostConnectIntent,
-  type WslHostPastUncountedTerminals,
+  type WslHostPastLiveTerminals,
   type WslHostStatus
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -34,6 +34,8 @@ import {
 } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
+import { wslHostDeferredUpdateAction } from './wsl-host-deferred-update-action'
+import { WslHostDeferredUpdateButton } from './WslHostDeferredUpdateButton'
 
 export function getWslHostRowStatus(
   status: WslHostStatus | undefined,
@@ -80,7 +82,7 @@ export type WslHostRowProps = {
   connect: (
     environmentId: string,
     intent?: WslHostConnectIntent,
-    pastUncountedTerminals?: WslHostPastUncountedTerminals
+    pastLiveTerminals?: WslHostPastLiveTerminals
   ) => Promise<void>
   onRestart: (environment: PublicKnownRuntimeEnvironment) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
@@ -110,6 +112,7 @@ export function WslHostRow({
   const deferred = unavailableLabel ? null : status?.deferredUpdate
   // Started by an SSH host, not as a WSL host: a restart, not an update, fixes it.
   const notWslHost = deferred?.code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
+  const updateAction = wslHostDeferredUpdateAction(deferred)
   const connectDisabled =
     unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
   const distro = environment.orcadDeployment.distro
@@ -132,7 +135,8 @@ export function WslHostRow({
           setConfirmingForceId(null)
           // Update's admission, pinned to the build this deferral was decided over.
           void connect(environment.id, 'update', {
-            incumbentVersion: deferred.incumbentVersion ?? null
+            incumbentVersion: deferred.incumbentVersion ?? null,
+            uncounted: true
           })
         }}
         onKeep={() => setConfirmingForceId(null)}
@@ -191,17 +195,12 @@ export function WslHostRow({
           >
             {t('auto.components.settings.wslHosts.restartAsWslHost.button', 'Restart as WSL host')}
           </Button>
-        ) : // A newer Orca's host refuses Update; Force stays in the menu.
-        deferred && deferred.code !== ORCAD_HOST_NEWER_DEFERRAL_CODE ? (
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
+        ) : updateAction ? (
+          <WslHostDeferredUpdateButton
+            deferred={deferred}
             disabled={connectingId !== null}
-            onClick={() => void connect(environment.id, 'update')}
-          >
-            {t('auto.components.settings.managedServers.row.update', 'Update')}
-          </Button>
+            onUpdate={(r) => void connect(environment.id, r.intent, r.pastLiveTerminals)}
+          />
         ) : ready && !unavailableLabel ? null : (
           <Button
             type="button"
@@ -218,6 +217,7 @@ export function WslHostRow({
       menuItems={
         <>
           {deferred?.forceable &&
+          updateAction !== 'update-keeping-terminals' &&
           (!isOrcadUncountedTerminalsDeferral(deferred.code) ||
             deferred.incumbentVersion !== undefined) ? (
             <DropdownMenuItem
