@@ -8,6 +8,7 @@ import {
   type AiVaultSessionDeleteRemoval,
   type AiVaultSessionDeleteValidationResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isVibeUnifiedSessionPath } from '../../../shared/ai-vault/session-display/vibe-unified-session-path'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -36,7 +37,8 @@ import type { AiVaultScanOptions } from '../session-scanner-types'
 const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultFileDeletableAgent>([
   'rovo',
   'grok',
-  'cline'
+  'cline',
+  'mistral-vibe'
 ])
 
 const ANTIGRAVITY_COMPANIONS: readonly [string, string][] = [
@@ -105,6 +107,11 @@ export function validateAiVaultSessionDeleteTarget(
   }
   // Deletion must accept only paths the scanner could discover.
   if (!isDiscoverableSessionFile(source, matchedRoot, resolvedPath)) {
+    return rejected(agent, 'undiscoverable-path')
+  }
+
+  // Its subagents' transcripts live in sibling folders that only Vibe's own delete removes.
+  if (agent === 'mistral-vibe' && isVibeUnifiedSessionPath(resolvedPath)) {
     return rejected(agent, 'undiscoverable-path')
   }
 

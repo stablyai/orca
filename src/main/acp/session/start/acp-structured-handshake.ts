@@ -30,7 +30,7 @@ import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-res
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionStartMeta } from '../../launch/acp-session-meta'
-import { withAcpSessionOpen } from '../../launch/acp-instructions'
+import { withAcpSessionOpen } from '../../launch/acp-session-open'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
@@ -129,6 +129,17 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
+  const openIn = (cwd: string, fields: { sessionId?: string; _meta?: Record<string, unknown> }) =>
+    withAcpSessionOpen(
+      launch,
+      cwd,
+      () =>
+        connection.start(
+          { cwd, mcpServers: launch.mcpServers ?? [], ...fields, ...setup },
+          acceptSession
+        ),
+      { signal: input.signal }
+    )
   if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
@@ -146,22 +157,14 @@ export async function initializeAcpStructuredSession(
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
           liveLane = attaching
-          const opened = await withAcpSessionOpen(launch, cwd, () =>
-            connection.start(
-              {
-                cwd,
-                mcpServers: launch.mcpServers ?? [],
-                sessionId: resume.sessionId,
-                ...acpSessionStartMeta(
-                  spec,
-                  meta,
-                  sessionMetaRefused ? undefined : launch.resumeSessionMeta
-                ),
-                ...setup
-              },
-              acceptSession
+          const opened = await openIn(cwd, {
+            sessionId: resume.sessionId,
+            ...acpSessionStartMeta(
+              spec,
+              meta,
+              sessionMetaRefused ? undefined : launch.resumeSessionMeta
             )
-          )
+          })
           assertStarting()
           const frames = input.lanes.finishLoad()
           attaching.translator.finishLoad()
@@ -192,17 +195,7 @@ export async function initializeAcpStructuredSession(
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await withAcpSessionOpen(launch, launch.cwd, () =>
-      connection.start(
-        {
-          cwd: launch.cwd,
-          mcpServers: launch.mcpServers ?? [],
-          ...acpSessionStartMeta(spec, meta, sessionMeta),
-          ...setup
-        },
-        acceptSession
-      )
-    )
+    started = await openIn(launch.cwd, acpSessionStartMeta(spec, meta, sessionMeta))
     assertStarting()
   }
   if (!liveLane) {

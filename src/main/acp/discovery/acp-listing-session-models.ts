@@ -191,7 +191,7 @@ export async function readSessionModels(
               if (modelOpt?.type !== 'select' || modelOpt.currentValue !== id) {
                 continue
               }
-              const effortOpt = acpEffortOption(reply.configOptions)
+              const effortOpt = acpEffortOption(reply.configOptions, spec.dialect.effortConfigId)
               const efforts = effortOpt
                 ? acpSelectChoices(effortOpt).map((choice) => ({
                     value: spec.dialect.wireEffortValue

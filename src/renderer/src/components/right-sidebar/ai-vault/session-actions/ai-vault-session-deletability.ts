@@ -3,6 +3,7 @@ import {
   isAiVaultDeletableAgent,
   isAiVaultSyntheticSessionPath as isSyntheticAiVaultSessionPath
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isVibeUnifiedSessionPath } from '../../../../../../shared/ai-vault/session-display/vibe-unified-session-path'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
@@ -58,8 +59,9 @@ export function aiVaultSessionDeleteBlockedReason(
   }
   // OpenCode 2 rows may carry dbPath#sessionId or a hash in a directory; other synthetic paths are non-deletable.
   if (
-    isSyntheticAiVaultSessionPath(session.filePath) &&
-    !isAiVaultDatabaseRowAgent(session.agent)
+    (isSyntheticAiVaultSessionPath(session.filePath) &&
+      !isAiVaultDatabaseRowAgent(session.agent)) ||
+    (session.agent === 'mistral-vibe' && isVibeUnifiedSessionPath(session.filePath))
   ) {
     return t(
       'auto.components.right.sidebar.AiVaultSessionRow.deleteReasonSyntheticPath',

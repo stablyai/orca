@@ -1,6 +1,12 @@
+import { isVibeUnifiedSessionPath } from '../../../shared/ai-vault/session-display/vibe-unified-session-path'
+import { dirname, join } from 'node:path'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
-import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
+import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import { wslGatedReadFile } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { aiVaultSessionRowId, generatedSessionTitle } from '../parsing/session-scanner-accumulator'
+import { parseJsonObject } from '../parsing/session-json-object'
+import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
 import {
   readCursorChatMeta,
   wasCursorChatMetaRefused
@@ -10,11 +16,11 @@ import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-di
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { devinSessionsIndexForSidecar } from '../scanners/devin/session-scanner-devin-db'
 import { enrichDroidSessionFromSettings } from '../scanners/droid/session-scanner-droid-settings'
+import { vibeMetaFields } from '../scanners/mistral-vibe/session-scanner-vibe-meta'
 import type { SessionSidecarObservation } from './session-sidecar-stat'
 import type { SessionFileCandidate } from '../session-scanner-types'
 
-/** Reapply sibling metadata to the transcript fold so rewritten sidecars replace earlier enrichment. */
-
+/** The sidecar-enriched fold, plus whether the sidecar was unreadable so the next scan retries. */
 export type SidecarEnrichment = {
   session: AiVaultSession | null
   /** Keep unreadable sidecars unknown so later scans retry. */
@@ -30,8 +36,11 @@ export function reuseUnchangedSidecarSession(
     return next
   }
   if (
+    previous.sessionId === next.sessionId &&
+    previous.id === next.id &&
     previous.title === next.title &&
     previous.cwd === next.cwd &&
+    previous.branch === next.branch &&
     previous.createdAt === next.createdAt &&
     previous.updatedAt === next.updatedAt &&
     previous.resumeCommand === next.resumeCommand &&
@@ -42,8 +51,11 @@ export function reuseUnchangedSidecarSession(
   }
   return {
     ...previous,
+    sessionId: next.sessionId,
+    id: next.id,
     title: next.title,
     cwd: next.cwd,
+    branch: next.branch,
     createdAt: next.createdAt,
     updatedAt: next.updatedAt,
     resumeCommand: next.resumeCommand,
@@ -60,7 +72,9 @@ export function sidecarEnrichesWithoutReparse(candidate: SessionFileCandidate): 
     (candidate.agent === 'cursor' && !isCursorAcpSessionStorePath(candidate.file.path)) ||
     (candidate.agent === 'devin' &&
       splitOpenCodeSqliteCandidate(candidate.file.path, 'devin') === null) ||
-    candidate.agent === 'droid'
+    candidate.agent === 'droid' ||
+    // A unified session's sidecar names its transcript, so a change there needs a reparse.
+    (candidate.agent === 'mistral-vibe' && !isVibeUnifiedSessionPath(candidate.file.path))
   )
 }
 
@@ -78,6 +92,9 @@ export async function enrichSessionFromSidecar(
       return { session: foldSession, refused: false }
     }
     return enrichDevinSessionFromDb(candidate.file.sidecar, foldSession, platform)
+  }
+  if (candidate.agent === 'mistral-vibe') {
+    return enrichVibeSessionFromMeta(candidate, foldSession, platform, signal)
   }
   if (candidate.agent === 'droid') {
     return enrichDroidSessionFromSettings(foldSession, candidate.file.path, signal)
@@ -134,6 +151,99 @@ export function mergeCursorChatMeta(
       cwd,
       platform
     })
+  }
+}
+
+/** Vibe's meta.json carries the full session id, title, cwd, branch, model, tokens and
+ *  timestamps; merge them onto the saved fold so a sidecar-only change does not re-read the
+ *  whole transcript. A fold cached with the short directory id converges to the full id once
+ *  meta.json appears. */
+async function enrichVibeSessionFromMeta(
+  candidate: SessionFileCandidate,
+  foldSession: AiVaultSession | null,
+  platform: NodeJS.Platform,
+  signal?: AbortSignal
+): Promise<SidecarEnrichment> {
+  if (!foldSession) {
+    return { session: foldSession, refused: false }
+  }
+  // try/catch, not .catch: with an already-aborted signal the read throws synchronously.
+  let content: string | null | undefined
+  try {
+    content = await wslGatedReadFile(
+      join(dirname(candidate.file.path), 'meta.json'),
+      'utf-8',
+      'scan',
+      signal
+    )
+  } catch (error) {
+    // A cancelled scan unwinds; it is not an unreadable sidecar to retry later.
+    throwIfAiVaultScanCancelled(signal)
+    content = isMissingTranscriptPathError(error) ? null : undefined
+  }
+  if (content === null) {
+    return { session: foldSession, refused: false }
+  }
+  // Keep unreadable or corrupt sidecars unknown so the next scan retries enrichment.
+  if (content === undefined) {
+    return { session: foldSession, refused: true }
+  }
+  const meta = parseJsonObject(content)
+  if (!meta) {
+    return { session: foldSession, refused: true }
+  }
+  const fields = vibeMetaFields(meta)
+  const sessionId = fields.sessionId ?? foldSession.sessionId
+  const id =
+    sessionId === foldSession.sessionId
+      ? foldSession.id
+      : aiVaultSessionRowId(
+          foldSession.executionHostId,
+          foldSession.agent,
+          sessionId,
+          foldSession.filePath
+        )
+  // A title generated from the old short id regenerates from the full one.
+  let title = fields.title ?? foldSession.title
+  if (
+    fields.title == null &&
+    sessionId !== foldSession.sessionId &&
+    foldSession.title === generatedSessionTitle(foldSession.agent, foldSession.sessionId)
+  ) {
+    title = generatedSessionTitle(foldSession.agent, sessionId)
+  }
+  const cwd = fields.cwd ?? foldSession.cwd
+  const merged: AiVaultSession = {
+    ...foldSession,
+    sessionId,
+    id,
+    title,
+    cwd,
+    branch: fields.branch ?? foldSession.branch,
+    createdAt: Number.isFinite(fields.startMs)
+      ? new Date(fields.startMs).toISOString()
+      : foldSession.createdAt,
+    updatedAt: Number.isFinite(fields.endMs)
+      ? new Date(fields.endMs).toISOString()
+      : foldSession.updatedAt,
+    model: fields.model ?? foldSession.model,
+    totalTokens: fields.totalTokens ?? foldSession.totalTokens
+  }
+  return {
+    session:
+      cwd === foldSession.cwd && sessionId === foldSession.sessionId
+        ? merged
+        : {
+            ...merged,
+            resumeCommand: buildAiVaultResumeCommand({
+              agent: merged.agent,
+              sessionId,
+              resumeFilePath: merged.filePath,
+              cwd,
+              platform
+            })
+          },
+    refused: false
   }
 }
 

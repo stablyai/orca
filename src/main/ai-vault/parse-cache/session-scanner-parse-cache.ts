@@ -145,7 +145,11 @@ async function parseCachedInLane(
   const sessionForConsumers = async (
     session: AiVaultSession | null
   ): Promise<AiVaultSession | null> => {
-    enriched = await enrichSessionFromSidecar(candidate, session, platform, signal)
+    // The vibe parser already merged meta.json into the fold, so a full parse skips the re-read.
+    enriched =
+      candidate.agent === 'mistral-vibe'
+        ? { session, refused: false }
+        : await enrichSessionFromSidecar(candidate, session, platform, signal)
     const resolver =
       enriched.session && candidate.antigravityHistoryPath
         ? activeAntigravityWorkspaceResolver()
