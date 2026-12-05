@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   lstatSync,
@@ -25,16 +26,26 @@ import {
   settleLegacySessionCopyName,
   swapLegacySessionCopy
 } from './codex-legacy-session-copy'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { resolveStructuredAgentSessionAdoptionForCreate } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
+import { codexAiVaultSessionResumePreparation } from '../resume/codex-ai-vault-session-resume'
 import { legacyCopyLocks } from './codex-legacy-session-copy-lock-holder'
 import {
   prepareCodexAccountRestartResume,
   prepareLegacySharedCodexSessionResume
 } from '../resume/codex-legacy-session-resume'
 
-const renameHook = vi.hoisted((): { beforeAside: (() => void) | null; failAsideStat: boolean } => ({
-  beforeAside: null,
-  failAsideStat: false
-}))
+const renameHook = vi.hoisted(
+  (): {
+    beforeAside: (() => void) | null
+    failAsideStat: boolean
+    refuseLinkFrom: string | null
+  } => ({
+    beforeAside: null,
+    failAsideStat: false,
+    refuseLinkFrom: null
+  })
+)
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
@@ -52,7 +63,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         renameHook.beforeAside?.()
       }
       return actual.rename(from, to)
-    }
+    },
+    // A source on another volume, where `link` cannot reach the target.
+    link: (...args: Parameters<typeof actual.link>) =>
+      args[0] === renameHook.refuseLinkFrom
+        ? Promise.reject(Object.assign(new Error('EXDEV: cross-device link'), { code: 'EXDEV' }))
+        : actual.link(...args)
   }
 })
 
@@ -133,6 +149,7 @@ beforeEach(() => {
   markerPath = join(runtimeHome(), '.orca-session-copies', `${RELATIVE_PATH}.json`)
   renameHook.beforeAside = null
   renameHook.failAsideStat = false
+  renameHook.refuseLinkFrom = null
   // A Codex that keeps thread-writer locks ran in both homes, and holds none now.
   mkdirSync(join(runtimeHome(), 'thread-writer-locks'), { recursive: true })
   mkdirSync(join(systemHome, 'thread-writer-locks'), { recursive: true })
@@ -506,6 +523,102 @@ describe('legacy session copy swap', () => {
 
     expect(readFileSync(copyPath, 'utf-8')).toBe(OLD_TURNS + NEW_TURNS)
     expect(lstatSync(copyPath).ino).toBe(lstatSync(sourcePath).ino)
+  })
+
+  it('checks for writers only before making a copy, and never for a resume that passes no check', async () => {
+    writeFile(copyPath, OLD_TURNS)
+    renameHook.refuseLinkFrom = copyPath
+    const args = {
+      agent: 'codex',
+      executionHostId: 'local',
+      filePath: copyPath,
+      codexHome: runtimeHome()
+    } as const
+    const unchecked = {
+      isHostSystemDefaultRealHomeSelected: () => true,
+      systemCodexHomePath: systemHome
+    }
+    const refusal = agentSessionRefusalError('agent_session_conflict', {
+      reason: 'conversationHeldElsewhere'
+    })
+    const checked = { ...unchecked, beforeCopy: () => Promise.reject(refusal) }
+
+    await expect(prepareLegacySharedCodexSessionResume(args, checked)).rejects.toBe(refusal)
+    expect(existsSync(sourcePath)).toBe(false)
+
+    const [chat, terminal] = await Promise.allSettled([
+      prepareLegacySharedCodexSessionResume(args, checked),
+      prepareLegacySharedCodexSessionResume(args, unchecked)
+    ])
+    expect(chat).toEqual({ status: 'rejected', reason: refusal })
+    expect(terminal).toEqual({ status: 'fulfilled', value: { useRealCodexHome: true } })
+    expect(readFileSync(sourcePath, 'utf-8')).toBe(OLD_TURNS)
+
+    // A hard link is the writer's own file, so a closing pane may still hold it.
+    rmSync(sourcePath)
+    renameHook.refuseLinkFrom = null
+    await prepareLegacySharedCodexSessionResume(args, checked)
+    expect(lstatSync(sourcePath).ino).toBe(lstatSync(copyPath).ino)
+  })
+
+  it('keeps a published copy another resume wrote to, and refuses a live writer before copying', async () => {
+    vi.stubEnv('HOME', root)
+    vi.stubEnv('USERPROFILE', root)
+    const published = join(root, '.codex', 'sessions', RELATIVE_PATH)
+    writeFile(copyPath, OLD_TURNS)
+    renameHook.refuseLinkFrom = copyPath
+    const accountHome = { variable: 'CODEX_HOME', path: runtimeHome() } as const
+    const refusal = agentSessionRefusalError('agent_session_conflict', {
+      reason: 'conversationHeldElsewhere'
+    })
+    const create = (writerGate: () => Promise<void>) =>
+      resolveStructuredAgentSessionAdoptionForCreate({
+        settings: {},
+        agent: 'codex',
+        transcriptImport: {
+          readableContext: { kind: 'file' },
+          accountHomeCandidates: () => [accountHome],
+          conversationStore: () => join(runtimeHome(), 'sessions'),
+          admitTranscriptPath: async ({ transcriptPath }) => transcriptPath,
+          findTranscript: async () => copyPath
+        },
+        providerSessionId: THREAD_ID,
+        selectedAccountHome: accountHome,
+        launchEnv: {},
+        workspaceCwd: root,
+        conversationName: 'Chat',
+        prepareCodexResume: codexAiVaultSessionResumePreparation(() => ({
+          runtimeHome: {
+            isHostSystemDefaultRealHomeSelected: () => true,
+            resolveSelectedHostAccountCodexHomePathForResume: () => null,
+            getHostCodexHomePathsForSessionDiscovery: () => []
+          },
+          systemCodexHomePath: undefined,
+          preparePinnedLaunchHome: async () => {}
+        })),
+        writerGate
+      })
+
+    await expect(
+      create(async () => {
+        if (existsSync(published)) {
+          appendFileSync(published, NEW_TURNS)
+          throw refusal
+        }
+      })
+    ).rejects.toBe(refusal)
+    expect(readFileSync(published, 'utf-8')).toBe(OLD_TURNS + NEW_TURNS)
+
+    rmSync(published)
+    let copyExistedAtCheck: boolean | undefined
+    await expect(
+      create(async () => {
+        copyExistedAtCheck = existsSync(published)
+        throw refusal
+      })
+    ).rejects.toBe(refusal)
+    expect(copyExistedAtCheck).toBe(false)
+    expect(existsSync(published)).toBe(false)
   })
 
   it('swaps for a resume that arrives while a pass protects the same copy', async () => {
