@@ -104,15 +104,23 @@ async function buildPreview(
   let workers: BotDeletePreview['impact']['workers'] = null
   try {
     const result = await callBots<BotWorkListResult>(client, 'bots.work.list', { botId: bot.id })
-    workers = result.result.items
-      .filter((item) => item.state === 'working' || item.idle === true)
+    const rows = result.result.items
+    // A worker whose liveness cannot be read is shown and makes the read incomplete: dropping it
+    // would hide it from the preview and from the token that refuses a stale confirmation.
+    workers = rows
+      .filter(
+        (item) => item.state === 'working' || item.idle === true || item.state === 'unverifiable'
+      )
       .map((item) => ({
         id: item.id,
         title: item.title,
         state: item.idle ? 'idle' : (item.state ?? 'unknown'),
         workspace: item.workspace
       }))
-    coverage.workers = true
+    coverage.workers = rows.every((item) => item.state !== null && item.state !== 'unverifiable')
+    if (!coverage.workers) {
+      warnings.push("A worker's state could not be read, so the worker list is incomplete.")
+    }
   } catch {
     // Older hosts or a refusal leave workers null; the worktree agents below still show.
   }

@@ -1,5 +1,6 @@
 // `bots.delete`: the owner's press on a delete-offer card. Agents are refused here, and the
 // fingerprint the card showed is recomputed before anything goes.
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { BotDelete } from '../../../../shared/rpc-contract/bots-params'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
@@ -8,7 +9,9 @@ import { botOfSession } from '../../../bots/bot-session-tabs'
 import {
   drainDeletedBotTools,
   dropDeletedBotTools,
-  listBotToolsForDeletion
+  endBotToolDeletion,
+  listBotToolsForDeletion,
+  type BotToolCatalog
 } from '../../../bots/deleted-bot-tool-cleanup'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
@@ -68,26 +71,39 @@ export const BOT_DELETE_METHOD = defineMethod({
         'The bot changed since its card was shown. Refresh the card and approve again.'
       )
     }
-    const isLive = (botId: string) => runtime.bots.list().some((entry) => entry.id === botId)
+    const botsHere = () => runtime.bots.list()
+    const catalog: BotToolCatalog = {
+      hasBot: (botId) => botsHere().some((entry) => entry.id === botId),
+      holdsFolder: (folder) =>
+        botsHere().some(
+          (entry) =>
+            normalizeRuntimePathForComparison(botHomeFolder(entry)) ===
+            normalizeRuntimePathForComparison(folder)
+        )
+    }
     // Earlier deletes whose sign-in cleanup failed or was cut short; never a bot still here.
-    void drainDeletedBotTools(isLive).catch((error: unknown) =>
+    void drainDeletedBotTools(catalog).catch((error: unknown) =>
       console.warn("[bots] finishing earlier deleted bots' sign-in cleanup failed", error)
     )
     if (bot) {
       // Listed before the delete, so a failure after it, or a crash, is finished on a later pass.
       // Neither removes anything while the bot is still here, so a stale refusal keeps sign-ins.
       await composioBotsOf(runtime).willDelete(bot.id)
-      listBotToolsForDeletion({ botId: bot.id, folder: botHomeFolder(bot) })
+      await listBotToolsForDeletion({ botId: bot.id, folder: botHomeFolder(bot) })
     }
     const deleted = await runtime.bots
       .delete({
         ...params,
         ...(latest ? { expectedUpdatedAt: latest.updatedAt } : {})
       })
-      .catch((error: unknown) => {
-        if (bot && isLive(bot.id)) {
-          dropDeletedBotTools(bot.id)
+      .catch(async (error: unknown) => {
+        // A refusal leaves the bot here: drop its entry, so no later pass removes its sign-ins.
+        if (bot && botsHere().some((entry) => entry.id === bot.id)) {
+          await dropDeletedBotTools(bot.id)
+          endBotToolDeletion(bot.id)
         }
+        // Gone from the catalog without a result means the delete did not commit: the entry stays,
+        // and keeps its guard for this session, while the next session's catalog decides.
         if (error instanceof Error && error.message === 'bot_changed') {
           throw new InvalidArgumentError(
             'The bot changed since its card was shown. Refresh the card and approve again.'
@@ -99,10 +115,14 @@ export const BOT_DELETE_METHOD = defineMethod({
     if (bot && deleted.deleted) {
       await settle('signing out its tools', async () => {
         await forgetDeletedBotTools(runtime, bot)
-        dropDeletedBotTools(bot.id)
+        await dropDeletedBotTools(bot.id)
       })
       await settle('releasing its links', () => releaseDeletedBotLinks(runtime, bot))
       await settle('its Composio cleanup', () => composioBotsOf(runtime).forget(bot.id))
+    }
+    if (bot) {
+      // The delete has settled: a drain may now finish any entry it left, and one it kept is retried.
+      endBotToolDeletion(bot.id)
     }
     await settle('dropping its unread requests', () =>
       dropUnreadBotRequests(runtime, params.botId, 'deleted')
