@@ -1,19 +1,14 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { getTerminalFreezeBreadcrumbs } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
 
 it('retains one wake timing when cleanup cancels its settled frame', () => {
+  const manager = new PaneManager(document.createElement('div'), { linkOpenHint: () => '' })
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
   try {
-    const manager = {
-      getPanes: () => [],
-      resumeRendering: () => {},
-      fitAllRevealedPanes: () => {},
-      scheduleRevealPresent: () => {}
-    } as unknown as PaneManager
     const before = getTerminalFreezeBreadcrumbs().length
     const { unmount } = renderHook(() =>
       useTerminalWindowWakeRecovery({
@@ -40,6 +35,7 @@ it('retains one wake timing when cleanup cancels its settled frame', () => {
       }
     ])
   } finally {
+    manager.destroy()
     vi.useRealTimers()
   }
 })
