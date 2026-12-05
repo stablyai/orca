@@ -9,10 +9,7 @@ import {
   decodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type {
-  AgentSessionPendingProviderSwitch,
-  AgentSessionProviderHandoff
-} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { AgentSessionProviderHandoff } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
 export type AgentSessionProviderSwitchCommit = {
@@ -67,29 +64,6 @@ export function canRestorePreviousProviderHandleChain(
   )
 }
 
-export function stageAgentSessionPendingProviderSwitch(
-  record: AgentSessionRecord,
-  pending: AgentSessionPendingProviderSwitch,
-  now: number
-): AgentSessionRecord {
-  return {
-    ...record,
-    pendingProviderSwitch: pending,
-    updatedAt: now
-  }
-}
-
-export function clearAgentSessionPendingProviderSwitch(
-  record: AgentSessionRecord,
-  now: number
-): AgentSessionRecord {
-  if (!record.pendingProviderSwitch) {
-    return record
-  }
-  const { pendingProviderSwitch: _cleared, ...rest } = record
-  return { ...rest, updatedAt: now }
-}
-
 /** Commits a harness switch once no live provider process owns the record. */
 export function commitAgentSessionProviderSwitch(
   record: AgentSessionRecord,
@@ -99,7 +73,6 @@ export function commitAgentSessionProviderSwitch(
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
   const {
-    pendingProviderSwitch: _pending,
     providerHandoff: previousHandoff,
     providerContextBoundary: _previousBoundary,
     launchedAccount: _launchedAccount,

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isPersistedAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import { encodeAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -241,7 +243,6 @@ describe('in-chat harness switching recovery & boundary guards', () => {
   async function expectStillOnClaude(current: QueuedMessageTestRig): Promise<void> {
     await waitForIdleLoop(current)
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
     expect(await listHarnessSwitchDividers(current)).toEqual([])
   }
 
@@ -624,7 +625,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     )
   })
 
-  it('drops a switch staged by an earlier build instead of committing it while switching is unreleased', async () => {
+  it('tolerates legacy persisted pendingProviderSwitch fields and keeps the chat on its agent when switching is unreleased', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
@@ -634,28 +635,32 @@ describe('in-chat harness switching recovery & boundary guards', () => {
 
     await current.workingSend()
     await appendAssistantReply(current, 'Partial output before quit.', 'turn-quit')
-    await current.store.updateRecord(SESSION, {
-      kind: 'stage-provider-switch',
-      pending: {
-        provider: 'codex',
-        accountHome: codexHome,
-        options: { model: 'gpt-6.2-sol' },
-        fromProvider: 'claude',
-        requestedAt: 1_700_000_000_000
-      },
-      now: 1_700_000_000_000
-    })
+    const persisted = current.store.getRecord(SESSION)!
+    expect(
+      isPersistedAgentSessionRecord({
+        ...encodeAgentSessionRecord(persisted),
+        pendingProviderSwitch: {
+          provider: 'codex',
+          accountHome: codexHome,
+          options: { model: 'gpt-6.2-sol' },
+          fromProvider: 'claude',
+          requestedAt: 1_700_000_000_000
+        }
+      })
+    ).toBe(true)
 
     release.on = false
     await current.crashRestartHostFromDisk()
     const dispatchBefore = current.dispatch.mock.calls.length
-    const sent = current.send('Still on Claude', undefined, { fence: currentFence(current) })
+    const sent = current.send('Still on Claude', undefined, {
+      fence: currentFence(current),
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
     expect(await sent.result).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
 
     const record = current.store.getRecord(SESSION)
     expect(record?.provider).toBe('claude')
-    expect(record?.pendingProviderSwitch).toBeUndefined()
     expect(record?.providerSwitchedAtFence).toBeUndefined()
     const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
     if (!page.ok) {

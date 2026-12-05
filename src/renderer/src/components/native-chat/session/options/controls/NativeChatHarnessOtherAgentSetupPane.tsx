@@ -10,12 +10,12 @@ import type {
   AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
-import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
   pendingDraftForEntry,
   switchOptionsFromChoices,
   switchModelLabel,
-  harnessDraftEditCommit
+  harnessDraftEditCommit,
+  type NativeChatComposerPickedSwitch
 } from './native-chat-harness-switcher-options'
 
 /** Setup for an agent the chat doesn't run: a commit picks it for the composer's next sends. */
@@ -29,7 +29,7 @@ export function NativeChatHarnessOtherAgentSetupPane({
 }: {
   entry: AgentPickerEntry
   draftScope: AgentPickerDraftOwner
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
+  pendingSwitch: NativeChatComposerPickedSwitch | undefined
   disabled: boolean
   onCommit: (
     agent: TuiAgent,
