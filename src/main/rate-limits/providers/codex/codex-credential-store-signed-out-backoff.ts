@@ -11,6 +11,9 @@ type SignedOutEntry = { configHash: string; retryAt: number; delayMs: number }
 // Only a Codex process can see a keyring sign-in, so a signed-out answer is reused instead of
 // starting Codex at each usage poll.
 const signedOutByHome = new Map<string, SignedOutEntry>()
+const clearGenerationByHome = new Map<string, number>()
+let nextClearGeneration = 0
+let allHomesClearGeneration = 0
 
 export function codexCredentialStoreHome(home: string, config: string): CodexCredentialStoreHome {
   return { home, configHash: createHash('sha256').update(config).digest('hex') }
@@ -25,10 +28,18 @@ export function isCodexCredentialStoreSignedOutBackedOff(
   return entry !== undefined && entry.configHash === store.configHash && now < entry.retryAt
 }
 
+export function getCodexCredentialStoreClearGeneration(home: string): number {
+  return clearGenerationByHome.get(home) ?? allHomesClearGeneration
+}
+
 export function recordCodexCredentialStoreSignedOut(
   store: CodexCredentialStoreHome,
+  clearGeneration: number,
   now = Date.now()
 ): void {
+  if (getCodexCredentialStoreClearGeneration(store.home) !== clearGeneration) {
+    return
+  }
   const previous = signedOutByHome.get(store.home)
   const delayMs =
     previous?.configHash === store.configHash
@@ -39,9 +50,13 @@ export function recordCodexCredentialStoreSignedOut(
 
 /** Lets the next usage read ask Codex again: a sign-in, an explicit refresh or an account change. */
 export function clearCodexCredentialStoreSignedOut(home?: string): void {
+  nextClearGeneration += 1
   if (home === undefined) {
+    allHomesClearGeneration = nextClearGeneration
+    clearGenerationByHome.clear()
     signedOutByHome.clear()
   } else {
+    clearGenerationByHome.set(home, nextClearGeneration)
     signedOutByHome.delete(home)
   }
 }

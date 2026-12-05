@@ -6,6 +6,7 @@ import {
 } from '../../../codex-cli/codex-home-process-lock'
 import {
   clearCodexCredentialStoreSignedOut,
+  getCodexCredentialStoreClearGeneration,
   isCodexCredentialStoreSignedOutBackedOff,
   recordCodexCredentialStoreSignedOut,
   type CodexCredentialStoreHome
@@ -22,12 +23,15 @@ export function readCodexUsageThroughProcessGate(
     if (credentialStore && isCodexCredentialStoreSignedOutBackedOff(credentialStore)) {
       return codexUnavailable('Codex not signed in', 'unavailable')
     }
+    const clearGeneration = credentialStore
+      ? getCodexCredentialStoreClearGeneration(credentialStore.home)
+      : 0
     const result = await probe()
     if (credentialStore) {
       if (result.status === 'ok') {
         clearCodexCredentialStoreSignedOut(credentialStore.home)
       } else if (isCodexSignInMissingError(result.error)) {
-        recordCodexCredentialStoreSignedOut(credentialStore)
+        recordCodexCredentialStoreSignedOut(credentialStore, clearGeneration)
       }
     }
     return result
