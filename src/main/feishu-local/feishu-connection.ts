@@ -12,9 +12,9 @@ import type { FeishuTransport } from './feishu-transport'
 import { deliverFeishuInboxRow } from './feishu-delivery'
 import type { Binding } from './feishu-binding'
 import type { FeishuStore } from './feishu-store-ops'
-import { feishuDmRefusal } from './feishu-policy'
 import { feishuConnectionState, watchFeishuConversations } from './feishu-connection-state'
 import { listenFeishuTransport } from './feishu-listen-retry'
+import { receiveFeishuInbound } from './feishu-inbound-handler'
 
 /** One grant lifetime. Replacing or revoking a grant aborts its pending process and admission. */
 export class FeishuConnection {
@@ -129,34 +129,15 @@ export class FeishuConnection {
     })
   }
   private async receive(api: FeishuTransport, m: FeishuInboundMessage): Promise<void> {
-    if (!this.bot()) {
-      return
-    }
-    const b = this.binding
-    if ('refusal' in m) {
-      if (b.owner) {
-        await this.refuse(b, m.refusal)
-      }
-      return
-    }
-    if (b.owner) {
-      if (m.chat_type === 'p2p') {
-        const refusal = feishuDmRefusal(b, m)
-        if (refusal) {
-          await this.refuse(b, refusal)
-          return
-        }
-      }
-      if (await this.inbox.accept(b, m)) {
-        this.wake()
-      }
-    } else if (
-      m.chat_type === 'p2p' &&
-      m.message_type === 'text' &&
-      this.pairing?.matches(m.content)
-    ) {
-      await this.confirm(api, m, this.pairing)
-    }
+    return receiveFeishuInbound(api, m, {
+      bot: () => Boolean(this.bot()),
+      binding: this.binding,
+      inbox: this.inbox,
+      pairing: () => this.pairing,
+      wake: () => this.wake(),
+      refuse: (binding, refusal) => this.refuse(binding, refusal),
+      confirm: (transport, message, challenge) => this.confirm(transport, message, challenge)
+    })
   }
   private async refuse(
     binding: Binding,

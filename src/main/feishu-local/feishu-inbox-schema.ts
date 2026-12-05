@@ -3,11 +3,14 @@ import type Database from '../sqlite/sync-database'
 export function initializeFeishuInbox(db: Database.Database): void {
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS bindings(account TEXT PRIMARY KEY, scope TEXT NOT NULL,bot TEXT NOT NULL,profile TEXT NOT NULL,app TEXT NOT NULL UNIQUE,owner TEXT,chat TEXT,pairedAt INTEGER,dm_allowlist TEXT NOT NULL DEFAULT '[]',awaiting_pair INTEGER NOT NULL DEFAULT 0,UNIQUE(scope,bot));
-    CREATE TABLE IF NOT EXISTS inbox(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,mid TEXT NOT NULL,event TEXT NOT NULL,body TEXT,first_post INTEGER,review INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,mid),UNIQUE(account,event));
+    CREATE TABLE IF NOT EXISTS inbox(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,mid TEXT NOT NULL,event TEXT NOT NULL,body TEXT,first_post INTEGER,review INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,mid),UNIQUE(account,event));
     CREATE INDEX IF NOT EXISTS pending_feishu_messages ON inbox(account) WHERE body IS NOT NULL AND review=0;
     CREATE TABLE IF NOT EXISTS reply_files(account TEXT NOT NULL,mid TEXT NOT NULL,name TEXT NOT NULL,bytes BLOB,sha256 TEXT,file_key TEXT,posted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,mid),FOREIGN KEY(account,mid) REFERENCES inbox(account,mid) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS review_feishu_messages ON inbox(account) WHERE review=1;
-    CREATE TABLE IF NOT EXISTS refusals(account TEXT PRIMARY KEY REFERENCES bindings(account) ON DELETE CASCADE,kind TEXT NOT NULL,id TEXT NOT NULL,at INTEGER NOT NULL);`)
+    CREATE TABLE IF NOT EXISTS refusals(account TEXT PRIMARY KEY REFERENCES bindings(account) ON DELETE CASCADE,kind TEXT NOT NULL,id TEXT NOT NULL,at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS sender_rates(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,sender TEXT NOT NULL,window_start INTEGER NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(account,sender));
+    CREATE TABLE IF NOT EXISTS busy_notices(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,sender TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(account,sender));
+    CREATE TABLE IF NOT EXISTS group_topics(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,group_key TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(account,group_key));`)
   if (
     !db
       .prepare('PRAGMA table_info(reply_files)')
@@ -73,7 +76,12 @@ export function initializeFeishuInbox(db: Database.Database): void {
   if (!columns.some((c) => c.name === 'dm_route')) {
     db.exec('ALTER TABLE inbox ADD COLUMN dm_route TEXT')
   }
+  if (!columns.some((c) => c.name === 'created_at')) {
+    db.exec('ALTER TABLE inbox ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0')
+  }
+  db.prepare('UPDATE inbox SET created_at=? WHERE created_at=0').run(Date.now())
   db.exec(
     'CREATE INDEX IF NOT EXISTS pending_feishu_topics ON inbox(account,group_key) WHERE group_key IS NOT NULL AND reply_done=0'
   )
+  db.exec('CREATE INDEX IF NOT EXISTS aged_feishu_messages ON inbox(created_at)')
 }

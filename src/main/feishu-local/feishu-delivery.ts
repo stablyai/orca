@@ -4,7 +4,7 @@ import { dmKey, groupKey, type Binding } from './feishu-binding'
 import type { FeishuTransport } from './feishu-transport'
 import type { FeishuStore } from './feishu-store-ops'
 import { feishuInput } from './feishu-resources'
-import { acknowledgeFeishuMessage } from './feishu-replies'
+import { acknowledgeFeishuMessage, notifyFeishuBusy } from './feishu-replies'
 
 export async function deliverFeishuInboxRow(
   runtime: OrcaRuntimeService,
@@ -28,6 +28,15 @@ export async function deliverFeishuInboxRow(
     return null
   }
   const key = group ? groupKey(binding, group) : dmKey(binding, row.dm)
+  if (
+    group &&
+    !seam.linkedChat(key, binding.bot) &&
+    !(await inbox.claimGroupTopic(binding.account, key.externalId, Date.now()))
+  ) {
+    await notifyFeishuBusy(api, inbox, binding, row.mid, group.chatId, group.sender, group)
+    await inbox.admitted(binding.account, row.mid)
+    return 'busy'
+  }
   const ownerDm = !group && row.dm?.sender === binding.owner
   // A member's receipt must reply in the member's DM, not in the owner's.
   const ackBinding = group ? binding : { ...binding, chat: row.dm?.chatId ?? binding.chat }
