@@ -25,90 +25,21 @@ import { WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
 import type { CodexHistoryPreviewRequest } from './codex-history-disk-usage-worker-protocol'
 
 const METADATA_BYTES = 4096
-const DEFAULT_SLICE_MS = 20
-const DEFAULT_SLICE_REST_MS = 10
-const DEFAULT_CHUNK_REST_MS = 50
-export const CANCELLED = Symbol('preview cancelled')
+export const STOP = Symbol('preview budget exhausted')
 export const CHANGED = Symbol('preview inventory changed')
-
-export type CodexHistoryPreviewPacing = {
-  sliceMs?: number
-  sliceRestMs?: number
-  chunkRestMs?: number
-  onChunkYield?: () => void
-}
 
 export const version = (stat: BigIntStats): string =>
   [stat.dev, stat.ino, stat.size, stat.nlink, stat.mtimeNs, stat.ctimeNs].join(':')
 
-async function sleepUnlessCancelled(
-  cancelled: Int32Array<SharedArrayBuffer>,
-  ms: number
-): Promise<void> {
-  if (Atomics.load(cancelled, 0)) {
-    throw CANCELLED
-  }
-  if (ms <= 0) {
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  } else {
-    const wait = Atomics.waitAsync(cancelled, 0, 0, ms)
-    if (wait.async) {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        await Promise.race([
-          wait.value,
-          new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, ms)
-          })
-        ])
-      } finally {
-        clearTimeout(timer)
-      }
-    }
-  }
-  if (Atomics.load(cancelled, 0)) {
-    throw CANCELLED
-  }
-}
-
-/** All blocking probes run in the worker and consult cancellation immediately before issuing I/O. */
-export function createCodexHistoryPreviewReader(
-  request: CodexHistoryPreviewRequest,
-  now: number,
-  pacing: CodexHistoryPreviewPacing = {}
-) {
-  const sliceMs = pacing.sliceMs ?? DEFAULT_SLICE_MS
-  const sliceRestMs = pacing.sliceRestMs ?? DEFAULT_SLICE_REST_MS
-  const chunkRestMs = pacing.chunkRestMs ?? DEFAULT_CHUNK_REST_MS
-  let chunkDeadline = now + request.budget.timeMs
-  let sliceStart = now
-  let chunkEntries = 0
+/** All blocking probes run in the worker and consult its budget immediately before issuing I/O. */
+export function createCodexHistoryPreviewReader(request: CodexHistoryPreviewRequest, now: number) {
+  const deadline = now + request.budget.timeMs
+  let stopAt = deadline
+  let entries = 0
   const checkpoint = (): void => {
-    if (Atomics.load(request.cancelled, 0)) {
-      throw CANCELLED
+    if (Atomics.load(request.cancelled, 0) || Date.now() >= stopAt) {
+      throw STOP
     }
-  }
-  const chunkExpired = (): boolean => Date.now() >= chunkDeadline
-  const yieldChunk = async (): Promise<void> => {
-    checkpoint()
-    chunkEntries = 0
-    pacing.onChunkYield?.()
-    await sleepUnlessCancelled(request.cancelled, chunkRestMs)
-    sliceStart = Date.now()
-    chunkDeadline = sliceStart + request.budget.timeMs
-  }
-  const maybeYieldSlice = async (): Promise<void> => {
-    checkpoint()
-    if (Date.now() - sliceStart >= sliceMs) {
-      await sleepUnlessCancelled(request.cancelled, sliceRestMs)
-      sliceStart = Date.now()
-    }
-  }
-  const stepChunkWork = async (): Promise<void> => {
-    await (chunkEntries >= request.budget.maxEntries || chunkExpired()
-      ? yieldChunk()
-      : maybeYieldSlice())
-    chunkEntries++
   }
   const probe = <T>(operation: () => T): T => {
     checkpoint()
@@ -124,19 +55,21 @@ export function createCodexHistoryPreviewReader(
       throw error
     }
   }
-  async function* directory(path: string) {
-    await maybeYieldSlice()
+  function* directory(path: string) {
+    if (entries >= request.budget.maxEntries) {
+      throw STOP
+    }
     const handle = probe(() => openDirectorySync(path))
     try {
       for (;;) {
-        await (chunkEntries >= request.budget.maxEntries || chunkExpired()
-          ? yieldChunk()
-          : maybeYieldSlice())
+        if (entries >= request.budget.maxEntries) {
+          throw STOP
+        }
         const entry = probe(() => handle.readSync())
         if (!entry) {
           return
         }
-        chunkEntries++
+        entries++
         yield entry
       }
     } finally {
@@ -196,7 +129,7 @@ export function createCodexHistoryPreviewReader(
         }
         rememberDirectory(real)
         names = new Set<string>()
-        for await (const entry of directory(real)) {
+        for (const entry of directory(real)) {
           names.add(foldName(entry.name.trim()))
         }
         listedNames.set(parent, names)
@@ -204,7 +137,7 @@ export function createCodexHistoryPreviewReader(
       return names.has(name)
     }
   }
-  const readWriterLocks = async (homes: ReadonlySet<string>): Promise<ReadonlySet<string>> => {
+  const readWriterLocks = (homes: ReadonlySet<string>): ReadonlySet<string> => {
     const locks = new Set<string>()
     let lockFolders = 0
     for (const home of homes) {
@@ -217,7 +150,7 @@ export function createCodexHistoryPreviewReader(
       if (folder && !directoryVersions.has(folder)) {
         rememberDirectory(folder)
         lockFolders++
-        for await (const entry of directory(folder)) {
+        for (const entry of directory(folder)) {
           // UUID lock names have the same spelling on case-insensitive volumes.
           locks.add(entry.name.toLowerCase())
         }
@@ -232,10 +165,6 @@ export function createCodexHistoryPreviewReader(
 
   return {
     checkpoint,
-    chunkExpired,
-    yieldChunk,
-    maybeYieldSlice,
-    stepChunkWork,
     probe,
     optional,
     directory,
@@ -271,15 +200,20 @@ export function createCodexHistoryPreviewReader(
     },
     siblingNames,
     readWriterLocks,
-    verify: async () => {
+    // Leave time to verify the snapshot after a partial tally, within the same hard deadline.
+    beginCandidateChecks: () => {
+      stopAt = deadline - Math.min(500, request.budget.timeMs / 5)
+    },
+    beginVerification: () => {
+      stopAt = deadline
+    },
+    verify: () => {
       for (const [path, observed] of aliases) {
-        await maybeYieldSlice()
         if (optional(() => realpathSync(path)) !== observed) {
           throw CHANGED
         }
       }
       for (const [path, observed] of directoryVersions) {
-        await maybeYieldSlice()
         if (version(probe(() => lstatSync(path, { bigint: true }))) !== observed) {
           throw CHANGED
         }
