@@ -23,7 +23,6 @@ import { RepositoryWorktreeDefaultsSection } from '../worktrees/RepositoryWorktr
 import { WorktreeSymlinksSection } from '../worktrees/WorktreeSymlinksSection'
 import { SparsePresetSettingsSection } from '../worktrees/SparsePresetSettingsSection'
 import { RepositoryFormatterSection } from '../RepositoryFormatterSection'
-import { RepositoryHostSetupsSection } from '../hosts/RepositoryHostSetupsSection'
 import { RepositoryWindowsRuntimeSection } from '../runtime/RepositoryWindowsRuntimeSection'
 import { RepositoryAgentTrustSection } from '../RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from '../RepositoryBrowserProfileSection'
@@ -47,9 +46,6 @@ type ProjectSettingsSubpageViewProps = {
   project: Project | null
   yamlHooks: OrcaHooks | null
   selectedHostId: ExecutionHostId
-  selectedProjectSetupId?: string
-  settingsSelectionKey?: string
-  settingsEntryRepoIds?: ReadonlySet<string>
   settings: GlobalSettings | null
   repoOwnerSettings: GlobalSettings | null
   isLocalWindowsProject: boolean
@@ -57,7 +53,6 @@ type ProjectSettingsSubpageViewProps = {
   wslDistros: string[]
   wslCapabilitiesLoading: boolean
   runtimeSessionSummary: ProjectRuntimeSessionSummary
-  hostSetupEntries: SettingsSearchEntry[]
   projectRuntimeEntries: SettingsSearchEntry[]
   sidebarVisibilityEntry: SettingsSearchEntry
   hooksSection: React.ReactNode
@@ -207,32 +202,21 @@ export function ProjectSettingsSubpageView(
       break
     case 'hosts':
       content = !isFolder ? (
-        <>
-          <RepositoryHostSetupsSection
-            repo={repo}
-            selectedProjectSetupId={props.selectedProjectSetupId}
-            settingsSelectionKey={props.settingsSelectionKey}
-            settingsEntryRepoIds={props.settingsEntryRepoIds}
-            forceVisible
-            searchQuery=""
-            searchEntries={props.hostSetupEntries}
-          />
-          <RepositoryWindowsRuntimeSection
-            repo={repo}
-            repoDisplayName={repo.displayName}
-            project={project}
-            settings={props.settings}
-            isLocalWindowsProject={props.isLocalWindowsProject}
-            wslAvailable={props.wslAvailable}
-            wslDistros={props.wslDistros}
-            wslCapabilitiesLoading={props.wslCapabilitiesLoading}
-            runtimeSessionSummary={props.runtimeSessionSummary}
-            updateProject={updateProject}
-            forceVisible
-            searchQuery=""
-            searchEntries={props.projectRuntimeEntries}
-          />
-        </>
+        <RepositoryWindowsRuntimeSection
+          repo={repo}
+          repoDisplayName={repo.displayName}
+          project={project}
+          settings={props.settings}
+          isLocalWindowsProject={props.isLocalWindowsProject}
+          wslAvailable={props.wslAvailable}
+          wslDistros={props.wslDistros}
+          wslCapabilitiesLoading={props.wslCapabilitiesLoading}
+          runtimeSessionSummary={props.runtimeSessionSummary}
+          updateProject={updateProject}
+          forceVisible
+          searchQuery=""
+          searchEntries={props.projectRuntimeEntries}
+        />
       ) : null
       break
     case 'agents':

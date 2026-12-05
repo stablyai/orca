@@ -10,6 +10,7 @@ import { rmdir } from 'node:fs/promises'
 import { join as joinPath } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
+  cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
   resolveProjectPrimaryMembersForWorktree
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
@@ -1808,10 +1809,29 @@ async function performLocalWorktreeCreate(
       : {}),
     ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {})
   }
-  const { worktree } = timing.timeSync('persist_metadata', () => {
-    const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
-    return { worktree: mergeWorktree(repo.id, created, meta) }
-  })
+  let worktree: Worktree
+  try {
+    const persisted = timing.timeSync('persist_metadata', () => {
+      const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
+      return { worktree: mergeWorktree(repo.id, created, meta) }
+    })
+    worktree = persisted.worktree
+  } catch (error) {
+    if (materializedTaskFolder) {
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+        members: materializedTaskFolder.members,
+        anchorCheckoutPath: created.path,
+        force: true,
+        deleteBranch: !checkoutExistingBranch
+      }).catch(() => undefined)
+      await removeWorktree(repo.path, created.path, true, {
+        ...localWorktreeGitOptions,
+        deleteBranch: !checkoutExistingBranch
+      }).catch(() => undefined)
+    }
+    throw error
+  }
   onWorkspaceCreated?.(worktreeId)
   const {
     lineage: worktreeLineage,

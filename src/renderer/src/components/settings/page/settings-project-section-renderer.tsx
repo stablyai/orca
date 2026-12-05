@@ -16,7 +16,6 @@ import {
   getSettingsProjectHostRepo,
   getSettingsProjectSelectedSetup
 } from '../navigation/settings-project-list'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { RepositoryCheckoutsSection } from '../repository/hosts/RepositoryHostSetupsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -109,7 +108,7 @@ export function renderProjectSettingsSections(
         const repoHooksState = model.repoHooksMap[repoHostIdentity]
         const project = navigation.projectByRepoId.get(repo.id) ?? settingsProject.project
 
-        const projectTitle = settingsProject.checkoutLabel ?? project.displayName
+        const projectTitle = project.displayName
 
         return (
           <SettingsSection

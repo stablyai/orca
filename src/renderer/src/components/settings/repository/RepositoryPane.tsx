@@ -223,9 +223,6 @@ export function RepositoryPane({
           repo={repo}
           project={project}
           selectedHostId={selectedHostId}
-          selectedProjectSetupId={selectedProjectSetupId}
-          settingsSelectionKey={settingsSelectionKey}
-          settingsEntryRepoIds={settingsEntryRepoIds}
           searchQuery={searchQuery}
           forceVisible={forceFullPaneForRepoMatch}
           settings={settings}
@@ -235,7 +232,6 @@ export function RepositoryPane({
           wslDistros={wslDistros}
           wslCapabilitiesLoading={wslCapabilitiesLoading}
           runtimeSessionSummary={runtimeSessionSummary}
-          hostSetupEntries={hostSetupEntries}
           projectRuntimeEntries={projectRuntimeEntries}
           updateSelectedRepo={updateSelectedRepo}
           updateProject={updateProject}
@@ -315,7 +311,7 @@ export function RepositoryPane({
       key="remove-project"
       repo={repo}
       setups={removalSetups}
-      removalScope={removalScope}
+      removalScope="project"
       searchEntry={removeProjectEntry}
       forceVisible={forceFullPaneForRepoMatch || searchQuery.trim().length === 0}
       removeProject={removeProject}
@@ -345,9 +341,6 @@ export function RepositoryPane({
           project={project}
           yamlHooks={yamlHooks}
           selectedHostId={selectedHostId}
-          selectedProjectSetupId={selectedProjectSetupId}
-          settingsSelectionKey={settingsSelectionKey}
-          settingsEntryRepoIds={settingsEntryRepoIds}
           settings={settings}
           repoOwnerSettings={repoOwnerSettings}
           isLocalWindowsProject={isLocalWindowsProject}
@@ -355,7 +348,6 @@ export function RepositoryPane({
           wslDistros={wslDistros}
           wslCapabilitiesLoading={wslCapabilitiesLoading}
           runtimeSessionSummary={runtimeSessionSummary}
-          hostSetupEntries={hostSetupEntries}
           projectRuntimeEntries={projectRuntimeEntries}
           sidebarVisibilityEntry={sidebarVisibilityEntry}
           hooksSection={hooksSection}

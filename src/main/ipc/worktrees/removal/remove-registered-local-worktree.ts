@@ -24,8 +24,6 @@ import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
-import { invalidateAuthorizedRootsCacheForRepo } from './registered-worktree-roots-scoped-invalidation'
-import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
 import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'

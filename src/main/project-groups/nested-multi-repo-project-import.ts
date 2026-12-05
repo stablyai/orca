@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
+import { lstat, realpath } from 'node:fs/promises'
+import path from 'node:path'
 import type { Store } from '../persistence/loading-store/store'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { ProjectMember } from '../../shared/project/project-types'
@@ -15,8 +16,8 @@ import {
   type GitRemoteIdentity
 } from '../../shared/git/remotes/git-remote-identity'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
-import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
 import { getRepoName } from '../git/repositories/repository-name'
+import { isFolderRepo } from '../../shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
@@ -29,12 +30,15 @@ async function readOriginIdentity(repoPath: string): Promise<GitRemoteIdentity |
   return canonicalKey ? { canonicalKey, remoteName: 'origin', remoteUrl } : undefined
 }
 
+type NestedMultiRepoImportStore = Pick<Store, 'getRepos' | 'addRepo'> &
+  Partial<Pick<Store, 'getProjectHostSetups' | 'getProjects' | 'updateProject'>>
+
 /**
  * Imports a parent folder containing nested Git repositories as a single plain-folder-rooted
  * Multi-Repo Project, attaching each selected child Git repository as a Project member.
  */
 export async function importNestedAsMultiRepoProject(args: {
-  store: Store
+  store: NestedMultiRepoImportStore
   parentPath: string
   projectName: string
   selectedPaths: readonly string[]
@@ -83,12 +87,10 @@ export async function importNestedAsMultiRepoProject(args: {
   for (const repoPath of selectedPaths) {
     try {
       await awaitWindowsHostGitEnvironmentReady({ cwd: repoPath })
-      const gitAccess = await inspectGitRepoAccessAsync(repoPath)
-      if (gitAccess.ownershipError) {
-        results.push({ path: repoPath, status: 'failed', error: gitAccess.ownershipError })
-        continue
-      }
-      if (!gitAccess.isRepo) {
+      const hasGitMarker = await lstat(path.join(repoPath, '.git'))
+        .then(() => true)
+        .catch(() => false)
+      if (!hasGitMarker) {
         results.push({
           path: repoPath,
           status: 'failed',
@@ -176,9 +178,9 @@ export async function importNestedAsMultiRepoProject(args: {
     addedRepos.push(anchorRepo)
   }
 
-  const setup = store.getProjectHostSetups().find((entry) => entry.repoId === anchorRepo.id)
+  const setup = store.getProjectHostSetups?.().find((entry) => entry.repoId === anchorRepo.id)
   const project = setup
-    ? store.getProjects().find((entry) => entry.id === setup.projectId)
+    ? store.getProjects?.().find((entry) => entry.id === setup.projectId)
     : undefined
   if (project) {
     const existingMembers = project.members ?? []
@@ -193,7 +195,7 @@ export async function importNestedAsMultiRepoProject(args: {
       nextMembers.unshift({
         id: `member_${anchorRepo.id}`,
         displayName: anchorRepo.displayName,
-        kind: 'folder',
+        kind: isFolderRepo(anchorRepo) ? 'folder' : 'git',
         repoId: anchorRepo.id,
         sourcePath: anchorRepo.path
       })
@@ -214,7 +216,7 @@ export async function importNestedAsMultiRepoProject(args: {
         ...(entry.gitRemoteIdentity ? { gitRemoteIdentity: entry.gitRemoteIdentity } : {})
       })
     }
-    store.updateProject(project.id, {
+    store.updateProject?.(project.id, {
       ...(projectName.trim() ? { displayName: projectName.trim() } : {}),
       members: nextMembers
     })

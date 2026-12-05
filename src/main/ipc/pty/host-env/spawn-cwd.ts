@@ -3,8 +3,11 @@ import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -141,11 +144,9 @@ export function resolvePtySpawnStartupCwd(
 ): string | undefined {
   let effectiveCwd = cwd
   if (!connectionId && store && worktreeId) {
-    const meta = store.getWorktreeMeta(worktreeId)
+    const meta = readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
     if (meta?.taskFolderRoot) {
-      const worktreeCheckoutPath = worktreeId.includes('::')
-        ? worktreeId.slice(worktreeId.indexOf('::') + 2)
-        : undefined
+      const worktreeCheckoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
       if (
         !effectiveCwd ||
         (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))

@@ -12,6 +12,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
+import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 type WorktreeMetaStore = {
   getWorktreeMetaForHost?: (
@@ -172,9 +173,14 @@ export async function cleanupCompanionMembersForWorktree(args: {
   const manifestPath = path.join(args.taskFolderRoot, '.orca-task-folder.json')
   // On retry after partial failure, only revisit members still pending in the manifest.
   const manifestState = await readPendingManifestState(manifestPath)
-  const targetMembers = manifestState
-    ? args.members.filter((member) => manifestState.pendingIds.has(member.memberId))
-    : args.members
+  const targetMembers = (
+    manifestState
+      ? args.members.filter((member) => manifestState.pendingIds.has(member.memberId))
+      : [...args.members]
+  ).sort(
+    (left, right) =>
+      path.resolve(right.checkoutPath).length - path.resolve(left.checkoutPath).length
+  )
   const remainingMembers: TaskFolderMemberCheckout[] = []
   const failedMembers: string[] = []
 
@@ -188,7 +194,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
           path.resolve(member.checkoutPath) !== path.resolve(member.sourcePath) &&
           (await pathExists(member.checkoutPath))
         ) {
-          await fs.unlink(member.checkoutPath)
+          await removeSymlinkOrJunction(member.checkoutPath)
         }
       } else {
         const exists = await pathExists(member.checkoutPath)
@@ -285,7 +291,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
     const candidate = path.join(args.taskFolderRoot, entryName)
     const stat = await fs.lstat(candidate).catch(() => null)
     if (stat?.isSymbolicLink()) {
-      await fs.unlink(candidate).catch(() => undefined)
+      await removeSymlinkOrJunction(candidate).catch(() => undefined)
     }
   }
 

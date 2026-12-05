@@ -44,7 +44,12 @@ export function ProjectGroupHeaderMenuContent({
       .upgradeToMultiRepoProject({ groupId })
       .then(async (result) => {
         if (result.upgraded) {
-          await useAppStore.getState().fetchReposForAllHosts()
+          const appState = useAppStore.getState()
+          await Promise.all([
+            appState.fetchReposForAllHosts(),
+            appState.fetchProjectGroupsForAllHosts(),
+            appState.fetchFolderWorkspacesForAllHosts()
+          ])
           toast.success(
             t(
               'settings.projectGroup.upgradedToMultiRepo',

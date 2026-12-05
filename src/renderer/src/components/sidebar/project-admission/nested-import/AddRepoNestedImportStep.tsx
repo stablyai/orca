@@ -21,6 +21,7 @@ type AddRepoNestedImportStepProps = {
   selectedPaths: Set<string>
   isAdding: boolean
   scanInProgress: boolean
+  isSsh?: boolean
   onGroupNameChange: (value: string) => void
   onSelectedPathsChange: Dispatch<SetStateAction<Set<string>>>
   onImport: (mode: ProjectGroupImportMode) => void
@@ -34,6 +35,7 @@ export function AddRepoNestedImportStep({
   selectedPaths,
   isAdding,
   scanInProgress,
+  isSsh = false,
   onGroupNameChange,
   onSelectedPathsChange,
   onImport,
@@ -189,21 +191,23 @@ export function AddRepoNestedImportStep({
             <Button
               onClick={() => handleImport(groupSeparatelyInSidebar ? 'group' : 'separate')}
               disabled={isAdding || scanInProgress || noRepositoriesSelected}
-              variant="outline"
+              variant={isSsh ? 'default' : 'outline'}
             >
               {showSeparateSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {t('auto.components.sidebar.AddRepoNestedImportStep.aa0247680d', 'Import separately')}
             </Button>
-            <Button
-              onClick={() => handleImport('project')}
-              disabled={isAdding || scanInProgress || noRepositoriesSelected}
-            >
-              {showProjectSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {t(
-                'auto.components.sidebar.AddRepoNestedImportStep.createMultiRepoProject',
-                'Create Multi-Repo Project'
-              )}
-            </Button>
+            {!isSsh ? (
+              <Button
+                onClick={() => handleImport('project')}
+                disabled={isAdding || scanInProgress || noRepositoriesSelected}
+              >
+                {showProjectSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                {t(
+                  'auto.components.sidebar.AddRepoNestedImportStep.createMultiRepoProject',
+                  'Create Multi-Repo Project'
+                )}
+              </Button>
+            ) : null}
           </div>
         </div>
       </div>

@@ -108,6 +108,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'project.listSecretBindings',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectSecretBindingsList,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can inspect project secret bindings.')
@@ -119,6 +120,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'project.setSecretBinding',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectSecretBindingSet,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can modify project secret bindings.')
@@ -130,6 +132,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'project.deleteSecretBinding',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectSecretBindingDelete,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can delete project secret bindings.')
@@ -144,6 +147,7 @@ export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
     name: 'project.checkSecretsReadiness',
     permission: 'workspace',
+    share: 'not-shared',
     params: ProjectSecretsReadinessCheck,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can check project secret readiness.')

@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type {
@@ -15,13 +13,36 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
+import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProfileSaveDomains } from '../../profile-save-domains'
+import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
+import {
+  migrateFolderWorkspaceToWorktreeMeta,
+  type FolderWorkspaceMigrationState
+} from './folder-workspace-to-worktree-migration'
+
+export const FOLDER_SCAN_UPGRADE_SAVE_DOMAINS: ProfileSaveDomains = [
+  'projects',
+  'projectHostSetups',
+  'projectGroups',
+  'repos',
+  'folderWorkspaces',
+  'worktreeMeta',
+  'worktreeLineageById',
+  'workspaceLineageByChildKey',
+  'ui',
+  ...WORKSPACE_SESSION_DOMAINS
+]
 
 export type FolderScanGroupMigrationState = Pick<
   PersistedState,
-  'repos' | 'projects' | 'projectHostSetups' | 'projectGroups' | 'folderWorkspaces'
->
+  'repos' | 'projects' | 'projectHostSetups' | 'projectGroups' | 'folderWorkspaces' | 'worktreeMeta'
+> &
+  FolderWorkspaceMigrationState & {
+    ui?: Pick<PersistedState['ui'], 'trustedOrcaHooks'>
+  }
 
 export type FolderScanGroupUpgradeResult = {
   upgraded: boolean
@@ -31,34 +52,26 @@ export type FolderScanGroupUpgradeResult = {
 
 /**
  * Returns true if the folder-scan group has user-authored setup/archive hooks
- * either in persisted hookSettings or in `<parentPath>/orca.yaml`.
+ * in persisted hookSettings or has trusted orca.yaml hooks recorded on this host.
  */
-export function folderScanGroupHasCustomHooks(group: ProjectGroup): boolean {
+export function folderScanGroupHasCustomHooks(
+  group: ProjectGroup,
+  trustedOrcaHooks?: PersistedState['ui']['trustedOrcaHooks']
+): boolean {
   const inlineSetup = group.hookSettings?.scripts?.setup?.trim()
   const inlineArchive = group.hookSettings?.scripts?.archive?.trim()
   if (inlineSetup || inlineArchive) {
     return true
   }
-  if (!group.parentPath || group.connectionId) {
-    return false
-  }
-  try {
-    const yamlPath = path.join(group.parentPath, 'orca.yaml')
-    if (!fs.existsSync(yamlPath)) {
-      return false
-    }
-    const parsed = parseOrcaYaml(fs.readFileSync(yamlPath, 'utf8'))
-    return Boolean(parsed?.scripts?.setup?.trim() || parsed?.scripts?.archive?.trim())
-  } catch {
-    return false
-  }
+  const trusted = trustedOrcaHooks?.[projectGroupHookTrustKey(group)]
+  return Boolean(trusted?.setup || trusted?.archive || trusted?.all)
 }
 
 /**
  * Converts a local root `folder-scan` ProjectGroup into a plain-folder-rooted Multi-Repo Project:
- * - Creates or reuses a `kind: 'folder'` Repo at `group.parentPath` (preserving custom hooks if any)
- * - Creates or reuses the owning `Project` + `ProjectHostSetup` and attaches all member Git repos
- * - Re-parents any `FolderWorkspace` rows from the group subtree to `projectId`
+ * - Creates or reuses a `kind: 'folder'` Repo at `group.parentPath` (preserving hooks & hook trust)
+ * - Uses canonical `getProjectIdentityKey(anchorRepo)` + `setup.id = anchorRepo.id`
+ * - Migrates `FolderWorkspace` rows (plus open tabs, layouts & lineage) into native `worktreeMeta`
  * - Removes the redundant `folder-scan` group subtree and ungroups its repos without deleting them
  */
 export function upgradeFolderScanGroupToMultiRepoProject(
@@ -77,11 +90,16 @@ export function upgradeFolderScanGroupToMultiRepoProject(
   ) {
     return { upgraded: false }
   }
-  if (!options.allowCustomHooks && folderScanGroupHasCustomHooks(group)) {
-    return { upgraded: false }
+
+  const trustedOrcaHooks = state.ui?.trustedOrcaHooks
+  const subtreeIds = getProjectGroupSubtreeIds(groups, group.id)
+  if (!options.allowCustomHooks) {
+    const subtreeGroups = groups.filter((entry) => subtreeIds.has(entry.id))
+    if (subtreeGroups.some((entry) => folderScanGroupHasCustomHooks(entry, trustedOrcaHooks))) {
+      return { upgraded: false }
+    }
   }
 
-  const subtreeIds = getProjectGroupSubtreeIds(groups, group.id)
   const memberRepos = state.repos.filter(
     (repo) =>
       !isFolderRepo(repo) &&
@@ -94,11 +112,15 @@ export function upgradeFolderScanGroupToMultiRepoProject(
   }
 
   const normalizedParent = normalizeRuntimePathForComparison(group.parentPath)
-  let anchorRepo = state.repos.find(
+  const existingAtParent = state.repos.find(
     (repo) =>
       getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
       normalizeRuntimePathForComparison(repo.path) === normalizedParent
   )
+  if (existingAtParent && !isFolderRepo(existingAtParent)) {
+    return { upgraded: false }
+  }
+  let anchorRepo = existingAtParent
   const now = Date.now()
   if (!anchorRepo) {
     anchorRepo = {
@@ -117,16 +139,25 @@ export function upgradeFolderScanGroupToMultiRepoProject(
     anchorRepo.hookSettings = group.hookSettings
   }
 
+  const groupTrustKey = projectGroupHookTrustKey(group)
+  if (trustedOrcaHooks?.[groupTrustKey]) {
+    if (!trustedOrcaHooks[anchorRepo.id]) {
+      trustedOrcaHooks[anchorRepo.id] = trustedOrcaHooks[groupTrustKey]
+    }
+    delete trustedOrcaHooks[groupTrustKey]
+  }
+
   const projects = state.projects ?? []
   const setups = state.projectHostSetups ?? []
+  const canonicalProjectId = getProjectIdentityKey(anchorRepo)
   let setup: ProjectHostSetup | undefined = setups.find((entry) => entry.repoId === anchorRepo.id)
   let project: Project | undefined = setup
     ? projects.find((entry) => entry.id === setup!.projectId)
-    : undefined
+    : projects.find((entry) => entry.id === canonicalProjectId)
 
   if (!project) {
     const createdProject: Project = {
-      id: randomUUID(),
+      id: canonicalProjectId,
       displayName: group.name,
       kind: 'folder',
       badgeColor: anchorRepo.badgeColor,
@@ -140,7 +171,7 @@ export function upgradeFolderScanGroupToMultiRepoProject(
   const resolvedProject = project
   if (!setup) {
     const createdSetup: ProjectHostSetup = {
-      id: randomUUID(),
+      id: anchorRepo.id,
       projectId: resolvedProject.id,
       hostId: LOCAL_EXECUTION_HOST_ID,
       executionHostId: LOCAL_EXECUTION_HOST_ID,
@@ -193,16 +224,24 @@ export function upgradeFolderScanGroupToMultiRepoProject(
   resolvedProject.members = nextMembers
   resolvedProject.updatedAt = now
 
-  // Re-parent any existing FolderWorkspaces from the group subtree onto the Project.
   if (state.folderWorkspaces && state.folderWorkspaces.length > 0) {
-    state.folderWorkspaces = state.folderWorkspaces.map((workspace) =>
-      subtreeIds.has(workspace.projectGroupId)
-        ? { ...workspace, projectId: resolvedProject.id, projectGroupId: '' }
-        : workspace
-    )
+    const remaining: NonNullable<FolderScanGroupMigrationState['folderWorkspaces']> = []
+    for (const workspace of state.folderWorkspaces) {
+      if (!subtreeIds.has(workspace.projectGroupId)) {
+        remaining.push(workspace)
+        continue
+      }
+      migrateFolderWorkspaceToWorktreeMeta({
+        state,
+        workspace,
+        anchorRepo,
+        projectId: resolvedProject.id,
+        setupId: setup.id
+      })
+    }
+    state.folderWorkspaces = remaining
   }
 
-  // Ungroup repos (never delete them) and drop the redundant folder-scan group subtree.
   state.repos = state.repos.map((repo) =>
     repo.projectGroupId && subtreeIds.has(repo.projectGroupId)
       ? { ...repo, projectGroupId: null }

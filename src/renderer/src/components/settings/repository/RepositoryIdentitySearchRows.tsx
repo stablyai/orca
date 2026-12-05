@@ -14,7 +14,6 @@ import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
-import { RepositoryHostSetupsSection } from './hosts/RepositoryHostSetupsSection'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
 import { RepositoryForkSyncSection } from './source-control/RepositoryForkSyncSection'
 import { RepositoryGitHubAccountSection } from './source-control/RepositoryGitHubAccountSection'
@@ -25,9 +24,6 @@ type RepositoryIdentitySearchRowsProps = {
   repo: Repo
   project: Project | null
   selectedHostId: ExecutionHostId
-  selectedProjectSetupId?: string
-  settingsSelectionKey?: string
-  settingsEntryRepoIds?: ReadonlySet<string>
   searchQuery: string
   forceVisible: boolean
   settings: GlobalSettings | null
@@ -37,7 +33,6 @@ type RepositoryIdentitySearchRowsProps = {
   wslDistros: string[]
   wslCapabilitiesLoading: boolean
   runtimeSessionSummary: ProjectRuntimeSessionSummary
-  hostSetupEntries: SettingsSearchEntry[]
   projectRuntimeEntries: SettingsSearchEntry[]
   updateSelectedRepo: (repoId: string, updates: RepositoryPaneRepoUpdate) => void | Promise<boolean>
   updateProject?: (
@@ -119,15 +114,6 @@ export function RepositoryIdentitySearchRows(
 
       {!isFolder ? (
         <>
-          <RepositoryHostSetupsSection
-            repo={repo}
-            selectedProjectSetupId={props.selectedProjectSetupId}
-            settingsSelectionKey={props.settingsSelectionKey}
-            settingsEntryRepoIds={props.settingsEntryRepoIds}
-            forceVisible={forceVisible}
-            searchQuery={props.searchQuery}
-            searchEntries={props.hostSetupEntries}
-          />
           <RepositoryWindowsRuntimeSection
             repo={repo}
             repoDisplayName={repo.displayName}

@@ -3942,10 +3942,8 @@
     },
     "project": {
       "header": {
-        "folderCount": "{{count}} folders",
         "folderCount_one": "{{count}} folder",
         "folderCount_other": "{{count}} folders",
-        "repoCount": "{{count}} repositories",
         "repoCount_one": "{{count}} repository",
         "repoCount_other": "{{count}} repositories"
       },

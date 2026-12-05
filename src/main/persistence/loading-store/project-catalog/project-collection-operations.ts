@@ -41,6 +41,7 @@ import {
   type WslMoveRetainedMark
 } from '../../moving-wsl-projects/cutover-recovery/wsl-move-retained-marks'
 import {
+  FOLDER_SCAN_UPGRADE_SAVE_DOMAINS,
   upgradeFolderScanGroupToMultiRepoProject,
   type FolderScanGroupUpgradeResult
 } from '../profile-loading/folder-scan-group-project-migration'
@@ -107,13 +108,7 @@ export class ProjectCollectionOperations {
       allowCustomHooks: true
     })
     if (result.upgraded) {
-      scheduleSave(context.scheduling, [
-        'projectGroups',
-        'repos',
-        'projects',
-        'projectHostSetups',
-        'folderWorkspaces'
-      ])
+      scheduleSave(context.scheduling, FOLDER_SCAN_UPGRADE_SAVE_DOMAINS)
     }
     return result
   }

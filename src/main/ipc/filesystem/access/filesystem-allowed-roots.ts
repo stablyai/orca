@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from 'node:path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
   computeWorkspaceRootWithin,
@@ -127,9 +128,32 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<string[]> {
   const repos = store.getRepos()
   const localRepos = filterLocalRepos(repos)
   const settings = store.getSettings()
+  const localRepoIds = new Set(localRepos.map((repo) => repo.id))
+  const localProjectMemberRoots = (store.getProjects?.() ?? []).flatMap((project) =>
+    (project.members ?? [])
+      .filter((member) => {
+        if (!member.sourcePath || !isAbsolute(member.sourcePath)) {
+          return false
+        }
+        return member.repoId
+          ? localRepoIds.has(member.repoId)
+          : member.sourceHostId === LOCAL_EXECUTION_HOST_ID
+      })
+      .map((member) => resolve(member.sourcePath!))
+  )
+  const localTaskFolderRoots = Object.values(store.getAllWorktreeMeta?.() ?? {})
+    .filter(
+      (meta) =>
+        (!meta.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID) &&
+        Boolean(meta.taskFolderRoot) &&
+        isAbsolute(meta.taskFolderRoot!)
+    )
+    .map((meta) => resolve(meta.taskFolderRoot!))
   const roots = [
     ...localRepos.map((repo) => resolve(repo.path)),
-    ...getLocalFolderScopeRoots(store, repos)
+    ...getLocalFolderScopeRoots(store, repos),
+    ...localProjectMemberRoots,
+    ...localTaskFolderRoots
   ]
   if (settings.workspaceDir) {
     if (localRepos.length === 0) {

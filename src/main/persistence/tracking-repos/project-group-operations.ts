@@ -13,8 +13,14 @@ import {
   normalizeProjectGroupName
 } from '../../../shared/project/groups/project-groups'
 import { getNextRootProjectOrder } from '../../../shared/sidebar-list/sections/root-project-order'
+import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../shared/repository/repo-host-identity'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { removeWorkspaceSessionOwnersEverywhere } from '../restoring-sessions/session-owner-removal'
+import { migrateFolderWorkspaceToWorktreeMeta } from '../loading-store/profile-loading/folder-workspace-to-worktree-migration'
 
 export type ProjectGroupMutationOperations = {
   state: PersistedState
@@ -178,11 +184,10 @@ export class ProjectGroupPersistenceOperations {
   }
 
   deleteProjectGroup(groupId: string): boolean {
-    const before = this.state.projectGroups?.length ?? 0
-    const deletedGroupIds = getProjectGroupSubtreeIds(this.state.projectGroups ?? [], groupId)
-    this.state.projectGroups = (this.state.projectGroups ?? []).filter(
-      (group) => !deletedGroupIds.has(group.id)
-    )
+    const existingGroups = this.state.projectGroups ?? []
+    const before = existingGroups.length
+    const deletedGroupIds = getProjectGroupSubtreeIds(existingGroups, groupId)
+    this.state.projectGroups = existingGroups.filter((group) => !deletedGroupIds.has(group.id))
     if ((this.state.projectGroups?.length ?? 0) === before) {
       return false
     }
@@ -192,31 +197,54 @@ export class ProjectGroupPersistenceOperations {
         ? { ...repo, projectGroupId: null }
         : repo
     )
+    const repoByHostIdentity = new Map(
+      this.state.repos.map((repo) => [getRepoHostIdentity(repo), repo])
+    )
     const removedFolderWorkspaceKeys = new Set<string>()
+    const retainedFolderWorkspaces: NonNullable<PersistedState['folderWorkspaces']> = []
+    let migratedProjectWorkspaces = false
     for (const workspace of this.state.folderWorkspaces ?? []) {
-      // Never cascade-delete FolderWorkspaces owned by a Project when removing a visual sidebar group.
-      if (deletedGroupIds.has(workspace.projectGroupId) && !workspace.projectId) {
-        removedFolderWorkspaceKeys.add(folderWorkspaceKey(workspace.id))
-        this.removeWorkspaceLineageForRemovedFolder(workspace.id)
+      if (!deletedGroupIds.has(workspace.projectGroupId)) {
+        retainedFolderWorkspaces.push(workspace)
+        continue
       }
+      if (workspace.projectId) {
+        const workspaceHostId = getFolderWorkspaceHostId(workspace, existingGroups)
+        const matchingSetups = (this.state.projectHostSetups ?? []).filter(
+          (entry) => entry.projectId === workspace.projectId
+        )
+        const setup = matchingSetups.find((entry) =>
+          repoByHostIdentity.has(getRepoHostIdentityForParts(entry.repoId, workspaceHostId))
+        )
+        const anchorRepo = setup
+          ? repoByHostIdentity.get(getRepoHostIdentityForParts(setup.repoId, workspaceHostId))
+          : undefined
+        if (anchorRepo) {
+          migrateFolderWorkspaceToWorktreeMeta({
+            state: this.state,
+            workspace,
+            anchorRepo,
+            projectId: workspace.projectId,
+            setupId: setup?.id
+          })
+          migratedProjectWorkspaces = true
+          continue
+        }
+        retainedFolderWorkspaces.push({ ...workspace, projectGroupId: '' })
+        continue
+      }
+      removedFolderWorkspaceKeys.add(folderWorkspaceKey(workspace.id))
+      this.removeWorkspaceLineageForRemovedFolder(workspace.id)
     }
     // Remove all partition copies or folder layouts could resurrect on load.
     removeWorkspaceSessionOwnersEverywhere(this.state, removedFolderWorkspaceKeys)
-    this.state.folderWorkspaces = (this.state.folderWorkspaces ?? [])
-      .filter(
-        (workspace) =>
-          !deletedGroupIds.has(workspace.projectGroupId) || Boolean(workspace.projectId)
-      )
-      .map((workspace) =>
-        deletedGroupIds.has(workspace.projectGroupId) && workspace.projectId
-          ? { ...workspace, projectGroupId: '' }
-          : workspace
-      )
+    this.state.folderWorkspaces = retainedFolderWorkspaces
     this.pruneMobileClientTabSelections((worktreeId) => removedFolderWorkspaceKeys.has(worktreeId))
     this.scheduleSave([
       'projectGroups',
       'repos',
       'folderWorkspaces',
+      ...(migratedProjectWorkspaces ? (['worktreeMeta', 'worktreeLineageById'] as const) : []),
       'workspaceLineageByChildKey',
       'crossStoreLineageByChildKey',
       ...WORKSPACE_SESSION_DOMAINS,

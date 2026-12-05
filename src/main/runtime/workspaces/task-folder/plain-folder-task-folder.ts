@@ -9,6 +9,7 @@ import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
 import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
+import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { resolvePlainFolderMemberRelativePath } from './plain-folder-task-folder-plan'
 
 type MaterializedRollbackItem =
@@ -59,7 +60,7 @@ async function rollbackMaterialized(
   for (const item of items.toReversed()) {
     try {
       if (item.kind === 'symlink') {
-        await fs.unlink(item.targetPath)
+        await removeSymlinkOrJunction(item.targetPath)
       } else {
         await runTaskFolderGit(item.sourcePath, [
           'worktree',
@@ -205,7 +206,15 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
       try {
-        const isDir = entry.isDirectory()
+        const isDir =
+          entry.isDirectory() ||
+          (entry.isSymbolicLink() &&
+            Boolean(
+              await fs
+                .stat(sourceEntryPath)
+                .then((s) => s.isDirectory())
+                .catch(() => false)
+            ))
         const symlinkType =
           process.platform === 'win32' ? (isDir ? 'junction' : 'file') : isDir ? 'dir' : 'file'
         await fs.symlink(sourceEntryPath, targetEntryPath, symlinkType)

@@ -11,6 +11,7 @@ import type {
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
+import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
 
 export type ResolvedWorktreeMember = {
@@ -36,10 +37,7 @@ function sanitizeSegment(name: string, fallback: string): string {
     .replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^\.+/, '')
     .replace(/^-+|-+$/g, '')
-  if (!cleaned || cleaned === '.git') {
-    return fallback
-  }
-  return cleaned
+  return !cleaned || cleaned === '.git' ? fallback : cleaned
 }
 
 function assignUniqueSegments(
@@ -64,6 +62,7 @@ export function resolveProjectPrimaryMembersForWorktree(
   store: {
     getProjects?: Store['getProjects']
     getProjectHostSetups?: Store['getProjectHostSetups']
+    getRepos?: Store['getRepos']
     getRepo: Store['getRepo']
   },
   repo: Repo
@@ -84,14 +83,21 @@ export function resolveProjectPrimaryMembersForWorktree(
   const resolved: Omit<ResolvedWorktreeMember, 'segment'>[] = []
   let anchorIndex = -1
 
+  const anchorHostId = getRepoExecutionHostId(repo)
   for (const member of project.members) {
-    const linkedRepo = member.repoId ? store.getRepo(member.repoId) : undefined
+    const linkedRepo = member.repoId
+      ? (store
+          .getRepos?.()
+          .find(
+            (candidate) =>
+              candidate.id === member.repoId && getRepoExecutionHostId(candidate) === anchorHostId
+          ) ?? store.getRepo(member.repoId))
+      : undefined
     if (member.repoId && !linkedRepo) {
       throw new Error(
         `Project member "${member.displayName}" (${member.repoId}) is not registered on this host`
       )
     }
-    const anchorHostId = getRepoExecutionHostId(repo)
     if (linkedRepo && getRepoExecutionHostId(linkedRepo) !== anchorHostId) {
       throw new Error(
         `Project member "${member.displayName}" belongs to a different host than "${repo.displayName}"`
@@ -157,7 +163,7 @@ async function rollbackCompanions(items: readonly CompanionRollback[]): Promise<
   for (const item of items.toReversed()) {
     try {
       if (item.kind === 'folder') {
-        await fs.unlink(item.checkoutPath)
+        await removeSymlinkOrJunction(item.checkoutPath)
       } else {
         await runTaskFolderGit(item.sourcePath, [
           'worktree',
@@ -223,28 +229,25 @@ export async function materializeCompanionMembersForWorktree(args: {
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
       if (companion.kind === 'folder') {
-        try {
-          const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
-          await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
-          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
+        const linked = await fs
+          .symlink(
+            companion.sourcePath,
             checkoutPath,
-            relativePath: companion.segment
-          })
-        } catch {
-          members.push({
-            memberId: companion.memberId,
-            displayName: companion.displayName,
-            kind: 'folder',
-            sourcePath: companion.sourcePath,
-            checkoutPath: companion.sourcePath,
-            relativePath: companion.segment
-          })
+            process.platform === 'win32' ? 'junction' : 'dir'
+          )
+          .then(() => true)
+          .catch(() => false)
+        if (linked) {
+          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
         }
+        members.push({
+          memberId: companion.memberId,
+          displayName: companion.displayName,
+          kind: 'folder',
+          sourcePath: companion.sourcePath,
+          checkoutPath: linked ? checkoutPath : companion.sourcePath,
+          relativePath: companion.segment
+        })
         extraRoots.push(companion.sourcePath)
         continue
       }

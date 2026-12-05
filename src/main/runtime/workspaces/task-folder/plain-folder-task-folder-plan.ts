@@ -15,6 +15,7 @@ import {
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
+import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
 type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1]
 
@@ -72,6 +73,12 @@ export async function resolvePlainFolderTaskRootPath(args: {
   return { taskRootPath: candidate, branchName }
 }
 
+function pathsOverlap(left: string, right: string): boolean {
+  const a = left.toLowerCase()
+  const b = right.toLowerCase()
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+}
+
 export function resolvePlainFolderMemberRelativePath(
   anchorPath: string,
   member: ResolvedWorktreeMember,
@@ -82,11 +89,20 @@ export function resolvePlainFolderMemberRelativePath(
   const rel = path.relative(normalizedAnchor, normalizedMember)
   const isInsideAnchor =
     Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel) && rel !== '.'
-  const candidateBase = isInsideAnchor ? rel.replaceAll('\\', '/') : member.segment
-  let candidate = candidateBase
+  const preferred = isInsideAnchor ? rel.replaceAll('\\', '/') : member.segment
+  const hasOverlap = (candidate: string): boolean => {
+    for (const existing of usedPaths) {
+      if (pathsOverlap(candidate, existing)) {
+        return true
+      }
+    }
+    return false
+  }
+  const base = hasOverlap(preferred) ? member.segment : preferred
+  let candidate = base
   let suffix = 2
-  while (usedPaths.has(candidate.toLowerCase())) {
-    candidate = `${candidateBase}-${suffix}`
+  while (hasOverlap(candidate)) {
+    candidate = `${base}-${suffix}`
     suffix += 1
   }
   usedPaths.add(candidate.toLowerCase())
@@ -125,4 +141,45 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     branchName,
     baseBranch: args.baseBranch
   })
+}
+
+export function taskFolderMetaFields(
+  materialized: {
+    taskFolderId: string
+    taskFolderRoot: string
+    members: TaskFolderMemberCheckout[]
+  } | null
+): Partial<{
+  taskFolderId: string
+  taskFolderRoot: string
+  taskFolderMembers: TaskFolderMemberCheckout[]
+}> {
+  return materialized
+    ? {
+        taskFolderId: materialized.taskFolderId,
+        taskFolderRoot: materialized.taskFolderRoot,
+        taskFolderMembers: materialized.members
+      }
+    : {}
+}
+
+/** Runs `persist` and rolls back a materialized plain-folder TaskFolder if persistence throws. */
+export async function persistWithTaskFolderRollback<T>(
+  materialized: { taskFolderRoot: string; members: TaskFolderMemberCheckout[] } | null,
+  persist: () => T
+): Promise<T> {
+  try {
+    return persist()
+  } catch (error) {
+    if (materialized) {
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: materialized.taskFolderRoot,
+        members: materialized.members,
+        anchorCheckoutPath: '',
+        force: true,
+        deleteBranch: true
+      }).catch(() => undefined)
+    }
+    throw error
+  }
 }

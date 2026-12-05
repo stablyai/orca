@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { FolderScanGroupMigrationState } from './folder-scan-group-project-migration'
 import {
   autoMigrateHookFreeFolderScanGroups,
@@ -34,6 +35,7 @@ function buildBaseState(
     projectHostSetups: [],
     projectGroups: [],
     folderWorkspaces: [],
+    worktreeMeta: {},
     ...overrides
   }
 }
@@ -42,13 +44,27 @@ describe('folder-scan ProjectGroup migration to Multi-Repo Project', () => {
   it('auto-migrates hook-free folder-scan groups, preserves manual groups, and skips groups with custom hooks', () => {
     const cleanRoot = makeTempDir('orca-mig-clean-')
     const yamlHookRoot = makeTempDir('orca-mig-yaml-')
-    fs.writeFileSync(
-      path.join(yamlHookRoot, 'orca.yaml'),
-      'scripts:\n  setup: echo "custom"\n',
-      'utf8'
-    )
+    const hookedGroup = {
+      id: 'grp-yaml-hook',
+      name: 'Legacy Hooked',
+      parentPath: yamlHookRoot,
+      parentGroupId: null,
+      createdFrom: 'folder-scan' as const,
+      tabOrder: 2,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1
+    }
 
     const state = buildBaseState({
+      ui: {
+        trustedOrcaHooks: {
+          [projectGroupHookTrustKey(hookedGroup)]: {
+            setup: { contentHash: 'abc123', approvedAt: 1 }
+          }
+        }
+      },
       projectGroups: [
         {
           id: 'grp-clean',
@@ -144,14 +160,20 @@ describe('folder-scan ProjectGroup migration to Multi-Repo Project', () => {
     const anchorRepo = state.repos.find((r) => r.path === cleanRoot)
     expect(anchorRepo?.kind).toBe('folder')
     expect(state.projects).toHaveLength(1)
+    expect(state.projects?.[0]?.id).toBe(`repo:${anchorRepo?.id}`)
+    expect(state.projectHostSetups?.[0]?.id).toBe(anchorRepo?.id)
     expect(state.projects?.[0]?.members?.map((m) => m.displayName)).toEqual([
       'Acme Platform',
       'api',
       'web'
     ])
-    // Existing FolderWorkspace re-parented to projectId without data loss.
-    expect(state.folderWorkspaces?.[0]?.projectId).toBe(state.projects?.[0]?.id)
-    expect(state.folderWorkspaces?.[0]?.projectGroupId).toBe('')
+    // Existing FolderWorkspace migrated into native worktreeMeta under anchorRepo without data loss.
+    expect(state.folderWorkspaces).toHaveLength(0)
+    const migratedWorktreeMeta = Object.values(state.worktreeMeta ?? {}).find(
+      (meta) => meta.displayName === 'Parent session'
+    )
+    expect(migratedWorktreeMeta?.displayName).toBe('Parent session')
+    expect(migratedWorktreeMeta?.projectId).toBe(state.projects?.[0]?.id)
     // Original child repos are preserved (ungrouped, never deleted).
     expect(state.repos.find((r) => r.id === 'repo-api')?.projectGroupId).toBeNull()
     expect(state.repos.find((r) => r.id === 'repo-web')?.projectGroupId).toBeNull()
