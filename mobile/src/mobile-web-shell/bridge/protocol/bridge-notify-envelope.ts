@@ -5,6 +5,7 @@ import { BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS } from '../native-capabilities/brid
 import { BRIDGE_BACK_CLAIM_NOTIFY } from '../page-lifecycle/bridge-page-back'
 import { BRIDGE_PAGE_LOCATION } from '../page-lifecycle/bridge-page-location'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
+import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS } from '../page-lifecycle/bridge-connector-return'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
 import {
   BRIDGE_SIDE_STRIP_COVER_NOTIFY,
@@ -147,7 +148,9 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     covered: z.boolean(),
     // Optional, so older shells read it as a plain cover.
     free: BridgeSideStripFreeSchema.optional()
-  })
+  }),
+  // Whole-state claim of connector sources this page awaits, behind the `connectorReturn` grant.
+  z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS })
 ])
 
 export type BridgeNotifyMessage = z.infer<typeof BridgeNotifySchema>

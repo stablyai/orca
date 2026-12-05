@@ -1,5 +1,9 @@
 import type { DesktopBound } from './bridge-host-verdict-hold'
 import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
+import type {
+  ConnectorLinkDeepLink,
+  ConnectorLinkSource
+} from '../../../../src/shared/connectors/connector-return-link-url'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalKeyId,
@@ -143,6 +147,8 @@ export type BridgeHostOptions = {
     inputOwner?: string,
     toolbar?: BridgeTerminalToolbar
   ) => void
+  /** Connector sources this document is actively waiting on (empty once no trip waits or document ends). */
+  onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
   /**
    * The page applied a one-shot route param and is asking for it to be erased (ruling 34), naming
    * the value it applied. The holder of that param compares before it clears: a tap that has moved
@@ -187,6 +193,8 @@ export type BridgeHost = {
   /** Tells a page that reads it that the app is leaving the foreground, or is back from the
    *  background (it answers through onPageSwapSafe); nothing for older pages. */
   sendAppFrame: (frame: BridgeAppFrame) => void
+  /** Hands the page one "Open Orca" connector return link. False for older pages or an undeliverable view. */
+  sendConnectorReturn: (link: ConnectorLinkDeepLink) => boolean
   // Transfer the session’s Back state on client-driven host rebuild; the mounted page never reclaims it. Ending sessions simply discard it.
   readSessionBack: () => BridgeSessionBack
   dispose: () => void

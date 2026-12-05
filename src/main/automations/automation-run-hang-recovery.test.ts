@@ -16,6 +16,9 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import { ensureStructuredAgentSessionHost } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 import { installOnJournal } from '../runtime/agent-session/installation/structured-agent-session-host-assembly'
+import { recordStructuredAgentSessionHostInstallRefusal } from '../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../runtime/session-tabs/chat/structured-session-create-support'
+import { journalOpenRefusalError } from '../native-chat/agent-session-journal/replay/journal-open-failure'
 
 vi.mock('electron', () => ({
   app: {
@@ -442,6 +445,101 @@ describe('a run that never launches', () => {
     }
   )
 
+  it('bounds startup restoration when the early record-store open wedges, and absorbs an already-refused open without retrying', async () => {
+    const ensureHost = vi.fn(async (request?: { installWaitMs?: number }) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: install reads only these; its other steps are mocked above
+      const deps = {
+        resolveClaudeAuthPolicy: () => null,
+        resolveLaunchArgs: () => [],
+        logger: { warn: () => {}, error: () => {} },
+        stateDirectory: testState.dir
+      } as never
+      await ensureStructuredAgentSessionHost(deps, request)
+    })
+    // Minimal prototype harness exercising the real startup restoration state machine.
+    const makeHarness = (startup: unknown) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prototype harness only exercises prepareStructuredAgentSessionStartupRestoration
+      Object.assign(
+        Object.create(OrcaRuntimeWithGetStructuredAgentSessionCreateSupport.prototype),
+        {
+          structuredAgentSessionStartupOpen: startup,
+          structuredAgentSessionStartupRestorePromise: null,
+          continueAfterStartupRestoration: (p: Promise<void>) => p,
+          ensureStructuredAgentSessionHost: ensureHost,
+          refreshMobileSessionPtyRecords: vi.fn(async () => {})
+        }
+      ) as OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
+
+    // 1. A wedged startup.opened promise must time out under the awake deadline and never trigger a late install.
+    let resolveWedged!: () => void
+    const wedgedOpen = new Promise<void>((resolve) => {
+      resolveWedged = resolve
+    })
+    const wedgedHarness = makeHarness({
+      legacySessionTabIds: [],
+      persisted: true,
+      opened: wedgedOpen
+    })
+    const restoring = wedgedHarness.prepareStructuredAgentSessionStartupRestoration()
+    const timedOut = expect(restoring).rejects.toThrow(
+      'The chat host did not start within 120 s. Still waiting on: opening chat record store.'
+    )
+    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
+    await timedOut
+    expect(ensureHost).not.toHaveBeenCalled()
+    resolveWedged()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(ensureHost).not.toHaveBeenCalled()
+
+    // 2. When startup.opened finishes near the deadline, host install shares the remaining budget and abandons cleanly.
+    let resolveSlow!: () => void
+    const slowOpen = new Promise<void>((resolve) => {
+      resolveSlow = resolve
+    })
+    recordStoreOpens.wedgeNext = true
+    const slowHarness = makeHarness({
+      legacySessionTabIds: [],
+      persisted: true,
+      opened: slowOpen
+    })
+    const restoringSlow = slowHarness.prepareStructuredAgentSessionStartupRestoration()
+    const slowTimedOut = expect(restoringSlow).rejects.toThrow(
+      'The chat host did not start within 120 s. Still waiting on: opening chat record store.'
+    )
+    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS - 10_000)
+    resolveSlow()
+    await vi.advanceTimersByTimeAsync(11_000)
+    await slowTimedOut
+    expect(ensureHost).toHaveBeenCalledTimes(1)
+    expect(ensureHost.mock.calls[0]?.[0]).toEqual({ installWaitMs: 10_000 })
+    recordStoreOpens.finish()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(installOnJournal).not.toHaveBeenCalled()
+
+    // 3. A startup open that rejects (synchronously or while pending) with a refusal must be absorbed without retrying.
+    ensureHost.mockClear()
+    const refusal = journalOpenRefusalError(new Error('journal refused'))
+    recordStructuredAgentSessionHostInstallRefusal(refusal)
+    try {
+      let rejectPending!: (error: unknown) => void
+      const pendingRefusal = new Promise<void>((_resolve, reject) => {
+        rejectPending = reject
+      })
+      pendingRefusal.catch(() => {})
+      const refusedHarness = makeHarness({
+        legacySessionTabIds: [],
+        persisted: true,
+        opened: pendingRefusal
+      })
+      const restoringRefused = refusedHarness.prepareStructuredAgentSessionStartupRestoration()
+      rejectPending(refusal)
+      await expect(restoringRefused).resolves.toBeUndefined()
+      expect(ensureHost).not.toHaveBeenCalled()
+    } finally {
+      recordStructuredAgentSessionHostInstallRefusal(null)
+    }
+  })
+
   it('gives up on a wedged chat host install and lets the next caller install afresh', async () => {
     recordStoreOpens.wedgeNext = true
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: install reads only these; its other steps are mocked above
@@ -453,7 +551,9 @@ describe('a run that never launches', () => {
     } as never
 
     const wedged = ensureStructuredAgentSessionHost(deps)
-    const failed = expect(wedged).rejects.toThrow('The chat host did not start within 120 s.')
+    const failed = expect(wedged).rejects.toThrow(
+      'The chat host did not start within 120 s. Still waiting on: opening chat record store.'
+    )
     await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
     await failed
 

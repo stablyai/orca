@@ -22,8 +22,16 @@ export async function acpLaunchServers(
 ): Promise<{ mcpServers: McpServer[]; toolsKey?: string }> {
   const rawOrca = toolsOff ? [] : acpBotMcpServers(tools)
   const orca = launchContext
-    ? await wrapAntigravityAcpMcpServers(launchContext.agent, rawOrca, launchContext.dataDirectory)
+    ? await wrapAntigravityAcpMcpServers(
+        launchContext.agent,
+        rawOrca,
+        launchContext.dataDirectory,
+        {
+          botId: tools.botId
+        }
+      )
     : rawOrca
-  const mcpServers = [...orca, ...own.filter((one) => !orca.some((bot) => bot.name === one.name))]
+  const orcaNames = new Set(rawOrca.map((bot) => bot.name))
+  const mcpServers = [...orca, ...own.filter((one) => !orcaNames.has(one.name))]
   return { mcpServers, ...(ownRead ? { toolsKey: await mcpServerSetKey(orca) } : {}) }
 }
