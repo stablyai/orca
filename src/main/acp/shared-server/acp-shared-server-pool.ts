@@ -50,7 +50,6 @@ export class AcpSharedServerPool {
     let needsRefresh = false
     try {
       for (;;) {
-        this.assertOpen(input)
         if (needsRefresh) {
           needsRefresh = false
           currentAccountKey = await this.guard.refreshOpenAccount(
