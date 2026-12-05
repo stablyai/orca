@@ -40,6 +40,7 @@ const HEADER_ALIASES: Record<CsvColumn, readonly string[]> = {
 
 const COLUMNS: readonly CsvColumn[] = ['url', 'username', 'password', 'note', 'name']
 const NEXT_ADDRESS = /,(?=\s*[a-z][a-z\d+.-]*:\/\/)/i
+const NEXT_SCHEME_ITEM = /,\s*[a-z][a-z\d+.-]*:/i
 const HTTP_SCHEME = /^https?:\/\//i
 
 /**
@@ -143,11 +144,16 @@ function firstAddress(cell: string): string {
   }
   const rest = first.slice(schemeLength)
   const pathStart = rest.search(/[/?#]/)
-  const authority = pathStart === -1 ? rest : rest.slice(0, pathStart)
+  const fullAuthority = pathStart === -1 ? rest : rest.slice(0, pathStart)
+  // A later address without `//`, such as `,mailto:x@b.test`, ends this one before its `@` is read
+  // as userinfo. Only the authority is searched, so `https://a.test/x,y:z` keeps its path.
+  const nextItem = fullAuthority.search(NEXT_SCHEME_ITEM)
+  const authority = nextItem === -1 ? fullAuthority : fullAuthority.slice(0, nextItem)
   // The URL parser allows a comma in a host, but no real site has one.
   // Index scans instead of a backtracking regex keep crafted cells linear.
   const hostComma = authority.indexOf(',', authority.lastIndexOf('@') + 1)
-  return hostComma === -1 ? first : first.slice(0, schemeLength + hostComma)
+  const end = hostComma === -1 ? nextItem : hostComma
+  return end === -1 ? first : first.slice(0, schemeLength + end)
 }
 
 function exceedsLimits(row: BrowserPasswordCsvRow): boolean {

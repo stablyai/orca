@@ -7,7 +7,9 @@ describe('parseBrowserPasswordCsv url cell', () => {
     ['Bitwarden, port', 'https://a.test:8443,https://b.test', 'https://a.test:8443'],
     ['Bitwarden, no scheme', 'https://a.test,b.test/c', 'https://a.test'],
     ['Proton Pass', 'https://a.test, https://b.test', 'https://a.test'],
-    ['comma in the first path', 'https://a.test/x,y,https://b.test', 'https://a.test/x,y']
+    ['comma in the first path', 'https://a.test/x,y,https://b.test', 'https://a.test/x,y'],
+    ['later address without //', 'https://a.test,mailto:x@b.test', 'https://a.test'],
+    ['scheme-like text in the first path', 'https://a.test/x,y:z', 'https://a.test/x,y:z']
   ])('keeps only the first address: %s', (_case, cell, url) => {
     const result = parseBrowserPasswordCsv(
       `login_uri,login_username,login_password\n"${cell}",alice,pw`
