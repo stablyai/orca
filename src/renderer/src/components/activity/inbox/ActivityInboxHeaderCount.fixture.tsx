@@ -6,12 +6,41 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
+import { withOpenedEntry } from './activity-inbox-opened'
+import { THREADS } from '../sidebar/activity-inbox-v1-data-fixture'
 
-// Counting reads only `gone`, so placeholder rows stand in for real ones.
-function fakeEntries(count: number, gone: boolean): Pick<ActivityInboxEntry, 'gone'>[] {
-  return Array.from({ length: count + (gone ? 1 : 0) }, (_, index) =>
-    index === count ? { gone: true } : {}
+// Counting only reads retention flags, so placeholder rows stand in for real ones.
+function fakeEntries(
+  count: number,
+  gone: boolean,
+  openedOnly: boolean
+): Pick<ActivityInboxEntry, 'gone' | 'openedOnly'>[] {
+  const rows: Pick<ActivityInboxEntry, 'gone' | 'openedOnly'>[] = Array.from(
+    { length: count },
+    () => ({})
   )
+  if (gone) {
+    rows.push({ gone: true })
+  }
+  if (openedOnly) {
+    const waiting = THREADS[1]
+    rows.push(
+      ...withOpenedEntry(
+        [],
+        {
+          kind: 'agent',
+          key: `agent:${waiting.paneKey}`,
+          at: waiting.latestTimestamp,
+          thread: waiting,
+          ask: true,
+          read: !waiting.unread,
+          bot: null
+        },
+        [{ ...waiting, currentAgentState: 'working', currentAgentEntry: null }]
+      )
+    )
+  }
+  return rows
 }
 
 // The sidebar's narrowest width, and a common one.
@@ -22,6 +51,8 @@ type PreviewState = {
   unreadsOnly?: boolean
   pending?: boolean
   gone?: boolean
+  openedOnly?: boolean
+  showCount?: boolean
 }
 
 function ActivityHeader({
@@ -29,7 +60,9 @@ function ActivityHeader({
   count,
   unreadsOnly = false,
   pending = false,
-  gone = false
+  gone = false,
+  openedOnly = false,
+  showCount = true
 }: PreviewState & { width: number }) {
   const [countTarget, setCountTarget] = useState<HTMLSpanElement | null>(null)
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
@@ -41,8 +74,12 @@ function ActivityHeader({
         activityOptionsTarget={setActionsTarget}
         activityCountTarget={setCountTarget}
       />
-      {pending ? null : (
-        <ActivityInboxHeaderCount rows={fakeEntries(count, gone)} target={countTarget} />
+      {!showCount ? null : (
+        <ActivityInboxHeaderCount
+          rows={fakeEntries(count, gone, openedOnly)}
+          target={countTarget}
+          pending={pending}
+        />
       )}
       {actionsTarget
         ? createPortal(
@@ -94,3 +131,6 @@ export const overNinetyNineUnreads = fixtureAt({ count: 240, unreadsOnly: true }
 export const loading = fixtureAt({ count: 12, pending: true })
 export const gone = fixtureAt({ count: 12, gone: true })
 export const onlyGone = fixtureAt({ count: 0, gone: true })
+export const openedOnly = fixtureAt({ count: 12, openedOnly: true })
+export const onlyOpened = fixtureAt({ count: 0, openedOnly: true })
+export const before = fixtureAt({ count: 12, showCount: false })

@@ -379,7 +379,7 @@ export default function ActivityInbox({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
-      {itemsPending ? null : <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} />}
+      <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} pending={itemsPending} />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
