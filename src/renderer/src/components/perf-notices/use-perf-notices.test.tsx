@@ -25,7 +25,11 @@ it('stops after three failed history reads and shows the notice after refocus an
   vi.useFakeTimers({ now: Date.now() + 15 * minute })
   setPresenceGated(false)
   const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
-  vi.stubGlobal('api', { memory: { readPerfNoticeSignals: async () => null } })
+  vi.stubGlobal('api', {
+    memory: { readPerfNoticeSignals: async () => null },
+    ui: { set: async () => {} }
+  })
+  useAppStore.setState({ codexHistoryCleanupNoticeSeen: false })
   const read = vi.mocked(callRuntimeRpc)
   read.mockRejectedValueOnce(new Error('worker exited'))
   read.mockRejectedValueOnce(new Error('worker unavailable'))
