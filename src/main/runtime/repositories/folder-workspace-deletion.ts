@@ -1,8 +1,3 @@
-import {
-  getConnectionExecutionHostId,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
@@ -26,7 +21,7 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   discardUnsavedDrafts?: boolean
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
-  assertNoLiveChildWorker?: (targetId: string, hostId?: ExecutionHostId) => void
+  assertNoLiveChildWorker?: (targetId: string) => void
 }
 
 function hasUnsavedDraft(
@@ -106,12 +101,8 @@ export async function deleteFolderWorkspaceRow(
   try {
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
-      if (!options.allowBotHome && options.assertNoLiveChildWorker) {
-        let hostId = parseExecutionHostId(workspace.executionHostId)?.id
-        try {
-          hostId ??= getConnectionExecutionHostId(deps.resolveFolderConnectionId(workspace))
-        } catch {}
-        options.assertNoLiveChildWorker(worktreeId, hostId)
+      if (!options.allowBotHome) {
+        options.assertNoLiveChildWorker?.(worktreeId)
       }
       const group = store
         .getProjectGroups?.()

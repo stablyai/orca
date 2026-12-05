@@ -208,8 +208,22 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
     expect((await runRm(`id:${settledParent.id}`)).result.removed).toBe(true)
     expect(existsSync(settledParent.path)).toBe(false)
 
-    // Unreadable/throwing orchestration DB fails open with a warning (never "Could not verify").
+    // Unreadable/throwing orchestration DB fails open with a warning (never "Could not verify"),
+    // and childless removals skip opening or querying the orchestration DB altogether.
+    const childless = addWorktree('childless-no-db')
+    const getDbSpy = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+    expect((await runRm(`id:${childless.id}`)).result.removed).toBe(true)
+    expect(getDbSpy).not.toHaveBeenCalled()
+    getDbSpy.mockRestore()
+
     const dbErrParent = addWorktree('db-err-parent')
+    const dbErrChild = addWorktree('db-err-child')
+    linkChild(
+      store,
+      { id: dbErrParent.id, instanceId: 'db-err-parent' },
+      { id: dbErrChild.id, instanceId: 'db-err-child' }
+    )
+    runtime.registerPty('pty-db-err-child', dbErrChild.id)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(runtime, 'getExistingOrchestrationDb').mockImplementation(() => {
       throw new Error('unable to open database file')
@@ -401,16 +415,18 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
 it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and deleteLostContact', async () => {
   const { store, db, runtime, addWorktree } = await setupFixture()
   try {
-    // 1. Folder workspace parent refused until child worker exits (allowBotHome skips).
+    // 1. Folder workspace parent (including cross-host SSH folder & project-group delete) refused until child worker exits.
     const group = store.createProjectGroup({
       name: 'Group',
       parentPath: testState.dir,
+      connectionId: 'ssh-folder-box',
       createdFrom: 'manual'
     })
     const folder = store.createFolderWorkspace({
       projectGroupId: group.id,
       name: 'Parent Folder',
-      folderPath: testState.dir
+      folderPath: testState.dir,
+      connectionId: 'ssh-folder-box'
     })
     const folderChild = addWorktree('folder-child')
     store.setFolderParentLineage(hostWorktreeTarget({ id: folderChild.id, hostId: 'local' }), {
@@ -431,7 +447,18 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       worktreeId: folderChild.id,
       handle: folderHandle
     })
+    // Structured-worker row in the same DB must not trigger structured refusal lookups or false blocks.
+    insertWorker(db, {
+      dispatchId: 'structured-ctx',
+      taskId: 'task-structured',
+      state: 'ready',
+      worktreeId: folderChild.id,
+      handle: 'dispatch:structured-ctx'
+    })
     await expect(runtime.deleteFolderWorkspace(folder.id)).rejects.toThrow(
+      'Cannot remove Parent Folder: child workspace folder-child has a running worker (task task-folder).'
+    )
+    await expect(runtime.deleteProjectGroup(group.id)).rejects.toThrow(
       'Cannot remove Parent Folder: child workspace folder-child has a running worker (task task-folder).'
     )
     const botFolder = store.createFolderWorkspace({
@@ -503,6 +530,31 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       instanceId: 'win-parent-2'
     })
     expect(() => runtime.assertNoLiveChildWorker('repo::c:/liveparent', 'local')).not.toThrow()
+
+    // Legacy upgraded profile with only worktreeLineageById (no workspaceLineageByChildKey mirror) still refuses.
+    const legacyParent = addWorktree('legacy-parent')
+    const legacyChild = addWorktree('legacy-child')
+    linkChild(
+      store,
+      { id: legacyParent.id, instanceId: 'legacy-parent' },
+      { id: legacyChild.id, instanceId: 'legacy-child' }
+    )
+    store.removeWorkspaceLineage(
+      (row) => row.childWorkspaceKey === worktreeWorkspaceKey(legacyChild.id)
+    )
+    runtime.registerPty('pty-legacy-child', legacyChild.id)
+    const legacyHandle = (await runtime.listTerminals(`id:${legacyChild.id}`, 10)).terminals[0]!
+      .handle
+    insertWorker(db, {
+      dispatchId: 'legacy-ctx',
+      taskId: 'task-legacy',
+      state: 'ready',
+      worktreeId: legacyChild.id,
+      handle: legacyHandle
+    })
+    expect(() => runtime.assertNoLiveChildWorker(legacyParent.id, 'local')).toThrow(
+      LiveChildWorkerRemovalRefusalError
+    )
 
     // 4. deleteLostContact classifies refusal definitely even if a workspace label quotes a PTY marker.
     expect(
