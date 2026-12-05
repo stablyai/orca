@@ -31561,7 +31561,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
-      "mentionPlaceholder": "Pergunte qualquer coisa, @ para mencionar bots ou arquivos, / para comandos",
+      "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",
       "mentionMissing": "Este bot não existe mais; esta mensagem não o alcançará",
       "mentionStateTitle": "{{name}}: {{why}}",

@@ -2492,7 +2492,8 @@
       "open": "Open document",
       "needsNewerOrca": "Opening Office documents needs a newer version.",
       "noViewer": "No app on this phone can open this document",
-      "tooLarge": "Files larger than 256 MB can’t be opened on the phone"
+      "tooLarge": "Files larger than 256 MB can’t be opened on the phone",
+      "attachmentNeedsUpdate": "Update Orca Mobile to open chat attachments in another app."
     },
     "fileExplorerRow": {
       "loading": "Loading…",
@@ -3659,7 +3660,12 @@
       "reason": "Reason: ",
       "needsAccessTo": "Needs access to: ",
       "planFile": "Plan file: {{filePath}}",
-      "newerVersionRequired": "This request needs a newer version of Orca."
+      "newerVersionRequired": "This request needs a newer version of Orca.",
+      "denyAndSend": "Deny and send",
+      "sendAndKeepPlanning": "Send and keep planning",
+      "declineWords": "Or tell {{agent}} what to do instead…",
+      "declineWordsPlan": "Or tell {{agent}} what to change…",
+      "declineWordsHint": "Your note goes with {{option}}"
     },
     "promptCard": {
       "terminalExplanation": "Answer this OMP question in the terminal.",
@@ -4663,6 +4669,12 @@
     "tidyUpOff": {
       "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
       "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
+    },
+    "attachmentPreview": {
+      "tooLarge": "This file is too large to preview.",
+      "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
+      "hostUpdateFeature": "Attachment previews need a newer version.",
+      "loading": "Loading attachment…"
     }
   },
   "sourceControl": {
@@ -6844,7 +6856,6 @@
         "replyTo": "Reply to {{name}}…",
         "replyingTo": "Replying to:",
         "showLess": "Show less",
-        "fileOnComputer": "Open {{name}} on your computer.",
         "hideReplyingTo": "Hide"
       },
       "link": {

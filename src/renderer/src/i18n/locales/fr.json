@@ -28571,7 +28571,7 @@
       "emptySubtitle": "Posez n’importe quelle question à {{name}}. Il se souvient de l’essentiel d’un chat à l’autre.",
       "nothingToReport": "Rien à signaler",
       "mentionPaused": "En pause",
-      "mentionPlaceholder": "Posez une question, @ pour mentionner des bots ou des fichiers, / pour les commandes",
+      "mentionPlaceholder": "Posez une question, @ ou /",
       "mentionLabel": "Bot mentionné : {{name}}",
       "mentionMissing": "Ce bot n’existe plus ; ce message ne lui parviendra pas",
       "mentionStateTitle": "{{name}} : {{why}}",

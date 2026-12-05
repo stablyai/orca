@@ -1,5 +1,3 @@
-import { realpath } from 'node:fs/promises'
-import path from 'node:path'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
@@ -10,6 +8,12 @@ import type {
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/observations/structured-agent-session-host-current-work'
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
+import {
+  normalizeWorkspaceWslDistro,
+  resolveWorkspaceScope,
+  workspaceScopesOverlap,
+  type WorkspaceScope
+} from './rewind-checkpoint-workspace-fence'
 
 export type StructuredAgentSessionRewindCheckpoints = {
   captureTurnBaseline: (
@@ -37,25 +41,6 @@ export type StructuredAgentSessionRewindCheckpoints = {
     upstream?: StructuredAgentSessionHostDeps['observeCommittedRows']
   ) => NonNullable<StructuredAgentSessionHostDeps['observeCommittedRows']>
   deleteSessionCheckpoints: (sessionId: string) => Promise<void>
-}
-
-function pathContains(parent: string, child: string): boolean {
-  const relative = path.relative(parent, child)
-  return (
-    relative === '' ||
-    (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`))
-  )
-}
-
-async function resolveNormalizedPath(target: string, wslDistro: string | null): Promise<string> {
-  if (wslDistro) {
-    return target.replace(/\/+$/, '') || '/'
-  }
-  try {
-    return await realpath(target)
-  } catch {
-    return path.resolve(target)
-  }
 }
 
 export function createStructuredAgentSessionRewindCheckpoints(
@@ -119,7 +104,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
     const { deps, sessions, conversationDelivery, runtimeState, clientDelivery } = readHost()
     const targetRecord = deps.store.getRecord(excludingSessionId)
     const targetWorkspaceId = targetRecord?.location.workspaceId
-    let targetNormalized: string | null = null
+    const targetDistro = normalizeWorkspaceWslDistro(cwd, wslDistro)
+    let targetScope: WorkspaceScope | null = null
     const candidateSessionIds = new Set<string>([
       ...sessions.keys(),
       ...(runtimeState.startFlights?.startingSessionIds() ?? [])
@@ -132,7 +118,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         continue
       }
       const otherRecord = deps.store.getRecord(otherId)
-      if (!otherRecord || (otherRecord.location.wslDistro ?? null) !== wslDistro) {
+      if (!otherRecord) {
         continue
       }
       // Filter directory overlap BEFORE querying journal current work so unrelated chats pay zero reads.
@@ -143,17 +129,22 @@ export function createStructuredAgentSessionRewindCheckpoints(
         if (!otherDir) {
           continue
         }
+        if (normalizeWorkspaceWslDistro(otherDir.cwd, otherDir.wslDistro) !== targetDistro) {
+          continue
+        }
         if (otherDir.cwd === cwd) {
           overlaps = true
         } else {
-          targetNormalized ??= await resolveNormalizedPath(cwd, wslDistro)
-          const otherNormalized = await resolveNormalizedPath(otherDir.cwd, wslDistro)
-          overlaps = wslDistro
-            ? targetNormalized === otherNormalized ||
-              targetNormalized.startsWith(`${otherNormalized}/`) ||
-              otherNormalized.startsWith(`${targetNormalized}/`)
-            : pathContains(targetNormalized, otherNormalized) ||
-              pathContains(otherNormalized, targetNormalized)
+          targetScope ??= await resolveWorkspaceScope(cwd, wslDistro, {
+            resolveWslTopLevel: true,
+            resolveWslRealPath: true,
+            ...(signal ? { signal } : {})
+          })
+          const otherScope = await resolveWorkspaceScope(otherDir.cwd, otherDir.wslDistro, {
+            resolveWslRealPath: true,
+            ...(signal ? { signal } : {})
+          })
+          overlaps = workspaceScopesOverlap(targetScope, otherScope)
         }
       }
       if (!overlaps) {
@@ -185,17 +176,25 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const shouldCapture =
         skipSnapshot !== true &&
         Boolean(record && deps.agents.registration(record.provider)?.definition.capabilities.rewind)
+      const workspaceId = record?.location.workspaceId
       if (!shouldCapture) {
         if (service?.hasActiveRestore()) {
           const dir = await resolveSessionDirectory(sessionId)
-          if (dir) {
-            await service.waitForWorkspaceRestore(dir.cwd, dir.wslDistro, signal)
-          }
+          await service.waitForWorkspaceRestore(
+            dir?.cwd ?? null,
+            dir?.wslDistro ?? null,
+            signal,
+            sessionId,
+            workspaceId
+          )
         }
         return
       }
       const dir = await resolveSessionDirectory(sessionId)
       if (!dir) {
+        if (service?.hasActiveRestore() && workspaceId !== undefined) {
+          await service.waitForWorkspaceRestore(null, null, signal, sessionId, workspaceId)
+        }
         return
       }
       await getService().captureTurnBaseline({
@@ -203,6 +202,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         itemId: agentJournalSubmissionKey(clientMessageId),
         cwd: dir.cwd,
         wslDistro: dir.wslDistro,
+        ...(workspaceId !== undefined ? { workspaceId } : {}),
         signal
       })
     },
@@ -210,8 +210,16 @@ export function createStructuredAgentSessionRewindCheckpoints(
       getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
     preflightRestoreForRewind: (sessionId, itemId) =>
       getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy }),
-    restoreForRewind: (sessionId, itemId, operationId) =>
-      getService().restoreForRewind({ sessionId, itemId, operationId, isWorkspaceBusy }),
+    restoreForRewind: (sessionId, itemId, operationId) => {
+      const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
+      return getService().restoreForRewind({
+        sessionId,
+        itemId,
+        operationId,
+        ...(workspaceId !== undefined ? { workspaceId } : {}),
+        isWorkspaceBusy
+      })
+    },
     pruneAfterRewind: (sessionId, removedItemIds) =>
       getService().pruneAfterRewind(sessionId, removedItemIds),
     wrapObserveCommittedRows: (upstream) => (sessionId, journal, rows) => {

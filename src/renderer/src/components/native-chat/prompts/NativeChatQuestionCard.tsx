@@ -371,6 +371,7 @@ export function NativeChatQuestionCard({
               ) : null}
               {questionAllowsOther ? (
                 <NativeChatQuestionAnswerField
+                  step={index}
                   multiline={freeTextInput?.multiline === true}
                   value={otherText[index] ?? ''}
                   chosen={currentTypedAnswerChosen}

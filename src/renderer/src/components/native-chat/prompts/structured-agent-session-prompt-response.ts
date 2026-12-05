@@ -27,7 +27,11 @@ export async function respondToStructuredAgentSessionPrompt({
   const promptTarget = { itemId: item.itemId, expectedRevision: item.revision }
   let fields: Record<string, unknown>
   if (response.kind === 'option') {
-    fields = { ...promptTarget, optionId: response.optionId }
+    fields = {
+      ...promptTarget,
+      optionId: response.optionId,
+      ...(response.feedback !== undefined ? { feedback: response.feedback } : {})
+    }
   } else if (
     // Files were offered only by a host that takes them, so a failed probe must not drop them.
     answers.some((answer) => answer.attachments?.length) ||

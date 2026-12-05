@@ -6866,7 +6866,6 @@
         "replyTo": "Responder a {{name}}…",
         "replyingTo": "En respuesta a:",
         "showLess": "Mostrar menos",
-        "fileOnComputer": "Abre {{name}} en tu ordenador.",
         "hideReplyingTo": "Ocultar"
       },
       "link": {
