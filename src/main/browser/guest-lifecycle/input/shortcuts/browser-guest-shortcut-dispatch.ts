@@ -242,6 +242,8 @@ export function forwardGuestShortcutInput(
     } else {
       renderer.send('ui:jumpToTabIndex', action.index)
     }
+  } else if (action?.type === 'jumpToBotIndex') {
+    renderer.send('ui:jumpToBotIndex', action.index)
   } else if (action?.type === 'dictationKeyDown') {
     if (!forwardsDictation) {
       return false

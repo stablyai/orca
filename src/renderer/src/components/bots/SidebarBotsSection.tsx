@@ -21,6 +21,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
+import { setVisibleBotShortcutTargets } from '@/lib/keyboard/bot-number-shortcuts'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
@@ -137,6 +138,17 @@ export function SidebarBotsSection({
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
   const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  // Publish the drawn order so Ctrl+1–9 addresses exactly what this section shows.
+  useLayoutEffect(() => {
+    setVisibleBotShortcutTargets(
+      entries.map((entry) =>
+        entry.kind === 'bot'
+          ? { kind: 'bot', bot: entry.bot }
+          : { kind: 'group', group: entry.group }
+      )
+    )
+    return () => setVisibleBotShortcutTargets(null)
+  }, [entries])
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
