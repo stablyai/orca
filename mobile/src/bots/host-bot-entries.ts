@@ -42,15 +42,14 @@ import {
   listedHostBotGroups
 } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
-import { readersRows } from './mobile-bot-row-line'
+import { mobileBotRowNeedsYou, readersRows } from './mobile-bot-row-line'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
-import { hostBotListingAsleep, mobileBotRowNeedsYou } from './mobile-bot-row-line'
-import { hostBotListingActivityAt } from './host-bot-listing-activity'
+import { hostBotListingActivityAt, hostBotListingEntryActivity } from './host-bot-listing-activity'
 
 export type HostBotSectionInputs = {
   sortBy?: WorkspaceSortBy
@@ -336,12 +335,8 @@ export function drawHostBotEntries(
         // A down host's bots carry no live mark.
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
-      activity: {
-        asleep: hostBotListingAsleep(offline, preview, botFacts.line, [drawnHome, ...lines]),
-        needsYou: !offline && (preview.attention || asking),
-        working: !offline && status === 'working',
-        activityAt: Math.max(latestChat, hostBotListingActivityAt([home.row, ...statusWorkers]))
-      }
+      // prettier-ignore
+      activity: hostBotListingEntryActivity(offline, preview, botFacts.line, [drawnHome, ...lines], asking, status, latestChat, [home.row, ...statusWorkers])
     })
   }
   return { drawn, listed, total: entries.length }
