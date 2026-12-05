@@ -36,6 +36,8 @@ export const hostJournal: ChatModelWaitJournal = {
           return
         }
         if (running && !current.changed.has(running.item.itemId)) {
+          // The tool scan reads changes committed while the running turn was being looked up.
+          current.changed.clear()
           onItems([running.item])
           await journal.reads.visitItems(
             { kinds: ['tool-call'], running: true, outputs: 'preview', signal },

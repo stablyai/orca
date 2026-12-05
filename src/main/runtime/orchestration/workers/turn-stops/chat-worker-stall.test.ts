@@ -405,13 +405,28 @@ it.each([false, true])(
       { kind: 'turn', turnId: 'turn-1', state: 'running' },
       { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
-    await session.journal.appendItem(
-      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-1', ordinal: 1 },
-      { ...toolCall('running'), name: 'mcp__index__search', callId: 'call-1' },
-      { fence, ownerFence: fence, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
-    )
+    const toolKey = {
+      provider: 'codex',
+      threadId: HOST_TEST_THREAD,
+      turnId: 'turn-1',
+      ordinal: 1
+    } as const
+    const tool = { ...toolCall('running'), name: 'mcp__index__search', callId: 'call-1' }
+    const toolContext = {
+      fence,
+      ownerFence: fence,
+      turnScope: { kind: 'turn', turnItemId: turn.itemId }
+    } as const
+    await session.journal.appendItem(toolKey, tool, toolContext)
     setStructuredAgentSessionHost(rig.host)
-    const running = vi.spyOn(session.journal.reads, 'runningTurn')
+    const readRunningTurn = session.journal.reads.runningTurn
+    const running = vi
+      .spyOn(session.journal.reads, 'runningTurn')
+      .mockImplementationOnce(async (signal) => {
+        const result = await readRunningTurn(signal)
+        await session.journal.appendItem(toolKey, { ...tool, output }, toolContext)
+        return result
+      })
     const visit = vi.spyOn(session.journal.reads, 'visitItems')
     if (seedFault) {
       visit.mockRejectedValueOnce(new Error('temporary journal read failure'))
