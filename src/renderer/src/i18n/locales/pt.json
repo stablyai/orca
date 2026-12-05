@@ -32176,6 +32176,9 @@
     "caughtUpDetail": "Agentes esperando por você, bots com tarefas para você e trabalho concluído aparecem aqui. Agentes em execução permanecem nos cartões de espaço de trabalho.",
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
-    "toDo": "A fazer"
+    "toDo": "A fazer",
+    "rowCount_one": "{{count}} item",
+    "rowCount_many": "{{count}} itens",
+    "rowCount_other": "{{count}} itens"
   }
 }

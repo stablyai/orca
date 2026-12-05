@@ -30839,6 +30839,7 @@
     "caughtUpDetail": "返信待ちの Agent、対応が必要なボットのタスク、完了した作業がここに表示されます。実行中の Agent はワークスペースカードに表示されます。",
     "itemNeedsYou": "要対応",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
-    "toDo": "要対応"
+    "toDo": "要対応",
+    "rowCount_other": "{{count}} 件"
   }
 }
