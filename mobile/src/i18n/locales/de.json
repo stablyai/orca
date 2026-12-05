@@ -1388,6 +1388,13 @@
       "stillFailing": "Nach dem erneuten Verbinden weiterhin fehlerhaft.",
       "needsNewerOrca": "Orca auf {{host}} aktualisieren, um hier MCP-Server zu verwalten.",
       "pasteHintCopyLink": "Der Browser konnte nicht automatisch geöffnet werden. Tippe auf „Link kopieren“, öffne den Link in deinem Browser und füge dann die endgültige Adresse hier ein."
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} hat genehmigt:",
+      "changesLead": "{{reviewer}} hat Änderungen angefordert:",
+      "commentedLead": "{{reviewer}} hat kommentiert:",
+      "comments_one": "{{count}} Kommentar",
+      "comments_other": "{{count}} Kommentare"
     }
   },
   "common": {

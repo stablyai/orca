@@ -1388,6 +1388,13 @@
       "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
       "allow": "İzin ver",
       "notNow": "Şimdi değil"
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} onayladı:",
+      "changesLead": "{{reviewer}} değişiklik istedi:",
+      "commentedLead": "{{reviewer}} yorum yaptı:",
+      "comments_one": "{{count}} yorum",
+      "comments_other": "{{count}} yorum"
     }
   },
   "common": {

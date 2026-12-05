@@ -1431,6 +1431,14 @@
       "serverAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
       "allow": "Permitir",
       "notNow": "Ahora no"
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} aprobó",
+      "changesLead": "{{reviewer}} pidió cambios en",
+      "commentedLead": "{{reviewer}} comentó en",
+      "comments_one": "{{count}} comentario",
+      "comments_many": "{{count}} comentarios",
+      "comments_other": "{{count}} comentarios"
     }
   },
   "common": {

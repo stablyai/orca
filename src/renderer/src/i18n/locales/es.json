@@ -22760,6 +22760,14 @@
         "goneNotAdded": "Las notas sobre {{name}} no se añadieron.",
         "closeAdds": "Se añaden a tu mensaje al cerrar",
         "closeAndAdd": "Cerrar y añadir las notas al mensaje"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} aprobó",
+        "changesLead": "{{reviewer}} pidió cambios en",
+        "commentedLead": "{{reviewer}} comentó en",
+        "comments_one": "{{count}} comentario",
+        "comments_many": "{{count}} comentarios",
+        "comments_other": "{{count}} comentarios"
       }
     },
     "tab": {

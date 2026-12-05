@@ -23309,6 +23309,13 @@
         "goneNotAdded": "{{name}} için notlar eklenmedi.",
         "closeAdds": "Kapattığınızda mesajınıza eklenir",
         "closeAndAdd": "Kapat ve notları mesaja ekle"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} onayladı:",
+        "changesLead": "{{reviewer}} değişiklik istedi:",
+        "commentedLead": "{{reviewer}} yorum yaptı:",
+        "comments_one": "{{count}} yorum",
+        "comments_other": "{{count}} yorum"
       }
     },
     "tab": {

@@ -22513,6 +22513,12 @@
         "goneNotAdded": "{{name}}의 메모가 추가되지 않았습니다.",
         "closeAdds": "닫으면 메시지에 추가됩니다",
         "closeAndAdd": "닫고 메모를 메시지에 추가"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} 님이 승인:",
+        "changesLead": "{{reviewer}} 님이 변경 요청:",
+        "commentedLead": "{{reviewer}} 님이 댓글:",
+        "comments_other": "댓글 {{count}}개"
       }
     },
     "tab": {

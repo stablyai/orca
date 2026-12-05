@@ -3,6 +3,7 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // Owns the host's CI-line watches apart from the chat host: they start once startup settles, so a
 // PR is watched whether or not any chat was opened.
 
+import { PRReviewWatch } from '../../../github/pr-watch/pr-review-watch'
 import { PRWatchService } from '../../../github/pr-watch/pr-watch-service'
 import type { PRWatchWorkspace } from '../../../github/pr-watch/pr-watch-types'
 import type { JournalWriterCommit } from '../../../native-chat/agent-session-journal/journal-writer-changes'
@@ -30,6 +31,7 @@ let admitted = false
 let admittedDeps: PRWatchRuntimeDeps | null = null
 let starting: Promise<void> | null = null
 let running: PRWatchService | null = null
+let reviews: PRReviewWatch | null = null
 
 /** The open chat's journal, if any: the publication feed hands a new observer it at once. */
 function openChatJournal(chatId: string): AgentSessionJournal | null {
@@ -104,6 +106,16 @@ export function startPRWatchRuntime(
       }
       throw error
     }
+    // Reviews ride on the reads the CI-line watch schedules, once it is up.
+    if (running === service) {
+      reviews = new PRReviewWatch({
+        database: prWatchStorage(journalDatabase),
+        watched: (prKey) => service.activeCandidate(prKey),
+        owe: (chatId) => service.owe(chatId),
+        logger: deps.logger
+      })
+      reviews.start()
+    }
   })().catch((error: unknown) => {
     // A stopped run's failure must not clear a newer run's start.
     if (startedIn === generation) {
@@ -131,6 +143,8 @@ export function resumePRWatchRuntime(): void {
 /** Before the journal database closes; the next start rebuilds from the saved tables. */
 export function stopPRWatchRuntime(): void {
   generation += 1
+  reviews?.stop()
+  reviews = null
   running?.stop()
   running = null
   starting = null

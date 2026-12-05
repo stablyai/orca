@@ -1385,6 +1385,12 @@
       "stillFailing": "다시 연결한 후에도 실패합니다.",
       "needsNewerOrca": "여기에서 MCP 서버를 관리하려면 {{host}}의 Orca를 업데이트하세요.",
       "pasteHintCopyLink": "브라우저를 자동으로 열 수 없습니다. “링크 복사”를 탭하고 브라우저에서 연 다음, 최종 주소를 여기에 다시 붙여넣으세요."
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} 님이 승인:",
+      "changesLead": "{{reviewer}} 님이 변경 요청:",
+      "commentedLead": "{{reviewer}} 님이 댓글:",
+      "comments_other": "댓글 {{count}}개"
     }
   },
   "common": {

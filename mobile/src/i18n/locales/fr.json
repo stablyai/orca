@@ -1431,6 +1431,14 @@
         "handedOff": "Transféré",
         "task": "Tâche"
       }
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} a approuvé",
+      "changesLead": "{{reviewer}} a demandé des modifications sur",
+      "commentedLead": "{{reviewer}} a commenté",
+      "comments_one": "{{count}} commentaire",
+      "comments_many": "{{count}} commentaires",
+      "comments_other": "{{count}} commentaires"
     }
   },
   "common": {

@@ -22255,6 +22255,12 @@
         "goneNotAdded": "{{name}} 的备注未添加。",
         "closeAdds": "关闭时会添加到你的消息",
         "closeAndAdd": "关闭并将备注添加到消息"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} 批准了",
+        "changesLead": "{{reviewer}} 请求修改",
+        "commentedLead": "{{reviewer}} 评论了",
+        "comments_other": "{{count}} 条评论"
       }
     },
     "tab": {

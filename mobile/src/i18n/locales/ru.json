@@ -1474,6 +1474,15 @@
       "youAllowedForSession": "Вы разрешили <tool>{{tool}}</tool> на эту сессию",
       "youDenied": "Вы отклонили <tool>{{tool}}</tool>",
       "youAnswered": "Ваш ответ на <tool>{{tool}}</tool>: <answer>{{answer}}</answer>"
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} одобрил(а)",
+      "changesLead": "{{reviewer}} запросил(а) изменения в",
+      "commentedLead": "{{reviewer}} прокомментировал(а)",
+      "comments_one": "{{count}} комментарий",
+      "comments_few": "{{count}} комментария",
+      "comments_many": "{{count}} комментариев",
+      "comments_other": "{{count}} комментария"
     }
   },
   "common": {
