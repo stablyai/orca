@@ -82,7 +82,7 @@ A workspace under your home is yours, however it got there; moving it out only m
 ### Bots on a computer paired to this one
 
 - On a paired server, `ORCA bot list` also lists connected paired computers and the bots each lets you ask; ask one with `ORCA orchestration send --on-client <computer> --to bot:<id> ...`.
-- A bot it doesn't list may decline you; ask your owner to @-mention it in your chat from that computer.
+- No bots listed means either that computer has no active bots, or its owner hasn't let this server's agents message its bots yet; the owner checks both in Settings → Bots → Messages from other computers on that computer. An @-mention only names a bot; it grants nothing.
 
 What to ask is yours to decide. A suggested starting point, to adapt or skip:
 

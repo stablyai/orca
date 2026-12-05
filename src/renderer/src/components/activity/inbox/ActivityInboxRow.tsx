@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -11,6 +11,22 @@ export type ActivityInboxRowPick = {
   label: string
   /** `range` extends the pick from the last ticked row (shift-click). */
   onToggle: (range: boolean) => void
+}
+
+// Seam-straddle offset (-top-3.5 = -14px) plus 2px shadow clearance above the row inside its clip ancestor.
+const SEAM_HEADROOM_PX = 16
+
+const VERTICAL_CLIP_VALUES = new Set(['auto', 'scroll', 'hidden', 'clip'])
+
+function findVerticalClipAncestor(element: HTMLElement): HTMLElement | null {
+  let current = element.parentElement
+  while (current) {
+    if (VERTICAL_CLIP_VALUES.has(getComputedStyle(current).overflowY)) {
+      return current
+    }
+    current = current.parentElement
+  }
+  return null
 }
 
 /**
@@ -31,6 +47,7 @@ export function ActivityInboxRow({
   readLabel,
   pick,
   actions,
+  isFirst = false,
   selected,
   popupExpanded,
   popupControlsId,
@@ -47,14 +64,17 @@ export function ActivityInboxRow({
   context: React.ReactNode
   /** A short tag by the time, for a row that stays until you act on it, unlike the read-or-clear rest. */
   badge?: string
-  /** News draws unread (bold) or read (dimmed); to-dos pass nothing and always draw at full weight. */
+  /** News draws unread (semibold title) or read (medium title), at full colour either way, as the agent list
+   *  does; to-dos pass nothing and always draw unread. */
   readState?: 'unread' | 'read'
   /** Read by screen readers with the row; news rows only. */
   readLabel?: string
   /** Present on rows that can be picked for a bulk action; the checkbox takes the avatar's place while picking. */
   pick?: ActivityInboxRowPick
-  /** Hover actions (read/unread, clear); they cover the time while shown. */
+  /** Hover actions (read/unread, clear); straddle the top seam on rows with headroom, else inset over the time. */
   actions?: React.ReactNode
+  /** First row in the list: keeps hover actions inset so the pill never clips at the top edge. */
+  isFirst?: boolean
   /** The row you have open: drawn like the selected workspace card. */
   selected: boolean
   /** Defined on bot-item rows that open an anchored quick-reply popover instead of switching workspaces. */
@@ -64,12 +84,119 @@ export function ActivityInboxRow({
 }): React.JSX.Element {
   const isPopupRow = popupExpanded !== undefined
   const read = readState === 'read'
+  const hasActions = actions !== undefined
+  const localRowRef = useRef<HTMLDivElement | null>(null)
+  const activeFlagsRef = useRef({ hovered: false, focused: false })
+  const [active, setActive] = useState(false)
+  const [nearViewportTop, setNearViewportTop] = useState(false)
+  const insetActions = isFirst || nearViewportTop
+
+  const setRowRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      localRowRef.current = node
+      if (typeof ref === 'function') {
+        ref(node)
+      } else if (ref) {
+        ref.current = node
+      }
+    },
+    [ref]
+  )
+
+  const syncViewportHeadroom = useCallback(
+    (rowEl: HTMLDivElement): void => {
+      if (!hasActions || isFirst) {
+        return
+      }
+      const clipAncestor = findVerticalClipAncestor(rowEl)
+      const nextNearTop =
+        clipAncestor !== null &&
+        rowEl.getBoundingClientRect().top - clipAncestor.getBoundingClientRect().top <
+          SEAM_HEADROOM_PX
+      setNearViewportTop((current) => (current === nextNearTop ? current : nextNearTop))
+    },
+    [hasActions, isFirst]
+  )
+
+  // Keep placement fresh if the scroller moves while this single row is hovered or focused; zero listeners when idle.
+  useEffect(() => {
+    if (!active || !hasActions || isFirst) {
+      return
+    }
+    const rowEl = localRowRef.current
+    if (!rowEl) {
+      return
+    }
+    const clipAncestor = findVerticalClipAncestor(rowEl)
+    if (!clipAncestor) {
+      return
+    }
+    const update = (): void => {
+      const nextNearTop =
+        rowEl.getBoundingClientRect().top - clipAncestor.getBoundingClientRect().top <
+        SEAM_HEADROOM_PX
+      setNearViewportTop((current) => (current === nextNearTop ? current : nextNearTop))
+    }
+    update()
+    clipAncestor.addEventListener('scroll', update, { passive: true })
+    return () => {
+      clipAncestor.removeEventListener('scroll', update)
+    }
+  }, [active, hasActions, isFirst])
+
   return (
     <div
-      ref={ref}
+      ref={setRowRef}
       role="listitem"
       data-activity-inbox-key={rowKey}
       data-activity-inbox-item-row-controls={isPopupRow ? 'true' : undefined}
+      onPointerEnter={
+        hasActions && !isFirst
+          ? (event) => {
+              activeFlagsRef.current.hovered = true
+              syncViewportHeadroom(event.currentTarget)
+              setActive(true)
+            }
+          : undefined
+      }
+      onPointerLeave={
+        hasActions && !isFirst
+          ? () => {
+              activeFlagsRef.current.hovered = false
+              if (!activeFlagsRef.current.focused) {
+                setActive(false)
+              }
+            }
+          : undefined
+      }
+      onFocus={
+        hasActions && !isFirst
+          ? (event) => {
+              // Portaled popovers bubble React focus events through the row; ignore focus outside the row DOM.
+              if (event.currentTarget.contains(event.target)) {
+                activeFlagsRef.current.focused = true
+                syncViewportHeadroom(event.currentTarget)
+                setActive(true)
+              }
+            }
+          : undefined
+      }
+      onBlur={
+        hasActions && !isFirst
+          ? (event) => {
+              if (
+                event.relatedTarget instanceof Node &&
+                event.currentTarget.contains(event.relatedTarget)
+              ) {
+                return
+              }
+              activeFlagsRef.current.focused = false
+              if (!activeFlagsRef.current.hovered) {
+                setActive(false)
+              }
+            }
+          : undefined
+      }
       className="group/inbox-row relative pb-0.5"
     >
       <button
@@ -90,7 +217,6 @@ export function ActivityInboxRow({
           <span
             className={cn(
               'mt-0.5 inline-flex size-4 shrink-0 items-center justify-center',
-              read && 'opacity-60',
               pick && 'group-data-[picking=true]/inbox:invisible',
               pick?.picked && 'invisible'
             )}
@@ -102,7 +228,7 @@ export function ActivityInboxRow({
               <span
                 className={cn(
                   'block min-w-0 flex-1 truncate text-[13px] leading-5',
-                  read ? 'font-medium text-foreground/70' : 'font-semibold text-foreground'
+                  read ? 'font-medium text-foreground' : 'font-semibold text-foreground'
                 )}
               >
                 {title}
@@ -114,25 +240,18 @@ export function ActivityInboxRow({
                 </span>
               ) : null}
               {timestamp === undefined ? null : (
-                <RowTime timestamp={timestamp} coveredOnHover={actions !== undefined} />
+                <RowTime
+                  timestamp={timestamp}
+                  coveredOnHover={actions !== undefined && insetActions}
+                />
               )}
             </span>
             {line ? (
-              <span
-                className={cn(
-                  'line-clamp-2 min-w-0 break-words text-[13px] leading-5',
-                  read ? 'text-muted-foreground' : 'text-foreground/80'
-                )}
-              >
+              <span className="line-clamp-2 min-w-0 break-words text-[13px] leading-5 text-foreground/80">
                 {line}
               </span>
             ) : null}
-            <span
-              className={cn(
-                'flex min-w-0 items-center gap-1.5 pt-0.5 text-[11px]',
-                read ? 'text-muted-foreground/80' : 'text-muted-foreground'
-              )}
-            >
+            <span className="flex min-w-0 items-center gap-1.5 pt-0.5 text-[11px] text-muted-foreground">
               <span className="inline-flex shrink-0 items-center">{contextIcon}</span>
               <span className="truncate">{context}</span>
             </span>
@@ -158,7 +277,13 @@ export function ActivityInboxRow({
         </span>
       ) : null}
       {actions ? (
-        <span className="absolute top-1 right-1.5 hidden items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-xs group-focus-within/inbox-row:flex group-hover/inbox-row:flex group-data-[picking=true]/inbox:!hidden">
+        <span
+          data-activity-inbox-actions-placement={insetActions ? 'inset' : 'seam'}
+          className={cn(
+            'absolute right-1.5 hidden items-center gap-0.5 rounded-lg border border-border bg-popover p-px shadow-sm group-focus-within/inbox-row:flex group-hover/inbox-row:flex group-data-[picking=true]/inbox:!hidden',
+            insetActions ? 'top-1' : '-top-3.5'
+          )}
+        >
           {actions}
         </span>
       ) : null}

@@ -54,6 +54,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.earlierOperations',
   // "Rewind to here"; phones offer it only where AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY says so.
   'agentSession.rewind',
+  // File-checkpoint availability for "Rewind files too"; gated on AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY.
+  'agentSession.rewindCheckpoint',
   // History's interrupted-chats banner and its Resume all; phones gate on agent-session.restart-resume.phone.v1.
   'agentSession.restartResumable',
   'agentSession.restartContinue',

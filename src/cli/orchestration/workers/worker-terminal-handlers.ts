@@ -10,10 +10,11 @@ import {
 } from './worker-release-agent-view'
 import type { WorkerStopReceipt } from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import {
-  getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
@@ -165,6 +166,8 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
         `invalid --terminal-state '${terminalState}', expected one of: ${WORKER_TERMINAL_LIST_STATES.join(', ')}`
       )
     }
+    const cursor = getPresentStringFlag(flags, 'cursor')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     const scope = await resolveWorkerListRunScope(flags, cwd, client)
     const requiresCurrentListSemantics =
       flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
@@ -174,8 +177,8 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       terminalState,
       ...(flags.has('include-remote') ? { includeRemote: true } : {}),
       on: getOptionalStringFlag(flags, 'on'),
-      cursor: getOptionalStringFlag(flags, 'cursor'),
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+      cursor,
+      limit
     })
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(

@@ -10,11 +10,12 @@ export function mayNameFolderWorkspace(selector: string): boolean {
 /**
  * path: and name: also name folder workspaces. The runtime's matcher (opted in) answers with the
  * folder's key, which every command accepts; an older runtime ignores the opt-in and keeps its
- * repo-only meaning. A miss is left for the command to report.
+ * repo-only meaning. A miss is normally left for the command to report.
  */
 export async function resolveFolderWorkspaceSelector(
   selector: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  options: { requireMatch?: boolean } = {}
 ): Promise<string> {
   if (!mayNameFolderWorkspace(selector)) {
     return selector
@@ -27,7 +28,11 @@ export async function resolveFolderWorkspaceSelector(
     const { id } = shown.result.worktree
     return parseWorkspaceKey(id)?.type === 'folder' ? id : selector
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'selector_not_found') {
+    if (
+      !options.requireMatch &&
+      error instanceof RuntimeClientError &&
+      error.code === 'selector_not_found'
+    ) {
       return selector
     }
     throw error
