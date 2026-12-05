@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { DefaultBranchHiddenNotice } from './DefaultBranchHiddenNotice'
+import { ProjectsListScrollEndSpacer } from './projects-list-bottom-inset'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
@@ -38,19 +39,19 @@ export const hidden = defineFixture({
   width: 280,
   store: baseStore('refs/heads/main'),
   render: () => (
-    <div className="bg-worktree-sidebar py-2">
+    <div className="relative h-16 bg-worktree-sidebar">
       <DefaultBranchHiddenNotice />
     </div>
   )
 })
 
-export const narrow = defineFixture({ ...hidden, width: 200 })
+export const narrow = defineFixture({ ...hidden, width: 220 })
 
 export const longBranch = defineFixture({
-  width: 200,
+  width: 220,
   store: baseStore(`refs/heads/${LONG_DEFAULT_BRANCH}`),
   render: () => (
-    <div className="bg-worktree-sidebar py-2">
+    <div className="relative h-16 bg-worktree-sidebar">
       <DefaultBranchHiddenNotice />
     </div>
   )
@@ -66,53 +67,57 @@ export const afterShow = defineFixture({
   }
 })
 
-export const afterShowNarrow = defineFixture({ ...afterShow, width: 200 })
+export const afterShowNarrow = defineFixture({ ...afterShow, width: 220 })
 
 const MANY_WORKTREES = Array.from({ length: 22 }, (_, i) => `feature/worktree-${i + 1}`)
 
 function SidebarAlignmentPreview(): React.JSX.Element {
   return (
     <aside className="flex h-[320px] flex-col bg-worktree-sidebar text-worktree-sidebar-foreground">
-      <DefaultBranchHiddenNotice />
-      <div
-        role="listbox"
-        aria-label="Workspaces list"
-        className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-y-auto pb-2"
-      >
+      <div data-sidebar-projects-list="" className="relative flex min-h-0 flex-1 flex-col">
         <div
-          className="flex h-7 w-full items-center gap-1.5 pr-2 text-2xs font-medium text-muted-foreground"
-          style={{ paddingLeft: 10 }}
+          role="listbox"
+          aria-label="Workspaces list"
+          className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-y-auto"
         >
-          <span className="inline-block size-3.5 shrink-0" aria-hidden="true" />
-          <span data-testid="pinned-title">Pinned</span>
-        </div>
-        {MANY_WORKTREES.map((name, idx) => (
-          <button
-            key={name}
-            type="button"
-            className="mx-1 flex h-8 w-[calc(100%-8px)] items-center gap-2 rounded-md pl-[26px] pr-2 text-left text-xs hover:bg-worktree-sidebar-accent"
-          >
-            <span
-              data-testid={idx === 0 ? 'first-avatar' : undefined}
-              className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-3xs font-semibold"
+          {MANY_WORKTREES.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className="mx-1 flex h-8 w-[calc(100%-8px)] items-center gap-2 rounded-md pl-[26px] pr-2 text-left text-xs hover:bg-worktree-sidebar-accent"
             >
-              P
-            </span>
-            <span className="min-w-0 flex-1 truncate">{name}</span>
-          </button>
-        ))}
+              <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-3xs font-semibold">
+                P
+              </span>
+              <span className="min-w-0 flex-1 truncate">{name}</span>
+            </button>
+          ))}
+          <ProjectsListScrollEndSpacer />
+        </div>
+        <DefaultBranchHiddenNotice />
       </div>
+      <div className="h-9 shrink-0 border-t border-worktree-sidebar-border" />
     </aside>
   )
 }
 
-export const sidebarAlignment = defineFixture({
+export const overList = defineFixture({
   width: 280,
   store: baseStore('refs/heads/main'),
   render: () => <SidebarAlignmentPreview />
 })
 
-export const sidebarAlignmentNarrow = defineFixture({ ...sidebarAlignment, width: 200 })
+export const overListNarrow = defineFixture({ ...overList, width: 220 })
+
+/** Scrolled to the end: the last row sits above the toast instead of under it. */
+export const overListScrolledToEnd = defineFixture({
+  ...overList,
+  interact: async (frame) => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const list = frame.querySelector<HTMLElement>('[role="listbox"]')
+    list?.scrollTo({ top: list.scrollHeight })
+  }
+})
 
 export const shownHint = defineFixture({
   width: 280,

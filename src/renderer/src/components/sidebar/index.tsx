@@ -274,7 +274,6 @@ function Sidebar({
               <LocalGitToolchainScanBanner />
               <StartupWorktreeRefreshStatus />
               <WorktreeCardsIntroNotice />
-              <DefaultBranchHiddenNotice />
             </>
           )}
           <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>
@@ -288,6 +287,7 @@ function Sidebar({
               onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
               projectsCollapseTarget={projectsCollapseTarget}
             />
+            {projectsCollapsed ? null : <DefaultBranchHiddenNotice />}
           </SidebarProjectsListSlot>
           {projectsCollapsed ? null : <WslMovedProjectsSection />}
           {projectsCollapsed ? null : <HiddenProjectsSection />}

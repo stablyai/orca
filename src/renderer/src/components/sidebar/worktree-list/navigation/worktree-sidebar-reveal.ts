@@ -4,6 +4,7 @@ import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
+import { readProjectsListBottomInset } from '../../workspace-visibility/projects-list-bottom-inset'
 
 const WORKTREE_REVEAL_TOP_CLEARANCE = 6
 export const WORKTREE_SIDEBAR_REVEAL_TOP_INSET =
@@ -80,16 +81,21 @@ export function getRevealTargetBounds(
 export function getScrollTopToRevealBounds(
   container: HTMLElement,
   bounds: SidebarRevealBounds,
-  topInset = 0
+  topInset = 0,
+  bottomInset = 0
 ): number | null {
   const viewportTopInset = Math.max(0, Math.min(container.clientHeight, topInset))
+  const viewportBottomInset = Math.max(
+    0,
+    Math.min(container.clientHeight - viewportTopInset, bottomInset)
+  )
   const viewportTop = container.scrollTop + viewportTopInset
-  const viewportBottom = container.scrollTop + container.clientHeight
+  const viewportBottom = container.scrollTop + container.clientHeight - viewportBottomInset
   if (bounds.start < viewportTop) {
     return bounds.start - viewportTopInset
   }
   if (bounds.end > viewportBottom) {
-    return bounds.end - container.clientHeight
+    return bounds.end - container.clientHeight + viewportBottomInset
   }
   return null
 }
@@ -100,11 +106,12 @@ export function getRevealBoundsVisibility(
   bounds: SidebarRevealBounds
 ): 'full' | 'partial' | 'hidden' {
   const topInset = getPinnedHeaderRevealInset(container)
-  if (getScrollTopToRevealBounds(container, bounds, topInset) === null) {
+  const bottomInset = readProjectsListBottomInset(container)
+  if (getScrollTopToRevealBounds(container, bounds, topInset, bottomInset) === null) {
     return 'full'
   }
   const viewportTop = container.scrollTop + Math.min(container.clientHeight, topInset)
-  const viewportBottom = container.scrollTop + container.clientHeight
+  const viewportBottom = container.scrollTop + container.clientHeight - bottomInset
   return bounds.end > viewportTop && bounds.start < viewportBottom ? 'partial' : 'hidden'
 }
 
@@ -134,15 +141,17 @@ export function revealElementInScrollContainer(
             header.getBoundingClientRect().bottom - containerTop + WORKTREE_REVEAL_TOP_CLEARANCE
         )
       )
+  // A floating toast over the list's bottom edge hides rows the same way a sticky header does.
+  const bottomInset = readProjectsListBottomInset(container)
   const leadingHeight = Math.max(
     0,
-    container.clientHeight - Math.min(container.clientHeight, topInset)
+    container.clientHeight - Math.min(container.clientHeight, topInset) - bottomInset
   )
   const leadingBounds =
     bounds.end - bounds.start > leadingHeight
       ? { start: bounds.start, end: bounds.start + leadingHeight }
       : bounds
-  const nextScrollTop = getScrollTopToRevealBounds(container, leadingBounds, topInset)
+  const nextScrollTop = getScrollTopToRevealBounds(container, leadingBounds, topInset, bottomInset)
   // Short sidebars can clip the entire Projects scroller despite an internally visible row.
   const outer = container.closest<HTMLElement>('[data-sidebar-content-viewport]')
   if (outer && outer !== container) {
