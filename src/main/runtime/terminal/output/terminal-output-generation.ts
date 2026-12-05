@@ -164,6 +164,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     })
   }
 
+  // Cap only while endpoint loss is pending: detached bytes never cross main's stream, whereas warm attaches can legitimately lead for in-flight frames.
   protected translateProviderSnapshotSequence(
     ptyId: string,
     providerSeq: number,

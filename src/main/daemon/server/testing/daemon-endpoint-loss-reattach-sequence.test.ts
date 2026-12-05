@@ -152,12 +152,34 @@ describe.skipIf(process.platform === 'win32')(
     let adapter: DaemonPtyAdapter
     let runtime: OrcaRuntimeService
     let sub: ControllableSubprocess
+    let outputTimestamp = 0
     const ptyId = 'pty-sta-23517'
     const worktreeId = 'repo-1::/workspace'
     const tabId = 'tab-sta-23517'
     const leafId = '11111111-1111-4111-8111-111111111111'
 
+    function bindAdapterOutput(receivedChunks: PublishedChunk[], onLoss?: () => void): void {
+      adapter.onData((payload) => {
+        const rawLength = payload.sequenceChars ?? payload.data.length
+        const seq = runtime.onPtyData(
+          payload.id,
+          payload.data,
+          ++outputTimestamp,
+          rawLength,
+          payload.transformed
+        )
+        receivedChunks.push({ data: payload.data, seq, rawLength })
+      })
+      if (onLoss) {
+        adapter.onWriteUnavailable((payload) => {
+          onLoss()
+          runtime.notePtyEndpointLoss(payload.id)
+        })
+      }
+    }
+
     beforeEach(async () => {
+      outputTimestamp = 0
       dir = mkdtempSync(join(tmpdir(), 'sta-23517-'))
       const socketPath = getDaemonSocketPath(dir)
       const tokenPath = join(dir, 'daemon.token')
@@ -195,24 +217,11 @@ describe.skipIf(process.platform === 'win32')(
       rmSync(dir, { recursive: true, force: true })
     })
 
-    it('re-anchors provider offset on completePaneAdoption after a stream socket drop so post-snapshot output is never dropped', async () => {
+    it('re-anchors provider offset on completePaneAdoption after consecutive socket drops so post-snapshot output is never dropped', async () => {
       const receivedChunks: PublishedChunk[] = []
       let writeUnavailableCount = 0
-
-      adapter.onData((payload) => {
-        const rawLength = payload.sequenceChars ?? payload.data.length
-        const seq = runtime.onPtyData(
-          payload.id,
-          payload.data,
-          Date.now(),
-          rawLength,
-          payload.transformed
-        )
-        receivedChunks.push({ data: payload.data, seq, rawLength })
-      })
-      adapter.onWriteUnavailable((payload) => {
+      bindAdapterOutput(receivedChunks, () => {
         writeUnavailableCount++
-        runtime.notePtyEndpointLoss(payload.id)
       })
 
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
@@ -256,6 +265,37 @@ describe.skipIf(process.platform === 'win32')(
         filterChunksAfterSnapshotBaseline({ seq: adopted!.result.snapshotSeq }, receivedChunks)
       ).toBe(newChunk1 + newChunk2)
 
+      // A second socket drop in a row re-arms the flag and re-anchors again without dropping new output.
+      destroyActiveDaemonSockets(server, 'control')
+      await expect.poll(() => writeUnavailableCount).toBe(2)
+
+      const secondDetachedText = 'SECOND_LOSS_DETACHED' // 20 chars -> daemon seq 99, main seq 54
+      sub.emitOutput(secondDetachedText)
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(54)
+
+      const secondAdopted = await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider: adapter,
+        connectionId: null,
+        spawnOptions: { cols: 80, rows: 24 },
+        owner: { tabId, leafId, ptyId },
+        worktreeId
+      })
+      expect(secondAdopted?.result.snapshot).toContain(secondDetachedText)
+      expect(secondAdopted?.result.snapshotSeq).toBe(54)
+
+      receivedChunks.length = 0
+      const postSecondLoss = 'AFTER_SECOND_RECOVERY' // 21 chars
+      sub.emitOutput(postSecondLoss)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(75)
+      expect(
+        filterChunksAfterSnapshotBaseline(
+          { seq: secondAdopted?.result.snapshotSeq },
+          receivedChunks
+        )
+      ).toBe(postSecondLoss)
+
       // Subsequent normal warm reattach stays aligned with the re-anchored offset.
       const reattachedAgain = await completePaneAdoption({
         runtime,
@@ -266,27 +306,14 @@ describe.skipIf(process.platform === 'win32')(
         owner: { tabId, leafId, ptyId },
         worktreeId
       })
-      expect(reattachedAgain?.result.snapshotSeq).toBe(54)
+      expect(reattachedAgain?.result.snapshotSeq).toBe(75)
     })
 
     it('re-anchors provider offset on executePtySpawn after a control socket drop so post-snapshot output is never dropped', async () => {
       const receivedChunks: PublishedChunk[] = []
       let writeUnavailableCount = 0
-
-      adapter.onData((payload) => {
-        const rawLength = payload.sequenceChars ?? payload.data.length
-        const seq = runtime.onPtyData(
-          payload.id,
-          payload.data,
-          Date.now(),
-          rawLength,
-          payload.transformed
-        )
-        receivedChunks.push({ data: payload.data, seq, rawLength })
-      })
-      adapter.onWriteUnavailable((payload) => {
+      bindAdapterOutput(receivedChunks, () => {
         writeUnavailableCount++
-        runtime.notePtyEndpointLoss(payload.id)
       })
 
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
@@ -331,21 +358,8 @@ describe.skipIf(process.platform === 'win32')(
     it('re-anchors provider offset for hidden-tab restore (snapshot.ts + provider-buffer-capture.ts) after a socket drop', async () => {
       const receivedChunks: PublishedChunk[] = []
       let writeUnavailableCount = 0
-
-      adapter.onData((payload) => {
-        const rawLength = payload.sequenceChars ?? payload.data.length
-        const seq = runtime.onPtyData(
-          payload.id,
-          payload.data,
-          Date.now(),
-          rawLength,
-          payload.transformed
-        )
-        receivedChunks.push({ data: payload.data, seq, rawLength })
-      })
-      adapter.onWriteUnavailable((payload) => {
+      bindAdapterOutput(receivedChunks, () => {
         writeUnavailableCount++
-        runtime.notePtyEndpointLoss(payload.id)
       })
 
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
@@ -398,18 +412,7 @@ describe.skipIf(process.platform === 'win32')(
 
     it('keeps normal warm reattach snapshotSeq unchanged when counters are aligned', async () => {
       const receivedChunks: PublishedChunk[] = []
-
-      adapter.onData((payload) => {
-        const rawLength = payload.sequenceChars ?? payload.data.length
-        const seq = runtime.onPtyData(
-          payload.id,
-          payload.data,
-          Date.now(),
-          rawLength,
-          payload.transformed
-        )
-        receivedChunks.push({ data: payload.data, seq, rawLength })
-      })
+      bindAdapterOutput(receivedChunks)
 
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
       runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)

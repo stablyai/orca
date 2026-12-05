@@ -143,6 +143,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected providerSequenceOffsetByPtyId = new Map<string, number>()
 
+  /** Initialized PTYs awaiting provider-offset re-anchor on their next continued attach after endpoint loss. */
   protected providerSequenceEndpointLossPtys = new Set<string>()
 
   /** The daemon's output count when main reattached to a running process, in the daemon's numbering. */
