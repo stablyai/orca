@@ -3668,7 +3668,6 @@
   "resourceManager": {
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
-    "memoryUnavailable": "Memory unavailable",
     "pty": {
       "count_one": "{{count}} PTY",
       "count_other": "{{count}} PTYs",
@@ -4231,7 +4230,9 @@
       "updatesCount_one": "{{count}} update",
       "updatesCount_other": "{{count}} updates",
       "updatesNeedAttention_one": "{{count}} update needs attention",
-      "updatesNeedAttention_other": "{{count}} updates need attention"
+      "updatesNeedAttention_other": "{{count}} updates need attention",
+      "wslUpdatesDeferred_one": "{{count}} update deferred",
+      "wslUpdatesDeferred_other": "{{count}} updates deferred"
     }
   },
   "tabHoverCard": {
