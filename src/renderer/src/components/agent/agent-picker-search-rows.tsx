@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react'
+import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { CommandItem } from '@/components/ui/command'
@@ -46,6 +46,19 @@ export type AgentLaunchSetupSearch = {
   choices?: readonly AgentPickerChoice[]
   /** Choices a search lists ahead of those rows, shown elsewhere when not searching. */
   searchChoices?: readonly AgentPickerChoice[]
+  /** The agents the results list, for the rail to mark. */
+  onMatches?: (agents: readonly string[]) => void
+}
+
+/** Tells the rail which agents the search lists, once per change of that set. */
+export function useReportAgentSearchMatches(
+  results: readonly AgentPickerSetup[],
+  agentResults: readonly AgentPickerEntry[],
+  onMatches: ((agents: readonly string[]) => void) | undefined
+) {
+  const agents = [...results.map((setup) => setup.entry), ...agentResults].map((e) => e.agent)
+  const key = [...new Set(agents)].join(' ')
+  useEffect(() => onMatches?.(key ? key.split(' ') : []), [key, onMatches])
 }
 
 export const choiceMatches = (choice: AgentPickerChoice, query: string) => {

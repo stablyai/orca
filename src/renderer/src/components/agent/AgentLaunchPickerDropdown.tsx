@@ -64,6 +64,10 @@ type AgentLaunchPickerDropdownProps = {
   choices?: readonly AgentPickerChoice[]
   /** A tile atop the agent rail, also listed by search; current when the form holds no agent. */
   blankTerminal?: AgentPickerChoice
+  /** Sizes the body in whole rows of this height, for a host with its own row height. */
+  rowPx?: number
+  /** A row under the setup, inside the body's height. */
+  footer?: ReactNode
 }
 
 /** A form's agent dropdown: the agent rail beside the shared setup card, then where the agent opens. */
@@ -83,6 +87,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   // A typed-in query seeds only the first pane; switching agents starts a clean search.
   const [switched, setSwitched] = useState(false)
   const [searching, setSearching] = useState(() => Boolean(props.initialQuery?.trim()))
+  const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
   const pane =
     entries.find((entry) => entry.agent === paneAgent) ??
     entries.find((entry) => entry.agent === agent) ??
@@ -119,6 +124,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     blankTerminal,
     defaultAgent: props.defaultAgent,
     onSetDefault: props.onSetDefault,
+    matchingAgents: searching ? matchingAgents : undefined,
     onSelect: (next) => {
       setTerminalPane(false)
       showPane(next)
@@ -139,12 +145,19 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       className="scrollbar-sleek flex min-h-0 flex-col overflow-x-hidden overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
       // Room for the rows around the rail: leading and trailing choices, effort, permission, Open as.
       style={{
-        height: agentPickerBodyHeight(
-          entries.length,
-          Boolean(blankTerminal),
-          AGENT_PICKER_FOOTER_ROW_HEIGHT *
-            (2 + (props.selectAgentOnTab ? 0 : 1.25) + (props.choices?.length ?? 0))
-        )
+        height: props.rowPx
+          ? agentPickerBodyHeight(
+              entries.length,
+              Boolean(blankTerminal),
+              props.rowPx * 2,
+              props.rowPx
+            )
+          : agentPickerBodyHeight(
+              entries.length,
+              Boolean(blankTerminal),
+              AGENT_PICKER_FOOTER_ROW_HEIGHT *
+                (2 + (props.selectAgentOnTab ? 0 : 1.25) + (props.choices?.length ?? 0))
+            )
       }}
       data-agent-launch-picker="true"
       onKeyDownCapture={returnToAgentRail}
@@ -187,10 +200,12 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           entry={pane}
           onShowAgent={showPane}
           onSearchQueryChange={(query) => setSearching(query.trim().length > 0)}
+          onSearchMatches={setMatchingAgents}
           frame={railPane.frame}
           searchSlot={railPane.searchSlot}
         />
       )}
+      {props.footer}
     </div>
   )
 }
@@ -213,6 +228,7 @@ function AgentLaunchPickerPane({
   onClose,
   onShowAgent,
   onSearchQueryChange,
+  onSearchMatches,
   frame,
   searchSlot
 }: AgentLaunchPickerDropdownProps & {
@@ -221,6 +237,7 @@ function AgentLaunchPickerPane({
   /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
   onShowAgent: (agent: Agent) => void
   onSearchQueryChange: (query: string) => void
+  onSearchMatches: (agents: readonly string[]) => void
   frame: (search: ReactNode) => ReactNode
   searchSlot: HTMLElement | null
 }) {
@@ -331,7 +348,8 @@ function AgentLaunchPickerPane({
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
         choices,
-        searchChoices: [...(leadingChoices ?? []), ...(blankTerminal ? [blankTerminal] : [])]
+        searchChoices: [...(leadingChoices ?? []), ...(blankTerminal ? [blankTerminal] : [])],
+        onMatches: onSearchMatches
       }}
       onDraftChange={(draft, edit) => {
         // Same as chats clears the permission through a choice edit, so a changed one counts too.

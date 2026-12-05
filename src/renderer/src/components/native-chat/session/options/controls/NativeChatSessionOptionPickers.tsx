@@ -31,6 +31,7 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
+import { HarnessSwitcherWarmUp } from './HarnessSwitcherEntries'
 import { harnessSwitchOptionsLabel } from './native-chat-harness-switcher-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -165,13 +166,15 @@ function SessionOptionPopover(props: {
           .filter(Boolean)
           .join(' · ')
       : (shownAgentLabel ?? t('components.native-chat.composer.modelAndEffort', 'Model and effort'))
-  const pendingSwitchHint = pendingSwitch
-    ? t(
-        'components.native-chat.harnessSwitch.pendingNextTurn',
-        'Switches to {{agent}} for your next message',
-        { agent: structuredAgentLabel(pendingSwitch.agent) }
-      )
-    : null
+  // A steer stays with the running agent, so the hint waits until a send would switch.
+  const pendingSwitchHint =
+    pendingSwitch && !harnessSwitch?.nextSendSteers
+      ? t(
+          'components.native-chat.harnessSwitch.pendingNextTurn',
+          'Switches to {{agent}} for your next message',
+          { agent: structuredAgentLabel(pendingSwitch.agent) }
+        )
+      : null
   const modelName =
     knownModel || pendingSwitch
       ? pillAccessibleName(modelTitle, baseTooltipLabel, t)
@@ -212,6 +215,9 @@ function SessionOptionPopover(props: {
 
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
+      {harnessSwitch && !harnessSwitch.entries ? (
+        <HarnessSwitcherWarmUp harnessSwitch={harnessSwitch} />
+      ) : null}
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
         agentLabel={shownAgentLabel}
@@ -297,12 +303,8 @@ function SessionOptionPopover(props: {
             <NativeChatHarnessSwitcherPopover
               harnessSwitch={harnessSwitch}
               model={model}
-              modelReason={modelReason}
               options={options}
-              pendingIds={pendingIds}
-              cliUpdate={props.cliUpdate}
               onSetOption={set}
-              onAction={act}
               onClose={() => setOpen(false)}
               onNotePick={focusReturn.notePick}
             />

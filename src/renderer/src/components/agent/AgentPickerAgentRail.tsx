@@ -68,18 +68,27 @@ const focusAfterRail = (rail: Element) => {
 const RAIL_ROW_HEIGHT = 30
 const RAIL_PADDING = 8
 const RAIL_DIVIDER_HEIGHT = 9
-const LIST_CAP_HEIGHT = '17rem'
+const LIST_CAP_PX = 272
+const LIST_CAP_HEIGHT = `${LIST_CAP_PX / 16}rem`
 export const AGENT_PICKER_FOOTER_ROW_HEIGHT = 41
 
 /**
  * The picker body's one height for every agent and state (full list, short list, loading, errors):
  * the whole rail, or the list cap if taller, plus room for the rows under it.
  */
-export function agentPickerBodyHeight(agents: number, blankTerminal: boolean, footerPx: number) {
+export function agentPickerBodyHeight(
+  agents: number,
+  blankTerminal: boolean,
+  footerPx: number,
+  rowPx?: number
+) {
   const rail =
     (agents + (blankTerminal ? 1 : 0)) * RAIL_ROW_HEIGHT +
     RAIL_PADDING +
     (blankTerminal ? RAIL_DIVIDER_HEIGHT : 0)
+  if (rowPx) {
+    return `${Math.ceil(Math.max(LIST_CAP_PX, rail) / rowPx) * rowPx + footerPx}px`
+  }
   return `calc(max(${LIST_CAP_HEIGHT}, ${rail}px) + ${footerPx}px)`
 }
 
@@ -153,7 +162,7 @@ export function AgentPickerAgentRail({
     <div className="flex min-h-28 flex-1 flex-col">
       {searchRef ? <div ref={searchRef} className="shrink-0 px-2 pt-2 pb-1.5" /> : null}
       <div className="flex min-h-0 flex-1 px-2 pb-1.5">
-        <div className={cn('relative w-12 shrink-0', searching && 'hidden')}>
+        <div className="relative w-12 shrink-0">
           <AgentPickerAgentList {...rail} />
         </div>
         <div

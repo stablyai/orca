@@ -15,6 +15,7 @@ import {
   AgentPickerSearchResults,
   choiceMatches,
   setupRowKey,
+  useReportAgentSearchMatches,
   type AgentLaunchSetupSearch
 } from './agent-picker-search-rows'
 import { Command, CommandList, CommandEmpty, CommandGroup } from '@/components/ui/command'
@@ -132,6 +133,7 @@ export function AgentLaunchSetupPanel({
           (candidate) => candidate.surfaces.length > 0
         )
       : []
+  useReportAgentSearchMatches(results, agentResults, search?.onMatches)
   const choices = search?.choices ?? []
   const choiceResults = searching
     ? [...(search?.searchChoices ?? []), ...choices].filter((choice) =>

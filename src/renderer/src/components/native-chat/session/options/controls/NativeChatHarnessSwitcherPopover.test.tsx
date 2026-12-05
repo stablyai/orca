@@ -1,0 +1,156 @@
+// @vitest-environment happy-dom
+
+import { useState } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionsSurface
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
+import { TooltipProvider } from '../../../../ui/tooltip'
+import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+
+const release = vi.hoisted(() => ({ on: true }))
+vi.mock(
+  '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  () => ({ isAgentSessionProviderSwitchReleased: () => release.on })
+)
+
+afterEach(() => {
+  cleanup()
+  release.on = true
+})
+
+const MODELS = { claude: ['Opus 5.5', 'Sonnet 5.5'], codex: ['GPT-6.2-Sol', 'GPT-6.1 Terra'] }
+
+function entry(agent: 'claude' | 'codex', label: string): AgentPickerEntry {
+  return {
+    agent,
+    label,
+    rows: [],
+    surfaces: ['chat'],
+    defaultSurface: 'chat',
+    terminal: {},
+    structured: {},
+    catalog: {
+      origin: 'probe',
+      fetchedAt: 1,
+      models: MODELS[agent].map((id) => ({ id, label: id, isDefault: false, efforts: [] }))
+    },
+    catalogRead: 'settled'
+  }
+}
+
+const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex')]
+const LIVE: SessionOptionDescriptor[] = [
+  {
+    id: 'model',
+    category: 'model',
+    label: 'Model',
+    transport: 'agent-session',
+    settable: true,
+    valueSource: 'reported',
+    kind: {
+      type: 'select',
+      currentValue: 'Sonnet 5.5',
+      choices: MODELS.claude.map((value) => ({ value, label: value }))
+    }
+  }
+]
+
+function Harness({
+  onSwitch,
+  onSet
+}: {
+  onSwitch: (agent: string, options?: Readonly<Record<string, string>>) => void
+  onSet: (id: string, value: unknown) => void
+}) {
+  const [pick, setPick] = useState<NativeChatHarnessSwitchControl['pendingSwitch']>(null)
+  const surface: SessionOptionsSurface = {
+    getSnapshot: () => LIVE,
+    subscribe: () => () => {},
+    setOption: async (id, value) => {
+      onSet(id, value)
+      return { ok: true, snapshot: LIVE }
+    },
+    invokeAction: async () => ({ ok: true, snapshot: LIVE })
+  }
+  const harnessSwitch: NativeChatHarnessSwitchControl = {
+    activeAgent: 'claude',
+    selectedAgent: pick?.agent ?? 'claude',
+    pendingSwitch: pick,
+    pickedTargetSelection: pick ? { agent: pick.agent } : undefined,
+    switching: false,
+    entries: ENTRIES,
+    switchTo: async (agent, options) => {
+      onSwitch(agent, options)
+      setPick(agent === 'claude' ? null : { agent })
+      return true
+    }
+  }
+  return (
+    <TooltipProvider>
+      <NativeChatSessionOptionPickers
+        surface={surface}
+        snapshot={LIVE}
+        isWorking={false}
+        harnessSwitch={harnessSwitch}
+        defaultOpen
+      />
+    </TooltipProvider>
+  )
+}
+
+const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
+
+it('picks another agent from the rail with no options, so its defaults apply', async () => {
+  const onSwitch = vi.fn()
+  render(<Harness onSwitch={onSwitch} onSet={vi.fn()} />)
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onSwitch).toHaveBeenCalledWith('codex', undefined)
+  expect(screen.getByRole('status').textContent).toContain('Codex')
+})
+
+it('closes on Enter after picking a searched model of another agent, launching nothing', async () => {
+  const onSwitch = vi.fn()
+  const onSet = vi.fn()
+  render(<Harness onSwitch={onSwitch} onSet={onSet} />)
+  await act(async () => fireEvent.change(search(), { target: { value: 'GPT-6.1 Terra' } }))
+  await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))
+  expect(onSwitch.mock.calls).toEqual([['codex', { model: 'GPT-6.1 Terra' }]])
+  expect(onSet).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+})
+
+it('applies a running-agent model pick now and drops a pick of another agent', async () => {
+  const onSwitch = vi.fn()
+  const onSet = vi.fn()
+  render(<Harness onSwitch={onSwitch} onSet={onSet} />)
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: /Opus 5\.5/ })))
+  expect(onSet).toHaveBeenCalledWith('model', 'Opus 5.5')
+  expect(onSwitch).toHaveBeenLastCalledWith('claude', undefined)
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('cancels a pick of another agent from the footer', async () => {
+  const onSwitch = vi.fn()
+  render(<Harness onSwitch={onSwitch} onSet={vi.fn()} />)
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
+  expect(onSwitch).toHaveBeenLastCalledWith('claude', undefined)
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('keeps main’s model picker while switching is not released', () => {
+  release.on = false
+  const onSwitch = vi.fn()
+  render(<Harness onSwitch={onSwitch} onSet={vi.fn()} />)
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+  expect(screen.queryByRole('tab')).toBeNull()
+  expect(screen.getByRole('option', { name: /Sonnet 5\.5/ })).toBeTruthy()
+  expect(onSwitch).not.toHaveBeenCalled()
+})
