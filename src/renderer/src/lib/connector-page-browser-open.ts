@@ -12,7 +12,11 @@ import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-li
 import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspace-tab-activation'
 import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
-import type { ConnectorBrowser } from './connector-page-browser-policy'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser,
+  type ConnectorPageReturn
+} from './connector-page-browser-policy'
 
 const loadWorkspaceBrowser = () => import('./browser/workspace/workspace-browser-tab-open')
 
@@ -174,4 +178,14 @@ export async function openConnectorPageIn(
   }
   onOpenedInOrca?.(localPage)
   return true
+}
+
+export function openConnectorPageByDefault(
+  returnKind: ConnectorPageReturn,
+  bot: BotRef,
+  url: string,
+  { googleBacked, signal }: { googleBacked?: boolean; signal?: AbortSignal } = {}
+): Promise<boolean> {
+  const [destination] = connectorBrowserChoices(returnKind, { hostId: bot.hostId, googleBacked })
+  return openConnectorPageIn(destination, bot, url, signal ?? new AbortController().signal)
 }

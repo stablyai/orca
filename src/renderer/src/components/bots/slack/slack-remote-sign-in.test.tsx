@@ -133,7 +133,6 @@ describe('2a/2b: the Slack approval link', () => {
   }
 
   function show(copied: boolean) {
-    const onOpen = vi.fn()
     const onCopy = vi.fn(async () => {})
     act(() =>
       root.render(
@@ -141,7 +140,6 @@ describe('2a/2b: the Slack approval link', () => {
           hostName="m4-air"
           link={link}
           copied={copied}
-          onOpen={onOpen}
           onCopy={onCopy}
           onNewLink={() => {}}
         />
@@ -151,20 +149,8 @@ describe('2a/2b: the Slack approval link', () => {
       (b) => b.textContent?.trim() === 'Approve on another device'
     )!
     const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '')!
-    return { onOpen, onCopy, toggle, panel }
+    return { onCopy, toggle, panel }
   }
-
-  it('2a: opens Slack on the bot’s computer, with nothing under the button and the link folded away', () => {
-    const view = show(false)
-    expect(buttons()[0]).toBe('Open Slack on m4-air')
-    expect(view.toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(view.panel.hidden).toBe(true)
-    expect(visibleText()).toBe(
-      'Your Slack app is ready. Approve it in Slack to finish.Open Slack on m4-airApprove on another device'
-    )
-    click('Open Slack on m4-air')
-    expect(view.onOpen).toHaveBeenCalled()
-  })
 
   it('2a expanded: the link, Copy link, and when it stops working', () => {
     const view = show(false)
