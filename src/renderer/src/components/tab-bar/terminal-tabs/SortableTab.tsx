@@ -33,6 +33,7 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
+import { TabShortcutDigitBadge } from '../strip/TabShortcutDigitBadge'
 
 import {
   LazyNativeChatNamingErrorBlock,
@@ -323,6 +324,7 @@ export default function SortableTab({
             }
           }}
         >
+          <TabShortcutDigitBadge tabId={tab.id} />
           {isEditing || menuOpen ? (
             tabRoot
           ) : (
