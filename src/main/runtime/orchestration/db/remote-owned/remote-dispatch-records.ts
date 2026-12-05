@@ -73,6 +73,7 @@ export function getRemoteDispatch(
 
 type RemoteDispatchListRow = RemoteDispatchRow & {
   link_state: RemoteRunLinkRow['state'] | null
+  link_last_error: string | null
   server_name: string | null
 }
 
@@ -82,7 +83,8 @@ export function listRemoteDispatches(
   db: OrchestrationDb,
   scope: { runId?: string; limit: number }
 ): RemoteDispatchListRow[] {
-  const select = `SELECT record.*, link.state AS link_state, link.server_name AS server_name
+  const select = `SELECT record.*, link.state AS link_state, link.last_error AS link_last_error,
+      link.server_name AS server_name
     FROM remote_dispatches record
     LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.

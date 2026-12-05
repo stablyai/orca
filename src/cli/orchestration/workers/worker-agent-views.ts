@@ -114,6 +114,7 @@ type WorkerListRow = {
   host?: string
   coordinatedFrom?: string
   asOf?: string
+  importError?: string
   attention?: string[]
   autoReleaseAt?: string
   next?: string
@@ -152,11 +153,14 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
         host: projection?.host.id ?? remoteHost(worker.server),
         coordinatedFrom: worker.coordinatedFrom ?? undefined,
         asOf: worker.server?.asOf,
+        importError: worker.server?.importError,
         attention: actionableAttention(projection),
         autoReleaseAt: projection?.autoReleaseAt ?? worker.resource?.autoReleaseAt ?? undefined,
         next: projection
           ? renderOrchestrationArgv(projection.nextAction.argv)
-          : olderHostReleaseNext(worker)
+          : worker.server?.importError
+            ? `orca orchestration worker-reimport --dispatch ${worker.dispatchId}`
+            : olderHostReleaseNext(worker)
       }
     }),
     scope: value.scope,
