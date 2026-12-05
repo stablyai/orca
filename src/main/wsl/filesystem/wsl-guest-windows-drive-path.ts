@@ -3,7 +3,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute } from 'node:path'
 import { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  resolveCliCommandAsync,
+  type AsyncResolveCommandOptions
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 const WINDOWS_DRIVE_MOUNT_TYPES = new Set(['drvfs', '9p', 'virtiofs'])
 
@@ -170,25 +173,43 @@ export function resolveGuestNativeProgram(
 /** Async counterpart of {@link resolveGuestNativeProgram}; null means only a Windows copy exists. */
 export async function resolveGuestNativeProgramAsync(
   command: string,
-  options: NonNullable<Parameters<typeof resolveCliCommand>[1]>,
+  options: AsyncResolveCommandOptions,
   mounts?: readonly string[]
 ): Promise<string | null> {
+  options.signal?.throwIfAborted()
   const resolvedMounts = mounts ?? (await readGuestWindowsDriveMountsAsync())
+  options.signal?.throwIfAborted()
   if (resolvedMounts.length === 0) {
     return resolveCliCommandAsync(command, options)
   }
   const pathValue = options.pathEnv ?? process.env.PATH ?? null
   const filteredPath =
     pathValue === null ? undefined : withoutWindowsDriveMountDirs(pathValue, resolvedMounts)
+  const hasOpaqueFilter = Boolean(options.installDirAllowed && !options.lookupScope)
+  const mountsKey = JSON.stringify([...resolvedMounts].sort())
+  const callerScope = options.lookupScope ?? null
+  const callerInstallDirAllowed = options.installDirAllowed
   const native = await resolveCliCommandAsync(command, {
     ...options,
     ...(filteredPath === undefined ? {} : { pathEnv: filteredPath }),
-    installDirAllowed: (dir) => !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), resolvedMounts)
+    installDirAllowed: (dir) =>
+      !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), resolvedMounts) &&
+      (callerInstallDirAllowed ? callerInstallDirAllowed(dir) : true),
+    ...(hasOpaqueFilter
+      ? {}
+      : { lookupScope: JSON.stringify(['wsl-native', mountsKey, callerScope]) })
   })
   if (isAbsolute(native) && !isUnderWindowsDriveMount(dirname(native), resolvedMounts)) {
     return native
   }
-  const windows = await resolveCliCommandAsync(command, options)
+  options.signal?.throwIfAborted()
+  // Partition WSL opt-in lookups from generic resolveCliCommandAsync calls inside a refresh pass.
+  const windows = await resolveCliCommandAsync(command, {
+    ...options,
+    ...(hasOpaqueFilter
+      ? {}
+      : { lookupScope: JSON.stringify(['wsl-windows-copy', mountsKey, callerScope]) })
+  })
   return isAbsolute(windows) && isUnderWindowsDriveMount(dirname(windows), resolvedMounts)
     ? null
     : native

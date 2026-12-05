@@ -19,7 +19,10 @@ import {
   installRemoteServerUpdate
 } from './remote-server-update-stages'
 import { getRemoteServerNewerThanClientVersion } from './remote-server-version-skew'
-import { pollRemoteServerUpdater } from './remote-server-updater-polling'
+import {
+  pollRemoteServerUpdater,
+  RemoteServerUpdaterStatusError
+} from './remote-server-updater-polling'
 
 export type {
   RemoteServerUpdateEntry,
@@ -100,6 +103,9 @@ export async function inspectRemoteServerUpdate(
   if (checkOptions) {
     try {
       const first = await transport.check(environment.id, checkOptions)
+      if (first.status.state === 'error') {
+        throw new RemoteServerUpdaterStatusError(first.status)
+      }
       const checked =
         first.status.state === 'available' || first.status.state === 'not-available'
           ? first

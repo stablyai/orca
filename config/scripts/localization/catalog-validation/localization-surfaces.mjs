@@ -2,6 +2,13 @@ import path from 'node:path'
 
 // Copy both surfaces render; each resolves it in its own catalog through an injected translator.
 const USAGE_STATUS_COPY_ROOT = path.join('src', 'shared', 'agent-usage', 'status-copy')
+const QUEUE_BATCH_COPY = path.join(
+  'src',
+  'shared',
+  'agent-session',
+  'requests',
+  'agent-session-queued-message-wire.ts'
+)
 
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
 export const LOCALIZATION_SURFACES = {
@@ -36,7 +43,9 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
-      USAGE_STATUS_COPY_ROOT
+      path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
+      USAGE_STATUS_COPY_ROOT,
+      QUEUE_BATCH_COPY
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
@@ -81,9 +90,17 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
-      USAGE_STATUS_COPY_ROOT
+      path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
+      USAGE_STATUS_COPY_ROOT,
+      QUEUE_BATCH_COPY
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
+    // Keys built at runtime whose every call passes the source's own English, which
+    // bot-template-text.test.ts holds equal to en.json; shipping them again only adds boot bytes.
+    sourceDefaultedKeys: [
+      /^bots\.templates\.(?!category\.)[^.]+\./,
+      /^bots\.templateSkills\.lines\./
+    ],
     syncCatalogCommand: 'pnpm run sync:mobile-localization',
     syncRuntimeCatalogCommand: 'pnpm run sync:mobile-localization'
   }

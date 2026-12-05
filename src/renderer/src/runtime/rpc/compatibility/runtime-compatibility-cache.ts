@@ -32,6 +32,21 @@ export type RuntimeCompatibilityCacheEntry = {
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()
+const compatibilityStatusListeners = new Set<(environmentId: string) => void>()
+
+/** Fires with the changed environment id, or `''` when the whole cache clears. */
+export function subscribeRuntimeCompatibilityStatus(
+  listener: (environmentId: string) => void
+): () => void {
+  compatibilityStatusListeners.add(listener)
+  return () => compatibilityStatusListeners.delete(listener)
+}
+
+export function notifyRuntimeCompatibilityStatusChanged(environmentId: string): void {
+  for (const listener of compatibilityStatusListeners) {
+    listener(environmentId)
+  }
+}
 
 /** A pending probe by default; an observed status is proof of itself. */
 export function compatibilityEntry(
@@ -76,6 +91,7 @@ export function rememberRuntimeEnvironmentCompatibility(
   environmentId: string,
   entry: RuntimeCompatibilityCacheEntry
 ): void {
+  const previousStatus = runtimeCompatibilityChecks.get(environmentId)?.status ?? null
   // Why: saved/removed remote runtimes can churn through unique ids in long
   // renderer sessions; compatibility cache entries should not grow forever.
   runtimeCompatibilityChecks.delete(environmentId)
@@ -85,7 +101,14 @@ export function rememberRuntimeEnvironmentCompatibility(
     if (oldest === undefined) {
       break
     }
+    const evictedStatus = runtimeCompatibilityChecks.get(oldest)?.status ?? null
     runtimeCompatibilityChecks.delete(oldest)
+    if (evictedStatus !== null) {
+      notifyRuntimeCompatibilityStatusChanged(oldest)
+    }
+  }
+  if (entry.status !== previousStatus) {
+    notifyRuntimeCompatibilityStatusChanged(environmentId)
   }
 }
 
@@ -122,10 +145,15 @@ export function clearRecentRuntimeCompatibilityFailure(
 export function clearRuntimeCompatibilityCache(environmentId?: string | null): void {
   const trimmed = environmentId?.trim()
   if (trimmed) {
-    runtimeCompatibilityChecks.delete(trimmed)
+    if (runtimeCompatibilityChecks.delete(trimmed)) {
+      notifyRuntimeCompatibilityStatusChanged(trimmed)
+    }
     return
   }
-  runtimeCompatibilityChecks.clear()
+  if (runtimeCompatibilityChecks.size > 0) {
+    runtimeCompatibilityChecks.clear()
+    notifyRuntimeCompatibilityStatusChanged('')
+  }
 }
 
 export function markRuntimeEnvironmentCompatible(

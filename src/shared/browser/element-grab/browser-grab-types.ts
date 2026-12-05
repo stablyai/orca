@@ -1,5 +1,7 @@
 // Share grab extraction contracts across main/preload/renderer, including redaction and budgets.
 
+import type { BrowserDomNavDirection } from './browser-dom-navigation'
+
 /** Page-level metadata captured at selection time. */
 export type BrowserGrabPageContext = {
   sanitizedUrl: string
@@ -106,10 +108,13 @@ export type BrowserGuestToolKey = BrowserGrabActionKey | BrowserAnnotateToolKey
 /** Alt held over a focused page fades the palette so the element under it can be picked. */
 export type BrowserGuestSeeThroughKey = 'alt-down' | 'alt-up'
 
+/** Clipboard cut shortcut forwarded from a focused guest while the picker is armed. */
+export type BrowserGuestClipboardKey = 'cut'
+
 /** Payload of the guest → renderer tool-key forward. */
 export type BrowserGrabActionShortcutArgs = {
   browserPageId: string
-  key: BrowserGuestToolKey | BrowserGuestSeeThroughKey
+  key: BrowserGuestToolKey | BrowserGuestSeeThroughKey | BrowserGuestClipboardKey
 }
 
 const BROWSER_GUEST_TOOL_KEYS: ReadonlySet<string> = new Set(['c', 's', 'a', 'g', 'd'])
@@ -145,7 +150,7 @@ export type BrowserGrabCancelReason = 'user' | 'tab-inactive' | 'navigation' | '
 
 /** Discriminated union for the result of a single grab operation. */
 export type BrowserGrabResult =
-  | { opId: string; kind: 'selected'; payload: BrowserGrabPayload }
+  | { opId: string; kind: 'selected'; payload: BrowserGrabPayload; additive?: boolean }
   | { opId: string; kind: 'context-selected'; payload: BrowserGrabPayload }
   | { opId: string; kind: 'cancelled'; reason: BrowserGrabCancelReason }
   | { opId: string; kind: 'error'; reason: string }
@@ -270,6 +275,15 @@ export type BrowserExtractHoverResult =
   | { ok: true; payload: BrowserGrabPayload }
   | { ok: false; reason: string }
 
+export type BrowserNavigateGrabArgs = {
+  browserPageId: string
+  direction: BrowserDomNavDirection
+}
+
+export type BrowserNavigateGrabResult =
+  | { ok: true; payload: BrowserGrabPayload }
+  | { ok: false; reason: string }
+
 export type BrowserAnnotationIntent = 'fix' | 'change' | 'question' | 'approve'
 
 export type BrowserAnnotationPriority = 'blocking' | 'important' | 'suggestion'
@@ -282,8 +296,18 @@ export type BrowserPageAnnotation = {
   priority: BrowserAnnotationPriority
   createdAt: string
   payload: BrowserAnnotationPayload
+  /** Peer targets selected alongside `payload` in a multi-element annotation. */
+  additionalPayloads?: BrowserAnnotationPayload[]
   /** Pasted images, saved on the worktree's host like a terminal image paste. */
   imagePaths?: string[]
+}
+
+export function getBrowserAnnotationPayloads(
+  annotation: BrowserPageAnnotation
+): BrowserAnnotationPayload[] {
+  return annotation.additionalPayloads?.length
+    ? [annotation.payload, ...annotation.additionalPayloads]
+    : [annotation.payload]
 }
 
 // Payload budgets are enforced in guest and main.
@@ -304,6 +328,7 @@ export const GRAB_BUDGET = {
   reactComponentsMaxLength: 500,
   annotationCommentMaxLength: 2000,
   annotationsMaxPerPage: 20,
+  maxSelectedElements: 32,
   /** Hard byte budget for screenshot PNG data URL before we omit the screenshot. */
   screenshotMaxBytes: 2 * 1024 * 1024
 } as const

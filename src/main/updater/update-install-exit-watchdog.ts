@@ -7,13 +7,22 @@ import {
 } from '../runtime/rpc/server/runtime-restart-marker-file'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 
-// Teardown (4 s) + store saves (2 s) stay 2 s under this bound on every platform so ShipIt,
-// NSIS (22 s grace in config/nsis/orca-process-check.nsh), and AppImage are never stranded.
-export const UPDATE_INSTALL_EXIT_TIMEOUT_MS = 8_000
+// Leave time for slow-disk checkpoints and final saves without stranding ShipIt/AppImage forever.
+// Why: the AppImage relaunch helper (config/patches/electron-updater@6.8.12.patch) waits at most ~30 s for this process to exit, so stay well under that.
+export const UPDATE_INSTALL_EXIT_TIMEOUT_MS = 20_000
+// Windows' installer terminates install-folder processes after ORCA_UPDATE_EXIT_GRACE_MS (22 s,
+// config/nsis/orca-process-check.nsh); exit on our own first rather than be killed mid-write.
+export const WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS = 8_000
+
+export function updateInstallExitTimeoutMs(platform: NodeJS.Platform = process.platform): number {
+  return platform === 'win32'
+    ? WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS
+    : UPDATE_INSTALL_EXIT_TIMEOUT_MS
+}
 
 let exitTimer: ReturnType<typeof setTimeout> | null = null
 
-export function armUpdateInstallExitWatchdog(timeoutMs = UPDATE_INSTALL_EXIT_TIMEOUT_MS): void {
+export function armUpdateInstallExitWatchdog(timeoutMs = updateInstallExitTimeoutMs()): void {
   if (exitTimer) {
     return
   }

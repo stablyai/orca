@@ -7,6 +7,7 @@ import type * as FsPromises from 'node:fs/promises'
 import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import type * as ClearStore from '../browser-cookie-clear-store'
+import type { CookieClearIdentity } from '../storage/cookie-store-contracts'
 import type * as Trackers from './browser-session-cookie-tracker'
 import { fakeSession, sessionCookie } from './testing/fake-cookie-session.test-fixture'
 
@@ -18,6 +19,7 @@ type OwnershipTestIo = {
   cdpReply: unknown
   cdpHold: Promise<void> | null
   onCdpRead: (() => void) | null
+  cdpWrite: ((target: unknown, identity: CookieClearIdentity) => Promise<void>) | null
 }
 
 const sessions = new Map<string, ReturnType<typeof fakeSession>>()
@@ -28,7 +30,8 @@ const io = vi.hoisted((): OwnershipTestIo => ({
   cdpReads: 0,
   cdpReply: undefined,
   cdpHold: null,
-  onCdpRead: null
+  onCdpRead: null,
+  cdpWrite: null
 }))
 
 vi.mock('electron', () => ({
@@ -82,6 +85,12 @@ vi.mock('../browser-cookie-clear-store', async (importOriginal) => ({
         })
       )
     },
+    ...(io.cdpWrite
+      ? {
+          writeCookieIdentity: async (identity: CookieClearIdentity) =>
+            io.cdpWrite?.(target, identity)
+        }
+      : {}),
     dispose: () => {}
   })
 }))
@@ -159,7 +168,8 @@ beforeEach(() => {
     cdpReads: 0,
     cdpReply: undefined,
     cdpHold: null,
-    onCdpRead: null
+    onCdpRead: null,
+    cdpWrite: null
   })
   setSecretStore({
     isEncryptionAvailable: () => true,
@@ -382,6 +392,137 @@ describe('per-jar quit reservation and cutoff (C5.5)', () => {
 
     expect(existsSync(fileFor('a'))).toBe(false)
     expect((await launchProfiles(['a'])).jars.get('a')!.names()).toEqual([])
+  })
+
+  it('quit before 30s CDP save does not resurrect a removed or rotated twin in a multi-member scope', async () => {
+    const partitioned: CdpCookie = {
+      ...sessionCookie('sid', 'example.com'),
+      value: 'p1-token',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    }
+    const unpartitioned: CdpCookie = {
+      ...sessionCookie('sid', 'example.com'),
+      value: 'u1-token'
+    }
+    const setup = await launchProfiles(['a'])
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [unpartitioned, partitioned])
+
+    // Emulate real Electron jar behavior where CDP writes partitioned twins alongside unpartitioned
+    // rows and cookies.get({}) returns both without partition keys.
+    const partitionedLive: Cookie[] = []
+    const attachPartitionedLive = (jar: ReturnType<typeof fakeSession>) => {
+      const origGet = jar.cookies.get
+      jar.cookies.get = async (filter) => [
+        ...(await origGet(filter)),
+        ...partitionedLive
+          .filter((cookie) => filter?.session === undefined || cookie.session === filter.session)
+          .map((cookie) => ({ ...cookie }))
+      ]
+    }
+    io.cdpWrite = async (_target, identity) => {
+      if (identity.partitionKey) {
+        partitionedLive.push({
+          name: identity.name,
+          value: identity.value,
+          domain: identity.domain ?? 'example.com',
+          hostOnly: !identity.domain?.startsWith('.'),
+          path: identity.path ?? '/',
+          secure: identity.secure ?? false,
+          httpOnly: identity.httpOnly ?? false,
+          session: identity.expirationDate === undefined,
+          sameSite: identity.sameSite ?? 'unspecified'
+        })
+      }
+    }
+
+    // Case 1: Sign-out (removal) of unpartitioned cookie while partitioned twin stays live.
+    const signOutLaunch = await launchProfiles(['a'])
+    const signOutJar = signOutLaunch.jars.get('a')!
+    attachPartitionedLive(signOutJar)
+    expect(partitionedLive.map((c) => c.value)).toEqual(['p1-token'])
+    await signOutJar.cookies.remove('https://example.com/', 'sid')
+    await settle()
+    await signOutLaunch.restore.flushBrowserSessionCookiesOnQuit()
+    expect(existsSync(fileFor('a'))).toBe(false)
+
+    // Relaunch must not resurrect the deleted unpartitioned session cookie.
+    partitionedLive.length = 0
+    const afterSignOut = await launchProfiles(['a'])
+    expect(afterSignOut.jars.get('a')!.names()).toEqual([])
+
+    // Case 2: In-place rotation of unpartitioned cookie (u1 -> u2) while partitioned twin stays live.
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [unpartitioned, partitioned])
+    const rotateLaunch = await launchProfiles(['a'])
+    const rotateJar = rotateLaunch.jars.get('a')!
+    attachPartitionedLive(rotateJar)
+    await rotateJar.cookies.set({
+      url: 'https://example.com/',
+      name: 'sid',
+      value: 'u2-rotated',
+      secure: true
+    })
+    await settle()
+    await rotateLaunch.restore.flushBrowserSessionCookiesOnQuit()
+
+    // Snapshot keeps only the untouched partitioned twin; rotated u1-token is not resurrected.
+    expect(storedCookies('a').map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
+      ['p1-token', 'https://a.example']
+    ])
+
+    // Case 3: CHIPS twin swap (A: p1->p2, B: p2->p1) within <30s before quit drops both stale rows.
+    const partA: CdpCookie = {
+      ...sessionCookie('sid', 'example.com'),
+      value: 'p1-token',
+      partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    }
+    const partB: CdpCookie = {
+      ...sessionCookie('sid', 'example.com'),
+      value: 'p2-token',
+      partitionKey: { topLevelSite: 'https://b.example', hasCrossSiteAncestor: false }
+    }
+    partitionedLive.length = 0
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [partA, partB])
+    const swapLaunch = await launchProfiles(['a'])
+    const swapJar = swapLaunch.jars.get('a')!
+    attachPartitionedLive(swapJar)
+    const liveA = { ...partitionedLive[0] }
+    const liveB = { ...partitionedLive[1] }
+    // Emulate Chromium's paired (overwrite, inserted) events for A: p1->p2 and B: p2->p1.
+    partitionedLive[0] = { ...liveA, value: 'p2-token' }
+    swapJar.emitChanged(liveA, 'overwrite', true)
+    swapJar.emitChanged(partitionedLive[0], 'inserted', false)
+    partitionedLive[1] = { ...liveB, value: 'p1-token' }
+    swapJar.emitChanged(liveB, 'overwrite', true)
+    swapJar.emitChanged(partitionedLive[1], 'inserted', false)
+    await settle()
+    await swapLaunch.restore.flushBrowserSessionCookiesOnQuit()
+    expect(existsSync(fileFor('a'))).toBe(false)
+
+    // Case 4: No-change overwrite on B plus rotation of A with a new partition C carrying A's old
+    // value drops A (overwritten) while preserving B (no-op overwrite left it untouched).
+    partitionedLive.length = 0
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [partA, partB])
+    const mixedLaunch = await launchProfiles(['a'])
+    const mixedJar = mixedLaunch.jars.get('a')!
+    attachPartitionedLive(mixedJar)
+    const mixedA = { ...partitionedLive[0] }
+    const mixedB = { ...partitionedLive[1] }
+    // B receives a no-change overwrite (same value and attributes).
+    mixedJar.emitChanged(mixedB, 'overwrite', true)
+    mixedJar.emitChanged(mixedB, 'inserted-no-change-overwrite', false)
+    // A rotates to p3-token while a third partition C is inserted carrying p1-token.
+    partitionedLive[0] = { ...mixedA, value: 'p3-token' }
+    mixedJar.emitChanged(mixedA, 'overwrite', true)
+    mixedJar.emitChanged(partitionedLive[0], 'inserted', false)
+    const partCLive = { ...mixedA, value: 'p1-token' }
+    partitionedLive.push(partCLive)
+    mixedJar.emitChanged(partCLive, 'inserted', false)
+    await settle()
+    await mixedLaunch.restore.flushBrowserSessionCookiesOnQuit()
+
+    expect(storedCookies('a').map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
+      ['p2-token', 'https://b.example']
+    ])
   })
 })
 

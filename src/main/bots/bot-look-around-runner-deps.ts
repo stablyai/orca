@@ -24,6 +24,8 @@ export type BotLookAroundRunnerDeps = {
   /** Whether a usage-limited look finishes in its own chat (see `limitedLookContinuesInItsChat`),
    *  so its slot starts no other. */
   usageLimitContinues: (sessionId: string) => Promise<boolean>
+  /** Closes the usage-limited looks a later look superseded (see `supersededLimitedLooks`). */
+  closeSupersededLooks: (sessionIds: readonly string[]) => Promise<void>
   /** Turns the bot's Look around off, after too many failed looks in a row. */
   turnOff: (bot: Bot) => Promise<void>
   power: BackgroundRunPower

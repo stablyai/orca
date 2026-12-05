@@ -14,6 +14,7 @@ import {
 } from '../protocol/acp-session-setup'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { acpEffortOption, acpSelectChoices } from '../options/acp-select-choices'
 import type {
   InitializeResponse,
   SetSessionConfigOptionResponse
@@ -86,7 +87,7 @@ export async function readSessionModels(
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
   const deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
-  if (!deletes && !listing.sessionFolderArgs && !listing.discardSession) {
+  if (!deletes && !listing.argsInSessionFolder && !listing.discardSession) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
   const auth = authContext
@@ -124,7 +125,7 @@ export async function readSessionModels(
         )
       }
       progress()
-    } else if (spec.dialect.effortChangesModel) {
+    } else if (spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts) {
       progress()
       const indices = new Map(models.map((model, index) => [model.id, index]))
       const remaining = new Set(selectedModels ?? models.map((model) => model.id))
@@ -154,18 +155,57 @@ export async function readSessionModels(
         assertStructuredAgentResolutionCurrent(operation)
         let conclusive = false
         try {
+          const directModelConfigId =
+            !spec.dialect.effortChangesModel && spec.dialect.probesModelEfforts
+              ? options.configOptions.find(
+                  (opt) => opt.type === 'select' && opt.category === 'model'
+                )?.id
+              : undefined
           for (let attempt = 0; attempt < 2 && !stopped; attempt++) {
-            const write = options.write('model', id)
-            if (write?.method !== 'config') {
+            const configId =
+              directModelConfigId ??
+              (() => {
+                const write = options.write('model', id)
+                return write?.method === 'config' ? write.configId : undefined
+              })()
+            const wireValue = directModelConfigId
+              ? id
+              : (() => {
+                  const write = options.write('model', id)
+                  return write?.method === 'config' ? write.value : undefined
+                })()
+            if (!configId || wireValue === undefined) {
               conclusive = true
               break
             }
-            const reply = await connection.setConfigOption(write.configId, write.value)
+            const reply = await connection.setConfigOption(configId, wireValue)
             if (stopped) {
               break
             }
             assertStructuredAgentResolutionCurrent(operation)
             options.adoptConfigOptions(reply.configOptions)
+            if (directModelConfigId) {
+              const modelOpt = reply.configOptions.find(
+                (opt) => opt.type === 'select' && opt.category === 'model'
+              )
+              if (modelOpt?.type !== 'select' || modelOpt.currentValue !== id) {
+                continue
+              }
+              const effortOpt = acpEffortOption(reply.configOptions)
+              const efforts = effortOpt
+                ? acpSelectChoices(effortOpt).map((choice) => ({
+                    value: spec.dialect.wireEffortValue
+                      ? spec.dialect.wireEffortValue.toOrca(choice.value)
+                      : choice.value,
+                    label: choice.name,
+                    ...(choice.description ? { description: choice.description } : {})
+                  }))
+                : []
+              const { effortsKnown: _known, ...baseRow } = models[index]
+              models[index] = { ...baseRow, efforts }
+              conclusive = true
+              break
+            }
             const observed = options.read()
             if (observed.current.model !== id) {
               continue

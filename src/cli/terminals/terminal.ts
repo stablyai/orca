@@ -145,7 +145,11 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{ stopped: number }>('terminal.stop', {
       worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     })
-    printResult(result, json, (value) => `Stopped ${value.stopped} terminals.`)
+    printResult(
+      result,
+      json,
+      (value) => `Stopped ${value.stopped} ${value.stopped === 1 ? 'terminal' : 'terminals'}.`
+    )
   },
   'terminal rename': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ rename: RuntimeTerminalRename }>('terminal.rename', {

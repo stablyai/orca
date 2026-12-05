@@ -143,4 +143,27 @@ describe('worktree metadata row patches', () => {
       aliases
     ])
   })
+
+  it('stores a prior id recorded on a row that already holds the new locator', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+    appDir = mkdtempSync(join(tmpdir(), 'orca-meta-row-patches-'))
+    installFakeAppEnvironment({ getPath: () => appDir })
+    const { store, readState } = await fixture()
+    const moved = 'repo-local::/fixture/moved'
+    const before = 'repo-local::/fixture/before-move'
+    store.setWorktreeMeta(hostWorktreeTarget({ id: moved, hostId: 'local' }), {
+      instanceId: 'instance-moved'
+    })
+    await store.flushPendingOrThrowAsync()
+    // A second save serializes the unchanged row through the per-row memo.
+    store.setWorktreeMeta(hostWorktreeTarget({ id: LOCAL, hostId: 'local' }), { comment: 'other' })
+    await store.flushPendingOrThrowAsync()
+
+    store.migrateWorktreeIdentity(hostWorktreeTarget({ id: before, hostId: 'local' }), moved)
+    await store.flushPendingOrThrowAsync()
+
+    expect(readState().worktreeMeta[moved].priorWorktreeIds).toEqual([before])
+    expect(store.getWorktreeMetaForHost(moved, 'local')?.priorWorktreeIds).toEqual([before])
+  })
 })

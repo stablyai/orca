@@ -94,6 +94,9 @@ export function nativeChatReaderScrollInputHandlers({
   const report = (gesture: ReaderGesture, event: React.SyntheticEvent<HTMLDivElement>): void => {
     const transcript = event.currentTarget
     if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
+      if (gesture.kind !== 'content-press' && gesture.kind !== 'touch-drag') {
+        onReaderScroll()
+      }
       if (gestureLeavesEnd(gesture, transcript)) {
         onLeaveEnd()
       } else {
@@ -108,9 +111,9 @@ export function nativeChatReaderScrollInputHandlers({
       if (event.ctrlKey || event.deltaY === 0) {
         return
       }
-      onReaderScroll()
       report({ kind: 'wheel', deltaY: event.deltaY, zoom: event.ctrlKey }, event)
     },
+    // A drag has no direction to check against nested scrollers, so it always ends pending navigation.
     onTouchMove: (event) => {
       onReaderScroll()
       report({ kind: 'touch-drag' }, event)
@@ -123,22 +126,14 @@ export function nativeChatReaderScrollInputHandlers({
       const modified =
         event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== ' ')
       if (!modified && !event.defaultPrevented && !event.nativeEvent.isComposing) {
-        onReaderScroll()
         report({ kind: 'key', key: event.key, shift: event.shiftKey }, event)
       }
     },
     // The scrollbar belongs to the scroller itself; a press on its content does not scroll.
     onPointerDown: (event) => {
       if (event.target === event.currentTarget) {
-        onReaderScroll()
         report({ kind: 'scrollbar-press' }, event)
         return
-      }
-      if (event.target instanceof HTMLElement) {
-        const { overflowY } = getComputedStyle(event.target)
-        if (overflowY === 'auto' || overflowY === 'scroll') {
-          onReaderScroll()
-        }
       }
       onReaderAct?.()
       report({ kind: 'content-press' }, event)

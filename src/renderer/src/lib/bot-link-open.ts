@@ -10,8 +10,10 @@ import {
   redeemOnFirstHost,
   resolveAccessRequestNotHere,
   resolveBotLink,
-  type BotLinkHostAnswer
+  type BotLinkHostAnswer,
+  type BotLinkResolution
 } from '../../../shared/bots/bot-link-resolution'
+import { openBotItemNumber, type BotItemNumberOpen } from '@/components/bots/items/bot-item-open'
 import type { BotAccessRedeemOutcome } from '../../../shared/connector-bot-access-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -207,6 +209,24 @@ async function resolveBotLinkHome(
       )
       return
     }
+    case 'missing':
+      // An unknown or deleted bot opens nothing, as before bare links were read.
+      if (link) {
+        sayThreadMissing()
+      }
+      return
+    case 'pick':
+    case 'unreachable':
+    case 'update-needed':
+      sayNotOpened(resolution)
+  }
+}
+
+/** Why a link whose bot was found on no one computer opens nothing. */
+function sayNotOpened(
+  resolution: Exclude<BotLinkResolution<Bot, ExecutionHostId>, { kind: 'open' | 'missing' }>
+): void {
+  switch (resolution.kind) {
     case 'pick':
       // Ids are random per computer, so two that match can't be told apart from the link.
       toast.info(
@@ -226,12 +246,55 @@ async function resolveBotLinkHome(
           hosts: hostNames(resolution.hostIds)
         })
       )
-      return
-    case 'missing':
-      // An unknown or deleted bot opens nothing, as before bare links were read.
-      if (link) {
-        sayThreadMissing()
-      }
+  }
+}
+
+/** An agent's link to its tracked work: that item in its bot's Items tab, on whichever computer
+ *  lists the bot. Anyone else's Orca has no such bot: only its owner can open it. */
+export function openBotLinkItem(botId: string, number: number): Promise<void> {
+  // A newer navigation cancels it as it does a thread link, so a late read can't pull focus back.
+  return runBotThreadOpen(JSON.stringify([botId, 'item', number]), (signal) =>
+    openLinkedItem(botId, number, signal)
+  )
+}
+
+async function openLinkedItem(botId: string, number: number, signal: AbortSignal): Promise<void> {
+  await refreshBots()
+  const resolution = resolveBotLink(botId, botLinkHostAnswers())
+  if (signal.aborted) {
+    return
+  }
+  if (resolution.kind === 'missing') {
+    toast.info(
+      translate(
+        'bots.deepLink.itemNotOwner',
+        "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+      )
+    )
+    return
+  }
+  if (resolution.kind !== 'open') {
+    sayNotOpened(resolution)
+    return
+  }
+  const { bot } = resolution.match
+  // Its home must be in the catalog before its page can open (as openBotHomeTab loads it).
+  await useAppStore
+    .getState()
+    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
+  const outcome = await openBotItemNumber({ bot, group: false }, number, openBotHome, {
+    always: bot,
+    signal
+  })
+  sayBotItemNotOpened(outcome, bot.hostId)
+}
+
+/** Why an item link opened nothing, when it didn't. */
+export function sayBotItemNotOpened(outcome: BotItemNumberOpen, hostId: ExecutionHostId): void {
+  if (outcome === 'missing') {
+    toast.info(translate('bots.deepLink.itemMissing', "That item isn't on this computer."))
+  } else if (outcome === 'unreachable') {
+    sayUnreachable([hostId])
   }
 }
 

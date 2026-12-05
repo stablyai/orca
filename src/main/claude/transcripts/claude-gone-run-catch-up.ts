@@ -181,21 +181,22 @@ async function completeRunningTurn(
   itemId: string,
   end: ClaudeTranscriptTurnEnd
 ): Promise<void> {
-  const running = await journal.reads.runningTurn()
-  const turn = readAgentJournalTurn(running?.item.body)
-  if (!running || running.item.itemId !== itemId || turn?.state !== 'running') {
+  // Catch-up may have imported later turns after this one ended, so read the running turn by id.
+  const item = await journal.reads.item(itemId)
+  const turn = readAgentJournalTurn(item?.body)
+  if (!item || turn?.state !== 'running') {
     return
   }
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
   const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)
   const completedAt = end.at === undefined ? undefined : Math.max(end.at, began)
   await journal.appendLifecycleBatch({
-    settlementId: `claude-transcript-turn-end:${running.item.itemId}`,
+    settlementId: `claude-transcript-turn-end:${item.itemId}`,
     fence,
     mutations: [
       {
         kind: 'item',
-        itemId: running.item.itemId,
+        itemId: item.itemId,
         body: agentJournalTurnBody({
           ...kept,
           state: 'completed',

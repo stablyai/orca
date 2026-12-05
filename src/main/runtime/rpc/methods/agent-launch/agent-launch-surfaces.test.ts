@@ -96,7 +96,10 @@ describe('agentLaunchSurfaceFactory structured model seeding', () => {
         accountHome: record.accountHome,
         options: structuredLaunchSeedOptions(settings, agent)
       })),
-      publishStructuredAgentSessionTab: vi.fn(async () => {})
+      publishStructuredAgentSessionTab: vi.fn(async () => {}),
+      // No agent's Home holds this workspace: the create stamps no one and lands in the host's list.
+      bots: { list: () => [] },
+      teammateChatList: () => null
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends launch at host create.
     setStructuredAgentSessionHost(host as never)

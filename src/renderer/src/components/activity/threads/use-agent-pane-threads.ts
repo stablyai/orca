@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -10,11 +10,13 @@ import {
 } from './use-agent-pane-thread-store-data'
 import {
   getActivityThreadInputs,
+  readActivityInboxThreadSnapshot,
   readActivityThreadSnapshot,
   subscribeActivityThreads,
   type ActivityThreadSnapshot
 } from './activity-thread-projection'
 import { collectHiddenChildAgentPaneKeys } from './activity-thread-child-agent'
+import { holdInboxOverflowThreads } from './activity-inbox-overflow-threads'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -52,8 +54,13 @@ const selectPairedHostStatusesIfFiltered = (s: AppState, statuses: RuntimeStatus
 
 /** Every Activity thread before any view filter, read from the window's shared projection. */
 export function useAllAgentPaneThreads({
-  badgeOnly = false
-}: { badgeOnly?: boolean } = {}): ActivityThreadSnapshot {
+  badgeOnly = false,
+  inbox = false
+}: {
+  badgeOnly?: boolean
+  /** Also read panes past the history budget, which only the inbox lists. */
+  inbox?: boolean
+} = {}): ActivityThreadSnapshot {
   const mode = badgeOnly ? 'live' : 'all'
   const subscribe = useCallback(
     (listener: () => void) => subscribeActivityThreads(mode, listener),
@@ -61,7 +68,11 @@ export function useAllAgentPaneThreads({
   )
   const getInputs = useCallback(() => getActivityThreadInputs(mode), [mode])
   const inputs = useSyncExternalStore(subscribe, getInputs)
-  return readActivityThreadSnapshot(mode, inputs)
+  const readsOverflow = inbox && mode === 'all'
+  useEffect(() => (readsOverflow ? holdInboxOverflowThreads() : undefined), [readsOverflow])
+  return readsOverflow
+    ? readActivityInboxThreadSnapshot(inputs)
+    : readActivityThreadSnapshot(mode, inputs)
 }
 
 /** Shared Activity/sidebar pipeline: store data to events, threads, filters and groups. */

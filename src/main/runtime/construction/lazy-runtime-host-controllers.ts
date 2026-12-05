@@ -57,6 +57,15 @@ export class LazyRuntimeRepositoryCloneController {
 
   clone: RuntimeRepositoryCloneController['clone'] = async (...args) =>
     (await this.load()).clone(...args)
+
+  cloneForDevice: RuntimeRepositoryCloneController['cloneForDevice'] = async (...args) =>
+    (await this.load()).cloneForDevice(...args)
+
+  cancelForDevice: RuntimeRepositoryCloneController['cancelForDevice'] = async (...args) =>
+    (await this.load()).cancelForDevice(...args)
+
+  cancelForDeviceWithOutcome: RuntimeRepositoryCloneController['cancelForDeviceWithOutcome'] =
+    async (...args) => (await this.load()).cancelForDeviceWithOutcome(...args)
 }
 
 export class LazyRuntimeRepositorySparsePresets {

@@ -14,7 +14,7 @@ import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
-import { AntigravityUsageMenu } from './usage/AntigravityUsageMenu'
+import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
 import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
 import {
   ClippedRowProviderSegment,
@@ -48,11 +48,9 @@ export function StatusBarUsageArea({
     anyFetching,
     anyVisible,
     canSignInFromUsageRow,
-    handleDisableAntigravityUsage,
     handleManageAccounts,
     handleOpenProviderAccounts,
     handleRefresh,
-    handleRequestEnableAntigravityUsage,
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
@@ -62,7 +60,6 @@ export function StatusBarUsageArea({
     remoteOwner,
     rosterProviders,
     setStatusBarUsageMode,
-    showAntigravityUsageNotice,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageMenuFocusHandoff,
@@ -137,9 +134,7 @@ export function StatusBarUsageArea({
                       {alertDescription}
                     </span>
                   ) : null}
-                  {showUnitLabel ? (
-                    <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
-                  ) : null}
+                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {shownProviders.map((p) => (
                     <ClippedRowProviderSegment
                       key={p.provider}
@@ -181,8 +176,6 @@ export function StatusBarUsageArea({
                     remoteOwner.wslDistro !== undefined
                   }
                   providers={rosterProviders}
-                  showAntigravityNotice={showAntigravityUsageNotice}
-                  onEnableAntigravityUsage={handleRequestEnableAntigravityUsage}
                   display={usagePercentageDisplay}
                   statusBarUsageMode={statusBarUsageMode}
                   onStatusBarUsageModeChange={setStatusBarUsageMode}
@@ -221,11 +214,11 @@ export function StatusBarUsageArea({
                     }
                     if (p.provider === 'antigravity') {
                       return (
-                        <AntigravityUsageMenu
+                        <AntigravitySwitcherMenu
                           antigravity={p}
+                          ownerUsage={ownerUsage}
+                          asSubmenu
                           triggerContent={rowNode}
-                          onManageAccounts={() => handleOpenProviderAccounts('antigravity')}
-                          onDisable={!remoteOwner ? handleDisableAntigravityUsage : undefined}
                         />
                       )
                     }
@@ -279,7 +272,7 @@ export function StatusBarUsageArea({
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"
         >
           <span data-measure-unit="" className="inline-flex">
-            <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
+            <UsageUnitLabel display={usagePercentageDisplay} />
           </span>
           {rosterProviders.flatMap((p) =>
             USAGE_ROW_LEVELS.map((level, index) => (

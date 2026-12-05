@@ -1,5 +1,6 @@
 import { SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { projectSessionTabsForClient } from './session-tabs-client-projection'
+import { budgetMobileSessionTabsInventoryReply } from './session-tabs-mobile-sender-budget'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../core'
 
@@ -65,5 +66,11 @@ export async function listSessionTabsInventory(context: RpcContext): Promise<Ses
     throw new Error('client_disconnected')
   }
   context.runtime.observeClientHostedPageSnapshots?.(result.snapshots, context.pairedDeviceId)
-  return result
+  return budgetMobileSessionTabsInventoryReply(
+    result,
+    context.clientKind,
+    context.requestId,
+    context.clientCapabilities,
+    context.pairedDeviceParentId
+  )
 }

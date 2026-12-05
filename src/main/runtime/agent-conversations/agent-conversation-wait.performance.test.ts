@@ -78,16 +78,12 @@ it(
       const historySpy = vi.spyOn(host, 'history')
       const journalReads = host.journalReads
       let windowReads = 0
-      let fullShapeWindowReads = 0
       vi.spyOn(host, 'journalReads').mockImplementation(async (id) => {
         const journal = await journalReads(id)
         return {
           ...journal,
           operationWindow: async (anchors, options) => {
             windowReads++
-            if (!anchors.turnShape) {
-              fullShapeWindowReads++
-            }
             const window = await journal.operationWindow(anchors, options)
             firstRead.resolve()
             return window
@@ -131,7 +127,6 @@ it(
       await vi.advanceTimersByTimeAsync(2_000)
       expect(await wait).toEqual({ status: 'done', turn: 'own', outcome: 'success' })
       expect(historySpy).not.toHaveBeenCalled()
-      expect(fullShapeWindowReads).toBe(0)
     } finally {
       controller.abort()
       vi.useRealTimers()

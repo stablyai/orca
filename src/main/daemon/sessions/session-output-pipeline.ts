@@ -13,6 +13,7 @@ import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-star
 export function createSessionOutputPipeline(
   opts: SessionOptions,
   isAlive: () => boolean,
+  canSuspend?: () => boolean,
   repaintAfterClear?: { requestRepaint(): void }
 ): {
   output: SessionOutputPlane
@@ -27,8 +28,11 @@ export function createSessionOutputPipeline(
     scrollback: opts.scrollback,
     wslDistro: opts.wslDistro,
     historySeedChunks: opts.historySeedChunks,
+    historySeedAfterContent: opts.historySeedAfterContent,
     windowsPty: windowsPtyForOwnerBackend(opts.ownerBackend, release()),
     getTerminalOwner: () => barrier?.getOwner(),
+    canSuspend,
+    ...(opts.handoverOutput ? { handoverState: opts.handoverOutput } : {}),
     repaintAfterClear
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
@@ -43,6 +47,9 @@ export function createSessionOutputPipeline(
     ...(opts.ownerBackend ? { ownerBackend: opts.ownerBackend } : {}),
     readForegroundGroup: subprocess.readForegroundGroup,
     write: (data) => subprocess.write(data),
+    ...(subprocess.fencedWrite
+      ? { fencedWrite: (fgPgid: number, data: string) => subprocess.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: (emission) => recoveryBarrier.accept(emission)
   })
   return { output, recoveryBarrier, startupIngress }
@@ -58,7 +65,8 @@ export function createSessionShellReady(
   const barrier = new SessionShellReadyBarrier({
     sessionId: opts.sessionId,
     subprocess: opts.subprocess,
-    responderParser: output.responderParser,
+    // Read responderParser only when startup DA1 interception is needed so it never pins idle emulators.
+    responderParser: opts.shellReadySupported ? output.responderParser : undefined,
     shellReadySupported: opts.shellReadySupported,
     ...(opts.reportReadinessEvent ? { reportReadinessEvent: opts.reportReadinessEvent } : {}),
     shellReadyTimeoutMs: opts.shellReadyTimeoutMs,

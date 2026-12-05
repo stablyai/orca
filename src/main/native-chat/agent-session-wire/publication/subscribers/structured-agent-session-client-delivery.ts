@@ -231,6 +231,7 @@ export class StructuredAgentSessionClientDelivery {
     // Invalidate cached work before every reader re-derives.
     session.operationalRevision = (session.operationalRevision ?? 0) + 1
     const { journal } = session
+    this.subscribers.contextUsage.clearIf(sessionId, options.settled)
     this.publications?.publish(sessionId, 'operational')
     if (options.restate) {
       const fence = structuredAgentSessionConversationFence(this.deps().store, sessionId)
@@ -267,8 +268,10 @@ export class StructuredAgentSessionClientDelivery {
 
   subscribeStatus = (subscriber: StatusSubscriber) => this.statusFeed.subscribe(subscriber)
   forgetStatus = (sessionId: string): void => this.statusFeed.forget(sessionId)
-  removeStatus: StructuredAgentSessionStatusFeed['remove'] = (sessions) =>
+  removeStatus: StructuredAgentSessionStatusFeed['remove'] = (sessions) => (
+    this.subscribers.contextUsage.clearMany(sessions),
     this.statusFeed.remove(sessions)
+  )
 
   readStatusSummary = (sessionId: string): AgentSessionStatusSummary | undefined =>
     this.statusFeed.readPublished(sessionId)
@@ -281,14 +284,11 @@ export class StructuredAgentSessionClientDelivery {
 
   /** Closing handles retains session-list rows; agent-status retains them only while tabs need them. */
   closeSession(sessionId: string, options: { listed: boolean }): void {
+    this.subscribers.contextUsage.publish(sessionId, null)
     this.publications?.publish(sessionId, 'detach')
     this.requestFailures.forget(sessionId)
     this.sendSettlement.closeSession(sessionId)
-    if (options.listed) {
-      this.statusFeed.revokeLive(sessionId)
-    } else {
-      this.statusFeed.close(sessionId)
-    }
+    this.statusFeed[options.listed ? 'revokeLive' : 'close'](sessionId)
     // Reopen rebaselines instead of reannouncing the prior turn.
     this.turnCompletionFeed.forget(sessionId)
     // Readers outlive the conversation: re-derive what they may open now, before the journal
