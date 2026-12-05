@@ -29275,7 +29275,7 @@
       "emptySubtitle": "Ask {{name}} anything. It remembers what matters across chats.",
       "nothingToReport": "Nothing to report",
       "mentionPaused": "Paused",
-      "mentionPlaceholder": "Ask anything, @ to mention bots or files, / for commands",
+      "mentionPlaceholder": "Ask anything, @ or /",
       "mentionLabel": "Mentioned bot: {{name}}",
       "mentionMissing": "This bot no longer exists; this message won't reach it",
       "mentionStateTitle": "{{name}}: {{why}}",
