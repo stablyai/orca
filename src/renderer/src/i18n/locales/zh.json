@@ -25512,6 +25512,15 @@
     "failed": "无法打开文件"
   },
   "terminal": {
+    "mathRendering": {
+      "setting": "LaTeX 数学公式渲染",
+      "settingDescription": "立即在已打开的终端中渲染 LaTeX，并保留原始文本选择。受支持的 CLI 会在新会话中输出原始 TeX。",
+      "latexKeyword": "LaTeX",
+      "mathKeyword": "数学",
+      "katexKeyword": "KaTeX",
+      "formulaKeyword": "公式",
+      "equationKeyword": "方程"
+    },
     "recentImages": {
       "pasted": "粘贴的图片",
       "open": "打开预览",

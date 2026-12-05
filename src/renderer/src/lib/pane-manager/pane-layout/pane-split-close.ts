@@ -160,7 +160,8 @@ function openSplitPane(
   const cwd = args.opts?.cwd
   openTerminal(newPane, {
     ligatures: args.managerOptions.terminalLigaturesEnabled?.(),
-    inlineImages: args.managerOptions.terminalInlineImagesEnabled?.()
+    inlineImages: args.managerOptions.terminalInlineImagesEnabled?.(),
+    mathRendering: args.managerOptions.terminalMathRenderingEnabled?.()
   })
   applyPaneOpacity(
     args.panes.values(),

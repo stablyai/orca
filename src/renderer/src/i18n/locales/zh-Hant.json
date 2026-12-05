@@ -25093,6 +25093,15 @@
     "delete": "刪除"
   },
   "terminal": {
+    "mathRendering": {
+      "setting": "LaTeX 數學公式排版",
+      "settingDescription": "在已開啟的終端機中立即排版 LaTeX，並保留原始文字選取。支援的 CLI 會在新工作階段輸出原始 TeX。",
+      "latexKeyword": "LaTeX",
+      "mathKeyword": "數學",
+      "katexKeyword": "KaTeX",
+      "formulaKeyword": "公式",
+      "equationKeyword": "方程式"
+    },
     "recentImages": {
       "pasted": "貼上的圖片",
       "open": "開啟預覽",

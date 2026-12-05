@@ -8,8 +8,12 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { TerminalContrastSetting } from './TerminalContrastSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
+import { resolveTerminalMathRenderingEnabled } from '../../../../../../shared/terminal/appearance/terminal-math-rendering-settings'
 import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
-import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
+import {
+  getTerminalBoldBrightSearchEntry,
+  getTerminalMathRenderingSearchEntry
+} from './terminal-typography-search'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type TerminalRenderingSectionProps = {
@@ -23,6 +27,8 @@ export function TerminalRenderingSection({
 }: TerminalRenderingSectionProps): React.JSX.Element {
   const t = useTranslate()
   const [boldBright] = getTerminalBoldBrightSearchEntry()
+  const [mathRendering] = getTerminalMathRenderingSearchEntry()
+  const mathEnabled = resolveTerminalMathRenderingEnabled(settings.terminalMathRendering)
   return (
     <SettingsGroup
       key="rendering"
@@ -141,6 +147,14 @@ export function TerminalRenderingSection({
               )
             })
           }
+        />
+      </SearchableSetting>
+      <SearchableSetting {...mathRendering} className="py-2">
+        <SettingsSwitchRow
+          label={mathRendering.title}
+          description={mathRendering.description}
+          checked={mathEnabled}
+          onChange={() => updateSettings({ terminalMathRendering: !mathEnabled })}
         />
       </SearchableSetting>
       <SearchableSetting

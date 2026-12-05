@@ -18,6 +18,7 @@ import {
 import { beginPaneDragFromPointerDown } from './pane-layout/pane-drag-pointer'
 import { setLigaturesEnabled, disposePane } from './pane-lifecycle'
 import { setInlineImagesEnabled } from './terminal-rendering/pane-inline-images'
+import { setTerminalMathRenderingEnabled } from './terminal-rendering/pane-math-overlay'
 import { fitAllPanesInternal } from './pane-layout/pane-tree-ops'
 import { collectPublicPanes, toPublicPane } from './pane-public-view'
 import { applyTerminalGpuAcceleration } from './terminal-rendering/pane-terminal-gpu-acceleration'
@@ -223,11 +224,7 @@ export class PaneManager {
   }
 
   setActivePane(paneId: number, opts?: PaneActivationOptions): void {
-    const pane = this.panes.get(paneId)
-    if (!pane) {
-      return
-    }
-    activateManagedPane(this.host, pane, opts)
+    this.withPane(paneId, (pane) => activateManagedPane(this.host, pane, opts))
   }
 
   setPaneStyleOptions(opts: PaneStyleOptions): void {
@@ -246,6 +243,10 @@ export class PaneManager {
 
   setPaneInlineImagesEnabled(paneId: number, enabled: boolean): void {
     this.withPane(paneId, (pane) => setInlineImagesEnabled(pane, enabled))
+  }
+
+  setPaneMathRenderingEnabled(paneId: number, enabled: boolean): void {
+    this.withPane(paneId, (pane) => setTerminalMathRenderingEnabled(pane, enabled))
   }
 
   setPaneGpuRendering(paneId: number, enabled: boolean): void {

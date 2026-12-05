@@ -178,7 +178,27 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
-  ...getTerminalBoldBrightSearchEntry()
+  ...getTerminalBoldBrightSearchEntry(),
+  ...getTerminalMathRenderingSearchEntry()
+])
+
+export const getTerminalMathRenderingSearchEntry = createLocalizedCatalog(() => [
+  {
+    title: translate('terminal.mathRendering.setting', 'LaTeX math rendering'),
+    description: translate(
+      'terminal.mathRendering.settingDescription',
+      'Render LaTeX immediately in open terminals with raw text selection. Supported CLIs emit raw TeX in new sessions.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
+      ...translateSearchKeyword('terminal.mathRendering.latexKeyword', 'latex'),
+      ...translateSearchKeyword('terminal.mathRendering.mathKeyword', 'math'),
+      ...translateSearchKeyword('terminal.mathRendering.katexKeyword', 'katex'),
+      ...translateSearchKeyword('terminal.mathRendering.formulaKeyword', 'formula'),
+      ...translateSearchKeyword('terminal.mathRendering.equationKeyword', 'equation'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.tui', 'tui')
+    ]
+  }
 ])
 
 export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
