@@ -59,6 +59,25 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
   },
   {
     title: translate(
+      'auto.components.settings.git.search.syncWorkspaceStatusFromPR',
+      'Sync board status with pull requests'
+    ),
+    description: translate(
+      'auto.components.settings.git.search.syncWorkspaceStatusFromPRDescription',
+      'Moves a workspace on the board when its linked pull request changes: a draft stays In progress, an open pull request goes to In review, and a merged or closed one goes to Done. A card you move yourself stays put until the pull request changes again. Turning this on also moves workspaces whose pull request already changed.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.git.search.board', 'board'),
+      ...translateSearchKeyword(
+        'auto.components.settings.git.search.workspaceStatus',
+        'workspace status'
+      ),
+      ...translateSearchKeyword('auto.components.settings.git.search.pullRequest', 'pull request'),
+      ...translateSearchKeyword('auto.components.settings.git.search.merged', 'merged')
+    ]
+  },
+  {
+    title: translate(
       'auto.components.settings.git.search.85983bb4f9',
       'Source control group order'
     ),

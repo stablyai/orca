@@ -1,0 +1,122 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { resolveHostOwnedSetting } from '../../../shared/settings/host-owned-settings'
+import { readWorkspaceReviewPR } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import { getPRGroupKeyForState } from '../../../shared/workspace-view/workspace-pr-groups'
+import {
+  getWorkspaceStatus,
+  normalizeWorkspaceStatuses
+} from '../../../shared/workspace/status/workspace-statuses'
+import {
+  planPRStatusSync,
+  type PRStatusSyncRow
+} from '../../../shared/workspace/status/pr-status-sync'
+import { listWorkspaceCleanupOwnedRepos } from '../cleanup/workspace-cleanup-host-evidence'
+
+const STARTUP_DELAY_MS = 30_000
+const DEBOUNCE_MS = 2_000
+
+// PR states arrive through the cache-write listener; these cover the setting and branch or link edits.
+const TRIGGER_EVENTS: ReadonlySet<RuntimeClientEvent['type']> = new Set([
+  'settingsChanged',
+  'worktreesChanged'
+])
+
+type PRStatusSyncRuntime = Pick<
+  OrcaRuntimeService,
+  'onClientEvent' | 'readResolvedWorktrees' | 'updateManagedWorktreeMeta' | 'getUIState'
+>
+
+/** One pass over the workspaces this host owns: desktop main for local/WSL, each orcad for its own. */
+export async function syncWorkspaceStatusFromPRs(
+  runtime: PRStatusSyncRuntime,
+  store: RuntimeStore
+): Promise<void> {
+  if (!resolveHostOwnedSetting(store.getSettings(), 'syncWorkspaceStatusFromPR')) {
+    return
+  }
+  const repos = listWorkspaceCleanupOwnedRepos(store)
+  const prCache = store.getGitHubCache().pr
+  const statuses = normalizeWorkspaceStatuses(runtime.getUIState().workspaceStatuses)
+  const rows: PRStatusSyncRow[] = []
+  for (const worktree of await runtime.readResolvedWorktrees()) {
+    const repo = repos.get(worktree.repoId)
+    if (
+      !repo ||
+      (worktree.hostId && normalizeExecutionHostId(worktree.hostId) !== LOCAL_EXECUTION_HOST_ID)
+    ) {
+      continue
+    }
+    const pr = readWorkspaceReviewPR(worktree, repo, prCache)
+    rows.push({
+      worktreeId: worktree.id,
+      status: getWorkspaceStatus(worktree, statuses),
+      syncedLane: store.getWorktreeMeta(worktree.id)?.prStatusSyncLane,
+      lane: pr ? getPRGroupKeyForState(pr.state) : null
+    })
+  }
+  for (const { worktreeId, ...updates } of planPRStatusSync(rows, statuses)) {
+    await runtime.updateManagedWorktreeMeta(`id:${worktreeId}`, updates, undefined)
+  }
+}
+
+/** Reruns the pass after any PR cache write (desktop reads, a headless host's served reads and
+ *  backfill alike) and after settings or workspace changes. */
+export function startPRStatusSyncRunner(
+  runtime: PRStatusSyncRuntime,
+  store: RuntimeStore
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let running = false
+  let rerun = false
+  const schedule = (delayMs: number): void => {
+    if (timer) {
+      return
+    }
+    timer = setTimeout(() => {
+      timer = null
+      void run()
+    }, delayMs)
+    timer.unref?.()
+  }
+  const run = async (): Promise<void> => {
+    if (running) {
+      rerun = true
+      return
+    }
+    running = true
+    try {
+      await syncWorkspaceStatusFromPRs(runtime, store)
+    } catch (error) {
+      console.warn('[pr-status-sync] pass failed:', error)
+    } finally {
+      running = false
+      if (rerun) {
+        rerun = false
+        schedule(DEBOUNCE_MS)
+      }
+    }
+  }
+  const unsubscribe = runtime.onClientEvent(
+    (event) => {
+      if (TRIGGER_EVENTS.has(event.type)) {
+        schedule(DEBOUNCE_MS)
+      }
+    },
+    { consumesTerminalSideEffects: false }
+  )
+  const unsubscribeCache = store.onGitHubCacheWritten?.(() => schedule(DEBOUNCE_MS))
+  schedule(STARTUP_DELAY_MS)
+  return () => {
+    unsubscribe()
+    unsubscribeCache?.()
+    if (timer) {
+      clearTimeout(timer)
+    }
+  }
+}

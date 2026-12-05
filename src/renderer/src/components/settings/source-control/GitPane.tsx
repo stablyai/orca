@@ -28,6 +28,12 @@ import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS,
   KeepLocalMainUpToDateSetting
 } from './KeepLocalMainUpToDateSetting'
+import {
+  SYNC_WORKSPACE_STATUS_FROM_PR_KEYWORDS,
+  SyncWorkspaceStatusFromPRSetting,
+  getSyncWorkspaceStatusFromPRDescription,
+  getSyncWorkspaceStatusFromPRTitle
+} from './SyncWorkspaceStatusFromPRSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
@@ -172,6 +178,18 @@ export function GitPane({
     }) ? (
       <KeepLocalMainUpToDateSetting
         key={`refresh-base-ref:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
+        hostScope={hostScope}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, {
+      title: getSyncWorkspaceStatusFromPRTitle(t),
+      description: getSyncWorkspaceStatusFromPRDescription(t),
+      keywords: SYNC_WORKSPACE_STATUS_FROM_PR_KEYWORDS
+    }) ? (
+      <SyncWorkspaceStatusFromPRSetting
+        key={`sync-status-from-pr:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
         hostScope={hostScope}
         settings={settings}
         updateSettings={updateSettings}
