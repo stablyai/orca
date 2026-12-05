@@ -4,6 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { stampBotHostEntries } from '@/lib/bot-catalog-host-entry'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { lookAroundEditorBot as owned } from '../settings/bots/look-around-editor.test-fixture'
@@ -18,7 +19,12 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 }))
 
 const TEAM_ENV = 'env-team'
-const teammates: Bot = { ...owned, id: 'shared', hostId: toRuntimeExecutionHostId(TEAM_ENV) }
+/** A bot as its host's listing names it. */
+function listedBy(environmentId: string, bot: Bot): Bot {
+  const [stamped = bot] = stampBotHostEntries(toRuntimeExecutionHostId(environmentId), [bot])
+  return stamped
+}
+const teammates = listedBy(TEAM_ENV, { ...owned, id: 'shared' })
 let uninstall = (): void => {}
 
 beforeEach(async () => {
