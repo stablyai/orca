@@ -53,6 +53,7 @@ export function SessionRowTrailingActions({
   onResume,
   onContinueInNewSession,
   onResumeInNewChat,
+  onResumeInNewWorkspace,
   onResumeInNewCli,
   onCopyResume,
   onCopyId,
@@ -81,6 +82,7 @@ export function SessionRowTrailingActions({
   onContinueInNewSession?: () => void
   /** Passed through to the overflow menu only; the resting row keeps its two-icon budget. */
   onResumeInNewChat?: () => void
+  onResumeInNewWorkspace?: () => void
   onResumeInNewCli?: () => void
   onCopyResume?: () => void
   onCopyId: () => void
@@ -286,6 +288,7 @@ export function SessionRowTrailingActions({
               onResume={onResume}
               onContinueInNewSession={onContinueInNewSession}
               onResumeInNewChat={onResumeInNewChat}
+              onResumeInNewWorkspace={onResumeInNewWorkspace}
               onResumeInNewCli={onResumeInNewCli}
               onJumpToOriginalPane={onJumpToOriginalPane}
               showJumpToWorktree={showJumpToWorktree}

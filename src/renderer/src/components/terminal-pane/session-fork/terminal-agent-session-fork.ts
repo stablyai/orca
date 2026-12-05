@@ -5,9 +5,7 @@ import { newAgentPromptOutcome } from '@/lib/agent-session/launch/prompt/new-age
 import { buildAgentSessionForkPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-fork-context'
 import { readTerminalContextText } from '@/lib/agent-session/context/terminal-context-text'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { workspaceCreationHostId } from '@/lib/workspace/ownership/workspace-creation-host-id'
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { TUI_AGENT_CONFIG } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -136,18 +134,6 @@ export async function copyAgentSessionForkContext(
 }
 
 /** The transport that owns the source: its server, else where this app reaches it (local or SSH). */
-function forkCreationHostId(
-  state: Parameters<typeof resolveOwner>[0],
-  worktreeId: string
-): ExecutionHostId | undefined {
-  const owner = resolveOwner(state, { workspaceId: worktreeId })
-  if (owner.kind !== 'resolved') {
-    return undefined
-  }
-  const { endpoint, at } = owner.owner
-  return endpoint.kind === 'environment' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
-}
-
 export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Promise<boolean> {
   const store = useAppStore.getState()
   const sourceWorktree = store.getKnownWorktreeById(fork.worktreeId)
@@ -202,7 +188,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       undefined,
       undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId: forkCreationHostId(store, fork.worktreeId) }
+      { executionHostId: workspaceCreationHostId(store, fork.worktreeId) }
     )
   } catch (error) {
     toast.error(

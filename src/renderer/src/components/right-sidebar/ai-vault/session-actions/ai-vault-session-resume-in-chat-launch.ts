@@ -55,7 +55,7 @@ export async function resumeAiVaultSessionInNewChat(
   worktreeId: string,
   requestId: string,
   replacing?: AiVaultChatReplacement
-): Promise<void> {
+): Promise<StructuredAgentLaunchSettlement | null> {
   try {
     const recordingHost = parseRoutableExecutionHostId(session.executionHostId)
     const workspaceOwner = structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
@@ -74,7 +74,7 @@ export async function resumeAiVaultSessionInNewChat(
     ])
     if (replacing?.current?.() === false) {
       replacing.onSettled(null)
-      return
+      return null
     }
     const plan = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
@@ -114,9 +114,9 @@ export async function resumeAiVaultSessionInNewChat(
     })
     if (!launch) {
       replacing?.onSettled(null)
-      return
+      return null
     }
-    void launch.settlement.then((settlement) => {
+    return await launch.settlement.then((settlement) => {
       const state = useAppStore.getState()
       if (
         waitForCreate &&
@@ -136,10 +136,12 @@ export async function resumeAiVaultSessionInNewChat(
       if (settlement.kind === 'failed' && !settlement.notified && !handled) {
         notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
       }
+      return settlement
     })
   } catch (error) {
     notifyAiVaultSessionResumeInChatFailure(error, rowAgent)
     replacing?.onSettled(null)
+    return null
   }
 }
 

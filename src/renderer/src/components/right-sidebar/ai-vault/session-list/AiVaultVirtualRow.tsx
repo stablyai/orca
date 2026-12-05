@@ -1,4 +1,5 @@
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { useAiVaultResumeInNewWorkspace } from '../session-actions/use-ai-vault-resume-in-new-workspace'
 import { memo } from 'react'
 import { shallow } from 'zustand/shallow'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
@@ -132,6 +133,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   onPickSession
 }: AiVaultVirtualRowProps): React.JSX.Element | null {
   const t = useTranslate()
+  const resumeInNewWorkspace = useAiVaultResumeInNewWorkspace()
   if (!row) {
     return null
   }
@@ -274,6 +276,12 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           onResumeInNewChat={
             resumeInNewChatWorkspaceId
               ? () => onResumeInNewChat(row.session, resumeInNewChatWorkspaceId)
+              : undefined
+          }
+          onResumeInNewWorkspace={
+            resumeInNewChatWorkspaceId &&
+            resumeInNewWorkspace.canResume(row.session, resumeInNewChatWorkspaceId)
+              ? () => resumeInNewWorkspace.resume(row.session, resumeInNewChatWorkspaceId)
               : undefined
           }
           onResumeInNewCli={
