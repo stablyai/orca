@@ -106,7 +106,11 @@ export function useUnconfirmedOnDrop(
               ...view,
               problems: Object.fromEntries(
                 ('own' in view.tools ? view.tools.own : [])
-                  .filter((tool) => !tool.keyMissing && checkedTools?.has(tool.name))
+                  .filter(
+                    (tool) =>
+                      !tool.keyMissing &&
+                      (checkedTools?.has(tool.name) || Object.hasOwn(view.problems, tool.name))
+                  )
                   .map((tool) => [tool.name, { kind: 'unconfirmed' as const }])
               )
             }

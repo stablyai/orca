@@ -192,6 +192,36 @@ describe('useBotTools', () => {
     }
   )
 
+  it('retains a displayed problem for a tool added after its check started', async () => {
+    const { useBotTools } = await import('./bot-tool-checks')
+    const own = [linear, { name: 'added', detail: 'https://added.example/mcp', remote: true }]
+    const active = renderHook(() => useBotTools(BOT, 'check'))
+    const finished = renderHook(() => useBotTools(BOT, 'finished'))
+    await answer(pending('bots.tools.list')[0], tools([linear], 'a'))
+    const problems = { added: { kind: 'failed' as const } }
+    await answer(pending('bots.tools.problems')[0], { problems, checkBasis: 'a' })
+    act(() => host.changed?.('local', undefined))
+    await answer(pending('bots.tools.list')[1], tools(own, 'a'))
+    expect(active.result.current.view).toMatchObject({ status: 'ready', tools: { own }, problems })
+    expect(finished.result.current.view).toMatchObject({
+      status: 'ready',
+      tools: { own },
+      problems
+    })
+
+    act(() => host.changed?.('local', undefined))
+    await answer(pending('bots.tools.list')[2], tools(own, 'b'))
+    for (const { result } of [active, finished]) {
+      expect(result.current.view.status).toBe('ready')
+      if (result.current.view.status === 'ready') {
+        expect(result.current.view.problems).toEqual({
+          linear: { kind: 'unconfirmed' },
+          added: { kind: 'unconfirmed' }
+        })
+      }
+    }
+  })
+
   it('leaves another host’s check under way alone', async () => {
     const { useBotTools } = await import('./bot-tool-checks')
     renderHook(() => useBotTools(BOT, 'check'))
