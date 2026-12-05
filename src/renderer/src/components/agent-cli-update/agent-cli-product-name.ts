@@ -49,6 +49,8 @@ export function agentCliProductName(
       return t('agentCliUpdate.devinProduct', NAMES.devin)
     case 'codebuddy':
       return t('agentCliUpdate.codebuddyProduct', NAMES.codebuddy)
+    case 'qoder':
+      return t('agentCliUpdate.qoderProduct', NAMES.qoder)
     case 'antigravity':
       return t('agentCliUpdate.antigravityProduct', NAMES.antigravity)
     case 'dsh':

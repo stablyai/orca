@@ -139,6 +139,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
+  // Qoder reports skills only once a session starts, so resting chats rely on the scan.
+  qoder: {
+    skillPrefix: '/',
+    skillSourceOwner: 'qoder'
+  },
   // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
   dsh: {
     skillPrefix: '/',
