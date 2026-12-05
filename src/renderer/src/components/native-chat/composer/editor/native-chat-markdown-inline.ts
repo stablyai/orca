@@ -1,5 +1,5 @@
 import type { Nodes } from 'mdast'
-import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
+import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import {
   edit,
   linesOf,
@@ -25,9 +25,10 @@ const NODE_TYPES: Record<WrapCommand, Nodes['type']> = {
   inlineCode: 'inlineCode'
 }
 
-// The list, heading and quote markers a line's inline style has to go after.
+// The list and quote markers, then the heading hashes, a line's inline style has to go after.
+// What follows the hashes is the heading's text, even where it looks like a marker.
 const LINE_LEAD =
-  /^[ \t]*(?:(?:(?:[-*+]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?|#{1,6}[ \t]|>)[ \t]*)*/
+  /^[ \t]*(?:(?:(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?|>)[ \t]*)*(?:#{1,6}[ \t]+)?/
 
 /** Whether a node of the command's style starts within `opens` and ends within `closes`. */
 function parsed(
@@ -188,6 +189,15 @@ export function insideLine(text: string, from: number, to: number): Range {
   return [Math.max(from, lineStart + lead.length), Math.min(to, lineStart + line.length - closer)]
 }
 
+/** A table cell's text, inside its pipes and padding. Its children may carry no position. */
+function cellText(text: string, { position }: Nodes): Range {
+  const from = position!.start.offset!
+  const source = text.slice(from, position!.end.offset!)
+  const lead = /^\|?[ \t]*/.exec(source)![0].length
+  const tail = /[ \t]*(?:(?<!\\)\|[ \t]*)?$/.exec(source.slice(lead))![0].length
+  return [from + lead, from + source.length - tail]
+}
+
 /**
  * The runs of the selection to style, each on its own since emphasis cannot cross a block: a
  * line's text past its markers, or a table row's cells.
@@ -216,11 +226,11 @@ function styledRanges(
     }
     const ranges: Range[] = tables.has(number)
       ? cells
-          .filter((cell) => cell.position!.start.line - 1 === number && cell.children.length > 0)
-          .map((cell) => [
-            Math.max(open, cell.children[0].position!.start.offset!),
-            Math.min(close, cell.children.at(-1)!.position!.end.offset!)
-          ])
+          .filter((cell) => cell.position!.start.line - 1 === number)
+          .map((cell): Range => {
+            const [from, to] = cellText(text, cell)
+            return [Math.max(open, from), Math.min(close, to)]
+          })
       : [insideLine(text, open, close)]
     return ranges.flatMap((range): Range[] => {
       // The code button has to reach into a span to remove it; the other styles must not.
@@ -294,12 +304,16 @@ export function wrapEdit(
   if (changes.length === 0) {
     return unchanged
   }
+  const next = applied(text, changes)
+  // A style never changes what is shown; a code span does, by showing its markers.
+  if (command !== 'inlineCode' && shownText(next) !== shownText(text)) {
+    return unchanged
+  }
   if (toggles.length === 1) {
     return changes[0]
   }
   const from = Math.min(start, changes[0].from)
   const to = Math.max(end, changes.at(-1)!.to)
-  const next = applied(text, changes)
   const insert = next.slice(from, next.length - (text.length - to))
   return edit(from, to, insert, from, from + insert.length)
 }

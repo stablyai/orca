@@ -54,7 +54,7 @@ const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
 
 const DEFINITION_LINE = /^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm
 
-/** Every node of the text as the preview reads it, parents before their children. */
+/** Every node of the text that has a place in it, as the preview reads it, parents first. */
 export function markdownNodes(text: string): Nodes[] {
   // A bare CR is a line break to the parser but not to the editor; same length keeps offsets.
   const nodes: Nodes[] = [parser.parse(text.replaceAll('\r', ' '))]
@@ -64,7 +64,15 @@ export function markdownNodes(text: string): Nodes[] {
       nodes.push(...node.children)
     }
   }
-  return nodes
+  // GFM's bare-address pass can add nodes with no position, which no edit can use.
+  return nodes.filter((node) => node.position)
+}
+
+/** The characters a reader is shown, spaces aside. */
+export function shownText(text: string): string {
+  const read = (node: Nodes): string =>
+    'children' in node ? node.children.map(read).join('') : 'value' in node ? node.value : ''
+  return read(parser.parse(text.replaceAll('\r', ' '))).replace(/\s+/g, '')
 }
 
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.

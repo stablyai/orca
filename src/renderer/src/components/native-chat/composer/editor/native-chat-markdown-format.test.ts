@@ -285,6 +285,16 @@ describe('markdown formatting keeps what the message says', () => {
     expect(run('## hello ##', 'paragraph')).toBe('hello')
   })
 
+  it('leaves a selection alone when a style would show different text', () => {
+    // The bare-address pass leaves nodes with no position beside an unmatched bracket.
+    expect(run('][https://example.com', 'tableDelete')).toBe('][https://example.com')
+    expect(run('| [https://example.com |\n| --- |', 'bold', 2, 22)).toBe(
+      '| **[https://example.com** |\n| --- |'
+    )
+    expect(run('_a\nb_', 'bold', 0, 2)).toBe('_a\nb_')
+    expect(run('## > quoted', 'bold')).toBe('## **> quoted**')
+  })
+
   it('reads the table around a bare carriage return', () => {
     const text = 'intro\rtext\n\n| a |\n| --- |'
     const delimiter = text.length - 2

@@ -1,6 +1,6 @@
 import { renderTableRow } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
 import type { TextRange } from './native-chat-composer-input'
-import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
+import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { clearInlineEdit } from './native-chat-markdown-clear'
 import { insideLine, wrapEdit } from './native-chat-markdown-inline'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
@@ -184,7 +184,7 @@ function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit 
   const linked = markdownNodes(next).some(
     ({ type, position }) => type === 'link' && position!.start.offset === from
   )
-  if (from >= to || !linked) {
+  if (from >= to || !linked || shownText(next) !== shownText(text)) {
     return edit(start, start, '', start, end)
   }
   const targetStart = from + label.length + 3
