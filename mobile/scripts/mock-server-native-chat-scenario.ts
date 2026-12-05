@@ -7,6 +7,7 @@ import type { NativeChatMessage } from '../../src/shared/native-chat/native-chat
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RpcRequest, RpcResponse } from './mock-server-rpc-handlers'
+import { mockOpenQuestionTranscript } from './mock-server-open-question-transcript'
 
 // Read send behavior from control file per request: restarting mock rekeys E2EE and forces re-pair, preventing mid-session native chat repros.
 const SEND_MODE_FILE = process.env.MOCK_SEND_MODE_FILE ?? join(tmpdir(), 'orca-mock-send-mode')
@@ -100,10 +101,12 @@ function worktreeOf(request: RpcRequest): string {
   return typeof raw === 'string' ? raw : 'id:mock-worktree'
 }
 
+const CHAT_QUESTION = process.env.MOCK_CHAT_QUESTION === '1'
+
 // Mirror OMP decoder’s thinking/text/toolCall/toolResult shapes so phone exercises production render path.
 function mockTranscript(): NativeChatMessage[] {
   if (CHAT_AGENT !== 'omp') {
-    return []
+    return CHAT_QUESTION ? mockOpenQuestionTranscript(TRANSCRIPT_START) : []
   }
   const t = TRANSCRIPT_START
   return [
