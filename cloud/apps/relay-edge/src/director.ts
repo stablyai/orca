@@ -103,7 +103,10 @@ export async function handleDirector(request: Request, path: string, ctx: Direct
 }
 
 async function routeDirector(request: Request, path: string, ctx: DirectorContext): Promise<Response> {
-  if (path === '/v1/regions' && request.method === 'GET') { return Response.json(directorRegionCatalog(ctx.config.hostname)) }
+  // HEAD for uptime checkers; the runtime drops the body.
+  if (path === '/v1/regions' && (request.method === 'GET' || request.method === 'HEAD')) {
+    return Response.json(directorRegionCatalog(ctx.config.hostname))
+  }
   if (path === '/v1/assign' && request.method === 'POST') { return assign(request, ctx) }
   if (path === '/v1/resolve' && request.method === 'POST') { return resolve(request, ctx) }
   const connect = /^\/v1\/connect\/([^/]+)$/.exec(path)
