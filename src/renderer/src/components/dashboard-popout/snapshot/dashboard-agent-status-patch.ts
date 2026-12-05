@@ -77,6 +77,8 @@ export function patchDashboardSnapshotFromAgentStatus(
     dotState,
     verdict: agentVerdictDisplayMark(event) ?? undefined,
     workingMode,
+    passiveWaitReason:
+      bucket === 'working' && !event.restoredUnconfirmed ? event.passiveWaitReason : undefined,
     unseen,
     stateChangedAt: stateChanged ? event.stateStartedAt : card.stateChangedAt,
     statusUpdatedAt: event.receivedAt,

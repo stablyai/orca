@@ -64,6 +64,7 @@ export abstract class AgentHookServerQuestionAnswered extends AgentHookServerRow
               : restored.claudeTaskWakeupPending
             : undefined,
         ...(restored.workingMode ? { workingMode: restored.workingMode } : {}),
+        ...(restored.passiveWaitReason ? { passiveWaitReason: restored.passiveWaitReason } : {}),
         prompt: payload.prompt,
         agentType: payload.agentType,
         ...(restored.state === 'done' && restored.interrupted ? { interrupted: true } : {}),

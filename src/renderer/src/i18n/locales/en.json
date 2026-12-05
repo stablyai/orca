@@ -25512,7 +25512,11 @@
         "closed": "Closed review"
       },
       "subagents_one": "{{count}} subagent",
-      "subagents_other": "{{count}} subagents"
+      "subagents_other": "{{count}} subagents",
+      "waitingForBackgroundWork": "Waiting for background work",
+      "waitingForCi": "Waiting for CI",
+      "waitingForSubagent": "Waiting for a subagent",
+      "waitingForTimer": "Waiting for a timer"
     },
     "terminal": {
       "previewUnavailable": "No preview available — open the workspace to view this agent.",

@@ -31,6 +31,11 @@ import {
 export const AGENT_STATUS_STATES = ['working', 'blocked', 'waiting', 'done'] as const
 export type AgentStatusState = (typeof AGENT_STATUS_STATES)[number]
 export type AgentWorkingMode = 'monitoring'
+export type AgentPassiveWaitReason = 'subagent' | 'ci' | 'timer' | 'background'
+
+export function isAgentPassiveWaitReason(value: unknown): value is AgentPassiveWaitReason {
+  return value === 'subagent' || value === 'ci' || value === 'timer' || value === 'background'
+}
 
 // Accept custom nonempty agent names; the well-known TerminalAgent/unknown union is only a pattern-matching convenience.
 export type WellKnownAgentType = TerminalAgent | 'unknown'
@@ -58,6 +63,8 @@ export type AgentStatusEntry = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Confirmed work holding a finished lead turn open. */
+  passiveWaitReason?: AgentPassiveWaitReason
   /** Cache the latest prompt across tool events until a new prompt/reset; empty means unknown. */
   prompt: string
   /** Timestamp (ms) of the last status update. */
@@ -153,6 +160,7 @@ export type AgentStatusPayload = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  passiveWaitReason?: AgentPassiveWaitReason
   prompt?: string
   agentType?: AgentType
   model?: string
@@ -193,6 +201,7 @@ export function pickParsedAgentStatusPayload(
   return {
     state: row.state,
     ...(row.workingMode !== undefined ? { workingMode: row.workingMode } : {}),
+    ...(row.passiveWaitReason !== undefined ? { passiveWaitReason: row.passiveWaitReason } : {}),
     prompt: row.prompt,
     ...(row.agentType !== undefined ? { agentType: row.agentType } : {}),
     ...(row.model !== undefined ? { model: row.model } : {}),
@@ -311,9 +320,16 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
   if (!VALID_STATES.has(state)) {
     return null
   }
+  const mainAgent = normalizeMainAgentStatusField(obj.mainAgent)
   return {
     state: state as AgentStatusState,
     workingMode: state === 'working' && obj.workingMode === 'monitoring' ? 'monitoring' : undefined,
+    passiveWaitReason:
+      state === 'working' &&
+      mainAgent?.state === 'done' &&
+      isAgentPassiveWaitReason(obj.passiveWaitReason)
+        ? obj.passiveWaitReason
+        : undefined,
     prompt: normalizePromptField(obj.prompt),
     // Why: normalize like the other single-line fields so embedded newlines (e.g. `agentType: "claude\nrogue"`) can't break single-line UI and equality checks.
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
@@ -340,7 +356,7 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     turnCompletedAt: normalizeTurnCompletedAtField(obj.turnCompletedAt, state),
     subagents: normalizeAgentSubagentsField(obj.subagents),
     backgroundCommands: normalizeBackgroundCommandsField(obj.backgroundCommands, state),
-    mainAgent: normalizeMainAgentStatusField(obj.mainAgent),
+    mainAgent,
     ...(obj.agentType === 'claude' &&
     state !== 'done' &&
     (obj.claudeTaskWakeupPending === 'notification' ||

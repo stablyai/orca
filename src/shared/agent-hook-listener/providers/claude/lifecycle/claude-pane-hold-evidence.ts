@@ -3,11 +3,15 @@ import {
   type AgentLeadStatusResolution
 } from '../../../../agent-status/lifecycle/agent-lead-status-fold'
 import { agentChildWorkLivenessFromEvidence } from '../../../../agent-status/child-work/agent-status-child-work-liveness'
+import type { AgentPassiveWaitReason } from '../../../../agent-status/contracts/agent-status-types'
 import {
   claudeLiveOwedTaskNotificationKinds,
   claudeTasksAwaitAgents
 } from '../background-tasks/claude-owed-task-notifications'
-import { claudeRosterHasWorkingSubagent } from './claude-subagent-roster'
+import {
+  claudeRosterHasRuntimeWorkingSubagent,
+  claudeRosterHasWorkingSubagent
+} from './claude-subagent-roster'
 import type { HookListenerState } from '../../../listener-state'
 import { mainAgentIdleSince, type ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 
@@ -62,26 +66,55 @@ export function claudePaneHasRunningChildWork(state: HookListenerState, paneKey:
 
 export type ClaudePaneStatusResolution = AgentLeadStatusResolution & {
   claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
+  passiveWaitReason?: AgentPassiveWaitReason
 }
 
 export function resolveClaudePaneStatus(
   state: HookListenerState,
   paneKey: string,
-  lead: Pick<ClaudeLeadTurnState, 'state' | 'taskWakeupTurn' | 'waitingAgentId' | 'stateBeforeWait'>
+  lead: Pick<
+    ClaudeLeadTurnState,
+    'state' | 'outcome' | 'taskWakeupTurn' | 'waitingAgentId' | 'stateBeforeWait'
+  >
 ): ClaudePaneStatusResolution {
   // Tasks still owe main-agent notifications after ending; those wakeup turns keep the pane live.
   const held = claudePaneHoldEvidence(state, paneKey, lead)
   const own = lead.waitingAgentId !== undefined ? lead.stateBeforeWait : lead
+  const resolved = foldAgentLeadStatus({
+    leadState: lead.state,
+    childWorkLiveness: agentChildWorkLivenessFromEvidence({
+      // Child waits displace the lead record; the roster carries none.
+      hasWaitingChildWork: false,
+      hasLiveAgentWork: held.runningAgent || held.owedAgent,
+      hasLiveNonAgentWork: held.runningNonAgent || held.owedShell
+    })
+  })
+  let passiveWaitReason: AgentPassiveWaitReason | undefined
+  if (
+    resolved.stateName === 'working' &&
+    lead.state === 'done' &&
+    lead.outcome !== 'failure' &&
+    lead.outcome !== 'cancellation'
+  ) {
+    if (
+      held.owedAgent ||
+      claudeRosterHasRuntimeWorkingSubagent(state.claudeSubagentRosterByPaneKey.get(paneKey)) ||
+      claudeTasksAwaitAgents(state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey))
+    ) {
+      passiveWaitReason = 'subagent'
+    } else {
+      passiveWaitReason = state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)?.waitReason
+      if (!passiveWaitReason && state.claudeActiveSessionCronPaneKeys.has(paneKey)) {
+        passiveWaitReason = 'timer'
+      }
+      if (!passiveWaitReason && (held.runningNonAgent || held.owedShell)) {
+        passiveWaitReason = 'background'
+      }
+    }
+  }
   return {
-    ...foldAgentLeadStatus({
-      leadState: lead.state,
-      childWorkLiveness: agentChildWorkLivenessFromEvidence({
-        // Child waits displace the lead record; the roster carries none.
-        hasWaitingChildWork: false,
-        hasLiveAgentWork: held.runningAgent || held.owedAgent,
-        hasLiveNonAgentWork: held.runningNonAgent || held.owedShell
-      })
-    }),
+    ...resolved,
+    ...(passiveWaitReason ? { passiveWaitReason } : {}),
     ...(held.owedAgent || held.owedShell
       ? { claudeTaskWakeupPending: 'notification' as const }
       : own?.state !== 'done' && own?.taskWakeupTurn

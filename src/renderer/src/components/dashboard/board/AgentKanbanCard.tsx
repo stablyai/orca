@@ -53,6 +53,24 @@ function formatSubagentCount(count: number, t: Translate = translate): string {
   })
 }
 
+function passiveWaitLabel(
+  reason: DashboardCard['passiveWaitReason'],
+  t: Translate
+): string | undefined {
+  switch (reason) {
+    case 'subagent':
+      return t('dashboardPopout.card.waitingForSubagent', 'Waiting for a subagent')
+    case 'ci':
+      return t('dashboardPopout.card.waitingForCi', 'Waiting for CI')
+    case 'timer':
+      return t('dashboardPopout.card.waitingForTimer', 'Waiting for a timer')
+    case 'background':
+      return t('dashboardPopout.card.waitingForBackgroundWork', 'Waiting for background work')
+    case undefined:
+      return undefined
+  }
+}
+
 function sameSubagents(a: DashboardCard['subagents'], b: DashboardCard['subagents']): boolean {
   if (a === b) {
     return true
@@ -89,6 +107,7 @@ function sameCard(a: DashboardCard, b: DashboardCard): boolean {
     a.bucket === b.bucket &&
     a.dotState === b.dotState &&
     a.workingMode === b.workingMode &&
+    a.passiveWaitReason === b.passiveWaitReason &&
     a.verdict === b.verdict &&
     a.task === b.task &&
     a.lastUserMessage === b.lastUserMessage &&
@@ -215,6 +234,8 @@ export const AgentKanbanCard = memo(
     const needsYou = card.bucket === 'attention'
     const displayState = dashboardCardDisplayState(card)
     const isDone = displayState === 'done'
+    const waitLabel =
+      card.bucket === 'working' ? passiveWaitLabel(card.passiveWaitReason, t) : undefined
     // Prefer the conversation heading; otherwise use the worktree once and omit its duplicate footer.
     const heading = card.conversationName ?? card.worktreeName
     const worktreeInFooter = card.conversationName !== undefined
@@ -252,6 +273,8 @@ export const AgentKanbanCard = memo(
             </span>
             {card.askSummary ? null : <AgentStateDot state={displayState} className="ml-auto" />}
           </div>
+
+          {waitLabel ? <div className="text-2xs text-muted-foreground">{waitLabel}</div> : null}
 
           {hasAgentCardLastMessages(card) ? (
             <AgentCardLastMessages card={card} clamp />

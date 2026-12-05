@@ -1,5 +1,9 @@
 import type { agentVerdictDisplayMark } from '../lifecycle/agent-main-agent-verdict'
-import type { AgentType, AgentWorkingMode } from '../contracts/agent-status-types'
+import type {
+  AgentPassiveWaitReason,
+  AgentType,
+  AgentWorkingMode
+} from '../contracts/agent-status-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { RepoIcon } from '../../repository/appearance/repo-icon'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
@@ -93,6 +97,7 @@ export type DashboardCard = {
   dotState: DashboardCardDotState
   /** Additive discriminator; older pop-outs render this as ordinary working. */
   workingMode?: AgentWorkingMode
+  passiveWaitReason?: AgentPassiveWaitReason
   verdict?: DashboardCardVerdict
   task: string
   lastUserMessage?: string

@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/agent-status/process/agent-process-presence'
 
 import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
+import type { ClaudeBackgroundCommands } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-inventory'
 
 import type {
   AgentStatusObservation,
@@ -163,7 +164,7 @@ export abstract class AgentHookServerStateContract {
 
   protected abstract setClaudeBackgroundEvidence(
     paneKey: string,
-    runningTasks: readonly string[] | undefined,
+    runningTasks: ClaudeBackgroundCommands | undefined,
     hasActiveCron: boolean
   ): void
 

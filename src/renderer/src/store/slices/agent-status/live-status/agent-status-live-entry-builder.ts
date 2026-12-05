@@ -179,6 +179,7 @@ export function buildAgentStatusLiveEntry(
   const entry: AgentStatusEntry = {
     state: payload.state,
     workingMode: payload.workingMode,
+    passiveWaitReason: payload.passiveWaitReason,
     prompt: payload.prompt,
     updatedAt,
     // Clockless OSC/launch writes are fresh evidence; never inherit prior observation time.

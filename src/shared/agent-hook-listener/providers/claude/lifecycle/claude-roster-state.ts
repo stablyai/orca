@@ -3,10 +3,6 @@ import {
   normalizeOptionalField
 } from '../../../../agent-status/contracts/agent-status-field-normalization'
 import type { AgentMainAgentStatus } from '../../../../agent-status/lifecycle/main-agent-status'
-import type {
-  AgentStatusState,
-  AgentWorkingMode
-} from '../../../../agent-status/contracts/agent-status-types'
 import type { AgentSubagentSnapshot } from '../../../../agent-status/contracts/agent-status-subagent-snapshot'
 import {
   continueMainAgentStatus,
@@ -19,6 +15,7 @@ import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 import { readString } from '../../../tool-input-preview'
 import { CLAUDE_NEW_SESSION_START_SOURCES } from './claude-session-start-sources'
 import { resolveClaudePaneStatus } from './claude-pane-hold-evidence'
+import type { readClaudeBackgroundAgentTasks } from '../background-tasks/claude-background-task-inventory'
 
 /** Only attributable lead events may re-anchor ownership; unknown/child events void nothing. */
 const CLAUDE_SESSION_OWNER_EVENTS: ReadonlySet<string> = new Set([
@@ -102,10 +99,13 @@ export function getOrCreateClaudeSubagentRoster(
 export function updateClaudeRunningNonAgentTask(
   state: HookListenerState,
   paneKey: string,
-  inventory: { hasRunningNonAgentTask: boolean; runningNonAgentTaskCommands: readonly string[] }
+  inventory: ReturnType<typeof readClaudeBackgroundAgentTasks>
 ): void {
   if (inventory.hasRunningNonAgentTask) {
-    state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, inventory.runningNonAgentTaskCommands)
+    state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, {
+      commands: inventory.runningNonAgentTaskCommands,
+      waitReason: inventory.runningCommandWaitReason
+    })
   } else {
     state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
   }
@@ -182,17 +182,13 @@ export function markClaudeLeadTurnDone(
   state: HookListenerState,
   paneKey: string,
   outcome?: 'cancellation'
-): {
-  state: AgentStatusState
-  workingMode?: AgentWorkingMode
-  mainAgent?: AgentMainAgentStatus
-  claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
-} {
+) {
   const record = setClaudeMainAgentTurnState(state, paneKey, { state: 'done', outcome })
   const resolved = resolveClaudePaneStatus(state, paneKey, record)
   const mainAgent = claudeMainAgentStatusForPayload(record)
   return {
     state: resolved.stateName,
+    passiveWaitReason: resolved.passiveWaitReason,
     claudeTaskWakeupPending: resolved.claudeTaskWakeupPending,
     ...(resolved.workingMode ? { workingMode: resolved.workingMode } : {}),
     ...(mainAgent ? { mainAgent } : {})
@@ -285,15 +281,7 @@ export function clearClaudePendingWaitForAgent(
 }
 
 /** Infer answered questions from submit keystrokes; restore prior lead/working state, clear the card, then fold surviving children. */
-export function clearClaudeAnsweredQuestionWait(
-  state: HookListenerState,
-  paneKey: string
-): Pick<ClaudeLeadTurnState, 'state' | 'turnCompletedAt'> & {
-  interrupted?: true
-  workingMode?: AgentWorkingMode
-  mainAgent?: AgentMainAgentStatus
-  claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
-} {
+export function clearClaudeAnsweredQuestionWait(state: HookListenerState, paneKey: string) {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
   const stash =
     lead?.state === 'waiting'
@@ -317,6 +305,7 @@ export function clearClaudeAnsweredQuestionWait(
   const resolved = resolveClaudePaneStatus(state, paneKey, restored)
   return {
     state: resolved.stateName,
+    passiveWaitReason: resolved.passiveWaitReason,
     claudeTaskWakeupPending: resolved.claudeTaskWakeupPending,
     ...(resolved.workingMode ? { workingMode: resolved.workingMode } : {}),
     ...(mainAgentTurnInterrupted(restored) ? { interrupted: true as const } : {}),
