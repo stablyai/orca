@@ -1,4 +1,8 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
+
+const { netRequestMock } = vi.hoisted(() => ({ netRequestMock: vi.fn() }))
+vi.mock('electron', () => ({ net: { request: netRequestMock } }))
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
@@ -268,6 +272,89 @@ describe('resolveRemoteServerReleaseTarget', () => {
     )
     expect(seenIncludePrerelease).toBe(true)
     expect(result).toEqual({ kind: 'target', targetTag: 'v2.1.0-rc.1', delayedUpdate: null })
+  })
+  it('rejects a not-ready lastGoodTag that is not newer than currentVersion', async () => {
+    const policy = { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: () => 0 }
+    const target = {
+      currentVersion: '2.0.0',
+      hostPlatform: 'linux' as const,
+      installMode: 'supervised-headless-serve' as const
+    }
+
+    for (const lastGoodTag of ['v2.0.0', 'v1.9.0']) {
+      const result = await resolveRemoteServerReleaseTarget(target, {}, policy, {
+        fetchReleaseTags: async () => ({ tags: [], state: 'not-ready', lastGoodTag })
+      })
+      expect(result).toEqual({ kind: 'not-ready' })
+    }
+
+    const newer = await resolveRemoteServerReleaseTarget(target, {}, policy, {
+      fetchReleaseTags: async () => ({ tags: [], state: 'not-ready', lastGoodTag: 'v2.1.0' })
+    })
+    expect(newer).toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
+  })
+
+  it('surfaces not-ready from /releases/latest fallback only for a strictly newer missing asset', async () => {
+    const policy = { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: () => 0 }
+    const target = {
+      currentVersion: '2.0.0',
+      hostPlatform: 'linux' as const,
+      installMode: 'supervised-headless-serve' as const
+    }
+    const stubLatestRedirect = (tag: string): void => {
+      netRequestMock.mockImplementationOnce(() => {
+        const req = Object.assign(new EventEmitter(), {
+          abort: () => {},
+          end: () => {
+            queueMicrotask(() => {
+              req.emit(
+                'redirect',
+                302,
+                'HEAD',
+                `https://github.com/stablyai/orca/releases/tag/${tag}`
+              )
+            })
+          }
+        })
+        return req
+      })
+    }
+
+    stubLatestRedirect('v2.1.0')
+    await expect(
+      resolveRemoteServerReleaseTarget(target, {}, policy, {
+        fetchReleaseTags: async () => ({
+          tags: [],
+          state: 'unavailable',
+          unavailableReason: 'feed'
+        }),
+        probeTagReadiness: async () => ({ readiness: 'not-ready', daemonProtocolVersion: null })
+      })
+    ).resolves.toEqual({ kind: 'not-ready' })
+
+    stubLatestRedirect('v2.0.0')
+    await expect(
+      resolveRemoteServerReleaseTarget(target, {}, policy, {
+        fetchReleaseTags: async () => ({
+          tags: [],
+          state: 'unavailable',
+          unavailableReason: 'feed'
+        }),
+        probeTagReadiness: async () => ({ readiness: 'not-ready', daemonProtocolVersion: null })
+      })
+    ).resolves.toEqual({ kind: 'unavailable' })
+
+    stubLatestRedirect('v2.1.0')
+    await expect(
+      resolveRemoteServerReleaseTarget(target, {}, policy, {
+        fetchReleaseTags: async () => ({
+          tags: [],
+          state: 'unavailable',
+          unavailableReason: 'feed'
+        }),
+        probeTagReadiness: async () => ({ readiness: 'unavailable', daemonProtocolVersion: null })
+      })
+    ).resolves.toEqual({ kind: 'unavailable' })
   })
 })
 
