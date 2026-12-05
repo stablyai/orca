@@ -6,7 +6,11 @@ import { agentSessionRestValid } from '../../../../../shared/agent-session/lifec
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RunningStructuredSession } from '../../addressing/session-lineage/structured-session-lineage'
 import { structuredWorkerAddressable } from './structured-worker-custody'
-import { holdStructuredWorker, type StructuredWorkerHold } from './structured-worker-authority'
+import {
+  holdStructuredWorker,
+  resolveStructuredWorkerIdentityForSession,
+  type StructuredWorkerHold
+} from './structured-worker-authority'
 import type { StructuredWorkerIdentity } from './structured-worker-identity'
 
 type ProcessStatus = 'live' | 'exited' | 'unverifiable'
@@ -47,4 +51,14 @@ export function structuredWorkerIdentityAsleep(
   db: OrchestrationDb | null | undefined
 ): boolean {
   return heldStructuredWorkerAsleep('exited', holdStructuredWorker(identity, db), db)
+}
+
+/** For a reader that holds only a session whose process it proved exited: asleep only when that
+ *  session runs a structured worker Orca still holds. Any other chat is never asleep. */
+export function structuredSessionWorkerAsleep(
+  sessionId: string,
+  db: OrchestrationDb | null | undefined
+): boolean {
+  const identity = resolveStructuredWorkerIdentityForSession(sessionId, db)
+  return !!identity && structuredWorkerIdentityAsleep(identity, db)
 }

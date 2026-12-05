@@ -25,6 +25,7 @@ import {
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { observeStructuredSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { agentSessionRestValid } from '../../../../shared/agent-session/lifecycle/leases/agent-session-rested-at'
+import { structuredSessionWorkerAsleep } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-rest'
 import { structuredWorkerHostScope } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { ReferenceAgentCandidate, ReferenceAgentIndex } from './runtime-reference-find'
 
@@ -102,7 +103,11 @@ export function createReferenceAgentIndex(
         ...record.providerHandleChain.map(({ handle }) => handle.nativeId)
       ],
       liveness,
-      ...(liveness === 'exited' && reachable && agentSessionRestValid(record)
+      // Cheapest first; the worker's custody is read only for a valid rest.
+      ...(liveness === 'exited' &&
+      reachable &&
+      agentSessionRestValid(record) &&
+      structuredSessionWorkerAsleep(record.sessionId, db)
         ? { agentAsleep: true as const }
         : {}),
       ...(reachable && isOrcaSessionId(record.sessionId)

@@ -18,6 +18,7 @@ import {
   type StructuredAgentSessionLeaseStore
 } from '../host/structured-agent-session-lease-release'
 import type { StructuredAgentSessionSinkBarrier } from '../journal-ingress/structured-agent-session-event-sink'
+import { forgetUndrainedRest } from './structured-agent-session-undrained-rest'
 import {
   settleStructuredAgentSessionLeftovers,
   type StructuredAgentSessionExitSettlement,
@@ -211,16 +212,20 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     return
   }
   let settlement: StructuredAgentSessionExitSettlement | null = null
+  let drained = false
   try {
     // Drain the child’s tail before deriving dead-generation settlement.
     try {
       const barrier = await context.flushLifecycle(sessionId)
+      drained = barrier.ok
       if (!barrier.ok) {
         logExitFailure(context, sessionId, 'exit-lifecycle-barrier', barrier.error)
       }
     } catch (error) {
       logExitFailure(context, sessionId, 'exit-lifecycle-barrier', error)
     }
+    // A tail that failed to drain is no clean stop: no rest, here or on a release retry.
+    forgetUndrainedRest(session, drained)
     if (unrunHold && context.holdUnrunSends) {
       await context
         .holdUnrunSends(sessionId, child.fence, unrunHold)
@@ -316,7 +321,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       { ...exit, expected },
       observedAt,
       exitedDuringStartup ? undefined : session.journal,
-      rested ? true : undefined
+      rested && drained ? true : undefined
     )
     endChild()
     // Unexpected death rebaselines fences; requested close preserves outstanding Stop replies.

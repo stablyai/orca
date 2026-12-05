@@ -72,7 +72,7 @@ describe('a worker asleep for inactivity in the fleet projection', () => {
       lastObservedAt: NOW - 90 * 60_000
     })
     expect(worker.nextAction).toEqual({ kind: 'none', argv: [] })
-    expect(worker.attention.categories).not.toContain('interrupted')
+    expect(worker.attention.categories).not.toContain('interruption')
   })
 
   it('reads a stale working row with waits as unknown, with no model or background wait', () => {

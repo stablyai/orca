@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionRecordRestValid } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-rested-at'
 import type { StructuredAgentSessionStopEnding } from '../../termination/structured-agent-session-host-stop-event'
 import {
@@ -39,6 +39,19 @@ it('records a rest when Orca stops the agent for inactivity', async () => {
     releasedFence: record.lease.runtimeFence
   })
   expect(agentSessionRecordRestValid(record)).toBe(true)
+})
+
+it('records no rest when the stopped agent journal tail fails to drain', async () => {
+  const { host, store, stop, released } = await runningChat()
+  // A tail that did not land is no clean stop, so nothing may later read it as resting.
+  vi.spyOn(host['runtimeState'], 'lifecycleBarrier').mockResolvedValue({
+    ok: false,
+    error: new Error('journal write failed')
+  })
+  await stop({ cause: 'evict', resting: true, restMark: 'inactivity' })
+  await released()
+  expect(store.getRecord(SESSION)?.restedAt).toBeUndefined()
+  expect(host.collaboratorsForTests().sessions.get(SESSION)?.lastEndedChild?.rested).toBeUndefined()
 })
 
 it.each([
