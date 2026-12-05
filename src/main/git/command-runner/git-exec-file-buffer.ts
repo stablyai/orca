@@ -1,13 +1,14 @@
 import { withGitSpan } from '../../observability/instrumentation'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { GitBufferExecOptions } from './git-exec-options'
-import { execFileCapture } from './process-capture/exec-file-capture'
+import { execFileCapture, execFileCaptureToTermination } from './process-capture/exec-file-capture'
 import {
   pendingWslDirectGitReadEnvironment,
   resolveGitCommand
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
+import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
 import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
@@ -17,6 +18,7 @@ import { readCapturedGitBuffer } from './process-capture/captured-git-output'
 import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { gitRunsIn } from './host-routing/git-runs-in'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 
 async function gitExecFileAsyncBufferInSpan(
   args: string[],
@@ -39,6 +41,9 @@ async function gitExecFileAsyncBufferInSpan(
       await environmentReady
     }
     resolved = resolveGitCommand(args, options, false, true)
+    const env = options.useConfiguredSshCommandForNetwork
+      ? (await buildNetworkSshPolicyEnv(options, args)).env
+      : untranslatedGitOutputEnv(options.env)
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
@@ -55,15 +60,15 @@ async function gitExecFileAsyncBufferInSpan(
       termination = new Promise<void>((resolve) => {
         reportTerminated = resolve
       })
-      const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
+      const captureOptions = {
         cwd: resolved.cwd,
         ownedPosixGroup: process.platform !== 'win32' && !resolved.wsl,
-        encoding: 'buffer',
+        encoding: 'buffer' as const,
         signal: options.signal,
         stdin: options.stdin,
         maxBuffer: options.maxBuffer,
         timeout: timeoutMs,
-        env: untranslatedGitOutputEnv(options.env),
+        env,
         admissionTier: options.admissionTier,
         onChildTerminated: reportTerminated,
         // A buffered read holds only admission, so a lost worker ends it.
@@ -71,7 +76,15 @@ async function gitExecFileAsyncBufferInSpan(
         ...(timeoutMs === undefined
           ? {}
           : { createTimeoutError: () => new GitCommandTimeoutError(timeoutMs) })
-      })
+      }
+      const { stdout } = await (options.terminationBarrier
+        ? execFileCaptureToTermination(
+            resolved.binary,
+            resolved.args,
+            { ...captureOptions, killOnOutputLimit: true },
+            resolved.termination
+          )
+        : execFileCapture(resolved.binary, resolved.args, captureOptions))
       if (!Buffer.isBuffer(stdout)) {
         throw new Error('Git buffer capture returned text instead of bytes')
       }
@@ -86,7 +99,12 @@ export function gitExecFileAsyncBuffer(
   args: string[],
   callerOptions: GitBufferExecOptions
 ): Promise<{ stdout: Buffer }> {
-  const options = routeLocalGitOptions(callerOptions)
+  const routedOptions = routeLocalGitOptions(callerOptions)
+  // Smudge needs the owning WSL login environment for its SSH agent and proxy.
+  const wslDistro =
+    routedOptions.useConfiguredSshCommandForNetwork &&
+    wslDistroForCommand(routedOptions.cwd, routedOptions.wslDistro)
+  const options = wslDistro ? { ...routedOptions, wslDistro } : routedOptions
   return runAdmittedWslGit(options, () =>
     runUnlessGitCwdKnownMissing(options, () => gitExecFileAsyncBufferInSpan(args, options))
   )

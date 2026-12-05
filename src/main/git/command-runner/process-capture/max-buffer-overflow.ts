@@ -3,12 +3,16 @@ export function isMaxBufferOverflowError(error: unknown): boolean {
     return false
   }
 
-  const maybeError = error as { code?: unknown; message?: unknown }
-  if (maybeError.code === 'ENOBUFS') {
+  if (
+    ('code' in error && error.code === 'ENOBUFS') ||
+    ('outputTruncated' in error && error.outputTruncated === true)
+  ) {
     return true
   }
 
-  return typeof maybeError.message === 'string' && /\bmaxBuffer\b/i.test(maybeError.message)
+  return (
+    'message' in error && typeof error.message === 'string' && /\bmaxBuffer\b/i.test(error.message)
+  )
 }
 
 export function describeMaxBufferOverflowError(error: unknown): string {
