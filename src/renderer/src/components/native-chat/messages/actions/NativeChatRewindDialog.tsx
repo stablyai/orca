@@ -91,22 +91,32 @@ export function NativeChatRewindDialogHost({
 }: {
   controller: NativeChatRewindDialogController
 }): React.JSX.Element | null {
-  const t = useTranslate()
-  const checkboxId = useId()
-  const slackPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
   const [prompt, setPrompt] = useState<PendingRewindPrompt | null>(null)
-  const [availability, setAvailability] = useState<CheckpointCheckState>('checking')
-  const [restoreFiles, setRestoreFiles] = useState(true)
 
   useEffect(() => controller.subscribe(setPrompt), [controller])
 
+  if (!prompt) {
+    return null
+  }
+
+  return <NativeChatRewindDialog key={prompt.id} prompt={prompt} controller={controller} />
+}
+
+function NativeChatRewindDialog({
+  prompt,
+  controller
+}: {
+  prompt: PendingRewindPrompt
+  controller: NativeChatRewindDialogController
+}): React.JSX.Element {
+  const t = useTranslate()
+  const checkboxId = useId()
+  const slackPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
+  const [availability, setAvailability] = useState<CheckpointCheckState>('checking')
+  const [restoreFiles, setRestoreFiles] = useState(true)
+
   useEffect(() => {
-    if (!prompt) {
-      return
-    }
     const abortController = new AbortController()
-    setAvailability('checking')
-    setRestoreFiles(true)
     void prompt
       .checkCheckpoint(prompt.itemId, abortController.signal)
       .then((result) => {
@@ -123,10 +133,6 @@ export function NativeChatRewindDialogHost({
       abortController.abort()
     }
   }, [prompt])
-
-  if (!prompt) {
-    return null
-  }
 
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles

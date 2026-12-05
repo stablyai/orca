@@ -92,6 +92,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
     name: 'agentSession.rewindCheckpoint',
     permission: 'workspace',
+    share: 'not-shared',
     params: RewindCheckpointParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)

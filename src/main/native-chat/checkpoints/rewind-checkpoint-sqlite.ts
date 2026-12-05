@@ -8,6 +8,12 @@ import type {
   RewindCheckpointStatus
 } from './rewind-checkpoint-schema'
 
+export type { RewindCheckpointRead }
+export type RewindCheckpointReadResult = {
+  kind: 'rewind-checkpoints'
+  value: RewindCheckpointReadValues[RewindCheckpointRead['kind']]
+}
+
 const REWIND_CHECKPOINTS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS journal_rewind_checkpoints (
   session_id TEXT NOT NULL,
