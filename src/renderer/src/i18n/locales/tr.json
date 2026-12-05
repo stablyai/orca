@@ -7469,14 +7469,17 @@
           "046751dbfb": "Bu klasörü ayrı bir Orca projesi olarak ekleyin."
         },
         "AddRepoCreateStep": {
+          "createdFolderNotOpened": "Proje oluşturuldu ancak açılamadı. Başka bir proje oluşturmadan açmak için yeniden deneyin.",
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Ad",
           "11fd2a7db8": "Git reposu",
+          "038729c107": "Klasör",
+          "180e9b5e48": "Proje türü",
           "c7b9f94456": "Yeni proje oluştur",
           "b100311784": "Bir ad verin, Orca makul varsayılanlarla gerçek bir proje oluştursun.",
           "685b5eefe1": "{{parent}} içinde {{kind}}",
           "2a762f3b19": "Bu sunucuda Git kontrol ediliyor...",
-          "fe1e616c5b": "Proje oluşturmak için Git gereklidir.",
+          "fe1e616c5b": "Git depoları için Git gereklidir. Git olmadan oluşturmak için proje ayarlarında Klasör seçeneğini seçin.",
           "c234df77f7": "Oluşturmadan önce bir üst klasör seçin veya girin.",
           "3a13f6e88b": "konum seçilmedi",
           "6ed14c0281": "sunucu klasörü seçilmedi",
@@ -8286,7 +8289,7 @@
                   "5f9ffac036": "Uzak bir Git reposunu klonla",
                   "7edb8ebe24": "URL'den clone'la",
                   "serverSshTitle": "Bu sunucunun SSH sunucusundaki proje",
-                  "serverSshAddOnThisComputer": "Sunucudan kullanılamaz. Projelerini açmak için SSH sunucusunu bu bilgisayara ekleyin.",
+                  "serverSshAddOnThisComputer": "Bu sunucu, SSH sunucularındaki projeleri doğrudan açamaz. Host bölümünden ilgili SSH sunucusunun yönetilen Orca sunucusunu seçin veya bu sunucuda bir klasör açın.",
                   "fb4fc5380e": "Yerel proje, Git reposu veya birçok repo içeren klasör",
                   "2281fdc8c7": "Klasöre göz at",
                   "runtimeBrowseDescription": "Bu ana makinedeki mevcut Git reposu veya klasör"
