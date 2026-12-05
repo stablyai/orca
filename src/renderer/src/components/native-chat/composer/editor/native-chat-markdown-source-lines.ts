@@ -27,7 +27,7 @@ const TABLE_SEPARATOR_OUTER = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 const TABLE_SEPARATOR_BARE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/
 // Blocks that end a table, so a line starting one is not a row (GFM).
 const BLOCK_QUOTE = /^ {0,3}>/
-const THEMATIC_BREAK = /^ {0,3}([-*_])( *\1){2,} *$/
+const THEMATIC_BREAK = /^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/
 // Column after "| " in a new body row, where the caret goes so typing fills the first cell.
 const BODY_CARET_COLUMN = 2
 
@@ -65,6 +65,13 @@ function isSeparatorText(line: string): boolean {
   return TABLE_SEPARATOR_OUTER.test(line) || (line.includes('|') && TABLE_SEPARATOR_BARE.test(line))
 }
 
+// GFM: a header starts a table only when the delimiter row below has the same number of cells.
+function isDelimiterFor(header: string, next: string | undefined): boolean {
+  return (
+    next !== undefined && isSeparatorText(next) && tableCellCount(next) === tableCellCount(header)
+  )
+}
+
 function tableRowRole(
   line: string,
   previous: MarkdownSourceLine | undefined,
@@ -72,12 +79,15 @@ function tableRowRole(
 ): MarkdownSourceLine | null {
   const outer = TABLE_ROW_OUTER.test(line)
   const continues = previous?.kind === 'tableRow'
-  const hasPipe = unescapedPipes(line) > 0
   // GFM: a table runs until a blank line or another block, so any nonblank line under a row is a row.
   // Without outer pipes, a line starts a table only as a header above a delimiter.
   const joinsTable =
     continues && line.trim() !== '' && !BLOCK_QUOTE.test(line) && !THEMATIC_BREAK.test(line)
-  const startsTable = hasPipe && isSeparatorText(next ?? '')
+  const startsTable =
+    unescapedPipes(line) > 0 &&
+    !BLOCK_QUOTE.test(line) &&
+    !THEMATIC_BREAK.test(line) &&
+    isDelimiterFor(line, next)
   if (!outer && !joinsTable && !startsTable) {
     return null
   }
@@ -139,6 +149,25 @@ export function classifyMarkdownLines(lines: readonly string[]): MarkdownSourceL
   return roles
 }
 
+/**
+ * Column count of the table holding row `index`. Body rows may be ragged, so a new row takes the
+ * header's count: the header is the row above the delimiter row.
+ */
+function tableColumnCount(
+  roles: readonly MarkdownSourceLine[],
+  index: number,
+  ownCells: number
+): number {
+  for (let i = index; i > 0 && roles[i].kind === 'tableRow'; i--) {
+    const current = roles[i]
+    const above = roles[i - 1]
+    if (current.kind === 'tableRow' && current.separator && above.kind === 'tableRow') {
+      return above.cells
+    }
+  }
+  return ownCells
+}
+
 function separatorRow(cells: number): string {
   return `|${' --- |'.repeat(cells)}`
 }
@@ -172,20 +201,21 @@ export function markdownLineContinuation(
   if (role.kind === 'tableRow') {
     const above = roles[index - 1]
     const below = roles[index + 1]
+    const columns = tableColumnCount(roles, index, role.cells)
     if (!role.separator && above?.kind !== 'tableRow') {
       if (below?.kind === 'tableRow' && below.separator) {
         return { kind: 'none' }
       }
       return {
         kind: 'insertLines',
-        lines: [separatorRow(role.cells), bodyRow(role.cells)],
+        lines: [separatorRow(columns), bodyRow(columns)],
         caretLine: 1,
         caretColumn: BODY_CARET_COLUMN
       }
     }
     return {
       kind: 'insertLines',
-      lines: [bodyRow(role.cells)],
+      lines: [bodyRow(columns)],
       caretLine: 0,
       caretColumn: BODY_CARET_COLUMN
     }

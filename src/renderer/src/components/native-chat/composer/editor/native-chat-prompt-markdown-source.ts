@@ -13,6 +13,14 @@ import './native-chat-prompt-markdown-source.css'
 
 const key = new PluginKey<DecorationSet>('nativeChatPromptMarkdownSource')
 
+// A reference pill is a leaf with no text. Reading it as a non-space placeholder keeps the line
+// classified from what the user sees: "-" + pill + " item" is not a list item.
+const INLINE_LEAF_PLACEHOLDER = '￼'
+
+function markdownSourceText(node: ProseMirrorNode): string {
+  return node.textBetween(0, node.content.size, undefined, INLINE_LEAF_PLACEHOLDER)
+}
+
 function lineClasses(roles: readonly MarkdownSourceLine[], index: number): string | null {
   const role = roles[index]
   switch (role.kind) {
@@ -42,7 +50,7 @@ function lineClasses(roles: readonly MarkdownSourceLine[], index: number): strin
 function markdownSourceDecorations(doc: ProseMirrorNode): DecorationSet {
   const blocks: { node: ProseMirrorNode; pos: number }[] = []
   doc.forEach((node, pos) => blocks.push({ node, pos }))
-  const roles = classifyMarkdownLines(blocks.map(({ node }) => node.textContent))
+  const roles = classifyMarkdownLines(blocks.map(({ node }) => markdownSourceText(node)))
   const decorations = blocks.flatMap(({ node, pos }, index): Decoration[] => {
     const classes = lineClasses(roles, index)
     if (classes === null) {
@@ -70,7 +78,7 @@ function continueMarkdownLine(view: EditorView): boolean {
     return false
   }
   const lines: string[] = []
-  state.doc.forEach((node) => lines.push(node.textContent))
+  state.doc.forEach((node) => lines.push(markdownSourceText(node)))
   // A reference pill is content with no text, so a list item holding one is not empty.
   const lineHasInlineContent = $from.parent.content.size !== $from.parent.textContent.length
   const plan = markdownLineContinuation(lines, $from.index(0), lineHasInlineContent)
@@ -106,7 +114,7 @@ function indentListItem(view: EditorView, direction: 'in' | 'out'): boolean {
   }
   const { $from } = selection
   const lines: string[] = []
-  state.doc.forEach((node) => lines.push(node.textContent))
+  state.doc.forEach((node) => lines.push(markdownSourceText(node)))
   const plan = listItemIndent(lines, $from.index(0), direction)
   if (plan === null) {
     return false

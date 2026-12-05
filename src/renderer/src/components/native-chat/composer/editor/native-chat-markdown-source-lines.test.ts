@@ -208,4 +208,37 @@ describe('markdown source line classification', () => {
   it('ends a table at a blank line', () => {
     expect(markdownLineContinuation(['a | b', '-- | --', '', 'x'], 3)).toEqual({ kind: 'none' })
   })
+
+  it('gives a new row under a ragged body row the header column count', () => {
+    expect(markdownLineContinuation(['a | b', '-- | --', 'only first cell'], 2)).toEqual({
+      kind: 'insertLines',
+      lines: ['|   |   |'],
+      caretLine: 0,
+      caretColumn: 2
+    })
+  })
+
+  it('does not start a table from a blockquote that has a pipe', () => {
+    expect(markdownLineContinuation(['a | b', '-- | --', '> quote | x', '-- | --'], 2)).toEqual({
+      kind: 'none'
+    })
+  })
+
+  it('does not start a table when the header and delimiter cell counts differ', () => {
+    expect(markdownLineContinuation(['a | b', '--- | --- | ---'], 0)).toEqual({ kind: 'none' })
+    expect(markdownLineContinuation(['a | b', '--- | --- | ---'], 1)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('thematic breaks with tabs', () => {
+  it('reads a rule with tabs between markers as a rule, not a list item', () => {
+    expect(markdownLineContinuation(['- \t- \t-'], 0)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('placeholder for inline leaves', () => {
+  it('does not read a dash followed by a leaf as a list item', () => {
+    // A reference pill is read as U+FFFC; "-" + pill + " item" must not look like "- item".
+    expect(markdownLineContinuation(['-￼ item'], 0)).toEqual({ kind: 'none' })
+  })
 })
