@@ -60,6 +60,11 @@ function pick(draftKey: string, by: 1 | -1): void {
   listeners.get(draftKey)?.forEach((listener) => listener())
 }
 
+/** Photos still being read or fitted for a draft, before their chips exist. */
+export function botDraftImagesPicking(draftKey: string): boolean {
+  return (picking.get(draftKey) ?? 0) > 0
+}
+
 function subscribe(draftKey: string, listener: () => void): () => void {
   const set = listeners.get(draftKey) ?? new Set()
   set.add(listener)

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { useBotDraftImages } from '../../../../bots/use-bot-draft-images'
+import { botDraftImagesPicking, useBotDraftImages } from '../../../../bots/use-bot-draft-images'
 import { MobileNativeChatComposerAttachments } from '../../composer/attachments/MobileNativeChatComposerAttachments'
 import { MobileNativeChatAskAttachButton } from './MobileNativeChatAskAttachButton'
 import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
@@ -30,7 +30,7 @@ export function retireMobileNativeChatAskFiles(
   const held = new Set(mobileNativeChatDraftInputScopes())
   for (let at = 0; at < questionCount; at += 1) {
     const key = draftKey(attachTo, at)
-    if (held.has(key)) {
+    if (held.has(key) || botDraftImagesPicking(key)) {
       closeMobileNativeChatEditInputs(key)
     }
   }
@@ -85,7 +85,11 @@ export function useMobileNativeChatAskAttachments(
   const uploadingAnywhere = useCallback((): boolean => {
     for (let at = 0; at < questionCount; at += 1) {
       const held = readMobileNativeChatDraftInputs(draftKey(attachTo, at))
-      if ((held.pending ?? 0) > 0 || [...held.images, ...held.files].some(({ path }) => !path)) {
+      if (
+        (held.pending ?? 0) > 0 ||
+        botDraftImagesPicking(draftKey(attachTo, at)) ||
+        [...held.images, ...held.files].some(({ path }) => !path)
+      ) {
         return true
       }
     }

@@ -25,7 +25,8 @@ export function NativeChatQuestionAnswerField({
   onChange,
   onPointerChoose,
   onEnter,
-  attach
+  attach,
+  onAttachStart
 }: {
   multiline: boolean
   value: string
@@ -40,6 +41,8 @@ export function NativeChatQuestionAnswerField({
   onPointerChoose: () => void
   onEnter: () => void
   attach?: NativeChatQuestionAttachments
+  /** A pick's delayed advance must not send before the chosen files arrive. */
+  onAttachStart?: () => void
 }): React.JSX.Element {
   return (
     <div
@@ -115,7 +118,13 @@ export function NativeChatQuestionAnswerField({
         />
       )}
       {attach ? (
-        <NativeChatQuestionAttachButton disabled={disabled} onAttach={attach.pick} />
+        <NativeChatQuestionAttachButton
+          disabled={disabled}
+          onAttach={() => {
+            onAttachStart?.()
+            attach.pick()
+          }}
+        />
       ) : null}
     </div>
   )

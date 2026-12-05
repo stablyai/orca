@@ -387,6 +387,7 @@ export function NativeChatQuestionCard({
                   }}
                   onEnter={() => confirm(true)}
                   attach={takesFiles ? attachments : undefined}
+                  onAttachStart={autoAdvance.cancel}
                 />
               ) : null}
               {attachments && takesFiles ? (
