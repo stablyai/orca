@@ -1,3 +1,4 @@
+import { normalizeAntigravityUsageMetric } from '../../../shared/agent-usage/display/antigravity-usage-metric'
 import { normalizeGitGraphFilters } from '../../../shared/git/history/git-graph-filters'
 import { normalizeExplorerDisplayRootByWorktree } from '../../../shared/file-listing/file-explorer-display-root'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -172,6 +173,9 @@ export function updatePersistedUI(
       sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined
         ? sanitizedUpdates.syncTaskStatusFromWorkspaceBoard === true
         : operations.state.ui?.syncTaskStatusFromWorkspaceBoard === true,
+    antigravityUsageMetric: normalizeAntigravityUsageMetric(
+      sanitizedUpdates.antigravityUsageMetric ?? operations.state.ui?.antigravityUsageMetric
+    ),
     usagePercentageDisplay: normalizeUsagePercentageDisplay(
       sanitizedUpdates.usagePercentageDisplay ?? operations.state.ui?.usagePercentageDisplay
     ),

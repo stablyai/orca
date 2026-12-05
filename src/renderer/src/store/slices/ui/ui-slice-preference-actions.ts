@@ -1,3 +1,4 @@
+import { DEFAULT_ANTIGRAVITY_USAGE_METRIC } from '../../../../../shared/agent-usage/display/antigravity-usage-metric'
 import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
@@ -280,6 +281,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setStatusBarVisible: (v) => {
       window.api.ui.set({ statusBarVisible: v }).catch(console.error)
       set({ statusBarVisible: v })
+    },
+    antigravityUsageMetric: DEFAULT_ANTIGRAVITY_USAGE_METRIC,
+    setAntigravityUsageMetric: (antigravityUsageMetric) => {
+      window.api.ui.set({ antigravityUsageMetric }).catch(console.error)
+      set({ antigravityUsageMetric })
     },
     usagePercentageDisplay: DEFAULT_USAGE_PERCENTAGE_DISPLAY,
     setUsagePercentageDisplay: (display) => {

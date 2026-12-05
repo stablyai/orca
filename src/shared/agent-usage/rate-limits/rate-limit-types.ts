@@ -53,6 +53,8 @@ export type RateLimitBucket = RateLimitWindow & {
   /** Stable provider bucket id when reported (e.g. Antigravity gemini-weekly, 3p-5h). */
   id?: string
   name: string
+  /** Stable bucket identifier when supplied by the provider. */
+  id?: string
   /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
   group?: string
   /** Window label reported by the provider when the duration is unknown. */
