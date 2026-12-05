@@ -99,6 +99,9 @@ export function installTerminalImeCompositionRoute(args: {
   terminal: Pick<Terminal, 'input'>
   capturedTransport: Pick<PtyTransport, 'getPtyId'>
   getCurrentTransport: () => Pick<PtyTransport, 'getPtyId'> | undefined
+  /** Runs before terminal.input emits onData; the caller owns the capture number. */
+  onCommit?: (data: string) => void
+  onCommitComplete?: () => void
 }): IDisposable {
   const terminalElement = args.terminalElement
   const sessions = new Map<number, CapturedCompositionSession>()
@@ -149,7 +152,12 @@ export function installTerminalImeCompositionRoute(args: {
     ) {
       return
     }
-    args.terminal.input(detail.data)
+    args.onCommit?.(detail.data)
+    try {
+      args.terminal.input(detail.data)
+    } finally {
+      args.onCommitComplete?.()
+    }
   }
 
   terminalElement.addEventListener(XTERM_COMPOSITION_SESSION_START_EVENT, onSessionStart)

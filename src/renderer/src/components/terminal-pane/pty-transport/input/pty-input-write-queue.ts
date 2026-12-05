@@ -114,9 +114,9 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
     try {
       return await Promise.race([
         cancelled,
-        Promise.resolve(deps.writeAccepted?.(item.id, data, item.inputKind) ?? false).catch(
-          () => false
-        )
+        Promise.resolve(
+          deps.writeAccepted?.(item.id, data, item.inputKind, item.captureSequence) ?? false
+        ).catch(() => false)
       ])
     } finally {
       pendingAcceptedCancels.delete(cancel)
@@ -153,6 +153,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
         // Coalesce validated small entries without changing bytes; per-item nested timers throttle dense wheel/repeat input to ≥4ms and replay gestures seconds late.
         if (next.chunks === undefined && isCoalesciblePtyInput(next)) {
           let payload = next.text
+          const captureSequence = next.captureSequence
           removePending(next)
           let peek: PendingPtyInputWrite | undefined
           while ((peek = firstPending())) {
@@ -162,6 +163,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
               peek.chunks !== undefined ||
               !isCoalesciblePtyInput(peek) ||
               peek.inputKind !== next.inputKind ||
+              peek.captureSequence !== captureSequence ||
               payload.length + peek.text.length > TERMINAL_INPUT_COALESCE_MAX_CODE_UNITS
             ) {
               break
@@ -169,7 +171,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
             payload += peek.text
             removePending(peek)
           }
-          deps.write(next.id, payload, next.inputKind)
+          deps.write(next.id, payload, next.inputKind, captureSequence)
           if (firstPending()) {
             await yieldBetweenWrites()
           }
@@ -186,7 +188,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
         const writeGeneration = generation
         const accepted = next.resolveAccepted
           ? await writeAcceptedChunk(next, chunk.value)
-          : (deps.write(next.id, chunk.value, next.inputKind), true)
+          : (deps.write(next.id, chunk.value, next.inputKind, next.captureSequence), true)
         if (generation !== writeGeneration || firstPending() !== next) {
           continue
         }
@@ -241,7 +243,8 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
     text: string,
     queryReply: boolean,
     inputKind: TerminalInputKind,
-    resolveAccepted?: PendingPtyInputWrite['resolveAccepted']
+    resolveAccepted?: PendingPtyInputWrite['resolveAccepted'],
+    captureSequence?: number
   ): boolean {
     try {
       if (failedGeneration === generation) {
@@ -260,6 +263,7 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
       }
       const item = {
         sequence: nextSequence,
+        captureSequence,
         id,
         text,
         replyOnly,
@@ -284,17 +288,16 @@ export function createPtyInputWriteQueue(deps: PtyInputWriteQueueDeps): PtyInput
   }
 
   return {
-    enqueue(id: string, data: string, inputKind: TerminalInputKind): boolean {
-      return enqueueInput(id, data, false, inputKind)
-    },
+    enqueue: (id, data, inputKind, captureSequence) =>
+      enqueueInput(id, data, false, inputKind, undefined, captureSequence),
 
     enqueueQueryReply(id: string, data: string): boolean {
       return enqueueInput(id, data, true, 'query-reply')
     },
 
-    enqueueAccepted: (id, data, inputKind) =>
+    enqueueAccepted: (id, data, inputKind, captureSequence) =>
       new Promise((resolve) => {
-        enqueueInput(id, data, false, inputKind, resolve)
+        enqueueInput(id, data, false, inputKind, resolve, captureSequence)
       }),
 
     async waitForDrain(): Promise<void> {

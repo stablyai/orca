@@ -220,7 +220,7 @@ export type PtyTransport = {
     callbacks: PtyCallbacks
   }) => void
   disconnect: () => void
-  sendInput: (data: string, inputKind: TerminalInputKind) => boolean
+  sendInput: (data: string, inputKind: TerminalInputKind, captureSequence?: number) => boolean
   // Send query replies immediately, after flushing earlier input in order; debounce can miss raw-mode reads and leak replies at shell prompts (#7329).
   sendInputImmediate: (data: string) => boolean
   sendInputAccepted?: (
