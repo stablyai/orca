@@ -251,7 +251,6 @@ export class StructuredAgentSessionHost {
       ...this.collaborators(),
       queued: this.queued,
       attachContext: () => this.attachContext(),
-      trackProviderOperation: (operation) => this.tasks.trackAttach(operation),
       usageLimit: () => this.usageLimitContinue?.resumeAuthority()
     })
 

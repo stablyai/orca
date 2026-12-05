@@ -212,6 +212,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
 
   const bot = useNativeChatBotHome(session, controller, transport, ownerWorktreeId, hostExecution)
+  // Stopping or moving hosts, the queue's head is not steered in.
+  const steerStopped = bot.stopControls.stopping || hostExecution.pendingSwitch !== null
 
   const { setup, notices } = useNativeChatStructuredPaneNotices({
     props: activeProps,
@@ -382,11 +384,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 agentLabel={agentLabel}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}
-                steerHead={
-                  bot.stopControls.stopping || hostExecution.pendingSwitch !== null
-                    ? undefined
-                    : submits.queuedMessages.steerHead
-                }
+                steerHead={steerStopped ? undefined : submits.queuedMessages.steerHead}
                 transport={transport}
                 notices={notices}
                 messages={session.messages}
@@ -394,8 +392,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   controller: submits.queuedMessages,
                   chatWorktreeId: ownerWorktreeId ?? null,
                   statedFailures: startFailures,
-                  steerHeld:
-                    bot.stopControls.stopping || hostHeld || hostExecution.pendingSwitch !== null,
+                  steerHeld: steerStopped || hostHeld,
                   focusComposer
                 }}
               />

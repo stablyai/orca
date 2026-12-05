@@ -55,16 +55,16 @@ export async function structuredQueueResumeHeldByUsageLimit(
  *  ingestion and handover settlement write outside the host's serializer, so a failure admitted
  *  between this check and the tombstone is still lifted by it, as any Resume always did. Fencing the
  *  tombstone inside the writer transaction is a separate follow-up (owner-deferred, item 2922). */
-export async function resumeStructuredQueueOutsideUsageLimit(
+export async function resumeQueueOutsideUsageLimit(
   ctx: {
     journal: GuardJournal & Parameters<typeof resumeStructuredQueue>[0]
     fence: number
     operationReceipt?: JournalOperationReceipt
   },
   sessionId: string,
-  authority: () => UsageLimitResumeAuthority | undefined
+  authority?: () => UsageLimitResumeAuthority | undefined
 ): Promise<boolean> {
-  const limit = await structuredQueueResumeHeldByUsageLimit(ctx.journal, sessionId, authority())
+  const limit = await structuredQueueResumeHeldByUsageLimit(ctx.journal, sessionId, authority?.())
   return (
     !limit.held &&
     resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt, limit.stillValid)

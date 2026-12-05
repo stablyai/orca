@@ -108,10 +108,7 @@ export function NativeChatQueueHeader({
     // Same insets as the usage-limit card below, so the icon column and edges line up.
     <div
       data-native-chat-dock-pinned
-      className={cn(
-        'flex items-center gap-1 pr-2.5 pl-2',
-        sendAll ? 'min-h-8 flex-wrap' : 'h-8'
-      )}
+      className={cn('flex items-center gap-1 pr-2.5 pl-2', sendAll ? 'min-h-8 flex-wrap' : 'h-8')}
     >
       <button
         ref={foldRef}
