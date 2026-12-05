@@ -149,10 +149,13 @@ export function findLandedImagePreviewEchoes(
     }
     const targetText = normalizeNativeChatUserText(entry.text)
     const candidates = normalized.filter((message) => {
-      if (message.role !== 'user' || claimedGluedRowIds.has(message.id)) {
+      if (message.role !== 'user') {
         return false
       }
       if (targetText) {
+        if (claimedGluedRowIds.has(message.id)) {
+          return false
+        }
         const text = normalizedNativeChatUserMessageText(message)
         if (text === null) {
           return false
