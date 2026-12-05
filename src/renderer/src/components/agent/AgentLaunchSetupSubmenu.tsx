@@ -3,6 +3,7 @@ import { submenuArrowLeftOwnedByTarget } from './agent-launch-submenu-keys'
 import { ChevronRight } from 'lucide-react'
 import { autoUpdate } from '@floating-ui/dom'
 import { Button } from '@/components/ui/button'
+import { deferredPickerEscapes } from '@/components/native-chat/composer/pickers/use-native-chat-picker-dismissal'
 import {
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -243,8 +244,17 @@ export function AgentLaunchSetupSubmenu({
           }
         }}
         onEscapeKeyDown={(event) => {
+          if (event.defaultPrevented) {
+            return
+          }
           event.preventDefault()
-          if (!content.current?.querySelector('[contenteditable][aria-expanded="true"]')) {
+          const target = event.target
+          if (
+            target instanceof Element &&
+            content.current?.contains(target.closest('[contenteditable][aria-expanded="true"]'))
+          ) {
+            deferredPickerEscapes.add(event)
+          } else {
             close('segment')
           }
         }}

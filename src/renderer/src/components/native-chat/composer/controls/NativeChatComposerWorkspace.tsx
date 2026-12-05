@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
@@ -10,10 +9,8 @@ import { usePublishedMachineName } from '@/components/machine-identity/use-publi
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  createNativeChatComposerWorkspaceSelector,
-  type NativeChatComposerWorkspaceTarget
-} from './native-chat-composer-workspace'
+import type { NativeChatComposerWorkspaceTarget } from './native-chat-composer-workspace'
+import { useNativeChatComposerWorkspaceSelector } from './use-native-chat-composer-workspace'
 import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker'
 import { NativeChatSlackMirrorItem } from '../../slack-mirror/NativeChatSlackMirrorItem'
 import { NativeChatAntigravityAuthChip } from '../../antigravity-auth/NativeChatAntigravityAuthChip'
@@ -34,19 +31,10 @@ export function NativeChatComposerWorkspace({
   isWorking?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
-  const creationId = pendingCreationId ?? structuredTransport?.pendingCreationId
-  const hasTransport = structuredTransport !== undefined
-  const selector = useMemo(
-    () =>
-      createNativeChatComposerWorkspaceSelector(
-        terminalTabId,
-        hasTransport
-          ? { worktreeId, runtimeEnvironmentId: runtimeEnvironmentId ?? null }
-          : undefined,
-        creationId
-      ),
-    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport, creationId]
+  const selector = useNativeChatComposerWorkspaceSelector(
+    terminalTabId,
+    structuredTransport,
+    pendingCreationId
   )
   const {
     worktreeId: rowWorktreeId,

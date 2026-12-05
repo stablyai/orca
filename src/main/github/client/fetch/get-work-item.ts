@@ -5,6 +5,7 @@ import {
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
+import { isGitHubAuthenticationError } from '../../../../shared/github/api/api-availability'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 
 import { resolveIssueGitHubApiRepositorySource } from '../../repositories/github-api-repository'
@@ -253,11 +254,19 @@ export async function getWorkItemWithExactRepository(
         repository: matchedRepository
       }
     } catch (err) {
-      // Only the failure class is logged: stderr and the command line name the repository.
       const stderr = extractExecError(err).stderr || (err instanceof Error ? err.message : '')
+      const failure = classifyGhError(stderr).type
+      // Keep repository names and gh command lines out of logs and IPC errors.
       console.warn(
-        `getWorkItemByOwnerRepo ${options.preview ? 'preview' : type} lookup failed: ${classifyGhError(stderr).type}`
+        `getWorkItemByOwnerRepo ${options.preview ? 'preview' : type} lookup failed: ${failure}`
       )
+      if (options.preview && failure !== 'not_found') {
+        throw new Error(
+          isGitHubAuthenticationError(stderr)
+            ? 'GitHub CLI is not authenticated.'
+            : 'GitHub work item lookup failed.'
+        )
+      }
       return { item: null, repository: null }
     } finally {
       release()

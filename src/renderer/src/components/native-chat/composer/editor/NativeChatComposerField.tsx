@@ -1,3 +1,4 @@
+import { useNativeChatReferencePicker } from '../pickers/use-native-chat-reference-picker'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
@@ -16,6 +17,7 @@ import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
 import {
   acceptNativeChatPromptSuggestion,
@@ -29,6 +31,7 @@ function noop(): void {}
 export type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 
 export function NativeChatComposerField({
+  referencePicker,
   editSession,
   draftScopeKey,
   positionTarget,
@@ -123,16 +126,36 @@ export function NativeChatComposerField({
     editorDraftRef.current = value
     onDraftChange(value, input)
   })
-  const editorSelect = useLatestHandler(onTextareaSelect)
-  // An open picker takes Tab first; another mode's hint outranks the suggestion.
-  const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
+  const references = useNativeChatReferencePicker({
+    draft,
+    caret: referencePicker?.caret ?? draft.length,
+    scopeKey: draftScopeKey,
+    inputRef: textareaRef,
+    repo: referencePicker?.repo,
+    enabled: !disabled && referencePicker?.recalled === false && autocomplete.mode === 'none',
+    isComposing: imeEnterGesture.isComposing,
+    onChange: editorChange
+  })
+  const autocompleteListboxId = autocomplete.mode === 'none' ? undefined : pickerListboxId
+  const editorSelect = useLatestHandler((input: NativeChatComposerInput) => {
+    references.select(input)
+    onTextareaSelect(input)
+  })
+  // An open picker takes Tab first, so the suggestion only shows and accepts while none is.
+  const suggestion = autocomplete.mode === 'none' && !references.open ? promptSuggestion : undefined
   const placeholderSuggestion =
     !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
       ? suggestion
       : undefined
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
-      !imeEnterGesture.ownsKeyDown(event) &&
+      isImeOwnedKeyboardEvent(event) ||
+      imeEnterGesture.ownsKeyDown(event) ||
+      references.handleKey(event)
+    ) {
+      return
+    }
+    if (
       !acceptNativeChatPromptSuggestion(
         event,
         placeholderSuggestion,
@@ -223,6 +246,7 @@ export function NativeChatComposerField({
         <div
           className={cn('relative w-full', docked && 'mx-auto max-w-(--chat-content-max-width)')}
         >
+          {references.menu}
           <NativeChatComposerMenus
             autocomplete={autocomplete}
             mention={mentionFiles}
@@ -299,13 +323,15 @@ export function NativeChatComposerField({
                 onCompositionEnd={editorCompositionEnd}
                 onPasteCapture={editorPaste}
                 onSelect={editorSelect}
-                aria-expanded={autocomplete.mode !== 'none'}
-                aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
+                aria-expanded={references.open || autocomplete.mode !== 'none'}
+                aria-controls={references.open ? references.id : autocompleteListboxId}
                 aria-describedby={saveReason ? saveReasonId : undefined}
                 aria-activedescendant={
-                  optionCount > 0
-                    ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
-                    : undefined
+                  references.open
+                    ? references.activeId
+                    : optionCount > 0
+                      ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
+                      : undefined
                 }
                 placeholder={
                   launchPrompt
@@ -375,7 +401,7 @@ export function NativeChatComposerField({
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}
                 onSend={send}
-                steerPreview={steerPreview}
+                steerPreview={references.open ? null : steerPreview}
                 steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}
                 onStop={onStop ? stop : undefined}

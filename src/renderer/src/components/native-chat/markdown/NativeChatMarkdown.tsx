@@ -1,4 +1,9 @@
 import {
+  githubReferenceLabel,
+  remarkLiteralGitHubReferences
+} from '../../../../../shared/native-chat/input/composer/native-chat-github-reference'
+import { NativeChatGitHubReferenceChip } from '../links/NativeChatGitHubReferenceChip'
+import {
   Children,
   cloneElement,
   isValidElement,
@@ -226,7 +231,11 @@ function createNativeChatImageExtension(
   )
   return {
     ...base,
-    remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
+    remarkPlugins: [
+      ...base.remarkPlugins,
+      remarkNativeChatListItemNumbers,
+      remarkLiteralGitHubReferences
+    ],
     sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] },
     components: {
       ...NATIVE_CHAT_TEXT_BLOCK_COMPONENTS,
@@ -247,6 +256,10 @@ function createNativeChatImageExtension(
             )}
           </NativeChatLinkPeek>
         )
+        const referenceLabel = props.href ? githubReferenceLabel(props.href) : null
+        if (props.href && referenceLabel && props.children === referenceLabel) {
+          return renderAnchor(<NativeChatGitHubReferenceChip url={props.href} />)
+        }
         if (!renderImages) {
           return renderAnchor(
             <NativeChatMarkdownImageLinkContext.Provider value={props.href ?? ''}>

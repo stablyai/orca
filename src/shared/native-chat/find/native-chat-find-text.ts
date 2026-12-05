@@ -5,6 +5,7 @@ import type { Nodes } from 'hast'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
+import { remarkLiteralGitHubReferences } from '../input/composer/native-chat-github-reference'
 import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
 import {
   chatMarkdownRemarkPlugins,
@@ -21,6 +22,7 @@ function createProcessor() {
   return unified()
     .use(remarkParse)
     .use(chatMarkdownRemarkPlugins)
+    .use(remarkLiteralGitHubReferences)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(commentMarkdownRehypePlugins)
 }

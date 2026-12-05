@@ -289,12 +289,15 @@ function construct(flow: boolean): Construct {
 }
 
 /** Chat grammar consumes original source; the splitter and renderer share these constructs. */
-export function remarkChatMath(this: Processor): (tree: Root, file: VFile) => void {
+export function remarkChatMath(
+  this: Processor,
+  { inlineOnly = false }: { inlineOnly?: boolean } = {}
+): (tree: Root, file: VFile) => void {
   const data = this.data()
   const flow = construct(true)
   const text = construct(false)
   ;(data.micromarkExtensions ??= []).push({
-    flow: { 36: flow, 92: flow },
+    flow: inlineOnly ? undefined : { 36: flow, 92: flow },
     text: { 36: text, 92: text }
   })
   ;(data.fromMarkdownExtensions ??= []).push(chatMathFromMarkdown)

@@ -1,3 +1,4 @@
+import { NativeChatQueuedReferences } from './NativeChatQueuedReferences'
 import {
   NATIVE_CHAT_UNKERNED_CSS,
   nativeChatTextHasUnkernedRun
@@ -24,7 +25,7 @@ export function QueuedMessageFullText({
           className="whitespace-pre-wrap break-words text-sm text-foreground"
           style={nativeChatTextHasUnkernedRun(text) ? NATIVE_CHAT_UNKERNED_CSS : undefined}
         >
-          {text}
+          <NativeChatQueuedReferences text={text} />
         </p>
       ) : null}
       {quote ? <NativeChatReplyQuoteFull quote={quote} /> : null}

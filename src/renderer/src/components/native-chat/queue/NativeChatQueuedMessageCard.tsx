@@ -1,3 +1,4 @@
+import { NativeChatQueuedReferences } from './NativeChatQueuedReferences'
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
 import {
   NativeChatReplyQuoteChip,
@@ -255,7 +256,7 @@ export function NativeChatQueuedMessageCard({
             <>
               {line ? (
                 <p ref={measureLine} className="truncate text-sm text-foreground" title={line}>
-                  {line}
+                  <NativeChatQueuedReferences text={line} />
                 </p>
               ) : null}
               {replyQuote ? (

@@ -63,6 +63,7 @@ export function createNativeChatComposerWorkspaceSelector(
   let presentation: {
     worktreeId?: string
     repoId?: string
+    repo?: Repo
     hostId?: ExecutionHostId
     machine?: string
     checkout?: string
@@ -144,6 +145,7 @@ export function createNativeChatComposerWorkspaceSelector(
       presentation = {
         worktreeId: row?.id,
         repoId: repo?.id,
+        repo: context.host ? (repo ?? undefined) : undefined,
         checkout: row?.displayName,
         kind: row
           ? (repo && isFolderRepo(repo)) ||
