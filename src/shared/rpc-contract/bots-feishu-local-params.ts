@@ -5,7 +5,8 @@ import {
 import { z } from 'zod'
 import { FEISHU_APP_ID, FeishuDmAllowlist, FeishuGroupPolicy } from '../bots/feishu-local'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-export const FeishuLocalBot = lazyZodSchema(() => z.strictObject({ botId: z.string().min(1) }))
+const feishuBotId = () => z.string().min(1).max(128)
+export const FeishuLocalBot = lazyZodSchema(() => z.strictObject({ botId: feishuBotId() }))
 export const FeishuLocalConnect = lazyZodSchema(() =>
   z.union([
     FeishuLocalBot.extend({
@@ -26,20 +27,20 @@ export const FeishuLocalConnect = lazyZodSchema(() =>
 )
 export const FeishuLocalQrBegin = lazyZodSchema(() =>
   z.strictObject({
-    botId: z.string().min(1).max(128),
+    botId: feishuBotId(),
     dmAllowlist: FeishuDmAllowlist.optional(),
     group: FeishuGroupPolicy.optional()
   })
 )
 export const FeishuLocalQrSession = lazyZodSchema(() =>
   z.strictObject({
-    botId: z.string().min(1).max(128),
+    botId: feishuBotId(),
     sessionId: z.string().min(1).max(128)
   })
 )
 export const FeishuLocalRules = lazyZodSchema(() =>
   z.strictObject({
-    botId: z.string().min(1),
+    botId: feishuBotId(),
     dmAllowlist: FeishuDmAllowlist,
     group: FeishuGroupPolicy.nullable()
   })
