@@ -120,9 +120,7 @@ describe('positive controls', () => {
     expect(await sendsOver(s, 1000)).toBe(0)
     click(backspace, 0)
     await holdFor(5)
-    expect(s.delivered.filter((entry) => entry.press !== 1)).toEqual([
-      { press: 2, bytes: '\x7f' }
-    ])
+    expect(s.delivered.filter((entry) => entry.press !== 1)).toEqual([{ press: 2, bytes: '\x7f' }])
   })
 
   it('P4: a pad ⌫ tap and then a toolbar ⌫ tap each send once', async () => {
@@ -196,6 +194,18 @@ function removeWith(
   }
 }
 
+describe('harness', () => {
+  it('tells a flip that keeps the dock from a remount', () => {
+    const s = session(ITEMS)
+    const dock = mountDock(s, { variant: 'row' })
+    dock.rerender({ variant: 'phoneBar' })
+    expect(dock.sameInstance()).toBe(true)
+    dock.rerender({ gone: true })
+    dock.rerender({ gone: false, variant: 'row' })
+    expect(dock.sameInstance()).toBe(false)
+  })
+})
+
 describe('stale callbacks of a removed control', () => {
   it('G1: a removed pad ⌫ long press sends nothing; the retirement precedes the probe', async () => {
     const s = session(ITEMS)
@@ -241,7 +251,9 @@ describe('stale callbacks of a removed control', () => {
     const backspace = key('Backspace', dock.container)
     mouseDown(backspace)
     expect(await sendsOver(s, 500, 2)).toBeGreaterThan(0)
-    keyEvent(document, 'keyup', 'Enter')
+    // react-native-web's leftover keyup listener for the closed key is on the document; the event
+    // bubbles there from an element, as a real keyup does.
+    keyEvent(document.body, 'keyup', 'Enter')
     expect(await sendsOver(s, 400, 2)).toBeGreaterThan(5)
     mouseUp(backspace)
     expect(await sendsOver(s, 1000)).toBe(0)
@@ -296,6 +308,8 @@ describe('stale callbacks of a removed control', () => {
     await holdFor(100)
     const item = label === 'Tab' ? 'tab' : 'escape'
     removeWith(dock, s, removal, () => late({ type: 'click', nativeEvent: { detail: 1 } }), item)
+    // A late press sends synchronously, in the removal commit.
+    expect(s.delivered).toEqual([])
     expect(await sendsOver(s, 1000)).toBe(0)
   })
 })
@@ -315,6 +329,7 @@ describe('removal, flip and phase', () => {
     expect(await sendsOver(s, 1000)).toBe(0)
   })
 
+  // A regression guard only: it was green on the pin too.
   it('G17a: a toolbar ↓ pointer hold stops in the flip commit to the row, pad closed', async () => {
     const s = session(ITEMS)
     const dock = mountDock(s, { variant: 'phoneBar' })

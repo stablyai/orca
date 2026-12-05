@@ -247,7 +247,9 @@ export function mountDock(s: Session, initial: DockProps, { strict = false } = {
           onCollapseDock: () => {}
         })
     const placed =
-      drawerShown === undefined ? dock : createElement(DrawerStub, { shown: drawerShown }, dock)
+      drawerShown === undefined
+        ? dock
+        : createElement(DrawerStub, { shown: drawerShown, children: dock })
     const tree = createElement(Fragment, null, placed, extra)
     return strict ? createElement(StrictMode, null, tree) : tree
   }
@@ -270,11 +272,18 @@ export function mountDock(s: Session, initial: DockProps, { strict = false } = {
 }
 
 type Fiber = { type?: unknown; child: Fiber | null; sibling: Fiber | null; alternate: Fiber | null }
+type HostRoot = { stateNode?: { current?: Fiber } }
+/**
+ * The dock's fiber in the committed tree. The container keeps the HostRoot fiber that createRoot
+ * made, which goes stale after the first commit; its FiberRoot's `current` is the live one. A
+ * remount makes a new fiber, which is neither the mounted one nor its alternate.
+ */
 function dockFiber(container: HTMLElement): Fiber | null {
   const rootKey = Object.keys(container).find((name) => name.startsWith('__reactContainer$'))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: React stores the root fiber on its container under this key; only child, sibling and type are read.
-  const rootFiber = rootKey ? (container as unknown as Record<string, Fiber>)[rootKey] : null
-  const stack = rootFiber ? [rootFiber] : []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: React stores the HostRoot fiber on its container under this key; only stateNode.current is read from it.
+  const created = rootKey ? (container as unknown as Record<string, HostRoot>)[rootKey] : null
+  const live = created?.stateNode?.current ?? null
+  const stack = live ? [live] : []
   while (stack.length > 0) {
     const fiber = stack.pop()!
     if (fiber.type === MobileSessionAccessoryKeys) {
@@ -337,7 +346,10 @@ export function componentProp<T>(node: Element, name: string): T {
 export function openPad(scope: HTMLElement) {
   const dpad = key('D-pad', scope)
   act(() => {
-    componentProp<(event: unknown) => void>(dpad, 'onLayout')({
+    componentProp<(event: unknown) => void>(
+      dpad,
+      'onLayout'
+    )({
       nativeEvent: { layout: { x: 0, y: 0, width: 44, height: 44 } }
     })
   })
@@ -399,27 +411,30 @@ export async function sendsOver(s: Session, ms: number, press?: number) {
 export const freshSends = (s: Session, after: number) =>
   s.delivered.filter((entry) => entry.press > after).length
 
+// Undoes each resize in reverse at teardown, pass or fail, so the next test starts at the
+// original size and its own resize is a change react-native-web reports.
+const restoreSizes: (() => void)[] = []
+
 /**
  * Resizes the window as a turn would. The open keys end their presses on a new size; a gate that
  * relies on it is void unless that end (which cancels globally, R-OK) was observed.
  */
 export function resizeWindow(s: Session) {
   const cancels = s.cancels.mock.calls.length
+  const sizes: [object, string, number][] = [
+    [window, 'innerWidth', 812],
+    [window, 'innerHeight', 375],
+    [document.documentElement, 'clientWidth', 812],
+    [document.documentElement, 'clientHeight', 375]
+  ]
   act(() => {
-    for (const [name, value] of [
-      ['innerWidth', 812],
-      ['innerHeight', 375]
-    ] as const) {
-      Object.defineProperty(window, name, { configurable: true, value })
+    for (const [target, name, value] of sizes) {
+      const own = Object.getOwnPropertyDescriptor(target, name)
+      restoreSizes.push(() =>
+        own ? Object.defineProperty(target, name, own) : Reflect.deleteProperty(target, name)
+      )
+      Object.defineProperty(target, name, { configurable: true, value })
     }
-    Object.defineProperty(document.documentElement, 'clientWidth', {
-      configurable: true,
-      value: 812
-    })
-    Object.defineProperty(document.documentElement, 'clientHeight', {
-      configurable: true,
-      value: 375
-    })
     window.dispatchEvent(new Event('resize'))
   })
   if (s.cancels.mock.calls.length === cancels) {
@@ -439,4 +454,10 @@ export function unmountAll() {
     container.remove()
   }
   phases.length = 0
+  if (restoreSizes.length > 0) {
+    for (const restore of restoreSizes.splice(0).reverse()) {
+      restore()
+    }
+    window.dispatchEvent(new Event('resize'))
+  }
 }

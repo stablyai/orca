@@ -143,6 +143,8 @@ it.each(['Escape', 'Tab'])('G14: a hidden sheet %s takes no late press', async (
   mouseDown(target)
   await holdFor(100)
   sheet.finishHide(() => late({ type: 'click', nativeEvent: { detail: 1 } }))
+  // A late press sends synchronously, in the hide's commit.
+  expect(s.delivered).toEqual([])
   expect(await sendsOver(s, 1000)).toBe(0)
 })
 

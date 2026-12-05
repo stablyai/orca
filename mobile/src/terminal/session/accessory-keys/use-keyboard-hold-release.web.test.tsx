@@ -80,7 +80,12 @@ it('G15d: a reset keyup ending a press with no recorded contact leaves a newer h
   const repeat = repeats()
   // A: a press whose contact couldn't be read, holding.
   let stopA = () => {}
-  hold.pressIn('a', event({ type: 'mousedown', nativeEvent: {} }), () => {}, () => stopA())
+  hold.pressIn(
+    'a',
+    event({ type: 'mousedown', nativeEvent: {} }),
+    () => {},
+    () => stopA()
+  )
   stopA = repeat.start('a')
   // react-native-web's keyup listener, left on `key` by an earlier keyboard press of A.
   const listener = (keyup: Event) => hold.end('a', keyup)
@@ -101,11 +106,21 @@ it("an older touch press's release on the same control leaves its newer keyboard
   const { hold, key } = mount()
   const repeat = repeats()
   let stopTouch = () => {}
-  hold.pressIn('a', mousedown(key), () => {}, () => stopTouch())
+  hold.pressIn(
+    'a',
+    mousedown(key),
+    () => {},
+    () => stopTouch()
+  )
   stopTouch = repeat.start('touch')
   let stopKeys = () => {}
   act(() => key.focus())
-  hold.pressIn('a', keydown(key), () => {}, () => stopKeys())
+  hold.pressIn(
+    'a',
+    keydown(key),
+    () => {},
+    () => stopKeys()
+  )
   stopKeys = repeat.start('keys')
   act(() => hold.end('a', event({ type: 'mouseup', nativeEvent: {} })))
   expect(await repeat.over('keys', 500)).toBeGreaterThan(5)
@@ -118,11 +133,21 @@ it("an older keyboard press's late keyup on the same control waits for the newer
   const repeat = repeats()
   let stopKeys = () => {}
   act(() => key.focus())
-  hold.pressIn('a', keydown(key), () => {}, () => stopKeys())
+  hold.pressIn(
+    'a',
+    keydown(key),
+    () => {},
+    () => stopKeys()
+  )
   stopKeys = repeat.start('keys')
   // A touch takes the control over; the keyboard press it replaced ends with its own hold.
   let stopTouch = () => {}
-  hold.pressIn('a', mousedown(key), () => {}, () => stopTouch())
+  hold.pressIn(
+    'a',
+    mousedown(key),
+    () => {},
+    () => stopTouch()
+  )
   expect(await repeat.over('keys', 500)).toBe(0)
   stopTouch = repeat.start('touch')
   act(() => hold.end('a', new KeyboardEvent('keyup', { key: 'Enter' })))
@@ -138,7 +163,12 @@ it("a press's stop before its hold starts, and a key with no hold, end nothing e
   const repeat = repeats()
   repeat.start('other')
   // A touch tap that never held: its release has no hold to end.
-  hold.pressIn('a', mousedown(key), () => {}, () => {})
+  hold.pressIn(
+    'a',
+    mousedown(key),
+    () => {},
+    () => {}
+  )
   act(() => hold.end('a', event({ type: 'mouseup', nativeEvent: {} })))
   // A once key from the keyboard passes no stop; losing or releasing it clears only its press.
   act(() => key.focus())
@@ -156,7 +186,12 @@ it('retiring a token ends its own holds and lift watches, and no other token', a
   const { hold, key } = mount()
   const repeat = repeats()
   let stopA = () => {}
-  hold.pressIn('a', mousedown(key), () => {}, () => stopA())
+  hold.pressIn(
+    'a',
+    mousedown(key),
+    () => {},
+    () => stopA()
+  )
   stopA = repeat.start('a')
   act(() => hold.end('a', new KeyboardEvent('keyup', { key: 'Enter' })))
   expect(await repeat.over('a', 300)).toBeGreaterThan(3)
