@@ -1662,6 +1662,38 @@
       "hoverReadFailed": "Não foi possível ler o elemento sob o cursor",
       "noHover": "Nenhum elemento sob o cursor",
       "copyFailed": "Não foi possível copiar"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} pediu {{permission}}, e o Orca negou.",
+        "deniedFromThisPage": "Esta página pediu {{permission}}, e o Orca negou.",
+        "media": "acesso à câmera ou ao microfone",
+        "pointerLock": "bloqueio do ponteiro",
+        "storageAccess": "acesso aos próprios cookies e armazenamento em conteúdo incorporado nesta página",
+        "topLevelStorageAccess": "acesso a cookies em nome de um site incorporado",
+        "geolocation": "sua localização",
+        "notifications": "notificações",
+        "clipboardRead": "acesso à sua área de transferência",
+        "idleDetection": "permissão para detectar quando você está inativo",
+        "displayCapture": "permissão para capturar sua tela",
+        "windowManagement": "informações da tela e posicionamento de janelas em várias telas",
+        "keyboardLock": "permissão para capturar entradas do teclado",
+        "openExternal": "permissão para abrir um link fora do Orca",
+        "fileSystem": "acesso aos seus arquivos ou pastas",
+        "hid": "acesso a um dispositivo de interface humana conectado",
+        "usb": "acesso a um dispositivo USB",
+        "serial": "acesso a um dispositivo serial",
+        "midi": "acesso aos seus dispositivos MIDI",
+        "midiSysex": "acesso a mensagens MIDI exclusivas do sistema",
+        "mediaKeySystem": "acesso à reprodução de mídia protegida",
+        "speakerSelection": "permissão para escolher um dispositivo de saída de áudio"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} abriu uma nova janela no seu navegador padrão.",
+        "openedExternalFromSite": "Um site abriu uma nova janela no seu navegador padrão.",
+        "blockedFromOrigin": "{{origin}} tentou abrir um pop-up que o Orca não suporta aqui.",
+        "blockedFromSite": "Um site tentou abrir um pop-up que o Orca não suporta aqui."
+      }
     }
   },
   "settings": {

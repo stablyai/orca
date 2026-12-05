@@ -404,6 +404,38 @@
       "hoverReadFailed": "Impossible de lire l'élément survolé",
       "noHover": "Aucun élément survolé",
       "copyFailed": "Impossible de copier"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} a demandé {{permission}}, et Orca a refusé.",
+        "deniedFromThisPage": "Cette page a demandé {{permission}}, et Orca a refusé.",
+        "media": "l’accès à la caméra ou au microphone",
+        "pointerLock": "le verrouillage du pointeur",
+        "storageAccess": "l’accès à ses propres cookies et à son stockage dans un cadre intégré à cette page",
+        "topLevelStorageAccess": "l’accès aux cookies au nom d’un site intégré",
+        "geolocation": "votre position",
+        "notifications": "l’autorisation d’afficher des notifications",
+        "clipboardRead": "l’accès à votre presse-papiers",
+        "idleDetection": "l’autorisation de détecter quand vous êtes inactif",
+        "displayCapture": "l’autorisation de capturer votre écran",
+        "windowManagement": "les informations d’écran et le placement de fenêtres sur plusieurs écrans",
+        "keyboardLock": "l’autorisation de capturer les entrées clavier",
+        "openExternal": "l’autorisation d’ouvrir un lien en dehors d’Orca",
+        "fileSystem": "l’accès à vos fichiers ou dossiers",
+        "hid": "l’accès à un périphérique d’interface humaine connecté",
+        "usb": "l’accès à un périphérique USB",
+        "serial": "l’accès à un périphérique série",
+        "midi": "l’accès à vos appareils MIDI",
+        "midiSysex": "l’accès aux messages MIDI exclusifs au système",
+        "mediaKeySystem": "l’accès à la lecture de médias protégés",
+        "speakerSelection": "l’autorisation de choisir un périphérique de sortie audio"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} a ouvert une nouvelle fenêtre dans votre navigateur par défaut.",
+        "openedExternalFromSite": "Un site a ouvert une nouvelle fenêtre dans votre navigateur par défaut.",
+        "blockedFromOrigin": "{{origin}} a tenté d’ouvrir une fenêtre contextuelle qu’Orca ne prend pas en charge ici.",
+        "blockedFromSite": "Un site a tenté d’ouvrir une fenêtre contextuelle qu’Orca ne prend pas en charge ici."
+      }
     }
   },
   "githubChecks": {
