@@ -2,6 +2,7 @@ import { EAGER_CORE_RPC_METHODS, EAGER_SERVICE_RPC_METHODS } from './eager-rpc-m
 import { DESKTOP_WINDOW_METHODS } from './host-management/desktop-window'
 import { AGENT_HOOK_METHODS } from './agent-hooks/agent-hooks'
 import { HOST_CAPABILITY_METHODS } from './host-management/host-capabilities'
+import { HOST_RESOURCES_METHODS } from './host-resources'
 import { RUNTIME_CLIENT_CAPABILITY_METHODS } from './client-events/runtime-client-capabilities'
 import { SIDEBAR_REPO_ICON_METHODS } from './sidebar-inputs/sidebar-repo-icons'
 import { REPO_METHODS } from './projects/repo'
@@ -129,6 +130,7 @@ const CORE_RPC_METHODS = [
 const SERVICE_RPC_METHODS = [
   ...EAGER_SERVICE_RPC_METHODS,
   ...HOST_CAPABILITY_METHODS,
+  ...HOST_RESOURCES_METHODS,
   ...RUNTIME_CLIENT_CAPABILITY_METHODS,
   ...SIDEBAR_REPO_ICON_METHODS,
   ...SESSION_TAB_METHODS,

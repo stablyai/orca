@@ -920,6 +920,7 @@
     "host.peerDesktops",
     "host.platform",
     "host.pwsh.isAvailable",
+    "host.resources",
     "host.wsl.isAvailable",
     "host.wsl.listDistros",
     "jira.addIssueComment",
