@@ -65,7 +65,7 @@ const tab = (id: string, entityId: string, groupId: string, contentType: Tab['co
 
 /** gA holds editor eA (a.ts) and browser bA; gB holds editor eB (b.ts) and browser bB. Both files have drafts. */
 function world() {
-  const session: WorkspaceSessionState = {
+  let session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     openFilesByWorktree: { [WS]: [file(FA, 'draft A'), file(FB, 'draft B')] },
     browserTabsByWorktree: { [WS]: [browser('bw1'), browser('bw2')] },
@@ -121,8 +121,9 @@ function world() {
     })
     return { events, snapshot: sub.snapshot }
   }
-  /** Move a tab into another group, as a layout command would. */
+  /** Move a tab into another group, as a layout command would; the store hands out a new session per write. */
   const move = async (tabId: string, to: string) => {
+    session = structuredClone(session)
     for (const t of session.unifiedTabs![WS]!) {
       if (t.id === tabId) {
         t.groupId = to
@@ -139,6 +140,7 @@ function world() {
   }
   /** Any other session write. */
   const write = async (edit: (state: WorkspaceSessionState) => void) => {
+    session = structuredClone(session)
     edit(session)
     written!(HOST, new Set([WS]))
     await stream.replyAfterCommit(async () => ({}))

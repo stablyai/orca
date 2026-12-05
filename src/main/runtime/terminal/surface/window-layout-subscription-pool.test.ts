@@ -57,7 +57,7 @@ function splitSession(): WorkspaceSessionState {
 }
 
 function harness() {
-  const session = splitSession()
+  let session = splitSession()
   const titles = new Map<string, string>()
   let written: ((host: typeof HOST | null, workspaces?: ReadonlySet<string>) => void) | null = null
   const stream = new WorkspaceLayoutStream({
@@ -85,7 +85,9 @@ function harness() {
   }
   const flush = () => stream.replyAfterCommit(async () => ({}))
   return {
-    session,
+    get session() {
+      return session
+    },
     shares,
     open,
     stream,
@@ -96,6 +98,8 @@ function harness() {
       await flush()
     },
     write: async (edit: () => void) => {
+      // The store hands out a new session per write; the projection reads changes by reference.
+      session = structuredClone(session)
       edit()
       written!(HOST, new Set([WS]))
       await flush()

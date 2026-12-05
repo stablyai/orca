@@ -2,7 +2,6 @@
 
 import { projectLayoutGroups } from '../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffPublishedLayouts,
@@ -13,7 +12,7 @@ import {
   type WorkspaceLayoutRecordChanges
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { WorkspaceBrowserHydration } from './projected-layout-partition'
+import type { WorkspaceBrowserHydration } from './workspace-layout-stream-hydration'
 
 function sameGroups(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a === b || (a.size === b.size && [...a].every((id) => b.has(id)))
@@ -107,15 +106,14 @@ function keep<T>(
 
 /** Keep the window's copy current so the next structural change diffs against what it holds. */
 function applySent<T>(
-  sent: IndexedLayoutRecords[keyof Omit<IndexedLayoutRecords, 'workspace' | 'workspaceJson'>],
+  sent: { readonly order: string[]; readonly byKey: Map<string, T> },
   changes: LayoutRecordChanges<T> | undefined,
   keyOf: (record: T) => string
 ): void {
   if (!changes) {
     return
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one kind's index holds that kind's records.
-  const byKey = sent.byKey as Map<string, { record: T; json: string }>
+  const { byKey } = sent
   for (const key of changes.removed ?? []) {
     if (byKey.delete(key)) {
       sent.order.splice(sent.order.indexOf(key), 1)
@@ -126,7 +124,7 @@ function applySent<T>(
     if (!byKey.has(key)) {
       sent.order.push(key)
     }
-    byKey.set(key, { record, json: stableJson(record) })
+    byKey.set(key, record)
   }
 }
 
