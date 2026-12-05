@@ -573,6 +573,7 @@ function loadNativeModule(moduleName) {
     const registry = projectRequire(moduleName)
     // Why: the package defers loading its .node addon until the first registry call.
     registry.getRegistryKey(registry.HK.CU, 'Environment')
+    projectRequire('./config/scripts/native-build/windows/windows-registry-fail-closed.cjs').assertWindowsRegistryFailsClosed({ packageDir: require('node:path').dirname(projectRequire.resolve(moduleName)) })
     return
   }
   if (moduleName === '@orca/windows-security') {

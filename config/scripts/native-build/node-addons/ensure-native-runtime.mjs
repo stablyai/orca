@@ -34,6 +34,7 @@ const { assertNodePtyJobOwnership, nodePtyAddonPath } = require('./node-pty-job-
 const {
   assertWindowsProcessTreeCreationTime
 } = require('../windows/windows-process-tree-creation-time.cjs')
+const { assertWindowsRegistryFailsClosed } = require('../windows/windows-registry-fail-closed.cjs')
 const scriptPath = import.meta.filename
 const projectDir = resolve(import.meta.dirname, '../../../..')
 const runtime = readRuntimeArg()
@@ -339,6 +340,7 @@ function loadNativeModule(moduleName) {
     const registry = require(moduleName)
     // Why: the package defers loading its .node addon until the first registry call.
     registry.getRegistryKey(registry.HK.CU, 'Environment')
+    assertWindowsRegistryFailsClosed({ packageDir: dirname(require.resolve(moduleName)) })
     return
   }
   if (moduleName === '@orca/windows-security') {
