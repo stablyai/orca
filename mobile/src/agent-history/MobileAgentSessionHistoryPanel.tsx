@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
@@ -34,6 +34,7 @@ import {
   AgentHistoryHandoffNotice
 } from './AgentHistoryNotices'
 import {
+  AGENT_HISTORY_DEFAULT_SCOPE,
   AGENT_HISTORY_DEFAULT_SORT,
   AgentHistoryBottomBar,
   agentHistoryShowsEveryAgent
@@ -113,6 +114,13 @@ function MobileAgentSessionHistoryPanelContent({
     projectSetups,
     bookmarks: bookmarks.snapshot.bookmarks
   })
+  const bookmarksUnavailable = bookmarks.snapshot.status === 'unavailable'
+  // A desktop that refuses bookmarks drops the option from the sheet, so it can't stay picked.
+  useEffect(() => {
+    if (scope === 'bookmarks' && bookmarksUnavailable) {
+      onSelectScope(AGENT_HISTORY_DEFAULT_SCOPE)
+    }
+  }, [scope, bookmarksUnavailable, onSelectScope])
   const [refreshingBookmarks, setRefreshingBookmarks] = useState(false)
   const refreshing = refreshingSessions || refreshingBookmarks
   // A refresh re-reads the desktop's bookmarks too, so ones made there since show up; it stays
@@ -262,7 +270,10 @@ function MobileAgentSessionHistoryPanelContent({
             </>
           )}
           {sections.length === 0 ? (
-            query ? (
+            // Until the desktop's list is in, no filter can be the reason the Bookmarks scope is empty.
+            scope === 'bookmarks' && bookmarks.snapshot.status !== 'ready' ? (
+              <AgentHistoryBookmarksState bookmarks={bookmarks} bottomInset={searchBarHeight} />
+            ) : query ? (
               <MobileNoMatchState
                 message={t('agentHistory.panel.noSearchResults', 'No sessions match your search.')}
                 onClear={() => setQuery('')}

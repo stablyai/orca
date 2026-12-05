@@ -22,7 +22,9 @@ import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-
 import { hostScreenState } from '../query/host-query-screen-state'
 import {
   deriveMobileAiVaultScopePaths,
+  historyInputKey,
   mobileAiVaultScanScopeArgs,
+  type HistoryInput,
   type MobileAgentHistoryScope,
   type MobileAiVaultProjectSetup
 } from './agent-history-scope-paths'
@@ -122,15 +124,15 @@ async function readAgentHistory(
 function agentHistoryQuery(
   scan: ScanScope,
   force: boolean,
-  startRevision: (scope: MobileAgentHistoryScope) => number
+  startRevision: (input: HistoryInput) => number
 ) {
   return defineHostQuery({
     family: HISTORY_FAMILY,
     staleTime: 30_000,
     // No desktop signal for new transcripts, so foreground revalidates once older than 30 s.
     refetchOnWindowFocus: true,
-    fetch: (client, _target, input: { scope: MobileAgentHistoryScope }) =>
-      readAgentHistory(client, input.scope, scan, force, startRevision(input.scope))
+    fetch: (client, _target, input: HistoryInput) =>
+      readAgentHistory(client, input.scope, scan, force, startRevision(input))
   })
 }
 
@@ -198,12 +200,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     feed?.getAssociationRevision ?? noRevision,
     noRevision
   )
-  // The revision each scope's latest read started at, kept whether that read lands or fails.
-  const startedRef = useRef(new Map<MobileAgentHistoryScope, number>())
+  // The revision each query's latest read started at, kept whether that read lands or fails.
+  const startedRef = useRef(new Map<string, number>())
   const startRevision = useCallback(
-    (forScope: MobileAgentHistoryScope) => {
+    (forInput: HistoryInput) => {
       const revision = feed?.getAssociationRevision() ?? 0
-      startedRef.current.set(forScope, revision)
+      startedRef.current.set(historyInputKey(forInput), revision)
       return revision
     },
     [feed]
@@ -216,7 +218,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   // Bookmarks' folders and scan mode join the key: a new bookmark's folder needs its own scan, a
   // folder-only scan is not a recency scan, and neither needs worktree.ps.
   const input = useMemo(
-    () => ({ scope, bookmarkFolders, bookmarksScopeOnly }),
+    (): HistoryInput => ({ scope, bookmarkFolders, bookmarksScopeOnly }),
     [scope, bookmarkFolders, bookmarksScopeOnly]
   )
   const host = useMemo(() => ({ hostId, client }), [hostId, client])
@@ -230,12 +232,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   // reads again once nothing is out. Cached rows from an earlier visit carry their own start revision.
   const cachedRevision = read?.kind === 'ready' ? read.associationRevision : undefined
   useEffect(() => {
-    const started = startedRef.current.get(scope) ?? cachedRevision
+    const started = startedRef.current.get(historyInputKey(input)) ?? cachedRevision
     const canRead = enabled && connState === 'connected'
     if (canRead && !isFetching && started !== undefined && started !== associationRevision) {
       void refetch()
     }
-  }, [enabled, connState, isFetching, scope, cachedRevision, associationRevision, refetch])
+  }, [enabled, connState, isFetching, input, cachedRevision, associationRevision, refetch])
 
   const onSelectScope = useCallback((nextScope: MobileAgentHistoryScope) => {
     setScope(nextScope)

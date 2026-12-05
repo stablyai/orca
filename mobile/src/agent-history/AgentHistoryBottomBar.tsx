@@ -19,7 +19,7 @@ import type { MobileAgentHistoryScope } from './agent-history-scope-paths'
 
 // Desktop History's defaults: this workspace, every agent, most recently updated first.
 export const AGENT_HISTORY_DEFAULT_SORT: AiVaultSort = 'updated'
-const AGENT_HISTORY_DEFAULT_SCOPE: MobileAgentHistoryScope = 'workspace'
+export const AGENT_HISTORY_DEFAULT_SCOPE: MobileAgentHistoryScope = 'workspace'
 
 export function agentHistoryShowsEveryAgent(agents: readonly AiVaultAgent[]): boolean {
   return AI_VAULT_AGENTS.every((agent) => agents.includes(agent))

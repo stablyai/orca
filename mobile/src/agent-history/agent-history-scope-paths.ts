@@ -62,3 +62,15 @@ function toScopePathWorktree(worktree: ScopeWorktree) {
     priorWorktreeIds: worktree.priorWorktreeIds
   }
 }
+
+/** One history query's input: the scope, plus the Bookmarks scope's folders and scan mode. */
+export type HistoryInput = {
+  scope: MobileAgentHistoryScope
+  bookmarkFolders: string | null
+  bookmarksScopeOnly: boolean
+}
+
+/** One query's identity: a Bookmarks read of other folders is another query. */
+export function historyInputKey(input: HistoryInput): string {
+  return JSON.stringify([input.scope, input.bookmarkFolders, input.bookmarksScopeOnly])
+}
