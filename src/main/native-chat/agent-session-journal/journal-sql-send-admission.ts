@@ -7,9 +7,14 @@ import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { journalDomainLinkedInputs } from './journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
-import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
+import {
+  readJournalDomainQueuePauseContext,
+  readJournalDomainQueueStopState
+} from './journal-domain-queue-pauses'
 import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
 import { failureHoldsMail } from './queued-messages/queued-message-pause'
+import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
 import {
@@ -17,6 +22,7 @@ import {
   settleJournalDomainCarriedCards
 } from './journal-domain-carried-cards'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
+import { journalDomainPublicCursor } from './journal-domain-context-replacement'
 import {
   queuedMessagePublishedBytesRefusal,
   publishedQueuedBodyBytes
@@ -101,6 +107,20 @@ export function applyJournalSqlSendAdmission(
         })
       : empty({ kind: 'admitted', value: { clientMessageId: id, submission: existing } })
   }
+  if (
+    operation.expectedEpoch !== undefined &&
+    journalDomainPublicCursor(db, target, Number(head.last_sequence)).epoch !==
+      operation.expectedEpoch
+  ) {
+    return empty({
+      kind: 'refused',
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'continuationSuperseded' },
+        'This chat’s conversation was replaced before the send was admitted.'
+      )
+    })
+  }
   const eligibility = journalDomainInputEligibility(scope, facts.send)
   const superseded = () =>
     empty({
@@ -137,7 +157,19 @@ export function applyJournalSqlSendAdmission(
   }
   const settleCarried = () =>
     settleJournalDomainCarriedCards(db, scope, id, carried, { fence: input.fence, savedAt })
+  const failedTurn =
+    operation.continuationOfTurnItemId !== undefined && operation.continuationMode === 'failed-turn'
+  if (failedTurn) {
+    const stop = readJournalDomainQueueStopState(db, scope)
+    if (
+      !isJournalSqlLatestFailedTurn(eligibility.context, operation.continuationOfTurnItemId!) ||
+      journalQueueStopHolds(stop.marks, stop.latestAcceptedTurnSequence)
+    ) {
+      return superseded()
+    }
+  }
   let queue = false
+  let staleMail = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     if (!queue && operation.fromAgent) {
@@ -152,17 +184,35 @@ export function applyJournalSqlSendAdmission(
       const next = nextJournalDomainQueueCard(db, scope, {
         reopenFloor: facts.reopenFloor ?? null,
         now: savedAt,
-        automatic: false,
+        automatic: failedTurn,
         steer: false,
         mail: facts.mail
       })
       if (next.kind === 'needs-custody') {
         return empty(next)
       }
-      queue = next.card !== null
+      // No picks are passed here, so the selector never asks whether the chat owes work.
+      queue = next.kind === 'selected' && next.card !== null
+      staleMail = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }
+  if (input.targetSelection) {
+    queue = true
+  }
+  if (failedTurn && queue) {
+    return staleMail
+      ? empty({
+          kind: 'refused',
+          refusal: refuse(
+            'agent_session_operation_invalid',
+            { reason: 'messagesUnsettled' },
+            'Queued coordinator mail is stale; check the chat before continuing.'
+          )
+        })
+      : superseded()
+  }
   if (
+    !failedTurn &&
     operation.continuationOfTurnItemId !== undefined &&
     (queue ||
       readJournalSqlUsageLimitCut(eligibility.context)?.turnItemId !==
@@ -198,6 +248,7 @@ export function applyJournalSqlSendAdmission(
           messageId: id,
           body: input.body,
           options: input.options,
+          targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})

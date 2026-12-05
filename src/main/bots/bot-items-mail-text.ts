@@ -1,7 +1,9 @@
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
+import { agentSessionAttachmentUploadIdOfPath } from '../../shared/agent-session/agent-session-attachments'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
+import { botItemEventAssignee, isSameBotItemActorAssignee } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
   botItemCommentSkills,
@@ -10,7 +12,10 @@ import {
   type BotItemCommentSkill,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
-import { offsetSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import {
+  offsetSentImagePromptMarkers,
+  remapSentImagePromptMarkers
+} from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
@@ -48,15 +53,26 @@ type Change = { event: BotItemEventRecord; item: BotItemRecord }
 export function botItemChangeMail(
   changes: readonly Change[]
 ): { subject: string; body: string } | null {
-  const actor = changes[0]?.event.actor
+  const lead =
+    changes.find(({ event }) => event.actor.kind === 'owner') ??
+    changes.find(
+      ({ event, item }) => event.actor.kind === 'bot' && event.actor.botId !== item.ownerBotId
+    ) ??
+    changes.find(({ event }) => event.actor.kind === 'bot') ??
+    changes[0]
+  const actor = lead?.event.actor
   const who =
     actor?.kind === 'owner'
-      ? 'Your owner'
+      ? actor.person
+        ? `Your owner's teammate ${actor.person.name}`
+        : 'Your owner'
       : actor?.kind === 'bot'
-        ? actor.botId === changes[0]?.item.ownerBotId
+        ? actor.botId === lead?.item.ownerBotId
           ? 'Your other chat'
-          : 'Another agent'
-        : null
+          : (reassignedFromName(lead?.event, actor.botId) ?? 'Another agent')
+        : actor?.kind === 'orca'
+          ? 'Orca'
+          : null
   const lines = changes.flatMap((change) => {
     const what = changeWords(change.event)
     return what ? [{ ...change, what }] : []
@@ -84,7 +100,7 @@ export function botItemChangeMail(
   const answeredOn = commentedOn(true)
   // The owner's answer or other comment on a Needs you item moves it to In progress with it.
   const movedWith = (on: Set<string>, event: BotItemEventRecord, item: BotItemRecord) =>
-    actor?.kind === 'owner' &&
+    event.actor.kind === 'owner' &&
     on.has(item.uid) &&
     event.kind === 'status' &&
     statusOf(event.data.from) === 'needs_you' &&
@@ -96,12 +112,20 @@ export function botItemChangeMail(
     event.kind === 'status' && !movedByReply(event, item) ? [statusOf(event.data.to)] : []
   )
   const answered = lines.some(({ event }) => isAnswer(event))
+  const reassigned = lines.find((l) => l.event.kind === 'reassigned' && !l.item.assigneeKind)
+  const ownerAssigned = lines.some(({ item }) => item.assigneeKind === 'owner')
   const next = [
+    reassigned
+      ? `This item is now assigned to you (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`
+      : null,
+    ownerAssigned
+      ? 'This item is currently assigned to your owner; stay silent unless they asked you to act.'
+      : null,
     answered
-      ? 'Your owner answered your question, and the item is In progress again: carry on with that answer. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.'
+      ? `${who} answered your question, and the item is In progress again: carry on with that answer. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
       : null,
     replied
-      ? 'Your owner replied to your question, so the item moved to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.'
+      ? `${who} replied to your question, so the item moved to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
       : null,
     tos.some(isClosed)
       ? 'If something linked to a closed item is still running, stop or redirect it.'
@@ -129,7 +153,7 @@ export function botItemChangeMail(
 function commentWords(event: BotItemEventRecord, imagesBefore: number): string {
   const images = botItemCommentImages(event.data)
   const text = offsetSentImagePromptMarkers(str(event.data.text) ?? '', images.length, imagesBefore)
-  const said = text.trim() || images.length === 0 ? `:\n${fenceQuotedText(text)}` : ''
+  const said = text.trim() ? `:\n${fenceQuotedText(text)}` : ''
   return `${said}${skippedNote(event.data.skipped)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
 }
 
@@ -187,6 +211,31 @@ export function botItemMailImages(changes: readonly { event: BotItemEventRecord 
   )
 }
 
+export function botItemMailWithoutExpiredImages(
+  changes: readonly Change[],
+  expired: ReadonlySet<string>
+): Change[] {
+  return changes.map(({ event, item }) => {
+    if (event.kind !== 'commented') {
+      return { event, item }
+    }
+    const kept: BotItemCommentImage[] = []
+    const positions = botItemCommentImages(event.data).map((image) => {
+      const uploadId = agentSessionAttachmentUploadIdOfPath(image.path)
+      if (uploadId && expired.has(uploadId)) {
+        return null
+      }
+      kept.push(image)
+      return kept.length
+    })
+    if (kept.length === positions.length) {
+      return { event, item }
+    }
+    const text = remapSentImagePromptMarkers(str(event.data.text) ?? '', positions)
+    return { event: { ...event, data: { ...event.data, text, images: kept } }, item }
+  })
+}
+
 function changeWords(event: BotItemEventRecord): string | null {
   switch (event.kind) {
     case 'commented':
@@ -200,9 +249,22 @@ function changeWords(event: BotItemEventRecord): string | null {
       return 'edited it'
     case 'linked':
       return 'linked to it'
+    case 'reassigned': {
+      const a = botItemEventAssignee(event.data.from)
+      const who =
+        a?.kind === 'owner' ? 'your owner' : a?.name ? inlineUntrusted(a.name, 120) : 'another bot'
+      const from = !a || isSameBotItemActorAssignee(event.actor, a) ? null : who
+      const note = str(event.data.note)
+      return `${from ? `reassigned it to you from ${from}` : 'reassigned it to you'}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
+    }
     default:
       return null
   }
+}
+
+function reassignedFromName(e: BotItemEventRecord | undefined, botId: string) {
+  const f = e?.kind === 'reassigned' ? botItemEventAssignee(e.data.from) : null
+  return f?.kind === 'bot' && f.botId === botId && f.name ? inlineUntrusted(f.name, 120) : null
 }
 
 /** The request mail an item made for another bot, or another chat, carries; the item is made once

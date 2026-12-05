@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
@@ -10,6 +11,7 @@ import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'>
 
 type PreservedBranchToastBodyProps = {
+  branch: string
   description: string
   forceDeleteLabel: string | undefined
   onForceDelete: (() => void) | undefined
@@ -26,33 +28,13 @@ function getPreservedBranchTitle(isWorkspace: boolean): string {
     : translate('auto.store.slices.worktrees.2e17f825d4', 'Worktree deleted, branch kept')
 }
 
-function getPreservedBranchDescription(
-  branch: string,
-  targetName: string | undefined,
-  isWorkspace: boolean
-): string {
-  if (!targetName) {
-    return translate(
-      'auto.store.slices.worktrees.78e08cd877',
-      'Git could not safely delete branch "{{value0}}", so Orca kept it to avoid losing local commits.',
-      { value0: branch }
-    )
-  }
-  return isWorkspace
-    ? translate(
-        'auto.store.slices.worktrees.3b57982bf6',
-        'Git could not safely delete branch "{{value0}}" after deleting workspace "{{value1}}", so Orca kept it to avoid losing local commits.',
-        { value0: branch, value1: targetName }
-      )
-    : translate(
-        'auto.store.slices.worktrees.81f13f48d2',
-        'Git could not safely delete branch "{{value0}}" after deleting worktree "{{value1}}", so Orca kept it to avoid losing local commits.',
-        { value0: branch, value1: targetName }
-      )
+function getPreservedBranchDescription(): string {
+  return translate('workspaceDeletion.preservedBranchDescription', "Git couldn't safely delete it.")
 }
 
-// Use a custom footer so long branch/worktree names do not squeeze Sonner’s native action row.
+// Use a custom footer so long branch names do not squeeze Sonner’s native action row.
 function PreservedBranchToastBody({
+  branch,
   description,
   forceDeleteLabel,
   onForceDelete,
@@ -60,15 +42,35 @@ function PreservedBranchToastBody({
 }: PreservedBranchToastBodyProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex w-full flex-col gap-3">
-      <p className="min-w-0 break-words text-sm leading-5 text-popover-foreground/80">
-        {description}
-      </p>
+    <div className="flex w-full min-w-0 flex-col items-start gap-2.5">
+      <div className="flex w-full min-w-0 flex-col items-start gap-1.5">
+        <p className="min-w-0 max-w-full break-words text-sm leading-5 text-popover-foreground/80">
+          {description}
+        </p>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <code
+              tabIndex={0}
+              className="inline-block max-w-full cursor-default truncate rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {branch}
+            </code>
+          </TooltipTrigger>
+          <TooltipContent
+            side="top"
+            sideOffset={6}
+            wrap="normal"
+            className="max-w-[min(24rem,calc(100vw-2rem))]"
+          >
+            <code className="break-all font-mono">{branch}</code>
+          </TooltipContent>
+        </Tooltip>
+      </div>
       {forceDeleteLabel && onForceDelete ? (
-        <div className="min-w-0">
+        <div className="min-w-0 max-w-full">
           <WorktreeForceDeleteButton
-            fullWidth
             menuSide="top"
+            menuAlign="start"
             onForceDelete={onForceDelete}
             onAlwaysForceDelete={onAlwaysForceDelete}
             moreActionsLabel={t(
@@ -106,13 +108,12 @@ export function showPreservedBranchToast(
   }
 
   const isWorkspace = worktree?.isMainWorktree === true
-  const targetName = worktree?.displayName?.trim()
   const expectedHead = preservedBranch.head
   const toastId = preservedBranchToastId(branch, expectedHead)
   const forceDeleteLabel = expectedHead
     ? translate('auto.store.slices.worktrees.e50495aae6', 'Force Delete Branch')
     : undefined
-  const description = getPreservedBranchDescription(branch, targetName, isWorkspace)
+  const description = getPreservedBranchDescription()
   const forceDelete = expectedHead
     ? (): void => {
         onForceDelete(branch, expectedHead)
@@ -124,6 +125,7 @@ export function showPreservedBranchToast(
     id: toastId,
     description: (
       <PreservedBranchToastBody
+        branch={branch}
         description={description}
         forceDeleteLabel={forceDeleteLabel}
         onForceDelete={forceDelete}

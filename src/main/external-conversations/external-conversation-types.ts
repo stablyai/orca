@@ -13,6 +13,13 @@ import type {
 
 export type ConversationKey = { source: ConnectorSource; externalId: string }
 
+/** The delivery that opens a conversation's chat: whose it is, as the cloud stamped them. */
+export type ConversationOpener = {
+  key: ConversationKey
+  asker?: ConnectorAsker
+  memorySource?: string
+}
+
 export type ConversationPane = {
   conversation: ConversationKey
   worktreeId: string
@@ -95,7 +102,7 @@ export type ConnectorRefusal = (typeof CONNECTOR_REFUSALS)[number]
 
 /** accepted confirms the chat took the message, not that the agent acted on it. */
 export type Delivery =
-  | { outcome: 'accepted' }
+  | { outcome: 'accepted'; inTurn?: true; muted?: true }
   | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure }
   | {
       outcome: 'unknown'

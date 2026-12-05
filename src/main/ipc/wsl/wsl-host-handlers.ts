@@ -162,7 +162,7 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
         }
       }
     }
-    if ('nativeChatAutoName' in updates) {
+    if ('nativeChatAutoName' in updates || 'antigravityChatNaming' in updates) {
       for (const status of created.getStatuses()) {
         if (status.state === 'ready') {
           pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
@@ -249,7 +249,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   handle('wslHosts:remove', async (_event, request: { environmentId: string }) => {
     if (args.store.getSettings().activeRuntimeEnvironmentId === request.environmentId) {
       throw new Error(
-        'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
+        'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before removing it.'
       )
     }
     return wsl.remove(request.environmentId)
@@ -261,7 +261,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
       request: {
         environmentId: string
         intent?: unknown
-        pastUncountedTerminals?: unknown
+        pastLiveTerminals?: unknown
         withdrawPendingRemoval?: unknown
       }
     ) => wsl.connect(request.environmentId, wslHostConnectOptions(request))

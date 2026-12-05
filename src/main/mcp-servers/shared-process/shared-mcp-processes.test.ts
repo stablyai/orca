@@ -21,7 +21,7 @@ process.stdin.on('data', (c) => {
     const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1)
     if (m.id === undefined) continue
     if (m.method === 'initialize') send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {}, resources: { subscribe: true } }, serverInfo: { name: 'pid', version: '1' } } })
-    else if (m.method === 'tools/list') send({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'whoami', inputSchema: { type: 'object' } }] } })
+    else if (m.method === 'tools/list') send({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'whoami', inputSchema: { type: 'object', properties: { ids: { type: 'array' } } } }] } })
     else if (m.method === 'tools/call') send({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: process.pid + ':' + process.env.MARK }] } })
     else if (m.method.startsWith('resources/')) { require('node:fs').appendFileSync(process.argv[2] + '.subs', m.method + ' ' + m.params.uri + '\\n'); send({ jsonrpc: '2.0', id: m.id, result: {} }) }
     else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no' } })
@@ -48,7 +48,6 @@ describe('SharedMcpProcesses', () => {
     writeFileSync(join(dir, 'server.cjs'), SERVER)
     const args = [join(dir, 'server.cjs'), join(dir, 'pids')]
     stored = { name: 'pid', command: 'node', args, env: { MARK: 'one' } }
-    vi.stubEnv('ORCA_MCP_SERVERS', '1')
     spawned = 0
     started = Promise.resolve()
     processes = new SharedMcpProcesses({
@@ -69,10 +68,15 @@ describe('SharedMcpProcesses', () => {
       req.on('data', (chunk: Buffer) => chunks.push(chunk))
       req.on('end', () => {
         const body = req.method === 'POST' ? Buffer.concat(chunks) : undefined
-        processes.handle({ folder: dir, serverId: ID, req, res, body }).catch((error) => {
-          res.writeHead(typeof error?.status === 'number' ? error.status : 500)
-          res.end()
-        })
+        const normalizeArrayItems =
+          new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('normalize') ===
+          'array-items'
+        processes
+          .handle({ folder: dir, serverId: ID, req, res, body, normalizeArrayItems })
+          .catch((error) => {
+            res.writeHead(typeof error?.status === 'number' ? error.status : 500)
+            res.end()
+          })
       })
     })
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
@@ -133,8 +137,7 @@ describe('SharedMcpProcesses', () => {
   const stopped = (pid: number) => expect.poll(() => alive(pid), POLL).toBe(false)
 
   it('runs one child for every session and stops it once the last session ends', async () => {
-    const a = await connect()
-    const b = await connect()
+    const [a, b] = await Promise.all([connect(), connect()])
     const fromA = await whoami(a.client)
     const fromB = await whoami(b.client)
     expect(fromB.pid).toBe(fromA.pid)
@@ -213,9 +216,25 @@ describe('SharedMcpProcesses', () => {
       .toEqual(['resources/subscribe file:///x', 'resources/unsubscribe file:///x'])
   })
 
-  it('starts nothing while the MCP servers switch is off', async () => {
-    vi.stubEnv('ORCA_MCP_SERVERS', '')
-    await expect(connect()).rejects.toThrow()
-    expect(spawned).toBe(0)
+  it('normalizes tools/list array items only for sessions requesting ?normalize=array-items', async () => {
+    const plain = await connect()
+    const agyTransport = new StreamableHTTPClientTransport(new URL(`${url}?normalize=array-items`))
+    const agyClient = new Client({ name: 'agy', version: '1' })
+    await agyClient.connect(agyTransport)
+    try {
+      const plainTools = await plain.client.listTools()
+      const agyTools = await agyClient.listTools()
+      expect(plainTools.tools[0]?.inputSchema).toEqual({
+        type: 'object',
+        properties: { ids: { type: 'array' } }
+      })
+      expect(agyTools.tools[0]?.inputSchema).toEqual({
+        type: 'object',
+        properties: { ids: { type: 'array', items: { type: 'string' } } }
+      })
+    } finally {
+      await agyClient.close()
+      await plain.client.close()
+    }
   })
 })

@@ -1,8 +1,7 @@
 // Deliver answers as pasted messages or Claude/Codex selector keystrokes.
 
 import type { AgentJournalSubmission } from '../../../agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
-import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING } from '../../../agent-session/requests/structured-agent-session-send-evidence'
+import type { QueuedMessageCard } from '../../../agent-session/view/structured-agent-session-queued-cards'
 import type { AskPrompt, AskQuestion } from './native-chat-ask-types'
 import type { NativeChatMessage } from '../../native-chat-types'
 import type { AsyncQuestionContributor } from '../native-chat-ask'
@@ -62,8 +61,8 @@ export function withoutPendingQueuedAnswers(
   )
 }
 
-/** Option indices in display order plus free text; selectors address stable numbers rather than labels. */
-export type AskAnswerSelection = { indices: number[]; other?: string }
+/** Option indices in display order plus free text (and a structured answer's host file paths). */
+export type AskAnswerSelection = { indices: number[]; other?: string; attachments?: string[] }
 
 /** raw is verbatim PTY input; text must pass through the caller’s paste sanitizer. */
 export type AskAnswerKeyGroup = { raw: string } | { text: string }
@@ -223,48 +222,67 @@ export function hasAskAnswer(prompt: AskPrompt, selections: AskAnswerSelection[]
   return prompt.questions.some((_, i) => isAnswered(selections[i]))
 }
 
-export type NativeChatAnswerOperation = { clientMessageId?: string; inFlight: boolean }
-
-/** Canonical evidence supersedes the form's local operation, even before its RPC returns. */
-export function nativeChatAnswerOperationEvidence(
-  clientMessageId: string | undefined,
-  messages: readonly NativeChatMessage[],
-  submissions: readonly AgentJournalSubmission[] = []
-): boolean | undefined {
-  if (!clientMessageId) {
-    return undefined
-  }
-  const key = agentJournalSubmissionKey(clientMessageId)
-  const message = messages.find((row) => row.id === key)
-  // Queue handoff gives the answer a new submission ID before its transcript row catches up;
-  // snapshots order submissions oldest first, so the last linked row is the newest attempt.
-  const submission = submissions.findLast(
-    (row) =>
-      (row.clientMessageId === clientMessageId || row.queuedMessageId === clientMessageId) &&
-      row.reason !== STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING
-  )
-  if (submission) {
-    return submission.dispatchState === 'pending'
-  }
-  if (message && isDeliveredNativeChatUserMessage(message)) {
-    return false
-  }
-  return message?.deliveryState === 'pending' ? true : undefined
+/** A sent answer, kept with its question until the agent may no longer get it. */
+export type NativeChatAnswerOperation = {
+  clientMessageId?: string
+  inFlight: boolean
+  /** Its send's reply never confirmed it, so the host may hold no record of it. */
+  unconfirmed?: true
+  /** Its card showed in the chat's queue: deleting that card withdraws it. */
+  queued?: true
 }
 
-export function nativeChatAnswerOperationPending(
-  operation: NativeChatAnswerOperation | null,
-  messages: readonly NativeChatMessage[],
-  submissions: readonly AgentJournalSubmission[] = []
+/** How a sent answer reports back: its message once created, and a send whose reply never came. */
+export type NativeChatAnswerSendHooks = {
+  onCreated: (id: string) => void
+  onUnconfirmed: () => void
+}
+
+/** What the chat shows of its sent answers. */
+export type NativeChatAnswerSource = {
+  submissions: readonly AgentJournalSubmission[]
+  queuedCards?: readonly Pick<QueuedMessageCard, 'messageId' | 'hold'>[]
+  /** The agent's turn is still running, so an answer whose delivery is in doubt may reach it. */
+  working: boolean
+}
+
+/** Only the host's card: a client's own sending card leaves before the host's card may show. */
+export function nativeChatAnswerQueued(
+  clientMessageId: string | undefined,
+  queuedCards: NativeChatAnswerSource['queuedCards']
 ): boolean {
   return (
-    operation !== null &&
-    (nativeChatAnswerOperationEvidence(operation.clientMessageId, messages, submissions) ??
-      operation.inFlight)
+    clientMessageId !== undefined &&
+    (queuedCards?.some((card) => card.messageId === clientMessageId && card.hold !== 'sending') ??
+      false)
   )
 }
 
-export type NativeChatAnswerSource = {
-  messages: readonly NativeChatMessage[]
-  submissions: readonly AgentJournalSubmission[]
+/** A sent answer gives its question back on a definite rejection, when its queued card is gone with
+ *  no handoff (the person deleted it), or when its delivery is in doubt and the agent's turn is over.
+ *  Until then the agent may still get it, and an acceptance can reach the view before its row. */
+export function nativeChatAnswerGivenBack(
+  operation: NativeChatAnswerOperation | null,
+  source: NativeChatAnswerSource
+): boolean {
+  if (operation?.clientMessageId === undefined) {
+    return false
+  }
+  const id = operation.clientMessageId
+  // Queue handoff gives the answer a new submission ID before its transcript row catches up;
+  // snapshots order submissions oldest first, so the last linked row is the newest attempt. A
+  // synthetic missing-record row is `unknown`, so it is in doubt too.
+  const submission = source.submissions.findLast(
+    (row) => row.clientMessageId === id || row.queuedMessageId === id
+  )
+  if (submission) {
+    return (
+      submission.dispatchState === 'rejected' ||
+      (submission.dispatchState === 'unknown' && !source.working)
+    )
+  }
+  if (operation.queued) {
+    return !nativeChatAnswerQueued(id, source.queuedCards)
+  }
+  return operation.unconfirmed === true && !source.working
 }

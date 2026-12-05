@@ -26,20 +26,24 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     handleTransport: ACP_HANDLE_TRANSPORT,
     ...spec.account.pin,
     instructionsEachStart: spec.instructions?.eachStart ?? false,
+    ...(spec.dialect.reactiveWakeups || spec.dialect.wakesOnBackgroundExit
+      ? { wakesOnBackgroundExit: 'fallback' as const }
+      : {}),
     capabilities: {
-      // ACP has no stable rewind or goal methods.
-      rewind: false,
+      // ACP has no stable rewind or goal methods: Orca rewinds into a fresh session.
+      rewind: true,
+      portableRewind: true,
       // Imported tips need native terminal evidence; Grok's importer does not observe it yet.
       ...(spec.transcriptImport && ['omp', 'opencode', 'opencode2'].includes(spec.agent)
-        ? { fork: 'tip' as const }
-        : {}),
+        ? { fork: 'tip' as const, portableFork: true as const }
+        : { fork: 'portable' as const }),
       compact: spec.compaction === true,
       compactInstructions: spec.compactionInstructions === true,
       threadGoal: false,
       contextUsage: true,
       // Narrowed by each agent's advertised startup capabilities.
       imagePrompts: true,
-      steering: 'queue',
+      steering: spec.dialect.sessionSteering || spec.dialect.promptSteers ? 'inject' : 'queue',
       approvalEnforcement: 'orca'
     },
     ...(managedRuntime && { managedRuntime: () => managedRuntime.pin() !== null }),

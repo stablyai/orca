@@ -5,12 +5,13 @@ import { SleepingMailRecordIndex } from './sleeping-mail-record-index'
 import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation'
 import { queueTerminalWorkspaceCommand } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { MailWakeInvocations } from './mail-wake-invocations'
-import { RuntimeMailWakeAdmission } from './runtime-mail-wake-admission'
+import { RuntimeSleptPaneResume } from './slept-pane-resume'
 import { SleptMailboxWake } from './slept-mailbox-wake'
+import { SleptPaneHost } from './slept-pane-host'
 
 const NO_RECORDS: Readonly<Record<string, SleptMailRecord>> = Object.freeze({})
 
-export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission {
+export abstract class RuntimeSleptMailboxWakes extends RuntimeSleptPaneResume {
   protected readonly mailWakeInvocations = new MailWakeInvocations()
   protected readonly sleptMailboxWake = new SleptMailboxWake({
     db: () => this._orchestrationDb,
@@ -19,15 +20,12 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     currentPane: (recorded) => this.sleepingRecordIndex.currentPane(recorded),
     waiters: (mailbox) => this.messageWaiters.get(mailbox),
     prepare: async (record) => {
-      if (this.graphStatus !== 'ready') {
-        throw new Error('Window is still restoring')
-      }
-      if (!(await this.notifier?.resumeSleepingAgents?.(record.worktreeId, record.paneKey, true))) {
+      const prepareOnly = { prepareOnly: true }
+      if (!(await this.resumeSleptPaneTerminal(record.worktreeId, record.paneKey, prepareOnly))) {
         throw new Error('Open the workspace to resume the agent')
       }
     },
-    // TODO(STA-15080): the window resumes the pane until main owns pane layout (phase F); then main
-    // ensures the agent runs and delivers, as host-owned wakes do. Desktop-owned resume has precedent.
+    // Main starts a pane its layout owns, under this attempt's id; the window resumes the rest.
     wake: async (record) => {
       const stop = new AbortController()
       const confirmed = this.mailWakeInvocations.wait(record, stop.signal)
@@ -55,15 +53,12 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
               return false
             }
             claimedId = claimed.mailWake?.id
-            const resumed =
-              (await Promise.resolve(
-                this.notifier?.resumeSleepingAgents?.(
-                  current.worktreeId,
-                  current.paneKey,
-                  false,
-                  claimed.mailWake?.id
-                )
-              ).catch(() => false)) === true
+            const launch = { launchToken: claimed.mailWake?.id }
+            const resumed = await this.resumeSleptPaneTerminal(
+              current.worktreeId,
+              current.paneKey,
+              launch
+            ).catch(() => false)
             if (!resumed) {
               // Nothing was launched, so a later edge may wake this pane again.
               this.settleMailWakeAttempt(claimed)
@@ -116,6 +111,10 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     this.store?.getWorkspaceSession?.(host)?.sleepingAgentSessionsByPaneKey ?? NO_RECORDS
   private readonly reindexSleptPane = (pane: string) => this.sleptMailboxWake.refreshPane(pane)
 
+  private readonly sleptPaneHost = new SleptPaneHost(this.sleepingRecordIndex, (repoId) =>
+    this.store?.getRepoRegistrations?.(repoId)
+  )
+
   private readonly sleepingMailCrewWatch = new SleepingMailCrewWatch(
     () => this.crewChanges,
     (scope) => this.publishSleepingMail(scope),
@@ -133,8 +132,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     this.sleepingRecordIndex.finishInitialRead()
     retryOnHostConnect(
       (listener) => this.onClientEvent(listener, { consumesTerminalSideEffects: false }),
-      this.sleptMailboxWake,
-      (scope) => this.publishSleepingMail(scope, true)
+      (host) => this.retrySleptMailboxWakes(undefined, host)
     )
     this.subscribeAgentStatusRowChanges((paneKey) => this.watchMailWakeInvocations(paneKey))
     this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
@@ -217,15 +215,17 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
   }
 
   /** A window (re)load re-announces the held set and re-checks every sleeper; a host coming back
-   *  can only unblock a wake that failed, so it re-checks just the tracked mailboxes. */
-  retrySleptMailboxWakes(paneKey?: string, hostEdge = false): void {
+   *  can only unblock a wake that failed, so it re-checks just the tracked mailboxes (a named
+   *  host's own, when the edge names one). */
+  retrySleptMailboxWakes(paneKey?: string, hostEdge: boolean | string = false): void {
     this.watchSleepingMail()
-    this.sleptMailboxWake.retryFailed(paneKey)
+    const onHost = typeof hostEdge === 'string' ? this.sleptPaneHost.on(hostEdge) : undefined
+    this.sleptMailboxWake.retryFailed(paneKey, onHost)
     if (paneKey === undefined && !hostEdge) {
       this.resetHeldWorktreesPublication()
     }
     this.getExistingOrchestrationDb()
-    const tracked = () => ({ mailboxes: this.sleptMailboxWake.trackedMailboxes(), panes: [] })
+    const tracked = () => ({ mailboxes: this.sleptMailboxWake.trackedMailboxes(onHost), panes: [] })
     const scope = paneKey !== undefined ? { panes: [paneKey] } : hostEdge ? tracked() : undefined
     this.publishSleepingMail(scope, true)
   }

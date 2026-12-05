@@ -13,6 +13,7 @@ export const AI_VAULT_AGENTS = [
   'omp',
   'prime-agent',
   'cursor',
+  'gemini',
   'antigravity',
   'rovo',
   'copilot',
@@ -27,7 +28,8 @@ export const AI_VAULT_AGENTS = [
   'kimi',
   'muse',
   'jcode',
-  'kiro'
+  'kiro',
+  'dsh'
 ] as const satisfies readonly TuiAgent[]
 
 // RPC clamps scopePaths to this bound because paths only widen discovery; matching producer-side caps are optional.
@@ -75,6 +77,7 @@ export const AI_VAULT_AGENT_LABELS = {
   omp: 'OMP',
   'prime-agent': 'Prime Agent',
   cursor: 'Cursor',
+  gemini: 'Gemini',
   antigravity: 'Antigravity',
   rovo: 'Rovo Dev',
   copilot: 'GitHub Copilot',
@@ -89,7 +92,8 @@ export const AI_VAULT_AGENT_LABELS = {
   kimi: 'Kimi',
   muse: 'Muse',
   jcode: 'Jcode',
-  kiro: 'Kiro'
+  kiro: 'Kiro',
+  dsh: 'DeepSeek Harness'
 } as const satisfies Record<AiVaultAgent, string>
 
 export type AiVaultSessionPreviewMessage = {
@@ -266,8 +270,12 @@ export type AiVaultListResult = {
   /** Requires the caller to reuse the exact previously received body. */
   unchanged?: true
   sessions: AiVaultSession[]
+  /** Scanned rows the host's listing hid (deleted chats, a chat's other conversations): depth checks still count them. */
+  hiddenRowCount?: number
   issues: AiVaultScanIssue[]
   scannedAt: string
+  /** A WSL SQLite reader was still preparing during this scan; do not cache partial results. */
+  wslReaderPreparing?: true
   /** Set only by the desktop IPC boundary: this scan was superseded, so its empty body means "nothing to apply". */
   cancelled?: true
 }

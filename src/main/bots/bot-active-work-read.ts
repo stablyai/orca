@@ -5,6 +5,7 @@ import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
 import type { BotItemRecord } from './bot-items-schema'
+import { type BotItemAccess, botItemListScope } from './bot-item-access'
 
 const FRESH_MS = 15_000
 /** Items in progress or waiting read, newest first; the block shows at most 12 rows anyway. */
@@ -25,18 +26,23 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   workers: () => Promise<BotWorkerSummary[]>
 }
 
-type Cached = { at: number; section: Promise<BotActiveWorkSection> }
+type Cached = { at: number; section: Promise<BotActiveWorkSection>; pending: boolean }
 
-/** A reader of the section, which rejects on a failure so the turn keeps what it last had. */
+/** A reader of the section, which rejects on a failure so the turn keeps what it last had.
+ *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
+ *  turn-note timeout never stacks overlapping scans. */
 export function createBotActiveWorkReader() {
   const cache = new Map<string, Cached>()
   return async <R extends Listed>(
-    botId: string,
+    /** The bot and the scope its reads cover: one cache entry each. */
+    key: string,
     reads: BotActiveWorkReads<R>,
-    now = Date.now()
+    now?: number
   ): Promise<BotActiveWorkSection> => {
-    const hit = cache.get(botId)
-    if (hit && now - hit.at < FRESH_MS) {
+    const explicitNow = now !== undefined
+    const startedAt = now ?? Date.now()
+    const hit = cache.get(key)
+    if (hit && (hit.pending || startedAt - hit.at < FRESH_MS)) {
       return hit.section
     }
     const section = (async () => {
@@ -63,31 +69,55 @@ export function createBotActiveWorkReader() {
           Math.max(0, (working.counts.working ?? 0) - working.items.length) +
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
-        now
+        now: startedAt,
+        workingItemNumbers: new Set(working.items.map(({ number }) => number))
       })
     })()
-    cache.set(botId, { at: now, section })
-    // A failed read is tried again on the next turn, never kept.
-    section.catch(() => cache.get(botId)?.section === section && cache.delete(botId))
+    const entry: Cached = { at: startedAt, section, pending: true }
+    cache.set(key, entry)
+    // Mark settled when done; a failed read is evicted so the next turn retries immediately.
+    void section.then(
+      () => {
+        entry.pending = false
+        if (!explicitNow) {
+          entry.at = Date.now()
+        }
+      },
+      () => {
+        entry.pending = false
+        if (cache.get(key)?.section === section) {
+          cache.delete(key)
+        }
+      }
+    )
     return section
   }
 }
 
 const readers = new WeakMap<OrcaRuntimeService, ReturnType<typeof createBotActiveWorkReader>>()
 
+/** What a turn's live work holds: whose items, and whether the bot's workers too. */
+export type BotActiveWorkScope = { items: BotItemAccess; workers: boolean }
+
+function scopeKey({ items, workers }: BotActiveWorkScope): string {
+  return JSON.stringify([items.kind === 'everyone' ? '*' : items.accounts, workers])
+}
+
 /** The runtime's reads for a turn of one of `botId`'s chats. */
 export function readBotActiveWork(
   runtime: OrcaRuntimeService,
-  botId: string
+  botId: string,
+  scope: BotActiveWorkScope
 ): Promise<BotActiveWorkSection> {
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
-  return reader(botId, {
+  const people = botItemListScope(scope.items)
+  return reader(`${botId}\n${scopeKey(scope)}`, {
     items: (status, limit, cursor) =>
       runtime.botItems
         .store()
-        .list({ botId, statuses: [status], limit, ...(cursor ? { cursor } : {}) }),
+        .list({ botId, statuses: [status], ...people, limit, ...(cursor ? { cursor } : {}) }),
     views: (items) => runtime.botItems.views(items),
-    workers: () => runtime.botWork.list(botId)
+    workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : [])
   })
 }

@@ -1,6 +1,12 @@
 import { useEffect, useMemo } from 'react'
-import type { BridgeNativeVerb } from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import type {
+  BridgeHostFileVerb,
+  BridgeNativeVerb
+} from '../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import type { BRIDGE_STORE_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-store-verb'
+import { BRIDGE_SHARED_AGENTS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-shared-agents-verb'
+import { serveSharedAgentsVerb } from '../bots/shared-agents/shared-agents-verb-server'
+import { phoneSharedAgents } from '../bots/shared-agents/phone-shared-agents'
 import { useMediaHandleRegistry } from '../mobile-web-shell/native-capabilities/use-media-handle-registry'
 import { createNativeAudioCapture } from './audio-capture/native-audio'
 import {
@@ -14,15 +20,20 @@ import { serveNativeAnnounceVerb } from './accessibility/native-accessibility-an
 import { serveNativeLinkOpenVerb } from './external-links/native-link-open-verb'
 import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
+import { recomputeOn } from '../hooks/recompute-on'
+import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
+import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
 
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
-  'native.storage.read' | 'native.pdf.view' | 'native.image.act' | typeof BRIDGE_STORE_VERB
+  'native.storage.read' | BridgeHostFileVerb | 'native.image.act' | typeof BRIDGE_STORE_VERB
 >
 
 // Tie stateful audio/media handlers to the page session so replacement documents cannot inherit abandoned microphones or staged handles.
 export function useNativeDeviceVerbs(
-  sessionId: string | null
+  sessionId: string | null,
+  // The page's own computer: its shared agents and direct pairings are the ones the page reads.
+  hostId: string
 ): (verb: NativeDeviceVerb, params: unknown) => Promise<unknown> {
   const registry = useMediaHandleRegistry({ sessionId, discard: discardStagedMedia })
   const serveMedia = useMemo(
@@ -30,9 +41,15 @@ export function useNativeDeviceVerbs(
     [registry]
   )
   // A new session is a new document; close any mic its predecessor left open.
-  const audio = useMemo(() => createNativeAudioCapture(nativeAudioDeviceEngine), [sessionId])
+  const audio = useMemo(
+    () => recomputeOn([sessionId], () => createNativeAudioCapture(nativeAudioDeviceEngine)),
+    [sessionId]
+  )
   useEffect(() => () => audio.dispose(), [audio])
-  const speech = useMemo(() => createNativeSpeechServer(nativeSpeechDeviceEngine), [sessionId])
+  const speech = useMemo(
+    () => recomputeOn([sessionId], () => createNativeSpeechServer(nativeSpeechDeviceEngine)),
+    [sessionId]
+  )
   useEffect(() => () => speech.dispose(), [speech])
   return useMemo(
     () => (verb, params) => {
@@ -45,8 +62,14 @@ export function useNativeDeviceVerbs(
       if (verb === 'native.a11y.announce') {
         return Promise.resolve(serveNativeAnnounceVerb(params))
       }
+      if (verb === BRIDGE_SHARED_AGENTS_VERB) {
+        return serveSharedAgentsVerb(phoneSharedAgents(), hostId, params)
+      }
       if (verb === 'native.link.open') {
         return serveNativeLinkOpenVerb(params)
+      }
+      if (verb === BRIDGE_DIRECT_PAIRINGS_VERB) {
+        return Promise.resolve({ installationIds: directPairingInstallationIds(hostId) })
       }
       if (verb === 'native.audio.start') {
         return speech.mayCapture().then((may) =>
@@ -61,6 +84,6 @@ export function useNativeDeviceVerbs(
       }
       return verb.startsWith('native.audio.') ? audio.serve(verb, params) : serveMedia(verb, params)
     },
-    [audio, serveMedia, speech]
+    [audio, hostId, serveMedia, speech]
   )
 }

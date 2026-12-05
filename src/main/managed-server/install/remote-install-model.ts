@@ -10,6 +10,7 @@ import {
   ORCAD_RUNTIMES_DIRNAME,
   ORCAD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -46,6 +47,11 @@ export const ORCAD_INSTALL_MODEL: RemoteInstallModel = {
   installCompleteFilename: ORCAD_INSTALL_COMPLETE_FILENAME,
   // libc does not change slot filenames; require the manifest for hashed page assets.
   requiredArtifacts: (host) => orcadArtifactFilenames(`${host.os}-${host.arch}`, [])
+}
+
+export const ORCAD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
+  ...ORCAD_INSTALL_MODEL,
+  requiredArtifacts: (host) => orcadStandaloneArtifactFilenames(`${host.os}-${host.arch}`, [])
 }
 
 export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [

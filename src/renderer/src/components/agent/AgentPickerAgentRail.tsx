@@ -1,115 +1,281 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, SquareTerminal } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { bindHorizontalWheelScroll } from '@/lib/horizontal-wheel-scroll'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
+import { bindAgentRailScroll, revealAgent } from './agent-picker-rail-scroll'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']
 
-// The Blank Terminal pane has no search; its list takes focus instead.
-const focusSearch = (from: Element) =>
-  from
-    .closest('[data-agent-launch-picker]')
-    ?.querySelector<HTMLElement>('[cmdk-input], [data-agent-picker-blank-terminal]')
-    ?.focus({ preventScroll: true })
+// The Blank Terminal pane has no search; its list takes focus instead. False when the pane has neither.
+const focusSearch = (from: Element, onlyFollowing = false) => {
+  const picker = from.closest<HTMLElement>('[data-agent-launch-picker]')
+  const target = picker?.querySelector<HTMLElement>(
+    '[cmdk-input]:not(:disabled), [data-agent-picker-blank-terminal]'
+  )
+  if (
+    !target ||
+    (onlyFollowing && !(from.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING))
+  ) {
+    return false
+  }
+  // Why: preventScroll keeps the model list still; only the picker scrolls, so typing stays visible.
+  target.focus({ preventScroll: true })
+  if (picker) {
+    const box = picker.getBoundingClientRect()
+    const at = target.getBoundingClientRect()
+    picker.scrollTop += Math.min(0, at.top - box.top) + Math.max(0, at.bottom - box.bottom)
+  }
+  return true
+}
+
+const TABBABLE_SELECTOR =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+
+// Forward Tab from any rail tab (even an arrow-focused one before the selected tab) leaves the rail.
+const focusAfterRail = (rail: Element) => {
+  if (focusSearch(rail, true)) {
+    return true
+  }
+  const picker = rail.closest<HTMLElement>('[data-agent-launch-picker]')
+  if (!picker) {
+    return false
+  }
+  const tabbable = [...picker.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)].filter(
+    (el) => el.getClientRects().length > 0 && !el.closest('[inert]')
+  )
+  const next = tabbable.find((el) =>
+    Boolean(rail.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+  )
+  if (next) {
+    next.focus()
+    return true
+  }
+  if (rail.closest('[role="menu"]') && tabbable[0] && !rail.contains(tabbable[0])) {
+    tabbable[0].focus()
+    return true
+  }
+  return false
+}
+
+/** Rail rows and padding and a footer row, in px, and the tallest model list cap (composer: search + 233px list). */
+const RAIL_ROW_HEIGHT = 30
+const RAIL_PADDING = 8
+const RAIL_DIVIDER_HEIGHT = 9
+const LIST_CAP_HEIGHT = '17rem'
+export const AGENT_PICKER_FOOTER_ROW_HEIGHT = 41
+
+/**
+ * The picker body's one height for every agent and state (full list, short list, loading, errors):
+ * the whole rail, or the list cap if taller, plus room for the rows under it.
+ */
+export function agentPickerBodyHeight(agents: number, blankTerminal: boolean, footerPx: number) {
+  const rail =
+    (agents + (blankTerminal ? 1 : 0)) * RAIL_ROW_HEIGHT +
+    RAIL_PADDING +
+    (blankTerminal ? RAIL_DIVIDER_HEIGHT : 0)
+  return `calc(max(${LIST_CAP_HEIGHT}, ${rail}px) + ${footerPx}px)`
+}
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
 
-export function AgentPickerAgentTabs({
-  entries,
-  pane,
-  blankTerminal,
-  defaultAgent,
-  onSetDefault,
-  onSelect
-}: {
+export type AgentPickerAgentRailProps = {
   entries: AgentPickerEntry[]
-  /** Null while the Blank Terminal tile is the selected tab. */
+  /** Null while the Blank Terminal tile is the selected agent. */
   pane: Agent | null
   blankTerminal?: AgentPickerChoice
   defaultAgent?: Agent | 'blank' | null
   onSetDefault?: (agent: Agent) => void
   onSelect: (agent: Agent) => void
+  matchingAgents?: readonly string[]
+  /** ArrowUp from the first agent, or Shift+Tab: the rows over the rail. */
+  onLeaveUp?: () => void
+}
+
+/**
+ * Where a pane puts its search and models: beside the rail. The rail stays mounted while keyed
+ * panes swap, so its focus and scroll survive a change of agent.
+ */
+export function useAgentPickerRailPane() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null)
+  return {
+    paneRef: setSlot,
+    searchRef: setSearchSlot,
+    searchSlot,
+    frame: (pane: ReactNode) => (slot ? createPortal(pane, slot) : null)
+  }
+}
+
+/** The picker's capture handler: Shift+Tab from the pane's search goes back to the browsed agent. */
+export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
+  if (
+    event.key === 'Tab' &&
+    event.shiftKey &&
+    event.target instanceof HTMLElement &&
+    event.target.matches('[cmdk-input], [data-agent-picker-blank-terminal]')
+  ) {
+    const selectedTab = event.currentTarget.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]'
+    )
+    if (
+      !selectedTab ||
+      selectedTab.getClientRects().length === 0 ||
+      !(selectedTab.compareDocumentPosition(event.target) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    selectedTab.focus()
+  }
+}
+
+/** Agents in a left rail beside their pane (search and models); picking one only browses it. */
+export function AgentPickerAgentRail({
+  paneRef,
+  searchRef,
+  searching,
+  ...rail
+}: AgentPickerAgentRailProps & {
+  paneRef: (node: HTMLElement | null) => void
+  searchRef?: (node: HTMLElement | null) => void
+  searching?: boolean
 }) {
+  return (
+    // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
+    <div className="flex min-h-28 flex-1 flex-col">
+      {searchRef ? <div ref={searchRef} className="shrink-0 px-2 pt-2 pb-1.5" /> : null}
+      <div className="flex min-h-0 flex-1 px-2 pb-1.5">
+        <div className={cn('relative w-12 shrink-0', searching && 'hidden')}>
+          <AgentPickerAgentList {...rail} />
+        </div>
+        <div
+          className={cn(
+            'relative min-w-0 flex-1 overflow-hidden rounded-lg',
+            searching ? 'bg-transparent' : 'bg-muted/55'
+          )}
+        >
+          <div
+            ref={paneRef}
+            // The setup panel's surface marker, so portaled model rows keep its flat highlight.
+            data-agent-launch-setup=""
+            // The list fills the height below search; short lists, loading and errors sit at its top.
+            className="absolute inset-0 flex flex-col [&_[cmdk-list]]:h-auto [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:min-h-0! [&_[cmdk-list]]:flex-1 [&>[cmdk-root]]:overflow-y-auto [&>[cmdk-root]]:scrollbar-sleek"
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function AgentPickerAgentList({
+  entries,
+  pane,
+  blankTerminal,
+  defaultAgent,
+  onSetDefault,
+  onSelect,
+  matchingAgents,
+  onLeaveUp
+}: AgentPickerAgentRailProps) {
   const t = useTranslate()
   return (
-    // Why: once one tab's label shows, the next tab's shows without a second wait.
-    <TooltipProvider skipDelayDuration={300}>
-      <div
-        ref={bindHorizontalWheelScroll}
-        role="tablist"
-        aria-label={t('agentPicker.agents', 'Agents')}
-        className="flex shrink-0 items-center overflow-x-auto border-b border-border px-1.5 hover-scrollbar-x"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            return
-          }
-          // The menu would read these keys as typeahead and item moves.
-          event.stopPropagation()
-          const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')]
-          const index = event.target instanceof HTMLElement ? tabs.indexOf(event.target) : -1
-          const move = (next: number) => {
+    <div
+      ref={bindAgentRailScroll}
+      // Whatever moves focus here (arrows, Shift+Tab, the rows above), the agent clears the edge fade.
+      onFocus={(event) => {
+        if (event.target instanceof HTMLElement && event.target.matches('[role="tab"]')) {
+          revealAgent(event.currentTarget, event.target)
+        }
+      }}
+      role="tablist"
+      aria-orientation="vertical"
+      aria-label={t('agentPicker.agents', 'Agents')}
+      // oxlint-disable-next-line renderer-scrollbar-style/require-styled-vertical-scrollbar -- rail uses edge fades instead of visible scrollbars
+      className="absolute inset-0 flex flex-col overflow-x-hidden overflow-y-auto py-1 scrollbar-none data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          return
+        }
+        // The menu would read these keys as typeahead and item moves.
+        event.stopPropagation()
+        const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')]
+        const index = event.target instanceof HTMLElement ? tabs.indexOf(event.target) : -1
+        const move = (next: number) => {
+          event.preventDefault()
+          tabs[(next + tabs.length) % tabs.length]?.focus()
+        }
+        if (event.key === 'ArrowUp' && index === 0 && onLeaveUp) {
+          event.preventDefault()
+          onLeaveUp()
+        } else if (event.key === 'ArrowDown') {
+          move(index + 1)
+        } else if (event.key === 'ArrowUp') {
+          move(index - 1)
+        } else if (event.key === 'Home') {
+          move(0)
+        } else if (event.key === 'End') {
+          move(tabs.length - 1)
+        } else if (event.key === 'ArrowRight') {
+          focusSearch(event.currentTarget)
+          event.preventDefault()
+        } else if (event.key === 'Tab' && !event.shiftKey) {
+          if (focusAfterRail(event.currentTarget)) {
             event.preventDefault()
-            tabs[(next + tabs.length) % tabs.length]?.focus()
           }
-          if (event.key === 'ArrowRight') {
-            move(index + 1)
-          } else if (event.key === 'ArrowLeft') {
-            move(index - 1)
-          } else if (event.key === 'Home') {
-            move(0)
-          } else if (event.key === 'End') {
-            move(tabs.length - 1)
-          } else if ((event.key === 'Tab' && !event.shiftKey) || event.key === 'ArrowDown') {
-            event.preventDefault()
-            focusSearch(event.currentTarget)
-          }
-        }}
-      >
-        {blankTerminal ? (
-          <>
-            <AgentDefaultContextMenu
-              isDefault={blankTerminal.isDefault ?? false}
-              onSetDefault={blankTerminal.onSetDefault}
+        } else if (onLeaveUp && event.key === 'Tab' && event.shiftKey) {
+          event.preventDefault()
+          onLeaveUp()
+        }
+      }}
+    >
+      {blankTerminal ? (
+        <>
+          <AgentDefaultContextMenu
+            isDefault={blankTerminal.isDefault ?? false}
+            onSetDefault={blankTerminal.onSetDefault}
+          >
+            <AgentPickerRailTab
+              label={blankTerminal.label}
+              selected={pane === null}
+              onClick={blankTerminal.onSelect}
             >
-              <AgentPickerRailTab
-                label={blankTerminal.label}
-                selected={pane === null}
-                onClick={blankTerminal.onSelect}
-              >
-                <SquareTerminal className="size-4" />
-              </AgentPickerRailTab>
-            </AgentDefaultContextMenu>
-            <div aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
-          </>
-        ) : null}
-        {entries.map((entry) => {
-          const missing = entry.surfaces.length === 0
-          return (
-            <AgentDefaultContextMenu
-              key={entry.agent}
-              isDefault={defaultAgent === entry.agent}
-              onSetDefault={onSetDefault && !missing ? () => onSetDefault(entry.agent) : undefined}
+              <SquareTerminal className="size-[18px]" />
+            </AgentPickerRailTab>
+          </AgentDefaultContextMenu>
+          <div aria-hidden className="h-1 shrink-0" />
+        </>
+      ) : null}
+      {entries.map((entry) => {
+        const missing = entry.surfaces.length === 0
+        const matched = matchingAgents?.includes(entry.agent) ?? false
+        return (
+          <AgentDefaultContextMenu
+            key={entry.agent}
+            isDefault={defaultAgent === entry.agent}
+            onSetDefault={onSetDefault && !missing ? () => onSetDefault(entry.agent) : undefined}
+          >
+            <AgentPickerRailTab
+              label={entry.label}
+              selected={entry.agent === pane}
+              missing={missing}
+              dimmed={Boolean(matchingAgents?.length) && !matched}
+              matched={matched}
+              onClick={() => onSelect(entry.agent)}
             >
-              <AgentPickerRailTab
-                label={entry.label}
-                selected={entry.agent === pane}
-                missing={missing}
-                onClick={() => onSelect(entry.agent)}
-              >
-                <AgentVariantIcon agent={entry.agent} size={16} />
-              </AgentPickerRailTab>
-            </AgentDefaultContextMenu>
-          )
-        })}
-      </div>
-    </TooltipProvider>
+              <AgentVariantIcon agent={entry.agent} size={18} />
+            </AgentPickerRailTab>
+          </AgentDefaultContextMenu>
+        )
+      })}
+    </div>
   )
 }
 
@@ -117,6 +283,8 @@ function AgentPickerRailTab({
   label,
   selected,
   missing,
+  dimmed,
+  matched,
   onClick,
   children,
   ...trigger
@@ -124,6 +292,8 @@ function AgentPickerRailTab({
   label: string
   selected: boolean
   missing?: boolean
+  dimmed?: boolean
+  matched?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -138,21 +308,29 @@ function AgentPickerRailTab({
           tabIndex={selected ? 0 : -1}
           aria-selected={selected}
           aria-label={label}
+          data-dim={dimmed || undefined}
+          data-match={matched || undefined}
           // Why: a click keeps focus, and typing, in the search field.
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
           className={cn(
-            'grid h-9 w-[34px] shrink-0 place-items-center border-b-2 outline-none transition-[color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            'relative flex h-[30px] shrink-0 items-center justify-start pl-2 outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            // Left-aligned with the search icon above; selected tab bridges flush into the right pane.
             selected
-              ? 'border-foreground text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground',
-            missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70')
+              ? 'w-full rounded-l-md rounded-r-none bg-muted/55 text-foreground'
+              : 'w-[42px] rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+            missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70'),
+            dimmed && 'opacity-25 hover:opacity-[.78]'
           )}
         >
+          {matched ? (
+            <span className="absolute right-0.5 top-0.5 size-1 rounded-full bg-foreground/55" />
+          ) : null}
           {children}
         </button>
       </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
+      {/* Beside the rail, so the label never covers the list. */}
+      <TooltipContent side="left" sideOffset={6}>
         {label}
       </TooltipContent>
     </Tooltip>

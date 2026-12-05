@@ -29,7 +29,7 @@ import {
   chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { botMembersFrom, type Bot } from '../../../../../shared/bot-types'
+import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
@@ -52,6 +52,7 @@ import {
 } from '../bot-settings-row-states'
 import { useBotTools } from '../bot-tool-checks'
 import { useDeleteBot } from '../use-delete-bot'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
@@ -112,20 +113,22 @@ function ScheduleGroup({
   const tidyUpTitle = t('settings.bots.tidyUp.title', 'Memory upkeep')
   return (
     <SettingsInsetGroup title={t('bots.settingsView.schedule', 'Schedule')}>
-      <SettingsInsetRow
-        icon={<Eye />}
-        title={lookAroundTitle}
-        value={lookAroundValue(lookAround)}
-        page="look-around"
-        onOpen={() => open('look-around')}
-        end={
-          <BotSettingsSwitch
-            checked={lookAround.on}
-            aria-label={lookAroundTitle}
-            onCheckedChange={() => void update({ lookAround: { on: !lookAround.on } })}
-          />
-        }
-      />
+      {lookAroundSupported(bot.agent) ? (
+        <SettingsInsetRow
+          icon={<Eye />}
+          title={lookAroundTitle}
+          value={lookAroundValue(lookAround)}
+          page="look-around"
+          onOpen={() => open('look-around')}
+          end={
+            <BotSettingsSwitch
+              checked={lookAround.on}
+              aria-label={lookAroundTitle}
+              onCheckedChange={() => void update({ lookAround: { on: !lookAround.on } })}
+            />
+          }
+        />
+      ) : null}
       <SettingsInsetRow
         icon={<Moon />}
         title={tidyUpTitle}
@@ -297,11 +300,12 @@ export function BotSettingsRoot({
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
-  const [sharing, setSharing] = useState(false)
+  const sharingOffered = useTeamSharingOffered()
+  const [sharingCopy, setSharingCopy] = useState(false)
   const picture = useBotPictureSetting(bot, update)
   return (
     <>
-      {sharing ? <BotShareFlow bot={bot} onClose={() => setSharing(false)} /> : null}
+      {sharingCopy ? <BotShareFlow bot={bot} onClose={() => setSharingCopy(false)} /> : null}
       <div className="rounded-[10px] bg-foreground/[0.035] p-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <fieldset disabled={controlsOff} className="contents">
@@ -333,7 +337,7 @@ export function BotSettingsRoot({
                     className="size-7"
                     aria-label={shareLabel}
                     disabled={controlsOff}
-                    onClick={() => setSharing(true)}
+                    onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
                   >
                     <Share2 className="size-3.5" />
                   </Button>
@@ -378,9 +382,7 @@ export function BotSettingsRoot({
           }
         />
       </SettingsInsetGroup>
-      {lookAroundSupported(bot.agent) ? (
-        <ScheduleGroup bot={bot} update={update} open={open} />
-      ) : null}
+      {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       <BotItemsSettingsGroup bot={bot} update={update} />
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />

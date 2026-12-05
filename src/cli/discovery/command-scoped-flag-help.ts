@@ -19,7 +19,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'bot item set': {
     title: BOT_ITEM_TITLE_HELP,
-    comment: '--comment <text>       Add a comment with this change'
+    comment: '--comment <text>       Add a comment with this change',
+    'expected-version': '--expected-version <n> Only write if the item is still at this version'
   },
   'bot item comment': { text: "--text <text>          The comment's text" },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
@@ -31,6 +32,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent read': {
     id: AGENT_ID_FLAG_HELP,
     limit: '--limit <n>            Newest entries to return (default 20, at most 100)'
+  },
+  'agent send': {
+    id: AGENT_ID_FLAG_HELP,
+    text: '--text <text>          The message to send',
+    now: '--now                  Steer the running turn instead of queueing behind it',
+    'retry-request':
+      '--retry-request <id>   Replay the send with this request ID; never sends twice'
+  },
+  'agent wait': {
+    'request-id': '--request-id <id>      The request ID `orca agent send` printed',
+    timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
   'extension reload': {
     'extension-id':
@@ -127,9 +139,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'orchestration check': {
     format: '--format               Also render the returned rows as local text'
   },
+  'orchestration worker-start': {
+    'retry-of':
+      '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
+  },
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'
+  },
+  'worktree rm': {
+    force:
+      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion'
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
@@ -181,6 +201,28 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   download: {
     selector: '--selector <ref>       Element ref or CSS selector of the download link',
     path: '--path <path>          File path to save the download to'
+  },
+  highlight: {
+    selector: '--selector <ref|css>   Element ref or CSS selector to highlight'
+  },
+  'mouse click': {
+    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
+    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())',
+    button: '--button <btn>         Mouse button: left (default), right, or middle'
+  },
+  'mouse move': {
+    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
+    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())'
+  },
+  'mouse down': {
+    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
+    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
+    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
+  },
+  'mouse up': {
+    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
+    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
+    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
   }
 }
 

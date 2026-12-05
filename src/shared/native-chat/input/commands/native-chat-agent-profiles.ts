@@ -70,10 +70,12 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     readsSkillFoldersOf: ['claude', 'codex', 'grok']
   },
   opencode2: OPENCODE_PROFILE,
-  // ACP reports built-in commands but no skills; the server never reads Gemini CLI's ~/.gemini/skills.
+  // agy reports its skills as commands; installed skills stay listed as skills beside them.
+  // agy also reads Gemini CLI's `~/.gemini/skills` (its chat homes link it).
   antigravity: {
     skillPrefix: '/',
     skillSourceOwner: 'antigravity',
+    readsSkillFoldersOf: ['gemini'],
     keepsScannedSkills: true
   },
   grok: {
@@ -104,14 +106,20 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   hermes: null,
   // Both report their user and project skills as `skill:<name>`, at rest too.
   kimi: null,
-  // Kiro's ACP pushes its own slash commands for each session.
-  kiro: null,
+  // Kiro loads `.kiro/skills` only (never `.agents/skills`) and reports skills once a session starts.
+  kiro: {
+    skillPrefix: '/',
+    skillSourceOwner: 'kiro',
+    skipsSharedSkillFolders: true
+  },
   // Goose reports its skills as commands, at rest too.
   goose: null,
   // Orca knows no skill folders of theirs; their sessions report what they load as commands.
   kilo: null,
   'mimo-code': null,
   omp: null,
+  // No folder scan until Gemini's ACP is checked to load a picked skill.
+  gemini: null,
   // Droid reports skills only once a session starts, so resting chats rely on the scan.
   droid: {
     skillPrefix: '/',
@@ -130,6 +138,13 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   codebuddy: {
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
+  },
+  // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
+  dsh: {
+    skillPrefix: '/',
+    skillSourceOwner: 'dsh',
+    keepsScannedSkills: true,
+    expandsSlashCommandsFromText: true
   }
 }
 

@@ -23,11 +23,27 @@ import { botConnectorTitleText } from './bot-connector-titles'
 export function BotConnectorPageRow({
   rowKey,
   page,
+  onOpen,
+  selected = false,
+  muted = false,
+  emphasized = false,
   ...props
-}: BotConnectorRowFrameProps & { rowKey: string; page: string | null }): React.JSX.Element {
+}: BotConnectorRowFrameProps & {
+  rowKey: string
+  page: string | null
+  /** What a click does in place of opening the row's page, e.g. a person's tabs; null opens nothing. */
+  onOpen?: (() => void) | null
+  /** What the row stands for is showing, e.g. the person whose tabs are up. */
+  selected?: boolean
+  /** Greyed out: asked, not in yet. */
+  muted?: boolean
+  /** Something new since the owner looked. */
+  emphasized?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const shown = page === rowKey
   const open = (): void => openBotConnectorPage(rowKey)
+  const openRow = onOpen === undefined ? open : onOpen
   const rowButton = useRef<HTMLButtonElement>(null)
   const backButton = useRef<HTMLButtonElement>(null)
   const wasShown = useRef(false)
@@ -88,7 +104,10 @@ export function BotConnectorPageRow({
             </div>
             <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
               {props.notice}
-              <RowFixOrStatus props={props} onOpen={open} />
+              <RowFixOrStatus
+                props={props.status?.listOnly ? { ...props, status: null } : props}
+                onOpen={open}
+              />
               {props.trailing}
               {actions ? (
                 <BotConnectorMenu
@@ -102,7 +121,12 @@ export function BotConnectorPageRow({
           </div>
         </>
       ) : (
-        <div className="group/header relative flex min-h-[52px] items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent/40">
+        <div
+          className={cn(
+            'group/header relative flex min-h-[52px] items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-accent/40',
+            selected && 'bg-accent hover:bg-accent'
+          )}
+        >
           {/* Every row's logo is its bare mark in one 20 px box; the page's heading keeps its tile. */}
           <BotLogoBare.Provider value={true}>
             {props.logo ?? (
@@ -111,14 +135,28 @@ export function BotConnectorPageRow({
           </BotLogoBare.Provider>
           <div className="min-w-0 flex-1">
             {/* Stretched over the row, so a click anywhere but the fix opens its page. */}
-            <button
-              ref={rowButton}
-              type="button"
-              onClick={open}
-              className="flex max-w-full min-w-0 text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
-            >
-              <RowName name={name} />
-            </button>
+            {openRow ? (
+              <button
+                ref={rowButton}
+                type="button"
+                onClick={openRow}
+                className={cn(
+                  'flex max-w-full min-w-0 text-left text-sm outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50',
+                  emphasized ? 'font-semibold' : 'font-medium'
+                )}
+              >
+                <RowName name={name} />
+              </button>
+            ) : (
+              <span
+                className={cn(
+                  'flex max-w-full min-w-0 text-sm font-medium',
+                  muted && 'text-muted-foreground'
+                )}
+              >
+                <RowName name={name} />
+              </span>
+            )}
             {/* What needs the owner takes the line; its fix waits on the page. */}
             {props.fix || props.status ? (
               <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -132,9 +170,9 @@ export function BotConnectorPageRow({
                 )}
                 <span className="truncate">{props.fix?.label ?? props.status?.label}</span>
               </p>
-            ) : (
+            ) : props.description ? (
               <p className="truncate text-xs text-muted-foreground">{props.description}</p>
-            )}
+            ) : null}
           </div>
           {props.notice}
           {props.checking ? (
@@ -143,7 +181,10 @@ export function BotConnectorPageRow({
           {props.trailing}
           <ChevronRight
             aria-hidden
-            className="pointer-events-none size-4 shrink-0 text-muted-foreground group-hover/header:text-foreground"
+            className={cn(
+              'pointer-events-none size-4 shrink-0 text-muted-foreground group-hover/header:text-foreground',
+              !openRow && 'invisible'
+            )}
           />
         </div>
       )}

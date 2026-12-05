@@ -1,5 +1,6 @@
+import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { openClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
+import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
 import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
@@ -12,11 +13,8 @@ import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
 import { observeClaudeFrameModels } from '../turns/claude-structured-execution-observations'
 import { observeClaudeFastModeFacts } from '../launch/claude-structured-session-options'
-import {
-  createClaudeSessionPublication,
-  reportClaudeOptions,
-  publishClaudeSessionAttempt
-} from '../startup/claude-structured-session-publication'
+import { reportClaudeOptions } from '../startup/claude-structured-session-publication'
+import * as publication from '../startup/claude-structured-session-publication'
 import type * as sessionState from '../claude-structured-session-state'
 import { resolveClaudeAcquisitionError } from './claude-structured-session-close'
 import * as startupExit from '../startup/claude-structured-session-startup-exit'
@@ -30,6 +28,11 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
+import {
+  acceptsClaudeAcquisitionMessage,
+  withoutKeptClaudeUsage,
+  withClaudeAcquisitionUsage
+} from './claude-structured-acquisition-message'
 
 export async function acquireClaudeSession({
   input,
@@ -50,11 +53,10 @@ export async function acquireClaudeSession({
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
   let observedLeafUuid: string | null = null,
-    launched: { providerSessionId: string; resumesTranscript: boolean } | null = null
+    launched: ReturnType<typeof withClaudeAcquisitionUsage> | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
   const initProof = proof.createClaudeInitProof()
-  // Owned by this acquisition alone, so a late frame cannot fail a replacement's open.
   const startup = outcome.createClaudeStartupOutcome()
   const childFailed = (error: Error, ended?: Promise<unknown>): void => {
     liveSession?.historyCatchUp?.abort()
@@ -80,20 +82,16 @@ export async function acquireClaudeSession({
     callbacks.deliver(attempt, sessionId, run, payload)
   const onMessage = (message: Record<string, unknown>): void => {
     if (
+      attempt.cancelled ||
       ui.ignoresClaudeRetiredConnection(liveSession, sessions.get(sessionId), exits.get(sessionId))
     ) {
       return
     }
     const init = proof.readClaudeInit(message)
-    if (proof.readClaudeFrameString(message, 'session_id') !== launched?.providerSessionId) {
-      if (launched && proof.claudeForeignFrameRefusesStartup(message, launched)) {
-        initProof.refuse()
-      }
+    if (!acceptsClaudeAcquisitionMessage(message, launched, initProof) || handlePluginUi(message)) {
       return
     }
-    if (handlePluginUi(message)) {
-      return
-    }
+    launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
@@ -124,7 +122,7 @@ export async function acquireClaudeSession({
       }
     }
     // Publish the echoed turn before settling its send to avoid transient idle status.
-    const settlements: sessionState.ClaudeLateDispatchOutcome[] = []
+    const settlements: ClaudeLateDispatchOutcome[] = []
     const turnOrigin = liveSession
       ? replay.resolveClaudeReplayTurn(liveSession, message, (settlement) =>
           settlements.push(settlement)
@@ -183,14 +181,14 @@ export async function acquireClaudeSession({
       previous,
       attempt
     })
-    launched = launch
-    // Granted from this final launch before the connection can deliver a request.
+    launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
     const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch)
     naming?.launch(launch)
     attempt.launch = launch
     observedLeafUuid = launch.resumeLeafUuid
+    const openChat = claudeChatConnectionOpener(sessionId, deps.openConnection, launch)
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
-      (deps.openConnection ?? openClaudeStreamJsonConnection)(
+      openChat(
         {
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
           prefixArgs: launch.prefixArgs,
@@ -198,14 +196,13 @@ export async function acquireClaudeSession({
           cwd: launch.cwd,
           env: {
             ...launch.env,
-            // The saved account directory must override a conflicting environment overlay.
             ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
           },
           ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
         },
         {
           onMessage,
-          ...permissions.handlers,
+          ...withoutKeptClaudeUsage(permissions.handlers, launched),
           onFault: childFailed,
           onExit: permissions.closeThen((error, exit) => {
             if (exit?.expected) {
@@ -235,7 +232,6 @@ export async function acquireClaudeSession({
     acquisitions.assertCurrent(sessionId, attempt)
     await connection.spawned
     if (connection.pid === undefined) {
-      // Await the spawn diagnostic instead of reporting only a missing PID.
       await initProof.promise
     }
     const process = await claudeProcessIdentity(
@@ -251,7 +247,7 @@ export async function acquireClaudeSession({
         new Error(`claude stream-json for session ${sessionId} exited while being acquired`)
       )
     }
-    const { session, acquisition } = createClaudeSessionPublication({
+    const { session, acquisition } = publication.createClaudeSessionPublication({
       connection,
       launch,
       request: input,
@@ -275,12 +271,13 @@ export async function acquireClaudeSession({
     liveSession = session
     session.firstRootInit = firstRootInit
     session.orderedPermissionMode = permissions.orderedMode
+    session.liveFullAccess = permissions.liveFullAccess
     adoptClaudeStructuredSpawnOptions(session, {
       ...launch.savedOptions,
       sdkOptions: launch.options
     })
     acquisitions.deleteIfCurrent(sessionId, attempt)
-    await publishClaudeSessionAttempt({
+    await publication.publishClaudeSessionAttempt({
       sessionId,
       session,
       attempt,

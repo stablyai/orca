@@ -1,0 +1,166 @@
+// @vitest-environment happy-dom
+import { cleanup, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import {
+  NativeChatViewTabContext,
+  readNativeChatViewMemory,
+  releaseNativeChatViewTabs,
+  writeNativeChatViewMemory
+} from '../../pane/ownership/native-chat-view-memory'
+import { useNativeChatNewRowsMarker } from './native-chat-new-rows-marker'
+
+// The window holds focus, so a shown transcript is being watched.
+vi.mock('@/attention/use-orca-window-foreground-focused', () => ({
+  useOrcaWindowForegroundFocused: (shown: boolean) => shown
+}))
+
+const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
+const NO_TURNS: ReadonlySet<string> = new Set()
+
+function setTabs(ids: readonly string[]): void {
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these checks read only a tab's id.
+      [TAB.worktreeId]: ids.map((id) => ({ id }) as Tab)
+    }
+  })
+}
+
+const inTab = ({ children }: { children: ReactNode }) => (
+  <NativeChatViewTabContext value={TAB}>{children}</NativeChatViewTabContext>
+)
+
+beforeEach(() => setTabs([TAB.tabId]))
+afterEach(() => {
+  cleanup()
+  releaseNativeChatViewTabs([TAB.tabId])
+})
+
+it('keeps no new-message place while marking new messages is off', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the marker reads only this setting.
+  const settings = (on: boolean) => ({ nativeChatMarkNewMessages: on }) as never
+  useAppStore.setState({ settings: settings(false) })
+  renderHook(() => useNativeChatNewRowsMarker([], [], NO_TURNS, true, 'off'), { wrapper: inTab })
+  expect(readNativeChatViewMemory(TAB, 'new-rows:off')).toBeUndefined()
+  useAppStore.setState({ settings: settings(true) })
+  renderHook(() => useNativeChatNewRowsMarker([], [], NO_TURNS, false, 'on'), { wrapper: inTab })
+  expect(readNativeChatViewMemory(TAB, 'new-rows:on')).toBeDefined()
+})
+
+it("switching transcripts in one view keeps each transcript's own place", () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the marker reads only this setting.
+  useAppStore.setState({ settings: { nativeChatMarkNewMessages: true } as never })
+  const position = { sequence: 1, index: 0 }
+  const subagentMissed = { key: 'row-x', after: position, through: position }
+  writeNativeChatViewMemory(TAB, 'new-rows:sub', {
+    watching: true,
+    left: null,
+    missed: subagentMissed,
+    arriving: true
+  })
+  const view = renderHook(
+    ({ transcript }: { transcript: string }) =>
+      useNativeChatNewRowsMarker([], [], NO_TURNS, true, transcript),
+    { wrapper: inTab, initialProps: { transcript: 'main' } }
+  )
+  view.rerender({ transcript: 'sub' })
+  expect(readNativeChatViewMemory<{ missed: unknown }>(TAB, 'new-rows:main')?.missed).toBeNull()
+  expect(readNativeChatViewMemory<{ missed: unknown }>(TAB, 'new-rows:sub')?.missed).toEqual(
+    subagentMissed
+  )
+})
+
+// One turn: a prompt, tool steps, then the final reply.
+const turnRows = ['ask', 'step-1', 'step-2', 'step-3', 'reply'].map(
+  (id, index): NativeChatMessage => ({
+    id,
+    role: index === 0 ? 'user' : 'assistant',
+    source: 'transcript',
+    timestamp: index,
+    journalPosition: { sequence: index + 1, index: 0 },
+    blocks: [
+      { type: 'text', text: `Row ${id}.` },
+      ...(id.startsWith('step')
+        ? [
+            {
+              type: 'tool-call' as const,
+              name: 'Bash',
+              input: {},
+              callId: id,
+              state: 'completed' as const
+            }
+          ]
+        : [])
+    ]
+  })
+)
+
+function expandedTurns(expanded: boolean): ReadonlySet<string> {
+  return expanded ? new Set(['ask']) : NO_TURNS
+}
+
+function turnSlots(
+  rowCount: number,
+  { settled, expanded, merged }: { settled: boolean; expanded: boolean; merged?: string }
+) {
+  const messages = turnRows
+    .slice(0, rowCount)
+    .map((row) => (row.id === merged ? { ...row, mergedInto: 'reply' } : row))
+  const worked = { startedAt: 0, thinking: false, workedSeconds: 30 }
+  return buildNativeChatTranscriptSlots({
+    messages,
+    turnKeys: messages.map(() => 'ask'),
+    liveTurnKey: 'ask',
+    receipts: new Map(),
+    turnStatuses: {
+      active: settled ? worked : { startedAt: 0, thinking: false, workedSeconds: null },
+      completedByTurn: settled ? { ask: worked } : {}
+    },
+    turnDiffs: new Map(),
+    expandedTurnKeys: expandedTurns(expanded),
+    isWorking: !settled,
+    lifecycleWorking: false
+  })
+}
+
+it('keeps the mark on the folded turn bar, and through a leave and return, until the turn opens', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the marker reads only this setting.
+  useAppStore.setState({ settings: { nativeChatMarkNewMessages: true } as never })
+  type FoldProps = { slots: ReturnType<typeof turnSlots>; shown: boolean; expanded?: boolean }
+  const initialProps: FoldProps = {
+    slots: turnSlots(2, { settled: false, expanded: false }),
+    shown: true
+  }
+  const view = renderHook(
+    ({ slots, shown, expanded = false }: FoldProps) =>
+      useNativeChatNewRowsMarker(slots, [], expandedTurns(expanded), shown, 'fold'),
+    { wrapper: inTab, initialProps }
+  )
+  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
+  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', place: 'above-row' })
+  // The turn settles and folds the marked step away.
+  const folded = turnSlots(5, { settled: true, expanded: false })
+  view.rerender({ slots: folded, shown: true })
+  expect(view.result.current.marker).toMatchObject({ key: 'ask', place: 'above-turn-bar' })
+  view.rerender({ slots: folded, shown: false })
+  view.rerender({ slots: folded, shown: true })
+  view.rerender({
+    slots: turnSlots(5, { settled: true, expanded: true }),
+    shown: true,
+    expanded: true
+  })
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', place: 'above-row' })
+  // In an open turn, a marked row merged into a newer one leaves no mark above rows already read.
+  view.rerender({
+    slots: turnSlots(5, { settled: true, expanded: true, merged: 'step-2' }),
+    shown: true,
+    expanded: true
+  })
+  expect(view.result.current.marker).toBeUndefined()
+})

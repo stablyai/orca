@@ -1,24 +1,12 @@
-// An item's Activity on a rail: comments on one quiet surface, and between them one muted line per event
-// (worker started and finished from the worker's record, edits, links and status changes).
-import { useCallback, useRef, useState } from 'react'
-import {
-  AlarmClock,
-  AlarmClockOff,
-  ChevronRight,
-  CircleCheck,
-  CircleX,
-  Link,
-  Pencil,
-  Play,
-  Plus
-} from 'lucide-react'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useCallback } from 'react'
+import { Play } from 'lucide-react'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { useTranslate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
+import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import type { Bot } from '../../../../../shared/bot-types'
-import {
-  BOT_ITEM_STATUSES,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import {
   botItemActivity,
   botItemLiveAskKey,
@@ -26,181 +14,109 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/bot-item-activity'
-import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
-import { botItemStatusName } from './bot-item-status-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { revealBotItemComment } from './bot-item-comment-reveal'
+import {
+  BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE,
+  BOT_ITEM_COMMENT_SLOT_ATTRIBUTE,
+  useBotItemActivityWindow
+} from './use-bot-item-activity-window'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
-import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
-import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BotItemLinkedRefs } from './BotItemLinkedRefs'
-import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
+import {
+  BotItemActivityCard,
+  BotItemActorAvatar,
+  BotItemOwnFaceProvider
+} from './BotItemActivityCard'
+import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemPendingAnswersOnly } from '../../../../../shared/bots/bot-item-sent-answers'
+import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
-const ACTOR = 'font-medium text-foreground/80'
-// Where a linked event's refs go in its translated sentence.
-const LINKS_SLOT = '\u0000'
+type WorkerEntry = Extract<BotItemActivityEntry, { kind: 'worker' }>
 
-function str(value: unknown): string {
-  return typeof value === 'string' ? value : ''
+function workerAgentMonogram(agent: string): string {
+  const parts = agent
+    .trim()
+    .split(/[\s_-]+/)
+    .map((part) => part.replace(/[^A-Za-z0-9]/g, ''))
+    .filter(Boolean)
+  if (parts.length >= 2) {
+    return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase()
+  }
+  const word = parts[0] ?? ''
+  return word.slice(0, 2).toUpperCase() || '?'
 }
 
-function statusWord(value: unknown, t: Translate): string {
-  const status = BOT_ITEM_STATUSES.find((entry) => entry === value)
-  return status ? botItemStatusName(status, t) : str(value)
-}
-
-function fieldName(field: string, t: Translate): string {
-  return field === 'doneMeans'
-    ? t('bots.items.field.doneMeansLower', 'done means')
-    : field === 'description'
-      ? t('bots.items.field.description', 'description')
-      : t('bots.items.field.title', 'title')
-}
-
-function Diff({ from, to }: { from: string; to: string }): React.JSX.Element {
+function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
+  // The desktop renderer does not parse the schema, so a non-string agent must be handled here.
+  const trimmed = typeof agent === 'string' ? agent.trim() : undefined
+  const knownOrCustom = trimmed && trimmed !== 'unknown' ? trimmed : null
+  const iconAgent = agentTypeToIconAgent(knownOrCustom)
+  const name = iconAgent
+    ? getAgentLabel(iconAgent)
+    : knownOrCustom
+      ? formatAgentTypeLabel(knownOrCustom)
+      : undefined
   return (
-    <span className="mt-0.5 flex flex-col gap-px border-l-2 border-border pl-2">
-      {from ? <del className="text-muted-foreground">{from}</del> : null}
-      {to ? <span className="text-foreground">{to}</span> : null}
-    </span>
-  )
-}
-
-/** "changed done means ›": the before and after open on click. */
-function FieldChange({
-  by,
-  field,
-  change
-}: {
-  by: React.ReactNode
-  field: string
-  change: unknown
-}): React.JSX.Element {
-  const t = useTranslate()
-  const [open, setOpen] = useState(false)
-  const diff: { from?: unknown; to?: unknown } =
-    typeof change === 'object' && change !== null ? change : {}
-  return (
-    <span className="block">
-      {by}{' '}
-      <button
-        type="button"
-        aria-expanded={open}
-        className="inline-flex items-center gap-0.5 hover:text-foreground"
-        onClick={() => setOpen(!open)}
-      >
-        {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
-        <ChevronRight className={open ? 'size-3 rotate-90' : 'size-3'} />
-      </button>
-      {open ? <Diff from={str(diff.from)} to={str(diff.to)} /> : null}
-    </span>
-  )
-}
-
-function EventBody({ event, item }: { event: BotItemEvent; item: BotItem }): React.JSX.Element {
-  const t = useTranslate()
-  const by = <b className={ACTOR}>{botItemActorName(event, item, t)}</b>
-  const { data } = event
-  switch (event.kind) {
-    case 'commented':
-      return <>{str(data.text)}</>
-    case 'edited': {
-      const fields = typeof data.fields === 'object' && data.fields !== null ? data.fields : {}
-      return (
-        <>
-          {Object.entries(fields).map(([field, change]) => (
-            <FieldChange key={field} by={by} field={field} change={change} />
-          ))}
-        </>
-      )
-    }
-    case 'status': {
-      const note = str(data.note)
-      const closed = (value: unknown) => value === 'done' || value === 'canceled'
-      const reopened = closed(data.from) && !closed(data.to)
-      return (
-        <>
-          {by}{' '}
-          {data.to === 'done'
-            ? t('bots.items.activity.closed', 'marked this done')
-            : data.to === 'canceled'
-              ? t('bots.items.activity.canceled', 'canceled this')
-              : reopened
-                ? t('bots.items.activity.reopened', 'reopened this')
-                : t('bots.items.activity.moved', 'moved this to')}
-          {closed(data.to) || reopened ? null : (
-            <>
-              {' '}
-              <b className={ACTOR}>{statusWord(data.to, t)}</b>
-            </>
-          )}
-          {note ? `: ${note}` : null}
-        </>
-      )
-    }
-    case 'made':
-      return (
-        <>
-          {by}{' '}
-          {data.status === 'needs_you'
-            ? t('bots.items.activity.madeNeedsYou', 'added this item as Needs you')
-            : t('bots.items.activity.made', 'added this item')}
-        </>
-      )
-    case 'linked': {
-      // The sentence is translated around its refs, which render with their own break points.
-      const [before = '', after = ''] = t('bots.items.activity.linked', 'linked {{links}}', {
-        links: LINKS_SLOT
-      }).split(LINKS_SLOT)
-      return (
-        <>
-          {by} {before}
-          <BotItemLinkedRefs links={Array.isArray(data.links) ? data.links.map(String) : []} />
-          {after}
-        </>
-      )
-    }
-    case 'snoozed':
-      return (
-        <>
-          {by}{' '}
-          {typeof data.until === 'number'
-            ? t('bots.items.activity.snoozed', 'snoozed this until {{when}}', {
-                when: formatBotItemSnoozeTime(data.until, event.at)
-              })
-            : t('bots.items.activity.snoozedBare', 'snoozed this')}
-        </>
-      )
-    case 'unsnoozed':
-      // Ended early by a new question, a close or the owner's own move: the next line says which.
-      return data.early ? (
-        <>{t('bots.items.activity.snoozeEnded', 'Back from snooze early')}</>
+    <span
+      className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-sidebar group-hover/worker-start:bg-transparent"
+      role={name ? 'img' : undefined}
+      title={name}
+      aria-label={name}
+    >
+      {iconAgent ? (
+        <AgentIcon agent={iconAgent} size={14} monochrome />
+      ) : knownOrCustom ? (
+        // Two-letter 18px/8px chip for logo-less agents (intentionally distinct from the status-row letter icon).
+        <span
+          className="inline-flex size-[18px] items-center justify-center rounded-[4px] bg-foreground/[0.08] text-[8px] leading-none font-semibold tracking-normal text-current"
+          aria-hidden
+        >
+          {workerAgentMonogram(knownOrCustom)}
+        </span>
       ) : (
-        <>
-          {by} {t('bots.items.activity.unsnoozed', 'unsnoozed this')}
-        </>
-      )
-  }
+        <Play className="size-3" aria-hidden />
+      )}
+    </span>
+  )
 }
 
-function WorkerBody({
-  entry
+function WorkerStartRow({
+  entry,
+  actor
 }: {
-  entry: Extract<BotItemActivityEntry, { kind: 'worker' }>
+  entry: WorkerEntry
+  actor: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const title = <b className={ACTOR}>{entry.link.title ?? entry.link.ref}</b>
-  if (entry.phase === 'started') {
-    return (
-      <>
-        {t('bots.items.activity.workerStarted', 'Worker started:')} {title}
-      </>
-    )
-  }
+  const title = entry.link.title ?? entry.link.ref
+  const started = t(
+    'bots.items.activity.startedAfterActor',
+    `· ${t('bots.items.activity.workerStarted', 'Worker started:')}`,
+    { fallbackLng: false }
+  )
+  return (
+    <div className="@container/worker-start" title={`${actor} ${started} ${title}`}>
+      <div className="group/worker-start relative grid min-h-6 grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04] @min-[380px]/worker-start:grid-cols-[20px_minmax(0,1fr)_auto]">
+        <WorkerStartIcon agent={entry.link.agent} />
+        <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
+          <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
+          <b className={BOT_ITEM_ACTOR}>{title}</b>
+        </span>
+        <NativeChatMessageTimestamp
+          timestamp={entry.at}
+          className="col-start-2 text-2xs leading-4 whitespace-nowrap text-muted-foreground @min-[380px]/worker-start:col-start-3 @min-[380px]/worker-start:pt-0.5 @min-[380px]/worker-start:leading-5"
+        />
+      </div>
+    </div>
+  )
+}
+
+function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element {
+  const t = useTranslate()
+  const title = <b className={BOT_ITEM_ACTOR}>{entry.link.title ?? entry.link.ref}</b>
   const failed = entry.link.state === 'failed' || entry.link.state === 'stopped'
   const reason = botItemWorkerStopReason(entry.link)
   return (
@@ -215,41 +131,13 @@ function WorkerBody({
   )
 }
 
-function EntryIcon({
-  entry
-}: {
-  entry: Exclude<BotItemActivityEntry, { kind: 'comment' }>
-}): React.JSX.Element | null {
-  if (entry.kind === 'worker') {
-    if (entry.phase === 'started') {
-      return <Play className="size-3" />
-    }
-    return entry.link.state === 'failed' || entry.link.state === 'stopped' ? (
-      <CircleX className="size-3" />
-    ) : (
-      <CircleCheck className="size-3" />
-    )
-  }
-  const { event } = entry
-  switch (event.kind) {
-    case 'made':
-      return <Plus className="size-3" />
-    case 'edited':
-      return <Pencil className="size-3" />
-    case 'linked':
-      return <Link className="size-3" />
-    case 'snoozed':
-      return <AlarmClock className="size-3" />
-    case 'unsnoozed':
-      return <AlarmClockOff className="size-3" />
-    case 'status': {
-      const status = BOT_ITEM_STATUSES.find((entry) => entry === event.data.to)
-      return status ? <BotItemStatusIcon status={status} /> : null
-    }
-    case 'commented':
-      return null
-  }
-}
+// Guessed heights of rows not drawn yet: a clamped comment, a one-line row, an event's card.
+const COMMENT_HEIGHT = 150
+const LINE_HEIGHT = 28
+const EVENT_HEIGHT = 64
+// A card's fill over the rail, inside its margins.
+const GAP =
+  'relative after:absolute after:inset-x-0 after:inset-y-1.5 after:rounded-[12px] after:bg-sidebar'
 
 export function BotItemActivityList({
   bot,
@@ -269,109 +157,147 @@ export function BotItemActivityList({
   const t = useTranslate()
   const entries = botItemActivity(item, events)
   const waitKey = botItemWaitEntryKey(item, entries)
+  const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
   const liveAskId = botItemLiveAskKey(entries)
-  const list = useRef<HTMLDivElement | null>(null)
+  const latestBotCommentKey =
+    entries.findLast((entry) => entry.kind === 'comment' && entry.event.actor.kind === 'bot')
+      ?.key ?? null
+  // The waiting entry shows last, as its card.
+  const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
+  const askId = item.waitingAsk ?? item.question?.eventId
+  const rows = shown.map((entry) => ({
+    key: entry.key,
+    estimate:
+      entry.kind === 'comment'
+        ? COMMENT_HEIGHT
+        : (entry.kind === 'worker' && entry.phase === 'started') ||
+            (entry.kind === 'event' && entry.event.actor.kind === 'orca')
+          ? LINE_HEIGHT
+          : EVENT_HEIGHT,
+    // The ask the item opens on and the one being answered hold what the owner picked.
+    keep:
+      entry.kind === 'comment' &&
+      (entry.waiting ||
+        entry.event.id === askId ||
+        entry.event.id === liveAskId ||
+        entry.event.id === quickReplies?.steps?.askId)
+  }))
+  const { listRef: list, isDrawn, gapHeight, keepTouched } = useBotItemActivityWindow(rows)
   // A reply's quote leads to its question, focused so Tab goes on from there.
   const jump = useCallback(
     (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),
-    []
+    [list]
   )
-  // The rail runs through the event glyphs; each glyph and card sits on the panel fill over it.
+  const activityRow = (entry: BotItemActivityEntry): React.JSX.Element => {
+    if (entry.kind === 'comment') {
+      return (
+        <BotItemCommentCard
+          bot={bot}
+          item={item}
+          // A several-question card stays live until the host read confirms the send.
+          entry={
+            quickReplies?.sent?.has(entry.event.id) && quickReplies.steps?.askId !== entry.event.id
+              ? { ...entry, waiting: false }
+              : entry
+          }
+          onJump={jump}
+          liveAskId={liveAskId}
+          quickReplies={quickReplies}
+          latest={entry.key === latestBotCommentKey}
+        />
+      )
+    }
+    if (entry.kind === 'worker') {
+      if (entry.phase === 'started') {
+        return <WorkerStartRow entry={entry} actor={bot.name} />
+      }
+      return (
+        <BotItemActivityCard
+          avatar={
+            <BotItemActorAvatar bot={bot} actor={{ kind: 'bot', botId: bot.id }} name={bot.name} />
+          }
+          name={bot.name}
+          at={entry.at}
+          quiet
+        >
+          <div className={BOT_ITEM_EVENT_BODY}>
+            <WorkerFinishBody entry={entry} />
+          </div>
+        </BotItemActivityCard>
+      )
+    }
+    return <BotItemEventCard bot={bot} item={item} event={entry.event} />
+  }
+  // The rail runs through the cards' avatar column; each card sits on the panel fill over it.
   return (
-    <>
+    <BotItemOwnFaceProvider bot={bot}>
       <div
         ref={list}
         // Comments and events quote into the item's comment box, as replies do into chat's composer.
         {...NATIVE_CHAT_QUOTE_SOURCE_PROPS}
-        className="relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
+        onPointerDownCapture={keepTouched}
+        onKeyDownCapture={keepTouched}
+        onClickCapture={keepTouched}
+        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[25.5px] before:w-px before:bg-foreground/12"
       >
-        {entries.map((entry) => {
-          // An answer reads on its question's lines.
-          if (entry.kind === 'comment' && entry.onAsk) {
-            return null
-          }
-          if (entry.kind === 'comment') {
-            return (
-              <BotItemCommentCard
-                key={entry.key}
-                bot={bot}
-                item={item}
-                // A several-question card stays live until the host read confirms the send.
-                entry={
-                  quickReplies?.sent?.has(entry.event.id) &&
-                  quickReplies.steps?.askId !== entry.event.id
-                    ? { ...entry, waiting: false }
-                    : entry
-                }
-                onJump={jump}
-                liveAskId={liveAskId}
-                quickReplies={quickReplies}
-              />
-            )
-          }
-          // Shown last, as its card, while the item waits.
-          if (entry.key === waitKey) {
-            return null
-          }
+        {shown.map((entry, index) => {
+          const row = rows[index]!
+          const drawn = isDrawn(row, index)
           return (
             <div
               key={entry.key}
-              className="relative flex min-w-0 flex-wrap items-start gap-x-2 py-[3px] text-xs leading-[18px] text-muted-foreground"
+              {...{ [BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE]: entry.key }}
+              {...(entry.kind === 'comment'
+                ? { [BOT_ITEM_COMMENT_SLOT_ATTRIBUTE]: entry.event.id }
+                : null)}
+              // Not drawn: the slot itself is the gap, so the reader anchor holds a node that stays.
+              style={drawn ? undefined : { height: gapHeight(row) }}
+              className={drawn ? undefined : GAP}
             >
-              <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-sidebar">
-                <EntryIcon entry={entry} />
-              </span>
-              {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}
-              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {entry.kind === 'worker' ? (
-                  <WorkerBody entry={entry} />
-                ) : (
-                  <EventBody event={entry.event} item={item} />
-                )}
-              </div>
-              <NativeChatMessageTimestamp
-                timestamp={entry.at}
-                // A narrow pane puts the time under the line, so dates don't squeeze it.
-                className="shrink-0 text-2xs text-muted-foreground @max-[340px]:basis-full @max-[340px]:pl-7"
-              />
+              {drawn ? activityRow(entry) : null}
             </div>
           )
         })}
         {item.status === 'waiting' && item.wait ? (
-          <BotItemWaitCard text={item.wait.text} at={item.wait.at} />
+          <BotItemWaitCard
+            bot={bot}
+            item={item}
+            // Orca's own move has no face: the card keeps its Waiting glyph.
+            event={
+              waitEntry?.kind === 'event' && waitEntry.event.actor.kind !== 'orca'
+                ? waitEntry.event
+                : undefined
+            }
+            text={item.wait.text}
+            at={item.wait.at}
+          />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
         {pending?.shown.map((sending) => {
           const { event, failed, intent } = sending
-          // Answers on their way show on their question's lines already; words or files beyond them
-          // show here.
-          if (intent && botItemPendingAnswersOnly(sending)) {
-            const shown = quickReplies?.sent?.get(intent.askId)
-            const ask = entries.find(
-              (entry) => entry.kind === 'comment' && entry.event.id === intent.askId
+          const shown = intent && quickReplies?.sent?.get(intent.askId)
+          const ask = intent
+            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
+            : undefined
+          const onLines =
+            intent &&
+            shown &&
+            ask?.kind === 'comment' &&
+            ask.answers &&
+            intent.answers.every(
+              (words, index) =>
+                !words ||
+                (shown[index] === words &&
+                  (!ask.answers?.[index] ||
+                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
             )
-            if (
-              shown &&
-              ask?.kind === 'comment' &&
-              !ask.onAsk &&
-              ask.answers &&
-              intent.answers.every(
-                (words, index) =>
-                  !words ||
-                  (shown[index] === words &&
-                    (!ask.answers?.[index] ||
-                      (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-              )
-            ) {
-              return null
-            }
-          }
+          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
           return (
             <BotItemCommentCard
               key={event.id}
               bot={bot}
               item={item}
-              entry={{ event }}
+              entry={beside === null ? { event } : { event, beside }}
               failed={
                 failed
                   ? {
@@ -390,6 +316,6 @@ export function BotItemActivityList({
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>
       )}
-    </>
+    </BotItemOwnFaceProvider>
   )
 }

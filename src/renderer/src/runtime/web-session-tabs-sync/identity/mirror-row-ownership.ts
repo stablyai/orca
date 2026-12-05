@@ -1,5 +1,6 @@
 // Shared workspaces mirror multiple runtimes; each frame can retire only its own rows (#31983).
 
+import { maybeSharedBotHost } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -23,6 +24,11 @@ export type MirrorRowOwnershipState = WebSessionTabsSyncState &
 function isLiveEnvironment(state: MirrorRowOwnershipState, environmentId: string): boolean {
   if (state.removedRuntimeEnvironmentIds?.has(environmentId)) {
     return false
+  }
+  // A shared agent's host is on no paired-server list, yet live while the share lasts; until the
+  // shares are known, any host may be one.
+  if (maybeSharedBotHost(environmentId)) {
+    return true
   }
   if (state.runtimeEnvironmentCatalogSettled !== true || !state.runtimeEnvironments) {
     return true
@@ -82,4 +88,30 @@ export function isBrowserPageOfAnotherHost(
 ): boolean {
   const owner = getBrowserPageRemoteOwnerEnvironmentId(state, page)
   return owner === null || (owner !== environmentId && isLiveEnvironment(state, owner))
+}
+
+/** A row naming our own or a live peer's page is an echo from a server we serve, not its tab (#38136). */
+export function createAnotherHostBrowserTabMatcher(
+  state: MirrorRowOwnershipState,
+  worktreeId: string,
+  environmentId: string
+): (tab: { browserPageId: string; browserWorkspaceId: string }) => boolean {
+  const pageById = new Map<string, BrowserPage>()
+  const otherHostWorkspaceIds = new Set<string>()
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
+    for (const candidate of state.browserPagesByWorkspace[workspace.id] ?? []) {
+      if (!pageById.has(candidate.id)) {
+        pageById.set(candidate.id, candidate)
+      }
+      if (isBrowserPageOfAnotherHost(state, candidate, environmentId)) {
+        otherHostWorkspaceIds.add(workspace.id)
+      }
+    }
+  }
+  return (tab) => {
+    const page = pageById.get(tab.browserPageId)
+    return page
+      ? isBrowserPageOfAnotherHost(state, page, environmentId)
+      : otherHostWorkspaceIds.has(tab.browserWorkspaceId)
+  }
 }
