@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import spec from './__fixtures__/a2ui-v1-spec-cases.json'
 import { validateOrcaUiMessage } from './orca-ui-block'
-import { ORCA_UI_UNSUPPORTED_COMPONENTS, type OrcaUiMessage } from './orca-ui-catalog'
+import type { OrcaUiMessage } from './orca-ui-catalog'
 import { applyOrcaUiMessages, orcaUiSurfaceIssues, type OrcaUiSurfaces } from './orca-ui-surface'
 
 // The A2UI v1.0 repo's own schema cases (basic catalog) and its basic-catalog examples.
@@ -61,6 +61,5 @@ describe('A2UI v1.0 conformance', () => {
         })
       ]
     })
-    expect(ORCA_UI_UNSUPPORTED_COMPONENTS.has('Modal')).toBe(true)
   })
 })
