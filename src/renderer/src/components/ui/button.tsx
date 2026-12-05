@@ -39,6 +39,7 @@ const buttonVariants = cva(
         // it darkens under a light label and lightens under a dark one.
         'theme-accent':
           'bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover',
+        'notice-primary': 'bg-popover-foreground text-popover transition-none hover:underline',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
@@ -143,6 +144,8 @@ const buttonVariants = cva(
         // A ghost name inside a row label: `inline`'s height, padded so its hover fill clears the text.
         inlineChip: 'h-6 gap-1 px-1.5',
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
+        'sm-wrap':
+          'h-auto min-h-8 gap-1.5 rounded-md px-2.5 py-1 text-center text-[13px] leading-tight wrap-anywhere whitespace-normal',
         // A rail page's header and toolbar bands: every control there is 28px.
         toolbar: 'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2',
         // `toolbar` that collapses to a 28px square icon button below 480px.
