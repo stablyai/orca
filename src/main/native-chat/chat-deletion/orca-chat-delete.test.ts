@@ -13,6 +13,10 @@ import {
 } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from '../agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  installProviderRelayRunGate,
+  setProviderRelayRunPlacement
+} from '../../provider-relay/app-provider-relays'
 import { deleteOrcaChat } from './orca-chat-delete'
 
 let rig: QueuedMessageTestRig | undefined
@@ -122,4 +126,36 @@ it('drops Orca queued follow-ups before stopping the provider when deleting a ch
   expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
   expect(waitingAtClose).toBe(0)
   expect(dispatch).toHaveBeenCalledTimes(1)
+})
+
+// A chat whose run is on a kept shared server: with no run gate (delivery stopped), nothing proves
+// that run over, so the delete refuses and the chat stays.
+it('refuses to delete a chat whose pooled run no gate can prove over, keeping its record', async () => {
+  setProviderRelayRunPlacement(SESSION, {
+    kind: 'relayed',
+    relayId: 'pool-relay',
+    daemon: { instance: 'daemon-start', pid: 7, startedAtMs: 1 },
+    workload: 'kept-workload'
+  })
+  rig = await createQueuedMessageTestRig()
+  const { host, store } = rig
+  setStructuredAgentSessionHost(host)
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  installProviderRelayRunGate(null)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
+  const runtime = {
+    ensureStructuredAgentSessionHost: async () => {},
+    bots: { list: () => [] },
+    getOrchestrationDb: () => {
+      throw new Error('no orchestration db in this test')
+    }
+  } as unknown as OrcaRuntimeService
+
+  expect(await deleteOrcaChat(runtime, SESSION)).toEqual({
+    outcome: 'refused',
+    reason: 'unavailable'
+  })
+  expect(store.getRecord(SESSION)?.sessionId).toBe(SESSION)
 })
