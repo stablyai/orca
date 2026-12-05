@@ -20,10 +20,12 @@ export function wslHostDeferredUpdateAction(
   if (!deferred || deferred.code === ORCAD_HOST_NEWER_DEFERRAL_CODE) {
     return null
   }
-  // Older mains omit the incumbent, and passing terminals is pinned to it.
+  // Older mains omit the incumbent, and passing terminals is pinned to it. An uncounted chat
+  // census would only defer again, so it keeps plain Update.
   return deferred.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE &&
     deferred.forceable &&
-    deferred.incumbentVersion !== undefined
+    deferred.incumbentVersion !== undefined &&
+    deferred.countedNoChats === true
     ? 'update-keeping-terminals'
     : 'update'
 }

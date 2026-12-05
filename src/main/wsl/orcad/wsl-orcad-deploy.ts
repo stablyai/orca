@@ -10,12 +10,8 @@ import { recoverInterruptedOrcadActivation } from '../../managed-server/activati
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
-import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../../managed-server/activation/orcad-installed-activation'
 import { orcadBoundPort } from '../../managed-server/lifecycle/orcad-managed-bound-port'
-import {
-  isForceableOrcadDeferral,
-  managedOrcadSlot
-} from '../../managed-server/lifecycle/orcad-managed-runtime-context'
+import { managedOrcadSlot } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/orcad-managed-auto-update'
 import { clearOrcadUpdateFailedThisLaunch } from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
 import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/orcad-managed-update-decision'
@@ -54,7 +50,7 @@ import {
   admitWslOrcadLaunch,
   readRestoredWslOrcadRecord,
   recordWslOrcadUpdateFailure,
-  wslOrcadDeferralCode,
+  wslOrcadDeferredUpdate,
   wslOrcadDeferralFailure,
   wslOrcadDeployPolicy
 } from './wsl-orcad-update-admission'
@@ -211,14 +207,10 @@ async function launchOverTransport(
         return retried
       }
     }
-    const deferredUpdate: WslHostDeferredUpdate = {
-      candidateVersion: deployed.fullVersion,
-      code: await wslOrcadDeferralCode(slot, deployed, appVersion),
-      reason: deployed.reason,
-      incumbentVersion,
-      forceable:
-        isForceableOrcadDeferral(deployed) || deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
-    }
+    const deferredUpdate = await wslOrcadDeferredUpdate(slot, deployed, appVersion, {
+      version: incumbentVersion,
+      census: incumbent?.census
+    })
     // Live-terminal deferrals keep the incumbent serving until Update/Force.
     if (
       incumbentVersion &&

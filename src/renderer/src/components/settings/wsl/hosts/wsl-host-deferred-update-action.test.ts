@@ -18,6 +18,7 @@ const deferred = (
   reason: 'deferred',
   forceable: true,
   incumbentVersion: '1.0.0',
+  countedNoChats: true,
   ...extra
 })
 
@@ -38,9 +39,9 @@ describe('wslHostDeferredUpdateRequest', () => {
       deferred('orcad_update_terminal_census_unavailable'),
       deferred(ORCAD_UPDATE_TERMINALS_RUNNING_CODE, { forceable: false }),
       // An older main names no incumbent to pin to.
-      deferred(ORCAD_UPDATE_TERMINALS_RUNNING_CODE, {
-        incumbentVersion: undefined
-      })
+      deferred(ORCAD_UPDATE_TERMINALS_RUNNING_CODE, { incumbentVersion: undefined }),
+      // The server never counted its chats, so passing terminals would only defer again.
+      deferred(ORCAD_UPDATE_TERMINALS_RUNNING_CODE, { countedNoChats: undefined })
     ]) {
       expect(wslHostDeferredUpdateRequest(other)).toEqual({ intent: 'update' })
     }

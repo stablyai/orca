@@ -6,7 +6,7 @@ import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../../managed-server/activation/o
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
 import { planOrcadUpdateForIntent } from '../../managed-server/lifecycle/orcad-managed-update-decision'
 import { wslHostConnectOptions } from '../host-lifecycle/wsl-host-connect-request'
-import { wslOrcadDeployForce } from './wsl-orcad-update-admission'
+import { wslOrcadDeferredUpdate, wslOrcadDeployForce } from './wsl-orcad-update-admission'
 
 const record = { ...emptyOrcadActivationRecord(), active: 'v1' }
 
@@ -98,5 +98,19 @@ describe('Update now (terminals keep running) on a WSL host', () => {
     expect(wslOrcadDeployForce('update', uncounted)).toBe(true)
     expect(wslOrcadDeployForce('force', undefined)).toBe('live-terminals')
     expect(wslOrcadDeployForce('update', undefined)).toBeUndefined()
+  })
+
+  it('marks only a deferral whose census counted zero chats as safe to pass', async () => {
+    const deployed = { code: ORCAD_UPDATE_TERMINALS_RUNNING_CODE, reason: 'r', fullVersion: 'v2' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot is read only for a policy refusal
+    const slot = {} as never
+    const defer = (census: OrcadTerminalCensus | undefined) =>
+      wslOrcadDeferredUpdate(slot, deployed, '1.0.0', { version: 'v1', census })
+    expect(await defer(liveCensus(0))).toMatchObject({ countedNoChats: true, forceable: true })
+    expect(await defer(liveCensus(undefined))).not.toHaveProperty('countedNoChats')
+    expect(await defer({ ...liveCensus(0), chatSessions: null })).not.toHaveProperty(
+      'countedNoChats'
+    )
+    expect(await defer(undefined)).not.toHaveProperty('countedNoChats')
   })
 })

@@ -29,7 +29,11 @@ import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-rec
 import { adoptRunningOrcadVersion } from '../../managed-server/activation/orcad-running-version-adoption'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import type { OrcadUpdateForce } from '../../managed-server/activation/orcad-update-plan'
-import { managedOrcadDeployPolicy } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
+import {
+  isForceableOrcadDeferral,
+  managedOrcadDeployPolicy
+} from '../../managed-server/lifecycle/orcad-managed-runtime-context'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 type WslOrcadReadyLaunch = Extract<WslOrcadLaunch, { outcome: 'ready' }>
 
@@ -223,5 +227,24 @@ export function wslOrcadDeployPolicy(
   return {
     ...managedOrcadDeployPolicy(context, appVersion, intent, pastLiveTerminals),
     force: wslOrcadDeployForce(intent, pastLiveTerminals)
+  }
+}
+
+/** A deferred deploy as the host row shows it, with whether its census counted no chats. */
+export async function wslOrcadDeferredUpdate(
+  slot: OrcadSlotOptions,
+  deployed: { code: string; reason: string; fullVersion: string; forceable?: true },
+  appVersion: string,
+  incumbent: { version: string | null; census: OrcadTerminalCensus | undefined }
+): Promise<WslHostDeferredUpdate> {
+  return {
+    candidateVersion: deployed.fullVersion,
+    code: await wslOrcadDeferralCode(slot, deployed, appVersion),
+    reason: deployed.reason,
+    incumbentVersion: incumbent.version,
+    forceable:
+      isForceableOrcadDeferral(deployed) || deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE,
+    // Only a counted zero lets passing live terminals proceed; older servers report no chat count.
+    ...(incumbent.census?.chatSessions === 0 ? { countedNoChats: true as const } : {})
   }
 }
