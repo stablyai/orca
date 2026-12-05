@@ -17,6 +17,7 @@
 7 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
+5 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # +5 Windows retry helpers: the one-shot hook script publish's renameSync/rmSync calls moved into the Windows retry helpers; the file's own sync-fs row went 6 to 1
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
