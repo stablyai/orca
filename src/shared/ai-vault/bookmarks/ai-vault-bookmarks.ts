@@ -27,9 +27,10 @@ export type AiVaultBookmarkMutation =
 /**
  * Agent and provider session id, without the host: a row's host id is relative to the client
  * (`local` on the desktop is `runtime:<id>` in its web client), and the transcript path can move.
+ * Encoded as a pair, so an agent or id that contains `:` can't stand for another bookmark.
  */
 export function aiVaultBookmarkKey(ref: AiVaultBookmarkRef): string {
-  return `${ref.agent}:${ref.sessionId}`
+  return JSON.stringify([ref.agent, ref.sessionId])
 }
 
 function boundedText(value: unknown, maxLength: number): string | null {

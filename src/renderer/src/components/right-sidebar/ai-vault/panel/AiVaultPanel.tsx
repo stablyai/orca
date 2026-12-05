@@ -31,7 +31,11 @@ import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
 import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
-import { useAiVaultPanelScanScope } from '../scope/use-ai-vault-panel-scan-scope'
+import {
+  useAiVaultBookmarkListSummary,
+  useAiVaultPanelScanScope
+} from '../scope/use-ai-vault-panel-scan-scope'
+import { refreshAiVaultSessionBookmarks } from '../scope/ai-vault-session-bookmarks'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { AiVaultScanIssueBanners } from '../scanning/AiVaultScanIssueBanners'
 import { useAiVaultSessionDeleteAction } from '../session-actions/ai-vault-session-delete-action'
@@ -251,6 +255,7 @@ export default function AiVaultPanel({
   })
   // Bookmarks scans whole folders, so only the bookmarked rows count as listed.
   const listedCount = bookmarks ? filteredSessions.length : sessions.length
+  const bookmarkSummary = useAiVaultBookmarkListSummary(bookmarks, sessions)
   const searchHitHostLabels = useMemo(
     () => (searching ? aiVaultSearchHitHostLabels(filteredSessions, hostScopeOptions, t) : null),
     [filteredSessions, hostScopeOptions, searching, t]
@@ -308,7 +313,10 @@ export default function AiVaultPanel({
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
         onReset={resetViewOptions}
-        onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
+        onRefresh={() => {
+          void refreshAiVaultSessionBookmarks()
+          return searching ? search.retry() : void refresh({ force: true })
+        }}
       />
 
       {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
@@ -360,7 +368,7 @@ export default function AiVaultPanel({
             noAgentsSelected={agents.length === 0}
             error={error}
             vaultScope={scope}
-            bookmarks={bookmarks ?? undefined}
+            bookmarks={bookmarkSummary}
             buildResumeStartup={launchActions.buildResumeStartup}
             getSessionResumeState={getSessionResumeState}
             getSessionResumeActions={getSessionResumeActions}
@@ -381,8 +389,8 @@ export default function AiVaultPanel({
             {...rowHandlers}
           />
         )}
-        {/* A scope-only bookmark scan already holds every bookmarked session it can find. */}
-        {!searching && !(bookmarks && scopeOnly) && (
+        {/* Bookmarks keeps this too: a bookmarked folder can hold more sessions than one scan reads. */}
+        {!searching && (
           <AiVaultShowMoreSessionsRow
             loaded={sessions.length + (scanResult?.hiddenRowCount ?? 0)}
             loadedSessionLimit={loadedSessionLimit}

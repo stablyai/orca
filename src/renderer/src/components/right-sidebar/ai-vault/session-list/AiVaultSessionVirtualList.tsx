@@ -350,7 +350,7 @@ export function AiVaultSessionVirtualList({
             bookmarks={bookmarks}
             listed={filteredSessionsCount > 0}
             loading={loading || scopePending}
-            filtered={noAgentsSelected || query.trim() !== ''}
+            filtered={noAgentsSelected || query.trim() !== '' || bookmarks.found > 0}
             error={error}
             showScanLabel={!scanProgressShown}
           />

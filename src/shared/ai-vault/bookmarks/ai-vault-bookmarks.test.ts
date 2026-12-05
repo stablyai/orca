@@ -29,6 +29,26 @@ describe('ai vault bookmarks', () => {
     expect(state.bookmarks.map((bookmark) => bookmark.agent)).toEqual(['claude', 'codex'])
   })
 
+  it('keeps two bookmarks apart when a colon could join their agent and id the same way', () => {
+    let state = mutateAiVaultBookmarkState(
+      undefined,
+      { kind: 'add', bookmark: { agent: 'claude:team', sessionId: 's1', cwd: null } },
+      1
+    )
+    state = mutateAiVaultBookmarkState(
+      state,
+      { kind: 'add', bookmark: { agent: 'claude', sessionId: 'team:s1', cwd: null } },
+      2
+    )
+    expect(state.bookmarks).toHaveLength(2)
+    state = mutateAiVaultBookmarkState(state, {
+      kind: 'remove',
+      agent: 'claude',
+      sessionId: 'team:s1'
+    })
+    expect(state.bookmarks.map((bookmark) => bookmark.agent)).toEqual(['claude:team'])
+  })
+
   it('keeps the first date when a session is bookmarked twice', () => {
     let state = mutateAiVaultBookmarkState(undefined, add('a'), 1)
     state = mutateAiVaultBookmarkState(state, add('b'), 2)

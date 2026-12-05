@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   AI_VAULT_BOOKMARKS_LIMIT_REACHED,
   AI_VAULT_BOOKMARKS_MAX_COUNT,
+  aiVaultBookmarkKey,
   mutateAiVaultBookmarkState,
-  type AiVaultBookmarkMutation,
   type AiVaultBookmarkState
 } from './ai-vault-bookmarks'
 import { createAiVaultBookmarkStore, type AiVaultBookmarkBackend } from './ai-vault-bookmark-store'
@@ -13,31 +13,57 @@ const isUnsupported = (error: unknown): boolean =>
   error instanceof Error && error.message === UNSUPPORTED
 
 const session = { agent: 'claude', sessionId: 'abc', cwd: '/home/me/app' } as const
-const key = 'claude:abc'
+const other = { agent: 'codex', sessionId: 'from-phone', cwd: null } as const
+const key = aiVaultBookmarkKey(session)
+const otherKey = aiVaultBookmarkKey(other)
 
-/** A host whose writes resolve only when the test says so. */
-function fakeHost(initial: AiVaultBookmarkState = { bookmarks: [] }) {
-  let state = initial
-  const writes: { mutation: AiVaultBookmarkMutation; settle: (ok: boolean) => void }[] = []
+type Reply = { settle: (ok: boolean) => void }
+
+/**
+ * A host that applies each change as it arrives, like the desktop's main process, and answers
+ * only when the test says so. `answerReads: false` holds reads the same way.
+ */
+function fakeHost({
+  initial = { bookmarks: [] },
+  answerReads = true
+}: { initial?: AiVaultBookmarkState; answerReads?: boolean } = {}) {
+  let state: AiVaultBookmarkState = initial
+  let now = 1
+  const writes: Reply[] = []
+  const reads: Reply[] = []
   let push: ((state: unknown) => void) | null = null
+  let failReads = false
   const backend: AiVaultBookmarkBackend = {
-    read: async () => state,
-    isUnsupported,
+    read: () => {
+      if (failReads) {
+        return Promise.reject(new Error('offline'))
+      }
+      const seen = state
+      if (answerReads) {
+        return Promise.resolve(seen)
+      }
+      const { promise, resolve } = Promise.withResolvers<unknown>()
+      reads.push({ settle: () => resolve(seen) })
+      return promise
+    },
     mutate: (mutation) => {
-      const { promise, resolve, reject } = Promise.withResolvers<AiVaultBookmarkState>()
+      const before = state
+      state = mutateAiVaultBookmarkState(state, mutation, now++)
+      const after = state
+      const { promise, resolve, reject } = Promise.withResolvers<unknown>()
       writes.push({
-        mutation,
         settle: (ok) => {
-          if (!ok) {
-            reject(new Error('offline'))
+          if (ok) {
+            resolve(after)
             return
           }
-          state = mutateAiVaultBookmarkState(state, mutation, 1)
-          resolve(state)
+          state = before
+          reject(new Error('offline'))
         }
       })
       return promise
     },
+    isUnsupported,
     subscribe: (onState) => {
       push = onState
       return () => {
@@ -48,9 +74,14 @@ function fakeHost(initial: AiVaultBookmarkState = { bookmarks: [] }) {
   return {
     backend,
     writes,
-    pushFromAnotherClient: (next: AiVaultBookmarkState) => {
-      state = next
-      push?.(next)
+    reads,
+    failReads: (fail: boolean) => {
+      failReads = fail
+    },
+    /** Another client's change, which the host pushes to this one. */
+    changeFromAnotherClient: (change: Parameters<typeof mutateAiVaultBookmarkState>[1]) => {
+      state = mutateAiVaultBookmarkState(state, change, now++)
+      push?.(state)
     }
   }
 }
@@ -77,15 +108,16 @@ describe('ai vault session bookmark store', () => {
     ])
   })
 
-  it("puts the host's list back when a write fails", async () => {
+  it('drops a refused change even when the host cannot be read again', async () => {
     const host = fakeHost()
     const store = await readyStore(host.backend)
 
     const saving = store.setBookmarked(session, true)
+    host.failReads(true)
     host.writes[0].settle(false)
     await expect(saving).rejects.toThrow('offline')
-    await store.refresh()
     expect(store.getSnapshot().keys.has(key)).toBe(false)
+    expect(store.getSnapshot().status).toBe('ready')
   })
 
   it('keeps the latest toggle when an earlier write answers last', async () => {
@@ -96,6 +128,7 @@ describe('ai vault session bookmark store', () => {
     const removing = store.setBookmarked(session, false)
     host.writes[1].settle(true)
     await removing
+    expect(store.getSnapshot().keys.has(key)).toBe(false)
     host.writes[0].settle(true)
     await adding
     expect(store.getSnapshot().keys.has(key)).toBe(false)
@@ -105,10 +138,35 @@ describe('ai vault session bookmark store', () => {
     const host = fakeHost()
     const store = await readyStore(host.backend)
 
-    host.pushFromAnotherClient({
-      bookmarks: [{ agent: 'codex', sessionId: 'from-phone', cwd: null, bookmarkedAt: 5 }]
-    })
-    expect(store.getSnapshot().keys.has('codex:from-phone')).toBe(true)
+    host.changeFromAnotherClient({ kind: 'add', bookmark: other })
+    expect(store.getSnapshot().keys.has(otherKey)).toBe(true)
+  })
+
+  it("keeps another client's bookmark pushed while this client's write is unanswered", async () => {
+    const host = fakeHost()
+    const store = await readyStore(host.backend)
+
+    const saving = store.setBookmarked(session, true)
+    host.changeFromAnotherClient({ kind: 'add', bookmark: other })
+    // The reply was made before the other client's change, so it lacks that bookmark.
+    host.writes[0].settle(true)
+    await saving
+    expect([...store.getSnapshot().keys].sort()).toEqual([key, otherKey].sort())
+  })
+
+  it('keeps a pushed bookmark when a read that started before it answers later', async () => {
+    const host = fakeHost({ answerReads: false })
+    const store = createAiVaultBookmarkStore(host.backend)
+    store.subscribe(() => {})
+    const first = store.refresh()
+    host.reads[0].settle(true)
+    await first
+
+    const refreshing = store.refresh()
+    host.changeFromAnotherClient({ kind: 'add', bookmark: other })
+    host.reads[1].settle(true)
+    await refreshing
+    expect(store.getSnapshot().keys.has(otherKey)).toBe(true)
   })
 
   it('offers no bookmarks on a host that cannot keep them', async () => {
@@ -123,44 +181,55 @@ describe('ai vault session bookmark store', () => {
     expect(createAiVaultBookmarkStore(null).getSnapshot().status).toBe('unavailable')
   })
 
-  it('tries again after a passing outage instead of hiding bookmarks', async () => {
-    let reachable = false
-    const store = await readyStore({
-      read: async () => {
-        if (!reachable) {
-          throw new Error('Not connected')
-        }
-        return { bookmarks: [{ agent: 'claude', sessionId: 'abc', cwd: null, bookmarkedAt: 1 }] }
-      },
-      mutate: () => Promise.reject(new Error('Not connected')),
-      isUnsupported
-    })
-    expect(store.getSnapshot().status).toBe('idle')
+  it('offers a retry after a passing outage instead of hiding bookmarks', async () => {
+    const host = fakeHost({ initial: { bookmarks: [{ ...session, bookmarkedAt: 1 }] } })
+    host.failReads(true)
+    const store = await readyStore(host.backend)
+    expect(store.getSnapshot().status).toBe('error')
 
-    reachable = true
+    host.failReads(false)
     await store.refresh()
     expect(store.getSnapshot().status).toBe('ready')
     expect(store.getSnapshot().keys.has(key)).toBe(true)
   })
 
-  it("drops the previous host's bookmarks when another host answers", async () => {
-    let host = 'a'
-    const store = await readyStore({
-      read: async () => {
-        if (host === 'b') {
-          throw new Error(UNSUPPORTED)
-        }
-        return { bookmarks: [{ agent: 'claude', sessionId: 'abc', cwd: null, bookmarkedAt: 1 }] }
+  it("never shows or answers with the previous host's bookmarks after a switch", async () => {
+    let active = 'a'
+    const reads: Record<string, Reply[]> = { a: [], b: [] }
+    const lists: Record<string, AiVaultBookmarkState> = {
+      a: { bookmarks: [{ ...session, bookmarkedAt: 1 }] },
+      b: { bookmarks: [] }
+    }
+    const store = createAiVaultBookmarkStore({
+      read: () => {
+        const asked = active
+        const { promise, resolve } = Promise.withResolvers<unknown>()
+        reads[asked].push({ settle: () => resolve(lists[asked]) })
+        return promise
       },
       mutate: () => Promise.reject(new Error('unused')),
       isUnsupported,
-      hostKey: () => host
+      hostKey: () => active
     })
+    store.subscribe(() => {})
+    const first = store.refresh()
+    reads.a[0].settle(true)
+    await first
     expect(store.getSnapshot().keys.has(key)).toBe(true)
 
-    host = 'b'
-    await store.refresh()
-    expect(store.getSnapshot().status).toBe('unavailable')
+    // Host A is still answering a refresh when the client switches to host B.
+    const late = store.refresh()
+    active = 'b'
+    expect(store.getSnapshot().keys.size).toBe(0)
+    await store.setBookmarked(session, false)
+    const switched = store.refresh()
+    reads.a[1].settle(true)
+    await late
+    expect(store.getSnapshot().keys.size).toBe(0)
+
+    reads.b[0].settle(true)
+    await switched
+    expect(store.getSnapshot().status).toBe('ready')
     expect(store.getSnapshot().keys.size).toBe(0)
   })
 
@@ -173,7 +242,7 @@ describe('ai vault session bookmark store', () => {
         bookmarkedAt: index
       }))
     }
-    const host = fakeHost(full)
+    const host = fakeHost({ initial: full })
     const store = await readyStore(host.backend)
 
     await expect(store.setBookmarked(session, true)).rejects.toThrow(

@@ -1,8 +1,16 @@
+import type { ReactNode } from 'react'
 import { ArchiveRestore, Bookmark, LoaderCircle, type LucideIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AiVaultBookmarkStatus } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmark-store'
 
-export type AiVaultBookmarkListSummary = { count: number; status: AiVaultBookmarkStatus }
+export type AiVaultBookmarkListSummary = {
+  count: number
+  status: AiVaultBookmarkStatus
+  /** Bookmarked sessions the scan found, before the search and filters narrow them. */
+  found: number
+  retry: () => void
+}
 
 export function SessionLoadingState({
   showLabel = true
@@ -42,17 +50,20 @@ export function SessionLoadingState({
 export function EmptyState({
   title,
   description,
-  icon: Icon = ArchiveRestore
+  icon: Icon = ArchiveRestore,
+  action
 }: {
   title: string
   description?: string
   icon?: LucideIcon
+  action?: ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex h-full flex-col items-center justify-center px-4 text-center text-muted-foreground">
       <Icon className="mb-3 size-7 opacity-50" />
       <p className="text-sm font-medium">{title}</p>
       {description ? <p className="mt-1 max-w-56 text-xs">{description}</p> : null}
+      {action ? <div className="mt-3">{action}</div> : null}
     </div>
   )
 }
@@ -123,7 +134,7 @@ export function BookmarkListStates({
   bookmarks: AiVaultBookmarkListSummary
   listed: boolean
   loading: boolean
-  /** A search or the agent filter narrows the list. */
+  /** A search, the agent filter or another view filter hides the bookmarked sessions found. */
   filtered: boolean
   error: string | null
   showScanLabel: boolean
@@ -138,6 +149,23 @@ export function BookmarkListStates({
           'aiVault.bookmarks.unavailableDescription',
           'Update Orca on the computer this client is paired with to bookmark sessions.'
         )}
+      />
+    )
+  }
+  if (bookmarks.status === 'error') {
+    return (
+      <EmptyState
+        icon={Bookmark}
+        title={t('aiVault.bookmarks.loadFailedTitle', "Couldn't load bookmarks")}
+        description={t(
+          'aiVault.bookmarks.loadFailedDescription',
+          'Check the connection to this host, then try again.'
+        )}
+        action={
+          <Button size="xs" variant="outline" onClick={bookmarks.retry}>
+            {t('aiVault.bookmarks.retry', 'Try again')}
+          </Button>
+        }
       />
     )
   }

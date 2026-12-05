@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
+import { botGroupRoomRowSourceCwd } from '@/lib/bot-group-room-history'
 import { AI_VAULT_BOOKMARKS_LIMIT_REACHED } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
@@ -21,24 +22,37 @@ function bookmarkFailedMessage(error: unknown, bookmarked: boolean): string {
     : translate('aiVault.bookmarks.removeFailed', "Couldn't remove this bookmark.")
 }
 
-function saveBookmark(session: AiVaultSession, bookmarked: boolean): void {
-  setAiVaultSessionBookmarked(session, bookmarked).catch((error: unknown) => {
+/** Resolves once the host has the change; a refused change is reported here and resolves false. */
+async function saveBookmark(session: AiVaultSession, bookmarked: boolean): Promise<boolean> {
+  try {
+    // A group room's row shows the group's home, but the scan finds the session in its own folder.
+    await setAiVaultSessionBookmarked(
+      { ...session, cwd: botGroupRoomRowSourceCwd(session) },
+      bookmarked
+    )
+    return true
+  } catch (error) {
     toast.error(bookmarkFailedMessage(error, bookmarked))
-  })
+    return false
+  }
 }
 
-/** Removing offers Undo: in the Bookmarks scope the row leaves the list at once. */
+/** Removing offers Undo once the host has dropped it: in the Bookmarks scope the row leaves at once. */
 export function toggleAiVaultSessionBookmark(session: AiVaultSession): void {
   if (!isAiVaultSessionBookmarked(session)) {
-    saveBookmark(session, true)
+    void saveBookmark(session, true)
     return
   }
-  saveBookmark(session, false)
-  toast(translate('aiVault.bookmarks.removed', 'Bookmark removed'), {
-    classNames: INLINE_ACTION_CLASS_NAMES,
-    action: {
-      label: translate('aiVault.bookmarks.undo', 'Undo'),
-      onClick: () => saveBookmark(session, true)
+  void saveBookmark(session, false).then((removed) => {
+    if (!removed) {
+      return
     }
+    toast(translate('aiVault.bookmarks.removed', 'Bookmark removed'), {
+      classNames: INLINE_ACTION_CLASS_NAMES,
+      action: {
+        label: translate('aiVault.bookmarks.undo', 'Undo'),
+        onClick: () => void saveBookmark(session, true)
+      }
+    })
   })
 }

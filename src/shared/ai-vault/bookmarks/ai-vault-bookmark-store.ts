@@ -27,8 +27,11 @@ export type AiVaultBookmarkBackend = {
   subscribe?: (onState: (state: unknown) => void, onStale: () => void) => () => void
 }
 
-/** `unavailable`: the host is too old to keep bookmarks, so clients hide the controls. */
-export type AiVaultBookmarkStatus = 'idle' | 'loading' | 'ready' | 'unavailable'
+/**
+ * `error`: the first read failed for a passing reason, so clients offer a retry.
+ * `unavailable`: the host is too old to keep bookmarks, so clients hide the controls.
+ */
+export type AiVaultBookmarkStatus = 'idle' | 'loading' | 'ready' | 'error' | 'unavailable'
 
 export type AiVaultBookmarkSnapshot = {
   status: AiVaultBookmarkStatus
@@ -59,6 +62,9 @@ function snapshotOf(
   }
 }
 
+// Shown while another host's list is still in the store, before the new host has answered.
+const HOST_CHANGED = snapshotOf('idle', EMPTY)
+
 function sameBookmarks(a: readonly AiVaultBookmark[], b: readonly AiVaultBookmark[]): boolean {
   return (
     a.length === b.length &&
@@ -71,67 +77,108 @@ function sameBookmarks(a: readonly AiVaultBookmark[], b: readonly AiVaultBookmar
   )
 }
 
+/** Applies a change if it still fits: one that no longer does is refused by the host anyway. */
+function applyIfFits(state: AiVaultBookmarkState, mutation: AiVaultBookmarkMutation) {
+  try {
+    return mutateAiVaultBookmarkState(state, mutation)
+  } catch {
+    return state
+  }
+}
+
+/**
+ * Shows the host's last confirmed list with this client's unanswered changes on top. A change
+ * applies the same way to a list that already has it, so any newer host list can take the place
+ * of the confirmed one. Every confirmed list bumps `generation`; a read or reply that started
+ * before a newer list arrived is dropped, and the store reads again once its own writes settle.
+ */
 export function createAiVaultBookmarkStore(
   backend: AiVaultBookmarkBackend | null
 ): AiVaultBookmarkStore {
-  let snapshot: AiVaultBookmarkSnapshot = snapshotOf(backend ? 'idle' : 'unavailable', EMPTY)
-  // Bumped by every local change, so a reply that predates the latest change never overwrites it.
-  let revision = 0
-  let pendingMutations = 0
-  let hostKey = backend?.hostKey?.()
+  let status: AiVaultBookmarkStatus = backend ? 'idle' : 'unavailable'
+  let confirmed: AiVaultBookmarkState = EMPTY
+  let host = backend?.hostKey?.()
+  let generation = 0
+  const pending: AiVaultBookmarkMutation[] = []
+  let reconcileWhenSettled = false
+  let reading: { host: string | undefined; generation: number; done: Promise<void> } | null = null
+  let snapshot = snapshotOf(status, confirmed)
   const listeners = new Set<() => void>()
-  let reading: { revision: number; done: Promise<void> } | null = null
   let unsubscribeBackend: (() => void) | null = null
 
-  const publish = (next: AiVaultBookmarkSnapshot): void => {
-    if (next.status === snapshot.status && sameBookmarks(next.bookmarks, snapshot.bookmarks)) {
+  const currentHost = (): string | undefined => backend?.hostKey?.()
+
+  const publish = (): void => {
+    const shown = pending.reduce(applyIfFits, confirmed)
+    if (status === snapshot.status && sameBookmarks(shown.bookmarks, snapshot.bookmarks)) {
       return
     }
-    snapshot = next
+    snapshot = snapshotOf(status, shown)
     for (const listener of listeners) {
       listener()
     }
   }
 
-  const read = async (host: AiVaultBookmarkBackend): Promise<void> => {
-    const nextHostKey = host.hostKey?.()
-    if (nextHostKey !== hostKey) {
-      // Another host's bookmarks are not this one's: drop them before reading.
-      hostKey = nextHostKey
-      revision += 1
-      publish(snapshotOf('idle', EMPTY))
+  const confirm = (state: unknown): void => {
+    confirmed = normalizeAiVaultBookmarkState(state)
+    status = 'ready'
+    generation += 1
+    publish()
+  }
+
+  // Another host's list, and changes sent to it, are not this host's.
+  const adoptCurrentHost = (): void => {
+    const next = currentHost()
+    if (next === host) {
+      return
     }
-    const startedAt = revision
-    if (snapshot.status === 'idle') {
-      publish(snapshotOf('loading', EMPTY))
+    host = next
+    confirmed = EMPTY
+    status = 'idle'
+    pending.length = 0
+    reconcileWhenSettled = false
+    generation += 1
+    publish()
+  }
+
+  const read = async (readHost: string | undefined, startedAt: number): Promise<void> => {
+    if (status === 'idle' || status === 'error') {
+      status = 'loading'
+      publish()
     }
     try {
-      const state = normalizeAiVaultBookmarkState(await host.read())
-      if (revision === startedAt) {
-        publish(snapshotOf('ready', state))
+      const state = await backend!.read()
+      if (currentHost() !== readHost) {
+        void refresh()
+      } else if (generation === startedAt) {
+        confirm(state)
       }
     } catch (error) {
-      if (revision !== startedAt) {
+      if (currentHost() !== readHost || generation !== startedAt) {
         return
       }
-      if (host.isUnsupported(error)) {
-        publish(snapshotOf('unavailable', EMPTY))
-      } else if (snapshot.status === 'loading') {
-        // A passing outage: the next refresh or focus tries again.
-        publish(snapshotOf('idle', EMPTY))
+      if (backend!.isUnsupported(error)) {
+        confirmed = EMPTY
+        status = 'unavailable'
+        pending.length = 0
+        publish()
+      } else if (status === 'loading') {
+        // A passing outage: keep any list already shown, else offer a retry.
+        status = 'error'
+        publish()
       }
     }
   }
 
-  // One read at a time: the panel opening and its first subscriber both ask for one. A read begun
-  // before a local change would be discarded, so that change gets a read of its own.
+  // One read per host and list: the panel opening and its first subscriber both ask for one.
   const refresh = (): Promise<void> => {
     if (!backend) {
       return Promise.resolve()
     }
-    if (reading?.revision !== revision) {
-      const current = { revision, done: Promise.resolve() }
-      current.done = read(backend).finally(() => {
+    adoptCurrentHost()
+    if (!reading || reading.host !== host || reading.generation !== generation) {
+      const current = { host, generation, done: Promise.resolve() }
+      current.done = read(host, generation).finally(() => {
         if (reading === current) {
           reading = null
         }
@@ -142,8 +189,8 @@ export function createAiVaultBookmarkStore(
   }
 
   const applyPushed = (state: unknown): void => {
-    if (pendingMutations === 0 && snapshot.status === 'ready') {
-      publish(snapshotOf('ready', normalizeAiVaultBookmarkState(state)))
+    if (status === 'ready' && currentHost() === host) {
+      confirm(state)
     }
   }
 
@@ -165,11 +212,11 @@ export function createAiVaultBookmarkStore(
         }
       }
     },
-    getSnapshot: () => snapshot,
+    getSnapshot: () => (currentHost() === host ? snapshot : HOST_CHANGED),
     refresh,
-    /** Applies the change at once, then takes the host's list; a failed write restores the host's list. */
+    /** Shows the change at once; a refused change drops out, leaving the host's list. */
     setBookmarked: async (session, bookmarked) => {
-      if (!backend || snapshot.status !== 'ready') {
+      if (!backend || status !== 'ready' || currentHost() !== host) {
         return
       }
       if (snapshot.keys.has(aiVaultBookmarkKey(session)) === bookmarked) {
@@ -186,22 +233,41 @@ export function createAiVaultBookmarkStore(
           }
         : { kind: 'remove', agent: session.agent, sessionId: session.sessionId }
       // Throws at the cap before anything is sent or shown.
-      const applied = mutateAiVaultBookmarkState(snapshot, mutation)
-      revision += 1
-      const ownRevision = revision
-      pendingMutations += 1
-      publish(snapshotOf('ready', applied))
+      mutateAiVaultBookmarkState(snapshot, mutation)
+      const writeHost = host
+      const startedAt = generation
+      pending.push(mutation)
+      publish()
       try {
-        const state = normalizeAiVaultBookmarkState(await backend.mutate(mutation))
-        if (revision === ownRevision) {
-          publish(snapshotOf('ready', state))
+        const state = await backend.mutate(mutation)
+        if (currentHost() !== writeHost) {
+          return
+        }
+        // The host applies changes in the order they were sent, so this reply holds the earlier ones too.
+        const index = pending.indexOf(mutation)
+        if (index !== -1) {
+          pending.splice(0, index + 1)
+        }
+        if (generation === startedAt) {
+          confirm(state)
+        } else {
+          // A newer list arrived first, so this reply may predate it.
+          reconcileWhenSettled = true
+          publish()
         }
       } catch (error) {
-        revision += 1
-        void refresh()
+        const index = pending.indexOf(mutation)
+        if (currentHost() === writeHost && index !== -1) {
+          pending.splice(index, 1)
+          reconcileWhenSettled = true
+          publish()
+        }
         throw error
       } finally {
-        pendingMutations -= 1
+        if (pending.length === 0 && reconcileWhenSettled && currentHost() === writeHost) {
+          reconcileWhenSettled = false
+          void refresh()
+        }
       }
     }
   }
