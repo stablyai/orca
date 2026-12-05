@@ -8,6 +8,7 @@ import { interruptedLocalWorktreeRemovalJob } from '../../../runtime/workspaces/
 import { invalidateAuthorizedRootsCacheForRepo } from './registered-worktree-roots-scoped-invalidation'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
+import type { ResolvedWorktreeRemovalOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import {
   preserveBranchHeadFallback,
@@ -23,13 +24,15 @@ import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-id
 export function retryFailedLocalWorktreeRemoval(
   context: WorktreeIpcContext,
   args: RemoveWorktreeArgs,
-  removalHostId: ExecutionHostId
+  removalHostId: ExecutionHostId,
+  owner?: ResolvedWorktreeRemovalOwner
 ): Promise<RemoveWorktreeResult> | undefined {
   const { store, runtime, options } = context
   const purgedIdentities = new Map<string, ReturnType<typeof worktreeHostIdentity>>()
   const jobFor = (record: WorktreeRemovalRecord) =>
     interruptedLocalWorktreeRemovalJob(record, {
       store,
+      owner,
       acquireWatcherRemoval: (path) => runtime.acquireFileWatcherRemoval(path),
       closeWatchers: (path) => runtime.closeFileWatchersForRemoval(path),
       stopPtys: () =>
@@ -75,5 +78,5 @@ export function retryFailedLocalWorktreeRemoval(
       },
       publish: (repoId) => runtime.publishWorktreeRemovalChange(repoId)
     })
-  return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, jobFor, args.force ?? false)
+  return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, jobFor, args.force)
 }

@@ -11,6 +11,10 @@ import type {
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import {
+  BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL,
+  type BrowserClientHostViewerChangedEvent
+} from '../../../shared/browser/client-hosting/browser-client-host-placement'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
 import {
@@ -19,7 +23,6 @@ import {
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import {
   subscribeRuntimeEnvironmentFromPreload,
-  subscribeCrewAttemptFromPreload,
   cancelRuntimeEnvironmentSubscriptionFromPreload,
   type RuntimeEnvironmentSubscriptionHandle
 } from '../../runtime/runtime-environment-subscriptions'
@@ -64,6 +67,8 @@ export const runtimeEnvironmentsApi = {
     pairingCode: string
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:repairFromPairingCode', args),
+  bindTeammateView: (args: { view: string; environmentId: string }): Promise<void> =>
+    ipcRenderer.invoke('runtimeEnvironments:bindTeammateView', args),
   resolve: (args: { selector: string }): Promise<PublicKnownRuntimeEnvironment> =>
     ipcRenderer.invoke('runtimeEnvironments:resolve', args),
   remove: (args: { selector: string }): Promise<RuntimeEnvironmentRemoval> =>
@@ -114,6 +119,16 @@ export const runtimeEnvironmentsApi = {
   },
   prepareBrowserClientHostPlacement: (args) =>
     ipcRenderer.invoke('runtimeEnvironments:prepareBrowserClientHostPlacement', args),
+  browserClientHostViewer: (environmentId) =>
+    ipcRenderer.invoke('runtimeEnvironments:browserClientHostViewer', environmentId),
+  onBrowserClientHostViewerChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: BrowserClientHostViewerChangedEvent
+    ): void => callback(data)
+    ipcRenderer.on(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL, listener)
+  },
   retryConnectionsNow: (): Promise<void> =>
     ipcRenderer.invoke('runtimeEnvironments:retryConnectionsNow'),
   call: (args: {
@@ -125,11 +140,10 @@ export const runtimeEnvironmentsApi = {
     expectedEnvironmentRuntimeId?: string
     background?: boolean
     wake?: boolean
+    orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
     cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
-  subscribeCrewAttempt: (args, callbacks) =>
-    subscribeCrewAttemptFromPreload(ipcRenderer, args, callbacks),
   subscribe: async (
     args: {
       subscriptionId?: string

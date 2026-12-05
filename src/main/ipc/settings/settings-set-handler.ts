@@ -18,7 +18,12 @@ import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode
 } from '../../../shared/app-lifecycle/computer-awake-mode'
+import {
+  automaticUpdateSettingsForMode,
+  normalizeAutomaticUpdateMode
+} from '../../../shared/updater/automatic-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
+import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
 export async function handleSettingsSet(
   store: Store,
@@ -35,6 +40,22 @@ export async function handleSettingsSet(
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
   delete sanitizedArgs.floatingTerminalTrustedCwds
+  if ('automaticUpdateMode' in sanitizedArgs) {
+    Object.assign(
+      sanitizedArgs,
+      automaticUpdateSettingsForMode(
+        normalizeAutomaticUpdateMode(
+          sanitizedArgs.automaticUpdateMode,
+          sanitizedArgs.automaticUpdates
+        )
+      )
+    )
+  } else if ('automaticUpdates' in sanitizedArgs) {
+    Object.assign(
+      sanitizedArgs,
+      automaticUpdateSettingsForMode(sanitizedArgs.automaticUpdates ? 'auto' : 'notify')
+    )
+  }
   if ('computerAwakeMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,
@@ -114,7 +135,7 @@ export async function handleSettingsSet(
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
-  const { applySettingsUpdateSideEffects } = await import('./settings-update-side-effects')
+  // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,
     agentAwakeService,

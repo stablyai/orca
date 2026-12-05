@@ -1,18 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
-import {
-  nativeChatAnswerOperationEvidence,
-  type NativeChatAnswerOperation,
-  type NativeChatAnswerSource,
-  type AskAnswerSelection
+import { Check, MessageCircleQuestion } from 'lucide-react-native'
+import type {
+  NativeChatAnswerSendHooks,
+  NativeChatAnswerSource,
+  AskAnswerSelection
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
   askAcceptsEmptyAnswer,
   askConfirmAction,
-  askQuestionShowsPreviews,
   askConfirmLabel,
   askTypedText,
   askUnansweredRequired,
@@ -23,30 +21,38 @@ import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import { MobileNativeChatCardHeaderAction } from './MobileNativeChatCardHeaderAction'
+import {
+  MobileNativeChatPromptCardNotNow,
+  MobileNativeChatPromptCardSend,
+  MobileNativeChatPromptCardTitle
+} from './MobileNativeChatPromptCardTitle'
+import { ListGroup } from '../../../../components/list/ListGroup'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
-import { useMobileNativeChatAskAutoAdvance } from './use-mobile-native-chat-ask-auto-advance'
 import {
   useMobileNativeChatAskAnswers,
   type MobileNativeChatAskDrafts
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
-import { mobileNativeChatAskStylesSheet as stylesSheet } from './MobileNativeChatAsk.styles'
+import {
+  mobileNativeChatAskStylesSheet as stylesSheet,
+  PROMPT_CARD_TEXT_INSET,
+  TITLE_GLYPH_SIZE
+} from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
-import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
 
 type Props = {
   prompt: AskPrompt
   answerSendSource?: NativeChatAnswerSource
   answerPending?: boolean
   // Use option indices so Claude’s selector can navigate without pasting labels.
-  onAnswer: (selections: AskAnswerSelection[], onCreated?: (id: string) => void) => Promise<boolean>
+  onAnswer: (
+    selections: AskAnswerSelection[],
+    hooks?: NativeChatAnswerSendHooks
+  ) => Promise<boolean>
   onCancel?: () => Promise<boolean>
-  /** The footer's Cancel, named for what `onCancel` does there. */
-  cancelLabel?: string
   // Collapse writes nothing to the agent.
   onCollapse?: () => void
   /** Per question; structured prompts hide "Other…" where the provider takes no free text. */
@@ -58,6 +64,10 @@ type Props = {
   questionKeys?: readonly string[]
   /** Unsent picks and typed words kept by question key, so a card that closes opens with them. */
   drafts?: MobileNativeChatAskDrafts
+  /** How many lines the answer box opens at and grows to; 3 and 7 by default. */
+  answerLines?: { min: number; max: number }
+  /** False while the card is hidden/collapsed so a free-text box never steals focus mid-typing. */
+  autoFocus?: boolean
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -69,16 +79,16 @@ export function MobileNativeChatAsk({
   answerSendSource,
   onAnswer,
   onCancel,
-  cancelLabel,
   onCollapse,
   allowOther,
   freeTextInputs,
   notice,
   questionKeys,
-  drafts
+  drafts,
+  answerLines,
+  autoFocus = true
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { scrollRef, inputRef, revealReply, onViewportLayout } = useMobileNativeChatReplyScroll()
@@ -88,26 +98,17 @@ export function MobileNativeChatAsk({
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
   const [[selections, setSelections], [otherText, setOtherText], { setPicks, setOther, seeds }] =
     useMobileNativeChatAskAnswers(prompt, freeTextInputs, questionKeys, drafts)
-  const [operation, setOperation] = useState<NativeChatAnswerOperation | null>(null)
-  const operationRef = useRef<NativeChatAnswerOperation | null>(null)
-  const operationId = operation?.clientMessageId
-  const evidence = useMemo(
-    () =>
-      nativeChatAnswerOperationEvidence(
-        operationId,
-        answerSendSource?.messages ?? [],
-        answerSendSource?.submissions
-      ),
-    [operationId, answerSendSource?.messages, answerSendSource?.submissions]
-  )
-  const isLocalPending = (current: NativeChatAnswerOperation | null): boolean =>
-    current !== null &&
-    ((current.clientMessageId === operationId ? evidence : undefined) ?? current.inFlight)
-  const sending = operation?.inFlight === true && isLocalPending(operation)
-  const submitting = isLocalPending(operation) || answerPending
-  const cancelBusy = busyControl === 'cancel' && isLocalPending(operation)
+  const {
+    held,
+    sending,
+    requestOut,
+    answer: answerHeld,
+    cancel: cancelHeld
+  } = useMobileNativeChatAskHold(answerSendSource)
+  const busy = (): boolean => requestOut() || held || answerPending
+  const submitting = held || answerPending
+  const cancelBusy = busyControl === 'cancel' && held
   const confirmBusy = submitting && !cancelBusy
-  const autoAdvance = useMobileNativeChatAskAutoAdvance(submitting)
   const [shownKeys, setShownKeys] = useState(questionKeys)
   // Counts lines answered elsewhere while on screen: the line that takes over opens as showStep opens it.
   const [stepsGone, setStepsGone] = useState(0)
@@ -123,8 +124,6 @@ export function MobileNativeChatAsk({
         const at = shownKeys.indexOf(key)
         return at === -1 ? fill(qi) : values[at]!
       })
-    // A pending auto-advance holds the old lines' picks.
-    autoAdvance.cancel()
     setShownKeys(questionKeys)
     setSelections(carry(selections, (qi) => [...(seeds[qi]?.picks ?? [])]))
     setOtherText(carry(otherText, (qi) => seeds[qi]?.other ?? ''))
@@ -151,10 +150,10 @@ export function MobileNativeChatAsk({
   const acceptsEmpty = (qi: number): boolean =>
     askAcceptsEmptyAnswer(prompt.questions[qi], freeTextInputs?.[qi])
 
-  // Delay single-select advance to show the choice; Other still needs text.
+  // Tapping an option only selects it on mobile; Next/Send commits so a stray tap never answers.
   const toggle = (qi: number, optIndex: number, multi: boolean, choosing = false): void => {
     // Block same-frame taps before disabled state renders.
-    if (isLocalPending(operationRef.current) || answerPending) {
+    if (busy()) {
       return
     }
     const cur = selections[qi] ?? []
@@ -162,16 +161,10 @@ export function MobileNativeChatAsk({
     if (!multi && cur.includes(optIndex)) {
       return
     }
-    // Preview choices wait for Submit so inspecting alternatives never commits an answer.
-    const keep = optIndex !== OTHER && askQuestionShowsPreviews(prompt.questions[qi])
     const next = selections.map((s, i) =>
       i === qi ? toggleAskOption(cur, optIndex, multi, choosing) : s
     )
     setPicks(qi, next)
-    autoAdvance.cancel()
-    if (!multi && optIndex !== OTHER && !keep) {
-      autoAdvance.schedule(() => void advance(next))
-    }
   }
 
   // Pass the new selection explicitly because setState has not committed it yet.
@@ -192,34 +185,20 @@ export function MobileNativeChatAsk({
   const anyAnswered = (sel = selections) => prompt.questions.some((_, i) => isAnswered(i, sel))
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (!anyAnswered(sel) || isLocalPending(operationRef.current) || answerPending) {
+    if (!anyAnswered(sel) || busy()) {
       return
     }
-    const current: NativeChatAnswerOperation = { inFlight: true }
-    operationRef.current = current
-    setOperation(current)
     setBusyControl('confirm')
     triggerSelection()
-    try {
-      await onAnswer(
+    await answerHeld((hooks) =>
+      onAnswer(
         prompt.questions.map((_, i) => selectionFor(i, sel)),
-        (id) => {
-          current.clientMessageId = id
-          if (operationRef.current === current) {
-            setOperation({ ...current })
-          }
-        }
+        hooks
       )
-    } finally {
-      current.inFlight = false
-      if (operationRef.current === current) {
-        setOperation({ ...current })
-      }
-    }
+    )
   }
 
   const advance = async (sel = selections): Promise<void> => {
-    autoAdvance.cancel()
     const unanswered = askUnansweredRequired(prompt.questions, (i) => isAnswered(i, sel))
     await (isLast && unanswered === -1
       ? submit(sel)
@@ -227,29 +206,16 @@ export function MobileNativeChatAsk({
   }
 
   const cancel = async (control: 'confirm' | 'cancel'): Promise<void> => {
-    autoAdvance.cancel()
-    if (!(operationRef.current?.inFlight && isLocalPending(operationRef.current)) && onCancel) {
-      const current: NativeChatAnswerOperation = { inFlight: true }
-      operationRef.current = current
-      setOperation(current)
+    if (!requestOut() && onCancel) {
       setBusyControl(control)
       triggerSelection()
-      try {
-        await onCancel()
-      } finally {
-        current.inFlight = false
-        if (operationRef.current === current) {
-          setOperation({ ...current })
-        }
-      }
+      await cancelHeld(onCancel)
     }
   }
 
-  // Folding writes nothing, so a pick waiting to advance must not send from the hidden card.
   const collapse =
     onCollapse &&
     ((): void => {
-      autoAdvance.cancel()
       Keyboard.dismiss()
       onCollapse()
     })
@@ -302,7 +268,6 @@ export function MobileNativeChatAsk({
               ]}
               disabled={submitting}
               onPress={() => {
-                autoAdvance.cancel()
                 showStep(() => i)
               }}
             >
@@ -323,47 +288,54 @@ export function MobileNativeChatAsk({
         style={styles.scroll}
         keyboardShouldPersistTaps="always"
       >
-        <View style={styles.questionRow}>
-          <MobileNativeChatQuestionText
-            tone="medium"
-            content={q.question}
-            style={styles.questionText}
-          />
-          <MobileNativeChatCardHeaderAction onCollapse={collapse} disabled={sending} />
-        </View>
-        {q.options.map((opt, optIndex) => (
-          <MobileNativeChatAskOptionRow
-            key={`${optIndex}:${opt.label}`}
-            label={opt.label}
-            recommended={opt.recommended}
-            description={opt.description}
-            preview={opt.preview}
-            onPreview={() => {
-              autoAdvance.cancel()
-              inputRef.current?.blur()
-              Keyboard.dismiss()
-              setViewedOption(optIndex)
-            }}
-            selected={(selections[index] ?? []).includes(optIndex)}
-            multi={q.multiSelect}
-            disabled={submitting}
-            onPress={() => toggle(index, optIndex, q.multiSelect)}
-          />
-        ))}
-        {otherAllowed && !typesOnly(index) ? (
-          <MobileNativeChatAskOptionRow
-            label={t('chat.ask.other', 'Other…')}
-            selected={otherSelected}
-            multi={q.multiSelect}
-            disabled={submitting}
-            onPress={() => toggle(index, OTHER, q.multiSelect)}
-          />
+        <MobileNativeChatPromptCardTitle
+          icon={
+            <MessageCircleQuestion
+              size={TITLE_GLYPH_SIZE}
+              color={colors.agentQuestion}
+              strokeWidth={2}
+            />
+          }
+        >
+          <MobileNativeChatQuestionText title content={q.question} />
+        </MobileNativeChatPromptCardTitle>
+        {q.options.length > 0 || (otherAllowed && !typesOnly(index)) ? (
+          <ListGroup style={styles.group} separatorInset={PROMPT_CARD_TEXT_INSET}>
+            {q.options.map((opt, optIndex) => (
+              <MobileNativeChatAskOptionRow
+                key={`${optIndex}:${opt.label}`}
+                label={opt.label}
+                recommended={opt.recommended}
+                description={opt.description}
+                preview={opt.preview}
+                onPreview={() => {
+                  inputRef.current?.blur()
+                  Keyboard.dismiss()
+                  setViewedOption(optIndex)
+                }}
+                selected={(selections[index] ?? []).includes(optIndex)}
+                multi={q.multiSelect}
+                disabled={submitting}
+                onPress={() => toggle(index, optIndex, q.multiSelect)}
+              />
+            ))}
+            {otherAllowed && !typesOnly(index) ? (
+              <MobileNativeChatAskOptionRow
+                key="other"
+                label={t('chat.ask.other', 'Other…')}
+                selected={otherSelected}
+                multi={q.multiSelect}
+                disabled={submitting}
+                onPress={() => toggle(index, OTHER, q.multiSelect)}
+              />
+            ) : null}
+          </ListGroup>
         ) : null}
         {otherSelected || typesOnly(index) ? (
           <MessageBox
             inputRef={inputRef}
             onFocus={revealReply}
-            style={[composerInputStyles.filledFill, styles.other]}
+            style={styles.other}
             value={otherText[index] ?? ''}
             onChangeText={(v) => setOther(index, v)}
             placeholder={
@@ -371,29 +343,23 @@ export function MobileNativeChatAsk({
             }
             // A declared input (Pi's `input`) is one line unless it asks for more, as on desktop.
             multiline={freeTextInput ? freeTextInput.multiline === true : true}
+            lines={answerLines}
             onSubmitEditing={confirm}
-            autoFocus
+            autoFocus={autoFocus}
           />
         ) : null}
       </ScrollView>
 
       <View style={styles.footer}>
-        {onCancel || collapse ? (
-          <MobilePendingButton
-            // Cancel declines the question; with nothing to cancel the card only folds, for later.
-            label={
-              cancelLabel ??
-              (onCancel ? t('common.cancel', 'Cancel') : t('chat.ask.notNow', 'Not now'))
-            }
-            pending={cancelBusy}
-            disabled={sending}
-            onPress={() => (onCancel ? void cancel('cancel') : collapse?.())}
-            hitSlop={8}
-            style={styles.cancel}
-            labelStyle={styles.cancelText}
-            spinnerColor={colors.textPrimary}
-          />
-        ) : null}
+        <MobileNativeChatPromptCardNotNow
+          // Folding writes nothing; a card that can't fold declines instead.
+          onFold={collapse}
+          onCancel={onCancel ? () => void cancel('cancel') : undefined}
+          // An async question's cancel only skips it; any other ends the turn.
+          cancelStops={!prompt.replyAsMessage}
+          pending={cancelBusy}
+          disabled={sending}
+        />
         {notice ? (
           <Text style={styles.notice} accessibilityRole="alert">
             {notice}
@@ -403,7 +369,7 @@ export function MobileNativeChatAsk({
             {index + 1}/{total}
           </Text>
         ) : null}
-        <MobilePendingButton
+        <MobileNativeChatPromptCardSend
           label={
             (confirmSkips && isLast) || confirmLabel === 'submit'
               ? t('chat.ask.send', 'Send')
@@ -414,14 +380,8 @@ export function MobileNativeChatAsk({
           pending={confirmBusy}
           disabled={submitting || confirmBlocked || (confirmSkips && isLast)}
           onPress={confirm}
-          style={[
-            styles.next,
-            !(onCancel || collapse) && styles.confirm,
-            skips && styles.nextSkip,
-            (confirmBlocked || (confirmSkips && isLast)) && styles.nextBlocked
-          ]}
-          labelStyle={[styles.nextText, skips && styles.nextSkipText]}
-          spinnerColor={skips ? colors.textPrimary : colors.bgBase}
+          skips={skips}
+          alone={!(onCancel || collapse)}
         />
       </View>
       <MobileNativeChatOptionPreviewSheet

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroup } from '../../shared/bots/bot-group'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import SyncDatabase from '../sqlite/sync-database'
@@ -10,6 +11,15 @@ import { narrowGroupMailBatch, reserveGroupMailTurn } from './bot-group-peer-req
 import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
+import { resumeBotGroupReplies } from './bot-group-latest'
+
+const { journal } = vi.hoisted(() => ({ journal: vi.fn() }))
+vi.mock('./bot-structured-host', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  requireStructuredHost: async () => ({
+    journalReads: () => ({ operationWindow: journal, operationSent: async () => true })
+  })
+}))
 
 const SESSION = 'bot-group-member-scout'
 const report = (dispatchId: string) => ({
@@ -35,10 +45,22 @@ function open() {
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   roomDb = new SyncDatabase(join(directory, 'rooms.db'))
   const store = new BotGroupStore(roomDb)
-  const bots = { list: () => [{ id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' }] }
+  const bots = {
+    list: () => [
+      { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
+      { id: 'bot-1', name: 'Writer', avatar: null, agent: 'claude' }
+    ]
+  }
   const runtime = { getOrchestrationDb: () => db, bots }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mail narrowing and its line read only the room store, the orchestration DB and the bot list.
-  const groups = { store, runtime, changed: () => {} } as unknown as BotGroupRuntime
+  const groupHost = {
+    store,
+    runtime,
+    changed: () => {},
+    queues: new Map(),
+    deliveries: new Set()
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these flows use only the store, queue, delivery set and runtime mock above.
+  const groups = groupHost as unknown as BotGroupRuntime
   return { store, groups }
 }
 
@@ -97,6 +119,90 @@ function room() {
 }
 
 describe("a room worker's follow-up reports", () => {
+  it('finishes a saved reply handoff exactly once after reopening without detached replies', async () => {
+    const { groups } = room()
+    const { store } = groups
+    const group = store.get('room-1')
+    store.put({
+      ...group,
+      members: [...group.members, { botId: 'bot-1', sessionId: 'bot-group-member-writer' }]
+    })
+    const root = store.message('post-1')!
+    store.update({ ...root, turns: [{ ...root.turns[0], reply: 'Started' }] })
+    store.append({
+      id: 'mail:report',
+      groupId: group.id,
+      rootRequestId: root.id,
+      rootSequence: root.sequence,
+      author: { kind: 'bot', id: TURN.botId, name: TURN.botName },
+      text: 'Worker done',
+      createdAt: 5,
+      mailFollowUp: true,
+      turns: [{ ...TURN, operationId: 'op-report', mailbox: true }]
+    })
+    roomDb.exec(`CREATE TABLE bot_group_reply_intents (
+      reply_order INTEGER PRIMARY KEY, session_id TEXT NOT NULL, turn_id TEXT NOT NULL,
+      group_id TEXT NOT NULL, thread_id TEXT, after_sequence INTEGER NOT NULL, ended_at INTEGER NOT NULL,
+      UNIQUE(session_id, turn_id));`)
+    roomDb
+      .prepare('INSERT INTO bot_group_reply_intents VALUES (?, ?, ?, ?, NULL, ?, ?)')
+      .run(100, SESSION, 'turn', group.id, 2, 20)
+    const items: AgentJournalRenderItem[] = [
+      {
+        itemId: 'turn',
+        revision: 1,
+        sequence: 1,
+        observedAt: 20,
+        body: {
+          kind: 'turn',
+          turnId: 'turn',
+          state: 'completed',
+          userItemId: 'report',
+          startedAt: 5,
+          completedAt: 20,
+          outcome: 'success'
+        }
+      },
+      {
+        itemId: 'report',
+        revision: 1,
+        sequence: 2,
+        observedAt: 5,
+        turnScope: { kind: 'turn', turnItemId: 'turn' },
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Worker done' }] }
+      },
+      {
+        itemId: 'reply',
+        revision: 1,
+        sequence: 3,
+        observedAt: 20,
+        turnScope: { kind: 'turn', turnItemId: 'turn' },
+        body: {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: '@Writer finish' }]
+        }
+      }
+    ]
+    journal.mockResolvedValueOnce({
+      snapshot: {
+        items,
+        submissions: [
+          { clientMessageId: 'op-report', providerItemId: 'report', dispatchState: 'accepted' }
+        ]
+      }
+    })
+    db.close()
+    roomDb.close()
+    const { groups: reopened } = open()
+    await resumeBotGroupReplies(reopened, () => true)
+    await resumeBotGroupReplies(reopened, () => true)
+
+    const handoffs = reopened.store.messages(group.id).filter((message) => message.mentioned)
+    expect(handoffs.map((message) => message.turns[0]?.botId)).toEqual(['bot-1'])
+    expect(reopened.store.pendingReplyIntents(0)).toEqual([])
+  })
+
   it('wake the member that started the worker, down the whole follow-up chain', () => {
     const { groups, first } = room()
     const second = start(first)
@@ -210,5 +316,56 @@ describe("a room worker's follow-up reports", () => {
     const { groups } = room()
     const mail = report(start())
     expect(narrowGroupMailBatch(groups, 'bot-chat-scout', [mail]).messages).toEqual([mail])
+  })
+
+  it('delivers a cross-machine peer reply bound to the originating room turn and survives Stop', () => {
+    const { groups } = room()
+    const group = groups.store.get('room-1')
+    groups.store.put({
+      ...group,
+      members: [...group.members, { botId: 'bot-1', sessionId: 'bot-group-member-writer' }]
+    })
+    const conversation = db.openHomePeerMailConversation({
+      environmentId: 'env_remote',
+      peerFingerprint: 'fp-remote',
+      localParty: `orca_session_id:${SESSION}`,
+      localPaneKey: null
+    })
+    groups.store.bindPeerMail('msg_ask_1', 'op-1')
+    const { message: reply } = db.insertPeerMailMessage({
+      conversationId: conversation.conversation_id,
+      remoteParty: 'orca_session_id:remote-bot',
+      message: {
+        id: 'msg_reply_1',
+        from: 'RemoteBot on Mac mini',
+        to: `orca_session_id:${SESSION}`,
+        subject: 'Re: Spec',
+        body: 'Here is the spec.',
+        threadId: 'thread-spec',
+        replyTo: 'msg_ask_1'
+      }
+    })
+    expect(reply).toBeDefined()
+    expect(narrowGroupMailBatch(groups, SESSION, [reply!]).messages).toEqual([reply])
+    const member = groups.store.memberOf(SESSION)!.member
+    expect(mailRoot(groups, 'room-1', member, reply!)?.rootRequestId).toBe('post-1')
+    // Another member in the same group never receives Scout's cross-machine reply.
+    expect(narrowGroupMailBatch(groups, 'bot-group-member-writer', [reply!]).messages).toEqual([])
+
+    // Stopping the room ends the local turn, not the remote bot: its late reply still wakes Scout.
+    const through = groups.store.message('post-1')!.sequence
+    groups.store.put({
+      ...groups.store.get('room-1'),
+      members: groups.store
+        .get('room-1')
+        .members.map((entry) =>
+          entry.sessionId === SESSION ? { ...entry, stoppedThroughSequence: through } : entry
+        )
+    })
+    const stoppedMember = groups.store.memberOf(SESSION)!.member
+    expect(narrowGroupMailBatch(groups, SESSION, [reply!]).messages).toEqual([reply])
+    expect(mailRoot(groups, 'room-1', stoppedMember, reply!)?.rootRequestId).toBe(
+      `reports:${SESSION}`
+    )
   })
 })

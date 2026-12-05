@@ -1,24 +1,19 @@
-// Hover or keyboard focus swaps the age for Done, Snooze, and More on open items.
+// Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, CircleCheck, CircleSlash, Clock, MoreHorizontal } from 'lucide-react'
+import { Check, Clock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useMenuPointerExitClose } from '@/components/ui/menu-pointer-exit-close'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
-import {
-  botItemActivityAt,
-  isBotItemLive,
-  type BotItem
-} from '../../../../../shared/bots/bot-items'
+import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
@@ -47,41 +42,32 @@ type BotItemRowProps = {
   face?: Bot | null
   /** Its chat's name, when the list shows chats beyond the one it is about. */
   place?: string | null
+  /** The teammates it is for, named before the age, when the list shows everyone's. */
+  person?: string | null
   /** In the Tab order: a long group keeps one row there and moves between rows with arrows. */
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
   listItem?: boolean
 }
 
-// Whether an item has a live worker, worked out once per item object: the comparison and the render
-// share it, so a fresh read walks each item's links once, as rendering it did.
-const liveByItem = new WeakMap<BotItem, boolean>()
-function itemLive(item: BotItem): boolean {
-  let live = liveByItem.get(item)
-  if (live === undefined) {
-    live = isBotItemLive(item)
-    liveByItem.set(item, live)
-  }
-  return live
-}
-
 type ItemFieldEqual = (a: BotItem, b: BotItem) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts (which the row never shows) skip; of its links the row shows only whether one is
- *  live; its question by its event; joined parts (names, chat) compare by value. Typed per field, so a new field
- *  needs a rule. */
+ *  so its long texts and links (which the row never shows) skip; its question by its event; joined
+ *  parts (names, chat) compare by value. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
   owner: (a, b) => structuralValuesEqual(a.owner, b.owner),
+  assignee: (a, b) => structuralValuesEqual(a.assignee, b.assignee),
   title: (a, b) => a.title === b.title,
   description: skipped,
   doneMeans: skipped,
   status: (a, b) => a.status === b.status,
   chat: (a, b) => structuralValuesEqual(a.chat, b.chat),
   madeBy: (a, b) => structuralValuesEqual(a.madeBy, b.madeBy),
+  people: (a, b) => structuralValuesEqual(a.people, b.people),
   // A question is one item event, which never changes once written; a host on another release reads it
   // with other fields (ask, or gist and decisions).
   question: (a, b) =>
@@ -91,7 +77,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: (a, b) => itemLive(a) === itemLive(b),
+  links: skipped,
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -146,6 +132,7 @@ function BotItemRowView({
   onAction,
   face = null,
   place = null,
+  person = null,
   tabbable = true,
   listItem = true
 }: BotItemRowProps): React.JSX.Element {
@@ -153,6 +140,7 @@ function BotItemRowView({
   const closed = item.status === 'done' || item.status === 'canceled'
   const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
+  const cancelLabel = t('bots.items.row.cancel', 'Cancel')
   // Needs you's question, or what Waiting waits on, shows in the row's hover card; the row stays one
   // line like the others.
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
@@ -175,7 +163,7 @@ function BotItemRowView({
     >
       <span className="group/check flex h-5 w-4 shrink-0 items-center justify-center">
         <span className={cn('flex', checkbox ? 'hidden' : 'group-hover/check:hidden')}>
-          <BotItemStatusIcon status={item.status} live={itemLive(item)} stale={stale || snoozed} />
+          <BotItemStatusIcon status={item.status} stale={stale || snoozed} />
         </span>
         <Checkbox
           tabIndex={tabbable ? undefined : -1}
@@ -233,6 +221,11 @@ function BotItemRowView({
                   {unseen ? (
                     <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
                   ) : null}
+                  {person ? (
+                    <span className="max-w-28 truncate text-xs text-muted-foreground">
+                      {person}
+                    </span>
+                  ) : null}
                   {snoozed && item.snoozedUntil !== null ? (
                     <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                       {t('bots.items.snooze.rowUntil', 'until {{when}}', {
@@ -285,10 +278,10 @@ function BotItemRowView({
               {doneLabel}
             </TooltipContent>
           </Tooltip>
-          <DropdownMenu>
+          <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
             <Tooltip>
               <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
+                <DropdownMenuTrigger asChild ref={triggerRef} {...menu.triggerProps}>
                   <Button
                     variant="ghost-on-accent"
                     size="icon-xs"
@@ -303,33 +296,26 @@ function BotItemRowView({
                 {snoozeLabel}
               </TooltipContent>
             </Tooltip>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" {...menu.contentProps}>
               <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} inSubmenu={false} />
             </DropdownMenuContent>
           </DropdownMenu>
-          <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
-            <DropdownMenuTrigger asChild ref={triggerRef} {...menu.triggerProps}>
+          <Tooltip>
+            <TooltipTrigger asChild>
               <Button
                 variant="ghost-on-accent"
                 size="icon-xs"
-                aria-label={t('bots.items.row.more', 'More')}
+                aria-label={cancelLabel}
                 tabIndex={tabbable ? undefined : -1}
+                onClick={() => onAction(item, { kind: 'cancel' })}
               >
-                <MoreHorizontal className="size-3.5" />
+                <X className="size-3.5" />
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" {...menu.contentProps}>
-              <DropdownMenuItem onSelect={() => onAction(item, { kind: 'done' })}>
-                <CircleCheck />
-                {t('bots.items.menu.done', 'Done')}
-              </DropdownMenuItem>
-              <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} />
-              <DropdownMenuItem onSelect={() => onAction(item, { kind: 'cancel' })}>
-                <CircleSlash />
-                {t('bots.items.menu.cancel', 'Cancel')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {cancelLabel}
+            </TooltipContent>
+          </Tooltip>
         </span>
       )}
     </div>

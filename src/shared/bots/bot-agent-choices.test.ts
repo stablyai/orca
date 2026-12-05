@@ -5,6 +5,8 @@ import {
 } from '../agent-launch/picker/agent-launch-picker-rows'
 import {
   botAgentChoices,
+  botHomeOffers,
+  botAgentsNotRunnable,
   botNewChatAgents,
   newBotAgent,
   readyBotDefaultAgent,
@@ -62,6 +64,28 @@ describe('botNewChatAgents', () => {
   })
 })
 
+it('offers its owner every workspace tab, and this computer’s agents', () => {
+  const here = settled([{ kind: 'chat', agent: 'claude' }])
+  expect(botHomeOffers({ agent: 'claude' }, here, null)).toEqual({
+    agents: [{ agent: 'claude' }],
+    workspaceTabs: 'all'
+  })
+})
+
+it('offers a shared agent its owner’s agents, its own first, and a teammate’s tabs', () => {
+  // This computer's own agents don't matter: the chat runs on the owner's.
+  const here = settled([{ kind: 'chat', agent: 'claude' }])
+  const ownerAgents = [{ agent: 'claude' as const }, { agent: 'codex' as const }]
+  expect(botHomeOffers({ agent: 'codex' }, here, { ownerAgents })).toEqual({
+    agents: [{ agent: 'codex' }, { agent: 'claude' }],
+    workspaceTabs: 'teammate'
+  })
+  // Until the owner's computer answers, the agent's own.
+  expect(botHomeOffers({ agent: 'codex' }, here, { ownerAgents: null }).agents).toEqual([
+    { agent: 'codex' }
+  ])
+})
+
 describe('botAgentChoices', () => {
   it('never offers an agent the host lacks as the first choice when installed agents are required', () => {
     // A WSL distro without Linux agents: only chats that would install one first.
@@ -95,5 +119,29 @@ describe('readyBotDefaultAgent', () => {
       { kind: 'cli', agent: 'codex', chat: true }
     ])
     expect(newBotAgent(botAgentChoices(ready), readyBotDefaultAgent(ready, 'codex'))).toBe('codex')
+    // Antigravity is listed before Grok, but a new bot without a ready default still gets Grok.
+    expect(newBotAgent(['antigravity', 'grok'], undefined)).toBe('grok')
+  })
+})
+
+describe('botAgentsNotRunnable', () => {
+  it('counts an agent New bot would only install first as not installed, for a card that asks for it', () => {
+    const rows = buildNewTabAgentMenuRows({
+      settings: { disabledTuiAgents: ['codex'] },
+      detectedOnHost: ['claude', 'codex'],
+      chatAgents: ['claude', 'codex'],
+      hostChatAnswer: () => 'yes',
+      chatProgram: () => 'available'
+    })
+    const model = settled(
+      [...rows, { kind: 'chat', agent: 'grok', setup: true }],
+      ['claude', 'codex']
+    )
+    // New bot still offers Grok (to install), but a card asking for it can't create it as it is.
+    expect(botAgentChoices(model)).toContain('grok')
+    const missing = botAgentsNotRunnable(model)
+    expect(missing.claude).toBeUndefined()
+    expect(missing.grok).toBe('not-installed')
+    expect(missing.codex).toBe('off')
   })
 })

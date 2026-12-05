@@ -90,6 +90,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
   const [menuOpen, setMenuOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState<string>()
   const handingOff = useRef(false)
+  const refocusTrigger = useRef(false)
   const runtimeContext = owner?.runtimeContext ?? null
   const fileLinkContext = nativeChatImageFileLinkContext(owner)
   const route = routeNativeChatHref(src)
@@ -98,7 +99,13 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
   const external = Boolean(src && /^(?:https?|data|blob):/i.test(src))
   const attachment = src ? jiraImageReference(src) !== null : false
   const visible = owner?.isVisible ?? true
+  if (!visible && near) {
+    setNear(false)
+  }
   const leaseActive = visible && (near || open)
+  if (!leaseActive && !external && !attachment && failedSrc !== undefined) {
+    setFailedSrc(undefined)
+  }
   const media = useNativeChatMediaHref({
     href: originalImageHref,
     runtimeContext,
@@ -128,6 +135,9 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     retryKey
   )
   useEffect(() => {
+    if (!visible) {
+      return
+    }
     const element = triggerRef.current
     if (!element) {
       return
@@ -141,7 +151,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       }
       setNear(nextNear)
     })
-  }, [])
+  }, [visible])
   const imageSrc = external || attachment ? src : leaseActive ? loadedSrc : undefined
   const displaySrc = imageSrc === failedSrc ? undefined : imageSrc
   const onFileLinkClick = useNativeChatFileLinkClick(fileLinkContext)
@@ -185,7 +195,13 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       : null
   )
   const runAction = (action: LinkAction): void => {
-    handingOff.current = true
+    // A web link opened in the background takes no focus, so the closing preview returns it to the image;
+    // the system browser keeps its handoff.
+    refocusTrigger.current =
+      target === null &&
+      fileLinkContext?.openWebLinksInBackground === true &&
+      action.external !== true
+    handingOff.current = !refocusTrigger.current
     flushSync(() => {
       setMenuOpen(false)
       setOpen(false)
@@ -209,6 +225,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       onOpenChange={(nextOpen) => {
         if (nextOpen) {
           handingOff.current = false
+          refocusTrigger.current = false
           setRetryKey((key) => key + 1)
         }
         setOpen(nextOpen)
@@ -269,6 +286,10 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
         onCloseAutoFocus: (event) => {
           if (handingOff.current) {
             event.preventDefault()
+          } else if (refocusTrigger.current) {
+            refocusTrigger.current = false
+            event.preventDefault()
+            triggerRef.current?.focus({ preventScroll: true })
           }
         },
         onInteractOutside: keepPreviewOpenForChatMenu,

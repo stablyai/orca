@@ -141,21 +141,14 @@ export function validateGitForkSyncExpectedUpstream(
   return { owner, repo }
 }
 
-async function remoteMatchesExpectedUpstream(
+async function readGitHubRemotePath(
   runGit: GitForkSyncRunner,
-  remote: string,
-  expected: GitForkSyncExpectedUpstream
-): Promise<boolean> {
-  const owner = expected.owner.trim().toLowerCase()
-  const repo = expected.repo.trim().toLowerCase()
-  if (!owner || !repo) {
-    return false
-  }
+  remote: string
+): Promise<string | null> {
   try {
-    const { stdout } = await runGit(['remote', 'get-url', remote])
-    return parseGitHubRemotePath(stdout) === `${owner}/${repo}`
+    return parseGitHubRemotePath((await runGit(['remote', 'get-url', remote])).stdout)
   } catch {
-    return false
+    return null
   }
 }
 
@@ -230,6 +223,7 @@ export async function syncForkDefaultBranch(
     originRemote?: string
     upstreamRemote?: string
     expectedUpstream?: GitForkSyncExpectedUpstream | null
+    resolveForkParent?: (originPath: string) => Promise<GitForkSyncExpectedUpstream | null>
   } = {}
 ): Promise<GitForkSyncResult> {
   const originRemote = options.originRemote ?? DEFAULT_ORIGIN_REMOTE
@@ -244,11 +238,25 @@ export async function syncForkDefaultBranch(
   if (!remotes.has(upstreamRemote)) {
     return { ...baseResult, status: 'blocked', reason: 'missing-upstream' }
   }
-  if (
-    expectedUpstream &&
-    !(await remoteMatchesExpectedUpstream(runGit, upstreamRemote, expectedUpstream))
-  ) {
-    return { ...baseResult, status: 'blocked', reason: 'upstream-mismatch' }
+  if (expectedUpstream) {
+    const expectedPath = `${expectedUpstream.owner}/${expectedUpstream.repo}`.toLowerCase()
+    const upstreamPath = await readGitHubRemotePath(runGit, upstreamRemote)
+    if (upstreamPath !== expectedPath) {
+      // A fork linked as its own project saves itself as repo.upstream; verify the real GitHub parent.
+      const parent =
+        upstreamPath !== null &&
+        options.resolveForkParent &&
+        (await readGitHubRemotePath(runGit, originRemote)) === expectedPath
+          ? await options.resolveForkParent(expectedPath)
+          : null
+      const parentOwner = parent?.owner.trim()
+      const parentRepo = parent?.repo.trim()
+      const parentPath =
+        parentOwner && parentRepo ? `${parentOwner}/${parentRepo}`.toLowerCase() : null
+      if (!parentPath || parentPath !== upstreamPath) {
+        return { ...baseResult, status: 'blocked', reason: 'upstream-mismatch' }
+      }
+    }
   }
 
   const branchName = await resolveRemoteDefaultBranch(runGit, upstreamRemote)

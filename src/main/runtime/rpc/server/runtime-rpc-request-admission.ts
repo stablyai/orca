@@ -1,7 +1,8 @@
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { watchRuntimeMetadataOwnership } from './runtime-metadata-ownership-watch'
 import { writeRuntimeMetadata } from './runtime-metadata'
 import type { RpcMessageContext } from '../transport'
-import type { PairingOffersRpcContext, RpcRequest, RpcResponse } from '../core'
+import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
 import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
 import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
@@ -11,6 +12,8 @@ import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
   'browser.eval',
+  'folderWorkspace.delete',
+  'worktree.rm',
   'linear.commentEdit',
   'linear.commentDelete'
 ])
@@ -21,7 +24,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     rawMessage: string,
     context?: RpcMessageContext
   ): Promise<RpcResponse> {
-    if (this.idleStopFenced) {
+    if (this.idleStopFenced || this.candidateFenced) {
       return this.idleStopRefusal(rawMessage)
     }
     // Oversized clients arrive as empty messages before transport closes them.
@@ -41,8 +44,8 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     if (rejection) {
       return this.buildError(request.id, 'runtime_busy', rejection)
     }
-    if (longPoll) {
-      // Arm keepalives for long polls only; short calls pay no interval cost (design §3.1).
+    if (longPoll && longPoll !== 'agent-wait') {
+      // Arm keepalives for long polls that need them; local agent waits rely on socket idle suspension.
       context?.startKeepalive()
     }
 
@@ -57,7 +60,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
         connectionSignal: context?.signal,
         caller: LOCAL_CLI_RPC_CALLER,
         callerScope,
-        pairingOffers: callerScope.kind === 'owner' ? this.ownerPairingOffers() : undefined
+        pairingAdmin:
+          callerScope.kind === 'owner' && request.method.startsWith('pairing.')
+            ? this.ownerPairingAdmin()
+            : undefined
       })
     } finally {
       this.releaseLongPoll(longPoll)
@@ -65,7 +71,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
   }
 
   // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
-  protected ownerPairingOffers(): PairingOffersRpcContext | undefined {
+  protected ownerPairingAdmin(): PairingAdminRpcContext | undefined {
     return undefined
   }
 
@@ -75,6 +81,13 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     pairedDeviceId?: string
   ): string | null {
     if (!longPoll) {
+      return null
+    }
+    if (longPoll === 'agent-wait') {
+      if (this.activeAgentWaitLongPolls >= this.agentWaitLongPollCap) {
+        return 'agent.wait capacity reached; retry with backoff'
+      }
+      this.activeAgentWaitLongPolls += 1
       return null
     }
     if (this.activeLongPolls >= this.longPollCap) {
@@ -117,6 +130,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
 
   protected releaseLongPoll(longPoll: RuntimeLongPollClass | null, pairedDeviceId?: string): void {
     if (!longPoll) {
+      return
+    }
+    if (longPoll === 'agent-wait') {
+      this.activeAgentWaitLongPolls = Math.max(0, this.activeAgentWaitLongPolls - 1)
       return
     }
     this.activeLongPolls = Math.max(0, this.activeLongPolls - 1)
@@ -164,7 +181,35 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     return errorResponse(id, { runtimeId: this.runtime.getRuntimeId() }, code, message)
   }
 
+  /** Republishes metadata lost to a dead runtime. A fenced candidate has published none, so it starts at commit. */
+  protected watchMetadataOwnership(): void {
+    if (this.candidateFenced || this.metadataOwnershipWatch) {
+      return
+    }
+    this.metadataOwnershipWatch = watchRuntimeMetadataOwnership({
+      userDataPath: this.userDataPath,
+      ownedPid: this.pid,
+      ownedRuntimeId: this.runtime.getRuntimeId(),
+      pollIntervalMs: this.metadataOwnershipPollMs,
+      republish: () => {
+        // Never publish torn-down endpoints.
+        if (this.activeTransports.length === 0) {
+          return
+        }
+        this.writeMetadata()
+      },
+      onReclaim: (previous) => {
+        console.warn(
+          `[runtime] Reclaimed orca-runtime.json from a dead runtime (pid ${previous?.pid ?? 'none'}); republished pid ${this.pid}.`
+        )
+      }
+    })
+  }
+
   protected writeMetadata(): void {
+    if (this.candidateFenced) {
+      return
+    }
     const metadata: RuntimeMetadata = {
       runtimeId: this.runtime.getRuntimeId(),
       pid: this.pid,

@@ -1,13 +1,17 @@
 import 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../store/index'
-import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
+import TabGroupPanel, { type TabGroupHostChrome } from './TabGroupPanel'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
+
+const MAIN_WINDOW_CHROME: TabGroupHostChrome = { kind: 'main-window' }
+const FLOATING_CONTROLS_STRIP_MIN_WIDTH = 208
 
 function SplitNode({
   node,
@@ -16,15 +20,13 @@ function SplitNode({
   focusedGroupId,
   isWorktreeActive,
   hasSplitGroups,
-  tabStrip,
+  hostChrome,
   markdownAnnotationsEnabled,
   touchesTopEdge,
   touchesRightEdge,
   touchesLeftEdge,
-  touchesBottomEdge,
   suppressLeftBorder,
   suppressRightBorder,
-  suppressBottomBorder,
   isTabDragActive,
   hoveredTabInsertion
 }: {
@@ -34,15 +36,13 @@ function SplitNode({
   focusedGroupId?: string
   isWorktreeActive: boolean
   hasSplitGroups: boolean
-  tabStrip: TabGroupPanelTabStrip
+  hostChrome: TabGroupHostChrome
   markdownAnnotationsEnabled: boolean
   touchesTopEdge: boolean
   touchesRightEdge: boolean
   touchesLeftEdge: boolean
-  touchesBottomEdge: boolean
   suppressLeftBorder: boolean
   suppressRightBorder: boolean
-  suppressBottomBorder: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
 }): React.JSX.Element {
@@ -50,6 +50,10 @@ function SplitNode({
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
+    // A teammate's workspace keeps that space in its viewing row above the strips.
+    const reserveSidebarHeaderSpace =
+      hostChrome.kind === 'main-window' && !isPersonWorkspaceKey(worktreeId)
+
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -58,16 +62,19 @@ function SplitNode({
         // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
-        tabStrip={tabStrip}
+        hostChrome={hostChrome}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         touchesRightEdge={touchesRightEdge}
         touchesLeftEdge={touchesLeftEdge}
-        touchesBottomEdge={touchesBottomEdge}
         suppressLeftBorder={suppressLeftBorder}
         suppressRightBorder={suppressRightBorder}
-        suppressBottomBorder={suppressBottomBorder}
-        reserveClosedExplorerToggleSpace={touchesTopEdge && touchesRightEdge}
-        reserveCollapsedSidebarHeaderSpace={touchesTopEdge && touchesLeftEdge}
+        touchesTopRight={touchesTopEdge && touchesRightEdge}
+        reserveClosedExplorerToggleSpace={
+          reserveSidebarHeaderSpace && touchesTopEdge && touchesRightEdge
+        }
+        reserveCollapsedSidebarHeaderSpace={
+          reserveSidebarHeaderSpace && touchesTopEdge && touchesLeftEdge
+        }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
@@ -78,6 +85,10 @@ function SplitNode({
 
   const isHorizontal = node.direction === 'horizontal'
   const ratio = node.ratio ?? 0.5
+  const secondPaneMinWidth =
+    isHorizontal && hostChrome.kind === 'floating-panel' && touchesTopEdge && touchesRightEdge
+      ? FLOATING_CONTROLS_STRIP_MIN_WIDTH
+      : undefined
 
   return (
     <div
@@ -92,16 +103,14 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          tabStrip={tabStrip}
+          hostChrome={hostChrome}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           touchesTopEdge={touchesTopEdge}
           touchesRightEdge={isHorizontal ? false : touchesRightEdge}
           touchesLeftEdge={touchesLeftEdge}
-          touchesBottomEdge={isHorizontal ? touchesBottomEdge : false}
           suppressLeftBorder={suppressLeftBorder}
           // The resize handle owns the inner seam; pane borders would stack into extra lines.
           suppressRightBorder={isHorizontal ? true : suppressRightBorder}
-          suppressBottomBorder={isHorizontal ? suppressBottomBorder : true}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
         />
@@ -109,7 +118,9 @@ function SplitNode({
       <ResizeHandle
         direction={node.direction}
         thin
-        avoidTabRows={isHorizontal && tabStrip === 'attached'}
+        // Hidden strips unmount; re-arm tab-row measurement when the workspace reveals.
+        avoidTabRows={isHorizontal && isWorktreeActive}
+        secondPaneMinWidth={secondPaneMinWidth}
         layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
@@ -118,7 +129,11 @@ function SplitNode({
             : setTabGroupSplitRatio(worktreeId, nodePath, nextRatio)
         }
       />
-      <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${1 - ratio} 1 0%` }}>
+      {/* Reserve room for the floating controls, grip, and tab strip at the far-right edge. */}
+      <div
+        className="flex min-w-0 min-h-0 overflow-hidden"
+        style={{ flex: `${1 - ratio} 1 0%`, minWidth: secondPaneMinWidth }}
+      >
         <SplitNode
           node={node.second}
           nodePath={nodePath.length > 0 ? `${nodePath}.second` : 'second'}
@@ -126,15 +141,13 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          tabStrip={tabStrip}
+          hostChrome={hostChrome}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           touchesTopEdge={isHorizontal ? touchesTopEdge : false}
           touchesRightEdge={touchesRightEdge}
           touchesLeftEdge={isHorizontal ? false : touchesLeftEdge}
-          touchesBottomEdge={touchesBottomEdge}
           suppressLeftBorder={isHorizontal ? true : suppressLeftBorder}
           suppressRightBorder={suppressRightBorder}
-          suppressBottomBorder={suppressBottomBorder}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
         />
@@ -151,9 +164,8 @@ export function TabGroupSplitNodeTree({
   isWorktreeActive,
   isTabDragActive,
   hoveredTabInsertion,
-  tabStrip = 'attached',
-  markdownAnnotationsEnabled = true,
-  rootTouchesBottomEdge = false
+  hostChrome = MAIN_WINDOW_CHROME,
+  markdownAnnotationsEnabled = true
 }: {
   layout: TabGroupLayoutNode
   worktreeId: string
@@ -161,11 +173,9 @@ export function TabGroupSplitNodeTree({
   isWorktreeActive: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
-  tabStrip?: TabGroupPanelTabStrip
+  hostChrome?: TabGroupHostChrome
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
-  /** True when the host's own chrome bounds the tree's bottom edge (no border-b to paint). */
-  rootTouchesBottomEdge?: boolean
 }): React.JSX.Element {
   return (
     <SplitNode
@@ -175,15 +185,13 @@ export function TabGroupSplitNodeTree({
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
       hasSplitGroups={layout.type === 'split'}
-      tabStrip={tabStrip}
+      hostChrome={hostChrome}
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
       touchesTopEdge={true}
       touchesRightEdge={true}
       touchesLeftEdge={true}
-      touchesBottomEdge={rootTouchesBottomEdge}
       suppressLeftBorder={false}
       suppressRightBorder={false}
-      suppressBottomBorder={false}
       isTabDragActive={isTabDragActive}
       hoveredTabInsertion={hoveredTabInsertion}
     />

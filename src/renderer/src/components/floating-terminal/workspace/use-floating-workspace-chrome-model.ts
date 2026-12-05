@@ -1,108 +1,72 @@
-import { useMemo } from 'react'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
-import { useTabGroupWorkspaceModel } from '@/components/tab-group/workspace-model/useTabGroupWorkspaceModel'
-import { resolveGroupTabFromVisibleId } from '@/components/tab-group/workspace-model/tab-group-visible-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { getGroupVisibleTabOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import { resolveFloatingWorkspaceSurfaceModel } from './floating-workspace-surface-model'
+import { activateFloatingWorkspaceCyclableTab } from './floating-workspace-terminal-actions'
 
-const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
+const worktreeId = FLOATING_TERMINAL_WORKTREE_ID
 
-/** Project the focused group into the panel’s single titlebar; the body still renders all groups through the shared tree. */
-export function useFloatingWorkspaceChromeModel() {
+export function useFloatingWorkspaceChromeModel(open: boolean) {
   const surface = useAppStore(useShallow(resolveFloatingWorkspaceSurfaceModel))
-  const focusedGroupId = surface.kind === 'workspace' ? surface.focusedGroupId : ''
-  const model = useTabGroupWorkspaceModel({
-    groupId: focusedGroupId,
-    worktreeId: FLOATING_TERMINAL_WORKTREE_ID
-  })
-  const { activeTab, group, groupTabs } = model
-  // Exclude stale tabs without entities so the strip and empty state agree.
-  const terminalEntities = useAppStore(
-    (state) => state.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? EMPTY_TERMINAL_TABS
+  const groupId = surface.kind === 'workspace' ? surface.focusedGroupId : undefined
+  const { group, tabs, terminals, browsers, files } = useAppStore(
+    useShallow((state) => ({
+      group: open
+        ? state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === groupId)
+        : undefined,
+      tabs: open ? state.unifiedTabsByWorktree[worktreeId] : undefined,
+      terminals: open ? state.tabsByWorktree[worktreeId] : undefined,
+      browsers: open ? state.browserTabsByWorktree[worktreeId] : undefined,
+      files: open && groupId ? state.openFiles : undefined
+    }))
   )
-  const terminalItems = useMemo(() => {
-    const entityIds = new Set(terminalEntities.map((tab) => tab.id))
-    return model.terminalTabs.filter((item) => entityIds.has(item.id))
-  }, [model.terminalTabs, terminalEntities])
-
-  const activeTerminalId = activeTab?.contentType === 'terminal' ? activeTab.entityId : null
-  const activeBrowserId = activeTab?.contentType === 'browser' ? activeTab.entityId : null
-  const activeEditorUnifiedId =
-    activeTab &&
-    activeTab.contentType !== 'terminal' &&
-    activeTab.contentType !== 'browser' &&
-    activeTab.contentType !== 'simulator' &&
-    activeTab.contentType !== 'agent-session'
-      ? activeTab.id
-      : null
-  const activeBrowserTab = activeBrowserId
-    ? (model.browserItems.find((item) => item.id === activeBrowserId) ?? null)
-    : null
-  const activeEditorFile = activeEditorUnifiedId
-    ? (model.editorItems.find((item) => item.tabId === activeEditorUnifiedId) ?? null)
-    : null
-  const activeTabType: 'browser' | 'terminal' | 'simulator' | 'editor' | 'agent-session' =
-    activeTab?.contentType === 'browser'
-      ? 'browser'
-      : activeTab?.contentType === 'terminal'
-        ? 'terminal'
-        : activeTab?.contentType === 'agent-session'
-          ? 'agent-session'
-          : activeTab?.contentType === 'simulator'
-            ? 'simulator'
-            : 'editor'
-
-  const hasVisibleFloatingTabs = surface.kind === 'workspace'
-
-  // Cycle only through tabs whose entities still resolve and appear in the strip.
-  const visibleFloatingTabOrder = useMemo(
+  const groupTabs = useMemo(
+    () => tabs?.filter((tab) => tab.groupId === groupId) ?? [],
+    [tabs, groupId]
+  )
+  const activeTab = groupTabs.find((tab) => tab.id === group?.activeTabId) ?? null
+  const visibleTabs = useMemo(
     () =>
-      model.tabBarOrder.filter((visibleId) => {
-        const tab = resolveGroupTabFromVisibleId(groupTabs, visibleId)
-        if (!tab) {
-          return false
-        }
-        if (tab.contentType === 'terminal') {
-          return terminalItems.some((item) => item.unifiedTabId === tab.id)
-        }
-        if (tab.contentType === 'browser') {
-          return model.browserItems.some((item) => item.tabId === tab.id)
-        }
-        if (tab.contentType === 'simulator' || tab.contentType === 'agent-session') {
-          return true
-        }
-        return model.editorItems.some((item) => item.tabId === tab.id)
-      }),
-    [groupTabs, model.browserItems, model.editorItems, model.tabBarOrder, terminalItems]
+      group
+        ? getGroupVisibleTabOrder(
+            group,
+            groupTabs,
+            new Set(terminals?.map((tab) => tab.id)),
+            new Set(files?.filter((file) => file.worktreeId === worktreeId).map((file) => file.id)),
+            new Set(browsers?.map((tab) => tab.id)),
+            new Set(groupTabs.filter((tab) => tab.contentType === 'simulator').map((tab) => tab.id))
+          )
+        : [],
+    [group, groupTabs, terminals, browsers, files]
   )
-  const activeClosableTab =
-    activeTab &&
-    visibleFloatingTabOrder.includes(
-      activeTab.contentType === 'terminal' || activeTab.contentType === 'browser'
-        ? activeTab.entityId
-        : activeTab.id
-    )
-      ? activeTab
-      : null
+  const visibleFloatingTabOrder = useMemo(
+    () => visibleTabs.map((tab) => tab.tabId ?? tab.id),
+    [visibleTabs]
+  )
+  const activateFloatingItem = useCallback(
+    (tabId: string) => {
+      const item = visibleTabs.find((tab) => tab.tabId === tabId)
+      if (item) {
+        activateFloatingWorkspaceCyclableTab(useAppStore.getState(), item)
+      }
+    },
+    [visibleTabs]
+  )
 
   return {
     surface,
-    model,
-    terminalItems,
-    activeGroup: group,
+    groupId,
     groupTabs,
     activeTab,
-    activeTerminalId,
-    activeBrowserId,
-    activeEditorUnifiedId,
-    activeBrowserTab,
-    activeEditorFile,
-    activeTabType,
-    activeClosableTab,
-    hasVisibleFloatingTabs,
-    visibleFloatingTabOrder
+    activeTerminalId: activeTab?.contentType === 'terminal' ? activeTab.entityId : null,
+    activeTabIsTerminal: activeTab?.contentType === 'terminal',
+    activeClosableTab:
+      activeTab && visibleFloatingTabOrder.includes(activeTab.id) ? activeTab : null,
+    hasVisibleFloatingTabs: surface.kind === 'workspace',
+    visibleFloatingTabOrder,
+    activateFloatingItem
   }
 }
 

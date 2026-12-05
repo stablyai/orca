@@ -16,7 +16,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getLocalPtyProvider } from '../../pty/provider/registry'
 import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
-import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/worktree-teardown'
+import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import { notifyWorktreesChanged, cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
@@ -88,12 +88,16 @@ export function registerWorktreeForgetHandlers(
       const forget = (async (): Promise<RemoveWorktreeResult> => {
         const isFolderRootOf = (candidate: Repo): boolean =>
           isFolderRepo(candidate) && args.worktreeId === getFolderWorkspaceRootId(candidate)
-        const fallbackRepos = args.hostId
-          ? store
+        const isFolderRoot = repo
+          ? isFolderRootOf(repo)
+          : store
               .getRepos()
-              .filter((candidate) => getRepoExecutionHostId(candidate) === args.hostId)
-          : store.getRepos()
-        if (repo ? isFolderRootOf(repo) : fallbackRepos.some(isFolderRootOf)) {
+              .some(
+                (candidate) =>
+                  (!args.hostId || getRepoExecutionHostId(candidate) === args.hostId) &&
+                  isFolderRootOf(candidate)
+              )
+        if (isFolderRoot) {
           throw new Error(
             'Cannot delete the project root workspace. Remove the folder project instead.'
           )

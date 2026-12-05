@@ -7,7 +7,9 @@ import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
 import type { AgentJournalBotItemNoteItem } from '../../../../shared/bots/bot-item-note'
+import { botItemEventId } from '../../../../shared/bots/bot-items'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import { createTrackedJournalOpener } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
@@ -144,6 +146,7 @@ async function createRig() {
         listRecords: () => [...records.values()].map((entry) => entry.record),
         getConversation: (id: string) => records.get(id)?.view ?? null,
         listConversations: () => [...records.values()].map((entry) => entry.view),
+        replacedRuntime: () => null,
         isSessionTabRetired: () => false
       }
     } as unknown as StructuredAgentSessionHostDeps
@@ -335,10 +338,11 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
         status: 'working',
         links: []
       },
-      THREAD_ACTOR
+      THREAD_ACTOR,
+      1_000
     )
 
-    rig.items.set(
+    const question = rig.items.set(
       uid,
       {
         status: 'needs_you',
@@ -347,7 +351,16 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
           questions: [{ prompt: 'Send the refund?', options: [{ label: 'Yes' }, { label: 'No' }] }]
         }
       },
-      THREAD_ACTOR
+      THREAD_ACTOR,
+      2_000
+    )
+    const item = rig.items.get(uid)!
+    await noteBotItemWrite(
+      { events: async (...args) => rig.items.events(...args) },
+      THREAD,
+      item,
+      question.eventId!,
+      undefined
     )
 
     rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
@@ -364,11 +377,20 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD}`, type: 'status' }])
 
     const notes = await rig.readNotes(THREAD)
-    expect(notes).toHaveLength(1)
-    expect(notes[0]).toMatchObject({
+    expect(notes).toHaveLength(2)
+    const questionId = botItemEventId(item.questionEvent!)
+    expect(notes[0]?.entries[0]).toMatchObject({
+      event: 'commented',
+      question: { id: questionId, text: 'Send the refund?' }
+    })
+    expect(notes[1]).toMatchObject({
       kind: 'bot-item-note',
       noteId: `m${owed!.id}`,
       by: 'owner'
+    })
+    expect(notes[1]?.entries[0]).toMatchObject({
+      event: 'commented',
+      text: 'Yes'
     })
   })
 

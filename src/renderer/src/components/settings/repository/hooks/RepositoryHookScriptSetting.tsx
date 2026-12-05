@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Plus } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -39,12 +39,16 @@ function EnvironmentVariableReference(): React.JSX.Element {
   const t = useTranslate()
   const envVars = getEnvVars(t)
   return (
-    <details className="space-y-1.5 text-xs text-muted-foreground">
-      <summary className="cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <details className="group space-y-1.5 text-xs text-muted-foreground">
+      <summary className="flex w-full cursor-pointer list-none items-center gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         {t(
           'components.settings.repositoryHooks.availableEnvVars',
           'Available environment variables'
         )}
+        <ChevronRight
+          aria-hidden="true"
+          className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+        />
       </summary>
       <dl className="space-y-2">
         {envVars.map(({ name, description }) => (

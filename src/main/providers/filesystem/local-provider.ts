@@ -22,9 +22,10 @@ import { renameLocalPathSerializedByDestination } from '../../filesystem/destina
 import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
-  assertNotExists,
+  createLocalDir,
   createLocalFile
 } from '../../filesystem/local-file-io/filesystem-create-path'
+import { assertWindowsUsableEntryName } from '../../filesystem/windows-entry-name'
 import { classifyFilesystemDirectoryEntries } from '../../filesystem/local-file-io/filesystem-symlink-directory-entries'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../ipc/worktrees/local-worktree-runtime-options'
 import { listMarkdownDocuments } from '../../ipc/filesystem/search/markdown-documents'
@@ -82,7 +83,7 @@ export function createLocalFilesystemProvider(
   // Authorized in the caller's spelling; a UNC drive-mount path is opened by its drive path.
   const authorize = async (path: string) =>
     windowsFsPath(await resolveAuthorizedPath(path, options.requireStore()))
-  // Rename/copy/delete must authorize the symlink itself, preserving its target.
+  // Rename/delete act on the link itself; a copy destination is a new entry, never followed.
   const authorizeLink = async (path: string) =>
     windowsFsPath(
       await resolveAuthorizedPath(path, options.requireStore(), { preserveSymlink: true })
@@ -155,20 +156,19 @@ export function createLocalFilesystemProvider(
       await rm(await authorizeLink(targetPath), { recursive: recursive === true, force: true })
     },
     createFile: async (filePath) => createLocalFile(await authorize(filePath)),
-    createDir: async (dirPath) => {
-      const authorizedPath = await authorize(dirPath)
-      await assertNotExists(authorizedPath)
-      await mkdir(authorizedPath, { recursive: false })
-    },
+    createDir: async (dirPath) => createLocalDir(await authorize(dirPath)),
     createDirNoClobber: async (dirPath) => {
-      await mkdir(await authorize(dirPath), { recursive: false })
+      const authorizedPath = await authorize(dirPath)
+      assertWindowsUsableEntryName(authorizedPath)
+      await mkdir(authorizedPath, { recursive: false })
     },
     renameNoClobber: async (oldPath, newPath) => {
       const authorizedOldPath = await authorizeLink(oldPath)
       await renameLocalPathSerializedByDestination(authorizedOldPath, await authorizeLink(newPath))
     },
     copy: async (source, destination) => {
-      const authorizedSource = await authorizeLink(source)
+      // Why not authorizeLink: copyFile dereferences its source, so the link's target must be authorized.
+      const authorizedSource = await authorize(source)
       const authorizedDestination = await authorizeLink(destination)
       await mkdir(dirname(authorizedDestination), { recursive: true })
       // Callers deconflict names; COPYFILE_EXCL preserves no-clobber if a destination appears meanwhile.

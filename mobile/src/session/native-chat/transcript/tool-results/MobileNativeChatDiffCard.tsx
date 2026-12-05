@@ -18,7 +18,12 @@ import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
-import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import {
+  diffGutterWidth,
+  TOOL_GLYPH_SIZE,
+  toolStylesSheet,
+  toolType
+} from './mobile-native-chat-tool-styles'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -60,7 +65,7 @@ function DiffRow({
             styles.codeText,
             styles.diffGutter,
             type,
-            { width: gutterChars * type.fontSize * 0.62 },
+            { width: diffGutterWidth(gutterChars, type.fontSize) },
             line.kind === 'add' && styles.diffAddGutter,
             line.kind === 'del' && styles.diffDelGutter
           ]}
@@ -149,7 +154,7 @@ export function MobileNativeChatDiffCard({
   const hasBody = file.lines.length > 0
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
   const type = toolType(fontScale)
-  const iconSize = 15 * fontScale
+  const iconSize = TOOL_GLYPH_SIZE * fontScale
   const chatOpenFile = useMobileNativeChatOpenFile()
   const openFile = file.changeKind === 'deleted' ? undefined : chatOpenFile
   return (
@@ -162,7 +167,7 @@ export function MobileNativeChatDiffCard({
           accessibilityRole="button"
           accessibilityState={hasBody ? { expanded } : undefined}
         >
-          <View style={[styles.iconSlot, { width: iconSize }]}>
+          <View style={styles.iconSlot}>
             <VerbIcon kind={file.changeKind} size={iconSize} />
           </View>
           <Text style={[styles.lineWord, type.row]}>{verbs[file.changeKind]}</Text>

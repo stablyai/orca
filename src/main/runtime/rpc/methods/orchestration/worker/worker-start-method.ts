@@ -1,7 +1,7 @@
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
-import type { RpcContext } from '../../../core'
+import { notShared, type RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startLocalWorker } from './start/local-worker-start'
@@ -30,17 +30,11 @@ import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
-import {
-  linkWorkerToQuestion,
-  openQuestionReminder,
-  withOpenQuestion,
-  withQuestionLink
-} from './start/worker-question-link'
+import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
+import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
-type WorkerStartContext = Pick<
-  RpcContext,
-  'runtime' | 'orchestrationMutation' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
->
+type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
+  Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
 
 export const ORCHESTRATION_WORKER_START_METHODS = [
   defineOrchestrationMethod({
@@ -60,7 +54,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
       }
     },
     requires: ['accounts'],
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: WorkerStartParams,
     handler: async (params, ctx) => startWorker(params, ctx)
   })
@@ -80,6 +74,11 @@ export async function startWorker(
       { effectsApplied: false }
     )
   }
+  // A permission switch during preflight must not change the choice this start inherits.
+  const parentPermission =
+    startParams.on || startParams.terminal
+      ? undefined
+      : snapshotCoordinatorChatPermission(orchestrationCaller)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -92,16 +91,7 @@ export async function startWorker(
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     prepared
   const db = runtime.getOrchestrationDb()
-  const questionLink =
-    params.forQuestion !== undefined
-      ? linkWorkerToQuestion(db, params.forQuestion, coordinator, params.on !== undefined)
-      : undefined
-  const linkedParams =
-    questionLink && !questionLink.linked ? { ...params, forQuestion: undefined } : params
-  const reminder =
-    params.forQuestion === undefined ? openQuestionReminder(db, coordinator) : undefined
-  const withLink = <T>(started: T): T =>
-    withOpenQuestion(reminder, withQuestionLink(questionLink, started))
+  const { linkedParams, withLink } = prepareWorkerQuestionLink(db, params, coordinator)
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
@@ -113,7 +103,8 @@ export async function startWorker(
       task: existingTask,
       taskDeps,
       orchestrationMutation,
-      callerSession: orchestrationCaller
+      callerSession: orchestrationCaller,
+      callerScope: ctx.callerScope
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
@@ -130,9 +121,11 @@ export async function startWorker(
     taskDeps,
     coordinator,
     callerSession: orchestrationCaller,
+    callerScope: ctx.callerScope,
     existingTask,
     orchestrationMutation,
     mode,
+    parentPermission,
     chatLineage,
     helperCreator,
     followUp

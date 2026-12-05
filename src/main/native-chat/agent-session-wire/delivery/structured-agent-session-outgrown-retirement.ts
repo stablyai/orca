@@ -11,13 +11,41 @@ import {
   structuredAgentSessionChildOwesWork
 } from '../recovery/structured-agent-session-outgrown-child'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
-import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import {
+  captureHostStructuredAgentSessionWork,
+  readHostStructuredAgentSessionWork
+} from '../observations/structured-agent-session-read-work'
 import {
   structuredAgentSessionLaunchPermission,
   structuredAgentSessionInputCompilerPermission
 } from '../options/structured-agent-session-launch-permission'
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
+
+export function retainedStructuredAgentSessionWork(
+  source: {
+    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
+    sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
+  } & Pick<StructuredAgentSessionClientDelivery, 'readChildWork' | 'childWorkOpen'>,
+  id: string,
+  continuingId?: string
+): RetirementDeps['work'] {
+  const { deps, sessions } = source
+  return {
+    currentWork: () =>
+      readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
+        kind: 'child-work'
+      }),
+    childWork: () => source.readChildWork(id),
+    childWorkOpen: () => source.childWorkOpen(id),
+    // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
+    providerHoldsDispatch: () =>
+      deps.adapter.holdsDispatch?.(id) === true ||
+      [...(sessions.get(id)?.child?.heldSends?.() ?? [])].some(
+        (message) => message !== continuingId
+      )
+  }
+}
 
 type StructuredAgentSessionOutgrownRetirement = (
   sessionId: string,
@@ -70,6 +98,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         const record = deps.store.getRecord(sessionId)
         return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
       },
+      launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

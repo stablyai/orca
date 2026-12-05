@@ -9,6 +9,8 @@ import type {
 
 import { botGroupOfRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
 import { questionAnswerWaitPrefix } from '../../orchestration/mailbox/questions/question-answer-delivery'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 const DISCONNECTED_PTY_RECORD_MAX = 128
 
@@ -80,16 +82,19 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     if (pty.connected) {
       return
     }
+    // Materialize the last preview before releasing the retained tail rings.
+    const keptPreview = readTerminalTailPreview(pty)
     // Keep disconnected records addressable for status/exit, but release their transcripts.
     pty.releasedLinesTotal = Math.max(pty.releasedLinesTotal ?? 0, pty.tailLinesTotal)
-    pty.tailBuffer = []
-    pty.tailTranscriptBuffer = []
+    pty.tailBuffer = EMPTY_TAIL_LINE_RING
+    pty.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
     pty.tailTranscriptChars = 0
     pty.tailPartialLine = ''
     pty.tailPendingAnsi = ''
     pty.tailRedrawCursor = null
     pty.tailTruncated = false
     pty.tailLinesTotal = 0
+    pty.tailPreview = keptPreview
     pty.waitBlockedAt = null
     // Empty tails invalidate cached wait scans before resumed output.
     pty.tailWaitState = undefined
@@ -178,11 +183,13 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.invalidatePtyIncarnationHandle(ptyId)
     this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
     this.oscTitleScanTailByPtyId.delete(ptyId)
+    this.clearPtyEscapeTail(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
     this.terminalCwdByPtyId.delete(ptyId)
     this.terminalFileUriHostnameByPtyId.delete(ptyId)
     this.wslDistroByPtyId.delete(ptyId)
     this.orchestrationMailboxNotifications.forgetReleasedPointerPty(ptyId)
+    this.retireTerminalTurnStop(ptyId)
     const handle = this.handleByPtyId.get(ptyId)
     if (handle) {
       this.terminalIdentity.unbindPty(ptyId)
@@ -243,7 +250,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
 
   // Keep the notification hook on the runtime as well as on the installed
   // command surface: exit escalation can wake an in-flight --wait directly.
-  notifyMessageArrived(handle: string, messageType?: string): void {
+  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
     // Heartbeats are stored handled and only record liveness; they never wake a mailbox.
     if (messageType === 'heartbeat') {
       return
@@ -262,6 +269,10 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       // A helper that settled may have been all that held back its creator's report.
       reconsiderCreatorRest(handle, this.workerTurnStopReportDeps)
     }
-    this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType)
+    this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType, escalationId)
+  }
+
+  notifyCommittedEscalation(handle: string, id: string): void {
+    this.orchestrationMailboxNotifications.notifyWorkerReport(handle, 'escalation', id)
   }
 }
