@@ -159,7 +159,6 @@ async function reconcilePermissionNotice(
     return
   }
   const deferred = isDeferred(context, input, live.child)
-  reopenChecked.add(journal)
 
   const turnItemId = activeTurn.item.itemId
   const id = turnPermissionNoticeId(turnItemId)
@@ -176,9 +175,11 @@ async function reconcilePermissionNotice(
         activeNotices.delete(journal)
       }
     }
+    reopenChecked.add(journal)
     return
   }
   if (matchesTurn && previous.mode === mode) {
+    reopenChecked.add(journal)
     return
   }
   const committed = await writeGuardedPermissionNotice({
@@ -195,5 +196,6 @@ async function reconcilePermissionNotice(
   })
   if (committed) {
     activeNotices.set(journal, { turnItemId, clientMessageId: id, mode })
+    reopenChecked.add(journal)
   }
 }
