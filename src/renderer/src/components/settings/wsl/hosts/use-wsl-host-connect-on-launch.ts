@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type WslHostConnectOnLaunch = {
@@ -14,6 +14,7 @@ export type WslHostConnectOnLaunch = {
 export function useWslHostConnectOnLaunch(
   hosts: readonly { id: string }[]
 ): WslHostConnectOnLaunch {
+  const t = useTranslate()
   const api = window.api.runtimeEnvironments?.wslHosts
   const [values, setValues] = useState<Readonly<Record<string, boolean>>>({})
   // Re-read when the host list changes, so an added host shows its stored value.
@@ -46,7 +47,7 @@ export function useWslHostConnectOnLaunch(
             setValues((current) => ({ ...current, [environmentId]: previous ?? true }))
             toast.error(
               readIpcErrorDetail(error) ??
-                translate(
+                t(
                   'auto.components.settings.wslHosts.connectOnLaunchSaveFailed',
                   'Could not save Connect on launch.'
                 )

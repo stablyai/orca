@@ -5,11 +5,13 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
-  isNeverAttemptedRuntimeHostEntry,
+  isNeverAskedRuntimeHostEntry,
   runtimeHostMarkState,
   type RuntimeHostMarkState
 } from '@/runtime/hosts/connections/runtime-host-mark-state'
 import { useAppStore } from '@/store/index'
+import type { WslHostConnectionState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -21,14 +23,28 @@ function useRuntimeHostMarkState(
   environmentId: string | null,
   disconnected: boolean
 ): RuntimeHostMarkState {
-  const neverAttempted = useRuntimeHostStatusSelector(
+  const neverAsked = useRuntimeHostStatusSelector(
     disconnected ? environmentId : null,
-    isNeverAttemptedRuntimeHostEntry
+    isNeverAskedRuntimeHostEntry
   )
-  const wslState = useAppStore((s) =>
-    disconnected && environmentId ? s.wslHostStatuses[environmentId]?.state : undefined
+  // WSL hosts only: SSH and paired servers keep their marks. Undefined: not on a WSL host.
+  const wslState = useAppStore((s): WslHostConnectionState | 'none' | undefined => {
+    const environment =
+      disconnected && environmentId
+        ? s.runtimeEnvironments.find((entry) => entry.id === environmentId)
+        : undefined
+    return environment && isWslHostRuntimeEnvironment(environment)
+      ? (s.wslHostStatuses[environment.id]?.state ?? 'none')
+      : undefined
+  })
+  if (!disconnected) {
+    return 'connected'
+  }
+  return runtimeHostMarkState(
+    'disconnected',
+    neverAsked,
+    wslState === undefined ? null : { state: wslState === 'none' ? undefined : wslState }
   )
-  return disconnected ? runtimeHostMarkState('disconnected', neverAttempted, wslState) : 'connected'
 }
 
 function markTooltip(state: RuntimeHostMarkState, hostLabel: string | null, t: Translate): string {
@@ -42,7 +58,7 @@ function markTooltip(state: RuntimeHostMarkState, hostLabel: string | null, t: T
             { hostName }
           )
         : t('auto.components.sidebar.WorktreeCard.runtimeHostDisconnected', 'Server disconnected')
-    case 'not-attempted':
+    case 'not-connected':
       return hostName
         ? t(
             'auto.components.sidebar.WorktreeCard.runtimeHostNotConnectedNamed',
@@ -96,7 +112,7 @@ export function WorktreeCardRuntimeHostMark({
           {/* This surface shows runtime state passively; reconnect controls belong to host management. */}
           {state === 'disconnected' ? (
             <ServerOff className="size-3 text-destructive" />
-          ) : state === 'not-attempted' ? (
+          ) : state === 'not-connected' ? (
             <ServerOff className="size-3 text-muted-foreground" />
           ) : state === 'connecting' ? (
             <LoadingSpinner className="size-3" />
