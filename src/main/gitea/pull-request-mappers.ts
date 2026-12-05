@@ -108,11 +108,14 @@ export function mapGiteaPullRequestState(
   return 'open'
 }
 
-export function mapGiteaMergeable(value: boolean | null | undefined): PRMergeableState {
-  if (value === true) {
+export function mapGiteaMergeable(
+  raw: Pick<RawGiteaPullRequest, 'draft' | 'mergeable'>
+): PRMergeableState {
+  if (raw.mergeable === true) {
     return 'MERGEABLE'
   }
-  if (value === false) {
+  // Gitea reports every work-in-progress PR as unmergeable, so false only signals a conflict on non-drafts.
+  if (raw.mergeable === false && !raw.draft) {
     return 'CONFLICTING'
   }
   return 'UNKNOWN'
@@ -133,7 +136,7 @@ export function mapGiteaPullRequest(
     url: raw.html_url,
     status,
     updatedAt: raw.updated_at ?? '',
-    mergeable: mapGiteaMergeable(raw.mergeable),
+    mergeable: mapGiteaMergeable(raw),
     ...(headSha ? { headSha } : {})
   }
 }
