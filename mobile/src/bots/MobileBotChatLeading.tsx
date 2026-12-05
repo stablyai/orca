@@ -14,7 +14,7 @@ import { radii } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
-import type { SuggestionSource } from '../../../src/shared/bots/bot-look-around'
+import type { ConnectorSource } from '../../../src/shared/connectors/external-conversation-link'
 import { MobileConnectorSourceIcon, SOURCE_ICON_VIEW_BOX } from './MobileConnectorSourceIcon'
 
 type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live'>
@@ -42,8 +42,16 @@ export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
 const SOURCE_SIZE = 14
 const LUCIDE_SIZE = 15
 
-function isSource(origin: BotChatTreeChat['origin']): origin is SuggestionSource {
-  return origin === 'slack' || origin === 'linear' || origin === 'github'
+type ChatSource = Extract<BotChatTreeChat['origin'], ConnectorSource>
+
+function isSource(origin: BotChatTreeChat['origin']): origin is ChatSource {
+  return (
+    origin === 'slack' ||
+    origin === 'linear' ||
+    origin === 'github' ||
+    origin === 'feishu-local' ||
+    origin === 'feishu-group'
+  )
 }
 // The badge sits 2 pt past the icon's corner, with a 1 pt gap cut around it.
 const WORKING_BADGE_SIZE = 7
@@ -90,6 +98,8 @@ function ChatIcon({ chat, badgeSize }: { chat: LeadingChat; badgeSize?: number }
     case 'slack':
     case 'linear':
     case 'github':
+    case 'feishu-local':
+    case 'feishu-group':
       return (
         <MobileConnectorSourceIcon source={chat.origin} mask={mask}>
           {defs}
@@ -108,8 +118,6 @@ function ChatIcon({ chat, badgeSize }: { chat: LeadingChat; badgeSize?: number }
         </CalendarClock>
       )
     case 'side':
-    case 'feishu-local':
-    case 'feishu-group':
       return (
         <MessageSquare size={LUCIDE_SIZE} color={colors.textSecondary} mask={mask}>
           {defs}
