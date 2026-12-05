@@ -1,9 +1,9 @@
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
+import { sendResult, sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
 import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isOrchestrationMutation,
@@ -92,25 +92,21 @@ export class RuntimeOrchestrationFederation {
         'Connected-server orchestration is unavailable in this runtime.'
       )
     }
-    const send = (expectedRuntimeId?: string) =>
+    const { expectedEnvironmentPairingRevision, contractVerified, ...sendOptions } = internal ?? {}
+    const send = (expectedRuntimeId?: string, selectedParams: unknown = params) =>
       transport.call(
         selector,
         method,
-        params,
+        selectedParams,
         timeoutMs,
         method.startsWith('orchestration.')
           ? { ...envelope, orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
           : envelope,
-        internal?.expectedEnvironmentPairingRevision,
-        {
-          prepareRequest: internal?.prepareRequest,
-          prepareGuard: internal?.prepareGuard,
-          expectedRuntimeId,
-          readyOnly: internal?.readyOnly
-        }
+        expectedEnvironmentPairingRevision,
+        { ...sendOptions, expectedRuntimeId }
       )
     const response =
-      isOrchestrationMutation(method, params) && !internal?.contractVerified
+      isOrchestrationMutation(method, params) && !contractVerified
         ? await sendOnVerifiedFederationRuntime({
             selector,
             method,
@@ -121,10 +117,7 @@ export class RuntimeOrchestrationFederation {
             verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
           })
         : await send()
-    if (response.ok === false) {
-      throw new OrchestrationError(response.error.code, response.error.message, response.error.data)
-    }
-    return response.result
+    return sendResult(response)
   }
 
   /** Proves the current orchestration contract and returns the incarnation that proved it. */
@@ -162,7 +155,8 @@ export class RuntimeOrchestrationFederation {
     }
     const runtimeId = statusResponse._meta.runtimeId
     const supportsSendInterrupt =
-      status.capabilities?.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY) === true
+      status.capabilities?.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY) ===
+      true
     if (generation === this.relayGeneration) {
       this.contractVerifiedRuntimeIds.set(selector, runtimeId)
       this.verifiedInterruptSupport.set(selector, supportsSendInterrupt)

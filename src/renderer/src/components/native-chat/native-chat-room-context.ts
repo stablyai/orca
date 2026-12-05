@@ -28,19 +28,17 @@ export type NativeChatBotChatRoom = NativeChatComposerRoom & {
   /** What picking the member with this `@` menu value puts in the draft. */
   token?: (value: string) => string | undefined
   opened?: () => void
-  /** A message the chat took: what it names is recorded now, not when it was picked. */
-  sent?: (text: string) => void
 }
 
 /** A bot a draft names, as the chat can reach it now: its current name, its picture sized for a
  *  pill, and whether it is paused. */
 export type NativeChatBotMentionTarget = { name: string; avatar: ReactNode; paused: boolean }
 
-/** Looks a picked bot up by id, on the paired server `server` names if any: null once its computer
- *  has listed its bots without it (deleted), undefined while that isn't known (not listed yet, or no
- *  bots here). */
+/** Looks a picked bot up by id, on the paired server `server` or paired computer `client` names
+ *  if any: null once its computer has listed its bots without it (deleted), undefined while that
+ *  isn't known (not listed yet, or no bots here). */
 export const NativeChatBotMentionTargetContext = createContext<
-  (id: string, server?: string) => NativeChatBotMentionTarget | null | undefined
+  (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined
 >(() => undefined)
 
 export const NativeChatBotChatRoomContext = createContext<NativeChatBotChatRoom | undefined>(

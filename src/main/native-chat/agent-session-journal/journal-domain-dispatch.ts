@@ -1,16 +1,16 @@
 import type Database from '../../sqlite/sync-database'
 import { JournalSqlScope } from './journal-sql-scope'
 import { withdrawStopRejectedConnectorReplies } from './connector-replies/journal-connector-stop-withdrawal'
+import {
+  settleJournalDomainRejectedBatch,
+  settleJournalDomainRejectedCard
+} from './journal-domain-rejected-card'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { refreshJournalDomainAcceptedHandover } from './journal-domain-input-ends'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalAcceptanceReceipt } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { dispatchWasWithdrawn } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { structuredAgentSessionCommandTurnIdentity } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { JournalWriterOperation } from './journal-writer-command'
 import {
   readJournalDomainSubmissionAttempt,
@@ -22,11 +22,7 @@ import {
   readJournalDomainDispatchItem
 } from './journal-domain-dispatch-placement'
 import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
-import { journalDomainQueueRow, replaceJournalDomainQueueRow } from './journal-domain-queue-rows'
-import {
-  retireJournalDomainEditHolds,
-  journalDomainEditLeaseDeadline
-} from './journal-domain-edit-leases'
+import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { readJournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { assertJournalFence } from './writing/journal-write-guards'
@@ -36,7 +32,6 @@ import {
   queuedHandOffOutcome
 } from './projection/journal-dispatch-settlement'
 import { foldQueuedHandOffInDoubt } from './submissions/journal-submission-fold'
-import { rejectedCardTransition } from './queued-messages/journal-queue-fold'
 import {
   journalDomainDispatchInput,
   settledJournalDomainSubmission,
@@ -143,29 +138,30 @@ export function applyJournalDomainDispatch(
       card?.card.state === 'dispatched' && card.card.consumedAs === input.clientMessageId
         ? card
         : null
-    if (linkedCard && next.dispatchState === 'rejected') {
-      const reported =
-        db
-          .prepare(`SELECT 1 FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
-          .get(
-            ...prefix,
-            agentJournalItemKey(structuredAgentSessionCommandTurnIdentity(input.clientMessageId))
-          ) !== undefined
-      const settled = rejectedCardTransition(linkedCard.card, next, reported)
-      if (settled !== linkedCard.card) {
-        replaceJournalDomainQueueRow(db, target, linkedCard, settled)
-        result.cards.push(settled)
-        if (retireJournalDomainEditHolds(db, target, [settled.messageId])) {
-          result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
-        }
+    const sources = attempt.admission.batchMessageIds
+    const rejected = next.dispatchState === 'rejected' ? queuedHandOffOutcome(next) : null
+    if (next.dispatchState === 'rejected') {
+      if (sources && !next.answeredInTurn && rejected !== 'inDoubt') {
+        settleJournalDomainRejectedBatch(db, target, sources, next, result)
+      } else if (!sources && linkedCard) {
+        settleJournalDomainRejectedCard(db, target, linkedCard, next, savedAt, result)
       }
+    }
+    if (
+      sources &&
+      linkedCard &&
+      (next.dispatchState === 'accepted' || (rejected !== null && rejected !== 'inDoubt'))
+    ) {
+      db.prepare(
+        `DELETE FROM journal_queue_cards WHERE session_id=? AND epoch=? AND message_id=?`
+      ).run(...prefix, linkedCard.card.messageId)
     }
     // After its card's return is saved, which keeps a card that can still run owed.
     withdrawStopRejectedConnectorReplies(db, target, next, savedAt)
     if (
       input.state === 'rejected' &&
       attempt.admission.familyId !== null &&
-      queuedHandOffOutcome(next) === 'inDoubt'
+      rejected === 'inDoubt'
     ) {
       rejection = {
         sequence,

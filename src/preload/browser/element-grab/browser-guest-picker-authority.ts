@@ -2,6 +2,11 @@ import {
   BROWSER_GRAB_HOVER_ATTRIBUTE,
   BROWSER_GRAB_SELECTED_ATTRIBUTE
 } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+import {
+  createDomNavigationTracker,
+  type BrowserDomNavDirection
+} from '../../../shared/browser/element-grab/browser-dom-navigation'
+import { guestFocusTakesTyping } from '../../../shared/browser/element-grab/browser-grab-native-keys'
 
 const HOST_ID = '__orca-grab-host'
 
@@ -41,6 +46,8 @@ export type BrowserGuestPickerAuthority = {
    * carry the marker the page world set on the element its payload describes.
    */
   resolvePick: (host: Element | null, kind: 'held' | 'hover', marker: string) => Element | null
+  /** Walks the DOM hierarchy through this isolated world's bindings for IPC-driven keyboard navigation. */
+  navigate: (direction: BrowserDomNavDirection, owned: Element | null) => Element | null
   present: (element: Element) => boolean
   snapshot: (element: Element) => PickedSnapshot | false
   /** The page world's target description with its tag and box taken from the trusted node; null if it is gone. */
@@ -70,13 +77,69 @@ export function createBrowserGuestPickerAuthority(
   let host: Element | null = null
   // Resolved inside the trusted press itself, before any page listener or callback can move nodes.
   let pressed: Element | null = null
+  const queuedAdditivePicks: Element[] = []
+  const MAX_QUEUED_ADDITIVE_PICKS = 16
+  const recordPressed = (element: Element | null, additive: boolean): void => {
+    pressed = element
+    if (additive && element) {
+      if (queuedAdditivePicks.length >= MAX_QUEUED_ADDITIVE_PICKS) {
+        queuedAdditivePicks.shift()
+      }
+      queuedAdditivePicks.push(element)
+    } else if (!additive) {
+      queuedAdditivePicks.length = 0
+    }
+  }
+  const nav = createDomNavigationTracker()
   const track = (event: Event): void => {
     if (!isTrusted(event) || !isPointerPosition(event)) {
       return
     }
     pointer = { x: event.clientX, y: event.clientY }
+    if (event.type === 'pointermove' || event.type === 'mousemove') {
+      nav.notePointerMove(event.clientX, event.clientY)
+    }
     if (event.type === 'click' || event.type === 'contextmenu') {
-      pressed = hitTest(host)
+      const additive =
+        event.type === 'click' &&
+        event instanceof MouseEvent &&
+        (event.shiftKey || event.metaKey || event.ctrlKey)
+      recordPressed((nav.isActive() ? nav.current() : null) ?? hitTest(host), additive)
+    }
+  }
+  const trackKey = (event: Event): void => {
+    if (!host || !host.isConnected || !isTrusted(event) || !(event instanceof KeyboardEvent)) {
+      return
+    }
+    if (event.isComposing || event.keyCode === 229 || guestFocusTakesTyping()) {
+      return
+    }
+    if (
+      (event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowRight') &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      const direction: BrowserDomNavDirection =
+        event.key === 'ArrowUp'
+          ? 'up'
+          : event.key === 'ArrowDown'
+            ? 'down'
+            : event.key === 'ArrowLeft'
+              ? 'left'
+              : 'right'
+      const stepped = nav.step(direction, hitTest(host), pointer)
+      if (stepped && pressed) {
+        pressed = stepped
+      }
+      return
+    }
+    if (event.key === 'Enter' && !event.altKey) {
+      const additive = event.shiftKey || event.metaKey || event.ctrlKey
+      recordPressed((nav.isActive() ? nav.current() : null) ?? hitTest(host), additive)
     }
   }
   // Installed before page scripts, so these run ahead of any page capture listener.
@@ -90,6 +153,7 @@ export function createBrowserGuestPickerAuthority(
   ]) {
     window.addEventListener(type, track, { capture: true, passive: true })
   }
+  window.addEventListener('keydown', trackKey, { capture: true, passive: true })
   function hitTest(overlayHost: Element | null): Element | null {
     if (!pointer) {
       return null
@@ -156,6 +220,11 @@ export function createBrowserGuestPickerAuthority(
     },
     adopt: (live) => {
       host = live
+      nav.reset()
+      queuedAdditivePicks.length = 0
+      if (!live) {
+        pressed = null
+      }
     },
     hostRemoved: (owned) => !owned || !owned.isConnected,
     discard: (hosts) => {
@@ -167,13 +236,45 @@ export function createBrowserGuestPickerAuthority(
     },
     noOverlayHost: () => document.querySelector(`[id="${HOST_ID}"]`) === null,
     resolvePick: (owned, kind, marker) => {
-      const element = kind === 'hover' ? hitTest(owned) : pressed
-      if (!element || element === owned || !marker) {
+      if (!marker) {
         return null
       }
-      const attribute =
-        kind === 'hover' ? BROWSER_GRAB_HOVER_ATTRIBUTE : BROWSER_GRAB_SELECTED_ATTRIBUTE
-      return element.getAttribute(attribute) === marker ? element : null
+      if (kind === 'hover') {
+        const element = (nav.isActive() ? nav.current() : null) ?? hitTest(owned)
+        if (!element || element === owned) {
+          return null
+        }
+        return element.getAttribute(BROWSER_GRAB_HOVER_ATTRIBUTE) === marker ? element : null
+      }
+      if (
+        pressed &&
+        pressed !== owned &&
+        pressed.getAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE) === marker
+      ) {
+        const matchIndex = queuedAdditivePicks.indexOf(pressed)
+        if (matchIndex !== -1) {
+          queuedAdditivePicks.splice(matchIndex, 1)
+        }
+        return pressed
+      }
+      const queuedIndex = queuedAdditivePicks.findIndex(
+        (candidate) =>
+          candidate !== owned &&
+          candidate.isConnected &&
+          candidate.getAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE) === marker
+      )
+      if (queuedIndex !== -1) {
+        return queuedAdditivePicks.splice(queuedIndex, 1)[0]
+      }
+      return null
+    },
+    navigate: (direction, owned) => {
+      const seed = pressed ?? hitTest(owned)
+      const stepped = nav.step(direction, seed, pointer)
+      if (stepped && pressed) {
+        pressed = stepped
+      }
+      return stepped
     },
     present: (element) => element.isConnected && element.ownerDocument === document,
     snapshot,

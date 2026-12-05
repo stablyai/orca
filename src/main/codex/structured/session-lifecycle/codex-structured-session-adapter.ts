@@ -42,6 +42,7 @@ import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
+import { prepareCodexSessionDelete } from './codex-structured-session-close'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -113,9 +114,12 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       notificationRetries: this.notificationRetries,
       deliver: (acquisition, sessionId, event, retainedBytes) =>
         this.deliver(acquisition, sessionId, event, retainedBytes),
-      handleServerRequest: (sessionId, request) => this.handleServerRequest(sessionId, request),
-      handleUnhandledFrame: (sessionId, kind, payload) =>
-        this.handleUnhandledFrame(sessionId, kind, payload),
+      handleServerRequest: (id, req) =>
+        ev.deliverCodexServerRequest(id, this.sessions.get(id), req, (s, e) => this.emit(s, e)),
+      handleUnhandledFrame: (id, kind, payload) =>
+        ev.deliverCodexUnhandledFrame(id, this.sessions.get(id), kind, payload, (s, e) =>
+          this.emit(s, e)
+        ),
       forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
         this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason)
     }).catch((error: unknown) => {
@@ -175,21 +179,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     requestEndWait.settleCodexRequestEndWaiters(session)
     this.deps.onEvent?.(event)
     return admission
-  }
-
-  private handleServerRequest(
-    sessionId: string,
-    request: Parameters<typeof ev.deliverCodexServerRequest>[2]
-  ): void {
-    ev.deliverCodexServerRequest(sessionId, this.sessions.get(sessionId), request, (s, e) =>
-      this.emit(s, e)
-    )
-  }
-
-  private handleUnhandledFrame(sessionId: string, kind: string, params: unknown): void {
-    ev.deliverCodexUnhandledFrame(sessionId, this.sessions.get(sessionId), kind, params, (s, e) =>
-      this.emit(s, e)
-    )
   }
 
   /** Test-only compatibility roster; host decisions use durable child records. */
@@ -332,6 +321,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   projectOptions = (sessionId: string, options: Readonly<Record<string, string>>) =>
     projectCodexSessionOptions(this.sessions.get(sessionId), options)
+
+  prepareChatDelete: NonNullable<SessionAdapter['prepareChatDelete']> = (id, roots) =>
+    prepareCodexSessionDelete(this.sessions.get(id), roots, this.deps.requestTimeoutMs)
 
   closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observeClose) =>
     this.teardown.close(sessionId, observeClose)

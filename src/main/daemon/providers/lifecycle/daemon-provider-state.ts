@@ -6,10 +6,12 @@ import {
 } from '../../../memory/local-daemon-pid'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
+import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-clients'
 import { getDaemonRuntimeDir as getRuntimeDir } from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
+import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-host'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getAllDaemonAdapters,
@@ -122,6 +124,7 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 export async function disconnectDaemon(): Promise<void> {
   await adapter?.disconnectOnly()
   adapter = null
+  await shutdownLazyRelayClient()
 }
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */
@@ -130,6 +133,7 @@ export async function shutdownDaemon(): Promise<void> {
   adapter = null
   await spawner?.shutdown()
   spawner = null
+  await shutdownLazyRelayClient({ killDaemon: true })
 }
 
 /** Returns null unless every daemon generation supplied an authoritative inventory. */
@@ -189,14 +193,24 @@ export async function countInProcessTerminals(): Promise<number> {
 }
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */
-export async function requestIdleDaemonRetirement(): Promise<DaemonIdleRetirementResult> {
+export async function requestIdleDaemonRetirement(
+  expected?: ReadonlyMap<DaemonPtyAdapter, string | null>,
+  canDispatch?: () => boolean
+): Promise<DaemonIdleRetirementResult> {
   if (!adapter) {
     return { state: 'unverifiable' }
   }
   if (adapter instanceof DegradedDaemonPtyProvider) {
     return { state: 'unverifiable' }
   }
-  return adapter.requestIdleRetirement()
+  if (adapter instanceof DaemonPtyRouter) {
+    return adapter.requestIdleRetirement(expected, canDispatch)
+  }
+  const instance = expected?.get(adapter)
+  if (expected && (expected.size !== 1 || !instance)) {
+    return { state: 'unverifiable' }
+  }
+  return adapter.requestIdleRetirement(instance ?? undefined, canDispatch)
 }
 
 /** Whether an idle-retirement attempt left the daemon refusing new terminals. */

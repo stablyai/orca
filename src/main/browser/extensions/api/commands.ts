@@ -42,7 +42,7 @@ function findCommand(
 ): { extension: Electron.Extension; name: string } | null {
   for (const extension of session.extensions.getAllExtensions()) {
     for (const command of readBrowserExtensionCommands(extension.manifest, process.platform)) {
-      if (command.binding && shortcutMatchesInput(command.binding, input)) {
+      if (command.binding && shortcutMatchesInput(command.binding, input, process.platform)) {
         return { extension, name: command.name }
       }
     }

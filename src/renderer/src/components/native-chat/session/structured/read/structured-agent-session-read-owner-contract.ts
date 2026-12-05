@@ -16,6 +16,11 @@ export type StructuredAgentSessionReadSnapshot = {
   current: boolean
 }
 
+export type StructuredAgentSessionLoadOlder = (bound?: {
+  fromSequence: number
+  generation: number
+}) => Promise<NativeChatOlderPageResult>
+
 export type StructuredAgentSessionReadOwner = {
   trackSend: (id: string) => {
     issue: () => void
@@ -32,7 +37,7 @@ export type StructuredAgentSessionReadOwner = {
   resync?: () => void
   dispose: () => void
   getSnapshot: () => StructuredAgentSessionReadSnapshot
-  loadOlder: () => Promise<NativeChatOlderPageResult>
+  loadOlder: StructuredAgentSessionLoadOlder
   retainHistory: () => () => void
   trimHistory: () => void
   subscribe: (listener: () => void) => () => void

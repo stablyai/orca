@@ -59,17 +59,41 @@ export class AcpAgentTurns {
   }
 
   /** A normal end with calls still running means the agent backgrounded them; after Orca's own
-   *  cancel they were stopped, not backgrounded. */
+   *  cancel they were stopped, not backgrounded. In-turn tasks settle on abnormal/cancelled ends,
+   *  transfer ownership when yielding straight to a concurrent steer, and leave live child work on
+   *  idle ends so idle sessions are never pinned busy. */
   background(turn: string, ending: AcpTurnEnding, thread: string): ProviderTimelineEvent[] {
-    if (
-      !this.dialect.reactiveWakeups ||
-      ending.stopReason !== 'end_turn' ||
-      ending.cancel !== undefined
-    ) {
+    const join = { thread, turn }
+    if (ending.stopReason !== 'end_turn' || ending.cancel !== undefined) {
+      const state =
+        ending.cancel !== undefined || ending.stopReason === 'cancelled' ? 'idle' : 'unverifiable'
+      return this.backgroundTasks.translate(
+        this.tools.settleInTurnBackgrounded(turn, state, ending.at),
+        join
+      )
+    }
+    const { nextTurn } = ending
+    if (nextTurn !== undefined) {
+      this.tools.transferInTurnBackgrounded(turn, nextTurn)
+    } else {
+      this.demote(turn, ending.at)
+    }
+    if (!this.dialect.reactiveWakeups) {
       return []
     }
-    const join = { thread, turn }
-    const { events, tasks } = this.tools.background(turn, join)
+    const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
+    const { events, tasks } = this.tools.background(
+      turn,
+      join,
+      liveInTurn
+        ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn, at: ending.at }
+        : undefined
+    )
     return [...events, ...this.backgroundTasks.translate(tasks, join)]
+  }
+
+  /** Remove live-dock visibility for in-turn tasks still running when their turn closes. */
+  demote(turn: string, at: number): void {
+    this.backgroundTasks.removeLive(this.tools.demoteInTurnBackgrounded(turn), at)
   }
 }

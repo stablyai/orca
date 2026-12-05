@@ -70,12 +70,7 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((_colors, sc
     flex: 1,
     minWidth: 0,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm
-  },
-  // One line while dictating: a long computer name truncates instead of wrapping and growing the composer.
-  dictationLeading: {
-    flexWrap: 'nowrap'
   }
 }))

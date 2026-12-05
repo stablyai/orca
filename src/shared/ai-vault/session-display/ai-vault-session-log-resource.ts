@@ -45,6 +45,7 @@ const logFileResolvers = {
   omp: jsonlLog,
   'prime-agent': jsonlLog,
   cursor: jsonlLog,
+  gemini: (filePath) => jsonLog(filePath) ?? jsonlLog(filePath),
   antigravity: jsonlLog,
   rovo: (filePath) =>
     getRuntimePathBasename(filePath) === 'metadata.json'
@@ -67,7 +68,9 @@ const logFileResolvers = {
   muse: jsonlLog,
   jcode: jsonLog,
   kiro: (filePath) =>
-    kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null
+    kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null,
+  // Compressed .jsonl.zstd DSH logs cannot open as plain text in Monaco; match Codex's .jsonl-only policy.
+  dsh: jsonlLog
 } satisfies Record<AiVaultAgent, LogFileResolver>
 
 export function aiVaultSessionLogFilePath(

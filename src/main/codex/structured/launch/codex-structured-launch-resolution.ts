@@ -184,15 +184,14 @@ export function codexStructuredLaunchPart(
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
     const offered = await basis.toolServers(
-      !configuredProgram &&
-        process.platform !== 'win32' &&
-        codexPooledRunOf(record.sessionId) === null
+      !configuredProgram && codexPooledRunOf(record.sessionId) === null
     )
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
-      ...(await (
-        await import('../../../bots/bot-tools-codex')
-      ).readCodexInheritedToolNames(codexHome)),
-      ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
+      ...(await agentOwnMcpServerNames(
+        'codex',
+        { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
+        launchDirectory
+      )),
       ...codexArgsMcpServerNames(args)
     ])
     // A front only the skipped host servers needed isn't this launch's: it may share a server.

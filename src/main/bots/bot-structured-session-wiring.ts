@@ -20,8 +20,8 @@ import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { BOT_FIRST_RUN_RULES } from './bot-preamble'
-import { linkBotOwnSkills } from './bot-own-skills'
+import { BOT_FIRST_RUN_RULES, botSessionAgent } from './bot-preamble'
+import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
@@ -80,6 +80,7 @@ export function botStructuredSessionWiring(deps: {
     | 'resolveSessionToolServers'
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
+    | 'resolveSessionOwnSkills'
     | 'prepareSessionLinkedSkills'
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
@@ -187,19 +188,22 @@ export function botStructuredSessionWiring(deps: {
       const bot = botOfRecord(record)
       if (bot) {
         await deps.scrubToolSecrets?.(bot)
-        await linkBotOwnSkills(botHomeFolder(bot)).catch((error: unknown) => {
+        await linkBotOwnSkills(botHomeFolder(bot), {
+          agent: botSessionAgent(bot.agent, record.provider)
+        }).catch((error: unknown) => {
           console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
         })
       }
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
-    resolveSessionToolServers: async (record, launchDirectory, relays) => {
+    resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
       const { tools, launched } = await sessionMcpLaunchTools(
         botOfRecord(record),
         record,
         launchDirectory,
         {
           relays,
+          ...(spawnToken ? { spawnToken } : {}),
           isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
         }
       )
@@ -228,6 +232,15 @@ export function botStructuredSessionWiring(deps: {
           ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
           : new Map()
       }
+    },
+    resolveSessionOwnSkills: async (record) => {
+      const bot = botOfRecord(record)
+      return bot
+        ? botOwnSkillFolders(botHomeFolder(bot)).catch((error: unknown) => {
+            console.warn("[bots] the bot's own skills could not be read", bot.id, error)
+            return []
+          })
+        : []
     },
     prepareSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)

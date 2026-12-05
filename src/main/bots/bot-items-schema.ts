@@ -1,6 +1,20 @@
 // The bot items file: forward-only migrations by `user_version`, each one transaction, and its rows'
-// shapes. A newer Orca's file opens read-only.
+// shapes. A newer Orca's file opens read-only unless every step this build lacks left its floor alone.
 import type SyncDatabase from '../sqlite/sync-database'
+import {
+  migrateSqliteSchema,
+  type SqliteMigration,
+  type SqliteSchemaAccess
+} from '../sqlite/sqlite-schema-write-floor'
+import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import {
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_PR_WATCH_STEP,
+  BOT_ITEMS_REASSIGN_STEP,
+  ensureItemsAccountsColumn,
+  NEEDS_YOU_COVERING_INDEXES_SQL,
+  SHARING_PREVIEW_CATCHUP_STEP
+} from './bot-items-accounts-column'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -8,9 +22,11 @@ import type {
   BotItemStatus
 } from '../../shared/bots/bot-items'
 
-/** Each step once, in order; exported so a test can build an older file. */
-export const BOT_ITEMS_MIGRATIONS: readonly string[] = [
-  `
+/** Steps 1-4, which v1.4.287 and earlier know; nothing more goes here. */
+const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
+  {
+    raisesWriteFloor: true,
+    sql: `
   CREATE TABLE items (
     uid TEXT PRIMARY KEY,
     number INTEGER NOT NULL UNIQUE,
@@ -58,26 +74,37 @@ export const BOT_ITEMS_MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX idx_item_events_mail_owed ON item_events(action) WHERE mail = 'owed';
   CREATE INDEX idx_item_events_item ON item_events(item_uid, id);
-  `,
-  // The bot list's Needs you counts read only those items, and item views read who last wrote
-  // besides the owner from the item row.
   `
+  },
+  // The bot list's Needs you counts read only those items, and item views read who last wrote
+  // besides the owner from the item row. Older builds would leave the backfilled column stale.
+  {
+    raisesWriteFloor: true,
+    sql: `
   CREATE INDEX idx_items_needs_you ON items(owner_bot_id, last_activity_at) WHERE status = 'needs_you';
   ALTER TABLE items ADD COLUMN others_last_event_id INTEGER NOT NULL DEFAULT 0;
   UPDATE items SET others_last_event_id = COALESCE((SELECT MAX(id) FROM item_events
     WHERE item_uid = items.uid AND json_extract(actor, '$.kind') != 'owner'), 0);
-  `,
+  `
+  },
   // The owner's snooze: hidden from its group until then, keeping its status. The Needs you counts read
   // it too, so their index covers it.
-  `
+  // Writers must clear it on a new question, a comment, a status change or a close; an older build
+  // wouldn't, and the item would stay hidden.
+  {
+    raisesWriteFloor: true,
+    sql: `
   ALTER TABLE items ADD COLUMN snoozed_until INTEGER;
   DROP INDEX idx_items_needs_you;
   CREATE INDEX idx_items_needs_you ON items(owner_bot_id, last_activity_at, snoozed_until)
     WHERE status = 'needs_you';
-  `,
+  `
+  },
   // Waiting, which keeps the status event saying what it waits on, and links to automations (waits).
   // SQLite changes a CHECK only by copying the table.
-  `
+  {
+    raisesWriteFloor: true,
+    sql: `
   CREATE TABLE items_next (
     uid TEXT PRIMARY KEY,
     number INTEGER NOT NULL UNIQUE,
@@ -127,38 +154,121 @@ export const BOT_ITEMS_MIGRATIONS: readonly string[] = [
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
+  }
+]
+
+/** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
+ *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts. */
+export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
+  ...BOT_ITEMS_STEPS_THROUGH_4,
+  BOT_ITEMS_REASSIGN_STEP,
+  BOT_ITEMS_PR_WATCH_STEP,
+  SHARING_PREVIEW_CATCHUP_STEP,
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
 // to the previous release. Cross-bot queries read live items of one status from the index alone.
 const BOT_ITEMS_INDEX_SQL = `
   DROP INDEX IF EXISTS idx_items_needs_you;
-  CREATE INDEX IF NOT EXISTS idx_items_needs_you_covering
-    ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
-    WHERE status = 'needs_you';
+  ${NEEDS_YOU_COVERING_INDEXES_SQL}
   CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
   CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
+  CREATE INDEX IF NOT EXISTS idx_item_events_item_mail_owed
+    ON item_events(item_uid) WHERE mail = 'owed';
 `
 
-/** Runs the steps a file lacks; false when a newer Orca wrote it, so it must stay read-only. */
-export function migrateBotItems(db: SyncDatabase): boolean {
-  const version = Number(db.pragma('user_version', { simple: true }) ?? 0)
-  if (version > BOT_ITEMS_MIGRATIONS.length) {
-    return false
+const ACTIVE_ITEM_LINKS_TRIGGERS_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_active_item_links_uid
+    ON active_item_links(item_uid);
+  CREATE INDEX IF NOT EXISTS idx_active_item_links_pr_nocase
+    ON active_item_links(kind, ref COLLATE NOCASE) WHERE kind = 'pr';
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_link_insert
+  AFTER INSERT ON item_links
+  WHEN EXISTS (
+    SELECT 1 FROM items WHERE uid = NEW.item_uid AND status NOT IN ('done', 'canceled')
+  ) OR EXISTS (
+    SELECT 1 FROM item_events WHERE item_uid = NEW.item_uid AND mail = 'owed'
+  )
+  BEGIN
+    INSERT OR IGNORE INTO active_item_links(kind, ref, item_uid)
+    VALUES (NEW.kind, NEW.ref, NEW.item_uid);
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_link_delete
+  AFTER DELETE ON item_links
+  BEGIN
+    DELETE FROM active_item_links
+     WHERE kind = OLD.kind AND ref = OLD.ref AND item_uid = OLD.item_uid;
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_item_reopen
+  AFTER UPDATE OF status ON items
+  WHEN OLD.status IN ('done', 'canceled') AND NEW.status NOT IN ('done', 'canceled')
+  BEGIN
+    INSERT OR IGNORE INTO active_item_links(kind, ref, item_uid)
+    SELECT kind, ref, item_uid FROM item_links WHERE item_uid = NEW.uid;
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_item_close
+  AFTER UPDATE OF status ON items
+  WHEN OLD.status NOT IN ('done', 'canceled') AND NEW.status IN ('done', 'canceled')
+  BEGIN
+    DELETE FROM active_item_links
+     WHERE item_uid = NEW.uid
+       AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = NEW.uid AND mail = 'owed');
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_active_item_links_item_delete
+  AFTER DELETE ON items
+  BEGIN
+    DELETE FROM active_item_links WHERE item_uid = OLD.uid;
+  END;
+
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_owed;
+  CREATE TRIGGER trg_active_item_links_event_owed
+  AFTER INSERT ON item_events
+  WHEN NEW.mail = 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = NEW.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM active_item_links WHERE item_uid = NEW.item_uid LIMIT 1)
+  BEGIN
+    INSERT OR IGNORE INTO active_item_links(kind, ref, item_uid)
+    SELECT kind, ref, item_uid FROM item_links WHERE item_uid = NEW.item_uid;
+  END;
+
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_sent;
+  CREATE TRIGGER trg_active_item_links_event_sent
+  AFTER UPDATE OF mail ON item_events
+  WHEN OLD.mail = 'owed'
+    AND NEW.mail IS NOT 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = NEW.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = NEW.item_uid AND mail = 'owed')
+  BEGIN
+    DELETE FROM active_item_links WHERE item_uid = NEW.item_uid;
+  END;
+
+  DROP TRIGGER IF EXISTS trg_active_item_links_event_delete;
+  CREATE TRIGGER trg_active_item_links_event_delete
+  AFTER DELETE ON item_events
+  WHEN OLD.mail = 'owed'
+    AND EXISTS (SELECT 1 FROM items WHERE uid = OLD.item_uid AND status IN ('done', 'canceled'))
+    AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_uid = OLD.item_uid AND mail = 'owed')
+  BEGIN
+    DELETE FROM active_item_links WHERE item_uid = OLD.item_uid;
+  END;
+`
+
+/** Runs the steps a file lacks. A newer build's file gets none of this build's open-time DDL: its
+ *  schema is that build's, and an older trigger or index would undo it. */
+export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
+  const access = migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS)
+  if (access === 'current') {
+    ensureItemsAccountsColumn(db)
+    db.exec(BOT_ITEMS_INDEX_SQL)
+    ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
   }
-  for (let step = version; step < BOT_ITEMS_MIGRATIONS.length; step++) {
-    db.exec('BEGIN IMMEDIATE')
-    try {
-      db.exec(BOT_ITEMS_MIGRATIONS[step]!)
-      db.exec(`PRAGMA user_version = ${step + 1}`)
-      db.exec('COMMIT')
-    } catch (error) {
-      db.exec('ROLLBACK')
-      throw error
-    }
-  }
-  db.exec(BOT_ITEMS_INDEX_SQL)
-  return true
+  return access
 }
 
 export type BotItemSource = { kind: BotItemChatKind; title: string | null }
@@ -170,9 +280,13 @@ export type BotItemRecord = {
   uid: string
   number: number
   ownerBotId: string
+  assigneeKind: 'owner' | null
+  reassignEvent: number | null
   chatId: string
   source: BotItemSource
   madeBy: BotItemMadeBy | null
+  /** The teammates it is for, by Orca account, sorted; null: the owner's. */
+  actsForAccounts: readonly string[] | null
   title: string
   description: string | null
   doneMeans: string | null
@@ -213,4 +327,16 @@ export type BotItemMail = {
   ownerBotId: string
   chatId: string
   changes: { event: BotItemEventRecord; item: BotItemRecord }[]
+}
+
+export type BotItemReassignTarget =
+  | { kind: 'bot'; botId: string; name: string | null; chatId?: string; source?: BotItemSource }
+  | { kind: 'owner' }
+
+export type BotItemReassignOptions = {
+  note?: string
+  expectedVersion?: number
+  fromBotId?: string
+  fromBotName?: string | null
+  fromBotFolder?: string
 }

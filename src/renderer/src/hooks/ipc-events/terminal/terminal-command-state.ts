@@ -112,15 +112,16 @@ export function activateExistingLeafInLayout(
   layout: TerminalLayoutSnapshot | null | undefined,
   leafId: string,
   ptyId: string,
-  title?: string | null
+  title?: string | null,
+  options: { activateLeaf?: boolean } = {}
 ): TerminalLayoutSnapshot | null {
   if (!layout?.root || !collectLayoutLeafIdsInOrder(layout.root).includes(leafId)) {
     return null
   }
+  const activateLeaf = options.activateLeaf !== false
   return {
     ...layout,
-    activeLeafId: leafId,
-    expandedLeafId: null,
+    ...(activateLeaf ? { activeLeafId: leafId, expandedLeafId: null } : {}),
     ptyIdsByLeafId: { ...layout.ptyIdsByLeafId, [leafId]: ptyId },
     ...(title ? { titlesByLeafId: { ...layout.titlesByLeafId, [leafId]: title } } : {})
   }

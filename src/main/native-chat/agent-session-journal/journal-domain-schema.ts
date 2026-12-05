@@ -1,4 +1,7 @@
-export { migrateJournalDomainSchema } from './database/journal-domain-migrations'
+export {
+  JOURNAL_DOMAIN_SCHEMA_VERSION,
+  migrateJournalDomainSchema
+} from './database/journal-domain-migrations'
 
 /** journal_events.changes_json: identities only; readers load current rows for bodies. */
 export type JournalDomainEventChanges = {

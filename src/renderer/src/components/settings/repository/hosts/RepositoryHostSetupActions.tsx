@@ -3,12 +3,16 @@ import { useCloneFolderOverride } from '../../../sidebar/project-admission/clone
 import { getProjectCloneCheckTarget } from '../../../../store/projects/project-host-routing'
 import { Plus, X } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getProjectIdentityKey } from '../../../../../../shared/project/host-setup/project-host-setup-projection'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type {
   ProjectHostSetup,
-  ProjectHostSetupCreateResult,
   ProjectHostSetupResult
 } from '../../../../../../shared/project/project-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { HostCombobox } from '../../../host-picker/HostCombobox'
@@ -24,29 +28,7 @@ type RepositoryHostSetupActionsProps = {
   repoDisplayName: string
   selectedProjectHostSetup: ProjectHostSetup
   setupHostOptions: SetupHostOption[]
-  setupProjectExistingFolder: (args: {
-    projectId: string
-    hostId: ExecutionHostId
-    path: string
-    kind: 'git' | 'folder'
-    displayName: string
-  }) => Promise<ProjectHostSetupResult | null>
-  setupProjectClone: (args: {
-    projectId: string
-    hostId: ExecutionHostId
-    url: string
-    destination: string
-    folderName?: string
-    displayName: string
-  }) => Promise<ProjectHostSetupResult | null>
-  createProjectHostSetup: (args: {
-    projectId: string
-    hostId: ExecutionHostId
-    displayName: string
-    setupState: 'not-set-up'
-    setupMethod: 'provisioned'
-  }) => Promise<ProjectHostSetupCreateResult | null>
-  onSetupReady: (hostId: ExecutionHostId) => void
+  selectionKey: string
 }
 
 type SetupStep = 'choose' | 'existing' | 'clone' | 'planned'
@@ -55,12 +37,10 @@ export function RepositoryHostSetupActions({
   repoDisplayName,
   selectedProjectHostSetup,
   setupHostOptions,
-  setupProjectExistingFolder,
-  setupProjectClone,
-  createProjectHostSetup,
-  onSetupReady
+  selectionKey
 }: RepositoryHostSetupActionsProps): React.JSX.Element | null {
   const t = useTranslate()
+  const mounted = useMountedRef()
   const [isOpen, setIsOpen] = useState(false)
   const [step, setStep] = useState<SetupStep>('choose')
   const [selectedSetupHostId, setSelectedSetupHostId] = useState<ExecutionHostId | null>(null)
@@ -85,10 +65,6 @@ export function RepositoryHostSetupActions({
   const canUsePathActions =
     canUseSetupTargetHost && (setupTargetHostOption?.canUsePathActions ?? false)
 
-  if (setupHostOptions.length === 0) {
-    return null
-  }
-
   const resetFlow = (): void => {
     setIsOpen(false)
     setStep('choose')
@@ -99,12 +75,29 @@ export function RepositoryHostSetupActions({
     resetCloneFolder()
   }
 
+  const selectAddedCheckout = (
+    result: ProjectHostSetupResult,
+    startingSelection: AppState['settingsProjectSetupSelection']
+  ): void => {
+    const state = useAppStore.getState()
+    if (state.settingsProjectSetupSelection !== startingSelection) {
+      return
+    }
+    const { id, repoId, hostId } = result.setup
+    if (!isFolderRepo(result.repo) && getProjectIdentityKey(result.repo) === selectionKey) {
+      state.setSettingsProjectHostSelection(selectionKey, hostId, id)
+    } else if (mounted.current) {
+      state.openSettingsTarget({ pane: 'repo', repoId, hostId })
+    }
+  }
+
   const handleExistingFolder = async (): Promise<void> => {
     if (!setupTargetHostId || !canUsePathActions || !setupPath.trim()) {
       return
     }
     setIsSettingUp(true)
     try {
+      const { setupProjectExistingFolder, settingsProjectSetupSelection } = useAppStore.getState()
       const result = await setupProjectExistingFolder({
         projectId: selectedProjectHostSetup.projectId,
         hostId: setupTargetHostId,
@@ -114,7 +107,7 @@ export function RepositoryHostSetupActions({
       })
       if (result) {
         resetFlow()
-        onSetupReady(setupTargetHostId)
+        selectAddedCheckout(result, settingsProjectSetupSelection)
       }
     } finally {
       setIsSettingUp(false)
@@ -127,6 +120,7 @@ export function RepositoryHostSetupActions({
     }
     setIsCloning(true)
     try {
+      const { setupProjectClone, settingsProjectSetupSelection } = useAppStore.getState()
       if (await checkCloneFolderTaken(getProjectCloneCheckTarget(setupTargetHostId))) {
         return
       }
@@ -138,7 +132,7 @@ export function RepositoryHostSetupActions({
       })
       if (result) {
         resetFlow()
-        onSetupReady(setupTargetHostId)
+        selectAddedCheckout(result, settingsProjectSetupSelection)
       }
     } finally {
       setIsCloning(false)
@@ -151,7 +145,7 @@ export function RepositoryHostSetupActions({
     }
     setIsCreatingPendingSetup(true)
     try {
-      const result = await createProjectHostSetup({
+      const result = await useAppStore.getState().createProjectHostSetup({
         projectId: selectedProjectHostSetup.projectId,
         hostId: setupTargetHostId,
         displayName: repoDisplayName,
@@ -168,28 +162,24 @@ export function RepositoryHostSetupActions({
 
   if (!isOpen) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/20 p-3">
-        <div className="min-w-0 space-y-1">
-          <Label className="text-sm font-semibold">
-            {t('auto.components.settings.RepositoryPane.hostAvailability', 'Host availability')}
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryPane.hostAvailabilityHelp',
-              'Add this same project on another connected host.'
-            )}
-          </p>
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)}>
+      <div data-settings-row="" className="py-1.5">
+        <Button
+          type="button"
+          variant="ghost-inset"
+          size="sm"
+          className="w-full justify-start"
+          disabled={setupHostOptions.length === 0}
+          onClick={() => setIsOpen(true)}
+        >
           <Plus className="size-4" />
-          {t('auto.components.settings.RepositoryPane.addToAnotherHost', 'Add to another host')}
+          {t('settings.projects.addToAnotherHost', 'Add to another host…')}
         </Button>
       </div>
     )
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-background p-3">
+    <div data-settings-row="" className="space-y-3 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <Label className="text-sm font-semibold">

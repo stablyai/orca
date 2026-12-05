@@ -41,7 +41,7 @@ describe('Waiting items', () => {
 
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {
     const db = new SyncDatabase(':memory:')
-    for (const [step, sql] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {
+    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {
       db.exec(sql)
       db.exec(`PRAGMA user_version = ${step + 1}`)
     }
@@ -49,7 +49,7 @@ describe('Waiting items', () => {
         last_event_id, last_activity_at, created_at, updated_at, others_last_event_id, snoozed_until)
       VALUES ('u1', 7, 'bot', 'home', '{"kind":"home"}', 'Old', 'needs_you', 3, 9, 100, 50, 100, 8, 500)`)
     db.exec(`INSERT INTO item_links VALUES ('u1', 'pr', 'acme/app#1', 2)`)
-    expect(migrateBotItems(db)).toBe(true)
+    expect(migrateBotItems(db)).toBe('current')
     const store = new BotItemsStore(db, false)
     stores.push(store)
     expect(store.get('u1')).toMatchObject({

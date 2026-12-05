@@ -217,6 +217,14 @@ export function liveTabTitleStoreFor(store: StoreKeySource): LiveTabTitleStore {
   return keyed
 }
 
+/** The layer this store's title writes use; a wrapper of the app store (a paired server's frame
+ *  sync) has none of its own, and its writes go to the app store's. */
+export function shownLiveTitleStore(store: StoreKeySource): LiveTabTitleStore {
+  return (
+    storesByOwner.get(ownerKey(store)) ?? getAppLiveTabTitleStore() ?? liveTabTitleStoreFor(store)
+  )
+}
+
 export function getAppLiveTabTitleStore(): LiveTabTitleStore | null {
   return boundAppStore ? liveTabTitleStoreFor(boundAppStore) : null
 }

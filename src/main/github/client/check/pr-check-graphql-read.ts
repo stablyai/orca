@@ -1,0 +1,118 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
+import {
+  githubHostExecOptions,
+  githubRepositoryWebHost
+} from '../../repositories/github-repository-host'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
+import type { GhExecOptions } from '../github-exec-scope'
+
+export type GitHubGraphQLResponse = { payload: unknown; failure?: { error: unknown } }
+
+export async function readGitHubGraphQLResponse(
+  repository: GitHubApiRepository,
+  options: GhExecOptions,
+  query: string,
+  variableArgs: string[]
+): Promise<GitHubGraphQLResponse> {
+  noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
+  const args = [
+    'api',
+    'graphql',
+    '-f',
+    `query=${query}`,
+    '-f',
+    `owner=${repository.owner}`,
+    '-f',
+    `repo=${repository.repo}`,
+    ...variableArgs
+  ]
+  let stdout: string
+  let failure: { error: unknown } | undefined
+  try {
+    stdout = (await ghExecFileAsync(args, { ...options, ...githubHostExecOptions(repository) }))
+      .stdout
+  } catch (error) {
+    failure = { error }
+    stdout = extractExecError(error).stdout
+  }
+  try {
+    return { payload: JSON.parse(stdout), failure }
+  } catch {
+    return { payload: undefined, failure }
+  }
+}
+
+// Why: old GHES schemas lack WorkflowRun.event or Workflow.databaseId, and some tokens are denied
+// workflowRun. Those credentials (by host) read checks without it, so superseded runs stay.
+const credentialsWithoutWorkflowRunByHost = new Map<string, Set<string>>()
+// Hashing the environment costs about 1 ms, so each continuation page reuses its read's hash.
+const credentialByOptions = new WeakMap<GhExecOptions, string>()
+
+function credentialScope(options: GhExecOptions): string {
+  let scope = credentialByOptions.get(options)
+  if (scope === undefined) {
+    const { signal: _signal, host: _host, ...execOptions } = options
+    scope = codeHostReadExecutionScope(execOptions)
+    credentialByOptions.set(options, scope)
+  }
+  return scope
+}
+
+const MISSING_WORKFLOW_RUN_FIELD =
+  /Field '(?:workflowRun|event|workflow|databaseId)' doesn't exist on type '(?:CheckSuite|WorkflowRun|Workflow)'/
+const graphQLErrorsSchema = lazyZodSchema(() =>
+  z.object({
+    errors: z
+      .array(
+        z.object({
+          type: z.string().nullish(),
+          message: z.string().nullish(),
+          path: z.array(z.union([z.string(), z.number()])).nullish()
+        })
+      )
+      .nullish()
+  })
+)
+
+function workflowRunUnavailable({ payload, failure }: GitHubGraphQLResponse): boolean {
+  // gh exits nonzero whenever the response carries GraphQL errors.
+  if (!failure) {
+    return false
+  }
+  const parsed = graphQLErrorsSchema.safeParse(payload)
+  const errors = parsed.success ? (parsed.data.errors ?? []) : []
+  return (
+    errors.length > 0 &&
+    errors.every(
+      ({ type, message, path }) =>
+        (type === 'FORBIDDEN' && path?.includes('workflowRun')) ||
+        MISSING_WORKFLOW_RUN_FIELD.test(message ?? '')
+    )
+  )
+}
+
+/** Reads with `checkSuite.workflowRun` selected, once retrying without it when the host schema
+ *  or credential rejects it; later reads with that host and credential skip it. */
+export async function readWithWorkflowRunFallback(
+  repository: GitHubApiRepository,
+  options: GhExecOptions,
+  read: (withWorkflowRun: boolean) => Promise<GitHubGraphQLResponse>
+): Promise<GitHubGraphQLResponse> {
+  const host = githubRepositoryWebHost(repository).toLowerCase()
+  if (credentialsWithoutWorkflowRunByHost.get(host)?.has(credentialScope(options))) {
+    return read(false)
+  }
+  const response = await read(true)
+  if (!workflowRunUnavailable(response)) {
+    return response
+  }
+  const denied = credentialsWithoutWorkflowRunByHost.get(host) ?? new Set<string>()
+  denied.add(credentialScope(options))
+  credentialsWithoutWorkflowRunByHost.set(host, denied)
+  return read(false)
+}

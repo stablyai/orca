@@ -4,6 +4,7 @@ import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { isWslDirectGitReadCommand } from '../../../../shared/git/commands/git-command-classification'
+import { withFetchSkipAutoMaintenanceArgs } from '../../../../shared/git/fetch/git-fetch-auto-maintenance'
 import {
   disableWslGitReadEnvironment,
   getWslGitReadEnvironment,
@@ -21,9 +22,19 @@ import {
 } from './wsl-command-resolution'
 import type { GitExecOptions } from '../git-exec-options'
 
+function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
+  return options.timeout !== undefined || options.signal !== undefined
+    ? withFetchSkipAutoMaintenanceArgs(args)
+    : args
+}
+
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.
 function wslGitArgs(args: string[], options: GitExecOptions): string[] {
-  return withWslWindowsCheckoutGitConfig(args, options.cwd, options.wslDistro)
+  return withWslWindowsCheckoutGitConfig(
+    spawnGitArgs(args, options),
+    options.cwd,
+    options.wslDistro
+  )
 }
 
 export function resolveGitCommand(
@@ -36,7 +47,7 @@ export function resolveGitCommand(
     // Why: WSL Git resolves a Windows-authored linked-worktree pointer relative to cwd.
     return {
       binary: resolveWindowsPathExecutable('git', options.env),
-      args,
+      args: spawnGitArgs(args, options),
       cwd: options.cwd,
       wsl: null,
       wslMode: null

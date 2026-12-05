@@ -13,12 +13,17 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'port-scan-command-worker-entry',
   'command-path-directory-worker-entry',
   'worker-thread-child-process-entry',
-  ...(['usage-scan', 'workspace-space-scan'] as const).map((n) => `${n}-worker-entry` as const),
+  ...(['usage-scan', 'workspace-space-scan', 'worktree-stat'] as const).map(
+    (n) => `${n}-worker-entry` as const
+  ),
   'codex-history-disk-usage-worker-entry',
   'codex-account-copies-worker-entry',
   'codex-rollout-history-references-worker-entry',
   'codex-project-trust-worker-entry',
+  'claude-conversation-fork-worker-entry',
   'claude-profile-setup-worker-entry',
+  'google-pdf-text-worker-entry',
   ...(['backup', 'writer'] as const).map((kind) => `profile-state-${kind}-worker-entry` as const),
-  'plugin-source-transpile-worker-entry'
+  'plugin-source-transpile-worker-entry',
+  'worktree-catalog-worker-entry'
 ] as const

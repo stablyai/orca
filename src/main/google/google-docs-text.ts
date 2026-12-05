@@ -101,6 +101,7 @@ const TabSchema: z.ZodType<Tab> = lazyZodSchema(() =>
 export const DocumentSchema = lazyZodSchema(() =>
   z.object({
     documentId: z.string(),
+    revisionId: z.string().optional(),
     title: z.string().default(''),
     tabs: z.array(TabSchema).default([]),
     body: Segment.optional()
@@ -221,21 +222,30 @@ export function documentTexts(doc: GoogleDocument): DocText[] {
               collect(cell.content ?? [])
             }
           }
-          const found: DocText = {
-            ...(tabId ? { tabId } : {}),
-            text: '',
-            at: [],
-            body: segment.body
-          }
+          let found: DocText | undefined
           for (const part of element.paragraph?.elements ?? []) {
-            const content = part.textRun?.content ?? ''
+            // An image, footnote or other non-text element breaks an exact text match.
+            if (!part.textRun) {
+              found = undefined
+              continue
+            }
+            const content = part.textRun.content ?? ''
+            if (!content) {
+              continue
+            }
+            if (!found) {
+              found = {
+                ...(tabId ? { tabId } : {}),
+                text: '',
+                at: [],
+                body: segment.body
+              }
+              texts.push(found)
+            }
             found.text += content
             for (let i = 0; i < content.length; i++) {
               found.at.push((part.startIndex ?? 0) + i)
             }
-          }
-          if (found.text) {
-            texts.push(found)
           }
         }
       }
