@@ -7,6 +7,7 @@ import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import type { useMobileChatHandoff } from './native-chat/history/use-mobile-chat-handoff'
 import { MobileSessionHeaderMoreMenu } from './MobileSessionHeaderMoreMenu'
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
@@ -36,13 +37,15 @@ export function MobileSessionHeader({
   controller,
   summaries,
   sidebar,
-  connectionIssue
+  connectionIssue,
+  handoff
 }: {
   controller: MobileSessionController
   summaries: MobileSessionTabSummaryChannel
   sidebar: MobileSessionSidebar
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
+  handoff: ReturnType<typeof useMobileChatHandoff>
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -223,6 +226,7 @@ export function MobileSessionHeader({
         controller={controller}
         anchorRef={botItems ? titleRef : moreRef}
         align={botItems ? 'center' : 'end'}
+        handoff={handoff}
       />
     </View>
   )
