@@ -247,6 +247,28 @@ export function botItemHostWaitingAsk(item: BotItemWaitingView): string | null {
   return item.waitingAsk ?? (item.status === 'needs_you' ? (item.question?.eventId ?? null) : null)
 }
 
+/** Where one past ask stands: `past` when its replies can't be read or it ended unanswered. */
+export type BotItemAskState = 'waiting' | 'answered' | 'replaced' | 'past'
+
+export function botItemAskState(
+  item: BotItemWaitingView,
+  events: readonly BotItemEvent[],
+  askId: string
+): BotItemAskState {
+  const entry = botItemQuestionPairing(item, events).questions.get(askId)
+  if (botItemWaitingAsk(item, events)?.askId === askId) {
+    return 'waiting'
+  }
+  if (!entry) {
+    // Its event is on an earlier page: only the host's own read can still say it waits.
+    return botItemHostWaitingAsk(item) === askId ? 'waiting' : 'past'
+  }
+  if (entry.answers.every(Boolean) || entry.ended === 'skipped') {
+    return 'answered'
+  }
+  return entry.ended === 'replaced' || entry.waiting ? 'replaced' : 'past'
+}
+
 /** An item as a client reads it: the host's own waiting ask and question, where it sent them. */
 type BotItemWaitingView = Pick<BotItem, 'status'> &
   Partial<Pick<BotItem, 'question' | 'waitingAsk'>>
