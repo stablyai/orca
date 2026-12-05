@@ -7,7 +7,7 @@ import { isCursorUsageBucket } from '../../../../../shared/agent-usage/rate-limi
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
+import { formatRateLimitWindowChipLabel } from '../usage/rate-limit-window-localized-label'
 import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
 
 export type StatusBarUsageSection = {
