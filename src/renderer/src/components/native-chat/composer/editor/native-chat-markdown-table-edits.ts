@@ -1,9 +1,8 @@
 import {
-  canBeRow,
   renderTableRow,
   splitTableCells
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
-import { fencedLineStarts } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
 import type { MarkdownFormatEdit } from './native-chat-markdown-format'
 
 export type TableOperation =
@@ -15,43 +14,33 @@ export type TableOperation =
   | 'deleteColumn'
   | 'deleteTable'
 
-type Table = { first: number; separator: number; last: number }
+/** A row's list indent or quote markers, kept apart from its cells. */
+type Row = { prefix: string; body: string }
 
-type RowPlan = { lines: string[]; caretLine: number }
+type Table = { first: number; rows: Row[] }
 
-const SEPARATOR_CELL = /^:?-+:?$/
+type RowPlan = { rows: Row[]; caretLine: number }
 
-// A heading, list item or code line with a pipe in it is its own block, not a row.
-function isTableLine(line: string | undefined): boolean {
-  return line !== undefined && line.includes('|') && canBeRow(line)
-}
+// The delimiter row, under the header.
+const SEPARATOR = 1
+const CONTINUATION_PREFIX = /^[ \t>]*/
 
-function isSeparatorLine(line: string): boolean {
-  return splitTableCells(line).every((cell) => SEPARATOR_CELL.test(cell))
-}
-
-/** The table holding line `caret`: a header, its delimiter row, and the body rows under it. */
-function tableAt(lines: readonly string[], caret: number): Table | null {
-  if (!isTableLine(lines[caret])) {
-    return null
+/** The table holding line `caret`, as the parser bounds it. */
+function tableAt(text: string, lines: readonly string[], caret: number): Table | null {
+  for (const node of markdownNodes(text)) {
+    const { start, end } = node.position!
+    if (node.type !== 'table' || caret < start.line - 1 || caret > end.line - 1) {
+      continue
+    }
+    const first = start.line - 1
+    const rows = lines.slice(first, end.line).map((line, index) => {
+      // Only the header can share its line with the marker of the list item holding it.
+      const length = index === 0 ? start.column - 1 : CONTINUATION_PREFIX.exec(line)![0].length
+      return { prefix: line.slice(0, length), body: line.slice(length) }
+    })
+    return { first, rows }
   }
-  let first = caret
-  while (first > 0 && isTableLine(lines[first - 1])) {
-    first--
-  }
-  const separator = first + 1
-  if (
-    separator >= lines.length ||
-    !isTableLine(lines[separator]) ||
-    !isSeparatorLine(lines[separator])
-  ) {
-    return null
-  }
-  let last = separator
-  while (last < lines.length - 1 && isTableLine(lines[last + 1])) {
-    last++
-  }
-  return { first, separator, last }
+  return null
 }
 
 /** Index of the cell the caret sits in, counted from the line's first cell. */
@@ -68,76 +57,57 @@ function cellIndexAt(line: string, offset: number): number {
   return Math.max(0, pipes - (line.trimStart().startsWith('|') ? 1 : 0))
 }
 
-function planRowInsert(
-  lines: string[],
-  table: Table,
-  caret: number,
-  above: boolean
-): RowPlan | null {
-  const columns = splitTableCells(lines[table.first]).length
-  const row = renderTableRow(Array(columns).fill(''))
-  if (above) {
-    // The header and delimiter rows cannot have a row above them.
-    if (caret <= table.separator) {
-      return null
-    }
-    return {
-      lines: [...lines.slice(0, caret), row, ...lines.slice(caret)],
-      caretLine: caret
-    }
-  }
-  // Below the delimiter row, a new row is the first body row.
-  const after = caret <= table.separator ? table.separator : caret
-  return {
-    lines: [...lines.slice(0, after + 1), row, ...lines.slice(after + 1)],
-    caretLine: after + 1
-  }
-}
-
-function planRowDelete(lines: string[], table: Table, caret: number): RowPlan | null {
-  if (caret <= table.separator) {
+function planRowInsert(table: Table, caret: number, above: boolean): RowPlan | null {
+  const { rows } = table
+  // The header and delimiter rows cannot have a row above them.
+  if (above && caret <= SEPARATOR) {
     return null
   }
-  const next = lines.filter((_, index) => index !== caret)
-  return { lines: next, caretLine: Math.min(caret, next.length - 1) }
+  // Below the delimiter row, a new row is the first body row.
+  const at = above ? caret : Math.max(caret, SEPARATOR) + 1
+  const columns = splitTableCells(rows[0].body).length
+  const row = { prefix: rows[SEPARATOR].prefix, body: renderTableRow(Array(columns).fill('')) }
+  return { rows: [...rows.slice(0, at), row, ...rows.slice(at)], caretLine: at }
+}
+
+function planRowDelete(table: Table, caret: number): RowPlan | null {
+  if (caret <= SEPARATOR) {
+    return null
+  }
+  const rows = table.rows.filter((_, index) => index !== caret)
+  return { rows, caretLine: Math.min(caret, rows.length - 1) }
 }
 
 function planColumnInsert(
-  lines: string[],
   table: Table,
   caretLine: number,
   caretCell: number,
   side: 'left' | 'right'
 ): RowPlan {
-  const next = lines.map((line, index) => {
-    const cells = splitTableCells(line)
+  const rows = table.rows.map(({ prefix, body }, index) => {
+    const cells = splitTableCells(body)
     const at = Math.min(side === 'left' ? caretCell : caretCell + 1, cells.length)
-    const fill = index === table.separator ? '---' : ''
-    return renderTableRow([...cells.slice(0, at), fill, ...cells.slice(at)])
+    const fill = index === SEPARATOR ? '---' : ''
+    return { prefix, body: renderTableRow([...cells.slice(0, at), fill, ...cells.slice(at)]) }
   })
-  return { lines: next, caretLine }
+  return { rows, caretLine }
 }
 
-function planColumnDelete(
-  lines: string[],
-  table: Table,
-  caretLine: number,
-  caretCell: number
-): RowPlan | null {
-  const columns = splitTableCells(lines[table.first]).length
+function planColumnDelete(table: Table, caretLine: number, caretCell: number): RowPlan | null {
+  const columns = splitTableCells(table.rows[0].body).length
   if (columns <= 1) {
     return null
   }
   const column = Math.min(caretCell, columns - 1)
   // A row too short to reach the column keeps every cell it has.
-  const next = lines.map((line) =>
-    renderTableRow(splitTableCells(line).filter((_, index) => index !== column))
-  )
-  return { lines: next, caretLine }
+  const rows = table.rows.map(({ prefix, body }) => ({
+    prefix,
+    body: renderTableRow(splitTableCells(body).filter((_, index) => index !== column))
+  }))
+  return { rows, caretLine }
 }
 
 function planFor(
-  lines: string[],
   table: Table,
   caretLine: number,
   caretCell: number,
@@ -145,17 +115,17 @@ function planFor(
 ): RowPlan | null {
   switch (operation) {
     case 'insertRowAbove':
-      return planRowInsert(lines, table, caretLine, true)
+      return planRowInsert(table, caretLine, true)
     case 'insertRowBelow':
-      return planRowInsert(lines, table, caretLine, false)
+      return planRowInsert(table, caretLine, false)
     case 'insertColumnLeft':
-      return planColumnInsert(lines, table, caretLine, caretCell, 'left')
+      return planColumnInsert(table, caretLine, caretCell, 'left')
     case 'insertColumnRight':
-      return planColumnInsert(lines, table, caretLine, caretCell, 'right')
+      return planColumnInsert(table, caretLine, caretCell, 'right')
     case 'deleteRow':
-      return planRowDelete(lines, table, caretLine)
+      return planRowDelete(table, caretLine)
     case 'deleteColumn':
-      return planColumnDelete(lines, table, caretLine, caretCell)
+      return planColumnDelete(table, caretLine, caretCell)
   }
 }
 
@@ -175,46 +145,34 @@ export function tableEdit(
 ): MarkdownFormatEdit | null {
   const lines = text.split('\n')
   const caretLine = text.slice(0, caretOffset).split('\n').length - 1
-  // Pipes inside a fence are code, so they are blanked before the table is looked for.
-  const code = fencedLineStarts(text)
-  const table = tableAt(
-    lines.map((line, index) => (code.has(lineOffset(lines, index)) ? '' : line)),
-    caretLine
-  )
+  const table = tableAt(text, lines, caretLine)
   if (table === null) {
     return null
   }
   const blockStart = lineOffset(lines, table.first)
-  const tableLines = lines.slice(table.first, table.last + 1)
+  const tableLines = lines.slice(table.first, table.first + table.rows.length)
   const blockEnd = blockStart + tableLines.join('\n').length
   if (operation === 'deleteTable') {
-    // The table's own newline goes with it, so no empty line is left behind.
+    // A list marker before the header stays; the table's own newline goes with it.
+    const { prefix } = table.rows[0]
+    const from = blockStart + (/[^ \t>]/.test(prefix) ? prefix.length : 0)
     const to = blockEnd + (text[blockEnd] === '\n' ? 1 : 0)
-    return {
-      from: blockStart,
-      to,
-      insert: '',
-      selectionStart: blockStart,
-      selectionEnd: blockStart
-    }
+    return { from, to, insert: '', selectionStart: from, selectionEnd: from }
   }
+  const local = caretLine - table.first
   const lineStart = text.lastIndexOf('\n', caretOffset - 1) + 1
-  const caretCell = cellIndexAt(lines[caretLine], caretOffset - lineStart)
-  const local: Table = {
-    first: 0,
-    separator: table.separator - table.first,
-    last: table.last - table.first
-  }
-  const plan = planFor(tableLines, local, caretLine - table.first, caretCell, operation)
+  const { prefix, body } = table.rows[local]
+  const caretCell = cellIndexAt(body, Math.max(0, caretOffset - lineStart - prefix.length))
+  const plan = planFor(table, local, caretCell, operation)
   if (plan === null) {
     return null
   }
-  const caretAt =
-    blockStart + lineOffset(plan.lines, plan.caretLine) + plan.lines[plan.caretLine].length
+  const next = plan.rows.map((row) => row.prefix + row.body)
+  const caretAt = blockStart + lineOffset(next, plan.caretLine) + next[plan.caretLine].length
   return {
     from: blockStart,
     to: blockEnd,
-    insert: plan.lines.join('\n'),
+    insert: next.join('\n'),
     selectionStart: caretAt,
     selectionEnd: caretAt
   }

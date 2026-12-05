@@ -48,7 +48,7 @@ function isDelimiterFor(header: string, row: string): boolean {
 }
 
 /** Whether the line could be a header or a row: not blank, another block, or indented code. */
-export function canBeRow(line: string): boolean {
+function canBeRow(line: string): boolean {
   return (
     line.trim() !== '' &&
     columns(leadingSpace(line)) < 4 &&

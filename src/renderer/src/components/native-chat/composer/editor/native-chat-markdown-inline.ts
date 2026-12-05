@@ -11,13 +11,6 @@ const WRAP_MARKERS: Record<WrapCommand, string> = {
 
 // The list, heading and quote markers a line's inline style has to go after.
 const LINE_LEAD = /^[ \t]*(?:(?:(?:[-*+]|\d{1,9}[.)]) (?:\[[ xX]\] )?|#{1,6} |>) *)*/
-const LINK = /\[([^\]]*)\]\([^)]*\)/g
-const PAIRED_MARKER = /(\*\*|~~)(.+?)\1/g
-// A star beside a space opens or closes nothing, so "2 * 3 * 4" keeps its stars.
-const ITALIC = /\*(?![\s*])(.+?)(?<![\s*])\*/g
-// A code span's fence is the same run of backticks on both sides.
-const CODE_SPAN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g
-const HELD_CODE = /(\d+)/g
 
 function runEnding(text: string, char: string): number {
   let count = 0
@@ -144,27 +137,11 @@ export function wrapEdit(
   end: number,
   command: WrapCommand
 ): MarkdownFormatEdit {
-  return text.slice(start, end).includes('\n')
-    ? wrapLines(text, start, end, command)
-    : wrapOne(text, start, end, command)
-}
-
-/** Out of its fence, a pair of stars or tildes would format the code's text, so they are escaped. */
-function literalText(code: string): string {
-  const body = /^ .*[^ ].* $/.test(code) ? code.slice(1, -1) : code
-  return body.search(ITALIC) !== -1 || /~~.+?~~/.test(body) ? body.replace(/[*~]/g, '\\$&') : body
-}
-
-export function clearInline(text: string): string {
-  // Code is set aside first, so its characters are never read as markers.
-  const code: string[] = []
-  const held = text.replace(CODE_SPAN, (_span, _fence, body: string) => {
-    code.push(literalText(body))
-    return `${code.length - 1}`
-  })
-  return held
-    .replace(LINK, '$1')
-    .replace(PAIRED_MARKER, '$2')
-    .replace(ITALIC, '$1')
-    .replace(HELD_CODE, (_held, index) => code[Number(index)])
+  const selected = text.slice(start, end)
+  if (selected.includes('\n')) {
+    return wrapLines(text, start, end, command)
+  }
+  // A marker beside a space opens or closes nothing, so the outer spaces stay outside.
+  const from = start + selected.length - selected.trimStart().length
+  return wrapOne(text, from, from + selected.trim().length, command)
 }

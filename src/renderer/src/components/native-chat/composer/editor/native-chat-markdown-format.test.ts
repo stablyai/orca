@@ -86,6 +86,35 @@ describe('markdown formatting round trips', () => {
     )
   })
 
+  it('takes a table to be what the markdown parser takes it to be', () => {
+    const run = (text: string, command: 'tableDelete' | 'tableInsertColumnRight') =>
+      applyEdit(text, markdownFormatEdit(text, text.indexOf('a'), text.indexOf('a'), command))
+    expect(run('| a |\n| --- |\n<div>keep | this</div>', 'tableDelete')).toBe(
+      '<div>keep | this</div>'
+    )
+    expect(run('| a |\n| --- |\nrow', 'tableDelete')).toBe('')
+    expect(run('| a | b |\n| --- |\n| x |', 'tableDelete')).toBe('| a | b |\n| --- |\n| x |')
+    expect(run('- item\n\n  | a |\n  | --- |\n  | x |', 'tableInsertColumnRight')).toBe(
+      '- item\n\n  | a |  |\n  | --- | --- |\n  | x |  |'
+    )
+  })
+
+  it('clears only what the parser reads as formatting', () => {
+    const clear = (text: string) =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, 'clearFormatting'))
+    const fenced = '```\nconst s = "**secret**";\n```'
+    expect(clear(fenced)).toBe(fenced)
+    expect(clear('\\*literal\\* and **bold**')).toBe('\\*literal\\* and bold')
+    expect(clear('[x](https://example.com/a(b)c) ***both***')).toBe('x both')
+  })
+
+  it('styles and fences a selection so that it still parses', () => {
+    const run = (text: string, command: 'bold' | 'codeBlock') =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
+    expect(run('hello ', 'bold')).toBe('**hello** ')
+    expect(run('a\n```\nb', 'codeBlock')).toBe('````\na\n```\nb\n````')
+  })
+
   it('carries a list on from the numbered item above at the same level', () => {
     const below = (text: string) =>
       applyEdit(text, markdownFormatEdit(text, text.length, text.length, 'numberedList'))
@@ -147,9 +176,9 @@ describe('markdown formatting round trips', () => {
   })
 
   it('deletes the whole table with its line', () => {
-    const text = 'x\n| a |\n| --- |\n| 1 |\ny'
+    const text = 'x\n| a |\n| --- |\n| 1 |\n\ny'
     const edit = markdownFormatEdit(text, 4, 4, 'tableDelete')
-    expect(applyEdit(text, edit)).toBe('x\ny')
+    expect(applyEdit(text, edit)).toBe('x\n\ny')
   })
 
   it('leaves the header row in place when asked to delete it', () => {

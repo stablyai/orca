@@ -123,6 +123,8 @@ describe('markdown line edits', () => {
     expect(lineBreak('> a\n> |')).toBe('> a\n|')
     expect(lineBreak('>|')).toBe('|')
     expect(lineBreak('|> a')).toBeNull()
+    // A tab makes indented code, so this is not an empty quote to remove.
+    expect(lineBreak('\t>|')).toBeNull()
     expect(enter('> a|')).toBeNull()
   })
 

@@ -1,5 +1,6 @@
 import { renderTableRow } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
-import { clearInline, wrapEdit } from './native-chat-markdown-inline'
+import { clearInlineEdit } from './native-chat-markdown-clear'
+import { wrapEdit } from './native-chat-markdown-inline'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
 import {
   edit,
@@ -148,7 +149,12 @@ function codeBlockEdit(text: string, start: number, end: number): MarkdownFormat
   if (start === end) {
     return insertBlock(text, start, end, '```\n\n```\n', 4, 0)
   }
-  return transformLines(text, start, end, (lines) => ['```', ...lines, '```'])
+  return transformLines(text, start, end, (lines) => {
+    // The fence is longer than any run of backticks that could close it from inside.
+    const runs = lines.join('\n').match(/`{3,}/g) ?? []
+    const fence = '`'.repeat(Math.max(2, ...runs.map((run) => run.length)) + 1)
+    return [fence, ...lines, fence]
+  })
 }
 
 /**
@@ -196,9 +202,7 @@ export function markdownFormatEdit(
     case 'tableDeleteColumn':
     case 'tableDelete':
       return tableCommandEdit(text, start, end, command)
-    case 'clearFormatting': {
-      const cleared = clearInline(text.slice(start, end))
-      return edit(start, end, cleared, start, start + cleared.length)
-    }
+    case 'clearFormatting':
+      return clearInlineEdit(text, start, end)
   }
 }

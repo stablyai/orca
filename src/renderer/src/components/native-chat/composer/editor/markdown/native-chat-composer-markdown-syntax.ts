@@ -51,6 +51,19 @@ export type CodeBlock = {
 export type MarkdownChunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
+
+/** Every node of the text as the preview reads it, parents before their children. */
+export function markdownNodes(text: string): Nodes[] {
+  const nodes: Nodes[] = [parser.parse(text)]
+  for (let at = 0; at < nodes.length; at++) {
+    const node = nodes[at]
+    if ('children' in node) {
+      nodes.push(...node.children)
+    }
+  }
+  return nodes
+}
+
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
 const MAX_PARSED_BLOCK = 5_000
 // Emphasis matching grows faster than the text with many delimiters, as does redrawing their runs.
