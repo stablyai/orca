@@ -35,7 +35,7 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
   const bot: Bot = {
     id: 'bot',
     name: 'Triage',
-    hostId,
+    hostId: 'local',
     folder: '/work/triage',
     folderWorkspaceId: 'bot-home',
     agent: 'claude',
@@ -78,9 +78,9 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
     }
   })
 
-  await expect(openConnectorPageIn('local', bot, url, new AbortController().signal)).resolves.toBe(
-    true
-  )
+  await expect(
+    openConnectorPageIn('local', { id: bot.id, hostId }, url, new AbortController().signal)
+  ).resolves.toBe(true)
   const state = useAppStore.getState()
   const tab = state.browserTabsByWorktree[workspaceId]?.[0]
   assert(tab)

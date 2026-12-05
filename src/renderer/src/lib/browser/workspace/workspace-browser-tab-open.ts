@@ -219,15 +219,13 @@ export async function openWorkspaceBrowserTab(
   ) {
     throw hostUnavailableFailure(presentation.error, 'workspace host does not own its runtime')
   }
-  if (request.browseFromThisDevice && expectedEnvironmentId === null && host?.kind === 'runtime') {
-    return createClientBrowserTab(state, request, LOCAL_EXECUTION_HOST_ID, presentation, host.id)
-  }
   // Preserve desktop-provider behavior only for opted-in sources and SSH-deployed servers.
   if (
-    (expectedEnvironmentId === null ||
+    (request.browseFromThisDevice && expectedEnvironmentId === null && host?.kind === 'runtime') ||
+    ((expectedEnvironmentId === null ||
       sshDeploymentClientRoute ||
       (request.allowClientBrowserFallback && runtimeOwnerRoute)) &&
-    availability.provider === 'local-client'
+      availability.provider === 'local-client')
   ) {
     const localHostId = host && host.kind !== 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
     const ownerHostId =
