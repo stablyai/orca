@@ -19,6 +19,9 @@ export type ActiveWorkspaceContext = {
   path: string
   branch: string
   displayName: string
+  /** The paired server's environment id, set only when a paired server answered for a runtime
+   *  host; `worktreeId` is then that server's raw id, which `workspace.list` spells with it. */
+  runtimeEnvironmentId?: string
 }
 
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
@@ -69,10 +72,11 @@ export async function resolveRemoteWorkspaceContext(
   worktreeId: string,
   hostId?: ExecutionHostId
 ): Promise<ActiveWorkspaceContext | null> {
-  if (paired && hostId && parseExecutionHostId(hostId)?.kind === 'runtime') {
+  const runtimeHost = hostId ? parseExecutionHostId(hostId) : null
+  if (paired && hostId && runtimeHost?.kind === 'runtime') {
     const context = await paired.workspaceContext(hostId, worktreeId).catch(() => null)
     if (context) {
-      return context
+      return { ...context, runtimeEnvironmentId: runtimeHost.environmentId }
     }
   }
   return resolveStoredWorkspaceContext(store, worktreeId, hostId)

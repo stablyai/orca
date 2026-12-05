@@ -81,6 +81,8 @@ export function renderPluginHostApiReference(): string {
           spec.paramsSince ?? {}
         )
           .map(([param, minor]) => ` (\`${param}\`: ${version(minor)})`)
+          .join('')}${Object.entries(spec.extendedSince ?? {})
+          .map(([field, minor]) => ` (\`${field}\` extended: ${version(minor)})`)
           .join(
             ''
           )}${spec.deprecatedSince === undefined ? '' : ` (deprecated ${version(spec.deprecatedSince)})`} | ${spec.summary} |`

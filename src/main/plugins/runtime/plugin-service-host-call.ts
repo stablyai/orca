@@ -23,6 +23,7 @@ import type {
   PluginSurface
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
+import { getPluginPairedRuntimeHosts } from '../workers/host-api/plugin-paired-runtime-hosts'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
 type PluginHostCallRuntime = {
@@ -126,6 +127,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             desktop: input.desktop,
             panels: input.panels,
             renderer: getPluginHostRendererActions(),
+            pairedRuntimes: getPluginPairedRuntimeHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
             appearance: input.sinks.appearance,

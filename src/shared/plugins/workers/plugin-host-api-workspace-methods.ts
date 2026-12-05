@@ -84,7 +84,10 @@ const workspaceListResult = lazyZodSchema(() =>
           branch: z.string().max(512).nullable(),
           /** The host the workspace records: `local`, `ssh:<connection>` or `runtime:<environment>`;
            *  null when it records none (older rows on this machine). A project-group folder gives
-           *  its folder's recorded host, null for this machine. */
+           *  its folder's recorded host, null for this machine. From host API 1.11 the list ends
+           *  with each paired Orca server's workspaces, whose host is `runtime:<environment>`,
+           *  whose `projectId` is null and which never carry a `status`; of the workspace methods,
+           *  only `workspace.open` takes their id. */
           hostId: pluginHostIdSchema,
           /** Present only with `includeStatus`, for workspaces Orca has a status for. */
           status: workspaceStatus.optional()
@@ -96,7 +99,19 @@ const workspaceListResult = lazyZodSchema(() =>
     truncated: z.boolean(),
     /** With `includeStatus`: Orca's status listing stopped short, so some rows lack a status they
      *  may have. Absent without `includeStatus` and before host API 1.7. */
-    statusTruncated: z.boolean().optional()
+    statusTruncated: z.boolean().optional(),
+    /** Paired Orca servers whose workspaces are missing: `offline` when Orca knows it cannot
+     *  reach one (it is not asked), `timeout` when one did not answer in time, `error` when it
+     *  refused or answered something unreadable. Absent when none was skipped, and before host
+     *  API 1.11. */
+    skippedHosts: z
+      .array(
+        z.object({
+          hostId: z.string().max(ID_MAX),
+          reason: z.enum(['offline', 'timeout', 'error'])
+        })
+      )
+      .optional()
   })
 )
 
@@ -259,8 +274,9 @@ const commandsRunResult = lazyZodSchema(() => z.object({ ran: z.literal(true) })
 export const PLUGIN_WORKSPACE_ACTIONS_API = {
   'workspace.list': spec({
     summary:
-      "Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
+      "Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read (a WSL host registered as a runtime environment is listed the same way, as `runtime:<environmentId>`, and skipped when WSL hosts are turned off for that launch); `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",
     since: 3,
+    extendedSince: { skippedHosts: 11 },
     scope: 'any-workspace',
     capability: 'workspace:read',
     mutation: false,
@@ -281,8 +297,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app.',
+      "Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) a paired Orca server's workspace (or a WSL host's, listed the same way), needs the desktop app.",
     since: 3,
+    extendedSince: { workspaceId: 11 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,

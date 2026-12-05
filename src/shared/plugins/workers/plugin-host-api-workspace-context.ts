@@ -12,7 +12,8 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
     .object({
       /** The id `workspace.list` gives this workspace, which every workspace method takes: its
        *  `identity:` or `folder:` id, or for a workspace with no identity its raw id, which embeds
-       *  its path and so reaches workers only, never panels or editors. Absent before host API 1.7;
+       *  its path and so reaches workers only, never panels or editors. A paired server's focused
+       *  workspace, or a WSL host's, carries its `runtime:` id (host API 1.11). Absent before host API 1.7;
        *  a panel checks for the field, since its `api.minor` counts only the methods it is offered. */
       workspaceId: pluginWorkspaceIdSchema.optional(),
       branch: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
