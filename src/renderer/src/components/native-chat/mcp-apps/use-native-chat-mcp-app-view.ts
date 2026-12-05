@@ -41,7 +41,8 @@ async function load(
   setState: (update: (shown: NativeChatMcpAppViewState) => NativeChatMcpAppViewState) => void
 ): Promise<void> {
   for (let retry = 0; ; retry += 1) {
-    const outcome = await readNativeChatMcpAppView(identity)
+    // Once the call ended its record holds the result, which a read begun earlier may predate.
+    const outcome = await readNativeChatMcpAppView(identity, { fresh: ended })
     if (signal.aborted) {
       return
     }

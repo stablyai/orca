@@ -1,16 +1,14 @@
 import { memo, useCallback, useContext, useMemo, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Maximize2, X } from 'lucide-react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Maximize2 } from 'lucide-react-native'
 import {
   McpAppHostError,
   type McpAppDisplayMode
 } from '../../../../../src/shared/mcp-apps/mcp-app-protocol'
 import type { NativeChatMcpApp } from '../../../../../src/shared/mcp-apps/mcp-app-tool-ui'
 import type { McpAppHostHandlers } from '../../../../../src/shared/mcp-apps/mcp-app-view-actions'
-import type { AgentSessionMcpAppView } from '../../../../../src/shared/mcp-apps/mcp-app-view-record'
 import { MarkdownLinkHandlerContext } from '../../../components/markdown/links/markdown-link-handler'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
 import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -82,45 +80,17 @@ function useCardHandlers(
   )
 }
 
-/** One tool call's MCP App view on a phone: its frame under the run's header, and a full-screen sheet. */
-export const MobileNativeChatMcpAppViewCard = memo(function MobileNativeChatMcpAppViewCard({
-  source,
-  callId,
-  app,
-  ended
-}: {
-  source: MobileNativeChatMcpAppViewSource
-  callId: string
-  app: NativeChatMcpApp
-  /** The tool call is over, so its result is in the host's record (or will never be). */
-  ended: boolean
-}) {
-  const colors = useMobileColors()
+/** One tool call's MCP App view on a phone, under the run's header; enlarged, the same document fills the screen. */
+export const MobileNativeChatMcpAppViewCard = memo(function MobileNativeChatMcpAppViewCard(
+  props: CardProps
+) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const granted = useMobileNativeChatMcpAppViewFrameGrant()
-  const { state, retry } = useMobileNativeChatMcpAppView(source, callId, ended)
-  const [height, setHeight] = useState(RESERVED_HEIGHT)
-  const [fullscreen, setFullscreen] = useState(false)
-  const [callFailure, setCallFailure] = useState<string | null>(null)
-  // The card's view stays inline; a request for full screen opens the sheet beside it.
-  const showInline = useCallback((mode: McpAppDisplayMode): McpAppDisplayMode => {
-    setFullscreen(mode === 'fullscreen')
-    return 'inline'
-  }, [])
-  const handlers = useCardHandlers(source, callId, setCallFailure, showInline)
-  const view = state.kind === 'ready' ? state.view : null
-  const title = view?.toolDefinition?.title ?? app.tool
-  const header = (
-    <Text style={styles.header} numberOfLines={1}>
-      {title} · {app.server}
-    </Text>
-  )
-
-  if (!granted) {
+  // An older shell cannot carry the view's messages, so nothing is read for it.
+  if (!useMobileNativeChatMcpAppViewFrameGrant()) {
     return (
       <View style={styles.card}>
-        {header}
+        <CardHeader title={props.app.tool} server={props.app.server} />
         <Text style={styles.notice}>
           {t(
             'chat.nativeChatMcpApp.updateApp',
@@ -130,6 +100,44 @@ export const MobileNativeChatMcpAppViewCard = memo(function MobileNativeChatMcpA
       </View>
     )
   }
+  return <GrantedCard {...props} />
+})
+
+type CardProps = {
+  source: MobileNativeChatMcpAppViewSource
+  callId: string
+  app: NativeChatMcpApp
+  /** The tool call is over, so its result is in the host's record (or will never be). */
+  ended: boolean
+}
+
+function CardHeader({ title, server }: { title: string; server: string }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <Text style={styles.header} numberOfLines={1}>
+      {title} · {server}
+    </Text>
+  )
+}
+
+function GrantedCard({ source, callId, app, ended }: CardProps): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { state, retry } = useMobileNativeChatMcpAppView(source, callId, ended)
+  const [height, setHeight] = useState(RESERVED_HEIGHT)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [callFailure, setCallFailure] = useState<string | null>(null)
+  const showIn = useCallback((mode: McpAppDisplayMode): McpAppDisplayMode => {
+    const enlarged = mode === 'fullscreen'
+    setFullscreen(enlarged)
+    return enlarged ? 'fullscreen' : 'inline'
+  }, [])
+  const handlers = useCardHandlers(source, callId, setCallFailure, showIn)
+  const view = state.kind === 'ready' ? state.view : null
+  const title = view?.toolDefinition?.title ?? app.tool
+  const header = <CardHeader title={title} server={app.server} />
+
   if (state.kind === 'failed') {
     return (
       <Pressable
@@ -174,117 +182,34 @@ export const MobileNativeChatMcpAppViewCard = memo(function MobileNativeChatMcpA
           view={view}
           settled={state.kind === 'ready' && state.settled}
           title={title}
-          displayMode="inline"
+          displayMode={fullscreen ? 'fullscreen' : 'inline'}
           handlers={handlers}
           onInlineHeight={setHeight}
+          onClose={() => setFullscreen(false)}
+          closeLabel={t('common.close', 'Close')}
         />
-        <Pressable
-          onPress={() => setFullscreen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={t(
-            'chat.nativeChatMcpApp.openFullscreen',
-            'Open {{title}} full screen',
-            { title }
-          )}
-          hitSlop={8}
-          style={({ pressed }) => [styles.openButton, pressed && pressedStyle]}
-        >
-          <Maximize2 size={14} color={colors.textSecondary} strokeWidth={2.2} />
-        </Pressable>
+        {fullscreen ? null : (
+          <Pressable
+            onPress={() => setFullscreen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t(
+              'chat.nativeChatMcpApp.openFullscreen',
+              'Open {{title}} full screen',
+              { title }
+            )}
+            hitSlop={8}
+            style={({ pressed }) => [styles.openButton, pressed && pressedStyle]}
+          >
+            <Maximize2 size={14} color={colors.textSecondary} strokeWidth={2.2} />
+          </Pressable>
+        )}
       </View>
       {callFailure ? (
         <Text style={styles.notice}>
           {mobileNativeChatMcpAppViewCallFailureText(callFailure, t)}
         </Text>
       ) : null}
-      {fullscreen ? (
-        <MobileNativeChatMcpAppViewSheet
-          source={source}
-          callId={callId}
-          view={view}
-          settled={state.kind === 'ready' && state.settled}
-          title={title}
-          onClose={() => setFullscreen(false)}
-        />
-      ) : null}
     </View>
-  )
-})
-
-/** The view again, filling the screen: a second document, as a phone's visuals open full screen. */
-function MobileNativeChatMcpAppViewSheet({
-  source,
-  callId,
-  view,
-  settled,
-  title,
-  onClose
-}: {
-  source: MobileNativeChatMcpAppViewSource
-  callId: string
-  view: AgentSessionMcpAppView
-  settled: boolean
-  title: string
-  onClose: () => void
-}) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const insets = useWindowSafeAreaInsets()
-  const [callFailure, setCallFailure] = useState<string | null>(null)
-  const showFullscreen = useCallback(
-    (mode: McpAppDisplayMode): McpAppDisplayMode => {
-      if (mode !== 'fullscreen') {
-        onClose()
-      }
-      return 'fullscreen'
-    },
-    [onClose]
-  )
-  const handlers = useCardHandlers(source, callId, setCallFailure, showFullscreen)
-  return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <View
-        style={[
-          styles.sheet,
-          {
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left
-          }
-        ]}
-      >
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={t('common.close', 'Close')}
-            hitSlop={8}
-            style={({ pressed }) => [styles.closeButton, pressed && pressedStyle]}
-          >
-            <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
-          </Pressable>
-        </View>
-        <View style={styles.sheetFrame}>
-          <MobileNativeChatMcpAppViewFrame
-            view={view}
-            settled={settled}
-            title={title}
-            displayMode="fullscreen"
-            handlers={handlers}
-          />
-        </View>
-        {callFailure ? (
-          <Text style={[styles.notice, styles.sheetNotice]}>
-            {mobileNativeChatMcpAppViewCallFailureText(callFailure, t)}
-          </Text>
-        ) : null}
-      </View>
-    </Modal>
   )
 }
 
@@ -315,23 +240,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.chatPanel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
-  },
-  sheet: { flex: 1, backgroundColor: colors.bgBase },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  sheetTitle: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  closeButton: { padding: spacing.xs },
-  sheetFrame: { flex: 1 },
-  sheetNotice: { paddingHorizontal: spacing.md }
+  }
 }))

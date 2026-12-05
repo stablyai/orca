@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMcpAppHostBridge } from './mcp-app-host-bridge'
 import type { McpAppHostHandlers } from './mcp-app-view-actions'
 import { McpAppHostError } from './mcp-app-protocol'
+import type { McpAppToolResult } from './mcp-app-view-record'
 
 type Sent = { id?: unknown; method?: string; params?: unknown; result?: unknown; error?: unknown }
 
@@ -180,5 +181,40 @@ describe('MCP App host bridge', () => {
     expect(asked).toEqual(['fullscreen'])
     expect(sent.find((message) => message.id === 41)?.result).toEqual({ mode: 'inline' })
     expect(sent.find((message) => message.id === 42)?.result).toEqual({ mode: 'fullscreen' })
+  })
+
+  it('drops an answer owed to a document that loaded again, and tells the new one what changed while it started', async () => {
+    let finish: (value: McpAppToolResult) => void = () => undefined
+    let theme: 'dark' | 'light' = 'dark'
+    const sent: Sent[] = []
+    const bridge = createMcpAppHostBridge({
+      send: (message) => void sent.push(message),
+      hostInfo: { name: 'orca', version: '1.0.0' },
+      hostCapabilities: () => ({}),
+      hostContext: () => ({ displayMode: 'inline', theme }),
+      handlers: {
+        callTool: () => new Promise<McpAppToolResult>((resolve) => (finish = resolve))
+      }
+    })
+    const init = (id: number): void =>
+      bridge.receive({ jsonrpc: '2.0', id, method: 'ui/initialize', params: {} })
+    const initialized = (): void =>
+      bridge.receive({ jsonrpc: '2.0', method: 'ui/notifications/initialized' })
+    init(1)
+    initialized()
+    bridge.receive({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'slow' } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    init(1)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    theme = 'light'
+    bridge.hostContextChanged()
+    initialized()
+    finish({ content: [] })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sent.some((message) => message.id === 5)).toBe(false)
+    expect(sent.at(-1)).toMatchObject({
+      method: 'ui/notifications/host-context-changed',
+      params: { theme: 'light' }
+    })
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readMcpAppToolUi, readNativeChatMcpApp } from './mcp-app-tool-ui'
 import { buildMcpAppViewDocument } from './mcp-app-view-document'
+import { readMcpAppToolCallParams } from './mcp-app-view-requests'
 import { readMcpAppToolResult, readMcpAppViewDocument } from './mcp-app-view-record'
 
 describe('MCP App view readers', () => {
@@ -119,5 +120,28 @@ describe('MCP App view readers', () => {
     expect(policyAt).toBeLessThan(built.indexOf('<script>'))
     expect(built.indexOf('<script>')).toBeLessThan(built.indexOf(hostile))
     expect(built.endsWith(hostile)).toBe(true)
+  })
+
+  it('counts the byte limits in UTF-8, so multi-byte text cannot pass them', () => {
+    const uri = 'ui://fixture/view.html'
+    const html = (text: string) => [{ uri, mimeType: 'text/html;profile=mcp-app', text }]
+    // Two million characters, six million bytes.
+    expect(readMcpAppViewDocument(html('€'.repeat(2 * 1024 * 1024)), uri)).toEqual({
+      ok: false,
+      error: 'too_large'
+    })
+    expect(readMcpAppViewDocument(html('a'.repeat(1024)), uri).ok).toBe(true)
+    expect(
+      readMcpAppToolCallParams({ name: 't', arguments: { q: 'é'.repeat(200_000) } })
+    ).toBeNull()
+    expect(readMcpAppToolCallParams({ name: 't', arguments: { q: 'e'.repeat(200_000) } })).toEqual({
+      name: 't',
+      arguments: { q: 'e'.repeat(200_000) }
+    })
+  })
+
+  it('writes the policy into its attribute so no character of it can end the attribute', () => {
+    const document = buildMcpAppViewDocument({ html: '<p>v</p>', csp: 'a "b" <c>', channel: 'x' })
+    expect(document).toContain('content="a &quot;b&quot; &lt;c&gt;"')
   })
 })

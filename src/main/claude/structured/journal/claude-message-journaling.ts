@@ -242,7 +242,8 @@ export function journalClaudeMessage(
       tool,
       failed: result.failed,
       output: result.output,
-      raw: message.tool_use_result,
+      // A frame names one tool_use_result; it belongs to a result only when the frame holds one.
+      raw: results.length === 1 ? message.tool_use_result : undefined,
       body: resultBody,
       republish: appendResult
     })

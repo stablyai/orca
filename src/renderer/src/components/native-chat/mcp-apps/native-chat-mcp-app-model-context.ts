@@ -73,59 +73,42 @@ function quoted(text: string): string {
     .join('\n')
 }
 
-type Carry = { sessionId: string; contexts: Map<string, PendingContext> }
-
-// The contexts the send in progress took, until its sender asks how to settle them.
-let carried: Carry | null = null
+export type NativeChatMcpAppModelContextTaken = {
+  /** The person's text, then the context blocks; the text alone when no view saved any. */
+  text: string
+  /** The send was refused: the contexts go back to their views, unless a view saved a newer one. */
+  handBack: () => void
+}
 
 /**
- * The message as the agent receives it: the person's text, then what the chat's views saved for the
- * model. The contexts are taken: a message carries each one once.
+ * Takes what the chat's views saved for the model, as the agent receives it with the person's
+ * message: each context quoted under the view it came from. A message carries each one once.
  */
-export function withNativeChatMcpAppModelContext(sessionId: string, text: string): string {
-  const ofChat = pending.get(sessionId)
-  if (!ofChat || ofChat.size === 0) {
-    return text
+export function takeNativeChatMcpAppModelContext(
+  sessionId: string | undefined,
+  text: string
+): NativeChatMcpAppModelContextTaken {
+  const ofChat = sessionId === undefined ? undefined : pending.get(sessionId)
+  if (sessionId === undefined || !ofChat || ofChat.size === 0) {
+    return { text, handBack: () => undefined }
   }
   pending.delete(sessionId)
   notify()
-  const carry: Carry = { sessionId, contexts: ofChat }
-  carried = carry
-  // Only the sender that is on the stack right now may settle this carry.
-  queueMicrotask(() => {
-    if (carried === carry) {
-      carried = null
-    }
-  })
   const blocks = [...ofChat.values()].map(
     ({ app, text: context }) =>
       `Context from the "${app.tool}" view of the MCP server "${app.server}":\n${quoted(context)}`
   )
-  return [text, ...blocks].filter((part) => part.length > 0).join('\n\n')
-}
-
-/**
- * For the sender, right after the send that may have carried contexts returns: how to settle them
- * once the send is admitted or refused. A refused send hands its contexts back to their views,
- * unless a view saved a newer one meanwhile. Null when the send carried none.
- */
-export function settleNativeChatMcpAppModelContextCarry(): ((accepted: boolean) => void) | null {
-  const carry = carried
-  carried = null
-  if (!carry) {
-    return null
-  }
-  return (accepted) => {
-    if (accepted) {
-      return
-    }
-    const ofChat = pending.get(carry.sessionId) ?? new Map<string, PendingContext>()
-    for (const [callId, context] of carry.contexts) {
-      if (!ofChat.has(callId)) {
-        ofChat.set(callId, context)
+  return {
+    text: [text, ...blocks].filter((part) => part.length > 0).join('\n\n'),
+    handBack: () => {
+      const current = pending.get(sessionId) ?? new Map<string, PendingContext>()
+      for (const [callId, context] of ofChat) {
+        if (!current.has(callId)) {
+          current.set(callId, context)
+        }
       }
+      pending.set(sessionId, current)
+      notify()
     }
-    pending.set(carry.sessionId, ofChat)
-    notify()
   }
 }

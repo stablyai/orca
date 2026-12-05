@@ -3,6 +3,7 @@
 import type { NativeChatMcpApp } from '../../../shared/mcp-apps/mcp-app-tool-ui'
 import {
   MCP_APP_VIEW_RESULT_MAX_BYTES,
+  mcpAppUtf8ByteLength,
   type McpAppToolDefinition,
   type McpAppToolResult,
   type McpAppViewRecord
@@ -78,7 +79,8 @@ export function recordMcpAppViewResult(
   background((records) => {
     const { result } = call
     const tooLarge =
-      result !== null && JSON.stringify(result).length > MCP_APP_VIEW_RESULT_MAX_BYTES
+      result !== null &&
+      mcpAppUtf8ByteLength(JSON.stringify(result)) > MCP_APP_VIEW_RESULT_MAX_BYTES
     return records.update(call.sessionId, call.callId, (current) => {
       // A result is recorded once: a replayed frame never overwrites it.
       if (current?.result || current?.cancelled || current?.resultTooLarge) {

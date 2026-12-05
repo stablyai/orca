@@ -21,13 +21,15 @@ const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.lan', '.home.arpa
 const IPV4_HOST = /^\d+(\.\d+){3}$/
 
 function isLocalHost(hostname: string): boolean {
+  // A trailing dot names the same host, so compare the name without it.
+  const name = hostname.replace(/\.+$/, '')
   // Why every IP literal: a view's origins are names; an address is how a page reaches this machine or network.
   return (
-    hostname === 'localhost' ||
-    hostname.startsWith('[') ||
-    IPV4_HOST.test(hostname) ||
-    !hostname.includes('.') ||
-    LOCAL_SUFFIXES.some((suffix) => hostname.endsWith(suffix))
+    name === 'localhost' ||
+    name.startsWith('[') ||
+    IPV4_HOST.test(name) ||
+    !name.includes('.') ||
+    LOCAL_SUFFIXES.some((suffix) => name.endsWith(suffix))
   )
 }
 
@@ -60,7 +62,9 @@ export function admitMcpAppViewOrigin(entry: unknown): string | null {
   }
   const port = url.port ? `:${url.port}` : ''
   const path = url.pathname === '/' ? '' : url.pathname
-  return `${url.protocol}//${wildcard ? WILDCARD_HOST_PREFIX : ''}${hostname}${port}${path}`
+  const source = `${url.protocol}//${wildcard ? WILDCARD_HOST_PREFIX : ''}${hostname}${port}${path}`
+  // Checked again after parsing: the URL parser decodes what the raw entry only escaped.
+  return UNSAFE_SOURCE.test(source) || source.includes('%') ? null : source
 }
 
 function admitted(list: unknown): string[] {

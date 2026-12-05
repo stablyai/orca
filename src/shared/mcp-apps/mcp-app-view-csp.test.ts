@@ -69,4 +69,17 @@ describe('MCP App view content policy', () => {
     expect(policy).not.toMatch(/script-src [^;]*api\.example\.com/)
     expect(policy).not.toMatch(/connect-src [^;]*cdn\.example\.com/)
   })
+
+  it('refuses a local name written with a trailing dot, and a source the parser decodes into a quote', () => {
+    for (const entry of [
+      'https://localhost.',
+      'https://printer.local.',
+      'https://router.lan..',
+      'https://example.com/%22x',
+      'https://example.com%22'
+    ]) {
+      expect(admitMcpAppViewOrigin(entry), entry).toBeNull()
+    }
+    expect(admitMcpAppViewOrigin('https://api.example.com')).toBe('https://api.example.com')
+  })
 })

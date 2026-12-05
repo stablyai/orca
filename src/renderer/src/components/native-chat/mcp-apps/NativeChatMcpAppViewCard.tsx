@@ -121,10 +121,10 @@ export function NativeChatMcpAppViewCard({
     if (!lifted || !element) {
       return
     }
-    const release = holdNativeChatMcpAppViewRow(viewKey, element)
+    const release = holdNativeChatMcpAppViewRow(element)
     // Let go a moment after the view is back in its card: the transcript is still moving to it.
     return () => void setTimeout(release, ROW_HOLD_AFTER_RETURN_MS)
-  }, [lifted, viewKey])
+  }, [lifted])
 
   useEffect(() => {
     if (mode !== 'fullscreen') {

@@ -102,7 +102,18 @@ window.addEventListener('wheel', function (event) {
   }, 0)
 }, { capture: true, passive: true })
 window.addEventListener('touchmove', function () { send({ type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
+// The channel tags this script's own messages; the view must not read it from the page's text.
+try { var self = document.currentScript; if (self && self.parentNode) self.parentNode.removeChild(self) } catch (_) {}
 })()`
+}
+
+// The policy is written into an attribute; admitted sources hold none of these, this is the floor.
+function attributeText(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
 }
 
 /**
@@ -119,7 +130,7 @@ export function buildMcpAppViewDocument(args: {
 <head>
 <meta charset="utf-8">
 ${INERT_BASE}
-<meta http-equiv="Content-Security-Policy" content="${args.csp}">
+<meta http-equiv="Content-Security-Policy" content="${attributeText(args.csp)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>${bootstrapScript(args.channel)}</script>
 </head>

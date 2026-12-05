@@ -7,7 +7,7 @@ import {
   MCP_APP_VIEW_URI_MAX_LENGTH,
   type McpAppDisplayMode
 } from './mcp-app-protocol'
-import { MCP_APP_VIEW_ARGUMENTS_MAX_BYTES } from './mcp-app-view-record'
+import { MCP_APP_VIEW_ARGUMENTS_MAX_BYTES, mcpAppUtf8ByteLength } from './mcp-app-view-record'
 
 export const MCP_APP_VIEW_MESSAGE_TEXT_MAX_CHARS = 16 * 1024
 export const MCP_APP_VIEW_MODEL_CONTEXT_MAX_CHARS = 64 * 1024
@@ -40,10 +40,13 @@ export function readMcpAppToolCallParams(params: unknown): McpAppToolCallParams 
   if (!isMcpAppRecord(args)) {
     return null
   }
-  const length = serializedLength(args)
-  return length !== null && length <= MCP_APP_VIEW_ARGUMENTS_MAX_BYTES
-    ? { name, arguments: args }
-    : null
+  let bytes: number
+  try {
+    bytes = mcpAppUtf8ByteLength(JSON.stringify(args) ?? '')
+  } catch {
+    return null
+  }
+  return bytes <= MCP_APP_VIEW_ARGUMENTS_MAX_BYTES ? { name, arguments: args } : null
 }
 
 export function readMcpAppResourceUri(params: unknown): string | null {

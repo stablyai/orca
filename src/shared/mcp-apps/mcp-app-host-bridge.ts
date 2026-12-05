@@ -63,6 +63,8 @@ export function createMcpAppHostBridge(options: McpAppHostBridgeOptions): McpApp
   let sentContext: McpAppHostContext = {}
   let viewModes: McpAppDisplayMode[] | null = null
   let nextRequestId = 1
+  // Each load of the view's document is one generation; an answer belongs to the one that asked.
+  let generation = 0
   const waiting = new Map<McpAppJsonRpcId, () => void>()
   const act = createMcpAppViewActions({
     handlers,
@@ -93,10 +95,16 @@ export function createMcpAppHostBridge(options: McpAppHostBridgeOptions): McpApp
   }
 
   const answer = async (id: McpAppJsonRpcId, run: () => unknown): Promise<void> => {
+    const askedIn = generation
+    const reply = (message: McpAppHostMessage): void => {
+      if (askedIn === generation) {
+        send(message)
+      }
+    }
     try {
-      send(mcpAppResult(id, await run()))
+      reply(mcpAppResult(id, await run()))
     } catch (error) {
-      send(
+      reply(
         error instanceof McpAppHostError
           ? mcpAppError(id, error.code, error.message)
           : mcpAppError(id, MCP_APP_ERROR.internal, 'The host could not complete the request.')
@@ -123,6 +131,8 @@ export function createMcpAppHostBridge(options: McpAppHostBridgeOptions): McpApp
     if (method === MCP_APP_METHODS.ping) {
       send(mcpAppResult(id, {}))
     } else if (method === MCP_APP_METHODS.initialize) {
+      // A new document: answers still owed to the one before it are dropped.
+      generation += 1
       void answer(id, () => initialize(params))
     } else if (phase === 'ready') {
       void answer(id, () => act(method, params))
@@ -131,11 +141,25 @@ export function createMcpAppHostBridge(options: McpAppHostBridgeOptions): McpApp
     }
   }
 
+  const contextChanged = (): void => {
+    if (phase !== 'ready') {
+      return
+    }
+    const next = options.hostContext()
+    const changed = changedMcpAppHostContext(sentContext, next)
+    sentContext = next
+    if (changed) {
+      send(mcpAppNotification(MCP_APP_METHODS.hostContextChanged, changed))
+    }
+  }
+
   const notification = (method: string, params: unknown): void => {
     if (method === MCP_APP_METHODS.initialized) {
       if (phase === 'initializing') {
         phase = 'ready'
         flush()
+        // A theme or size that changed while the view initialized reaches it now.
+        contextChanged()
       }
     } else if (phase !== 'ready') {
       // A view that is not initialized has nothing to report.
@@ -177,17 +201,7 @@ export function createMcpAppHostBridge(options: McpAppHostBridgeOptions): McpApp
       outcome ??= { method: MCP_APP_METHODS.toolCancelled, params: { reason } }
       flush()
     },
-    hostContextChanged: () => {
-      if (phase !== 'ready') {
-        return
-      }
-      const next = options.hostContext()
-      const changed = changedMcpAppHostContext(sentContext, next)
-      sentContext = next
-      if (changed) {
-        send(mcpAppNotification(MCP_APP_METHODS.hostContextChanged, changed))
-      }
-    },
+    hostContextChanged: () => contextChanged(),
     teardown: (reason, timeoutMs) => {
       if (phase !== 'ready') {
         return Promise.resolve()

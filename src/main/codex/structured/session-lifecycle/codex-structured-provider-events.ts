@@ -23,8 +23,7 @@ export function translateCodexNotification(input: {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
   codexRewind.observeCodexRewindActivity(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
-  observeCodexMcpAppViewItem(sessionId, method, params)
-  return deliverCodexNotification(
+  const admission = deliverCodexNotification(
     sessionId,
     session,
     method,
@@ -33,6 +32,11 @@ export function translateCodexNotification(input: {
     observedAt,
     dispatchSequenceAtReceipt
   )
+  // Only an admitted item gets a view record; a refused one is recorded when its retry lands.
+  if (admission.accepted) {
+    observeCodexMcpAppViewItem(sessionId, method, params)
+  }
+  return admission
 }
 
 export function deliverCodexNotification(

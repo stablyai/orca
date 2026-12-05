@@ -15,8 +15,10 @@ import {
 const STORE_DIR_NAME = 'mcp-app-views'
 const FOLDER_NAME = /^[0-9a-f]{32}$/
 const RECORD_FILE = /^[0-9a-f]{32}\.json$/
-// Room for the record's own fields around its two bounded parts.
-const RECORD_MAX_CHARS = MCP_APP_VIEW_HTML_MAX_BYTES + MCP_APP_VIEW_RESULT_MAX_BYTES + 1024 * 1024
+// Room for every document the reader admits: JSON escapes a character into at most six, and the
+// result is already bounded as JSON; the rest is the record's own fields.
+const RECORD_MAX_CHARS =
+  6 * MCP_APP_VIEW_HTML_MAX_BYTES + MCP_APP_VIEW_RESULT_MAX_BYTES + 1024 * 1024
 
 export function mcpAppViewStoreRootFor(stateDirectory: string): string {
   return join(stateDirectory, STORE_DIR_NAME)
@@ -68,7 +70,23 @@ export type McpAppViewStore = {
 }
 
 export function createMcpAppViewStore(root: string): McpAppViewStore {
+  // One queue per chat: a call's start and end are written in order, and creating a record and
+  // trimming the oldest never interleave with another call of the same chat.
   const queues = new Map<string, Promise<unknown>>()
+  // Chats deleted while this host runs; a late update must not write their folder again.
+  const removed = new Set<string>()
+  const enqueue = <T>(sessionId: string, run: () => Promise<T>): Promise<T> => {
+    const key = folderOf(sessionId)
+    const queued = (queues.get(key) ?? Promise.resolve()).then(run, run)
+    const settled = queued.catch(() => undefined)
+    queues.set(key, settled)
+    void settled.then(() => {
+      if (queues.get(key) === settled) {
+        queues.delete(key)
+      }
+    })
+    return queued
+  }
   const folderOf = (sessionId: string): string => join(root, segment(sessionId))
   const fileOf = (sessionId: string, callId: string): string =>
     join(folderOf(sessionId), `${segment(callId)}.json`)
@@ -122,30 +140,25 @@ export function createMcpAppViewStore(root: string): McpAppViewStore {
   return {
     // A reader sees every change asked for before it: a client reads right after the call ends.
     read: async (sessionId, callId) => {
-      await queues.get(fileOf(sessionId, callId))
-      return read(sessionId, callId)
+      await queues.get(folderOf(sessionId))
+      return removed.has(sessionId) ? null : read(sessionId, callId)
     },
-    removeSession: (sessionId) => rm(folderOf(sessionId), { recursive: true, force: true }),
-    update: (sessionId, callId, change) => {
-      const key = fileOf(sessionId, callId)
-      const run = async (): Promise<McpAppViewRecord | null> => {
+    // After the updates already asked for, so none of them writes the folder back.
+    removeSession: (sessionId) => {
+      removed.add(sessionId)
+      return enqueue(sessionId, () => rm(folderOf(sessionId), { recursive: true, force: true }))
+    },
+    update: (sessionId, callId, change) =>
+      enqueue(sessionId, async () => {
+        if (removed.has(sessionId)) {
+          return null
+        }
         const current = await read(sessionId, callId)
         const next = change(current)
         if (next) {
           await write(next, current === null)
         }
         return next ?? current
-      }
-      // Why a queue: the call's start and its end are written in the order they happened.
-      const queued = (queues.get(key) ?? Promise.resolve()).then(run, run)
-      const settled = queued.catch(() => undefined)
-      queues.set(key, settled)
-      void settled.then(() => {
-        if (queues.get(key) === settled) {
-          queues.delete(key)
-        }
       })
-      return queued
-    }
   }
 }

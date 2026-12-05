@@ -87,8 +87,15 @@ export function createMcpAppViewActions(options: {
     if (now() - lastLinkAt < MCP_APP_VIEW_LINK_COOLDOWN_MS) {
       return DECLINED
     }
-    lastLinkAt = now()
-    return accepted(open(url))
+    // Only a link that opened starts the wait, so a refused attempt cannot block a real press.
+    const counted = (opened: boolean): boolean => {
+      if (opened) {
+        lastLinkAt = now()
+      }
+      return opened
+    }
+    const result = open(url)
+    return accepted(result instanceof Promise ? result.then(counted) : counted(result))
   }
 
   const message = (params: unknown): McpAppViewAnswer | Promise<McpAppViewAnswer> => {

@@ -24583,7 +24583,9 @@
         "composerMarkdownSearchRichText": "rich text",
         "mcpAppViewsTitle": "MCP App views",
         "mcpAppViewsCopy": "Show the interactive views that MCP tools return inside the chat. A view runs in a sandbox and uses its own MCP server through the chat’s agent.",
-        "mcpAppViewsToggleLabel": "Toggle MCP App views"
+        "mcpAppViewsToggleLabel": "Toggle MCP App views",
+        "mcpAppViewsSearchMcpApps": "MCP Apps",
+        "mcpAppViewsSearchUi": "MCP UI"
       },
       "voice": {
         "dictationLanguage": {

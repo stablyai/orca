@@ -9,7 +9,8 @@ const SCROLLER_SELECTOR = '[data-native-chat-scroll]'
 const ROW_KEY_ATTRIBUTE = 'data-native-chat-row-key'
 const NO_ROWS: readonly string[] = []
 
-const held = new Map<string, HeldRow>()
+// By mounted card, not by view: two panes of one chat hold their own rows.
+const held = new Map<object, HeldRow>()
 const listeners = new Set<() => void>()
 // The list a scroller last answered with, so an unchanged answer keeps its identity.
 const answered = new WeakMap<Element, readonly string[]>()
@@ -42,18 +43,17 @@ function heldRowKeys(scroller: Element | null): readonly string[] {
 }
 
 /** Keeps the transcript row `element` sits in drawn; the returned function lets it go. */
-export function holdNativeChatMcpAppViewRow(viewKey: string, element: Element): () => void {
+export function holdNativeChatMcpAppViewRow(element: Element): () => void {
   const scroller = element.closest(SCROLLER_SELECTOR)
   const rowKey = element.closest(`[${ROW_KEY_ATTRIBUTE}]`)?.getAttribute(ROW_KEY_ATTRIBUTE)
   if (!scroller || !rowKey) {
     return () => {}
   }
-  const row: HeldRow = { scroller, rowKey }
-  held.set(viewKey, row)
+  const registration = {}
+  held.set(registration, { scroller, rowKey })
   notify()
   return () => {
-    if (held.get(viewKey) === row) {
-      held.delete(viewKey)
+    if (held.delete(registration)) {
       notify()
     }
   }

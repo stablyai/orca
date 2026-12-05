@@ -6,7 +6,8 @@ import {
 } from '../../mcp-apps/mcp-app-protocol'
 import {
   MCP_APP_VIEW_ARGUMENTS_MAX_BYTES,
-  MCP_APP_VIEW_HTML_MAX_BYTES
+  MCP_APP_VIEW_HTML_MAX_BYTES,
+  mcpAppUtf8ByteLength
 } from '../../mcp-apps/mcp-app-view-record'
 import { SessionId } from './structured-agent-session-identifiers'
 
@@ -37,7 +38,8 @@ export const CallMcpAppViewToolParams = lazyZodSchema(() =>
       arguments: z
         .record(z.string(), z.unknown())
         .refine(
-          (value) => JSON.stringify(value).length <= MCP_APP_VIEW_ARGUMENTS_MAX_BYTES,
+          (value) =>
+            mcpAppUtf8ByteLength(JSON.stringify(value)) <= MCP_APP_VIEW_ARGUMENTS_MAX_BYTES,
           'Tool arguments are too large'
         )
         .optional()

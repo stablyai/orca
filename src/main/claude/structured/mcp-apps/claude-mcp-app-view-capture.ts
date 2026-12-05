@@ -22,6 +22,7 @@ import {
 } from './claude-mcp-app-tool-catalog'
 
 const ENDED_CALLS_KEPT = 256
+const TOOL_LIST_STALE_MS = 30_000
 
 export type ClaudeMcpAppViewCapture = {
   /**
@@ -80,6 +81,10 @@ export function createClaudeMcpAppViewCapture(
     }
   }
 
+  // An unlisted server is read at once; a tool its listed server did not list, at most this often.
+  const relearn = (catalog: ClaudeMcpAppToolCatalog, found: null | undefined): Promise<void> =>
+    found === undefined ? catalog.refresh() : catalog.refreshIfStale(TOOL_LIST_STALE_MS)
+
   // Calls whose result arrived: a marker learned after that belongs to the result, not the start.
   const ended = new Set<string>()
 
@@ -97,14 +102,13 @@ export function createClaudeMcpAppViewCapture(
         return call !== null
       }
       const found = catalog.find(tool.name)
-      if (found !== undefined) {
+      if (found) {
         start(found)
         return
       }
-      // The server connected since the last read: learn its tools while this one runs, so its
-      // view can be drawn before the result.
-      void catalog
-        .refresh()
+      // A server that connected, or a listed server that gained this tool, since the last read:
+      // learn its tools while this one runs, so its view can be drawn before the result.
+      void relearn(catalog, found)
         .then(() => {
           if (!ended.has(tool.id) && start(catalog.find(tool.name))) {
             republish()
@@ -129,12 +133,11 @@ export function createClaudeMcpAppViewCapture(
         return call !== null
       }
       const found = catalog.find(tool.name)
-      if (found !== undefined) {
+      if (found) {
         record(found)
         return
       }
-      void catalog
-        .refresh()
+      void relearn(catalog, found)
         .then(() => {
           if (record(catalog.find(tool.name))) {
             republish()

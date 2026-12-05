@@ -24,6 +24,8 @@ export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
+  /** The chat whose MCP App views' saved context rides on a message the composer sends. */
+  mcpAppViewSessionId?: string
   send: (
     text: string,
     attachments: readonly NativeChatComposerImageAttachment[],

@@ -28,8 +28,10 @@ export function isClaudeMcpToolName(name: string): boolean {
 
 export class ClaudeMcpAppToolCatalog {
   private tools = new Map<string, ClaudeMcpAppTool>()
-  private knownPrefixes: string[] = []
+  // Every server Claude Code reported, longest name first, and whether it listed its tools yet.
+  private servers: { prefix: string; listed: boolean }[] = []
   private refreshing: Promise<void> | null = null
+  private refreshedAt = -Infinity
 
   constructor(private readonly readStatus: () => Promise<McpServerStatus[]>) {}
 
@@ -40,7 +42,15 @@ export class ClaudeMcpAppToolCatalog {
     if (tool) {
       return tool
     }
-    return this.knownPrefixes.some((prefix) => qualifiedName.startsWith(prefix)) ? null : undefined
+    // The longest matching name, so `fixture` does not claim a tool of `fixture__pending`.
+    const server = this.servers.find(({ prefix }) => qualifiedName.startsWith(prefix))
+    return server?.listed ? null : undefined
+  }
+
+  /** Reads the servers again unless that happened within `maxAgeMs`: a listed server may have
+   *  gained a tool since, and a call of a tool it did not list is the sign of it. */
+  refreshIfStale(maxAgeMs: number, now: number = Date.now()): Promise<void> {
+    return now - this.refreshedAt < maxAgeMs ? Promise.resolve() : this.refresh()
   }
 
   toolsOf(server: string): ClaudeMcpAppTool[] {
@@ -50,7 +60,10 @@ export class ClaudeMcpAppToolCatalog {
   /** One read at a time: callers that arrive meanwhile wait for the same answer. */
   refresh(): Promise<void> {
     this.refreshing ??= this.readStatus()
-      .then((servers) => this.replace(servers))
+      .then((servers) => {
+        this.refreshedAt = Date.now()
+        this.replace(servers)
+      })
       .finally(() => {
         this.refreshing = null
       })
@@ -59,13 +72,14 @@ export class ClaudeMcpAppToolCatalog {
 
   private replace(servers: readonly McpServerStatus[]): void {
     const tools = new Map<string, ClaudeMcpAppTool>()
-    const prefixes: string[] = []
+    const known: { prefix: string; listed: boolean }[] = []
     for (const server of servers) {
       // Only a connected server has listed its tools; another one may still gain them.
-      if (server.status !== 'connected' || !server.tools) {
+      const listed = server.status === 'connected' && server.tools !== undefined
+      known.push({ prefix: claudeMcpToolName(server.name, ''), listed })
+      if (!listed || !server.tools) {
         continue
       }
-      prefixes.push(claudeMcpToolName(server.name, ''))
       for (const tool of server.tools) {
         tools.set(claudeMcpToolName(server.name, tool.name), {
           server: server.name,
@@ -79,7 +93,7 @@ export class ClaudeMcpAppToolCatalog {
       }
     }
     this.tools = tools
-    this.knownPrefixes = prefixes
+    this.servers = known.sort((a, b) => b.prefix.length - a.prefix.length)
   }
 }
 

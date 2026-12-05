@@ -10,6 +10,11 @@ export const MCP_APP_VIEW_RESULT_MAX_BYTES = 1024 * 1024
 export const MCP_APP_VIEW_ARGUMENTS_MAX_BYTES = 256 * 1024
 export const MCP_APP_VIEW_RECORDS_PER_SESSION = 200
 
+/** The size of `text` in UTF-8, the unit the byte limits count in. */
+export function mcpAppUtf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).byteLength
+}
+
 /** An MCP `CallToolResult` as a view receives it. */
 export type McpAppToolResult = {
   content: unknown[]
@@ -210,8 +215,10 @@ export function readMcpAppViewDocument(contents: unknown, uri: string): McpAppVi
   if (html === null || html.length === 0) {
     return { ok: false, error: 'resource_unavailable' }
   }
-  // Why length: a UTF-16 unit is at most three UTF-8 bytes, so this bounds the bytes without encoding.
-  if (html.length > MCP_APP_VIEW_HTML_MAX_BYTES) {
+  if (
+    html.length > MCP_APP_VIEW_HTML_MAX_BYTES ||
+    mcpAppUtf8ByteLength(html) > MCP_APP_VIEW_HTML_MAX_BYTES
+  ) {
     return { ok: false, error: 'too_large' }
   }
   const ui = isMcpAppRecord(item._meta) ? item._meta.ui : undefined

@@ -4,6 +4,7 @@ import { foldToolMessages } from '../../tools/native-chat-tool-fold'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
+import { nativeChatWorkRunMember, nativeChatWorkRunSpans } from './native-chat-work-run'
 
 function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][]): number[] {
   const rows = turn.map(([role, blocks], index) =>
@@ -56,6 +57,24 @@ const viewCall: NativeChatBlock = {
 }
 
 describe('nativeChatTurnFold', () => {
+  it('never joins a call with an MCP App view to a run, so a folded head cannot hide its view', () => {
+    const rows = [
+      { role: 'assistant' as const, blocks: [call] },
+      { role: 'assistant' as const, blocks: [viewCall] },
+      { role: 'assistant' as const, blocks: [call] }
+    ].map((row, index) => {
+      const message: NativeChatMessage = {
+        id: `r${index}`,
+        ...row,
+        timestamp: null,
+        source: 'transcript'
+      }
+      return { member: nativeChatWorkRunMember(message, false, false), draws: true, scope: 't' }
+    })
+    expect(rows.map((row) => row.member)).toEqual(['tool', null, 'tool'])
+    expect(nativeChatWorkRunSpans(rows)).toEqual([])
+  })
+
   it("keeps a call's row drawn when its MCP App view is the outcome, and folds the other work", () => {
     expect(
       foldedRows([

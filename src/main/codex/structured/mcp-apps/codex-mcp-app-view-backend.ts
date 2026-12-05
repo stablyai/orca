@@ -77,13 +77,24 @@ export function codexMcpAppViewBackend(
         await request('mcpServerStatus/list', { threadId, serverName: server }, READ_TIMEOUT_MS),
         server
       ),
-    callTool: async (server, tool, args) =>
-      readMcpAppToolResult(
-        await request(
-          'mcpServer/tool/call',
-          { threadId, server, tool, arguments: args ?? {} },
-          CALL_TIMEOUT_MS
+    callTool: async (server, tool, args, { modelCanCall }) => {
+      // Codex runs `mcpServer/tool/call` without the approval its model's call to the same tool
+      // would ask for, so a view may use only the tools no model can call.
+      if (modelCanCall) {
+        throw new McpAppViewBackendError(
+          'refused',
+          'In a Codex chat a view may only use the tools its server keeps for views.'
         )
-      ) ?? { content: [] }
+      }
+      return (
+        readMcpAppToolResult(
+          await request(
+            'mcpServer/tool/call',
+            { threadId, server, tool, arguments: args ?? {} },
+            CALL_TIMEOUT_MS
+          )
+        ) ?? { content: [] }
+      )
+    }
   }
 }

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { McpAppDisplayMode } from '../../../../../src/shared/mcp-apps/mcp-app-protocol'
 import type { McpAppHostHandlers } from '../../../../../src/shared/mcp-apps/mcp-app-view-actions'
 import type { AgentSessionMcpAppView } from '../../../../../src/shared/mcp-apps/mcp-app-view-record'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { useMobileColors, useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
 import { MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH } from '../visual/mobile-native-chat-visual-frame-contract'
 import { mobileNativeChatVisualTheme } from '../visual/mobile-native-chat-visual-theme'
 import {
@@ -22,14 +22,52 @@ export type MobileNativeChatMcpAppViewFrameProps = {
   handlers: McpAppHostHandlers
   /** The height an inline view asks for, already within the card's limits. */
   onInlineHeight?: (height: number) => void
+  /** Brings an enlarged view back into its card. */
+  onClose: () => void
+  closeLabel: string
 }
 
 // Use DOM styles because this is an iframe, not a React Native view.
 const IFRAME_STYLE = {
+  display: 'block',
   border: 'none',
   width: '100%',
-  height: '100%',
+  flex: 1,
+  minHeight: 0,
   backgroundColor: 'transparent'
+} as const
+const INLINE_BOX = {
+  display: 'flex',
+  flexDirection: 'column',
+  width: '100%',
+  height: '100%'
+} as const
+// Enlarged, the same frame is laid over the whole page: moving or remounting it would reload the view.
+const FULLSCREEN_BOX = {
+  display: 'flex',
+  flexDirection: 'column',
+  position: 'fixed',
+  inset: 0,
+  zIndex: 1000,
+  paddingTop: 'env(safe-area-inset-top)',
+  paddingBottom: 'env(safe-area-inset-bottom)'
+} as const
+const BAR = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  padding: '8px 12px',
+  fontSize: 15,
+  fontWeight: 600
+} as const
+const CLOSE = {
+  marginLeft: 'auto',
+  border: 'none',
+  background: 'transparent',
+  fontSize: 22,
+  lineHeight: '22px',
+  padding: 4,
+  cursor: 'pointer'
 } as const
 
 /** One view in the shell's frame document, and the host's side of its exchange. */
@@ -38,6 +76,7 @@ export function MobileNativeChatMcpAppViewFrame(
 ): React.JSX.Element {
   const { view, settled, displayMode } = props
   const colorScheme = useMobileColorScheme()
+  const colors = useMobileColors()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const exchangeRef = useRef<MobileNativeChatMcpAppViewExchange | null>(null)
   const latest = useRef({ props, colorScheme })
@@ -62,6 +101,11 @@ export function MobileNativeChatMcpAppViewFrame(
             : {}
       }),
       hostVersion: '0.0.0',
+      // A press inside the view activates this page too (the frame keeps the focus it took).
+      pressed: () =>
+        navigator.userActivation?.isActive === true &&
+        frameRef.current !== null &&
+        document.activeElement === frameRef.current,
       handlers: {
         // The card's handlers keep one identity for a call, so the ones in hand now stay right.
         ...latest.current.props.handlers,
@@ -113,17 +157,41 @@ export function MobileNativeChatMcpAppViewFrame(
     exchangeRef.current?.bridge.hostContextChanged()
   }, [documentKey, colorScheme, displayMode])
 
+  const fullscreen = displayMode === 'fullscreen'
   return (
-    <iframe
-      key={documentKey}
-      ref={frameRef}
-      title={props.title}
-      src={MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH}
-      // Never allow-same-origin: the opaque origin keeps the view away from the page's.
-      sandbox="allow-scripts"
-      referrerPolicy="no-referrer"
-      style={IFRAME_STYLE}
-      onLoad={() => exchangeRef.current?.frameLoaded()}
-    />
+    <div
+      style={
+        fullscreen
+          ? { ...FULLSCREEN_BOX, backgroundColor: colors.bgBase, color: colors.textPrimary }
+          : INLINE_BOX
+      }
+    >
+      {fullscreen ? (
+        <div style={{ ...BAR, borderBottom: `1px solid ${colors.borderSubtle}` }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {props.title}
+          </span>
+          <button
+            type="button"
+            aria-label={props.closeLabel}
+            onClick={props.onClose}
+            style={{ ...CLOSE, color: colors.textSecondary }}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+      <iframe
+        key={documentKey}
+        ref={frameRef}
+        title={props.title}
+        src={MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH}
+        // Never allow-same-origin: the opaque origin keeps the view away from the page's.
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        style={IFRAME_STYLE}
+        onLoad={() => exchangeRef.current?.frameLoaded()}
+      />
+    </div>
   )
 }

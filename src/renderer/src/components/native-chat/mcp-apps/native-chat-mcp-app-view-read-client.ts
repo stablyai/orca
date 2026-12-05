@@ -147,16 +147,20 @@ async function readOnce(
   return { ok: true, view: { ...view, html } }
 }
 
-/** Concurrent reads of one view share a request. */
+/**
+ * Concurrent reads of one view share a request. `fresh`: the answer must be newer than this call
+ * (the tool just ended), so a read already under way is waited for and then read again.
+ */
 export function readNativeChatMcpAppView(
-  identity: NativeChatMcpAppViewIdentity
+  identity: NativeChatMcpAppViewIdentity,
+  options: { fresh?: boolean } = {}
 ): Promise<NativeChatMcpAppViewRead> {
   const key = nativeChatMcpAppViewKey(identity)
   const pending = inFlight.get(key)
-  if (pending) {
+  if (pending && !options.fresh) {
     return pending
   }
-  const read = readOnce(key, identity)
+  const read = (pending ? pending.then(() => readOnce(key, identity)) : readOnce(key, identity))
     .catch(() => UNAVAILABLE)
     .finally(() => {
       if (inFlight.get(key) === read) {

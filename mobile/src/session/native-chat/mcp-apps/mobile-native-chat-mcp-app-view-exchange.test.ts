@@ -21,7 +21,7 @@ const VIEW: AgentSessionMcpAppView = {
 
 type Posted = { type?: string; html?: string; id?: number; method?: string; result?: unknown }
 
-function start(view: AgentSessionMcpAppView = VIEW) {
+function start(view: AgentSessionMcpAppView = VIEW, pressing = { now: false }) {
   const posted: Posted[] = []
   const opened: string[] = []
   const exchange = startMobileNativeChatMcpAppViewExchange({
@@ -39,9 +39,10 @@ function start(view: AgentSessionMcpAppView = VIEW) {
         return true
       }
     },
-    hostVersion: '1.0.0'
+    hostVersion: '1.0.0',
+    pressed: () => pressing.now
   })
-  return { exchange, posted, opened }
+  return { exchange, posted, opened, pressing }
 }
 
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
@@ -105,6 +106,31 @@ describe('MCP App view on a phone', () => {
     expect(posted.slice(before)).toEqual([
       { jsonrpc: '2.0', id: 2, error: { code: -32601, message: 'Method not found.' } }
     ])
+  })
+
+  it('opens a link only while the person presses inside the view, however the view asks', async () => {
+    const { exchange, opened, pressing } = start()
+    exchange.frameLoaded()
+    exchange.receive({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} })
+    exchange.receive({ jsonrpc: '2.0', method: 'ui/notifications/initialized' })
+    await settled()
+    exchange.receive({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'ui/open-link',
+      params: { url: 'https://a.example' }
+    })
+    await settled()
+    expect(opened).toEqual([])
+    pressing.now = true
+    exchange.receive({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'ui/open-link',
+      params: { url: 'https://b.example' }
+    })
+    await settled()
+    expect(opened).toEqual(['https://b.example/'])
   })
 
   it('does not draw a view that declares origins to reach', () => {

@@ -65,10 +65,15 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
   surface: () => MobileNativeChatMcpAppViewSurface
   handlers: McpAppHostHandlers
   hostVersion: string
+  /** Whether the person is pressing inside the view now: a view's script alone opens no link. */
+  pressed: () => boolean
 }): MobileNativeChatMcpAppViewExchange {
   const { view, post } = options
   const channel = newMcpAppViewChannel()
   const admitted = admitMcpAppViewCsp(view.csp)
+  // Both ways a view asks for a link (`ui/open-link` and a pressed anchor) need a real press.
+  const openLink = (url: string): boolean | Promise<boolean> =>
+    options.pressed() ? (options.handlers.openLink?.(url) ?? false) : false
   const bridge = createMcpAppHostBridge({
     send: post,
     hostInfo: { name: 'orca', version: options.hostVersion },
@@ -88,7 +93,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
         hover: false
       })
     },
-    handlers: options.handlers
+    handlers: { ...options.handlers, openLink }
   })
   return {
     bridge,
@@ -102,7 +107,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
     receive: (data) => {
       const shell = readMcpAppViewShellMessage(data, channel)
       if (shell?.kind === 'open-link') {
-        void options.handlers.openLink?.(shell.url)
+        void openLink(shell.url)
         return
       }
       if (shell) {

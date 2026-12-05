@@ -138,4 +138,27 @@ describe('MCP App view store', () => {
     expect(await store.read('gone', 'call')).toBeNull()
     expect((await store.read('kept', 'call'))?.sessionId).toBe('kept')
   })
+
+  it('writes nothing for a chat once it is removed, even for an update asked for before', async () => {
+    const { root, store } = await newStore()
+    const late = store.update('gone', 'call', () => record('gone', 'call'))
+    const removal = store.removeSession('gone')
+    const later = store.update('gone', 'other', () => record('gone', 'other'))
+    await Promise.all([late, removal, later])
+    expect(await readdir(root)).toEqual([])
+    expect(await store.read('gone', 'call')).toBeNull()
+  })
+
+  it('keeps a chat at its limit when several new calls arrive at once', async () => {
+    const { root, store } = await newStore()
+    for (let index = 0; index < MCP_APP_VIEW_RECORDS_PER_SESSION - 1; index++) {
+      await store.update('chat', `call-${index}`, () => record('chat', `call-${index}`))
+    }
+    const results = await Promise.allSettled(
+      ['a', 'b', 'c'].map((id) => store.update('chat', id, () => record('chat', id)))
+    )
+    expect(results.every((result) => result.status === 'fulfilled')).toBe(true)
+    const [folder] = await readdir(root)
+    expect(await readdir(path.join(root, folder!))).toHaveLength(MCP_APP_VIEW_RECORDS_PER_SESSION)
+  })
 })

@@ -5,6 +5,7 @@ import { deriveNativeChatRowContent } from '../row-content/native-chat-row-conte
 import { isStoppedBeforeStartBlock } from '../pending-sends/native-chat-stopped-before-start'
 import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
+import { isNativeChatMcpAppViewCall } from '../../tools/native-chat-mcp-app-view-call'
 
 /** `lead`: the agent's words with calls already folded under them, which may head a run but
  *  never join one. */
@@ -43,7 +44,9 @@ function deriveWorkRunMember(message: NativeChatMessage): NativeChatWorkRunMembe
     message.blocks.some(
       (block) => isStoppedBeforeStartBlock(block) || (block.type === 'text' && block.providerFrame)
     ) ||
-    content.tools.some(isNativeChatAskCall)
+    content.tools.some(isNativeChatAskCall) ||
+    // A call with an MCP App view keeps its own row, which a settled turn's fold leaves drawn.
+    message.blocks.some(isNativeChatMcpAppViewCall)
   ) {
     return null
   }
