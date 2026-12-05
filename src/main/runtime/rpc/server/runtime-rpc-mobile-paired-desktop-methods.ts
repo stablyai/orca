@@ -55,6 +55,9 @@ export const PAIRED_DESKTOP_METHODS = [
   'ui.get',
   'ui.recordFeatureInteraction',
   'ui.set',
+  // Bookmarks are the desktop's own list, shared with its phone like the rest of its UI state.
+  'ui.getAiVaultBookmarks',
+  'ui.mutateAiVaultBookmarks',
   // The desktop's accounts pane and project pickers target its active runtime, not a workspace's host.
   'accounts.consumeCodexResetCredit',
   // Adds or re-authenticates a Claude/Codex account on the Mac whose accounts.list the phone shows.

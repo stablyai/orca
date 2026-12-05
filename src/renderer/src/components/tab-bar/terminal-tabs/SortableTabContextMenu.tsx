@@ -14,6 +14,7 @@ import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMen
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import { TabBookmarkMenuItem } from '../session-actions/TabBookmarkMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 
@@ -211,6 +212,7 @@ export function SortableTabContextMenu({
             : t('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
         </ContextMenuItem>
       ) : null}
+      <TabBookmarkMenuItem open={open} tab={tab} nativeChat={nativeChat} />
       {onAllowAutoClose ? (
         <ContextMenuItem onSelect={onAllowAutoClose}>
           <Timer className="size-3.5 shrink-0" />
