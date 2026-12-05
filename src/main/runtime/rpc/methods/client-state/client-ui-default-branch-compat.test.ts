@@ -1,46 +1,49 @@
 import { describe, expect, it } from 'vitest'
-import { uiForCaller } from './client-ui'
+import { normalizeDefaultBranchUiUpdates, uiForCaller } from './client-ui'
 import { getDefaultPersistedState } from '../../../../../shared/orca-profiles/constants'
 import { DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/web-runtime-client-capabilities'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 
-describe('uiForCaller default-branch hide compatibility (STA-21382)', () => {
-  const migratedState: PersistedUIState = {
+describe('uiForCaller default-branch hide compatibility (STA-21382, R4, R6)', () => {
+  const newProfileState: PersistedUIState = {
     ...getDefaultPersistedState('/tmp').ui,
-    hideDefaultBranchWorkspace: true
+    hideDefaultBranchWorkspace: false,
+    defaultBranchHidden: true
   }
 
-  it('sends hideDefaultBranchWorkspace=false to paired clients lacking the sibling-floor capability', () => {
-    const legacyPhone = uiForCaller(migratedState, {
+  it('sends hideDefaultBranchWorkspace=false and omits defaultBranchHidden for paired clients lacking the sibling-floor capability', () => {
+    const legacyPhone = uiForCaller(newProfileState, {
       clientKind: 'mobile',
       pairedDeviceParentId: undefined,
       clientCapabilities: []
     })
     expect(legacyPhone.hideDefaultBranchWorkspace).toBe(false)
+    expect('defaultBranchHidden' in legacyPhone).toBe(false)
 
-    const legacyRuntime = uiForCaller(migratedState, {
+    const legacyRuntime = uiForCaller(newProfileState, {
       clientKind: 'runtime',
       pairedDeviceParentId: undefined,
       clientCapabilities: undefined
     })
     expect(legacyRuntime.hideDefaultBranchWorkspace).toBe(false)
+    expect('defaultBranchHidden' in legacyRuntime).toBe(false)
   })
 
-  it('preserves hideDefaultBranchWorkspace=true for capable paired clients and local callers', () => {
+  it('preserves effective hideDefaultBranchWorkspace=true for capable paired clients and local callers', () => {
     expect(remoteRuntimeClientCapabilities()).toContain(
       DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY
     )
 
-    const capablePhone = uiForCaller(migratedState, {
+    const capablePhone = uiForCaller(newProfileState, {
       clientKind: 'mobile',
       pairedDeviceParentId: undefined,
       clientCapabilities: remoteRuntimeClientCapabilities()
     })
     expect(capablePhone.hideDefaultBranchWorkspace).toBe(true)
 
-    const localCaller = uiForCaller(migratedState, {
+    const localCaller = uiForCaller(newProfileState, {
       clientKind: undefined,
       pairedDeviceParentId: undefined,
       clientCapabilities: undefined
@@ -52,11 +55,20 @@ describe('uiForCaller default-branch hide compatibility (STA-21382)', () => {
     expect(WEB_RUNTIME_CLIENT_CAPABILITIES).toContain(
       DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY
     )
-    const browserClient = uiForCaller(migratedState, {
+    const browserClient = uiForCaller(newProfileState, {
       clientKind: 'runtime',
       pairedDeviceParentId: undefined,
       clientCapabilities: WEB_RUNTIME_CLIENT_CAPABILITIES
     })
     expect(browserClient.hideDefaultBranchWorkspace).toBe(true)
+  })
+
+  it('writes default-branch toggles to defaultBranchHidden without mutating legacy hideDefaultBranchWorkspace (R6)', () => {
+    const written = normalizeDefaultBranchUiUpdates({ hideDefaultBranchWorkspace: true })
+    expect(written).toEqual({ defaultBranchHidden: true })
+    expect('hideDefaultBranchWorkspace' in written).toBe(false)
+
+    const explicitOff = normalizeDefaultBranchUiUpdates({ defaultBranchHidden: false })
+    expect(explicitOff).toEqual({ defaultBranchHidden: false })
   })
 })

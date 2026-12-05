@@ -3,7 +3,6 @@ import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-s
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
 import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
 import { migrateExplorerDisplayRoots } from '../../../../shared/file-listing/file-explorer-display-root'
-import { migrateDefaultBranchHiddenByDefault } from '../../../../shared/workspace-view/default-branch-visibility'
 import '../../../../shared/orca-profiles/constants'
 import {
   getWorktreeCardModeProperties,
@@ -205,10 +204,6 @@ export function normalizeLoadedUiState(
   ) {
     markNeedsSave()
   }
-  const defaultBranchHiddenByDefault = migrateDefaultBranchHiddenByDefault(parsed.ui)
-  if (defaultBranchHiddenByDefault) {
-    markNeedsSave()
-  }
   // Why here: a headless serve never runs the renderer, and its usage fetches read this list.
   const statusBarDefaultOn = applyDefaultOnStatusBarItems(parsed.ui)
   if (statusBarDefaultOn.needsSave) {
@@ -257,7 +252,6 @@ export function normalizeLoadedUiState(
     _workspaceStatusesReorderedDefaultRepaired: true,
     _workspaceStatusesDefaultWorkflowMigrated: true,
     _workspaceStatusesDefaultVisualsMigrated: true,
-    ...defaultBranchHiddenByDefault,
     ...(migratedCardProps !== undefined ? { worktreeCardProperties: migratedCardProps } : {}),
     // Keep the old marker for rollback builds; the new marker gates migration.
     _inlineAgentsDefaultedForExperiment: true,
