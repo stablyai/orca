@@ -162,11 +162,11 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
-  const mailFollowUp =
-    fromItems ||
-    (asker &&
-      first.targetSessionId === member.sessionId &&
-      mails.every((mail) => mail.type === 'worker_done'))
+  // A mail-woken turn the room only shows as a wake line draws no rows of its own, so its final
+  // message is posted beside it (mailFollowUp). That covers the asker's turn woken by a peer's
+  // answer as well as a worker's report: without it the owner reads that message only as a
+  // sidebar preview, finds nothing in the room, and `orca bot reply` has no turn to post from.
+  const mailFollowUp = fromItems || (asker && first.targetSessionId === member.sessionId)
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {
