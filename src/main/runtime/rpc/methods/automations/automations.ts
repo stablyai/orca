@@ -16,9 +16,14 @@ import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
-import { targetInCallerChat, withCallerHome } from './runs-in-caller-chat'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { callerConversation, targetInCallerChat, withCallerHome } from './runs-in-caller-chat'
+import type {
+  Automation,
+  AutomationBotTarget
+} from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
+import { waitPostsOnlyToChannel } from '../../../../../shared/automation-bot-target'
+import { isSlackChannelThread } from '../../../../../shared/connectors/slack-channel-thread'
 
 function mutationOwner(
   id: string,
@@ -59,6 +64,29 @@ function firedWaits(
   } catch {
     // Unreadable run history must not fail the list; its waits read as before.
     return []
+  }
+}
+
+/** The Slack channel thread the caller's turn answers, when a wait it makes posts only to a channel,
+ *  so the CLI can warn. Only for a target targetInCallerChat didn't judge: one it judged answers in
+ *  the caller's thread or had none to answer in. Only an id naming a channel thread counts, and a
+ *  failed read is none. */
+async function callerSlackThread(
+  runtime: RpcContext['runtime'],
+  caller: string | undefined,
+  input: { once?: unknown; bot?: AutomationBotTarget }
+): Promise<{ place?: string } | undefined> {
+  if (!caller || !input.bot || !waitPostsOnlyToChannel(input)) {
+    return undefined
+  }
+  try {
+    const link = await callerConversation(runtime, caller, input.bot.botId)
+    if (link?.source !== 'slack' || !isSlackChannelThread(link.externalId)) {
+      return undefined
+    }
+    return link.place ? { place: link.place } : {}
+  } catch {
+    return undefined
   }
 }
 
@@ -115,13 +143,18 @@ export const AUTOMATION_METHODS = [
     handler: async ({ callerSessionId, runsInDefault, waitInCallerChat, ...params }, context) => {
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
-      const inChat =
+      const judged = Boolean(
         params.bot &&
         (runsInDefault ||
           (params.once && (waitInCallerChat || (params.bot.runsIn === 'chat' && !params.bot.chat))))
+      )
+      const inChat =
+        params.bot && judged
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const bot = inChat && withCallerHome(context.runtime, caller, inChat)
+      // Advisory only: read beside the save, never ahead of it.
+      const thread = judged ? undefined : callerSlackThread(context.runtime, caller, params)
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
@@ -134,7 +167,11 @@ export const AUTOMATION_METHODS = [
           )
         : await context.runtime.createAutomation(input)
       recordAutomationSavedCard(caller, 'created', automation)
-      return { automation: automationForClient(automation, context) }
+      const missed = waitPostsOnlyToChannel(automation) ? await thread : undefined
+      return {
+        automation: automationForClient(automation, context),
+        ...(missed ? { callerSlackThread: missed } : {})
+      }
     }
   }),
   defineMethod({

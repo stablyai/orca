@@ -20,6 +20,7 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getEventTriggersFlag } from '../automations/automation-event-triggers-cli'
 import { findBot } from '../bots/bot'
+import { threadMissWarning, type CallerSlackThread } from '../automations/automation-results-to'
 
 /** What --json shows of a hook: no URL, which alone is half a credential; the owner copies the
  *  whole URL from the automation's card in Orca. */
@@ -95,22 +96,27 @@ function filtersFlag(flags: Map<string, string | boolean>): WebhookFilters | und
   return { where, textContains, pick, subjectFrom, subject }
 }
 
-/** Prints a saved automation, then, when the save made its webhook, where the owner copies its URL. */
+/** Prints a saved automation, then, when the save made its webhook, where the owner copies its URL,
+ *  and a warning when a wait made in a thread posts outside it. */
 export function printSavedAutomation(
-  saved: RuntimeRpcSuccess<{ automation: Automation }>,
+  saved: RuntimeRpcSuccess<{ automation: Automation; callerSlackThread?: CallerSlackThread }>,
   json: boolean,
   on: readonly AutomationEventTrigger[] | undefined,
   before?: Automation
 ): void {
-  const rule = automationWebhookTrigger(saved.result.automation)
+  const { callerSlackThread, ...result } = saved.result
+  const rule = automationWebhookTrigger(result.automation)
   // An edit that kept the hook keeps its URL and card.
   const made =
     on?.some(isWebhookTrigger) &&
     rule !== undefined &&
     rule.id !== (before && automationWebhookTrigger(before)?.id)
-  const note = made ? webhookNote(saved.result.automation) : null
-  printAutomationResult(saved, json, (value) =>
-    [formatAutomationShow(value), ...(note ? [note] : [])].join('\n')
+  const note = made ? webhookNote(result.automation) : null
+  const warning = threadMissWarning(result.automation, callerSlackThread)
+  // The host's hint is only for this warning; --json shows the warning, not the hint.
+  const shown = { ...saved, result: warning ? { ...result, warnings: [warning] } : result }
+  printAutomationResult(shown, json, (value) =>
+    [formatAutomationShow(value), ...(note ? [note] : []), ...(warning ? [warning] : [])].join('\n')
   )
 }
 

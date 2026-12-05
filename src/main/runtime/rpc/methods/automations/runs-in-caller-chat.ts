@@ -7,6 +7,30 @@ import { runtimeChatHost } from '../../../../external-conversations/external-con
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { callerBotChat } from '../bots-chats'
 import { botHomeOfChat } from '../../../../bots/bot-conversation-acts-for'
+import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
+
+/** The conversation a wait made from `caller` with no --runs-in would answer in, as
+ *  targetInCallerChat decides it: from one of the bot's chats other than a Home Chat, whose
+ *  running turn is that conversation's. Null when it would answer in none. */
+export async function callerConversation(
+  runtime: OrcaRuntimeService,
+  caller: string | undefined,
+  botId: string
+): Promise<ExternalConversationLink | null> {
+  if (!caller || isBotGroupMemberSession(caller)) {
+    return null
+  }
+  const bot = botOfSession(runtime.bots, caller)
+  if (bot?.id !== botId) {
+    return null
+  }
+  const chat = await callerBotChat(runtime, bot, caller)
+  const seam = runtime.getExternalConversationSeam()
+  if (!chat || !seam?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)) {
+    return null
+  }
+  return seam.linkForSession(chat.sessionId) ?? null
+}
 
 /** An automation made from a teammate's chat of its agent is theirs, whatever it runs in: stamped with
  *  their account, so its runs use their Home and act for them. The owner's are left as they are. */
