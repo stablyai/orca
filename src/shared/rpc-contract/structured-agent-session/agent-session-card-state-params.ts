@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // A chat's native card edits, saved on the chat's own host so every device and restart sees them.
 
-const SurfaceId = z.string().min(1).max(256)
+const SurfaceId = lazyZodSchema(() => z.string().min(1).max(256))
 
 /** The surfaces a client shows: a page of them, so a reply stays far under any relay's frame cap. */
 export const ReadCardStatesParams = lazyZodSchema(() =>
