@@ -1,4 +1,6 @@
+import { homedir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WatchWorktreeResult } from '../../../../shared/file-watch/watch-worktree-result'
 
 const { handleMock, subscribeMock, stallListener } = vi.hoisted(() => {
   const stallListener: { current: ((stalled: boolean) => void) | null } = { current: null }
@@ -23,7 +25,7 @@ import { registerFilesystemWatcherHandlers } from './filesystem-watcher-handlers
 import { WatcherProcessFailure } from '../watcher-process/parcel-watcher-process-failure'
 
 type WatchCallback = (err: Error | null, events: unknown[]) => void
-type WatchHandler = (event: unknown, args: unknown) => Promise<void>
+type WatchHandler = (event: unknown, args: unknown) => Promise<WatchWorktreeResult | undefined>
 
 function createWatcherSender(id: number) {
   return { id, isDestroyed: () => false, send: vi.fn(), on: vi.fn(), removeListener: vi.fn() }
@@ -59,6 +61,17 @@ describe('local watch pause signal', () => {
   afterEach(async () => {
     vi.useRealTimers()
     await closeAllWatchers()
+  })
+
+  it('marks the home folder unwatched without a recursive subscription', async () => {
+    subscribeMock.mockResolvedValue({ unsubscribe: vi.fn().mockResolvedValue(undefined) })
+    const sender = createWatcherSender(1)
+
+    const result = await watchWorktree({ sender }, { worktreePath: homedir() })
+
+    expect(result).toBe('unavailable')
+    expect(subscribeMock).not.toHaveBeenCalled()
+    expect(pauseMessages(sender)).toMatchObject([{ paused: true }])
   })
 
   it('tells a window joining a healthy root that it is not paused', async () => {

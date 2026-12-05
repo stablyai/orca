@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import type { WebContents } from 'electron'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 
@@ -29,6 +30,7 @@ import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-
 import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
 
 const cancelledInstallWaiters = watcherLifecycleState.cancelledLocalInstallWaiters
+const homeRootKey = getLocalWatcherRoot(homedir()).key
 
 /** Whether this renderer now listens to the root, waits on its capacity retry, or has nothing. */
 export function localWatchResultFor(worktreePath: string, senderId: number): WatchWorktreeResult {
@@ -120,7 +122,8 @@ async function subscribeWhileRemovalAllowed(
     return
   }
 
-  if (watcherLifecycleState.unwatchableRoots.has(rootKey)) {
+  // A recursive home watch can exhaust the system watcher limit during startup.
+  if (rootKey === homeRootKey || watcherLifecycleState.unwatchableRoots.has(rootKey)) {
     rememberUnwatchableRoot(rootKey)
     return
   }
