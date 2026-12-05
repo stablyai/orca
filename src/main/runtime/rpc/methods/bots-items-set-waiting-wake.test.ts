@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../../../shared/bots/bot-items'
 import { BotItemsStore } from '../../../bots/bot-items-store'
-import { PR_WATCH_INACTIVITY_CUTOFF_MS } from '../../../bots/bot-pr-watch-triggers'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import type * as WriteSupport from './bots-items-write-support'
 
@@ -22,7 +21,7 @@ describe('bots.items.set --status waiting', () => {
   async function setWaiting(
     links: BotItemLinkView[],
     eventId: string | null = 'e2',
-    watched: false | 'active' | 'inactive' = false,
+    watched = false,
     before: 'working' | 'waiting' = 'working'
   ) {
     shown.links = links
@@ -49,10 +48,9 @@ describe('bots.items.set --status waiting', () => {
         itemUid: uid,
         chatId: BOT.chatId,
         lastEventId: 1,
-        // Past the inactivity cutoff, the watch drops every event: it wakes nothing.
-        now: watched === 'active' ? Date.now() : Date.now() - PR_WATCH_INACTIVITY_CUTOFF_MS - 1
+        now: 1
       })
-      expect(store.prWatchedItemUids([uid, 'other'])).toEqual(watched === 'active' ? [uid] : [])
+      expect(store.prWatchedItemUids([uid, 'other'])).toEqual([uid])
     }
     const set = BOT_ITEMS_WRITE_METHODS.find((method) => method.name === 'bots.items.set')!
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
@@ -81,8 +79,7 @@ describe('bots.items.set --status waiting', () => {
   })
 
   it('says nothing when a PR watch on the item will wake the bot', async () => {
-    expect((await setWaiting([], 'e2', 'active')).warning).toBeUndefined()
-    expect((await setWaiting([], 'e2', 'inactive')).warning).toBeDefined()
+    expect((await setWaiting([], 'e2', true)).warning).toBeUndefined()
   })
 
   it('warns again on a new wait for an item already Waiting', async () => {

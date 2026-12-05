@@ -6,7 +6,6 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
 import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
-import { PR_WATCH_INACTIVITY_CUTOFF_MS } from './bot-pr-watch-triggers'
 import { BotItemsOwner } from './bot-items-owner'
 import {
   BotPrWatchTables,
@@ -94,17 +93,16 @@ export class BotItemsStore extends BotItemsOwner {
   ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
-  /** Which of these items an active PR watch will wake their owner bot for: one not paused, whose
-   *  person acted within the watch's inactivity cutoff (past it, the watch drops every event). */
-  prWatchedItemUids = (uids: readonly string[], now = Date.now()): string[] =>
+  /** Which of these items an active PR watch will wake their owner bot for. Approximate: a watch
+   *  counts while not paused, though its events may still be dropped (another bot owns the PR). */
+  prWatchedItemUids = (uids: readonly string[]): string[] =>
     this.db
       .prepare(
         `SELECT DISTINCT w.item_uid FROM bot_pr_watches w JOIN items i ON i.uid = w.item_uid
          WHERE w.paused_reason IS NULL AND w.bot_id = i.owner_bot_id
-           AND json_extract(w.data, '$.humanAt') >= ?
            AND w.item_uid IN (SELECT value FROM json_each(?))`
       )
-      .all(now - PR_WATCH_INACTIVITY_CUTOFF_MS, JSON.stringify(uids))
+      .all(JSON.stringify(uids))
       .map((row) => String(row.item_uid))
 
   shrinkMemory(): void {

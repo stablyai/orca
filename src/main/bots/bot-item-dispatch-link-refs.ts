@@ -8,6 +8,7 @@ type BotItemsDispatchLinkBehavior = 'neutral' | 'write' | 'add' | 'link' | 'link
 
 const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   // Reads
+  prWatchedItemUids: 'neutral',
   get: 'neutral',
   getStatus: 'neutral',
   byNumber: 'neutral',
@@ -39,7 +40,6 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   prWatchMarkTerminal: 'neutral',
   prWatchSync: 'neutral',
   prWatchForgetBot: 'neutral',
-  prWatchedItemUids: 'neutral',
   // Writes that never insert rows into item_links
   set: 'write',
   comment: 'write',

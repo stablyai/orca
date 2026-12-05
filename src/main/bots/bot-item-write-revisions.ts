@@ -12,6 +12,7 @@ type BotItemMarkReach = 'none' | 'uid' | 'add' | 'ownerStatus' | 'ownerSnooze' |
 
 const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   // Reads
+  prWatchedItemUids: 'none',
   get: 'none',
   getStatus: 'none',
   byNumber: 'none',
@@ -44,7 +45,6 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   prWatchMarkTerminal: 'none',
   prWatchSync: 'none',
   prWatchForgetBot: 'none',
-  prWatchedItemUids: 'none',
   markMailSent: 'none',
   // Writes to one named item. A reassign changes the item's owner, so a read for either bot names it.
   set: 'uid',

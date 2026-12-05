@@ -216,7 +216,7 @@ it('names a Waiting item only while it still waits when the note is said', async
   }
   const note = async (
     waitingNow: (botId: string, uids: readonly string[]) => Promise<ReadonlyMap<string, string>>,
-    routed = true
+    routed: boolean | 'throws' = true
   ) => {
     const notes = createBotTurnNotes({
       audience: createBotTurnAudience({
@@ -231,7 +231,14 @@ it('names a Waiting item only while it still waits when the note is said', async
       activeWork: async () => section,
       endedTurns: async () => 0,
       bot: () => ({ shares: [] }),
-      routeIdleItems: () => (routed ? (chatId) => chatId : undefined),
+      routeIdleItems: () =>
+        routed === 'throws'
+          ? () => {
+              throw new Error('records unreadable')
+            }
+          : routed
+            ? (chatId) => chatId
+            : undefined,
       waitingNow,
       isLookOpening: () => true
     })
@@ -257,4 +264,8 @@ it('names a Waiting item only while it still waits when the note is said', async
   expect(unrouted).not.toContain('nothing is running for it')
   expect(unrouted).toContain('Item 8 "Works" is In progress')
   expect(unrouted).toContain('Item 7 "Waits" has been Waiting')
+  // A chat whose records can't be read loses only the idle note.
+  const unreadable = await note(async () => new Map([['uid-7', 'e1']]), 'throws')
+  expect(unreadable).not.toContain('nothing is running for it')
+  expect(unreadable).toContain('Item 8 "Works" is In progress')
 })

@@ -142,7 +142,14 @@ export async function botTurnIdleItems(
     route &&
     ((chatId: string): string | null => {
       if (!routed.has(chatId)) {
-        routed.set(chatId, route(chatId))
+        // A chat whose records can't be read is no one's this turn: only the idle note is lost.
+        let session: string | null
+        try {
+          session = route(chatId)
+        } catch {
+          session = null
+        }
+        routed.set(chatId, session)
       }
       return routed.get(chatId) ?? null
     })
