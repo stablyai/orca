@@ -14,6 +14,10 @@ import {
   applyDiffCommentWrite,
   type DiffCommentBaseMutation
 } from '../../../../shared/file-review/diff-comment-mutation'
+import {
+  normalizeWorkspaceAgentTaskGroups,
+  type AgentTaskGroupsMoveMutation
+} from '../../../../shared/agent-task-groups/agent-task-groups'
 
 type WorktreeMetaIdentity = {
   instanceId: string
@@ -36,14 +40,23 @@ function createDefaultWorktreeMeta(): WorktreeMeta {
 
 export function mergeWorktreeMetaForWrite(
   existing: WorktreeMeta | undefined,
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation,
+  updates: Partial<WorktreeMeta> &
+    WorkspaceAttachmentMutation &
+    DiffCommentBaseMutation &
+    AgentTaskGroupsMoveMutation,
   identity?: WorktreeMetaIdentity
 ): WorktreeMeta {
   const {
     diffCommentsBase: _diffCommentsBase,
     deliveredDiffCommentSnapshots,
+    agentTaskGroupsUnlessSet,
     ...metaUpdates
   } = updates
+  if (agentTaskGroupsUnlessSet === true && existing?.agentTaskGroups !== undefined) {
+    // Why: checked where the write lands, so a move from another device that arrives late keeps
+    // the set saved meanwhile instead of replacing it with that device's older copy.
+    delete metaUpdates.agentTaskGroups
+  }
   if (metaUpdates.diffComments !== undefined || deliveredDiffCommentSnapshots !== undefined) {
     metaUpdates.diffComments = applyDiffCommentWrite(existing?.diffComments, updates)
   }
@@ -61,6 +74,14 @@ export function mergeWorktreeMetaForWrite(
   )
     ? sourceContext
     : null
+  if (metaUpdates.agentTaskGroups !== undefined) {
+    // Clients send the whole set; one with no valid group stores an empty set rather than junk.
+    // Why: an empty set, unlike an absent one, tells devices the host cleared its groups.
+    updated.agentTaskGroups = normalizeWorkspaceAgentTaskGroups(metaUpdates.agentTaskGroups) ?? {
+      groups: [],
+      groupIdByTabId: {}
+    }
+  }
   updated.instanceId ||= randomUUID()
   return updated
 }
