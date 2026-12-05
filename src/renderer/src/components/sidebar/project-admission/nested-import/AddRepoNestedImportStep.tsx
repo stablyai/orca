@@ -2,11 +2,15 @@ import { useId, useState, type Dispatch, type SetStateAction } from 'react'
 import { CircleStop, Loader2 } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { NestedRepoChecklist } from '@/components/repo/NestedRepoChecklist'
-import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
+import type {
+  NestedRepoScanResult,
+  ProjectGroupImportMode
+} from '../../../../../../shared/project/groups/project-group-types'
 import { NestedRepoScanLimitNotice } from '../../../repo/NestedRepoScanLimitNotice'
 import { getRuntimePathBasename } from '../../../../../../shared/file-access/cross-platform-path'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,7 +23,7 @@ type AddRepoNestedImportStepProps = {
   scanInProgress: boolean
   onGroupNameChange: (value: string) => void
   onSelectedPathsChange: Dispatch<SetStateAction<Set<string>>>
-  onImport: (mode: 'group' | 'separate') => void
+  onImport: (mode: ProjectGroupImportMode) => void
   onOpenAsFolder: () => void
   onStopScan: () => void
 }
@@ -39,13 +43,16 @@ export function AddRepoNestedImportStep({
   const t = useTranslate()
   const folderName = getRuntimePathBasename(scan.selectedPath) || scan.selectedPath
   const groupNameInputId = useId()
+  const groupInSidebarId = useId()
+  const [groupSeparatelyInSidebar, setGroupSeparatelyInSidebar] = useState(false)
   const [pendingImportMode, setPendingImportMode] = useState<
-    'folder' | 'group' | 'separate' | null
+    'folder' | ProjectGroupImportMode | null
   >(null)
   const noRepositoriesSelected = selectedPaths.size === 0
   const showOpenAsFolderSpinner = isAdding && pendingImportMode === 'folder'
-  const showSeparateSpinner = isAdding && pendingImportMode === 'separate'
-  const showGroupSpinner = isAdding && pendingImportMode === 'group'
+  const showSeparateSpinner =
+    isAdding && (pendingImportMode === 'separate' || pendingImportMode === 'group')
+  const showProjectSpinner = isAdding && pendingImportMode === 'project'
 
   const [prevIsAdding, setPrevIsAdding] = useState(isAdding)
   if (prevIsAdding !== isAdding) {
@@ -55,7 +62,7 @@ export function AddRepoNestedImportStep({
     }
   }
 
-  const handleImport = (mode: 'group' | 'separate'): void => {
+  const handleImport = (mode: ProjectGroupImportMode): void => {
     setPendingImportMode(mode)
     onImport(mode)
   }
@@ -110,28 +117,31 @@ export function AddRepoNestedImportStep({
         <div className="min-w-0 shrink-0 space-y-1">
           <p className="text-sm font-medium text-foreground">
             {t(
-              'auto.components.sidebar.AddRepoNestedImportStep.fb33359f69',
-              'Group these repositories?'
+              'auto.components.sidebar.AddRepoNestedImportStep.multiRepoPromptTitle',
+              'Create a Multi-Repo Project?'
             )}
           </p>
           <p className="text-xs text-muted-foreground">
             {t(
-              'auto.components.sidebar.AddRepoNestedImportStep.d75170194e',
-              'Choose this if these projects belong together — a monorepo, or just a set of related repos. Orca will group them and let you work from the parent folder.'
+              'auto.components.sidebar.AddRepoNestedImportStep.multiRepoPromptDescription',
+              'Recommended when these repositories belong together. Orca creates one project with coordinated multi-repo worktrees and unified Source Control.'
             )}
           </p>
         </div>
         <div className="min-w-0 shrink-0 space-y-1">
           <div className="flex shrink-0 items-center gap-1">
             <Label htmlFor={groupNameInputId} className="text-[11px] text-muted-foreground">
-              {t('auto.components.sidebar.AddRepoNestedImportStep.39d51212cc', 'Group name')}
+              {t(
+                'auto.components.sidebar.AddRepoNestedImportStep.projectNameLabel',
+                'Project name'
+              )}
             </Label>
           </div>
           <Input
             id={groupNameInputId}
             aria-label={t(
-              'auto.components.sidebar.AddRepoNestedImportStep.39d51212cc',
-              'Group name'
+              'auto.components.sidebar.AddRepoNestedImportStep.projectNameLabel',
+              'Project name'
             )}
             value={groupName}
             onChange={(event) => onGroupNameChange(event.target.value)}
@@ -148,35 +158,53 @@ export function AddRepoNestedImportStep({
             )}
           </p>
         ) : null}
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          {noRepositoriesSelected ? (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={groupInSidebarId}
+              checked={groupSeparatelyInSidebar}
+              onCheckedChange={(checked) => setGroupSeparatelyInSidebar(checked === true)}
+              disabled={isAdding || scanInProgress || noRepositoriesSelected}
+            />
+            <Label htmlFor={groupInSidebarId}>
+              <span className="cursor-pointer text-xs text-muted-foreground">
+                {t(
+                  'auto.components.sidebar.AddRepoNestedImportStep.groupSeparatelyInSidebar',
+                  'Group in sidebar when importing separately'
+                )}
+              </span>
+            </Label>
+          </div>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            {noRepositoriesSelected ? (
+              <Button
+                onClick={handleOpenAsFolder}
+                disabled={isAdding || scanInProgress}
+                variant="secondary"
+              >
+                {showOpenAsFolderSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                {t('auto.components.sidebar.AddRepoNestedImportStep.e52454b7f6', 'Open as Folder')}
+              </Button>
+            ) : null}
             <Button
-              onClick={handleOpenAsFolder}
-              disabled={isAdding || scanInProgress}
-              variant="secondary"
+              onClick={() => handleImport(groupSeparatelyInSidebar ? 'group' : 'separate')}
+              disabled={isAdding || scanInProgress || noRepositoriesSelected}
+              variant="outline"
             >
-              {showOpenAsFolderSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {t('auto.components.sidebar.AddRepoNestedImportStep.e52454b7f6', 'Open as Folder')}
+              {showSeparateSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              {t('auto.components.sidebar.AddRepoNestedImportStep.aa0247680d', 'Import separately')}
             </Button>
-          ) : null}
-          <Button
-            onClick={() => handleImport('separate')}
-            disabled={isAdding || scanInProgress || noRepositoriesSelected}
-            variant="outline"
-          >
-            {showSeparateSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {t('auto.components.sidebar.AddRepoNestedImportStep.aa0247680d', 'Import separately')}
-          </Button>
-          <Button
-            onClick={() => handleImport('group')}
-            disabled={isAdding || scanInProgress || noRepositoriesSelected}
-          >
-            {showGroupSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {t(
-              'auto.components.sidebar.AddRepoNestedImportStep.a0bc4d1f8e',
-              'Yes, import as group'
-            )}
-          </Button>
+            <Button
+              onClick={() => handleImport('project')}
+              disabled={isAdding || scanInProgress || noRepositoriesSelected}
+            >
+              {showProjectSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              {t(
+                'auto.components.sidebar.AddRepoNestedImportStep.createMultiRepoProject',
+                'Create Multi-Repo Project'
+              )}
+            </Button>
+          </div>
         </div>
       </div>
     </>

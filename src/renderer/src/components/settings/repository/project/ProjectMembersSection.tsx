@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, Cloud, Folder, FolderPlus, GitBranch, Link2, Plus } from 'lucide-react'
+import {
+  ChevronDown,
+  Cloud,
+  Folder,
+  FolderPlus,
+  GitBranch,
+  Link2,
+  Plus,
+  RefreshCw
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
@@ -154,6 +163,53 @@ export function ProjectMembersSection({
       })
   }
 
+  const handleRefreshFolderRepositories = (): void => {
+    setErrorText(null)
+    setSaving(true)
+    void window.api.projectGroups
+      .scanNested({ path: repo.path })
+      .then(async (scan) => {
+        const discovered = scan.repos.filter((entry) => !linkedPaths.has(entry.path))
+        if (discovered.length === 0) {
+          toast.info(
+            t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
+          )
+          setSaving(false)
+          return
+        }
+        const addedMembers: ProjectMember[] = []
+        for (const entry of discovered) {
+          const matchingRepo = repos.find(
+            (r) => getRepoExecutionHostId(r) === repoHostId && r.path === entry.path
+          )
+          const probed = matchingRepo
+            ? null
+            : await window.api.projects.probeMemberPath({ path: entry.path }).catch(() => null)
+          const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed?.gitRemoteIdentity
+          addedMembers.push({
+            id: `member_${Date.now()}_${addedMembers.length}`,
+            displayName: matchingRepo?.displayName ?? probed?.displayName ?? entry.displayName,
+            kind: 'git',
+            ...(matchingRepo
+              ? { repoId: matchingRepo.id }
+              : { sourcePath: entry.path, sourceHostId: repoHostId }),
+            ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
+          })
+        }
+        await persistMembers([...members, ...addedMembers])
+        toast.success(
+          t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
+            count: addedMembers.length,
+            defaultValue_one: 'Added {{count}} repository from folder'
+          })
+        )
+      })
+      .catch((error: unknown) => {
+        setErrorText(error instanceof Error ? error.message : String(error))
+        setSaving(false)
+      })
+  }
+
   const handleLinkExistingRepo = (candidate: Repo): void => {
     const nextMember: ProjectMember = {
       id: `member_${candidate.id}`,
@@ -190,14 +246,6 @@ export function ProjectMembersSection({
           <div className="space-y-0.5">
             <h3 className="text-sm font-semibold text-foreground">{sectionTitle}</h3>
             <p className="text-xs text-muted-foreground">{sectionDescription}</p>
-            {isFolderRepo(repo) ? (
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'settings.project.members.folderAnchorNote',
-                  'Note: companion worktree checkouts are created for Git-rooted projects.'
-                )}
-              </p>
-            ) : null}
           </div>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
@@ -214,6 +262,15 @@ export function ProjectMembersSection({
                   {t(
                     'settings.project.members.addPlainFolder',
                     'Add repository or folder from disk…'
+                  )}
+                </DropdownMenuItem>
+              ) : null}
+              {isLocalHost && isFolderRepo(repo) ? (
+                <DropdownMenuItem onSelect={() => handleRefreshFolderRepositories()}>
+                  <RefreshCw className="size-4" />
+                  {t(
+                    'settings.project.members.refreshFolderRepos',
+                    'Scan folder for repositories…'
                   )}
                 </DropdownMenuItem>
               ) : null}

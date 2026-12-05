@@ -40,6 +40,10 @@ import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
 } from '../../moving-wsl-projects/cutover-recovery/wsl-move-retained-marks'
+import {
+  upgradeFolderScanGroupToMultiRepoProject,
+  type FolderScanGroupUpgradeResult
+} from '../profile-loading/folder-scan-group-project-migration'
 
 type ProjectCollectionOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -95,6 +99,23 @@ export class ProjectCollectionOperations {
 
   updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
     return getProjectHostOperations(this).updateProject(id, updates)
+  }
+
+  upgradeProjectGroupToMultiRepoProject(target: { groupId: string }): FolderScanGroupUpgradeResult {
+    const context = this[projectCollectionOperationsContext]
+    const result = upgradeFolderScanGroupToMultiRepoProject(context.runtime.state, target.groupId, {
+      allowCustomHooks: true
+    })
+    if (result.upgraded) {
+      scheduleSave(context.scheduling, [
+        'projectGroups',
+        'repos',
+        'projects',
+        'projectHostSetups',
+        'folderWorkspaces'
+      ])
+    }
+    return result
   }
 
   getProjectHostSetups(): ProjectHostSetup[] {

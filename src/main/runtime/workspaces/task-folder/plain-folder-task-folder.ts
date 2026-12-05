@@ -1,0 +1,242 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import type {
+  TaskFolderMemberCheckout,
+  TaskFolderRecord
+} from '../../../../shared/project/task-folder/task-folder-types'
+import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
+import { runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
+import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
+import { resolvePlainFolderMemberRelativePath } from './plain-folder-task-folder-plan'
+
+type MaterializedRollbackItem =
+  | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }
+  | { kind: 'symlink'; targetPath: string }
+
+async function pathExists(targetPath: string): Promise<boolean> {
+  try {
+    await fs.lstat(targetPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function readWorktreeIncludeFromOrcaYaml(repoPath: string): Promise<string[] | undefined> {
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'orca.yaml'), 'utf8')
+    return parseOrcaYaml(raw)?.worktree?.include
+  } catch {
+    return undefined
+  }
+}
+
+async function resolveGitBaseRef(
+  repoPath: string,
+  requestedBaseBranch: string | undefined,
+  memberDefaultBase: string | undefined
+): Promise<string | undefined> {
+  const candidates = [requestedBaseBranch, memberDefaultBase].filter((value): value is string =>
+    Boolean(value?.trim())
+  )
+  for (const ref of candidates) {
+    try {
+      await runTaskFolderGit(repoPath, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+      return ref
+    } catch {
+      // Fall back to the next candidate or HEAD.
+    }
+  }
+  return undefined
+}
+
+async function rollbackMaterialized(
+  items: readonly MaterializedRollbackItem[],
+  taskRootPath: string
+): Promise<void> {
+  for (const item of items.toReversed()) {
+    try {
+      if (item.kind === 'symlink') {
+        await fs.unlink(item.targetPath)
+      } else {
+        await runTaskFolderGit(item.sourcePath, [
+          'worktree',
+          'remove',
+          '--force',
+          item.checkoutPath
+        ])
+        if (item.createdBranch) {
+          await runTaskFolderGit(item.sourcePath, ['branch', '-D', item.createdBranch]).catch(
+            () => undefined
+          )
+        }
+      }
+    } catch {
+      // Best-effort rollback for partial failures.
+    }
+  }
+  await fs.rm(taskRootPath, { recursive: true, force: true }).catch(() => undefined)
+}
+
+/**
+ * Materializes a plain-folder-rooted multi-repo TaskFolder:
+ * - Creates aligned Git worktrees for each Git member (preserving relative paths under the plain anchor)
+ * - Symlinks/junctions explicit folder companions
+ * - Symlinks/junctions loose top-level files & non-Git directories from the plain anchor folder
+ */
+export async function materializePlainFolderTaskFolder(args: {
+  plan: ProjectMultiMemberWorktreePlan
+  taskRootPath: string
+  branchName: string
+  baseBranch?: string
+}): Promise<{
+  taskFolderId: string
+  taskFolderRoot: string
+  members: TaskFolderMemberCheckout[]
+  linkedRootEntries: string[]
+}> {
+  const { plan, taskRootPath, branchName, baseBranch } = args
+  const taskFolderId = crypto.randomUUID()
+  const members: TaskFolderMemberCheckout[] = []
+  const extraRoots: string[] = []
+  const linkedRootEntries: string[] = []
+  const rollbacks: MaterializedRollbackItem[] = []
+  const usedRelativePaths = new Set<string>()
+  const occupiedTopLevel = new Set<string>(['.git', '.orca-task-folder.json'])
+
+  await fs.mkdir(taskRootPath, { recursive: true })
+
+  try {
+    for (const companion of plan.companions) {
+      const relativePath = resolvePlainFolderMemberRelativePath(
+        plan.anchor.sourcePath,
+        companion,
+        usedRelativePaths
+      )
+      const topSegment = relativePath.split('/')[0]
+      if (topSegment) {
+        occupiedTopLevel.add(topSegment.toLowerCase())
+      }
+      const checkoutPath = path.join(taskRootPath, ...relativePath.split('/'))
+      await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
+
+      if (companion.kind === 'folder') {
+        try {
+          const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
+          await fs.symlink(companion.sourcePath, checkoutPath, symlinkType)
+          rollbacks.push({ kind: 'symlink', targetPath: checkoutPath })
+          members.push({
+            memberId: companion.memberId,
+            displayName: companion.displayName,
+            kind: 'folder',
+            sourcePath: companion.sourcePath,
+            checkoutPath,
+            relativePath
+          })
+        } catch {
+          members.push({
+            memberId: companion.memberId,
+            displayName: companion.displayName,
+            kind: 'folder',
+            sourcePath: companion.sourcePath,
+            checkoutPath: companion.sourcePath,
+            relativePath
+          })
+        }
+        extraRoots.push(companion.sourcePath)
+        continue
+      }
+
+      const existingBranch = await taskFolderBranchExists(companion.sourcePath, branchName)
+      const resolvedBase = existingBranch
+        ? undefined
+        : await resolveGitBaseRef(companion.sourcePath, baseBranch, companion.defaultBaseBranch)
+      const addArgs = existingBranch
+        ? ['worktree', 'add', checkoutPath, branchName]
+        : resolvedBase
+          ? ['worktree', 'add', '-b', branchName, checkoutPath, resolvedBase]
+          : ['worktree', 'add', '-b', branchName, checkoutPath]
+      await runTaskFolderGit(companion.sourcePath, addArgs)
+      rollbacks.push({
+        kind: 'git',
+        sourcePath: companion.sourcePath,
+        checkoutPath,
+        ...(!existingBranch ? { createdBranch: branchName } : {})
+      })
+
+      const includePaths = await readWorktreeIncludeFromOrcaYaml(companion.sourcePath)
+      await copyWorktreeIncludedFiles(companion.sourcePath, checkoutPath, includePaths)
+
+      const rawGitDir = (
+        await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
+      ).trim()
+      const gitdirPath = rawGitDir ? path.resolve(checkoutPath, rawGitDir) : undefined
+      const markerStat = await fs.lstat(path.join(checkoutPath, '.git')).catch(() => null)
+      const gitMarkerInode = markerStat ? `${markerStat.dev}:${markerStat.ino}` : undefined
+
+      members.push({
+        memberId: companion.memberId,
+        displayName: companion.displayName,
+        kind: 'git',
+        sourcePath: companion.sourcePath,
+        checkoutPath,
+        relativePath,
+        ...(companion.repoId ? { repoId: companion.repoId } : {}),
+        branch: branchName,
+        ...(gitdirPath ? { gitdirPath } : {}),
+        ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
+        branchCreatedByOrca: !existingBranch
+      })
+    }
+
+    // Link loose non-Git top-level entries from the plain parent folder into the TaskFolder root.
+    const anchorEntries = await fs
+      .readdir(plan.anchor.sourcePath, { withFileTypes: true })
+      .catch(() => [])
+    for (const entry of anchorEntries) {
+      if (occupiedTopLevel.has(entry.name.toLowerCase())) {
+        continue
+      }
+      const sourceEntryPath = path.join(plan.anchor.sourcePath, entry.name)
+      const targetEntryPath = path.join(taskRootPath, entry.name)
+      if (await pathExists(targetEntryPath)) {
+        continue
+      }
+      try {
+        const isDir = entry.isDirectory()
+        const symlinkType =
+          process.platform === 'win32' ? (isDir ? 'junction' : 'file') : isDir ? 'dir' : 'file'
+        await fs.symlink(sourceEntryPath, targetEntryPath, symlinkType)
+        rollbacks.push({ kind: 'symlink', targetPath: targetEntryPath })
+        linkedRootEntries.push(entry.name)
+      } catch {
+        // Non-fatal: skip entries that cannot be linked.
+      }
+    }
+
+    const now = Date.now()
+    const record: TaskFolderRecord = {
+      id: taskFolderId,
+      projectId: plan.projectId,
+      taskRootPath,
+      branchName,
+      members,
+      extraRoots,
+      ...(linkedRootEntries.length > 0 ? { linkedRootEntries } : {}),
+      createdAt: now,
+      updatedAt: now
+    }
+    await fs.writeFile(
+      path.join(taskRootPath, '.orca-task-folder.json'),
+      `${JSON.stringify(record, null, 2)}\n`,
+      'utf8'
+    )
+
+    return { taskFolderId, taskFolderRoot: taskRootPath, members, linkedRootEntries }
+  } catch (error) {
+    await rollbackMaterialized(rollbacks, taskRootPath)
+    throw error
+  }
+}

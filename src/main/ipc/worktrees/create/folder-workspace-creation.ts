@@ -11,6 +11,7 @@ import {
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup
 } from '../../../runtime/workspaces/creation/runtime-folder-worktree-setup'
+import { maybeMaterializePlainFolderTaskFolder } from '../../../runtime/workspaces/task-folder/plain-folder-task-folder-plan'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 
 export async function createFolderWorkspace(
@@ -28,10 +29,25 @@ export async function createFolderWorkspace(
     args.cliProvenance?.kind === 'created-by-cli',
     args.nameWasGenerated === true
   )
+  const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
+    store,
+    repo,
+    settings: store.getSettings(),
+    requestedName: args.branchNameOverride || displayNameRequest.value || args.name,
+    baseBranch: args.baseBranch,
+    fallbackId: instanceId
+  })
   const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
     instanceId,
     ...(store.getProjectHostSetups
       ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
+      : {}),
+    ...(materializedTaskFolder
+      ? {
+          taskFolderId: materializedTaskFolder.taskFolderId,
+          taskFolderRoot: materializedTaskFolder.taskFolderRoot,
+          taskFolderMembers: materializedTaskFolder.members
+        }
       : {}),
     displayName: displayNameRequest.value || args.name,
     ...(displayNameRequest.kind === 'user' && displayNameRequest.value

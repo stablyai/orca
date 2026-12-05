@@ -144,7 +144,7 @@ export class Store {
       this.runtime.dataFile,
       this.state.ui?.activeView
     )
-    const adaptedProjectGroups = this.domains.adaptation.adaptFlatFolderScanProjectGroups()
+    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups(!imported)
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()

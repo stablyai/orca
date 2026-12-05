@@ -13,6 +13,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import {
+  folderCreateResultWorktree,
   getRuntimeFolderWorkspaceInstanceId,
   mergeRuntimeFolderWorkspace
 } from '../catalog/runtime-folder-workspace'
@@ -32,6 +33,7 @@ import {
 } from './runtime-folder-worktree-setup'
 import { buildRuntimeSetupReceipt } from './runtime-local-worktree-setup'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { maybeMaterializePlainFolderTaskFolder } from '../task-folder/plain-folder-task-folder-plan'
 
 type RuntimeFolderWorktreeCreateDeps = {
   store: RuntimeStore
@@ -70,7 +72,6 @@ export async function createRuntimeFolderWorktree(args: {
   deps: RuntimeFolderWorktreeCreateDeps
 }): Promise<CreateWorktreeResult> {
   const { request, repo, deps } = args
-  // Inferred parents fall away here, as same-machine folder creates record none.
   if (request.lineage?.crossStoreParent && !request.lineage.crossStoreParentInferredFrom) {
     throw new RuntimeLineageError(
       'LINEAGE_PARENT_CONTEXT_CONFLICT',
@@ -89,9 +90,26 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
+  const taskFolderMeta = await maybeMaterializePlainFolderTaskFolder({
+    store: deps.store,
+    repo,
+    settings,
+    requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
+    baseBranch: request.baseBranch,
+    fallbackId: instanceId
+  }).then((m) =>
+    m
+      ? {
+          taskFolderId: m.taskFolderId,
+          taskFolderRoot: m.taskFolderRoot,
+          taskFolderMembers: m.members
+        }
+      : {}
+  )
   const meta = deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
     instanceId,
     ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
+    ...taskFolderMeta,
     displayName: resolvedFolderDisplayName ?? request.name,
     ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
       ? { displayNameIsPinned: true }
@@ -285,23 +303,5 @@ export async function createRuntimeFolderWorktree(args: {
       ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
       : {}),
     ...(warning ? { warning } : {})
-  }
-}
-
-function folderCreateResultWorktree(
-  worktree: ReturnType<typeof mergeRuntimeFolderWorkspace>
-): CreateWorktreeResult['worktree'] {
-  return {
-    ...worktree,
-    parentWorktreeId: null,
-    childWorktreeIds: [],
-    lineage: null,
-    git: {
-      path: worktree.path,
-      head: worktree.head,
-      branch: worktree.branch,
-      isBare: worktree.isBare,
-      isMainWorktree: worktree.isMainWorktree
-    }
   }
 }

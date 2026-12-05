@@ -194,16 +194,24 @@ export class ProjectGroupPersistenceOperations {
     )
     const removedFolderWorkspaceKeys = new Set<string>()
     for (const workspace of this.state.folderWorkspaces ?? []) {
-      if (deletedGroupIds.has(workspace.projectGroupId)) {
+      // Never cascade-delete FolderWorkspaces owned by a Project when removing a visual sidebar group.
+      if (deletedGroupIds.has(workspace.projectGroupId) && !workspace.projectId) {
         removedFolderWorkspaceKeys.add(folderWorkspaceKey(workspace.id))
         this.removeWorkspaceLineageForRemovedFolder(workspace.id)
       }
     }
     // Remove all partition copies or folder layouts could resurrect on load.
     removeWorkspaceSessionOwnersEverywhere(this.state, removedFolderWorkspaceKeys)
-    this.state.folderWorkspaces = (this.state.folderWorkspaces ?? []).filter(
-      (workspace) => !deletedGroupIds.has(workspace.projectGroupId)
-    )
+    this.state.folderWorkspaces = (this.state.folderWorkspaces ?? [])
+      .filter(
+        (workspace) =>
+          !deletedGroupIds.has(workspace.projectGroupId) || Boolean(workspace.projectId)
+      )
+      .map((workspace) =>
+        deletedGroupIds.has(workspace.projectGroupId) && workspace.projectId
+          ? { ...workspace, projectGroupId: '' }
+          : workspace
+      )
     this.pruneMobileClientTabSelections((worktreeId) => removedFolderWorkspaceKeys.has(worktreeId))
     this.scheduleSave([
       'projectGroups',

@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
@@ -58,7 +59,7 @@ function assignUniqueSegments(
   })
 }
 
-/** Returns a multi-member plan only when the Project has 2+ local members; otherwise null (single-repo fast path). */
+/** Returns a multi-member plan for Git-rooted projects with 2+ members, or plain-folder projects with 1+ Git member. */
 export function resolveProjectPrimaryMembersForWorktree(
   store: {
     getProjects?: Store['getProjects']
@@ -72,7 +73,11 @@ export function resolveProjectPrimaryMembersForWorktree(
     return null
   }
   const project = store.getProjects?.().find((entry) => entry.id === setup.projectId)
-  if (!project?.members || project.members.length <= 1) {
+  const folderAnchor = isFolderRepo(repo)
+  if (!project?.members || (!folderAnchor && project.members.length <= 1)) {
+    return null
+  }
+  if (folderAnchor && !project.members.some((member) => member.kind === 'git')) {
     return null
   }
 
@@ -122,7 +127,7 @@ export function resolveProjectPrimaryMembersForWorktree(
     resolved.unshift({
       memberId: repo.id,
       displayName: repo.displayName,
-      kind: 'git',
+      kind: folderAnchor ? 'folder' : 'git',
       sourcePath: repo.path,
       repoId: repo.id
     })
@@ -132,6 +137,9 @@ export function resolveProjectPrimaryMembersForWorktree(
   const anchor = withSegments[anchorIndex]
   const companions = withSegments.filter((_, idx) => idx !== anchorIndex)
   if (companions.length === 0) {
+    return null
+  }
+  if (folderAnchor && !companions.some((companion) => companion.kind === 'git')) {
     return null
   }
 

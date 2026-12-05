@@ -3954,6 +3954,10 @@
         "memberCount_other": "{{count}} members",
         "secretCount_one": "{{count}} secret",
         "secretCount_other": "{{count}} secrets"
+      },
+      "members": {
+        "refreshAdded_one": "Added {{count}} repository from folder",
+        "refreshAdded_other": "Added {{count}} repositories from folder"
       }
     },
     "repository": {
