@@ -6072,8 +6072,8 @@ export class RelayAssignmentStore {
   // A dormant edge move off a cell with no process to poll (a fenced GCE cell at size 0), judged
   // inside the move's transaction, after its assignment and lease locks. Null means the process
   // the caller snapshotted is provably gone: no seat can exist on it, so the seat feed the move
-  // otherwise requires is not needed. The only proof is a committed fence (cellHasCommittedFence):
-  // silence alone, however long, never moves a row.
+  // otherwise requires is not needed. The only proof is a fence, committed (cellHasCommittedFence)
+  // or adopted (cellHasAdoptedLegacyFence): silence alone, however long, never moves a row.
   // A cell that reads enabled, or whose process still heartbeats, is answered feed_not_fresh from
   // a plain read: a live cell is never locked here. A disabled, silent one has only its runtime
   // row locked, and everything is read again under it: recordCellHeartbeat locks that row and
@@ -6109,7 +6109,39 @@ export class RelayAssignmentStore {
     const runtime = (await transaction.queryLocked(runtimeSql, [cellId], { failIfUnavailable: true }))[0]
     const locked = judge((await transaction.query(cellSql, [cellId]))[0], runtime)
     if (locked) { return locked }
-    return (await this.cellHasCommittedFence(transaction, cellId, now)) ? null : 'source_not_fenced'
+    if (await this.cellHasCommittedFence(transaction, cellId, now)) { return null }
+    return (await this.cellHasAdoptedLegacyFence(transaction, cellId, now)) ? null : 'source_not_fenced'
+  }
+
+  // A cell fenced by plain Terraform before fence attempts existed can never hold a committed
+  // fence: an attempt plans a group 1 -> 0 and theirs is already 0. Its proof is the operator's
+  // adoption (adoptLegacyCellFence, then commitLegacyCellFenceAdoption): as
+  // DURABLY_FENCED_MIGRATION_SOURCE reads one, of the runtime row's process and attested since
+  // its last heartbeat, and here also unexpired and over a fence row that still is, as a
+  // committed fence must be. Dormant edge moves only: dead-cell re-placement on an ask keeps to
+  // cellHasCommittedFence.
+  private async cellHasAdoptedLegacyFence(
+    database: RelayDatabase,
+    cellId: string,
+    now: number
+  ): Promise<boolean> {
+    const rows = await database.query(
+      `SELECT adopted.cell_id
+       FROM relay_cell_legacy_fence_adoptions adopted
+       JOIN relay_cell_fences fence ON fence.cell_id = adopted.cell_id
+       JOIN relay_cell_runtime runtime ON runtime.cell_id = adopted.cell_id
+       JOIN relay_cells cell ON cell.cell_id = adopted.cell_id
+       WHERE adopted.cell_id = ?
+         AND cell.enabled = 0
+         AND adopted.cell_incarnation = runtime.cell_incarnation
+         AND fence.cell_incarnation = adopted.cell_incarnation
+         AND adopted.attested_at >= runtime.last_heartbeat_at
+         AND fence.attested_at >= runtime.last_heartbeat_at
+         AND adopted.expires_at > ?
+         AND fence.expires_at > ?`,
+      [cellId, now, now]
+    )
+    return rows.length === 1
   }
 
   // The region a dormant host is judged and recorded for on the edge: its last asked-for region,

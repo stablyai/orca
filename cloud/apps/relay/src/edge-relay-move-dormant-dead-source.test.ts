@@ -150,6 +150,64 @@ describe('the dormant move off a source cell with no process', () => {
     }
   })
 
+  // A cell fenced before fence attempts existed: no attempt, no committed fence, only the
+  // operator's adoption through the store, as the two admin routes write it.
+  async function adopted() {
+    const h = await deadSource({ fenced: false })
+    await h.store.adoptLegacyCellFence(RETIRING.id, INCARNATION)
+    await h.store.commitLegacyCellFenceAdoption(RETIRING.id, INCARNATION)
+    return h
+  }
+  const tamper = async (h: Harness, table: string, column: string, value: string | number) =>
+    await h.database.query(`UPDATE ${table} SET ${column} = ? WHERE cell_id = ?`, [value, RETIRING.id])
+
+  it('moves a row off a cell whose legacy fence the operator adopted', async () => {
+    const h = await adopted()
+    expect(await h.database.query(`SELECT cell_id FROM relay_cell_committed_fences`)).toEqual([])
+    await expectMoved(h, await h.move())
+  })
+
+  it('refuses an adoption that is uncommitted, expired or over an expired fence', async () => {
+    const uncommitted = await deadSource({ fenced: false })
+    await uncommitted.store.adoptLegacyCellFence(RETIRING.id, INCARNATION)
+    await expectRefused(uncommitted, await uncommitted.move(), 'source_not_fenced')
+    const lapsed = await adopted()
+    lapsed.clock.now += 6 * MINUTE
+    await expectRefused(lapsed, await lapsed.move(), 'source_not_fenced')
+    // Each expiry is judged on its own.
+    for (const table of ['relay_cell_legacy_fence_adoptions', 'relay_cell_fences']) {
+      const h = await adopted()
+      await tamper(h, table, 'expires_at', h.clock.now)
+      await expectRefused(h, await h.move(), 'source_not_fenced')
+      expect((await h.row())?.cell_id).toBe(RETIRING.id)
+    }
+  })
+
+  it('refuses an adoption, or its fence, of another process or attested before the last heartbeat', async () => {
+    for (const table of ['relay_cell_legacy_fence_adoptions', 'relay_cell_fences']) {
+      const foreign = await adopted()
+      await tamper(foreign, table, 'cell_incarnation', 'an-older-process')
+      await expectRefused(foreign, await foreign.move(), 'source_not_fenced')
+      const early = await adopted()
+      const heartbeat = (await early.database.query(`SELECT last_heartbeat_at FROM relay_cell_runtime WHERE cell_id = ?`, [RETIRING.id]))[0]
+      await tamper(early, table, 'attested_at', Number(heartbeat?.last_heartbeat_at) - 1)
+      await expectRefused(early, await early.move(), 'source_not_fenced')
+    }
+  })
+
+  it('judges an adopted cell as a committed one: enabled or heartbeating answers feed_not_fresh', async () => {
+    const enabled = await adopted()
+    await tamper(enabled, 'relay_cells', 'enabled', 1)
+    await expectBusy(enabled, await enabled.move(), 'feed_not_fresh')
+    // The returning process's heartbeat deletes the fence and its adoption.
+    const back = await adopted()
+    await back.store.recordCellHeartbeat({
+      cellId: RETIRING.id, cellUrl: RETIRING.url, cellIncarnation: INCARNATION, startedAt: back.clock.now - MINUTE - 1_000, ready: true, observedRequests: 0
+    })
+    expect(await back.database.query(`SELECT cell_id FROM relay_cell_legacy_fence_adoptions`)).toEqual([])
+    await expectBusy(back, await back.move(), 'feed_not_fresh')
+  })
+
   it('answers feed_not_fresh while the process still heartbeats', async () => {
     const h = await deadSource({ silentMs: 10_000 })
     await expectBusy(h, await h.move(), 'feed_not_fresh')
