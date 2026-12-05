@@ -38,13 +38,13 @@ function sessionReading(
 async function withSharedClaudeLogin(
   run: (input: {
     home: string
+    nextHome: string
     transcriptPath: string
     settings: ReturnType<typeof getDefaultSettings>
   }) => Promise<void>
 ) {
   const root = await mkdtemp(join(tmpdir(), 'orca-resolver-'))
   const settings = getDefaultSettings(root)
-  settings.experimentalAccountSwitching = true
   settings.claudeManagedAccounts = ['current', 'next'].map((id) => ({
     id,
     email: `${id}@example.test`,
@@ -84,7 +84,7 @@ async function withSharedClaudeLogin(
       JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
     )
     installClaudeProfileRouter(router)
-    await run({ home, transcriptPath, settings })
+    await run({ home, nextHome, transcriptPath, settings })
   } finally {
     installClaudeProfileRouter(undefined)
     await rm(root, { recursive: true, force: true })
@@ -154,5 +154,75 @@ it('checks the active account’s Fable window only for affected Fable chats', a
       id: 'next',
       advance: { accountId: null, spentUntil: NOW + 5 * HOUR }
     })
+  })
+})
+
+it('reuses display login evidence within TTL, reacts to usage updates, and keeps host switches live', async () => {
+  await withSharedClaudeLogin(async ({ home, nextHome, transcriptPath, settings }) => {
+    const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path: home } as const
+    const record = agentSessionRecordFixture({
+      sessionId: 'cut-chat',
+      accountHome,
+      launchedAccount: { fence: 1, accountHome, accountId: 'current' }
+    })
+    const spentUsage = indexAccountUsageObservations(sessionReading(null, 100, 5), [
+      { accountId: 'next', rateLimits: sessionReading('next', 100, 2) }
+    ])
+    const readyUsage = indexAccountUsageObservations(sessionReading(null, 100, 5), [
+      { accountId: 'next', rateLimits: sessionReading('next', 20, 2) }
+    ])
+    await expect(
+      resolveNextAccount(
+        { record, cut: { fence: 1, resetsAt: NOW + HOUR }, transcriptPath, launchEnv: {} },
+        {
+          settings: () => settings,
+          rateLimits: { cachedAccountUsage: () => spentUsage },
+          now: NOW
+        }
+      )
+    ).resolves.toMatchObject({ kind: 'all-spent', firstBack: NOW + 2 * HOUR })
+
+    await rm(join(nextHome, '.credentials.json'), { force: true })
+    // Within TTL, unchanged credentials are not re-probed while fresh usage updates apply immediately.
+    await expect(
+      resolveNextAccount(
+        { record, cut: { fence: 1, resetsAt: NOW + HOUR }, transcriptPath, launchEnv: {} },
+        {
+          settings: () => settings,
+          rateLimits: { cachedAccountUsage: () => readyUsage },
+          now: NOW + 5_000
+        }
+      )
+    ).resolves.toMatchObject({ kind: 'account', id: 'next' })
+
+    // Live host switching bypasses the display cache and observes the removed credentials immediately.
+    await expect(
+      resolveNextAccountForHost(
+        {
+          provider: 'claude',
+          launchEnv: {},
+          activeAccount: { id: 'current', home, coveredBySystemDefault: true },
+          advances: [],
+          affectedChats: [{ record, transcriptPath }]
+        },
+        {
+          settings: () => settings,
+          rateLimits: { cachedAccountUsage: () => readyUsage },
+          now: NOW + 5_000
+        }
+      )
+    ).resolves.toMatchObject({ kind: 'none' })
+
+    // After TTL expiry, display resolution re-probes and observes the removed credentials.
+    await expect(
+      resolveNextAccount(
+        { record, cut: { fence: 1, resetsAt: NOW + HOUR }, transcriptPath, launchEnv: {} },
+        {
+          settings: () => settings,
+          rateLimits: { cachedAccountUsage: () => readyUsage },
+          now: NOW + 31_000
+        }
+      )
+    ).resolves.toMatchObject({ kind: 'none' })
   })
 })

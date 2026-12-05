@@ -26428,10 +26428,6 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
-    "experiment": {
-      "title": "Account order and auto-switching",
-      "description": "Reorder saved accounts and opt in to automatic switching."
-    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."
@@ -26724,11 +26720,7 @@
     },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
-      "title": "Switch accounts automatically",
-      "dialogTitle": "Switch accounts automatically?",
-      "risk": "When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.",
-      "cancel": "Cancel",
-      "confirm": "Turn on"
+      "title": "Switch accounts automatically"
     }
   },
   "fileSearch": {
