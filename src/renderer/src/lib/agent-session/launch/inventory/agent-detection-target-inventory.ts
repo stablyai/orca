@@ -100,7 +100,14 @@ export function getDetectionTargetIdentityForWorktree(
   worktreeId: string | null
 ): string | null {
   const target = detectionTargetForWorktree(state, worktreeId)
-  return target ? JSON.stringify(target) : null
+  if (!target) {
+    return null
+  }
+  // Why: a host workspace gains the host context once any WSL context appears; that is the same host.
+  if (target.kind === 'local' && target.contextKey === 'host') {
+    return JSON.stringify({ kind: target.kind, worktreeId: target.worktreeId })
+  }
+  return JSON.stringify(target)
 }
 
 export async function loadDetectedAgentsForWorktree(

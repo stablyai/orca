@@ -13,6 +13,7 @@ import {
   useAgentDetectionTargetForWorktree
 } from './useAgentDetectionTarget'
 import {
+  getDetectionTargetIdentityForWorktree,
   readDetectedAgentsForTarget,
   readDetectedAgentsForWorktree
 } from './agent-detection-target-inventory'
@@ -92,4 +93,17 @@ describe('local agent detection by runtime context', () => {
       renderHook(() => useAgentDetectionTargetForWorktree(WSL_WORKTREE.id)).result.current
     ).toEqual({ kind: AGENT_DETECTION_LOCAL_TARGET_KEY })
   })
+})
+
+it('keeps a Windows-host workspace launch identity when the first WSL context appears', () => {
+  platform.value = 'win32'
+  seed('host')
+  useAppStore.setState({ localDetectedAgentIdsByContext: { host: ['claude'] } })
+  const before = getDetectionTargetIdentityForWorktree(useAppStore.getState(), HOST_WORKTREE.id)
+  useAppStore.setState({
+    localDetectedAgentIdsByContext: { host: ['claude'], [contextKeyFor(WSL_WORKTREE.id)]: null }
+  })
+  expect(getDetectionTargetIdentityForWorktree(useAppStore.getState(), HOST_WORKTREE.id)).toBe(
+    before
+  )
 })
