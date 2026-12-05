@@ -3,8 +3,10 @@ import type {
   AgentStatusEntry,
   AgentStatusState
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { aiVaultTitleOfSession } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import {
+  getAgentRowConversationName,
+  type ConversationNameTab
+} from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   getAgentRowPrimaryText,
@@ -88,11 +90,11 @@ export function getActivityThreadTaskTitle(args: {
     AgentStatusEntry,
     'orchestration' | 'prompt' | 'stateHistory' | 'agentType' | 'providerSession'
   >
-  tab: Pick<
-    TerminalTab,
-    'customTitle' | 'aiVaultTitle' | 'generatedTitle' | 'title' | 'defaultTitle'
-  >
+  tab: ConversationNameTab
   generatedTitlesEnabled: boolean
+  /** This row's own pane title in a split tab (`null` when unresolved); `undefined` for a
+   *  single-pane tab, whose tab title is already the pane's title. */
+  paneLiveTitle?: string | null
 }): string {
   const customTitle = args.tab.customTitle?.trim()
   if (customTitle) {
@@ -104,21 +106,19 @@ export function getActivityThreadTaskTitle(args: {
     return orchestrationLabel
   }
 
-  // Like the tab, a session's own name outranks the first prompt this tab saw, e.g. after a resume.
-  const sessionTitle = aiVaultTitleOfSession(
-    args.tab.aiVaultTitle,
+  // Why: like the tab strip and agent rows, the session's own name (a resumed session's title,
+  // or the agent's live title, updated on /rename) outranks the last typed prompt. The shared
+  // lookup checks that a provider title belongs to this pane's session and keeps generated
+  // titles behind tabAutoGenerateTitle.
+  const conversationName = getAgentRowConversationName(
+    args.tab,
     args.entry.agentType,
+    args.generatedTitlesEnabled,
+    args.paneLiveTitle,
     args.entry.providerSession?.id
   )
-  const sessionName = sessionTitle?.kind === 'named' ? sessionTitle.title.trim() : ''
-  if (sessionName) {
-    return sessionName
-  }
-
-  // Respect tabAutoGenerateTitle here too so disabled generated titles cannot resurface.
-  const generatedTitle = args.generatedTitlesEnabled ? args.tab.generatedTitle?.trim() : ''
-  if (generatedTitle) {
-    return generatedTitle
+  if (conversationName) {
+    return conversationName
   }
 
   // Substantive live prompts win; only terse follow-ups reuse the prior task’s history label.
@@ -132,7 +132,9 @@ export function getActivityThreadTaskTitle(args: {
     return historical
   }
 
-  const liveTabTitle = args.tab.title?.trim()
+  // Why: in a split tab, tab.title names the focused pane, which may be a sibling.
+  const liveTabTitle =
+    args.paneLiveTitle === undefined ? args.tab.title?.trim() : args.paneLiveTitle?.trim()
   const defaultTabTitle = args.tab.defaultTitle?.trim()
   if (liveTabTitle && liveTabTitle !== defaultTabTitle) {
     return liveTabTitle
