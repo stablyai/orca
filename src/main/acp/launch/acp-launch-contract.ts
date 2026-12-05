@@ -39,6 +39,10 @@ export type AcpConversationBackend = {
     launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
   ): boolean
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
+  offeredResumeModel?(
+    cursor: string | undefined,
+    response: AcpSessionStarted['response']
+  ): string | undefined
 }
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
@@ -47,6 +51,12 @@ export type AcpPreparedLogin = { key: string; target: string; failure?: string }
 /** `foreign`: the launch runs on another home or credential store than the login saved accounts
  *  swap, so none names its login and no switch moves it. */
 export type AcpPreparedAccount = AcpPreparedLogin | { foreign: true }
+
+export type AcpSharedServerRetireScope =
+  | 'direct'
+  | 'all'
+  | { accountKey: string }
+  | { exceptAccountKey: string }
 
 /** Opaque saved-account keys, where several share one login. A launch records the account its
  *  preparation left the login on (`AcpPreparedAccount`), else `current()` as it spawns. */
@@ -69,6 +79,10 @@ export type AcpLaunchAccount = {
     process: { onExit(listener: () => void): void },
     chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
   ): void
+  /** Monotonic revision for out-of-band direct logins when no saved account is selected. */
+  directLoginRevision?(): number
+  /** Notifies when pooled shared servers holding a stale login should retire immediately. */
+  onSharedServersRetire?(listener: (scope: AcpSharedServerRetireScope) => void): () => void
 }
 
 /** A chat whose agent the terminal host kept running when its launch resolved; `only`: the launch
@@ -123,12 +137,20 @@ export type AcpLaunchSpec = {
   authMethodUnavailableMessage?: string
   /** A valid sign-in output line closes the chat signed out. */
   signIn?: Omit<AcpSignInWatch, 'link'>
+  /** Captures the auth/config snapshot at launch or discovery start so late completions cannot
+   *  vouch for a config edited while the probe or handshake was in flight. */
+  captureAuthSnapshot?(
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
+      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>>
+  ): Promise<string> | undefined
   /** Called when a session handshake or catalog probe proves this launch is signed in, or when
    *  opening a session fails with `notSignedIn`. */
   onAuthObserved?(
     signedIn: boolean,
     launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
-      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>>
+      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>> & {
+        authSnapshot?: Promise<string>
+      }
   ): void
   /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
    *  like the managed server's; set for a host program run on Orca's own home for it. */
@@ -145,6 +167,9 @@ export type AcpLaunchSpec = {
   managedRuntime?: ManagedRuntime
   /** Agent-enforced modes; Orca does not answer its permission requests. */
   permissionModeConfig?: {
+    /** Oldest CLI version whose ACP session advertises this selector; older supported CLIs
+     *  fall back to Orca-answered Ask/Full access and refuse `auto` as too old. */
+    minimumVersion?: string
     values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
     /** `args` grants full access; its session mode can equal another mode's. */
     fullAccessAtLaunch?: true
@@ -152,6 +177,8 @@ export type AcpLaunchSpec = {
     fullAccessAnswersRequests?: true
     /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
     reopenReportsEnforcedMode?: true
+    /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
+    checkAutoOffered?: true
   }
   /** Enables /compact as a prompt command. */
   compaction?: true

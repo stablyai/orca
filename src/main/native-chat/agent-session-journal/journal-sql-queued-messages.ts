@@ -19,6 +19,7 @@ import type { JournalMailCustody } from './journal-writer-host-facts'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   AgentSessionQueuedMessageMoveAnchor,
   AgentSessionQueuedMessageMoveResult,
@@ -56,6 +57,7 @@ export type JournalSqlQueueWrite =
         /** A card moved from another chat keeps whatever hold it had there. */
         holdReason?: string
         options?: AgentSessionExecutionOptions
+        targetSelection?: StructuredAgentSessionTargetSelection
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
       }
@@ -65,7 +67,7 @@ export type JournalSqlQueueWrite =
   | { kind: 'queue-withdraw'; messageIds: readonly string[]; systemMail?: true }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   /** Sends the card into the running turn once the agent can take it. */
-  | { kind: 'queue-steer'; messageId: string }
+  | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
 
 /**
  * The one ordered queue of a SQL journal: every read is a named procedure on a reader snapshot and
@@ -268,9 +270,13 @@ export class SqlJournalQueuedMessages {
     ) as Promise<AgentSessionQueuedMessageMoveResult>
   }
 
-  steerWhenReady(messageId: string): Promise<QueuedMessageRow | null> {
+  steerWhenReady(messageId: string, keepQueued = false): Promise<QueuedMessageRow | null> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queue-steer returns the card from its writer command.
-    return this.port.write({ kind: 'queue-steer', messageId }) as Promise<QueuedMessageRow | null>
+    return this.port.write({
+      kind: 'queue-steer',
+      messageId,
+      ...(keepQueued ? { keepQueued: true as const } : {})
+    }) as Promise<QueuedMessageRow | null>
   }
 
   private async read<K extends Exclude<JournalSqlQueueRead['kind'], 'next-input-card'>>(

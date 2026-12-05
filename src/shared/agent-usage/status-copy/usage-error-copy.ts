@@ -5,13 +5,17 @@ import {
   formatRateLimitUserFacingError,
   getKnownRateLimitErrorKey
 } from './rate-limit-user-facing-error'
-import { isCodexUsageSignInRequired } from '../../agent-accounts/codex/codex-auth-errors'
+import {
+  isCodexUsageSignInRequired,
+  isCodexUsageUnavailable
+} from '../../agent-accounts/codex/codex-auth-errors'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex,
   isUsageWaitingForCli
 } from './usage-waiting-for-cli'
+import { isUsageRateLimited, usageRetryMinutes } from './usage-rate-limit-retry'
 
 /** The fields the copy reads; strings stay open so a phone can pass a newer host's kind, which gets the generic copy. */
 export type UsageStatusCopySource = {
@@ -22,36 +26,6 @@ export type UsageStatusCopySource = {
     credentialSource?: string
     retryAtMs?: number
   }
-}
-
-function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
-  const failureKind = p.usageMetadata?.failureKind
-  // Structured failure kinds outrank wording that may only name the unread rate limits.
-  if (failureKind && failureKind !== 'unknown') {
-    return failureKind === 'rate-limited'
-  }
-  const message = p.error
-  // Authentication-required errors describe unread rate limits, not exhausted quota.
-  if (!message || /\bauthentication required\b/i.test(message)) {
-    return false
-  }
-  return /\brate[- ]?limits?\b|\brate[- ]?limited\b/i.test(message)
-}
-
-/** Whole minutes until a stored Retry-After allows another check, or null when none is known. */
-function usageRetryMinutes(p: UsageStatusCopySource, nowMs: number): number | null {
-  const retryAtMs = p.usageMetadata?.retryAtMs
-  if (typeof retryAtMs !== 'number') {
-    return null
-  }
-  const remainingMs = retryAtMs - nowMs
-  // A window that already elapsed is no longer a reason for the check to stay parked.
-  return remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / 60_000)) : null
-}
-
-/** True while a rate-limited read still carries a retry time, so its label changes as that time passes. */
-export function hasPendingUsageRetry(p: UsageStatusCopySource): boolean {
-  return isUsageRateLimitError(p) && typeof p.usageMetadata?.retryAtMs === 'number'
 }
 
 const USAGE_AUTH_ERROR_PATTERNS = [
@@ -119,8 +93,8 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.ownerNotSetUp) {
     return getOwnerNotSetUpLabel(p.usageMetadata.ownerNotSetUp, t)
   }
-  // Why: no refresh fixes an owner that cannot vouch for its usage, so never say "Refresh failed".
-  if (p.usageMetadata?.unverifiableOwner) {
+  // Why: no refresh fixes an unverifiable owner or a login with no usage to read, so never say "Refresh failed".
+  if (p.usageMetadata?.unverifiableOwner || isCodexUsageUnavailable(p)) {
     return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
   }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
@@ -188,7 +162,7 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.failureKind === 'no-subscription') {
     return t('auto.components.status.bar.tooltip.usage.noSubscription.label', 'No subscription')
   }
-  if (isUsageRateLimitError(p)) {
+  if (isUsageRateLimited(p)) {
     // Why: "Limited" read as "this account's quota is used up" when it only meant Orca's check
     // was throttled; name the check and, when known, when it may retry.
     const retryMinutes = usageRetryMinutes(p, nowMs)
@@ -218,6 +192,7 @@ export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {
   return (
     Boolean(p.usageMetadata?.ownerNotSetUp || p.usageMetadata?.unverifiableOwner) ||
     kind === 'no-subscription' ||
+    isCodexUsageUnavailable(p) ||
     (p.provider === 'claude' && kind !== undefined && CLAUDE_NOTICE_FAILURE_KINDS.has(kind))
   )
 }
@@ -313,10 +288,10 @@ export function getProviderUsageErrorMessage(
         break
     }
   }
-  if (isCodexUsageSignInRequired(p)) {
+  if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
-  if (isUsageRateLimitError(p)) {
+  if (isUsageRateLimited(p)) {
     return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {

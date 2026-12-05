@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getProviderUsageStatusLabel, hasPendingUsageRetry } from './usage-error-copy'
+import {
+  getProviderUsageErrorMessage,
+  getProviderUsageStatusLabel,
+  isUsageStatusNotice
+} from './usage-error-copy'
+import { hasPendingUsageRetry } from './usage-rate-limit-retry'
 
 const NOW = Date.parse('2026-11-24T12:00:00Z')
 
@@ -75,5 +80,19 @@ describe('getProviderUsageStatusLabel for a rate-limited usage check', () => {
     ).toBe(true)
     expect(hasPendingUsageRetry({ provider: 'claude', error: 'rate limited' })).toBe(false)
     expect(hasPendingUsageRetry({ provider: 'claude', error: 'boom' })).toBe(false)
+  })
+})
+
+describe('Codex usage-unavailable copy', () => {
+  it('reads as a neutral notice, not a refresh failure, for an API-key login', () => {
+    // Verbatim app-server rejection that classifyCodexApiKeyUsageRejection marks usage-unavailable.
+    const usage = {
+      provider: 'codex',
+      error: 'chatgpt authentication required to read rate limits',
+      usageMetadata: { failureKind: 'usage-unavailable' }
+    }
+    expect(getProviderUsageStatusLabel(usage, translate)).toBe('Usage unavailable')
+    expect(getProviderUsageErrorMessage(usage, translate)).toBe('Usage unavailable')
+    expect(isUsageStatusNotice(usage)).toBe(true)
   })
 })
