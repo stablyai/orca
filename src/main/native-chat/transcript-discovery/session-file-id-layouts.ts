@@ -11,6 +11,7 @@ export type SessionIdLookupAgent =
   | 'grok'
   | 'grok-agent-host'
   | 'omp'
+  | 'pi'
 
 export type SessionFileIdLayout = {
   fileMatchesId: (path: string, sessionId: string) => boolean
@@ -21,6 +22,15 @@ export type SessionFileIdLayout = {
 // win32 parsing handles both native and WSL UNC separators.
 function stem(path: string): string {
   return win32.basename(path, win32.extname(path))
+}
+
+const piFamilySessionLayout: SessionFileIdLayout = {
+  fileMatchesId: (path, id) => {
+    const name = stem(path)
+    return name === id || name.endsWith(`_${id}`)
+  },
+  // Prune subagent artifact directories: their suffix can match the parent ID and steal its transcript.
+  directoryPredicate: isOmpConversationDirectory
 }
 
 export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileIdLayout> = {
@@ -54,12 +64,6 @@ export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileId
       (depth === 1 && name === GROK_AGENT_TRANSCRIPTS_DIR) ||
       (depth === 2 && wanted(name))
   },
-  omp: {
-    fileMatchesId: (path, id) => {
-      const name = stem(path)
-      return name === id || name.endsWith(`_${id}`)
-    },
-    // Prune subagent artifact directories: their suffix can match the parent ID and steal its transcript.
-    directoryPredicate: isOmpConversationDirectory
-  }
+  omp: piFamilySessionLayout,
+  pi: piFamilySessionLayout
 }

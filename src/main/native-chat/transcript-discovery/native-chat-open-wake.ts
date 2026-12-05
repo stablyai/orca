@@ -11,10 +11,12 @@ import {
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslGatedAccess } from '../transcript-filesystem/wsl-transcript-fs-access'
 import { WSL_TRANSCRIPT_RUNNING_LEASE_MS } from '../transcript-filesystem/wsl-transcript-running-admission'
+import { parseSubagentTranscriptSessionId } from '../../../shared/agent-session/subagents/pi-family-subagent-transcript'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { nativeChatTranscriptPathOnExecutionHost } from '../transcript-filesystem/ssh-transcript-path'
 
-type HookRow = Pick<AgentStatusIpcPayload, 'connectionId' | 'providerSession'>
+type HookRow = Pick<AgentStatusIpcPayload, 'connectionId' | 'providerSession'> &
+  Partial<Pick<AgentStatusIpcPayload, 'subagents'>>
 
 /** The distro an opened chat's transcript lives in: its UNC path, else the WSL relay that reported it. */
 export function nativeChatTranscriptDistro(
@@ -58,12 +60,24 @@ export function openNativeChatTranscript(
   requestedPath: string | undefined,
   wake: boolean
 ): { transcriptPath: string | undefined; waking: Promise<void> | null } {
-  const statusRows = agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId)
+  const subagent = parseSubagentTranscriptSessionId(sessionId)
+  const lookupSessionId = subagent ? subagent.parentSessionId : sessionId
+  const statusRows = agentHookServer.getProviderSessionSourceRowsForSessionId(lookupSessionId)
   const transcriptPath = nativeChatTranscriptPathOnExecutionHost(
     statusRows,
     sessionId,
     requestedPath
   )
-  const distro = wake ? nativeChatTranscriptDistro(statusRows, sessionId, transcriptPath) : null
+  if (!wake) {
+    return { transcriptPath, waking: null }
+  }
+  const wakePath =
+    transcriptPath ??
+    (subagent
+      ? statusRows.find(
+          (row) => row.providerSession?.id === lookupSessionId && row.providerSession.transcriptPath
+        )?.providerSession?.transcriptPath
+      : undefined)
+  const distro = nativeChatTranscriptDistro(statusRows, lookupSessionId, wakePath)
   return { transcriptPath, waking: distro ? wakeNativeChatTranscriptDistro(distro) : null }
 }

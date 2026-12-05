@@ -110,8 +110,8 @@ export async function prepareLegacyTranscriptImport(input: {
   if (input.agent === 'dsh') {
     return prepareDshImport(input.sessionId, options, limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
   }
-  const transcriptAgent =
-    input.agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(input.agent)
+  const resolved = resolveNativeChatTranscriptAgent(input.agent)
+  const transcriptAgent = resolved === 'pi' ? 'omp' : resolved
   if (!transcriptAgent) {
     return { ok: false, error: `Unsupported agent for journal import: ${input.agent}` }
   }
