@@ -67,9 +67,10 @@ describe('Update now (terminals keep running) on a WSL host', () => {
       })
       expect(plan(unknown, true)).toMatchObject({ action: 'proceed' })
     }
-    // Without passing terminals the row still offers Update now on such a host.
+    // Plain Update reports the same hold, so no row offers passing terminals that loops back here.
     expect(plan(liveCensus(undefined), undefined)).toMatchObject({
-      code: ORCAD_UPDATE_TERMINALS_RUNNING_CODE
+      action: 'defer',
+      code: 'orcad_update_chats_uncounted'
     })
   })
 

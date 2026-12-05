@@ -191,8 +191,9 @@ export function planOrcadUpdate(input: {
         'would end their current turns. Update when they finish.'
     }
   }
-  // Servers from before chat counts, or a count that failed, may still run chats.
-  if (liveSessions > 0 && typeof chats !== 'number' && input.force === 'live-terminals') {
+  // Servers from before chat counts, or a count that failed, may still run chats. Said up front so
+  // plain Update doesn't offer passing terminals that would only stop here.
+  if (liveSessions > 0 && typeof chats !== 'number' && input.force !== true) {
     return {
       action: 'defer',
       code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
