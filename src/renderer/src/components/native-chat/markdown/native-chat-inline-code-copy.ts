@@ -1,6 +1,6 @@
 const COPIED_FEEDBACK_MS = 1500
 const INTERACTIVE_SELECTOR =
-  'a, button, [role="link"], [role="button"], [data-native-chat-link-href]'
+  'a, button, summary, [role="link"], [role="button"], [data-native-chat-link-href]'
 
 const BUBBLE_GAP_PX = 4
 

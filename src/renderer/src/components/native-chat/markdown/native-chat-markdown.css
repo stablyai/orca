@@ -61,7 +61,7 @@
   .native-chat-markdown
     code:not(
       pre code,
-      :is(a, button, [role='link'], [role='button'], [data-native-chat-link-href]) code
+      :is(a, button, summary, [role='link'], [role='button'], [data-native-chat-link-href]) code
     ):hover {
     cursor: copy;
     border-color: color-mix(in srgb, currentColor 35%, transparent);
