@@ -124,15 +124,21 @@ export function commitHarnessRailPick(
   )
   if (pick) {
     onNotePick()
-    void harnessSwitch.switchTo(pick.agent, pick.options).then((ok) => ok || onRefused())
+    void harnessSwitch
+      .switchTo(pick.agent, pick.options, pick.modelLabel)
+      .then((ok) => ok || onRefused())
   }
 }
 
-/** A staged pick's switch options (model plus option values), from a queued switch. */
+/** A staged pick's switch options (model plus option values), from the composer selection or a queued switch. */
 export function stagedHarnessSwitchOptions(
   agent: string,
-  harnessSwitch: Pick<NativeChatHarnessSwitchControl, 'pendingSwitch'>
+  harnessSwitch: Pick<NativeChatHarnessSwitchControl, 'pickedTargetSelection' | 'pendingSwitch'>
 ): Readonly<Record<string, string>> | undefined {
+  const selection = harnessSwitch.pickedTargetSelection
+  if (selection?.agent === agent) {
+    return selection.options ?? {}
+  }
   const pending = harnessSwitch.pendingSwitch
   if (pending?.agent !== agent) {
     return undefined
@@ -235,16 +241,6 @@ export function harnessSwitchOptionsLabel(
         'effort'
       )
     : ''
-}
-
-export function switchModelLabel(
-  entry: AgentPickerEntry,
-  choices: AgentDedicatedChoices
-): string | undefined {
-  if (typeof choices.model !== 'string' || !entry.catalog || !('models' in entry.catalog)) {
-    return undefined
-  }
-  return entry.catalog.models.find((item) => item.id === choices.model)?.label
 }
 
 /**

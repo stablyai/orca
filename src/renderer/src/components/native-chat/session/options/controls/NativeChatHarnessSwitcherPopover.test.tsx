@@ -80,6 +80,7 @@ function Harness({
   onCommitRows,
   onSwitch = noop,
   entries = ENTRIES,
+  staged,
   options = NO_OPTIONS,
   setOption,
   picked = null,
@@ -105,6 +106,7 @@ function Harness({
   /** False: the host refuses every switch. */
   accept?: boolean
   entries?: AgentPickerEntry[]
+  staged?: NativeChatHarnessSwitchControl['pickedTargetSelection']
   options?: SessionOptionDescriptor[]
   setOption?: SessionOptionsSurface['setOption']
 }) {
@@ -124,8 +126,9 @@ function Harness({
   }
   const harnessSwitch: NativeChatHarnessSwitchControl = {
     activeAgent: state.agent,
-    selectedAgent: pick?.agent ?? state.agent,
+    selectedAgent: staged?.agent ?? pick?.agent ?? state.agent,
     pendingSwitch: pick,
+    ...(staged ? { pickedTargetSelection: staged } : {}),
     switching: false,
     entries,
     // An idle chat switches at once, before the new session reports its options.
@@ -279,6 +282,18 @@ it("reopens on the running agent's pane while a saved pick's models load, its pi
     fireEvent.click(screen.getByRole('tab', { name: 'Codex' }))
   })
   expect(commitOf(commits.at(-1) ?? '').rows).toBe(MODELS.codex.join('|'))
+})
+
+it("reopens a staged pick of another agent on its staged model, not that agent's default", () => {
+  const commits: string[] = []
+  render(
+    <Harness
+      onCommitRows={(rows) => commits.push(rows)}
+      staged={{ agent: 'codex', options: { model: 'GPT-6.2-Sol' } }}
+    />
+  )
+  expect(commitOf(commits.at(-1) ?? '').rows).toBe(MODELS.codex.join('|'))
+  expect(commitOf(commits.at(-1) ?? '').highlighted).toBe('GPT-6.2-Sol')
 })
 
 it('returns a live option to the host value when the host refuses the write', async () => {
