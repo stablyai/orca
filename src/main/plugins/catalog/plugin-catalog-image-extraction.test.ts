@@ -109,4 +109,87 @@ describe('extractCatalogImages', () => {
       marketplace.plugins.slice(8).map((plugin) => plugin.releases?.[0]?.images?.cover?.path)
     ).toEqual(['plugins/p0/cover.png', 'plugins/p1/cover.png', 'plugins/p2/cover.png'])
   })
+
+  it('holds only the images that fit the budget while monorepo manifests name far more', async () => {
+    // Why generated per read: the test itself must not hold the ~120 MiB a catalog names.
+    const specs = new Map<string, { width: number; height: number; size: number; seed: number }>()
+    const manifests = new Map<string, Buffer>()
+    const plugins: PluginMarketplace['plugins'] = []
+    for (let plugin = 0; plugin < 12; plugin++) {
+      const prefix = `plugins/p${plugin}`
+      const shots = Array.from({ length: 6 }, (_, index) => `shot-${index}.png`)
+      specs.set(`${prefix}/icon.png`, { width: 256, height: 256, size: 16 * 1024, seed: plugin })
+      specs.set(`${prefix}/cover.png`, { width: 1600, height: 1000, size: MIB, seed: plugin })
+      shots.forEach((shot, index) =>
+        specs.set(`${prefix}/${shot}`, {
+          width: 1600,
+          height: 1000,
+          size: 1.5 * MIB,
+          seed: plugin * 6 + index
+        })
+      )
+      manifests.set(
+        `${prefix}/orca-plugin.json`,
+        Buffer.from(
+          JSON.stringify({
+            icon: 'icon.png',
+            cover: { path: 'cover.png', alt: 'Cover' },
+            screenshots: shots.map((path) => ({ path, alt: 'Screenshot' }))
+          })
+        )
+      )
+      plugins.push(
+        catalogEntryFixture(`acme.p${plugin}`, {
+          kind: 'git',
+          url: CATALOG_URL,
+          ref: 'main',
+          path: prefix
+        })
+      )
+    }
+    const handedOut = new Map<string, number>()
+    const read = async (path: string, maxBytes: number): Promise<Buffer | null> => {
+      const manifest = manifests.get(path)
+      if (manifest) {
+        return manifest
+      }
+      const spec = specs.get(path)
+      if (!spec || spec.size > maxBytes) {
+        return null
+      }
+      handedOut.set(path, (handedOut.get(path) ?? 0) + 1)
+      return pngImageBytes(spec.width, spec.height, spec.size, spec.seed)
+    }
+    const memo = createCatalogBufferMemo()
+
+    const filled = await fillMonorepoReleaseImages(plugins[0], CATALOG_URL, read, memo)
+    handedOut.clear()
+    const { marketplace, images } = await extractCatalogImages(
+      { name: 'Acme', owner: 'acme', plugins },
+      read,
+      (entry, readBlob) => fillMonorepoReleaseImages(entry, CATALOG_URL, readBlob, memo),
+      memo
+    )
+
+    // The fill returns declarations only, with no reader or bytes that could pin a read.
+    expect(JSON.parse(JSON.stringify(filled))).toEqual(filled)
+    expect(images.reduce((total, bytes) => total + bytes.byteLength, 0)).toBeLessThanOrEqual(
+      64 * MIB
+    )
+    const kept = new Set(
+      marketplace.plugins.flatMap((plugin) => {
+        const declared = plugin.releases?.[0]?.images
+        return [declared?.icon, declared?.cover, ...(declared?.screenshots ?? [])].flatMap(
+          (image) => (image ? [image.path] : [])
+        )
+      })
+    )
+    expect(kept.size).toBe(images.length)
+    // A dropped image is read once, to declare it; a kept one is read again when it is checked,
+    // since the fill pinned none of them.
+    for (const [path, count] of handedOut) {
+      expect([path, count]).toEqual([path, kept.has(path) ? 2 : 1])
+    }
+    expect([...handedOut.keys()].filter((path) => !kept.has(path)).length).toBeGreaterThan(0)
+  })
 })

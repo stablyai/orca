@@ -38,18 +38,17 @@ export function createCatalogBufferMemo(): CatalogBufferMemo {
   return { digests: new WeakMap(), headers: new WeakMap(), manifests: new WeakMap() }
 }
 
-/** Gives an entry images before they are checked, with a reader for the bytes it already read. */
+/** Declares an entry's images before they are checked; it keeps no image bytes. */
 export type CatalogEntryImageFill = (
   entry: PluginMarketplaceEntry,
   readBlob: CatalogBlobReader
-) => Promise<{ entry: PluginMarketplaceEntry; readBlob: CatalogBlobReader }>
+) => Promise<PluginMarketplaceEntry>
 
 type ImageUse = {
   plugin: number
   release: number
   kind: PluginImageKind
   image: CatalogImage
-  read: CatalogBlobReader
 }
 
 /** Lower spends the budget first: what a card shows (icon, cover) before what only a plugin page
@@ -69,7 +68,7 @@ export async function extractCatalogImages(
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
   let budget = CATALOG_IMAGES_MAX_BYTES
-  const check = async ({ image, kind, read }: ImageUse): Promise<boolean> => {
+  const check = async ({ image, kind }: ImageUse): Promise<boolean> => {
     if (verified.has(image.sha256)) {
       return true
     }
@@ -78,7 +77,7 @@ export async function extractCatalogImages(
     }
     const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
     const bytes =
-      maxBytes > 0 ? await read(image.path, maxBytes, image.sha256).catch(() => null) : null
+      maxBytes > 0 ? await readBlob(image.path, maxBytes, image.sha256).catch(() => null) : null
     const info = bytes ? catalogImageHeader(bytes, memo) : 'missing'
     const ok =
       bytes !== null &&
@@ -100,15 +99,13 @@ export async function extractCatalogImages(
   const entries: PluginMarketplaceEntry[] = []
   const uses: ImageUse[] = []
   for (const listed of marketplace.plugins) {
-    const { entry, readBlob: read } = fill
-      ? await fill(listed, readBlob)
-      : { entry: listed, readBlob }
+    const entry = fill ? await fill(listed, readBlob) : listed
     entries.push(entry)
     entry.releases?.forEach(({ images }, release) => {
       const plugin = entries.length - 1
       const use = (kind: PluginImageKind, image: CatalogImage | undefined): void => {
         if (image) {
-          uses.push({ plugin, release, kind, image, read })
+          uses.push({ plugin, release, kind, image })
         }
       }
       use('icon', images?.icon)
