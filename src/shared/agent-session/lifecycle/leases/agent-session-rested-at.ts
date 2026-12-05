@@ -24,7 +24,7 @@ export type AgentSessionRestFacts = {
   currentFence: number
   ownerObservation: {
     claimStatus: string
-    deathEvidence: { ownerFence: number } | null
+    deathEvidence: { ownerFence?: number } | null
   }
 }
 
@@ -47,7 +47,7 @@ export function agentSessionRecordRestValid(record: {
   lease: {
     runtimeFence: number
     claimStatus: string
-    deathEvidence: { ownerFence: number } | null
+    deathEvidence: { ownerFence?: number } | null
   }
 }): boolean {
   return agentSessionRestValid({

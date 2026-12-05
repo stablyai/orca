@@ -24,7 +24,7 @@ import {
   type AgentSessionRecordReader
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { observeStructuredSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { agentSessionRecordRestValid } from '../../../../shared/agent-session/lifecycle/leases/agent-session-rested-at'
+import { agentSessionRestValid } from '../../../../shared/agent-session/lifecycle/leases/agent-session-rested-at'
 import { structuredWorkerHostScope } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { ReferenceAgentCandidate, ReferenceAgentIndex } from './runtime-reference-find'
 
@@ -102,7 +102,7 @@ export function createReferenceAgentIndex(
         ...record.providerHandleChain.map(({ handle }) => handle.nativeId)
       ],
       liveness,
-      ...(liveness === 'exited' && reachable && agentSessionRecordRestValid(record)
+      ...(liveness === 'exited' && reachable && agentSessionRestValid(record)
         ? { agentAsleep: true as const }
         : {}),
       ...(reachable && isOrcaSessionId(record.sessionId)
