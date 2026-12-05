@@ -17,6 +17,7 @@ import { unwrapClaudePastedContentBlock } from '../../../shared/agent-hook-liste
 import { unwrapClaudeBashInputBlock } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-bash-input'
 import { claudeInterruptedMessageId } from './transcript-turn-markers'
 import { claudeStopHookFeedbackRow } from '../../claude/structured/journal/claude-stop-hook-feedback'
+import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 import {
   claudeMessageWithoutSyntheticText,
@@ -100,6 +101,17 @@ function decodeClaudeTranscriptRecord(
   // parentUuid pairs local command output with its command row.
   const parentUuid = extractString(record.parentUuid)
   const parent = parentUuid ? { parentId: parentUuid } : {}
+  // Claude's own compaction row, keyed like the live writer's so an import lands beside it.
+  if (record.type === 'system' && record.subtype === 'compact_boundary') {
+    return {
+      id: recordMessageId,
+      role: 'system',
+      blocks: [structuredAgentSessionStatusBlock(claudeCompactionRow(record))],
+      timestamp,
+      source: 'transcript',
+      ...parent
+    }
+  }
   const commandReply = claudeLocalCommandReplyText(record)
   if (commandReply) {
     return {
