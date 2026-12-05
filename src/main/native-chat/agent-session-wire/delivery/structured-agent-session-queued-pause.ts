@@ -141,8 +141,13 @@ export async function pickedSendTakenBack(
   if (!pending.forSubmission) {
     return false
   }
-  const { submissions } = await journal.reads.input({ kind: 'recoverable-submissions' })
-  return !submissions.some((entry) => entry.clientMessageId === pending.forSubmission)
+  // One point read: still owed is pending, or unknown and not yet recovered.
+  const submission = await journal.reads.submission(pending.forSubmission)
+  return !(
+    submission &&
+    (submission.dispatchState === 'pending' ||
+      (submission.dispatchState === 'unknown' && submission.recovered !== true))
+  )
 }
 
 /** Hold pre-switch pending submissions so none is handed to the new agent. Waiting cards are not
@@ -173,4 +178,32 @@ export async function holdProviderSwitchQueuedTurns(
     throw restoreJournalSqlFailure(result.failure)
   }
   return result.value !== null
+}
+
+const PICK_REREAD_MS = 1_000
+
+/** Whether a claimed pick still holds delivery back; a send taken back (Stop, a failure) releases it. */
+export async function pickStillResolving(
+  session: Pick<StructuredAgentSessionHostSession, 'pickResolving' | 'journal'>,
+  retry: () => void
+): Promise<boolean> {
+  const forSubmission = session.pickResolving
+  if (!forSubmission) {
+    return false
+  }
+  let takenBack: boolean
+  try {
+    takenBack = await pickedSendTakenBack(session.journal, { forSubmission })
+  } catch {
+    // Unreadable stays parked and looks again soon, so the failure never lands on a later send.
+    setTimeout(retry, PICK_REREAD_MS).unref()
+    return true
+  }
+  if (takenBack) {
+    if (session.pickResolving === forSubmission) {
+      session.pickResolving = undefined
+    }
+    return false
+  }
+  return true
 }

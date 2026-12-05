@@ -17,6 +17,7 @@ import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
+import type { BotItemListQuery } from './bot-items-reads'
 
 export { BotItemError }
 
@@ -57,9 +58,10 @@ export class BotItemsStore extends BotItemsOwner {
   needsYou(
     botIds: readonly string[],
     now: number,
-    legacyDays?: Readonly<Record<string, number | null>>
+    legacyDays?: Readonly<Record<string, number | null>>,
+    people: Pick<BotItemListQuery, 'actsForAccounts'> = { actsForAccounts: null }
   ) {
-    return this.needsYouCounts.read(botIds, now, legacyDays)
+    return this.needsYouCounts.read(botIds, now, legacyDays, people)
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */

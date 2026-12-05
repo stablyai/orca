@@ -82,7 +82,7 @@ it('counts old unanswered items on the host and refreshes at the next snooze exp
       staleInMs: day,
       at: now
     })
-    expect(await host.needsYouCounts(now, true)).toEqual({
+    expect(await host.needsYouCounts(now, { legacy: true })).toEqual({
       counts: {},
       othersLast: {},
       staleInMs: day,
@@ -93,13 +93,13 @@ it('counts old unanswered items on the host and refreshes at the next snooze exp
       othersLast: { bot: snoozed.othersLastEventId },
       at: wakeAt
     })
-    expect(await host.needsYouCounts(wakeAt, true)).toEqual({
+    expect(await host.needsYouCounts(wakeAt, { legacy: true })).toEqual({
       counts: { bot: 1 },
       othersLast: { bot: snoozed.othersLastEventId },
       staleInMs: 5 * day,
       at: wakeAt
     })
-    expect(await host.needsYouCounts(wakeAt + 5 * day, true)).toEqual({
+    expect(await host.needsYouCounts(wakeAt + 5 * day, { legacy: true })).toEqual({
       counts: {},
       othersLast: {},
       at: wakeAt + 5 * day
@@ -115,7 +115,7 @@ it('counts old unanswered items on the host and refreshes at the next snooze exp
       undefined,
       true
     )
-    expect(await host.needsYouCounts(commentAt, true)).toEqual({
+    expect(await host.needsYouCounts(commentAt, { legacy: true })).toEqual({
       counts: { bot: 1 },
       othersLast: { bot: old.othersLastEventId },
       staleInMs: 5 * day,

@@ -134,9 +134,7 @@ export function StatusBarUsageArea({
                       {alertDescription}
                     </span>
                   ) : null}
-                  {showUnitLabel ? (
-                    <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
-                  ) : null}
+                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {shownProviders.map((p) => (
                     <ClippedRowProviderSegment
                       key={p.provider}
@@ -274,7 +272,7 @@ export function StatusBarUsageArea({
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"
         >
           <span data-measure-unit="" className="inline-flex">
-            <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
+            <UsageUnitLabel display={usagePercentageDisplay} />
           </span>
           {rosterProviders.flatMap((p) =>
             USAGE_ROW_LEVELS.map((level, index) => (

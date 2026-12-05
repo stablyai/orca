@@ -80,6 +80,8 @@ export type StructuredAgentSessionCaller = {
   /** Consent-owning paired desktop, including the authenticated parent of a delegated phone. */
   telemetryOwnerKey?: string
   readsOptionsWithoutModel?: boolean
+  /** Whether this client can use `agent`; absent means it can use any. */
+  readsAgent?: (agent: string) => boolean
 }
 
 /** Reveal record-authoritative identity; unreadable chats retain tabs for failure display and Retry. */
@@ -158,6 +160,8 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
+  /** The claimed send whose agent pick is resolving its account; delivery waits until it lands. */
+  pickResolving?: string
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: {

@@ -1,9 +1,11 @@
-// What bots.list carries beyond each bot's record: active waits and visible Needs you counts for
-// desktop and phone. The count has a snapshot time and the next time it needs refreshing.
+// What bots.list carries beyond each bot's record: active waits, paired server prompts, and visible
+// Needs you counts with their snapshot and refresh times.
 import { listBotWaits } from '../../../../shared/bots/bot-list-waits'
 import { BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { listPairedServerPromptBotIds } from '../../orchestration/db/federation/paired-server-asks-store'
 import type { RpcContext } from '../core'
+import type { BotNeedsYouCountOptions } from '../../../bots/bot-items-ops'
 
 export function needsLegacyBotCounts({
   pairedDeviceId,
@@ -15,18 +17,38 @@ export function needsLegacyBotCounts({
   )
 }
 
+/** Needs you counts of the owner's own items, or with `teammate` theirs on their shared bot alone. */
+export async function listedNeedsYouFacts(
+  runtime: OrcaRuntimeService,
+  options: BotNeedsYouCountOptions = {}
+) {
+  const { teammate } = options
+  const needsYou = await runtime.botItems.needsYouCounts(Date.now(), options)
+  // A failed count says nothing, so a window keeps the counts it has.
+  return needsYou
+    ? {
+        needsYou: teammate
+          ? { [teammate.botId]: needsYou.counts[teammate.botId] ?? 0 }
+          : needsYou.counts,
+        needsYouAt: needsYou.at,
+        ...(needsYou.othersLast
+          ? {
+              needsYouOthersLast: teammate
+                ? { [teammate.botId]: needsYou.othersLast[teammate.botId] ?? 0 }
+                : needsYou.othersLast
+            }
+          : {}),
+        ...(needsYou.staleInMs !== undefined ? { needsYouStaleInMs: needsYou.staleInMs } : {})
+      }
+    : {}
+}
+
 export async function listedBotsFacts(runtime: OrcaRuntimeService, legacy: boolean) {
-  const needsYou = await runtime.botItems.needsYouCounts(Date.now(), legacy)
+  const db = runtime.getExistingOrchestrationDb()
   return {
-    // A failed count says nothing, so a window keeps the counts it has.
-    ...(needsYou
-      ? {
-          needsYou: needsYou.counts,
-          needsYouAt: needsYou.at,
-          needsYouOthersLast: needsYou.othersLast,
-          ...(needsYou.staleInMs !== undefined ? { needsYouStaleInMs: needsYou.staleInMs } : {})
-        }
-      : {}),
+    // The agents showing a paired server's prompt, so each row says so without reading its chats.
+    ...(db ? { pairedServerAskBotIds: listPairedServerPromptBotIds(db) } : {}),
+    ...(await listedNeedsYouFacts(runtime, { legacy })),
     waits: listBotWaits(runtime.listAutomationsForScope().automations, (ids) =>
       runtime.listAutomationRunsByAutomation(ids)
     )

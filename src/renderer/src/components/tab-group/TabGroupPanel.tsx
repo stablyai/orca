@@ -30,7 +30,9 @@ import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 /** The panel draws attached strips; external hosts provide their single strip in shell chrome. */
-export type TabGroupPanelTabStrip = 'attached' | 'external'
+export type TabGroupHostChrome =
+  | { kind: 'main-window' }
+  | { kind: 'floating-panel'; topRightTrailing: React.ReactNode }
 
 type TabGroupBodyState = {
   activeTabId: string | null
@@ -111,12 +113,13 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
-  tabStrip = 'attached',
+  hostChrome,
   markdownAnnotationsEnabled = true,
   touchesRightEdge,
   touchesLeftEdge,
   suppressLeftBorder = false,
   suppressRightBorder = false,
+  touchesTopRight,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   isTabDragActive = false,
@@ -127,13 +130,14 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
-  tabStrip?: TabGroupPanelTabStrip
+  hostChrome: TabGroupHostChrome
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
   touchesRightEdge: boolean
   touchesLeftEdge: boolean
   suppressLeftBorder?: boolean
   suppressRightBorder?: boolean
+  touchesTopRight: boolean
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   isTabDragActive?: boolean
@@ -149,13 +153,25 @@ export default function TabGroupPanel({
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
-  const mountAttachedStrip = tabStrip === 'attached' && (isVisible || quickCommandEditorOpen)
-  // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
-  const focusGroup = useCallback(() => {
-    useAppStore.getState().focusGroup(worktreeId, groupId)
-  }, [groupId, worktreeId])
+  const focusGroup = useCallback(
+    (event: React.SyntheticEvent<HTMLDivElement>) => {
+      if (
+        hostChrome.kind === 'floating-panel' &&
+        event.target instanceof Element &&
+        (!event.currentTarget.contains(event.target) ||
+          event.target.closest(
+            '[data-floating-terminal-window-chrome],[data-contextual-tour-target="tab-create-menu"]'
+          ))
+      ) {
+        // Panel controls and the group-scoped create menu do not activate a terminal on open.
+        return
+      }
+      useAppStore.getState().focusGroup(worktreeId, groupId)
+    },
+    [groupId, hostChrome.kind, worktreeId]
+  )
 
   const closeGroup = useCallback(() => {
     const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
@@ -229,12 +245,14 @@ export default function TabGroupPanel({
       onFocusCapture={focusGroup}
     >
       {/* Each visible split needs its own strip; hidden workspaces keep only a height-preserving spacer so body overlay anchors stay exact with zero strip subscriptions. */}
-      {tabStrip !== 'attached' ? null : mountAttachedStrip ? (
+      {isVisible || quickCommandEditorOpen ? (
         <TabGroupHeaderStrip
           groupId={groupId}
           worktreeId={worktreeId}
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
+          hostChrome={hostChrome}
+          touchesTopRight={touchesTopRight}
           reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
           hoveredTabInsertion={hoveredTabInsertion}

@@ -62,22 +62,29 @@ export type BotItemsRemote = {
     : never
 }
 
+export type BotNeedsYouCountOptions = {
+  legacy?: boolean
+  teammate?: { accountId: string; botId: string } | null
+}
+
 export function readBotNeedsYouCounts(
   store: BotItemsRemote | null,
   bots: readonly Bot[],
   now: number,
-  legacy: boolean
+  { legacy, teammate }: BotNeedsYouCountOptions
 ): BotNeedsYouCounts | Promise<BotNeedsYouCounts> {
   if (!store) {
     return { counts: {}, othersLast: {}, at: now }
   }
+  const scopedBots = teammate ? bots.filter(({ id }) => id === teammate.botId) : bots
   const legacyDays = legacy
-    ? Object.fromEntries(bots.map((bot) => [bot.id, botItemStaleDays(bot.itemsStale)]))
+    ? Object.fromEntries(scopedBots.map((bot) => [bot.id, botItemStaleDays(bot.itemsStale)]))
     : undefined
   return store.needsYou(
-    bots.map(({ id }) => id),
+    scopedBots.map(({ id }) => id),
     now,
-    legacyDays
+    legacyDays,
+    { actsForAccounts: teammate ? [teammate.accountId] : null }
   )
 }
 
