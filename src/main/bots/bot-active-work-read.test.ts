@@ -50,16 +50,10 @@ function readWaiting(
   return createBotActiveWorkReader()(
     'bot',
     {
-      items: async (status, limit, cursor) => {
+      items: async (status, limit, _cursor, oldestFirst) => {
         const listed = status === 'waiting' ? waiting : []
         const page = listed
-          .filter(
-            (item) =>
-              !cursor ||
-              item.lastActivityAt < cursor.at ||
-              (item.lastActivityAt === cursor.at && item.number < cursor.number)
-          )
-          .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt)
+          .toSorted((a, b) => (oldestFirst ? 1 : -1) * (a.lastActivityAt - b.lastActivityAt))
           .slice(0, limit)
         return { items: page, counts: status === 'waiting' ? { waiting: listed.length } : {} }
       },
@@ -73,3 +67,16 @@ function readWaiting(
     now
   )
 }
+
+it('notes at most a row budget of them a turn, oldest first', async () => {
+  const now = 100 * DAY
+  const waiting = Array.from({ length: 30 }, (_, i) =>
+    makeTestBotItem(i + 1, { status: 'waiting', lastActivityAt: now - (2 + i) * DAY })
+  )
+  const section = await readWaiting(waiting, now)
+  expect(section.idle?.map(({ number }) => number)).toEqual([
+    // The newest 12 are rows; of the 18 read only for the note, the oldest 12.
+    ...Array.from({ length: 12 }, (_, i) => i + 1),
+    ...Array.from({ length: 12 }, (_, i) => 30 - i)
+  ])
+})
