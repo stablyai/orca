@@ -65,7 +65,7 @@ export async function readDoc(
     ...(page.nextOffset !== undefined || laterPage
       ? {
           part: {
-            from: Math.min(args.offset ?? 0, page.total),
+            from: page.from,
             to: page.nextOffset ?? page.total,
             of: page.total
           }
