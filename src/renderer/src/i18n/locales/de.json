@@ -10271,7 +10271,6 @@
         "RepositoryIconPicker": {
           "2b7d27b93c": "Repository-Farbe {{value0}} verwenden",
           "useRepoIcon": "Repository-Symbol {{value0}} verwenden",
-          "fde066a63b": "PNG-Uploads dürfen höchstens 256 KB groß sein.",
           "cc1286e263": "Favicon",
           "03ca1a4e9b": "example.com",
           "381b4844fd": "PNG hochladen",

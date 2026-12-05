@@ -8655,7 +8655,6 @@
         "RepositoryIconPicker": {
           "2b7d27b93c": "Usar cor {{value0}} do repositório",
           "useRepoIcon": "Usar ícone {{value0}} do repositório",
-          "fde066a63b": "Envios de PNG devem ter 256KB ou menos.",
           "cc1286e263": "Favicon",
           "03ca1a4e9b": "example.com",
           "381b4844fd": "Enviar PNG",

@@ -9379,7 +9379,6 @@
         "RepositoryIconPicker": {
           "2b7d27b93c": "{{value0}} リポジトリカラーを使用する",
           "useRepoIcon": "{{value0}} リポジトリアイコンを使用する",
-          "fde066a63b": "PNG アップロードは 256KB 以下である必要があります。",
           "cc1286e263": "ファビコン",
           "03ca1a4e9b": "example.com",
           "381b4844fd": "PNG をアップロードする",

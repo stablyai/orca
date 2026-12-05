@@ -1,5 +1,9 @@
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
+import {
+  repoIconChoiceKey,
+  type RepoIcon
+} from '../../../../../../shared/repository/appearance/repo-icon'
+import { repoMarkKey } from '../../../../../../shared/repository/appearance/repo-mark-appearance'
 import { RotateCcw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
@@ -53,7 +57,7 @@ export function RepositoryIconPicker({
   updateRepo
 }: {
   repo: Repo
-  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void
+  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useRepositoryIconActions(repo, updateRepo)
@@ -70,7 +74,8 @@ export function RepositoryIconPicker({
           : 'avatar'
   const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)
 
-  const setIcon = (repoIcon: RepoIcon | null) => updateRepo(repo.id, { repoIcon })
+  const setIcon = async (repoIcon: RepoIcon | null): Promise<boolean> =>
+    (await updateRepo(repo.id, { repoIcon })) !== false
   const setBadgeColor = (badgeColor: string) => updateRepo(repo.id, { badgeColor })
 
   return (
@@ -99,6 +104,8 @@ export function RepositoryIconPicker({
       <RepositoryIconColorSection badgeColor={repo.badgeColor} onBadgeColorChange={setBadgeColor} />
 
       <RepositoryIconTabs
+        key={repoMarkKey(repo)}
+        iconRevision={repoIconChoiceKey(repo.repoIcon)}
         initialTab={initialTab}
         lettersPanel={<LettersPanel repo={repo} color={appearance.color} onSetIcon={setIcon} />}
         selectedLucideName={selectedLucideName}

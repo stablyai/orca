@@ -1723,6 +1723,13 @@
       }
     },
     "repository": {
+      "customIcon": {
+        "choose": "Upload, paste or drop an image",
+        "formats": "PNG, JPG, WebP or GIF",
+        "failed": "Couldn’t set the project icon. Try a smaller PNG, JPG, WebP or GIF.",
+        "title": "Project icon",
+        "shared": "Saved immediately for all workspaces in this project."
+      },
       "iconPickErrors": {
         "notPng": "Repo icons must be PNG files.",
         "tooLarge": "Repo icon image must be 256KB or smaller."
@@ -10711,7 +10718,6 @@
         "RepositoryIconPicker": {
           "2b7d27b93c": "Use {{value0}} repo color",
           "useRepoIcon": "Use {{value0}} repo icon",
-          "fde066a63b": "PNG uploads must be 256KB or smaller.",
           "cc1286e263": "Favicon",
           "03ca1a4e9b": "example.com",
           "381b4844fd": "Upload PNG",
