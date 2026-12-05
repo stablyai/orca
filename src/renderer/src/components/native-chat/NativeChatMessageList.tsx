@@ -147,7 +147,7 @@ export function NativeChatMessageList({
     inSubagent: subagentId !== null,
     agent: session.agent
   })
-  const { measureContent, typography } = useNativeChatRowTypography(contentRef)
+  const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const {
     slots: allSlots,
     liveLine,

@@ -7,108 +7,61 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
+import { bindAgentRailScroll, revealAgent } from './agent-picker-rail-scroll'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']
 
 // The Blank Terminal pane has no search; its list takes focus instead. False when the pane has neither.
-const focusSearch = (from: Element) => {
+const focusSearch = (from: Element, onlyFollowing = false) => {
   const picker = from.closest<HTMLElement>('[data-agent-launch-picker]')
   const target = picker?.querySelector<HTMLElement>(
     '[cmdk-input]:not(:disabled), [data-agent-picker-blank-terminal]'
   )
+  if (
+    !target ||
+    (onlyFollowing && !(from.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING))
+  ) {
+    return false
+  }
   // Why: preventScroll keeps the model list still; only the picker scrolls, so typing stays visible.
-  target?.focus({ preventScroll: true })
-  if (picker && target) {
+  target.focus({ preventScroll: true })
+  if (picker) {
     const box = picker.getBoundingClientRect()
     const at = target.getBoundingClientRect()
     picker.scrollTop += Math.min(0, at.top - box.top) + Math.max(0, at.bottom - box.bottom)
   }
-  return Boolean(target)
+  return true
 }
 
-// Fades whichever rail edge has more agents past it, so an overflowing rail shows it scrolls.
-const markScrollEdges = (rail: HTMLElement) => {
-  const above = rail.scrollTop > 1
-  const below = rail.scrollTop + rail.clientHeight < rail.scrollHeight - 1
-  const fade = above && below ? 'both' : above ? 'top' : below ? 'bottom' : ''
-  if (rail.dataset.scrollFade !== fade) {
-    rail.dataset.scrollFade = fade
-  }
-}
+const TABBABLE_SELECTOR =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
-/** The rail's edge fade, in px; a revealed agent clears it so its marker and focus ring stay whole. */
-const RAIL_FADE = 20
-
-const revealAgent = (rail: HTMLElement, target: HTMLElement) => {
-  const top = target.offsetTop - RAIL_FADE
-  const bottom = target.offsetTop + target.offsetHeight + RAIL_FADE
-  if (bottom > rail.scrollTop + rail.clientHeight) {
-    rail.scrollTop = bottom - rail.clientHeight
-  } else if (top < rail.scrollTop) {
-    rail.scrollTop = top
+// Forward Tab from any rail tab (even an arrow-focused one before the selected tab) leaves the rail.
+const focusAfterRail = (rail: Element) => {
+  if (focusSearch(rail, true)) {
+    return true
   }
-  markScrollEdges(rail)
-}
-
-// The browsed agent stays in view as the menu settles its height; the user's own scrolling is left alone.
-const bindAgentRailScroll = (rail: HTMLElement | null) => {
-  if (!rail) {
-    return
+  const picker = rail.closest<HTMLElement>('[data-agent-launch-picker]')
+  if (!picker) {
+    return false
   }
-  // Once the user scrolls the rail themselves, layout changes keep their offset instead of an agent.
-  let userScrolled = false
-  let userOffset = 0
-  // Why: a resize's clamp also fires scroll; only scrolls at the height the user scrolled at count.
-  let userHeight = 0
-  // A press on an agent picks it rather than scrolling; only the rail itself (its scrollbar) counts.
-  const onUserScroll = (event: Event) => {
-    if (event.type !== 'pointerdown' || event.target === rail) {
-      userScrolled = true
-      userHeight = rail.clientHeight
-    }
+  const tabbable = [...picker.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)].filter(
+    (el) => el.getClientRects().length > 0 && !el.closest('[inert]')
+  )
+  const next = tabbable.find((el) =>
+    Boolean(rail.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+  )
+  if (next) {
+    next.focus()
+    return true
   }
-  const settle = () => {
-    // A keyboard-focused agent always stays in view; the browsed one only until the user scrolls.
-    const focused = rail.querySelector<HTMLElement>('[role="tab"]:focus')
-    const target =
-      focused ??
-      (userScrolled ? null : rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))
-    if (target) {
-      revealAgent(rail, target)
-    } else {
-      if (userScrolled) {
-        // Why: a taller viewport clamps scrollTop; the user's offset comes back when it shrinks.
-        rail.scrollTop = userOffset
-      }
-      markScrollEdges(rail)
-    }
+  if (rail.closest('[role="menu"]') && tabbable[0] && !rail.contains(tabbable[0])) {
+    tabbable[0].focus()
+    return true
   }
-  const onScroll = () => {
-    if (userScrolled && rail.clientHeight === userHeight) {
-      userOffset = rail.scrollTop
-    }
-    markScrollEdges(rail)
-  }
-  const userInput = ['wheel', 'touchmove', 'pointerdown'] as const
-  rail.addEventListener('scroll', onScroll, { passive: true })
-  for (const type of userInput) {
-    rail.addEventListener(type, onUserScroll, { passive: true })
-  }
-  const resized = new ResizeObserver(settle)
-  resized.observe(rail)
-  // Agents added or removed while the menu is open move the browsed agent and what lies past each edge.
-  const rows = new MutationObserver(settle)
-  rows.observe(rail, { childList: true })
-  return () => {
-    resized.disconnect()
-    rows.disconnect()
-    rail.removeEventListener('scroll', onScroll)
-    for (const type of userInput) {
-      rail.removeEventListener(type, onUserScroll)
-    }
-  }
+  return false
 }
 
 /** Rail rows and padding and a footer row, in px, and the tallest model list cap (composer: search + 233px list). */
@@ -168,9 +121,19 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
     event.target instanceof HTMLElement &&
     event.target.matches('[cmdk-input], [data-agent-picker-blank-terminal]')
   ) {
+    const selectedTab = event.currentTarget.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]'
+    )
+    if (
+      !selectedTab ||
+      selectedTab.getClientRects().length === 0 ||
+      !(selectedTab.compareDocumentPosition(event.target) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ) {
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
-    event.currentTarget.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+    selectedTab.focus()
   }
 }
 
@@ -178,20 +141,27 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
 export function AgentPickerAgentRail({
   paneRef,
   searchRef,
+  searching,
   ...rail
 }: AgentPickerAgentRailProps & {
   paneRef: (node: HTMLElement | null) => void
   searchRef?: (node: HTMLElement | null) => void
+  searching?: boolean
 }) {
   return (
     // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
     <div className="flex min-h-28 flex-1 flex-col">
-      {searchRef ? <div ref={searchRef} className="h-[38px] shrink-0" /> : null}
-      <div className="flex min-h-0 flex-1">
-        <div className="relative w-10 shrink-0">
+      {searchRef ? <div ref={searchRef} className="shrink-0 px-2 pt-2 pb-1.5" /> : null}
+      <div className="flex min-h-0 flex-1 px-2 pb-1.5">
+        <div className={cn('relative w-12 shrink-0', searching && 'hidden')}>
           <AgentPickerAgentList {...rail} />
         </div>
-        <div className="relative min-w-0 flex-1 border-l border-border">
+        <div
+          className={cn(
+            'relative min-w-0 flex-1 overflow-hidden rounded-lg',
+            searching ? 'bg-transparent' : 'bg-muted/55'
+          )}
+        >
           <div
             ref={paneRef}
             // The setup panel's surface marker, so portaled model rows keep its flat highlight.
@@ -228,7 +198,8 @@ function AgentPickerAgentList({
       role="tablist"
       aria-orientation="vertical"
       aria-label={t('agentPicker.agents', 'Agents')}
-      className="absolute inset-0 flex flex-col overflow-y-auto py-1 scrollbar-sleek data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
+      // oxlint-disable-next-line renderer-scrollbar-style/require-styled-vertical-scrollbar -- rail uses edge fades instead of visible scrollbars
+      className="absolute inset-0 flex flex-col overflow-x-hidden overflow-y-auto py-1 scrollbar-none data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           return
@@ -252,9 +223,11 @@ function AgentPickerAgentList({
           move(0)
         } else if (event.key === 'End') {
           move(tabs.length - 1)
-        } else if ((event.key === 'Tab' && !event.shiftKey) || event.key === 'ArrowRight') {
-          // Without a search to take focus, Tab moves on as usual.
-          if (focusSearch(event.currentTarget) || event.key === 'ArrowRight') {
+        } else if (event.key === 'ArrowRight') {
+          focusSearch(event.currentTarget)
+          event.preventDefault()
+        } else if (event.key === 'Tab' && !event.shiftKey) {
+          if (focusAfterRail(event.currentTarget)) {
             event.preventDefault()
           }
         } else if (onLeaveUp && event.key === 'Tab' && event.shiftKey) {
@@ -277,7 +250,7 @@ function AgentPickerAgentList({
               <SquareTerminal className="size-[18px]" />
             </AgentPickerRailTab>
           </AgentDefaultContextMenu>
-          <div aria-hidden className="mx-2 my-1 h-px shrink-0 bg-border" />
+          <div aria-hidden className="h-1 shrink-0" />
         </>
       ) : null}
       {entries.map((entry) => {
@@ -341,11 +314,11 @@ function AgentPickerRailTab({
           onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
           className={cn(
-            'relative mx-auto grid size-[30px] shrink-0 place-items-center rounded-md outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-            // The selected agent sits on a faint rounded square, the model rows' highlight tone; hover a fainter one.
+            'relative flex h-[30px] shrink-0 items-center justify-start pl-2 outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            // Left-aligned with the search icon above; selected tab bridges flush into the right pane.
             selected
-              ? 'bg-foreground/8 text-foreground'
-              : 'text-muted-foreground hover:bg-foreground/4 hover:text-foreground',
+              ? 'w-full rounded-l-md rounded-r-none bg-muted/55 text-foreground'
+              : 'w-[42px] rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
             missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70'),
             dimmed && 'opacity-25 hover:opacity-[.78]'
           )}

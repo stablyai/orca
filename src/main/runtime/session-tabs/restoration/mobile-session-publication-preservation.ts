@@ -1,3 +1,4 @@
+import { toWireTabList, windowOwns } from '../person/person-workspace-target'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
 import { OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs } from './mobile-session-preservation'
 import type {
@@ -160,7 +161,11 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
     tab: RuntimeMobileSessionBrowserTab
   ): boolean {
     // A closed window's webviews are gone, so its rows need live pages like any other.
-    if (tab.placement?.kind === 'client' || !this.hasAuthoritativeWindow()) {
+    if (
+      tab.placement?.kind === 'client' ||
+      !windowOwns(snapshot.worktree) ||
+      !this.hasAuthoritativeWindow()
+    ) {
       return false
     }
     return !this.isHeadlessOwnedMobileBrowserTab(snapshot, tab)
@@ -193,20 +198,17 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
     _preservedTabs: readonly RuntimeMobileSessionSnapshotTab[]
   ): string {
     // Strip prior merge suffixes so repeated merges keep an idempotent epoch.
-    const normalizedPublicationEpoch = snapshot.publicationEpoch.split(':headless-merge:')[0]
     // Epoch identifies publisher generation; content changes use snapshotVersion. Content hashes would oscillate identity and fence later rows.
-    return normalizedPublicationEpoch
+    return snapshot.publicationEpoch.split(':headless-merge:')[0]
   }
 
   /** Serves a hydrating host renderer; the publisher counts this as a delivery, not a read. */
-  listClientHostedBrowserRows(): ClientHostedBrowserRowsEvent[] {
-    return this.clientHostedBrowserRows.deliverHydrationSnapshot()
-  }
+  listClientHostedBrowserRows = (): ClientHostedBrowserRowsEvent[] =>
+    this.clientHostedBrowserRows.deliverHydrationSnapshot()
 
   /** The row this server's window shows for a client-placed page; phones name its desktop from it. */
-  describeClientHostedBrowserPage(browserPageId: string): ClientHostedBrowserRow | undefined {
-    return this.clientHostedBrowserRows.row(browserPageId)
-  }
+  describeClientHostedBrowserPage = (browserPageId: string): ClientHostedBrowserRow | undefined =>
+    this.clientHostedBrowserRows.row(browserPageId)
 
   protected notifyMobileSessionTabsRemoved(worktreeId: string): void {
     this.agentProjections.senders.retireScope(worktreeId)
@@ -221,14 +223,23 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
       tabs: []
     }
     const changeSequence = ++this.mobileSessionTabsChangeSequence
-    for (const subscription of this.selectMobileSessionTabsListeners(worktreeId)) {
+    // A teammate's own workspace goes out as their Home, to their devices alone.
+    const wire = toWireTabList(removed)
+    const listeners = this.selectMobileSessionTabsListeners(
+      wire.frame.worktree,
+      undefined,
+      undefined,
+      wire.list
+    )
+    for (const subscription of listeners) {
       if (!this.mobileSessionTabListeners.has(subscription)) {
         continue
       }
-      subscription.listener(
-        this.clientSessionTabSelections.project(removed, subscription.clientNavigationId),
-        changeSequence
+      const projected = this.clientSessionTabSelections.project(
+        removed,
+        subscription.clientNavigationId
       )
+      subscription.listener(toWireTabList(projected).frame, changeSequence)
     }
     this.clientHostedPageReconciliation.forgetWorktree(worktreeId)
     this.clientSessionTabSelections.forgetWorktree(worktreeId)
@@ -289,7 +300,7 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
       for (const id of new Set([
         ...this.persistedClientHostedBrowserWorktreeIds,
         ...getRuntimeBrowserPageRegistry(this)
-          .listPages()
+          .everyPage()
           .map((page) => page.workspaceId)
       ])) {
         this.persistClientHostedBrowserPagesForWorktree(id)
@@ -300,8 +311,7 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
     // Derive host rows from the page registry's single announcement for every mutation, including quit/recovery.
     this.clientHostedBrowserRows.publish(worktreeId)
     this.persistClientHostedBrowserPagesForWorktree(worktreeId)
-    const hasClientBrowserPages =
-      getRuntimeBrowserPageRegistry(this).listPages(worktreeId).length > 0
+    const hasClientBrowserPages = getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId).length > 0
     if (this.offscreenBrowserBackend || hasClientBrowserPages) {
       const reconciled = this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
         worktreeId,
@@ -310,11 +320,11 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
           : undefined
       )
       // Reconcile only snapshots hydrate did not already update in place.
-      if (!reconciled.has(worktreeId)) {
-        const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
-        if (existing) {
-          this.reconcileHeadlessMobileSessionBrowserTabs(worktreeId, existing)
-        }
+      const existing = reconciled.has(worktreeId)
+        ? undefined
+        : this.mobileSessionTabsByWorktree.get(worktreeId)
+      if (existing) {
+        this.reconcileHeadlessMobileSessionBrowserTabs(worktreeId, existing)
       }
     }
     // Publish structural changes immediately and cancel superseded coalesced notices.

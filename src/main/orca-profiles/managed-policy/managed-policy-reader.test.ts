@@ -105,6 +105,22 @@ describe('readLinuxManagedPolicyFromPath', () => {
       })
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'reads a policy file that starts with a UTF-8 BOM',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'orca-mdm-test-'))
+      tempDirs.push(dir)
+      const target = join(dir, 'managed-policy.json')
+      await writeFile(target, `\uFEFF${JSON.stringify({ requireSignIn: true })}`)
+      await chmod(target, 0o644)
+
+      expect(await readLinuxManagedPolicyFromPath(target, { requireRootOwner: false })).toEqual({
+        status: 'active',
+        policy: { requireSignIn: true, offlineGraceHours: 72, source: 'linux-etc' }
+      })
+    }
+  )
 })
 
 describe('readWindowsManagedPolicy restricted child key and empty row handling', () => {

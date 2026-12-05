@@ -141,9 +141,29 @@ const botHomeChatOpen = bindDeferredRpcOperation(
     method: 'bots.chat.open',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-home-chat', z.object({ sessionId: z.string() }))
+    read: rpcResultVariant('bot-home-chat', z.object({ sessionId: z.string().min(1) }))
   })
 )
+
+/** This account's Home Chat with the agent, started by the host on first open (a shared agent's host
+ *  opens the teammate's own); throws when it failed other than by the host's refusal. */
+export async function openBotHomeChat(
+  client: RpcClient,
+  botId: string,
+  options?: SendRequestOptions,
+  /** The computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
+): Promise<{ sessionId: string } | { refusal: string }> {
+  try {
+    return botHomeChatOpen.interpret(await botHomeChatOpen.request(client, { botId }, options))
+  } catch (error) {
+    const refusal = readAgentSessionErrorRefusal(error)
+    if (refusal) {
+      return { refusal: mobileAgentSessionRefusalText(refusal, translate, hostUpdate) }
+    }
+    throw error
+  }
+}
 
 // The desktop's open: a bot that never ran has no Home Chat until the host starts one. Bots switched off refuse; the workspace still opens.
 /** Resolves with the Home Chat's session once it opened, else why the host refused to start it
@@ -156,17 +176,13 @@ export async function ensureBotHomeChat(
   hostUpdate?: string
 ): Promise<{ sessionId: string | null; refusal: string | null }> {
   try {
-    const { sessionId } = botHomeChatOpen.interpret(
-      await botHomeChatOpen.request(client, { botId }, options)
-    )
-    return { sessionId, refusal: null }
-  } catch (error) {
+    const opened = await openBotHomeChat(client, botId, options, hostUpdate)
+    return 'refusal' in opened
+      ? { sessionId: null, refusal: opened.refusal }
+      : { sessionId: opened.sessionId, refusal: null }
+  } catch {
     // Opening the workspace without the chat beats not opening it.
-    const refusal = readAgentSessionErrorRefusal(error)
-    return {
-      sessionId: null,
-      refusal: refusal ? mobileAgentSessionRefusalText(refusal, translate, hostUpdate) : null
-    }
+    return { sessionId: null, refusal: null }
   }
 }
 

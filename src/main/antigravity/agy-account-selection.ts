@@ -21,6 +21,8 @@ export class AgyAccountSelection {
   private selected: string | null | undefined
   private revision = 0
   private emails = new Map<string, string>()
+  private savedIds = new Set<string>()
+  private readonly removedIds = new Set<string>()
   private readVault: (() => Promise<unknown>) | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
@@ -29,6 +31,8 @@ export class AgyAccountSelection {
   // The selection the latest preparation failed to put agy's login on, until one reaches it or
   // another is selected: relaunching a chat for it would only fail again.
   private stuck: string | null = null
+  // A selection whose native drift repair wrote the credential but failed readback before cleanup ran.
+  private pendingRepair: { accountId: string; from: string | null } | null = null
 
   /** How the selection is read before anything noted it. */
   readWith(read: () => Promise<unknown>): void {
@@ -37,6 +41,20 @@ export class AgyAccountSelection {
 
   /** The vault as the host's account service last read or wrote it. */
   note(vault: Vault): void {
+    const nextSavedIds = new Set(vault.accounts.map((account) => account.id))
+    for (const previousId of this.savedIds) {
+      if (!nextSavedIds.has(previousId) && this.hasTrackedProcess(previousId)) {
+        this.removedIds.add(previousId)
+      }
+    }
+    for (const keptId of nextSavedIds) {
+      this.removedIds.delete(keptId)
+    }
+    this.savedIds = nextSavedIds
+    this.pruneRemovedIds()
+    if (nextSavedIds.size === 0 && vault.selectedAccountId === null && this.processes.size === 0) {
+      this.pendingRepair = null
+    }
     this.emails = new Map(
       vault.accounts.flatMap((account) => (account.email ? [[account.id, account.email]] : []))
     )
@@ -44,9 +62,56 @@ export class AgyAccountSelection {
     this.selected = vault.selectedAccountId
     if (before !== undefined && before !== vault.selectedAccountId) {
       this.stuck = null
+      this.pendingRepair = null
       this.revision += 1
       this.notify()
     }
+  }
+
+  /** Marks an account ID as removed while any live tracked invocation still references it. */
+  noteRemoved(accountId: string): void {
+    this.savedIds.delete(accountId)
+    if (this.hasTrackedProcess(accountId)) {
+      this.removedIds.add(accountId)
+    }
+  }
+
+  /** Whether a running terminal on `account` matches a switch leaving `from` (including removed
+   *  accounts when leaving an unsaved/removed login `''`). */
+  matchesMoveFrom(account: string, from: string): boolean {
+    return account === from || (from === NONE && this.removedIds.has(account))
+  }
+
+  /** Records a native drift repair whose post-write readback failed so the next verified select still cleans up. */
+  notePendingRepair(accountId: string, from: string | null): void {
+    this.pendingRepair = { accountId, from }
+  }
+
+  /** Whether `accountId` has a pending drift repair whose post-write readback failed. */
+  hasPendingRepair(accountId: string): boolean {
+    return this.pendingRepair?.accountId === accountId
+  }
+
+  /** Records that agy's login verifiably holds `accountId`; notifies listeners once when unblocking
+   *  `stuck`, completing a pending repair, or finishing an explicit drift repair. */
+  noteVerifiedLogin(
+    accountId: string,
+    options?: { repaired?: boolean }
+  ): { repaired: boolean; pendingFrom?: string | null } {
+    const wasStuck = this.stuck !== null && accountId === this.stuck
+    if (wasStuck) {
+      this.stuck = null
+    }
+    const pending = this.pendingRepair?.accountId === accountId ? this.pendingRepair : null
+    if (pending) {
+      this.pendingRepair = null
+    }
+    const repaired = Boolean(pending) || options?.repaired === true
+    if (wasStuck || repaired) {
+      this.revision += 1
+      this.notify()
+    }
+    return pending ? { repaired, pendingFrom: pending.from } : { repaired }
   }
 
   /** What a start records: the account it launches on. */
@@ -86,6 +151,23 @@ export class AgyAccountSelection {
     return this.emails.get(key) ?? null
   }
 
+  /** Saved emails indexed by account id for the given keys. */
+  emailsFor(keys: Iterable<string>): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const key of keys) {
+      const email = key === NONE ? null : this.email(key)
+      if (email) {
+        out[key] = email
+      }
+    }
+    return out
+  }
+
+  /** Account id reported for a terminal during a switch leaving `from` (maps removed accounts to null on unsaved drift recovery). */
+  terminalAccountIdForMove(account: string, from: string | null): string | null {
+    return account === NONE || (from === null && this.removedIds.has(account)) ? null : account
+  }
+
   /** Listeners hear each new selection with `committed`, false once a later one replaced it. */
   onChanged(listener: SelectionChangedListener): () => void {
     this.listeners.add(listener)
@@ -105,6 +187,7 @@ export class AgyAccountSelection {
         return
       }
       this.processes.delete(process)
+      this.releaseRemovedIfUnused(recorded)
       if (recorded !== this.current() && !this.otherAccountRunning()) {
         this.oldLoginsGone.forEach((listener) => listener())
       }
@@ -117,6 +200,9 @@ export class AgyAccountSelection {
     process.onExit(() => {
       const key = this.processes.get(process)
       this.processes.delete(process)
+      if (key !== undefined) {
+        this.releaseRemovedIfUnused(key)
+      }
       if (key !== undefined && key !== this.current() && !this.otherAccountRunning()) {
         this.oldLoginsGone.forEach((listener) => listener())
       }
@@ -155,6 +241,33 @@ export class AgyAccountSelection {
     this.oldLoginsGone.add(listener)
     return () => {
       this.oldLoginsGone.delete(listener)
+    }
+  }
+
+  private hasTrackedProcess(key: string): boolean {
+    for (const value of this.processes.values()) {
+      if (value === key) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private releaseRemovedIfUnused(key: string): void {
+    if (this.removedIds.has(key) && !this.hasTrackedProcess(key)) {
+      this.removedIds.delete(key)
+    }
+  }
+
+  private pruneRemovedIds(): void {
+    if (this.removedIds.size === 0) {
+      return
+    }
+    const liveKeys = new Set(this.processes.values())
+    for (const id of this.removedIds) {
+      if (!liveKeys.has(id)) {
+        this.removedIds.delete(id)
+      }
     }
   }
 

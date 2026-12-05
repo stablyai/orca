@@ -5,6 +5,7 @@
 import { useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
+import type { Bot } from '../../../../src/shared/bot-types'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY
@@ -85,7 +86,8 @@ export function MobileBotItemPage({
   bot: Pick<
     PhoneBot,
     'id' | 'name' | 'folderWorkspaceId' | 'agent' | 'avatar' | 'avatarColor' | 'avatarOutfit'
-  >
+  > &
+    Pick<Bot, 'shareViewer'>
   uid: string
   /** Up and down through the list the item opened from; null when it opened from elsewhere. */
   stepper: PhoneBotItemStepper | null
@@ -308,6 +310,7 @@ export function MobileBotItemPage({
               ) : null}
               <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                 <MobileBotItemActivity
+                  viewer={bot}
                   item={item}
                   events={view.events}
                   botName={item.owner.name ?? bot.name}
@@ -368,7 +371,6 @@ export function MobileBotItemPage({
     </MobileNativeChatOpenFileContext>
   )
 }
-
 const stylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   hidden: { display: 'none' },

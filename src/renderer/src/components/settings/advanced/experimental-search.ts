@@ -215,13 +215,41 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      accountSwitching: {
-        title: translate('accounts.experiment.title', 'Account order and auto-switching'),
-        description: translate(
-          'accounts.experiment.description',
-          'Reorder saved accounts and opt in to automatic switching.'
+      rustTerminalHost: {
+        title: translate(
+          'auto.components.settings.experimental.search.rustTerminalHost.title',
+          'Rust terminal host'
         ),
-        keywords: []
+        description: translate(
+          'auto.components.settings.experimental.search.rustTerminalHost.description',
+          'Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.rust',
+            'rust'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.terminal',
+            'terminal'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.pty',
+            'pty'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.host',
+            'host'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.shell',
+            'shell'
+          )
+        ]
       },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),

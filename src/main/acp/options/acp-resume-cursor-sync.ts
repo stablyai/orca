@@ -182,3 +182,42 @@ export function syncAcpResumeCursor(
     })
   session.resumeCursorWrite = task
 }
+
+export async function drainAcpResumeCursorWrite(session: {
+  resumeCursorWrite?: Promise<void>
+}): Promise<void> {
+  while (session.resumeCursorWrite) {
+    const pending = session.resumeCursorWrite
+    await pending
+    if (session.resumeCursorWrite === pending) {
+      break
+    }
+  }
+}
+
+export function trackAcpBackgroundWrite(
+  pending: Set<Promise<void>>,
+  write: Promise<void> | undefined
+): void {
+  if (!write) {
+    return
+  }
+  const tracked: Promise<void> = write
+    .catch(() => undefined)
+    .finally(() => void pending.delete(tracked))
+  pending.add(tracked)
+}
+
+export async function drainAcpPendingWrites(
+  pending: ReadonlySet<Promise<void>>,
+  sessions: ReadonlyMap<string, { resumeCursorWrite?: Promise<void> }>
+): Promise<void> {
+  for (;;) {
+    const active = [...sessions.values()]
+    const hasActiveWrites = active.some((session) => session.resumeCursorWrite !== undefined)
+    if (pending.size === 0 && !hasActiveWrites) {
+      return
+    }
+    await Promise.all([...pending, ...active.map((session) => drainAcpResumeCursorWrite(session))])
+  }
+}
