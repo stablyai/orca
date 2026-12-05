@@ -52,6 +52,29 @@ async function deadSource(options: { reserve?: boolean; silentMs?: number; fence
   return h
 }
 
+// The cell and runtime tables the move's transactions lock, in order.
+function sourceLocks(h: Harness): string[] {
+  const locked: string[] = []
+  const transact = h.database.transaction.bind(h.database)
+  vi.spyOn(h.database, 'transaction').mockImplementation(
+    async (operation, options) =>
+      await transact(async (transaction) => {
+        const queryLocked = transaction.queryLocked.bind(transaction)
+        transaction.queryLocked = async (sql, params, lockOptions) => {
+          const table = /FROM (relay_cells|relay_cell_runtime) /.exec(sql)?.[1]
+          if (table) { locked.push(table) }
+          return await queryLocked(sql, params, lockOptions)
+        }
+        try {
+          return await operation(transaction)
+        } finally {
+          transaction.queryLocked = queryLocked
+        }
+      }, options)
+  )
+  return locked
+}
+
 async function expectMoved(h: Harness, response: Response) {
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ v: 1, moved: true })
@@ -76,13 +99,32 @@ describe('the dormant move off a source cell with no process', () => {
     await expectRefused(h, await h.move(), 'units_held')
   })
 
-  it('refuses a cell still enabled for placement', async () => {
-    const h = await deadSource({ enabled: true })
-    await expectRefused(h, await h.move(), 'source_not_fenced')
-    expect((await h.row())?.cell_id).toBe(RETIRING.id)
+  it('answers feed_not_fresh, as ever, for a cell still enabled for placement', async () => {
+    // An unverifiable poll and a stale heartbeat, fenced or not, however long silent.
+    for (const options of [{}, { fenced: false }, { fenced: false, silentMs: TTL + MINUTE }]) {
+      const h = await deadSource({ ...options, enabled: true })
+      await expectBusy(h, await h.move(), 'feed_not_fresh')
+      expect((await h.row())?.cell_id).toBe(RETIRING.id)
+    }
   })
 
-  it('refuses a silent cell with no fence, or an expired one, short of the dormant TTL', async () => {
+  it('takes no lock on a cell that reads enabled or still heartbeats', async () => {
+    for (const options of [{ enabled: true }, { silentMs: 10_000 }]) {
+      const h = await deadSource(options)
+      const locked = sourceLocks(h)
+      await expectBusy(h, await h.move(), 'feed_not_fresh')
+      expect(locked).toEqual([])
+    }
+  })
+
+  it('locks the cell row before the runtime row of a disabled, silent cell', async () => {
+    const h = await deadSource()
+    const locked = sourceLocks(h)
+    await expectMoved(h, await h.move())
+    expect(locked.slice(0, 2)).toEqual(['relay_cells', 'relay_cell_runtime'])
+  })
+
+  it('refuses a disabled cell with no fence, or an expired one, however long silent', async () => {
     const unfenced = await deadSource({ fenced: false })
     await expectRefused(unfenced, await unfenced.move(), 'source_not_fenced')
     const expired = await deadSource()
@@ -92,13 +134,13 @@ describe('the dormant move off a source cell with no process', () => {
     const foreign = await deadSource({ fenced: false })
     await fence(foreign, 'an-older-process')
     await expectRefused(foreign, await foreign.move(), 'source_not_fenced')
-  })
-
-  it('needs no fence once the disabled cell has been silent for the dormant TTL', async () => {
-    const h = await deadSource({ fenced: false, silentMs: TTL + MINUTE })
-    await expectMoved(h, await h.move())
-    const enabled = await deadSource({ fenced: false, silentMs: TTL + MINUTE, enabled: true })
-    await expectRefused(enabled, await enabled.move(), 'source_not_fenced')
+    // Silence alone never moves a row: over a day without a heartbeat, fence lapsed or absent.
+    for (const fenced of [true, false]) {
+      const silent = await deadSource({ fenced })
+      silent.clock.now += TTL + 60 * MINUTE
+      await expectRefused(silent, await silent.move(), 'source_not_fenced')
+      expect((await silent.row())?.cell_id).toBe(RETIRING.id)
+    }
   })
 
   it('answers feed_not_fresh while the process still heartbeats', async () => {

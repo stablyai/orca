@@ -857,15 +857,16 @@ export class EdgeAssignments {
       if (error instanceof EdgeMoveDeferredError) { throw new EdgeDormantMoveRefusedError('migration_open') }
       throw error
     }
-    // Last of the locks (assignment, leases, then the source's runtime row), held to the commit: a
-    // process returning to the source cannot record a heartbeat until the move is decided.
+    // Last of the locks (assignment, leases, then the source's cell and runtime rows, taken only
+    // for a disabled, silent cell), held to the commit: a process returning to the source cannot
+    // record a heartbeat until the move is decided.
     const dead = guard.deadSource
     if (dead) {
       let unproven: EdgeDormantMoveRefusal | null
       try {
         unproven = await dead.proof(transaction, guard.sourceCellId, dead.runtimeIncarnation)
       } catch (error) {
-        // A heartbeat, a fence or another move off this cell holds the runtime row: retry later.
+        // A heartbeat, a fence or another move off this cell holds the source's rows: retry later.
         if (error instanceof Error && error.message === 'database_lock_unavailable') { throw new EdgeMoveBusyError() }
         throw error
       }

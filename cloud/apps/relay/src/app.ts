@@ -1464,7 +1464,7 @@ export function createRelayApp(
       // A fenced GCE cell has no process, so its feed never answers and every row on it would be
       // refused here forever. A source the map does not read as live, with a runtime row to pin,
       // goes on without a feed: the move then proves under its row lock that the process is gone
-      // (deadDormantEdgeSource). A live source with a stale or foreign feed stays retryable, and
+      // (deadDormantEdgeSource: a disabled cell with a committed fence). A live source with a stale or foreign feed stays retryable, and
       // so does one with no runtime row, which nothing can prove dead.
       const sourceLive = (): boolean => shadow.cellState(sourceCellId)?.status === 'live'
       const deadIncarnation = feedLive(true) || sourceLive() ? null : source.runtimeIncarnation
