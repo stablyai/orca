@@ -357,7 +357,7 @@ export default function NewWorkspaceComposerCard(
           activeFolderWorkspaceId={activeFolderWorkspaceId}
         />
       </div>
-      <div className="shrink-0 space-y-1 border-t border-border pt-2.5">
+      <div className="shrink-0 space-y-1 pt-2.5">
         <NewWorkspaceComposerFooter
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}

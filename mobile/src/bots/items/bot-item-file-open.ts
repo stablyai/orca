@@ -3,10 +3,7 @@ import {
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
-import {
-  isChatAttachmentStorePath,
-  isCommittedChatAttachmentCandidate
-} from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isChatAttachmentStorePath } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
   navigateToMobileFilePreview,
   type MobileFilePreviewRouter
@@ -30,8 +27,8 @@ export function openBotItemFile(input: {
   const { path, router, hostId, executionHost, worktreeId, t, toast, onRequestClose } = input
   const relayed =
     executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? executionHost : undefined
-  // A comment's text file opens from the bot host's attachment store, as in chat.
-  if (isCommittedChatAttachmentCandidate(path)) {
+  // A comment's file opens from the bot host's attachment store, as in chat.
+  if (isChatAttachmentStorePath(path)) {
     navigateToMobileFilePreview(
       router,
       {
@@ -43,12 +40,6 @@ export function openBotItemFile(input: {
       },
       { embedded: true, onRequestClose }
     )
-    return
-  }
-  // Other attachment files (a PDF, say) have no phone preview.
-  if (isChatAttachmentStorePath(path)) {
-    const name = path.split(/[\\/]/).at(-1) ?? path
-    toast(t('bots.items.comment.fileOnComputer', 'Open {{name}} on your computer.', { name }))
     return
   }
   // `notes.md:12` opens notes.md at line 12.

@@ -227,7 +227,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () =>
       (await import('./structured-sessions/attachments/structured-agent-session-visual'))
         .STRUCTURED_AGENT_SESSION_VISUAL_METHODS,
-    { exactNames: ['agentSession.readVisual'] }
+    { exactNames: ['agentSession.readVisual', 'agentSession.readVisualImage'] }
   ),
   group(
     ['agentSession.'],
