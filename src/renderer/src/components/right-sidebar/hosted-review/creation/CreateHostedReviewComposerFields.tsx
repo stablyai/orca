@@ -42,6 +42,7 @@ type CreateHostedReviewComposerFieldsProps = {
   baseSearchError: string | null
   generateError: string | null
   createError: string | null
+  createErrorAction?: React.ReactNode
   fieldsLocked: boolean
   generating: boolean
   normalizedBase: string
@@ -73,6 +74,7 @@ export function CreateHostedReviewComposerFields({
   baseSearchError,
   generateError,
   createError,
+  createErrorAction,
   fieldsLocked,
   generating,
   normalizedBase,
@@ -250,6 +252,9 @@ export function CreateHostedReviewComposerFields({
           ) : null}
           {createError ? (
             <CreateHostedReviewComposerMessage>{createError}</CreateHostedReviewComposerMessage>
+          ) : null}
+          {createError && createErrorAction ? (
+            <div className="text-[11px]">{createErrorAction}</div>
           ) : null}
         </div>
       ) : null}
