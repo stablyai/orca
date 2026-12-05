@@ -2431,7 +2431,8 @@
       "imageLabel": "{{title}} image",
       "preparingShare": "Preparing file to share…",
       "shareFailed": "Unable to share file",
-      "shareBinaryFile": "Save this file or send it to another app."
+      "shareBinaryFile": "Save this file or send it to another app.",
+      "backToFile": "Back to file"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"

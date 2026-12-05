@@ -2523,7 +2523,8 @@
       "imageLabel": "Изображение «{{title}}»",
       "preparingShare": "Подготовка файла к отправке…",
       "shareFailed": "Не удалось отправить файл",
-      "shareBinaryFile": "Сохраните файл или отправьте его в другое приложение."
+      "shareBinaryFile": "Сохраните файл или отправьте его в другое приложение.",
+      "backToFile": "Вернуться к файлу"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Редактор «{{title}}»"

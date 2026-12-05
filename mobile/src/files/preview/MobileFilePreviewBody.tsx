@@ -1,7 +1,7 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import { Alert, Text, View } from 'react-native'
-import { FileText } from 'lucide-react-native'
+import { CircleAlert, FileText } from 'lucide-react-native'
 import type { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
@@ -81,10 +81,15 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
   }
   if (options.sharing?.error) {
     return (
-      <MobileLoadErrorState
+      <MobileStateView
+        icon={CircleAlert}
         title={t('files.filePreviewBody.shareFailed', 'Unable to share file')}
-        error={options.sharing.error}
-        onRetry={shareFile}
+        message={options.sharing.error}
+        action={shareFile ? { label: t('common.retry', 'Retry'), onPress: shareFile } : null}
+        secondaryAction={{
+          label: t('files.filePreviewBody.backToFile', 'Back to file'),
+          onPress: options.sharing.cancel
+        }}
       />
     )
   }
