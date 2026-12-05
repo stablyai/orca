@@ -130,7 +130,7 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
 
     // 3. Open the worker inside the bot window and verify the running terminal is live (same PTY & PID).
     const workerRow = botPage
-      .locator('[role="option"]')
+      .locator('[data-bot-window-sidebar] [data-worktree-card-surface="true"]')
       .filter({ hasText: seeded.workerName })
       .first()
     await expect(workerRow).toBeVisible({ timeout: 20_000 })
