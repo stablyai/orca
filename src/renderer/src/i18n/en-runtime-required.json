@@ -1820,7 +1820,7 @@
       "qrErrorDenied": "Authorization was cancelled in Feishu.",
       "qrErrorExpired": "The QR code expired. Generate a new QR code.",
       "qrErrorLark": "That account is on Lark (international). This connector needs a Feishu tenant.",
-      "qrErrorSave": "The app was created, but Orca could not save its credentials. Open the app console to copy the app secret, then use App credentials. Scanning again would create another app.",
+      "qrErrorSave": "The app was created, but Orca could not save its credentials and will not retry automatically. Open the Feishu developer console, copy the app secret, and connect with App credentials instead. Scanning again will create another app.",
       "qrErrorTimeout": "Feishu did not return a QR code. Check the network and try again.",
       "qrErrorTls": "This network intercepts Feishu’s sign-in domain and its certificate is not trusted. Continue only if this is a network your organization manages and you can verify the root certificate with your administrator. Otherwise switch to a trusted network or use App credentials instead.",
       "qrErrorUnknown": "Could not create the app. Try again."

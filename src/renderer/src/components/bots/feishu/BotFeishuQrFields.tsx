@@ -30,7 +30,7 @@ const ERROR_COPY: Record<FeishuQrErrorCode, readonly [string, string]> = {
   ],
   'save-failed': [
     'bots.feishu.qrErrorSave',
-    'The app was created, but Orca could not save its credentials. Open the app console to copy the app secret, then use App credentials. Scanning again would create another app.'
+    'The app was created, but Orca could not save its credentials and will not retry automatically. Open the Feishu developer console, copy the app secret, and connect with App credentials instead. Scanning again will create another app.'
   ],
   cancelled: ['bots.feishu.qrErrorCancelled', 'Authorization was cancelled.'],
   unknown: ['bots.feishu.qrErrorUnknown', 'Could not create the app. Try again.']
