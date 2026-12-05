@@ -8,6 +8,10 @@ import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS } from '../page-lifecycle/bridge-connector-return'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
 import {
+  BRIDGE_SIDE_STRIP_COVER_NOTIFY,
+  BridgeSideStripFreeSchema
+} from '../page-geometry/bridge-side-strip-cover'
+import {
   BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY,
   BridgeTerminalToolbarSchema
 } from '../native-capabilities/bridge-terminal-key'
@@ -135,6 +139,15 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     claimed: z.boolean(),
     inputOwner: z.string().min(1).max(128).optional(),
     toolbar: BridgeTerminalToolbarSchema.optional()
+  }),
+  // Behind the `sideStripCover` grant, so a shell that never asked refuses nothing.
+  z.object({
+    v: versionSchema,
+    type: z.literal('notify'),
+    name: z.literal(BRIDGE_SIDE_STRIP_COVER_NOTIFY),
+    covered: z.boolean(),
+    // Optional, so older shells read it as a plain cover.
+    free: BridgeSideStripFreeSchema.optional()
   }),
   // Whole-state claim of connector sources this page awaits, behind the `connectorReturn` grant.
   z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS })
