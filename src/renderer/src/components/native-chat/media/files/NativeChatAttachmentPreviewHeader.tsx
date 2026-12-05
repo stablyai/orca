@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import {
   Check,
   Copy,
@@ -21,9 +21,10 @@ import {
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NativeChatAttachmentPreviewMenuAction } from './use-native-chat-attachment-preview-actions'
-
-const NO_MENU_ACTIONS: readonly NativeChatAttachmentPreviewMenuAction[] = []
+import type {
+  NativeChatAttachmentPreviewMenu,
+  NativeChatAttachmentPreviewMenuAction
+} from './use-native-chat-attachment-preview-actions'
 
 export type NativeChatAttachmentPreviewCopyAction = {
   onCopy: () => void
@@ -51,37 +52,62 @@ function menuActionIcon(id: NativeChatAttachmentPreviewMenuAction['id']): React.
 
 function HeaderIconButton({
   label,
+  tooltip,
+  description,
   disabled,
+  focusableWhenDisabled = false,
   onClick,
   children
 }: {
   label: string
+  tooltip?: string
+  description?: string
   disabled?: boolean
+  /** Keeps the button focusable with `aria-disabled` so keyboard users can reach its tooltip/description. */
+  focusableWhenDisabled?: boolean
   onClick: () => void
   children: ReactNode
 }): React.JSX.Element {
+  const descriptionId = useId()
+  const useAriaDisabled = Boolean(disabled && focusableWhenDisabled)
+  const nativeDisabled = Boolean(disabled && !focusableWhenDisabled)
   const button = (
     <Button
       type="button"
       variant="ghost-muted"
       size="icon-toolbar"
-      disabled={disabled}
+      disabled={nativeDisabled}
+      aria-disabled={useAriaDisabled || undefined}
       aria-label={label}
-      onClick={onClick}
+      aria-describedby={description ? descriptionId : undefined}
+      onClick={(event) => {
+        if (disabled) {
+          event.preventDefault()
+          return
+        }
+        onClick()
+      }}
     >
       {children}
     </Button>
   )
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* Disabled buttons fire no pointer events, so a wrapper span lets the tooltip show on hover. */}
-        {disabled ? <span className="inline-flex">{button}</span> : button}
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
+    <>
+      {description ? (
+        <span id={descriptionId} className="sr-only">
+          {description}
+        </span>
+      ) : null}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* Native-disabled buttons fire no pointer events, so a wrapper span lets the tooltip show on hover. */}
+          {nativeDisabled ? <span className="inline-flex">{button}</span> : button}
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {tooltip ?? label}
+        </TooltipContent>
+      </Tooltip>
+    </>
   )
 }
 
@@ -90,23 +116,29 @@ export function NativeChatAttachmentPreviewHeader({
   title,
   copy,
   save,
-  menuActions = NO_MENU_ACTIONS
+  menu
 }: {
   filePath: string
   title: string
   copy?: NativeChatAttachmentPreviewCopyAction
   save: NativeChatAttachmentPreviewSaveAction
-  menuActions?: readonly NativeChatAttachmentPreviewMenuAction[]
+  menu?: NativeChatAttachmentPreviewMenu
 }): React.JSX.Element {
   const t = useTranslate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [menuActions, setMenuActions] = useState<NativeChatAttachmentPreviewMenuAction[]>([])
   const [moreTooltipOpen, setMoreTooltipOpen] = useState(false)
 
-  const copyLabel = copy?.tooLarge
-    ? t('components.native-chat.textAttachmentPreview.tooLargeToCopy', 'Too large to copy')
+  const copyName = t('components.native-chat.textAttachmentPreview.copyContents', 'Copy contents')
+  const tooLargeReason = t(
+    'components.native-chat.textAttachmentPreview.tooLargeToCopy',
+    'Too large to copy'
+  )
+  const copyTooltip = copy?.tooLarge
+    ? tooLargeReason
     : copy?.copied
       ? t('components.native-chat.copyMessage.copied', 'Copied')
-      : t('components.native-chat.textAttachmentPreview.copyContents', 'Copy contents')
+      : copyName
   const saveLabel = t('components.native-chat.textAttachmentPreview.saveFile', 'Save file')
   const moreActionsLabel = t(
     'components.native-chat.textAttachmentPreview.moreActions',
@@ -124,7 +156,14 @@ export function NativeChatAttachmentPreviewHeader({
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {copy ? (
-          <HeaderIconButton label={copyLabel} disabled={copy.disabled} onClick={copy.onCopy}>
+          <HeaderIconButton
+            label={copyName}
+            tooltip={copyTooltip}
+            description={copy.tooLarge ? tooLargeReason : undefined}
+            disabled={copy.disabled}
+            focusableWhenDisabled
+            onClick={copy.onCopy}
+          >
             {copy.copied ? (
               <Check className="size-4 text-status-success" />
             ) : (
@@ -135,14 +174,15 @@ export function NativeChatAttachmentPreviewHeader({
         <HeaderIconButton label={saveLabel} disabled={save.disabled} onClick={save.onSave}>
           {save.saving ? <LoadingSpinner className="size-4" /> : <Download className="size-4" />}
         </HeaderIconButton>
-        {menuActions.length > 0 ? (
+        {menu?.hasMenu ? (
           <DropdownMenu
             open={menuOpen}
             onOpenChange={(open) => {
-              setMenuOpen(open)
               if (open) {
+                setMenuActions(menu.getActions())
                 setMoreTooltipOpen(false)
               }
+              setMenuOpen(open)
             }}
           >
             <Tooltip open={!menuOpen && moreTooltipOpen} onOpenChange={setMoreTooltipOpen}>

@@ -1,5 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { Suspense, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -169,19 +168,9 @@ function FilePreviewDialog({
   const [state, setState] = useState<LoadState>({ status: 'loading', bytes: 0, total: 0 })
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [copied, setCopied] = useState(false)
-  const copiedTimerRef = useRef<number | null>(null)
   // Closing the dialog cancels its reads, a Save's included.
   const [closed] = useState(() => new AbortController())
-  useEffect(
-    () => () => {
-      closed.abort()
-      if (copiedTimerRef.current !== null) {
-        window.clearTimeout(copiedTimerRef.current)
-      }
-    },
-    [closed]
-  )
+  useEffect(() => () => closed.abort(), [closed])
   useEffect(() => {
     if (!viewable) {
       return
@@ -219,37 +208,6 @@ function FilePreviewDialog({
   }, [attempt, kind, path, target, viewable])
 
   const loaded = state.status === 'ready' ? state : null
-  const copyCsv = useCallback(() => {
-    const csv = loaded?.csv
-    if (csv === null || csv === undefined) {
-      return
-    }
-    setSaveError('')
-    void window.api.ui.writeClipboardText(csv).then(
-      () => {
-        if (closed.signal.aborted) {
-          return
-        }
-        setCopied(true)
-        if (copiedTimerRef.current !== null) {
-          window.clearTimeout(copiedTimerRef.current)
-        }
-        copiedTimerRef.current = window.setTimeout(() => {
-          copiedTimerRef.current = null
-          setCopied(false)
-        }, 1500)
-        toast.success(
-          t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')
-        )
-      },
-      (error: unknown) => {
-        if (!closed.signal.aborted) {
-          setSaveError(loadErrorMessage(error, t))
-        }
-      }
-    )
-  }, [closed.signal, loaded?.csv, t])
-
   const save = (): void => {
     setSaveError('')
     setSaving(true)
@@ -273,7 +231,7 @@ function FilePreviewDialog({
     )
   }
 
-  const menuActions = useNativeChatAttachmentPreviewActions({
+  const menu = useNativeChatAttachmentPreviewActions({
     path,
     canEditInApp: viewable,
     target,
@@ -298,26 +256,23 @@ function FilePreviewDialog({
         surface="panel"
         showCloseButton={false}
         aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true })
+          }
+        }}
         className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl"
       >
         <NativeChatAttachmentPreviewHeader
           filePath={path}
           title={name}
-          copy={
-            kind === 'csv'
-              ? {
-                  onCopy: copyCsv,
-                  disabled: saving || loaded?.csv === null || loaded?.csv === undefined,
-                  copied
-                }
-              : undefined
-          }
           save={{
             onSave: save,
             disabled: saving || (viewable && !loaded),
             saving
           }}
-          menuActions={menuActions}
+          menu={menu}
         />
         {saveError ? (
           <div

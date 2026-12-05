@@ -146,7 +146,7 @@ export function NativeChatTextAttachmentPreview({
     })
 
   const copyTooLarge = (source.size ?? 0) > ATTACHMENT_TEXT_COPY_MAX_BYTES
-  const menuActions = useNativeChatAttachmentPreviewActions({
+  const menu = useNativeChatAttachmentPreviewActions({
     path,
     isUnsavedPaste: text !== undefined,
     target,
@@ -167,6 +167,12 @@ export function NativeChatTextAttachmentPreview({
         surface="panel"
         showCloseButton={false}
         aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true })
+          }
+        }}
         className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl"
       >
         <NativeChatAttachmentPreviewHeader
@@ -183,7 +189,7 @@ export function NativeChatTextAttachmentPreview({
             disabled: busy || source.size === null,
             saving: busy && busyAction === 'save'
           }}
-          menuActions={menuActions}
+          menu={menu}
         />
         {error ? (
           <div

@@ -76,7 +76,8 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
               text: liveText,
               onLinkClick,
               openPreview: open && stored ? () => open.open(path, liveText) : null,
-              openFile: open && !stored ? () => open.open(path) : null
+              openFile: open && !stored ? () => open.open(path) : null,
+              routeModifiedNonHtmlToLinkHandler: false
             })
           }
         >

@@ -63,7 +63,11 @@ function seedLocalWorkspace(openLinksInApp: boolean) {
     loadError: null,
     createdAt: 0
   }))
-  const openFile = vi.fn<AppState['openFile']>(() => 'file-1')
+  const openFileForLink = vi.fn<AppState['openFileForLink']>((file) => ({
+    fileId: file.filePath,
+    viewStateId: 'view-1',
+    groupId: 'group-1'
+  }))
   const worktree: Worktree = {
     id: WORKTREE_ID,
     repoId: 'repo',
@@ -84,14 +88,15 @@ function seedLocalWorkspace(openLinksInApp: boolean) {
     lastActivityAt: 0
   }
   useAppStore.setState({
+    activeWorktreeId: WORKTREE_ID,
     repos: [{ id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '#888', addedAt: 0 }],
     worktreesByRepo: { repo: [worktree] },
     settings: { ...getDefaultSettings('/repo'), openLinksInApp },
     getKnownWorktreeById: (id: string) => (id === WORKTREE_ID ? worktree : undefined),
     createBrowserTab,
-    openFile
+    openFileForLink
   })
-  return { createBrowserTab, openFile }
+  return { createBrowserTab, openFileForLink }
 }
 
 function mockStoredFileContent(content: string, reportedSize?: number) {
@@ -150,6 +155,7 @@ function openMoreMenu() {
 }
 
 let openFilePathMock: ReturnType<typeof vi.fn>
+let writeClipboardTextMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   if (globalThis.ResizeObserver === undefined) {
@@ -160,9 +166,12 @@ beforeEach(() => {
     }
   }
   openFilePathMock = vi.fn().mockResolvedValue(true)
+  writeClipboardTextMock = vi.fn().mockResolvedValue(undefined)
   Reflect.set(window, 'api', {
-    ui: { writeClipboardText: vi.fn().mockResolvedValue(undefined) },
-    shell: { openFilePath: openFilePathMock }
+    ui: { writeClipboardText: writeClipboardTextMock },
+    shell: { openFilePath: openFilePathMock },
+    fs: { stat: vi.fn().mockResolvedValue({ isDirectory: false }) },
+    gh: { enqueuePRRefresh: vi.fn().mockResolvedValue(undefined) }
   })
 })
 
@@ -172,17 +181,17 @@ afterEach(() => {
 })
 
 describe('NativeChatAttachmentPreview header', () => {
-  it('shows Orca browser before system browser for HTML files when openLinksInApp is true', async () => {
-    const { createBrowserTab, openFile } = seedLocalWorkspace(true)
+  it('routes HTML overflow actions through nativeChatLinkActions ordered by openLinksInApp', async () => {
+    const { createBrowserTab, openFileForLink } = seedLocalWorkspace(true)
     const path = stored('compare.html')
     mockStoredFileContent('<html><body>Hello</body></html>')
     const onClose = vi.fn()
 
     renderPreview({ path, onClose })
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Copy contents' }).hasAttribute('disabled')).toBe(
-        false
-      )
+      expect(
+        screen.getByRole('button', { name: 'Copy contents' }).getAttribute('aria-disabled')
+      ).toBeNull()
     )
 
     openMoreMenu()
@@ -194,24 +203,25 @@ describe('NativeChatAttachmentPreview header', () => {
     ])
 
     fireEvent.click(items[0])
-    expect(createBrowserTab).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(createBrowserTab).toHaveBeenCalledTimes(1))
     expect(createBrowserTab.mock.calls[0][0]).toBe(WORKTREE_ID)
     expect(createBrowserTab.mock.calls[0][1]).toContain('compare.html')
     expect(onClose).toHaveBeenCalledTimes(1)
 
     openMoreMenu()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Open in system browser' }))
-    expect(openFilePathMock).toHaveBeenCalledWith(path, LOCAL_EXECUTION_HOST_ID)
+    await waitFor(() =>
+      expect(openFilePathMock).toHaveBeenCalledWith(path, LOCAL_EXECUTION_HOST_ID, undefined)
+    )
 
     openMoreMenu()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Open in editor' }))
-    expect(openFile).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: path,
-        worktreeId: WORKTREE_ID,
-        mode: 'edit'
-      })
-    )
+    await waitFor(() => expect(openFileForLink).toHaveBeenCalledTimes(1))
+    expect(openFileForLink.mock.calls[0][0]).toMatchObject({
+      filePath: path,
+      worktreeId: WORKTREE_ID,
+      mode: 'edit'
+    })
   })
 
   it('orders system browser before Orca browser for HTML files when openLinksInApp is false', async () => {
@@ -220,9 +230,9 @@ describe('NativeChatAttachmentPreview header', () => {
 
     renderPreview({ path: stored('report.html') })
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Copy contents' }).hasAttribute('disabled')).toBe(
-        false
-      )
+      expect(
+        screen.getByRole('button', { name: 'Copy contents' }).getAttribute('aria-disabled')
+      ).toBeNull()
     )
 
     openMoreMenu()
@@ -240,9 +250,9 @@ describe('NativeChatAttachmentPreview header', () => {
 
     renderPreview({ path: stored('release-notes.txt') })
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Copy contents' }).hasAttribute('disabled')).toBe(
-        false
-      )
+      expect(
+        screen.getByRole('button', { name: 'Copy contents' }).getAttribute('aria-disabled')
+      ).toBeNull()
     )
 
     const dialogText = screen.getByRole('dialog').textContent ?? ''
@@ -254,19 +264,27 @@ describe('NativeChatAttachmentPreview header', () => {
     expect(items.map((item) => item.textContent)).toEqual(['Open in editor'])
   })
 
-  it('disables Copy with a "Too large to copy" label and renders no byte count or size strip', async () => {
+  it('keeps Copy accessible name, marks aria-disabled with too-large description, and renders no size strip', async () => {
     seedLocalWorkspace(true)
     mockStoredFileContent('log line\n', ATTACHMENT_TEXT_COPY_MAX_BYTES + 1024)
 
     renderPreview({ path: stored('trace.log') })
 
-    const copyButton = await screen.findByRole('button', { name: 'Too large to copy' })
-    expect(copyButton.hasAttribute('disabled')).toBe(true)
+    const copyButton = screen.getByRole('button', { name: 'Copy contents' })
+    await waitFor(() => {
+      const describedById = copyButton.getAttribute('aria-describedby')
+      expect(describedById).toBeTruthy()
+      expect(document.getElementById(describedById!)?.textContent).toBe('Too large to copy')
+    })
+    expect(copyButton.getAttribute('aria-disabled')).toBe('true')
+    expect(copyButton.hasAttribute('disabled')).toBe(false)
+
+    fireEvent.click(copyButton)
+    expect(writeClipboardTextMock).not.toHaveBeenCalled()
 
     const dialogText = screen.getByRole('dialog').textContent ?? ''
     expect(dialogText).not.toMatch(/\bbytes\b/i)
     expect(dialogText).not.toMatch(/\bMB\b/)
-    expect(dialogText).not.toContain('Too large to copy')
   })
 
   it('omits the overflow menu for unsaved pasted text', async () => {
@@ -274,21 +292,21 @@ describe('NativeChatAttachmentPreview header', () => {
 
     renderPreview({ path: 'pasted-1', text: 'copied snippet' })
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Copy contents' }).hasAttribute('disabled')).toBe(
-        false
-      )
+      expect(
+        screen.getByRole('button', { name: 'Copy contents' }).getAttribute('aria-disabled')
+      ).toBeNull()
     )
 
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
     expect(screen.getByRole('dialog').textContent ?? '').not.toMatch(/\bbytes\b/i)
   })
 
-  it('uses the shared header without byte text for non-text file previews', async () => {
+  it('omits Copy and byte text for non-text previews including CSV and images', async () => {
     seedLocalWorkspace(true)
-    mockStoredFileContent('PNGDATA', 4182)
+    mockStoredFileContent('col1,col2\n1,2\n', 4182)
 
-    renderPreview({ path: stored('diagram.png') })
-    await screen.findByTestId('image-viewer')
+    renderPreview({ path: stored('metrics.csv') })
+    await screen.findByTestId('csv-viewer')
 
     const dialogText = screen.getByRole('dialog').textContent ?? ''
     expect(dialogText).not.toMatch(/\bbytes\b/i)
