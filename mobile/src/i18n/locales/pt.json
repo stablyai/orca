@@ -2886,7 +2886,9 @@
       "reset": "Restaurar",
       "computers": "Computadores",
       "saving": "Salvando…",
-      "stillSaving": "Ainda salvando…"
+      "stillSaving": "Ainda salvando…",
+      "hideByStatus": "Ocultar por status",
+      "hideStatus": "Ocultar espaços de trabalho em {{status}}"
     },
     "workspaceRenameSheet": {
       "title": "Renomear espaço de trabalho",

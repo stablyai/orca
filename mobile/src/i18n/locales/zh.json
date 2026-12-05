@@ -2793,7 +2793,9 @@
       "saving": "正在保存…",
       "stillSaving": "仍在保存…",
       "thisComputer": "本机",
-      "workspaceOptions": "工作区选项"
+      "workspaceOptions": "工作区选项",
+      "hideByStatus": "按状态隐藏",
+      "hideStatus": "隐藏“{{status}}”工作区"
     },
     "hostBottomBar": {
       "workspaceOptions": "工作区选项",

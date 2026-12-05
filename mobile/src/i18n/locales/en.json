@@ -1110,7 +1110,9 @@
       "showOtherDevicesWorkspaces": "Other devices",
       "showNoBranch": "No branch",
       "saving": "Saving…",
-      "stillSaving": "Still saving…"
+      "stillSaving": "Still saving…",
+      "hideByStatus": "Hide by status",
+      "hideStatus": "Hide {{status}} workspaces"
     },
     "hostBottomBar": {
       "workspaceOptions": "Workspace options",

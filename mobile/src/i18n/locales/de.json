@@ -2817,7 +2817,9 @@
       "saving": "Wird gespeichert…",
       "stillSaving": "Wird noch gespeichert…",
       "thisComputer": "Dieser Computer",
-      "workspaceOptions": "Arbeitsbereichsoptionen"
+      "workspaceOptions": "Arbeitsbereichsoptionen",
+      "hideByStatus": "Nach Status ausblenden",
+      "hideStatus": "Arbeitsbereiche mit Status {{status}} ausblenden"
     },
     "hostBottomBar": {
       "workspaceOptions": "Arbeitsbereichsoptionen",

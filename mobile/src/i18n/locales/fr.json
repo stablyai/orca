@@ -2886,7 +2886,9 @@
       "saving": "Enregistrement…",
       "stillSaving": "L’enregistrement continue…",
       "thisComputer": "Cet ordinateur",
-      "workspaceOptions": "Options des espaces de travail"
+      "workspaceOptions": "Options des espaces de travail",
+      "hideByStatus": "Masquer par statut",
+      "hideStatus": "Masquer les espaces de travail {{status}}"
     },
     "hostBottomBar": {
       "workspaceOptions": "Options des espaces de travail",

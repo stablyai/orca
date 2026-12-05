@@ -83,6 +83,11 @@ export type UISlicePreferences = {
   addActivityMarkSeed: (key: string) => void
   hideDetachedHeadWorkspaces: boolean
   setHideDetachedHeadWorkspaces: (v: boolean) => void
+  hideWorkspacesByStatus: boolean
+  setHideWorkspacesByStatus: (v: boolean) => void
+  /** The statuses "Hide by status" hides. */
+  hiddenWorkspaceStatusIds: readonly string[]
+  setHiddenWorkspaceStatusIds: (ids: readonly string[]) => void
   hideWorkspacesFromOtherDevices: boolean
   setHideWorkspacesFromOtherDevices: (v: boolean) => void
   alwaysShowDefaultBranchWorkspace: boolean
