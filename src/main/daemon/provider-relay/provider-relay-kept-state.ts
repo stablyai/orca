@@ -15,29 +15,11 @@ const MARKER_SCAN_CHARS = 64 * 1024
 const MAX_AWAITED_REQUESTS = 64
 const MAX_PER_SESSION_AWAITED = 256
 
-function extractLineSessionId(line: string): string | undefined {
-  try {
-    const parsed: unknown = JSON.parse(line)
-    if (typeof parsed !== 'object' || parsed === null || !('params' in parsed)) {
-      return undefined
-    }
-    const { params } = parsed
-    if (typeof params !== 'object' || params === null || !('sessionId' in params)) {
-      return undefined
-    }
-    return typeof params.sessionId === 'string' && params.sessionId.length > 0
-      ? params.sessionId
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** `since`: the last agent line's seq when the request was written. */
 type AwaitedRequest = ProviderRelayOutstandingRequest & {
   keep: boolean
   outstanding: boolean
-  evict: boolean
+  evict?: boolean
   since: number
   /** The request itself, kept once the agent accepts it. */
   request?: string
@@ -68,9 +50,8 @@ export class ProviderRelayKeptState {
   private readonly awaited = new Map<string, AwaitedRequest>()
   /** Per outstanding-tracked method, the latest one answered and the seq of its answer. */
   private readonly answered = new Map<string, AnsweredRequest>()
-  /** `a:<method>` or `l:<marker>` (suffixed with `:<sessionId>` when `perSession`) → latest line. */
+  /** `a:<method>` or `l:<marker>` → the latest line for it. */
   private readonly kept = new Map<string, ProviderRelayRecord>()
-  /** Per-session kept names for O(k) eviction on `session/close`. */
   private readonly sessionKeys = new Map<string, Set<string>>()
   chars = 0
   private lastAgentSeq = 0
@@ -163,33 +144,23 @@ export class ProviderRelayKeptState {
     const head = line.length > MARKER_SCAN_CHARS ? line.slice(0, MARKER_SCAN_CHARS) : line
     const { lines } = this.spec
     const prefix = this.markerPrefix
-    const matched = !prefix
-      ? lines.filter((marker) => head.includes(marker))
-      : (() => {
-          // Only the first: the update's own kind precedes its payload, which may quote another's.
-          const at = head.indexOf(prefix)
-          return at === -1 ? [] : lines.filter((marker) => head.startsWith(marker, at))
-        })()
-    if (matched.length === 0) {
+    if (!prefix) {
+      lines.filter((marker) => head.includes(marker)).forEach((marker) => this.keep(marker, record))
       return
     }
-    const sid = this.spec.perSession ? extractLineSessionId(line) : undefined
-    matched.forEach((marker) => this.keep(marker, record, sid))
+    // Only the first: the update's own kind precedes its payload, which may quote another's.
+    const at = head.indexOf(prefix)
+    if (at !== -1) {
+      lines.filter((marker) => head.startsWith(marker, at)).forEach((m) => this.keep(m, record))
+    }
   }
 
   /** A client request the spec names, awaited by its id key. */
-  observeRequest(
-    key: string | null,
-    id: unknown,
-    method: string,
-    line: string,
-    sessionId?: string
-  ): void {
+  observeRequest(key: string | null, id: unknown, method: string, line: string, sessionId?: string): void {
     const keep = this.spec?.answers.includes(method) === true
     const outstanding = this.spec?.outstanding.includes(method) === true
     const request = this.spec?.requests?.includes(method) === true
-    const evict =
-      this.spec?.perSession === true && method === 'session/close' && sessionId !== undefined
+    const evict = this.spec?.perSession === true && method === 'session/close' && Boolean(sessionId)
     if (
       !key ||
       !(keep || outstanding || request || evict) ||
@@ -197,8 +168,8 @@ export class ProviderRelayKeptState {
     ) {
       return
     }
-    const limit = this.spec?.perSession ? MAX_PER_SESSION_AWAITED : MAX_AWAITED_REQUESTS
-    if (this.awaited.size >= limit) {
+    const cap = this.spec?.perSession ? MAX_PER_SESSION_AWAITED : MAX_AWAITED_REQUESTS
+    if (this.awaited.size >= cap) {
       const oldest = this.awaited.keys().next().value
       if (oldest !== undefined) {
         this.awaited.delete(oldest)
@@ -210,25 +181,20 @@ export class ProviderRelayKeptState {
       ...(sessionId ? { sessionId } : {}),
       keep,
       outstanding,
-      evict,
+      ...(evict ? { evict: true } : {}),
       since: this.lastAgentSeq,
       ...(request && line.length <= MAX_KEPT_LINE_CHARS ? { request: line } : {})
     })
   }
 
   /** An awaited request's answer: the latest success is kept, a listed one noted answered. */
-  observeAnswer(
-    key: string,
-    succeeded: boolean,
-    record: ProviderRelayRecord,
-    answerSessionId?: string
-  ): void {
+  observeAnswer(key: string, succeeded: boolean, record: ProviderRelayRecord, answerSid?: string): void {
     const awaited = this.awaited.get(key)
     if (!awaited) {
       return
     }
     this.awaited.delete(key)
-    const sid = awaited.sessionId ?? answerSessionId
+    const sid = awaited.sessionId ?? answerSid
     if (awaited.evict) {
       if (succeeded && sid) {
         this.evictSession(sid)
@@ -244,19 +210,13 @@ export class ProviderRelayKeptState {
           this.answered.delete(oldest)
         }
       }
-      this.answered.set(answerKey, {
-        id,
-        method,
-        ...(sid ? { sessionId: sid } : {}),
-        seq: record.seq,
-        since
-      })
+      this.answered.set(answerKey, { id, method, ...(sid ? { sessionId: sid } : {}), seq: record.seq, since })
     }
-    const scopedSid = this.spec?.perSession ? sid : undefined
-    const suffix = scopedSid ? `:${scopedSid}` : ''
+    const scoped = this.spec?.perSession ? sid : undefined
+    const suffix = scoped ? `:${scoped}` : ''
     // Only a success is state worth restoring; a refused request leaves the last one standing.
     if (awaited.keep && succeeded) {
-      this.keepLine(`a:${awaited.method}${suffix}`, record, scopedSid)
+      this.keepLine(`a:${awaited.method}${suffix}`, record, scoped)
     }
     // Kept at its answer's seq, so it orders after the session start it changed; when the answer
     // itself is also kept, negate seq so single-line-per-seq readers never see the request overwrite it.
@@ -264,41 +224,49 @@ export class ProviderRelayKeptState {
       this.keepLine(
         `q:${awaited.method}${suffix}`,
         { seq: awaited.keep ? -record.seq : record.seq, line: awaited.request },
-        scopedSid
+        scoped
       )
     }
   }
 
-  private keep(marker: string, record: ProviderRelayRecord, sessionId?: string): void {
-    this.keepLine(`l:${marker}${sessionId ? `:${sessionId}` : ''}`, record, sessionId)
-  }
-
-  private evictSession(sessionId: string): void {
-    const names = this.sessionKeys.get(sessionId)
-    if (names) {
-      for (const name of names) {
-        const existing = this.kept.get(name)
-        if (existing) {
-          this.kept.delete(name)
-          this.chars -= existing.line.length
+  private keep(marker: string, record: ProviderRelayRecord): void {
+    let sid: string | undefined
+    if (this.spec?.perSession) {
+      try {
+        const p = JSON.parse(record.line)?.params
+        if (typeof p?.sessionId === 'string' && p.sessionId.length > 0) {
+          sid = p.sessionId
         }
+      } catch {
+        /* ignore malformed line */
       }
-      this.sessionKeys.delete(sessionId)
     }
-    for (const [key, entry] of this.answered) {
-      if (entry.sessionId === sessionId) {
-        this.answered.delete(key)
+    this.keepLine(`l:${marker}${sid ? `:${sid}` : ''}`, record, sid)
+  }
+
+  private evictSession(sid: string): void {
+    for (const name of this.sessionKeys.get(sid) ?? []) {
+      const prev = this.kept.get(name)
+      if (prev) {
+        this.kept.delete(name)
+        this.chars -= prev.line.length
+      }
+    }
+    this.sessionKeys.delete(sid)
+    for (const [k, entry] of this.answered) {
+      if (entry.sessionId === sid) {
+        this.answered.delete(k)
       }
     }
   }
 
-  private keepLine(name: string, record: ProviderRelayRecord, sessionId?: string): void {
+  private keepLine(name: string, record: ProviderRelayRecord, sid?: string): void {
     const previous = this.kept.get(name)
     if (previous) {
       this.kept.delete(name)
       this.chars -= previous.line.length
-      if (sessionId) {
-        this.sessionKeys.get(sessionId)?.delete(name)
+      if (sid) {
+        this.sessionKeys.get(sid)?.delete(name)
       }
     }
     // A line too large to keep drops the stale one: an older state is worse than none.
@@ -310,13 +278,10 @@ export class ProviderRelayKeptState {
     }
     this.kept.set(name, record)
     this.chars += record.line.length
-    if (sessionId) {
-      let names = this.sessionKeys.get(sessionId)
-      if (!names) {
-        names = new Set()
-        this.sessionKeys.set(sessionId, names)
-      }
-      names.add(name)
+    if (sid) {
+      const set = this.sessionKeys.get(sid) ?? new Set<string>()
+      set.add(name)
+      this.sessionKeys.set(sid, set)
     }
   }
 }

@@ -114,9 +114,18 @@ export async function carryOnKeptAcpAgent<Opened>(
     // Output is acked only past an open message's or call's start, so the replay rewrites each row
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
     const renumber = journaled && !kept.promptReplayedWhole ? kept.replayKey : undefined
+    const multi = kept.earlierPrompts?.()
     const answered = () =>
-      child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ?? kept.earlierPrompt()
+      child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
+      multi?.[0]?.answered() ??
+      kept.earlierPrompt()
     child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
+    // A prompt-steered dialect can have an overlapping steer already on the wire behind the active prompt.
+    const steerPrompt = multi?.[1]
+    const steerId = work?.unansweredSendIds?.find((id) => id !== clientMessageId)
+    if (steerPrompt && steerId) {
+      child.turns.adoptEarlier(steerId, () => steerPrompt.answered())
+    }
   } else {
     // A turn the agent began itself, which this run's translator doesn't know: it ends as the open
     // app ends one when the agent goes quiet, and the agent's further work opens a turn of its own.

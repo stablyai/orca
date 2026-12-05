@@ -78,12 +78,25 @@ export class AcpTurnFlight {
     this.advanceActive(entry)
   }
 
+  canAdoptSteer(): boolean {
+    return this.promptSteers && this.active !== null && this.steering === null
+  }
+
   adoptEarlier(
     id: string,
     answered: () => Promise<PromptResponse>,
     ...opening: AcpPromptOpening
   ): void {
     const at = this.ctx.deps.now()
+    if (this.active !== null) {
+      const entry: AcpInFlightTurn = {
+        send: { clientMessageId: id, prompt: [], requestedAt: at, adopted: true },
+        sent: true
+      }
+      this.steering = entry
+      this.send(entry, acpPromptTurnId(id), answered())
+      return
+    }
     const opened = this.ctx.deps.lane.translator.openPrompt(id, at, ...opening)
     this.ctx.deps.lane.apply(opened.events)
     adoptSavedAcpPromptTurn(this.ctx.deps.lane, id, at, opening)
