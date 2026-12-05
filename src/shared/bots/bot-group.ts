@@ -11,7 +11,8 @@ export {
   botGroupTurnOperation,
   createBotGroupJournalIndexer,
   indexBotGroupJournal,
-  type BotGroupJournalLookup
+  type BotGroupJournalLookup,
+  type BotGroupJournalReader
 } from './bot-group-journal'
 
 export {

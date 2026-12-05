@@ -1,4 +1,5 @@
 import { agentJournalSubmissionKey } from '../agent-session/journal/agent-session-journal-item-key'
+import type { AgentSessionLatestTurn } from '../agent-session/agent-session-wire'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -39,13 +40,35 @@ function latestSubmissionOf(snapshot: GroupJournal, operationId: string) {
   )
 }
 
+function runningTurnForOperation(
+  snapshot: GroupJournal,
+  operationId: string,
+  latestTurn: AgentSessionLatestTurn | null | undefined
+): AgentSessionLatestTurn | null {
+  if (latestTurn?.turn.state !== 'running') {
+    return null
+  }
+  const submission = indexedSubmissionOf(snapshot, operationId)
+  if (submission && submission.dispatchState !== 'accepted') {
+    return null
+  }
+  const userItemId = latestTurn.turn.userItemId
+  const opens = submission
+    ? userItemId === agentJournalSubmissionKey(submission.clientMessageId) ||
+      (submission.providerItemId !== null && userItemId === submission.providerItemId) ||
+      submission.answeredInTurn?.turnItemId === latestTurn.itemId
+    : userItemId === agentJournalSubmissionKey(operationId) || userItemId === operationId
+  return opens ? latestTurn : null
+}
+
 function buildBotGroupJournalIndex(
   snapshot: GroupJournal,
   turnAnchors: ReadonlyMap<string, string> = structuredAgentTurnAnchors(
     snapshot.items,
     snapshot.submissions
   ),
-  readSubmission = indexedSubmissionOf
+  readSubmission = indexedSubmissionOf,
+  latestTurn?: AgentSessionLatestTurn | null
 ) {
   const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
   const items = new Map<string, AgentJournalRenderItem>()
@@ -82,7 +105,8 @@ function buildBotGroupJournalIndex(
       (prompt?.turnScope?.kind === 'turn' ? prompt.turnScope.turnItemId : undefined) ??
       openedBy.get(promptKey) ??
       (providerId ? openedBy.get(providerId) : undefined) ??
-      submission?.answeredInTurn?.turnItemId
+      submission?.answeredInTurn?.turnItemId ??
+      runningTurnForOperation(snapshot, operationId, latestTurn)?.itemId
     return { submission, prompt, turnId }
   }
   const itemsForOperation = (
@@ -98,11 +122,16 @@ function buildBotGroupJournalIndex(
       ? [...(byTurn.get(turnId) ?? []), ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]
       : []
   }
+  const hasTurnRecord = (id: string) =>
+    scopedTurnRecords?.has(id) === true || isTurnRecord(items.get(id))
   return {
     itemsForOperation,
     readOperation,
-    hasTurnRecord: (id: string) =>
-      scopedTurnRecords?.has(id) === true || isTurnRecord(items.get(id)),
+    hasTurnRecord,
+    offPageRunningTurn: (operationId: string) => {
+      const running = runningTurnForOperation(snapshot, operationId, latestTurn)
+      return running && !hasTurnRecord(running.itemId) ? running.turn : null
+    },
     clearFloor
   }
 }
@@ -152,7 +181,8 @@ export function createBotGroupJournalIndexer() {
   return (
     snapshot: GroupJournal,
     operationIds: readonly string[],
-    turnAnchors?: ReadonlyMap<string, string>
+    turnAnchors?: ReadonlyMap<string, string>,
+    latestTurn?: AgentSessionLatestTurn | null
   ) => {
     const allowed = new Set(operationIds)
     for (const id of retained.keys()) {
@@ -160,7 +190,12 @@ export function createBotGroupJournalIndexer() {
         retained.delete(id)
       }
     }
-    const { itemsForOperation: read, ...lookup } = buildBotGroupJournalIndex(snapshot, turnAnchors)
+    const { itemsForOperation: read, ...lookup } = buildBotGroupJournalIndex(
+      snapshot,
+      turnAnchors,
+      indexedSubmissionOf,
+      latestTurn
+    )
     const itemsForOperation = (operationId: string, workers: readonly string[] = []) => {
       const next = read(operationId, workers)
       const previous = retained.get(operationId)
@@ -176,6 +211,8 @@ export function createBotGroupJournalIndexer() {
     return Object.assign(itemsForOperation, lookup)
   }
 }
+
+export type BotGroupJournalReader = ReturnType<ReturnType<typeof createBotGroupJournalIndexer>>
 
 /** A completed reply reads one operation from a fresh window. */
 export function botGroupTurnItems(
