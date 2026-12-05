@@ -35,36 +35,45 @@ function freezeCohort(key: string, existing: boolean): boolean {
     window.localStorage.setItem(key, existing ? 'existing' : 'new')
     return true
   } catch {
-    // Full or denied storage: the next read derives the same answer from the same keys.
+    // Full or denied storage: readWebCohorts keeps the answer for this page and retries on the next read.
     return false
   }
+}
+
+// Derived but not yet stored: later reads in this page reuse it and retry, so a first-run write that lands
+// once storage frees up cannot make a fresh browser look existing.
+let unsavedCohorts: WebCohorts | null = null
+
+export function resetUnsavedWebCohortsForTests(): void {
+  unsavedCohorts = null
 }
 
 function readWebCohorts(rawStoredSettings: string | null): WebCohorts {
   const storage = window.localStorage
   const frozen = storage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)
   const frozenRail = storage.getItem(WEB_APP_RAIL_COHORT_STORAGE_KEY)
+  if (isFrozen(frozen) && isFrozen(frozenRail)) {
+    unsavedCohorts = null
+    return { existing: frozen === 'existing', railExisting: frozenRail === 'existing' }
+  }
   const earlierState = (): boolean =>
     rawStoredSettings !== null ||
     EARLIER_STATE_STORAGE_KEYS.some((key) => storage.getItem(key) !== null) ||
     SEARCH_SEED_STORAGE_KEYS.some((key) => storage.getItem(key) === 'legacy')
+  // A v1 marker frozen as new still means an earlier release ran here, possibly without saving settings.
+  const derived = unsavedCohorts ?? {
+    existing: earlierState(),
+    railExisting: frozen !== null || earlierState()
+  }
   const cohorts = {
-    existing: isFrozen(frozen) ? frozen === 'existing' : earlierState(),
-    // A v1 marker frozen as new still means an earlier release ran here, possibly without saving settings.
-    railExisting: isFrozen(frozenRail)
-      ? frozenRail === 'existing'
-      : frozen !== null || earlierState()
+    existing: isFrozen(frozen) ? frozen === 'existing' : derived.existing,
+    railExisting: isFrozen(frozenRail) ? frozenRail === 'existing' : derived.railExisting
   }
-  // Rail first: if it cannot be kept, leave v1 unwritten too so the next read still sees this browser as fresh.
-  if (
-    !isFrozen(frozenRail) &&
-    !freezeCohort(WEB_APP_RAIL_COHORT_STORAGE_KEY, cohorts.railExisting)
-  ) {
-    return cohorts
-  }
-  if (!isFrozen(frozen)) {
-    freezeCohort(WEB_DEFAULTS_COHORT_STORAGE_KEY, cohorts.existing)
-  }
+  // Rail first: this build writes v1 only after the rail marker, so v1 alone means an earlier release wrote it.
+  const kept =
+    (isFrozen(frozenRail) || freezeCohort(WEB_APP_RAIL_COHORT_STORAGE_KEY, cohorts.railExisting)) &&
+    (isFrozen(frozen) || freezeCohort(WEB_DEFAULTS_COHORT_STORAGE_KEY, cohorts.existing))
+  unsavedCohorts = kept ? null : cohorts
   return cohorts
 }
 

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY } from '../web-storage'
+import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, writeJson } from '../web-storage'
 import { getStoredSettings, writeStoredSettings } from './web-preferences-store'
 import {
+  resetUnsavedWebCohortsForTests,
   WEB_APP_RAIL_COHORT_STORAGE_KEY,
   WEB_DEFAULTS_COHORT_STORAGE_KEY
 } from './web-defaults-cohort'
@@ -26,6 +27,7 @@ describe('web app rail default cohort', () => {
     setItemSpy?.mockRestore()
     setItemSpy = null
     window.localStorage.clear()
+    resetUnsavedWebCohortsForTests()
   })
 
   it('starts App rail and Activity Center on and the sidebar Mobile item off for a new browser, and keeps turning them off', () => {
@@ -159,6 +161,24 @@ describe('web app rail default cohort', () => {
     expect(window.localStorage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)).toBeNull()
     expect(railAndActivity()).toEqual([true, true])
   })
+
+  it.each([
+    ['every write', () => true],
+    ['only the App rail cohort write', (key: string) => key === WEB_APP_RAIL_COHORT_STORAGE_KEY]
+  ])(
+    'keeps a fresh browser fresh when %s is denied and a first-run write lands once storage frees up',
+    (_, denied) => {
+      denyStorageWrites(denied)
+      expect(railAndActivity()).toEqual([true, true])
+      setItemSpy?.mockRestore()
+      setItemSpy = null
+      writeJson(UI_STORAGE_KEY, { sidebarWidth: 280 })
+      expect(railAndActivity()).toEqual([true, true])
+      expect(getStoredSettings().showMobileButton).toBe(false)
+      expect(window.localStorage.getItem(WEB_APP_RAIL_COHORT_STORAGE_KEY)).toBe('new')
+      expect(window.localStorage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)).toBe('new')
+    }
+  )
 
   it('still reads a fresh browser as new when the cohort write is denied', () => {
     denyStorageWrites(() => true)
