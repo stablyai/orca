@@ -31769,6 +31769,7 @@
     "caughtUp": "Estás al día",
     "caughtUpDetail": "Los agentes que te esperan, los bots con tareas para ti y el trabajo terminado aparecen aquí. Los agentes en ejecución permanecen en sus tarjetas de espacio de trabajo.",
     "itemNeedsYou": "Te necesita",
+    "itemNoLongerNeedsYou": "Ya no te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
     "toDo": "Pendiente",
     "rowCount_one": "{{count}} elemento",
