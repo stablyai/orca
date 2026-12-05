@@ -20,6 +20,7 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import {
   activeSessionWorkspaceId,
   activeWorkspaceSelectorScopes,
+  pairedExecutionHostField,
   resolveRemoteWorkspaceContext,
   type ActiveWorkspaceContext,
   type PairedWorkspaceContextSource
@@ -167,7 +168,8 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
           ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
           path: resolved.git.path,
           branch: resolved.git.branch,
-          displayName: resolved.displayName
+          displayName: resolved.displayName,
+          ...pairedExecutionHostField(hostId)
         }
       } catch {
         // A remote worktree is not in the local catalog; project what the stored row knows.

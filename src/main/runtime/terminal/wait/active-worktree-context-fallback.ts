@@ -52,6 +52,15 @@ export function activeWorkspaceSelectorScopes(
     : [{ requiredHostId: hostId }]
 }
 
+/** The host to stamp on a context: only a paired server's, so local and unstamped stay as they are. */
+export function pairedExecutionHostField(
+  hostId: ExecutionHostId | undefined
+): { executionHostId: ExecutionHostId } | Record<string, never> {
+  return hostId && parseExecutionHostId(hostId)?.kind === 'runtime'
+    ? { executionHostId: hostId }
+    : {}
+}
+
 /** What `MobileRelayHostCatalog.workspaceContext` answers: a paired server's listed workspace. */
 export type PairedWorkspaceContextSource = {
   workspaceContext(
@@ -77,7 +86,8 @@ export async function resolveRemoteWorkspaceContext(
       return { ...context, executionHostId: hostId }
     }
   }
-  return resolveStoredWorkspaceContext(store, worktreeId, hostId)
+  const stored = resolveStoredWorkspaceContext(store, worktreeId, hostId)
+  return stored ? { ...stored, ...pairedExecutionHostField(hostId) } : null
 }
 
 /** The stored facts needed to describe a workspace the local catalog cannot resolve. */
