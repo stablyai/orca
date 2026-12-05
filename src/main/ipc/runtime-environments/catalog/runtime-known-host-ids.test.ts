@@ -46,7 +46,12 @@ describe('readKnownRuntimeHostIds', () => {
   })
 
   it('cannot say while the kept shares are unreadable', async () => {
-    writeFileSync(getEnvironmentStorePath(userDataPath), JSON.stringify({ environments: [] }))
+    // A readable saved list, so only the shares can be why nothing is known.
+    writeFileSync(
+      getEnvironmentStorePath(userDataPath),
+      JSON.stringify({ version: 1, environments: [] })
+    )
+    await expect(readKnownRuntimeHostIds(userDataPath)).resolves.toEqual(new Set())
     setSharedHosts({ ...NO_SHARED_HOSTS, keptEnvironmentIds: () => null })
 
     await expect(readKnownRuntimeHostIds(userDataPath)).resolves.toBeNull()
