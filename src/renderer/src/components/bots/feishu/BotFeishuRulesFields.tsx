@@ -98,7 +98,7 @@ export function BotFeishuRulesFields({
             <p id="feishu-group-help" className="text-xs text-muted-foreground">
               {t(
                 'bots.feishu.groupHelp',
-                'Group access takes two steps: allow each group chat ID, then add the open IDs that may @mention the bot there. An empty sender list means nobody is trusted in any allowed group. Trusted senders use the bot’s normal tools and permissions.'
+                'Group access takes two steps: allow each group chat ID, then add the open IDs that may @mention the bot there. This sender list applies to every allowed group. An empty sender list means nobody is trusted in any allowed group. Trusted senders use the bot’s normal tools and permissions.'
               )}
             </p>
             {groupChatIds.trim() && !groupSenders.trim() ? (
