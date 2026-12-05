@@ -96,7 +96,9 @@ export function MobileHomeAgentsTab(props: {
     openMobileSession({
       hostId: match.hostId,
       worktreeId: match.workspace.worktreeId,
-      name: match.workspace.workspaceName
+      name: match.workspace.workspaceName,
+      // Back returns to Home's search, as from an agent row.
+      standalone: true
     })
   const nameDesktops = hosts.length > 1 && hostFilter === null
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])

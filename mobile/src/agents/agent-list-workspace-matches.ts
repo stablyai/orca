@@ -46,8 +46,11 @@ export function matchAgentlessWorkspaces(
         fieldsMatchQueryWords([workspace.workspaceName, workspace.repo, workspace.branch], query)
       ) {
         matches.push({ key: `${host.id}:${workspace.worktreeId}`, hostId: host.id, workspace })
+        if (matches.length >= WORKSPACE_MATCHES_SHOWN) {
+          return matches
+        }
       }
     }
   }
-  return matches.slice(0, WORKSPACE_MATCHES_SHOWN)
+  return matches
 }
