@@ -19,6 +19,7 @@ import {
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionStatus } from '../requests/structured-agent-session-subscriptions'
 import {
@@ -69,6 +70,9 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   const emit = dispatch.emit
   const activations = new Set<symbol>()
   let sleepResolved = false
+  const pairingRevision = () =>
+    target.kind === 'environment' ? getRuntimeEnvironmentRevision(target.environmentId) : null
+  let streamPairingRevision: number | null | undefined
   let generation = 0
   let handle: { unsubscribe: () => void } | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -161,13 +165,15 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     scheduleReconnect(generation)
   }
   const subscribeToHost = (candidate: number): void => {
+    const expectedRevision = pairingRevision()
+    streamPairingRevision = expectedRevision
     void subscribeStructuredAgentSessionStatus(
       target,
       (event) => {
         if (!active(candidate)) {
           return
         }
-        if (event.type === 'end') {
+        if (event.type === 'end' || pairingRevision() !== expectedRevision) {
           loseConnection(candidate)
           return
         }
@@ -269,7 +275,9 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     },
     getNamingActive: (sessionId) => namingActiveSessionIds?.has(sessionId) ?? null,
     getSessionObservation: (sessionId) =>
-      confirmedSessions.has(sessionId) ? 'live' : 'unverifiable',
+      confirmedSessions.has(sessionId) && streamPairingRevision === pairingRevision()
+        ? 'live'
+        : 'unverifiable',
     subscribe: dispatch.subscribe,
     subscribeSession: dispatch.subscribeSession,
     stop

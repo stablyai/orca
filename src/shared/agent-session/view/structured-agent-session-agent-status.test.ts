@@ -44,4 +44,10 @@ it('waits on an open question like a terminal question, and blocks on any open a
   expect(leadState([request, question])).toBe('waiting')
   expect(leadState([request, approval])).toBe('blocked')
   expect(leadState([request, question, approval])).toBe('blocked')
+  expect(
+    projectStructuredAgentSessionStatusSummary([request, approval, { ...question, sequence: 4 }])
+  ).toMatchObject({
+    awaitsApproval: { tool: 'Run command' },
+    pendingBlockingQuestions: [{ itemId: 'q1', revision: 1, observedAt: 2 }]
+  })
 })

@@ -113,7 +113,7 @@ export function readJournalSqlStatusState(
   const turnFailure =
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)
-  const awaited = status === 'attention' ? structuredAgentSessionAwaitedPrompt(actionable) : {}
+  const awaited = structuredAgentSessionAwaitedPrompt(actionable)
   return {
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),

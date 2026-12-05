@@ -47,6 +47,7 @@ export function savedStructuredAgentSessionStatus(
     status: turn || markerAt !== undefined ? 'idle' : null,
     latestPrompt: turn?.prompt ?? '',
     runtimePermission: null,
+    pendingBlockingQuestions: [],
     ...(turn?.reply ? { lastAssistantMessage: turn.reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
     ...(at !== undefined ? { statusStartedAt: at } : {}),

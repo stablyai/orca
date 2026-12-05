@@ -48,6 +48,7 @@ export function NativeChatQuestionCard({
   freeTextInputs,
   onCancel,
   requiresEveryAnswer = false,
+  allowPartialAnswers,
   onCollapse,
   shouldFocus = false,
   answerInputRef,
@@ -142,8 +143,9 @@ export function NativeChatQuestionCard({
     attachedPaths(qi).length > 0
   const currentAnswered = answeredAt(index)
   const anyAnswered = prompt.questions.some((_, i) => answeredAt(i))
-  // With nothing to dismiss (an item's ask), only a whole answer goes: Submit waits for every step.
-  const nothingToSend = !onCancel && isLast && prompt.questions.some((_, i) => !answeredAt(i))
+  // For an item that needs a complete answer, Submit waits for every step.
+  const partialAnswers = allowPartialAnswers ?? Boolean(onCancel)
+  const nothingToSend = !partialAnswers && isLast && prompt.questions.some((_, i) => !answeredAt(i))
   const waitsForAnswer = q.required === true && !currentAnswered
   const unansweredRequired = askUnansweredRequired(prompt.questions, (i) => answeredAt(i))
   const confirmLabel = askConfirmLabel(
@@ -172,9 +174,8 @@ export function NativeChatQuestionCard({
     const answeredSteps = resolved.map(
       (s, i) => s.indices.length > 0 || !!s.other || !!s.attachments?.length || acceptsEmpty(i)
     )
-    // With nothing to dismiss, or a caller that needs every answer, only a whole answer goes, from
-    // any path (pick, Enter, Submit): an empty step is shown instead.
-    const firstEmpty = onCancel && !requiresEveryAnswer ? -1 : answeredSteps.indexOf(false)
+    // A complete-answer card returns to an empty step on pick, Enter or Submit.
+    const firstEmpty = partialAnswers && !requiresEveryAnswer ? -1 : answeredSteps.indexOf(false)
     if (firstEmpty !== -1) {
       setIndex(firstEmpty)
     } else if (answeredSteps.some(Boolean)) {
@@ -264,12 +265,10 @@ export function NativeChatQuestionCard({
       return true
     }
   )
-  const cancel = onCancel
-    ? (): void => {
-        autoAdvance.cancel()
-        onCancel()
-      }
-    : undefined
+  const cancel = (): void => {
+    autoAdvance.cancel()
+    onCancel?.()
+  }
   const collapse = onCollapse
     ? (): void => {
         autoAdvance.cancel()
@@ -337,7 +336,7 @@ export function NativeChatQuestionCard({
               cancelDisabled={isCancelling}
               onGoTo={goTo}
               onCollapse={collapse}
-              onCancel={cancel}
+              onCancel={onCancel && cancel}
             />
             {look?.header}
             <div

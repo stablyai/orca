@@ -73,6 +73,7 @@ export function stripBrowserLocalRuntimeSettings(
   const current = stripRetiredWebChatSettings(settings)
   for (const key of [
     'nativeChatAutoContinueAfterUsageLimit',
+    'nativeChatOpenQuestionsAutomatically',
     'agentDefaultSurface',
     'nativeChatProviders',
     'voice',
