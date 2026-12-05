@@ -21,6 +21,10 @@ import {
   onAgySharedServersRetire,
   type AgySharedServerRetireScope
 } from '../../../../antigravity/agy-direct-login-revision'
+import {
+  automaticAccountSwitchAfter,
+  type AutomaticAccountSwitchSettings
+} from '../../../../../shared/settings/host-owned-settings'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 // These account switches use the fixture's login, regardless of which CLI is installed on the host.
@@ -108,6 +112,36 @@ it("selecting a WSL distro's account reads its agy login only as the switch need
     context
   )
   expect(vi.mocked(wsl.backend.read).mock.calls.length).toBe(2)
+})
+
+it('a person switching the host login dismisses the quota stops up to that switch', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  let settings: AutomaticAccountSwitchSettings = { automaticAccountSwitching: true }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: select reaches the runtime for its settings owner and to hand it the switch.
+  const runtime = {
+    requireStore: () => ({
+      getSettings: () => settings,
+      updateSettings: (patch: AutomaticAccountSwitchSettings) => {
+        settings = { ...settings, ...patch }
+      }
+    }),
+    onAntigravityAccountSwitched: async () => ({})
+  } as unknown as RpcContext['runtime']
+  if ('stream' in select) {
+    throw new Error('select streams')
+  }
+  const floor = () => automaticAccountSwitchAfter(settings, 'antigravity')
+  const pick = (accountId: string) =>
+    select.handler({ target: { runtime: 'host' }, accountId }, { ...context, runtime })
+  await pick(host.a)
+  settings = { automaticAccountSwitching: true }
+  await pick(host.a)
+  expect(floor()).toBe(0)
+  const before = Date.now()
+  await pick(host.b)
+  expect(floor()).toBeGreaterThanOrEqual(before)
+  expect(automaticAccountSwitchAfter(settings, 'claude')).toBe(0)
 })
 
 it('a switch lists again a catalog under a launch HOME sharing the login, not one with its own file', async () => {
