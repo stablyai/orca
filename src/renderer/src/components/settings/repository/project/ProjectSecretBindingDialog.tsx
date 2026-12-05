@@ -171,11 +171,11 @@ export function ProjectSecretBindingDialog({
                 {t('settings.project.secrets.sourceValue', 'Value')}
               </ToggleGroupItem>
               <ToggleGroupItem value="aws-secrets-manager">
-                <AwsBrandIcon className="size-3.5 text-status-warning-text" />
+                <AwsBrandIcon className="size-3.5" />
                 {t('settings.project.secrets.providerAws', 'AWS Secrets Manager')}
               </ToggleGroupItem>
               <ToggleGroupItem value="onepassword">
-                <OnePasswordBrandIcon className="size-3.5 text-primary" />
+                <OnePasswordBrandIcon className="size-3.5" />
                 {t('settings.project.secrets.providerOnePassword', '1Password')}
               </ToggleGroupItem>
             </ToggleGroup>

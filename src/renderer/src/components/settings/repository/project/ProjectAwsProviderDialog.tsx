@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { DialogCancel, DialogError } from '../../../ui/dialog-parts'
+import { DialogCancel, DialogDisclosure, DialogError } from '../../../ui/dialog-parts'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
@@ -131,7 +131,7 @@ export function ProjectAwsProviderDialog({
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">
-              <AwsBrandIcon className="size-4 text-status-warning-text" />
+              <AwsBrandIcon className="size-4 text-foreground/80" />
               {initialConfig?.enabled
                 ? t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')
                 : t('settings.project.connectors.connectAwsTitle', 'Connect AWS Secrets Manager')}
@@ -208,20 +208,31 @@ export function ProjectAwsProviderDialog({
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <span className="text-2xs text-muted-foreground">
-                    {t('settings.project.connectors.checkItLabel', 'Check it')}
-                  </span>
-                  <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
-                    <code className="truncate font-mono text-xs text-foreground">
-                      {verifyCommand}
-                    </code>
-                    <CopyTextButton
-                      text={verifyCommand}
-                      label={t('settings.project.connectors.copyVerifyCmd', 'Copy verify command')}
-                    />
+                <DialogDisclosure
+                  variant="plain"
+                  label={t('settings.project.connectors.verifyCliLabel', 'Verify CLI connection')}
+                >
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        'settings.project.connectors.awsVerifyHelp',
+                        'Run this in a terminal to confirm the AWS CLI is signed in:'
+                      )}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
+                      <code className="truncate font-mono text-xs text-foreground">
+                        {verifyCommand}
+                      </code>
+                      <CopyTextButton
+                        text={verifyCommand}
+                        label={t(
+                          'settings.project.connectors.copyVerifyCmd',
+                          'Copy verify command'
+                        )}
+                      />
+                    </div>
                   </div>
-                </div>
+                </DialogDisclosure>
               </div>
             </TabsContent>
 

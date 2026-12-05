@@ -4,7 +4,7 @@ type BrandIconProps = {
   className?: string
 }
 
-/** Minimal AWS cloud-and-smile mark for secret provider rows and dialogs. */
+/** Crisp monochrome AWS mark for secret provider rows and dialogs. */
 export function AwsBrandIcon({ className }: BrandIconProps): React.JSX.Element {
   return (
     <svg
@@ -14,30 +14,28 @@ export function AwsBrandIcon({ className }: BrandIconProps): React.JSX.Element {
       className={cn('size-4 shrink-0', className)}
     >
       <path
-        d="M6.5 14.5h11a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 8.2 6.6a3.5 3.5 0 0 0-1.7 7.9Z"
+        d="M12 3.25 4.25 7.5v7.25L12 19l7.75-4.25V7.5L12 3.25Z"
         stroke="currentColor"
         strokeWidth="1.75"
-        strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M5 17.5c4.2 2.4 9.8 2.4 14 0"
+        d="M4.5 7.75 12 11.9l7.5-4.15M12 11.9V19"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5.5 20.5c3.9 2 9.1 2 13 0"
         stroke="currentColor"
         strokeWidth="1.75"
         strokeLinecap="round"
-      />
-      <path
-        d="M17.5 16.5 19.5 17.3 18.4 19.3"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
       />
     </svg>
   )
 }
 
-/** Minimal 1Password concentric keyhole mark for secret provider rows and dialogs. */
+/** Crisp monochrome 1Password keyhole mark for secret provider rows and dialogs. */
 export function OnePasswordBrandIcon({ className }: BrandIconProps): React.JSX.Element {
   return (
     <svg
@@ -46,21 +44,11 @@ export function OnePasswordBrandIcon({ className }: BrandIconProps): React.JSX.E
       aria-hidden="true"
       className={cn('size-4 shrink-0', className)}
     >
-      <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.75" />
-      <circle
-        cx="12"
-        cy="12"
-        r="5.5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeOpacity="0.65"
-      />
       <path
-        d="M12 8.2v2.1l.9.9-.9.9v3.7"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.25 4.5a1.25 1.25 0 0 1 2.5 0v2.9l1 .85a.75.75 0 0 1 0 1.15l-1 .85v5.25a1.25 1.25 0 0 1-2.5 0v-2.9l-1-.85a.75.75 0 0 1 0-1.15l1-.85V6.5Z"
+        fill="currentColor"
       />
     </svg>
   )

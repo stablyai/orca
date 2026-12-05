@@ -13,7 +13,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { DialogCancel, DialogError, DialogWarning } from '../../../ui/dialog-parts'
+import {
+  DialogCancel,
+  DialogDisclosure,
+  DialogError,
+  DialogWarning
+} from '../../../ui/dialog-parts'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
@@ -84,7 +89,7 @@ export function ProjectOnePasswordProviderDialog({
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">
-              <OnePasswordBrandIcon className="size-4 text-primary" />
+              <OnePasswordBrandIcon className="size-4 text-foreground/80" />
               {initialConfig?.enabled
                 ? t('settings.project.connectors.opTitle', '1Password')
                 : t('settings.project.connectors.connectOpTitle', 'Connect 1Password')}
@@ -167,20 +172,31 @@ export function ProjectOnePasswordProviderDialog({
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <span className="text-2xs text-muted-foreground">
-                    {t('settings.project.connectors.checkItLabel', 'Check it')}
-                  </span>
-                  <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
-                    <code className="truncate font-mono text-xs text-foreground">
-                      {verifyCommand}
-                    </code>
-                    <CopyTextButton
-                      text={verifyCommand}
-                      label={t('settings.project.connectors.copyVerifyCmd', 'Copy verify command')}
-                    />
+                <DialogDisclosure
+                  variant="plain"
+                  label={t('settings.project.connectors.verifyCliLabel', 'Verify CLI connection')}
+                >
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        'settings.project.connectors.opVerifyHelp',
+                        'Run this in a terminal to confirm the 1Password CLI is signed in:'
+                      )}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
+                      <code className="truncate font-mono text-xs text-foreground">
+                        {verifyCommand}
+                      </code>
+                      <CopyTextButton
+                        text={verifyCommand}
+                        label={t(
+                          'settings.project.connectors.copyVerifyCmd',
+                          'Copy verify command'
+                        )}
+                      />
+                    </div>
                   </div>
-                </div>
+                </DialogDisclosure>
               </div>
             </TabsContent>
 
