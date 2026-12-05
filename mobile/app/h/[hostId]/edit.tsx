@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -10,8 +10,6 @@ import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
 import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
 import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
 import { loadHosts, updateHostNameAndEndpoint } from '../../../src/host-catalog/host-store'
-import { displayHostEndpoint } from '../../../src/transport/hosts/host-endpoint'
-import { resolveHostEndpointEdit } from '../../../src/transport/hosts/host-endpoint-edit'
 import {
   useForgetHostClient,
   useHostClient,
@@ -37,6 +35,10 @@ import {
 } from '../../../src/settings/settings-screen-frame'
 import { HostUpdatesSection } from '../../../src/host-screen/identity/updates/HostUpdatesSection'
 import { TransientToast, useTransientToast } from '../../../src/components/feedback/TransientToast'
+import {
+  HostEndpointListEditor,
+  type HostEndpointEditorState
+} from '../../../src/settings/host-endpoint-list-editor'
 
 export default function EditHostScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -57,7 +59,7 @@ export default function EditHostScreen() {
   const [host, setHost] = useState<HostProfile | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const [address, setAddress] = useState('')
+  const [endpointState, setEndpointState] = useState<HostEndpointEditorState | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -85,12 +87,13 @@ export default function EditHostScreen() {
         if (!found) {
           setLoadError(translate('host.edit.computerRemoved', 'This computer was removed.'))
           setHost(null)
+          setEndpointState(null)
           return
         }
         setHost(found)
         // The field edits the phone's override; an empty field means "use the desktop's name".
         setName(found.personalName ?? '')
-        setAddress(displayHostEndpoint(found.endpoint))
+        setEndpointState(null)
         setLoadError(null)
       } catch (err) {
         if (revision !== routeRevision.current) {
@@ -102,6 +105,7 @@ export default function EditHostScreen() {
             : translate('host.edit.couldNotLoad', 'Couldn’t load this computer.')
         )
         setHost(null)
+        setEndpointState(null)
       }
     },
     [hostId]
@@ -119,48 +123,29 @@ export default function EditHostScreen() {
     }
   }, [load])
 
-  const endpointEdit = useMemo(
-    () => (host ? resolveHostEndpointEdit(host.endpoint, address, t) : null),
-    [address, host, t]
-  )
-
   const nameTrimmed = name.trim()
   const nameChanged = host != null && nameTrimmed !== (host.personalName ?? '')
-  const endpointChanged = endpointEdit?.kind === 'changed'
+  const endpointsError = endpointState?.error
+  const endpointsChanged = endpointState?.changed ?? false
   const canSave =
     host != null &&
-    endpointEdit != null &&
-    endpointEdit.kind !== 'invalid' &&
-    (nameChanged || endpointChanged) &&
+    endpointState != null &&
+    endpointState.endpoints.length > 0 &&
+    endpointsError === undefined &&
+    (nameChanged || endpointsChanged) &&
     !saving
 
-  const fieldsNote = saveError ? (
-    <SettingsNote error>{saveError}</SettingsNote>
-  ) : endpointEdit?.kind === 'invalid' && address.trim().length > 0 ? (
-    <SettingsNote error>{endpointEdit.error}</SettingsNote>
-  ) : endpointEdit?.kind === 'changed' &&
-    // Only when it adds something to what was typed, e.g. the kept port or the scheme.
-    endpointEdit.endpoint.toLowerCase() !== address.trim().toLowerCase() ? (
-    <SettingsNote>
-      {t('host.edit.connectionPreview', 'Connects to {{endpoint}}', {
-        endpoint: endpointEdit.endpoint
-      })}
-    </SettingsNote>
-  ) : undefined
-
   async function handleSave() {
-    if (!host || !hostId || !endpointEdit || savingRef.current) {
+    if (!host || !hostId || savingRef.current) {
       return
     }
     const nextName = name.trim()
-    if (endpointEdit.kind === 'invalid') {
-      setSaveError(endpointEdit.error)
+    if (endpointsError !== undefined) {
+      setSaveError(endpointsError)
       return
     }
-
     const willRename = nextName !== (host.personalName ?? '')
-    const nextEndpoint = endpointEdit.kind === 'changed' ? endpointEdit.endpoint : undefined
-    if (!willRename && nextEndpoint === undefined) {
+    if (!willRename && !endpointsChanged) {
       router.back()
       return
     }
@@ -170,10 +155,10 @@ export default function EditHostScreen() {
     setSaving(true)
     setSaveError(null)
     try {
-      // Persist name+endpoint atomically; a removed host must throw rather than silently no-op.
+      // Persist name+endpoints atomically; a removed host must throw rather than silently no-op.
       await updateHostNameAndEndpoint(host.id, {
         ...(willRename ? { personalName: nextName || null } : {}),
-        ...(nextEndpoint !== undefined ? { endpoint: nextEndpoint } : {})
+        ...(endpointsChanged ? { endpoints: endpointState?.endpoints ?? [] } : {})
       })
     } catch (err) {
       if (revision === routeRevision.current) {
@@ -202,7 +187,7 @@ export default function EditHostScreen() {
       leave()
     }
 
-    if (nextEndpoint !== undefined) {
+    if (endpointsChanged) {
       // Why: the live client, even one riding the relay, and its primed profile hold the old address.
       refreshHostClient(host.id)
     }
@@ -263,7 +248,10 @@ export default function EditHostScreen() {
             ]}
             keyboardShouldPersistTaps="handled"
           >
-            <SettingsSection first footer={fieldsNote}>
+            <SettingsSection
+              first
+              footer={saveError ? <SettingsNote error>{saveError}</SettingsNote> : undefined}
+            >
               <TextField
                 key="name"
                 label={t('host.edit.name', 'Name')}
@@ -279,28 +267,9 @@ export default function EditHostScreen() {
                 returnKeyType="next"
                 style={groupFieldStyles.line}
               />
-              <TextField
-                key="address"
-                label={t('host.edit.address', 'Address')}
-                value={address}
-                onChangeText={(value) => {
-                  setAddress(value)
-                  setSaveError(null)
-                }}
-                placeholder="192.168.1.10:6768"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                keyboardType="url"
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                  if (canSave) {
-                    void handleSave()
-                  }
-                }}
-                style={groupFieldStyles.line}
-              />
             </SettingsSection>
+
+            <HostEndpointListEditor key={host.id} host={host} onChange={setEndpointState} />
 
             <HostUpdatesSection
               hostId={host.id}

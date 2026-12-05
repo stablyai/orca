@@ -282,8 +282,18 @@
     "edit": {
       "goBack": "Go back",
       "name": "Name",
-      "address": "Address",
-      "connectionPreview": "Connects to {{endpoint}}",
+      "endpoints": "Endpoints",
+      "endpointsHint": "Tried in this order. Move an address up to try it first.",
+      "addEndpoint": "Add endpoint",
+      "addEndpointAction": "Add",
+      "moveEndpointUp": "Move up",
+      "moveEndpointDown": "Move down",
+      "removeEndpoint": "Remove endpoint",
+      "endpointDuplicate": "That address is already listed.",
+      "endpointKindLan": "LAN",
+      "endpointKindTailscale": "Tailscale",
+      "endpointKindCustom": "Other address",
+      "endpointPrimary": "Primary",
       "updateStepsServiceManager": "Update it with its package manager or service manager.",
       "updateStepsSourceCheckout": "Update it from its source checkout.",
       "updateStepsServer": "Update Orca on the server, then restart it.",
@@ -295,7 +305,8 @@
       "editComputer": "Edit computer",
       "save": "Save",
       "removeComputer": "Remove computer",
-      "updateStepsDesktop": "On the computer, open Orca and check for updates."
+      "updateStepsDesktop": "On the computer, open Orca and check for updates.",
+      "endpointLimit": "You can save up to {{limit}} addresses."
     },
     "updates": {
       "cliFailedTitle": "{{product}} update failed",

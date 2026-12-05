@@ -2738,8 +2738,6 @@
   },
   "host": {
     "edit": {
-      "address": "Адрес",
-      "connectionPreview": "Подключение к {{endpoint}}",
       "goBack": "Назад",
       "name": "Название",
       "updateStepsServiceManager": "Обновите его через менеджер пакетов или менеджер служб.",

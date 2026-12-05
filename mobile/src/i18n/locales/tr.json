@@ -2604,8 +2604,6 @@
   },
   "host": {
     "edit": {
-      "address": "Adres",
-      "connectionPreview": "Bağlanılacak adres: {{endpoint}}",
       "goBack": "Geri git",
       "name": "Ad",
       "updateStepsServiceManager": "Paket yöneticisi veya hizmet yöneticisiyle güncelleyin.",

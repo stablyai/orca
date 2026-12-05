@@ -2595,8 +2595,6 @@
   },
   "host": {
     "edit": {
-      "address": "位址",
-      "connectionPreview": "將連線至 {{endpoint}}",
       "updateStepsServiceManager": "請使用其套件管理員或服務管理員更新。",
       "updateStepsSourceCheckout": "請在其原始碼檢出目錄中更新。",
       "updateStepsServer": "請更新伺服器上的 Orca，然後重新啟動。",

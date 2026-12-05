@@ -2595,8 +2595,6 @@
   },
   "host": {
     "edit": {
-      "address": "アドレス",
-      "connectionPreview": "{{endpoint}} に接続します",
       "updateStepsServiceManager": "パッケージマネージャーまたはサービスマネージャーで更新してください。",
       "updateStepsSourceCheckout": "ソースチェックアウトから更新してください。",
       "updateStepsServer": "サーバーで Orca を更新してから、再起動してください。",
