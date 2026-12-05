@@ -5,6 +5,7 @@
 import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
 import { agentRowDotState } from '../agent-row-dot-state'
 import {
+  AGENT_SESSION_ACCOUNT_SWITCH_CONTINUATION_MESSAGE,
   AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
   AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
 } from '../agent-session/lifecycle/stopping/agent-session-restart-continuation'
@@ -57,7 +58,8 @@ function isOrcaWrittenPrompt(prompt: string): boolean {
   return (
     prompt.startsWith('──── From: ') ||
     prompt.startsWith(AGENT_SESSION_RESTART_CONTINUATION_MESSAGE) ||
-    prompt.startsWith(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE)
+    prompt.startsWith(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE) ||
+    prompt.startsWith(AGENT_SESSION_ACCOUNT_SWITCH_CONTINUATION_MESSAGE)
   )
 }
 

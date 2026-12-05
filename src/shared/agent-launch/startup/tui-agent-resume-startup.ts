@@ -42,6 +42,8 @@ export function buildAgentResumeStartupPlan(args: {
   fork?: boolean
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
+  /** Appended after the resume arguments as a bare positional for every agent, quoted but not validated: pass only trusted single-line text that does not start with a dash. Meant for Claude, which reads it as the resumed conversation's next message. */
+  prompt?: string
 }): AgentStartupPlan | null {
   const resumeArgv = args.fork
     ? getAgentForkArgv(args.agent, args.providerSession)
@@ -98,7 +100,12 @@ export function buildAgentResumeStartupPlan(args: {
   const suppressedCommand = suppression.args.length
     ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : baseCommand.command
-  const resumeCommand = buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell)
+  const resumeCommand = buildAgentResumeLaunchCommand(
+    args.agent,
+    suppressedCommand,
+    args.prompt ? [...argv, args.prompt] : argv,
+    shell
+  )
   const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
   const agentCwd = args.providerSession.cwd
   const launchCommand =

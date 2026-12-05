@@ -26,6 +26,10 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { AGENT_SESSION_ACCOUNT_SWITCH_CONTINUATION_MESSAGE } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { isAgentStatusFresh } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -91,6 +95,7 @@ export function resolveAgentAccountRestartResumeStartup(
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
+    prompt: continueBusySessionPrompt(agent, entry, state.settings),
     // Both restart executors spawn in the tab's start folder.
     launchCwd:
       state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd ??
@@ -111,6 +116,21 @@ export function resolveAgentAccountRestartResumeStartup(
     // Main repins launch home only when the spawn names its resumed session; keep that identity with the account move.
     resumeProviderSession: providerSession
   }
+}
+
+function continueBusySessionPrompt(
+  agent: AccountRestartAgent,
+  entry: AgentStatusEntry | undefined,
+  settings: AppState['settings']
+): string | undefined {
+  return agent === 'claude' &&
+    entry?.state === 'working' &&
+    entry.workingMode !== 'monitoring' &&
+    !isAgentStatusHeldOpenByChildWork(entry) &&
+    isAgentStatusFresh(entry) &&
+    settings?.claudeAccountSwitchContinueBusySessions === true
+    ? AGENT_SESSION_ACCOUNT_SWITCH_CONTINUATION_MESSAGE
+    : undefined
 }
 
 /** Account-switch startup: Codex and Antigravity can relaunch fresh; Claude requires its recorded conversation. */
