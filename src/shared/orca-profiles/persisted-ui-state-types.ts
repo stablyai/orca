@@ -248,6 +248,8 @@ export type PersistedUIState = {
   codexTerminalServerIsolationNoticeSeen?: boolean
   /** Windows one-shot toast for Codex moving onto ~/.codex; set when shown, so absent means not yet seen. */
   codexSharedSettingsNoticeSeen?: boolean
+  /** One-shot toast suggesting cleanup of Codex history from deleted workspaces; set when shown. */
+  codexHistoryCleanupNoticeSeen?: boolean
   /** One-shot sidebar note announcing the reworked experimental worktree cards; set on first evaluation, so absent means not yet decided. */
   worktreeCardsUpdateNoticeSeen?: boolean
   /** One-shot sidebar note inviting Classic users to preview the experimental worktree cards; set when shown. */

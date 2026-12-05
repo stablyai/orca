@@ -1,4 +1,4 @@
-import { Globe, HardDrive } from 'lucide-react'
+import { Globe, HardDrive, History } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   isPerfNoticeOff,
@@ -42,6 +42,16 @@ export function PerfNoticeToggles({
         )}
         checked={!isPerfNoticeOff(settings, 'hidden-browser-tabs')}
         onToggle={() => toggle('hidden-browser-tabs')}
+      />
+      <NotificationSettingToggle
+        icon={<History className="size-4" />}
+        label={t('settings.notifications.perfNotices.codexHistory.label', 'Large Codex history')}
+        description={t(
+          'settings.notifications.perfNotices.codexHistory.description',
+          'Suggest deleting agent history with its workspace when Codex history takes up a lot of space.'
+        )}
+        checked={!isPerfNoticeOff(settings, 'codex-history')}
+        onToggle={() => toggle('codex-history')}
       />
     </>
   )

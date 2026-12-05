@@ -158,6 +158,15 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ codexSharedSettingsNoticeSeen: true }).catch(console.error)
         return { codexSharedSettingsNoticeSeen: true }
       }),
+    codexHistoryCleanupNoticeSeen: true,
+    markCodexHistoryCleanupNoticeSeen: () =>
+      set((s) => {
+        if (s.codexHistoryCleanupNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ codexHistoryCleanupNoticeSeen: true }).catch(console.error)
+        return { codexHistoryCleanupNoticeSeen: true }
+      }),
     worktreeCardsIntroNoticeSeen: true,
     markWorktreeCardsIntroNoticeSeen: () =>
       set((s) => {

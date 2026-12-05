@@ -258,6 +258,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       pluginsAlphaNoticeDismissed: z.boolean().optional(),
       codexTerminalServerIsolationNoticeSeen: z.boolean().optional(),
       codexSharedSettingsNoticeSeen: z.boolean().optional(),
+      codexHistoryCleanupNoticeSeen: z.boolean().optional(),
       worktreeCardsUpdateNoticeSeen: z.boolean().optional(),
       worktreeCardsIntroNoticeSeen: z.boolean().optional(),
       worktreeCardsV2IntroNoticeSeen: z.boolean().optional(),

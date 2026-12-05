@@ -88,14 +88,26 @@ function uniqueHostHomes(candidates: readonly (string | undefined)[]): string[] 
  */
 export async function listHostCodexRolloutHomeSources(
   settings: Pick<GlobalSettings, 'codexSessionSourceHome'>
-): Promise<{ homes: string[]; accounts: CodexAccountHomeCandidate[] }> {
+): Promise<{
+  homes: string[]
+  /** Owned host homes eligible for deletion (excludes import-only source homes). */
+  sweepHomes: string[]
+  protectedRoots: string[]
+  accounts: CodexAccountHomeCandidate[]
+}> {
+  const importFolder = resolveHostCodexSessionSourceHome(settings)
+  const sweepHomes = uniqueHostHomes([
+    dirname(codexHomeSessionsDir()),
+    getSystemCodexHomePath(),
+    resolveOrcaManagedCodexHomePath()
+  ])
   return {
-    homes: uniqueHostHomes([
-      dirname(codexHomeSessionsDir()),
-      getSystemCodexHomePath(),
-      resolveHostCodexSessionSourceHome(settings),
-      resolveOrcaManagedCodexHomePath()
-    ]),
+    homes: uniqueHostHomes([...sweepHomes, importFolder]),
+    sweepHomes,
+    protectedRoots:
+      importFolder && (isAbsolute(importFolder) || parseWslUncPath(importFolder))
+        ? [importFolder]
+        : [],
     accounts: [
       ...(await listAccountHomeCandidates(join(getOrcaUserDataPath(), 'codex-accounts'))),
       // A headless host keeps its own accounts under the user's home.

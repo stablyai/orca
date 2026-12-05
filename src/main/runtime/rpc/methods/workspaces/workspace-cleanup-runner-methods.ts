@@ -7,8 +7,10 @@ import {
 } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
 import { ensureWorkspaceCleanupRunner } from '../../../../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { reportClientUnsavedEditors } from '../../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
+import type { CodexHistoryDiskUsageScope } from '../../../../../shared/workspace-cleanup/codex-history-disk-usage'
 import {
   getCodexHistoryDiskUsage,
+  getDeletedWorkspaceCodexHistoryDiskUsage,
   releaseCodexHistoryDiskUsage
 } from '../../../../codex/history/disk-usage/codex-history-disk-usage'
 import { defineMethod, type RpcContext } from '../../core'
@@ -21,11 +23,16 @@ function codexHistoryConsumer(connectionId: string | undefined, consumerId: stri
 /** A window that reloads, crashes or disconnects never sends its release; its connection does. */
 async function readCodexHistoryDiskUsage(
   consumerId: string | undefined,
+  scope: CodexHistoryDiskUsageScope | undefined,
   { runtime, connectionId, signal }: RpcContext
 ): ReturnType<typeof getCodexHistoryDiskUsage> {
-  const settings = runtime.requireStore().getSettings()
+  const store = runtime.requireStore()
+  const read = (consumer?: string): ReturnType<typeof getCodexHistoryDiskUsage> =>
+    scope === 'deletedWorkspaces'
+      ? getDeletedWorkspaceCodexHistoryDiskUsage(store, consumer)
+      : getCodexHistoryDiskUsage(store.getSettings(), consumer)
   if (!consumerId) {
-    return getCodexHistoryDiskUsage(settings)
+    return read()
   }
   const consumer = codexHistoryConsumer(connectionId, consumerId)
   let waiting = true
@@ -34,7 +41,7 @@ async function readCodexHistoryDiskUsage(
       releaseCodexHistoryDiskUsage(consumer)
     }
   }
-  const usage = getCodexHistoryDiskUsage(settings, consumer)
+  const usage = read(consumer)
   const registration = runtime.registerOwnedSubscriptionCleanup(
     `codex-history-disk-usage:${consumer}`,
     release,
@@ -83,7 +90,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkspaceCleanupCodexHistoryDiskUsageParams,
-    handler: (params, ctx) => readCodexHistoryDiskUsage(params.consumerId, ctx)
+    handler: (params, ctx) => readCodexHistoryDiskUsage(params.consumerId, params.scope, ctx)
   }),
   defineMethod({
     name: 'workspaceCleanup.releaseCodexHistoryDiskUsage',

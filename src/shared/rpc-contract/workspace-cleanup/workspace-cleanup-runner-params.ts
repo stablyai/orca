@@ -26,10 +26,13 @@ export const WorkspaceCleanupReportUnsavedEditorsParams = lazyZodSchema(() =>
     .strict()
 )
 
-/** One settings view reading the host's Codex history size; the host stops a walk no view still waits for. */
+/** One view reading the host's Codex history size; the host stops a walk no reader still waits for. */
 export const WorkspaceCleanupCodexHistoryDiskUsageParams = lazyZodSchema(() =>
   z
-    .object({ consumerId: z.string().min(1).max(128).optional() })
+    .object({
+      consumerId: z.string().min(1).max(128).optional(),
+      scope: z.enum(['total', 'deletedWorkspaces']).optional()
+    })
     .strict()
     .default({})
 )

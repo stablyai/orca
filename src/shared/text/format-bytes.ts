@@ -1,6 +1,6 @@
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number, roundDown = false): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return '0 B'
   }
@@ -13,7 +13,10 @@ export function formatBytes(bytes: number): string {
   }
 
   // Why: rounding can carry into the next unit or precision band (1023.6 B, 9.996 KB).
-  let rounded = Number(value.toFixed(precisionFor(value, unitIndex)))
+  const scale = 10 ** precisionFor(value, unitIndex)
+  let rounded = roundDown
+    ? Math.floor(value * scale) / scale
+    : Number(value.toFixed(precisionFor(value, unitIndex)))
   if (rounded >= 1024 && unitIndex < BYTE_UNITS.length - 1) {
     rounded /= 1024
     unitIndex += 1
