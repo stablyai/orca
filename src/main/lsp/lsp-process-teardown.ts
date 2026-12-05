@@ -4,28 +4,13 @@ import {
   posixProcessGroupQuiet,
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
-import { WindowsKillOnCloseJob } from '../windows/windows-kill-on-close-job'
+import type { WindowsKillOnCloseJob } from '../windows/windows-kill-on-close-job'
 
 const DISPOSE_EXIT_TIMEOUT_MS = 500
 const DISPOSE_KILL_TIMEOUT_MS = 500
 
-/** Owns the Windows launcher and detached descendants before any can escape on early exit. */
-export function attachWindowsLspJob(
-  child: ChildProcessWithoutNullStreams
-): WindowsKillOnCloseJob | null {
-  if (process.platform !== 'win32' || child.pid === undefined) {
-    return null
-  }
-  const job = WindowsKillOnCloseJob.create()
-  if (!job) {
-    return null
-  }
-  if (!job.assign(child.pid)) {
-    job.terminate()
-    return null
-  }
-  return job
-}
+/** 'unverified': part of the tree may have outlived disposal, or nothing could confirm it exited. */
+export type LspTeardownResult = 'contained' | 'unverified'
 
 /** A POSIX launcher can exit while descendants in its process group keep running. */
 function processTreeGone(child: ChildProcessWithoutNullStreams): Promise<boolean> {
@@ -57,21 +42,28 @@ function waitForExit(child: ChildProcessWithoutNullStreams, timeoutMs: number): 
 export async function terminateLspProcess(
   child: ChildProcessWithoutNullStreams,
   job: WindowsKillOnCloseJob | null = null
-): Promise<void> {
-  if (job) {
+): Promise<LspTeardownResult> {
+  if (job && !job.unassigned) {
     await waitForExit(child, DISPOSE_EXIT_TIMEOUT_MS)
     // Terminate even if the root exited early, so detached Windows descendants are reaped too.
     job.terminate()
-    await waitForExit(child, DISPOSE_KILL_TIMEOUT_MS)
-    return
+    const exited = await waitForExit(child, DISPOSE_KILL_TIMEOUT_MS)
+    // A root assigned after it started could have started a child outside the job first.
+    return exited && job.heldFromStart ? 'contained' : 'unverified'
   }
-  if ((await waitForExit(child, DISPOSE_EXIT_TIMEOUT_MS)) && (await processTreeGone(child))) {
-    return
+  job?.terminate()
+  // Windows can't list what an exited root left behind, so a job-less tree is never verified.
+  const settled = async (timeoutMs: number): Promise<boolean> =>
+    (await waitForExit(child, timeoutMs)) && (await processTreeGone(child))
+  const verdict = (): LspTeardownResult =>
+    process.platform === 'win32' ? 'unverified' : 'contained'
+  if (await settled(DISPOSE_EXIT_TIMEOUT_MS)) {
+    return verdict()
   }
   await signalProcessTree(child, 'SIGTERM')
-  if ((await waitForExit(child, DISPOSE_KILL_TIMEOUT_MS)) && (await processTreeGone(child))) {
-    return
+  if (await settled(DISPOSE_KILL_TIMEOUT_MS)) {
+    return verdict()
   }
   await forceTerminateProcessTree(child)
-  await waitForExit(child, DISPOSE_KILL_TIMEOUT_MS)
+  return (await settled(DISPOSE_KILL_TIMEOUT_MS)) ? verdict() : 'unverified'
 }

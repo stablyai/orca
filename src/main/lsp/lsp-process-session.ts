@@ -254,7 +254,8 @@ export class LspProcessSession {
   }
 
   dispose(): Promise<void> {
-    return this.transport.dispose()
+    // The transport already logs a teardown it could not verify.
+    return this.transport.dispose().then(() => undefined)
   }
 
   private ensureInitialized(): Promise<void> {

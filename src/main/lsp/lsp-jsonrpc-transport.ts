@@ -1,5 +1,4 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { spawnProcess } from '@orca/process-host'
 import {
   encodeJsonRpcMessage,
   JsonRpcFrameDecoder,
@@ -9,7 +8,8 @@ import {
   type JsonRpcRequest,
   type JsonRpcResponse
 } from './lsp-jsonrpc-framing'
-import { attachWindowsLspJob, terminateLspProcess } from './lsp-process-teardown'
+import { spawnLspProcess } from './lsp-process-spawn'
+import { terminateLspProcess, type LspTeardownResult } from './lsp-process-teardown'
 import { LspStderrTail, LspTransportExitError } from './lsp-startup-failure'
 
 export type { JsonRpcId, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse }
@@ -62,11 +62,11 @@ export class LspJsonRpcTransport {
   private readonly onNotification: (message: JsonRpcNotification) => void
   private readonly decoder = new JsonRpcFrameDecoder()
   private child: ChildProcessWithoutNullStreams | null = null
-  private windowsJob: ReturnType<typeof attachWindowsLspJob> = null
+  private windowsJob: ReturnType<typeof spawnLspProcess>['job'] = null
   private nextRequestId = 1
   private pending = new Map<number, PendingRequest>()
   private disposed = false
-  private disposePromise: Promise<void> | null = null
+  private disposePromise: Promise<LspTeardownResult> | null = null
   private requestCount = 0
   private notificationCount = 0
   private readonly stderrTail = new LspStderrTail()
@@ -93,18 +93,17 @@ export class LspJsonRpcTransport {
   }
 
   start(): void {
-    const child = spawnProcess({
+    const { child, job } = spawnLspProcess({
       program: this.command,
       args: this.args,
       cwd: this.cwd,
       env: lspSpawnEnv(),
-      stdio: 'pipe',
       // Own POSIX process group so forced disposal takes launcher descendants (e.g. jdtls) too.
       detached: process.platform !== 'win32',
       timeoutMs: null
     })
     this.child = child
-    this.windowsJob = attachWindowsLspJob(child)
+    this.windowsJob = job
 
     child.stdout.on('data', (chunk: Buffer) => {
       this.decoder.push(chunk, (message) => this.handleMessage(message))
@@ -116,6 +115,9 @@ export class LspJsonRpcTransport {
       }
     })
     child.stderr.on('end', () => this.stderrTail.flush())
+    // Named-pipe stdio (Windows suspended start) can reset when the job ends; never let it throw.
+    child.stdout.on('error', (error) => this.failAfterExitGrace(error))
+    child.stderr.on('error', (error) => this.failAfterExitGrace(error))
     child.on('error', (error) => {
       if (child.pid === undefined) {
         // Spawn failed: there is no process left to shut down.
@@ -220,7 +222,8 @@ export class LspJsonRpcTransport {
     this.writeMessage(response)
   }
 
-  dispose(): Promise<void> {
+  /** Resolves 'unverified' when part of the server's process tree may have outlived it. */
+  dispose(): Promise<LspTeardownResult> {
     if (this.disposePromise) {
       return this.disposePromise
     }
@@ -228,14 +231,14 @@ export class LspJsonRpcTransport {
     return this.disposePromise
   }
 
-  private async runDispose(): Promise<void> {
+  private async runDispose(): Promise<LspTeardownResult> {
     // A failed or exited transport stops taking requests but still owns its process until reaped.
     const canShutDown = !this.disposed
     this.rejectPending(new Error('LSP session disposed'))
     const child = this.child
     if (!child) {
       this.disposed = true
-      return
+      return 'contained'
     }
     try {
       if (canShutDown) {
@@ -251,7 +254,11 @@ export class LspJsonRpcTransport {
         child.stdin.end()
       }
     }
-    await terminateLspProcess(child, this.windowsJob)
+    const result = await terminateLspProcess(child, this.windowsJob)
+    if (result === 'unverified') {
+      console.warn(`[lsp:${this.label}] could not confirm that the server's processes exited`)
+    }
+    return result
   }
 
   private writeMessage(message: JsonRpcMessage): void {

@@ -10,34 +10,40 @@ export class WindowsKillOnCloseJob {
   private ended = false
   /** The last spawn's root could not be put in the job, so its tree has no owner here. */
   unassigned = false
+  /** The last spawn's root joined the job before it ran, so no child it started can be outside. */
+  heldFromStart = false
 
   private constructor(
     private readonly api: WindowsJobObjectApi,
     private readonly job: unknown,
-    private readonly outsideCallerJob: boolean
+    private readonly startSuspended: boolean
   ) {}
 
-  /** outsideCallerJob starts each root suspended and outside Orca's own jobs (so a daemon's
-   *  kill-on-close host job never holds what a released tree left running), in a job that allows
-   *  breakaway, as outside Orca: installers keep working, and Git Bash's children (Git Bash asks
-   *  for breakaway for each one) leave the job and outlive its end. */
+  /** startSuspended starts each root suspended and outside Orca's own jobs (so a daemon's
+   *  kill-on-close host job never holds what a released tree left running), and lets it run only
+   *  once it is in this job. outsideCallerJob implies it and also allows breakaway, as outside
+   *  Orca: installers keep working, and Git Bash's children (Git Bash asks for breakaway for each
+   *  one) leave the job and outlive its end. */
   static create(
     api: WindowsJobObjectApi | null = windowsJobObjectApi(),
-    { outsideCallerJob = false }: { outsideCallerJob?: boolean } = {}
+    {
+      outsideCallerJob = false,
+      startSuspended = outsideCallerJob
+    }: { outsideCallerJob?: boolean; startSuspended?: boolean } = {}
   ): WindowsKillOnCloseJob | null {
     const job = api?.createKillOnCloseJob(outsideCallerJob) ?? null
-    return api && job !== null ? new WindowsKillOnCloseJob(api, job, outsideCallerJob) : null
+    return api && job !== null ? new WindowsKillOnCloseJob(api, job, startSuspended) : null
   }
 
   /** Assigns the root before it runs, or the moment it exists, before it can start children. */
   readonly spawn: ProviderProcessSpawner = (spec) => {
-    const started = this.outsideCallerJob
-      ? spawnSuspendedChildInJob(this.api, this.job, spec)
-      : null
+    const started = this.startSuspended ? spawnSuspendedChildInJob(this.api, this.job, spec) : null
     if (started) {
       this.unassigned = !started.assigned
+      this.heldFromStart = started.assigned
       return started.child
     }
+    this.heldFromStart = false
     const child = spawnProcess(spec)
     if (child.pid !== undefined) {
       // Same tick as the spawn: libuv holds the child's handle until the loop reaps its exit, so
