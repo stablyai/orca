@@ -128,7 +128,7 @@ such signal, so save as you go. A kept page holds its memory the whole time it i
 
 #### A panel in a tab
 
-A panel lives in the right sidebar unless its manifest says `"location": "tab"` (needs
+A panel lives in the right sidebar unless its manifest says `"placement": "tab"` (needs
 `engines.orca` `>=1.4.292`). A tab panel has the width of the central area: it is offered as an icon
 in the tab strip's `+` menu and in that menu's search, and it opens as a tab that can be dragged,
 split beside a terminal, closed, and that comes back after a restart. A workspace shows at most one
@@ -145,7 +145,7 @@ the panel is hidden while another tab of its group is in front.
         "title": "Board",
         "icon": "layers",
         "entry": "panel.html",
-        "location": "tab",
+        "placement": "tab",
         "scope": "workspace"
       }
     ],

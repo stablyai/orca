@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../installation/plugin-host-version'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import { parsePluginManifest } from '../manifest/plugin-manifest'
-import { PLUGIN_PANEL_LOCATION_SINCE } from '../manifest/plugin-schema-field-docs'
+import { PLUGIN_PANEL_PLACEMENT_SINCE } from '../manifest/plugin-schema-field-docs'
 
 const panel = { id: 'board', title: 'Board', entry: 'dist/board.html' }
-const tabPanel = { ...panel, location: 'tab' }
+const tabPanel = { ...panel, placement: 'tab' }
 const workspaceRead = [{ kind: 'workspace:read' }]
 
 function manifestWith(
@@ -18,7 +18,7 @@ function manifestWith(
     id: 'board',
     name: 'Board',
     version: '1.0.0',
-    engines: { orca: `>=${PLUGIN_PANEL_LOCATION_SINCE}` },
+    engines: { orca: `>=${PLUGIN_PANEL_PLACEMENT_SINCE}` },
     pluginApi: 1,
     contributes,
     capabilities
@@ -30,7 +30,7 @@ function errorOf(manifest: Record<string, unknown>): string | null {
   return parsed.ok ? null : parsed.error
 }
 
-describe('panel location and scope', () => {
+describe('panel placement and scope', () => {
   it('accepts a tab panel that works on a workspace and holds workspace:read', () => {
     const parsed = parsePluginManifest(
       manifestWith({ panels: [{ ...tabPanel, scope: 'workspace' }] }, workspaceRead)
@@ -38,7 +38,7 @@ describe('panel location and scope', () => {
     expect(parsed).toMatchObject({ ok: true })
     expect(parsed.ok && parsed.warnings).toBeUndefined()
     expect(parsed.ok && parsed.manifest.contributes.panels).toEqual([
-      { ...panel, location: 'tab', scope: 'workspace' }
+      { ...panel, placement: 'tab', scope: 'workspace' }
     ])
     // A global tab panel needs no capability.
     expect(errorOf(manifestWith({ panels: [{ ...tabPanel, scope: 'global' }] }))).toBeNull()
@@ -57,9 +57,9 @@ describe('panel location and scope', () => {
     expect(parsed.ok && parsed.manifest.contributes.statusBarItems).toEqual([item])
   })
 
-  it('refuses a location or a scope outside its list, naming the field', () => {
-    expect(errorOf(manifestWith({ panels: [{ ...panel, location: 'window' }] }))).toBe(
-      'contributes.panels[0].location: must be one of "sidebar", "tab"'
+  it('refuses a placement or a scope outside its list, naming the field', () => {
+    expect(errorOf(manifestWith({ panels: [{ ...panel, placement: 'window' }] }))).toBe(
+      'contributes.panels[0].placement: must be one of "sidebar", "tab"'
     )
     expect(errorOf(manifestWith({ panels: [{ ...tabPanel, scope: 'repo' }] }))).toBe(
       'contributes.panels[0].scope: must be one of "global", "workspace"'
@@ -69,12 +69,12 @@ describe('panel location and scope', () => {
   it('accepts scope on a sidebar panel, which warns and is told nothing', () => {
     for (const sidebar of [
       { ...panel, scope: 'workspace' },
-      { ...panel, location: 'sidebar', scope: 'global' }
+      { ...panel, placement: 'sidebar', scope: 'global' }
     ]) {
       const parsed = parsePluginManifest(manifestWith({ panels: [sidebar] }))
       expect(parsed).toMatchObject({ ok: true })
       expect(parsed.ok && parsed.warnings).toEqual([
-        'Panel "Board": scope applies only to a panel with location "tab". This sidebar panel is told nothing about the workspace.'
+        'Panel "Board": scope applies only to a panel with placement "tab". This sidebar panel is told nothing about the workspace.'
       ])
     }
   })
@@ -130,15 +130,15 @@ describe('status bar item panel', () => {
 describe('the release that reads panel placement', () => {
   it('is read by this build', () => {
     expect(
-      satisfiesOrcaEngineRange(PLUGIN_SCHEMA_NEWEST_SINCE, `>=${PLUGIN_PANEL_LOCATION_SINCE}`)
+      satisfiesOrcaEngineRange(PLUGIN_SCHEMA_NEWEST_SINCE, `>=${PLUGIN_PANEL_PLACEMENT_SINCE}`)
     ).toBe(true)
   })
 
   it('is the engine floor of a manifest that uses any of the three fields', () => {
-    expect(PLUGIN_PANEL_LOCATION_SINCE).toBe('1.4.292')
+    expect(PLUGIN_PANEL_PLACEMENT_SINCE).toBe('1.4.292')
     const older = { engines: { orca: '>=1.4.291' } }
     expect(errorOf({ ...manifestWith({ panels: [tabPanel] }), ...older })).toBe(
-      'engines.orca: must be at least >=1.4.292, because contributes.panels[0].location needs Orca 1.4.292'
+      'engines.orca: must be at least >=1.4.292, because contributes.panels[0].placement needs Orca 1.4.292'
     )
     expect(
       errorOf({ ...manifestWith({ panels: [{ ...panel, scope: 'global' }] }), ...older })

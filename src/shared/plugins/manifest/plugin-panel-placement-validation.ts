@@ -1,12 +1,12 @@
 import type { RefinementCtx } from 'zod'
 import {
   PLUGIN_PANEL_WORKSPACE_SCOPE_CAPABILITY,
-  type PluginPanelLocation,
+  type PluginPanelPlacement,
   type PluginPanelScope
 } from '../contributions/plugin-panel-placement'
 import { pluginPanelWarningLabel } from './plugin-panel-icon-fallback'
 
-type PlacedPanel = { location?: PluginPanelLocation; scope?: PluginPanelScope }
+type PlacedPanel = { placement?: PluginPanelPlacement; scope?: PluginPanelScope }
 
 type PanelPlacementManifest = {
   contributes: {
@@ -25,10 +25,10 @@ export function pluginPanelPlacementWarnings(
   panels: readonly (PlacedPanel & { title: string })[]
 ): string[] {
   return panels
-    .filter((panel) => panel.scope !== undefined && panel.location !== 'tab')
+    .filter((panel) => panel.scope !== undefined && panel.placement !== 'tab')
     .map(
       (panel) =>
-        `${pluginPanelWarningLabel(panel.title)}: scope applies only to a panel with location "tab". This sidebar panel is told nothing about the workspace.`
+        `${pluginPanelWarningLabel(panel.title)}: scope applies only to a panel with placement "tab". This sidebar panel is told nothing about the workspace.`
     )
 }
 
@@ -40,7 +40,7 @@ export function validatePluginPanelPlacement(
     (capability) => capability.kind === PLUGIN_PANEL_WORKSPACE_SCOPE_CAPABILITY
   )
   for (const [index, panel] of manifest.contributes.panels.entries()) {
-    if (panel.location === 'tab' && panel.scope === 'workspace' && !readsWorkspaces) {
+    if (panel.placement === 'tab' && panel.scope === 'workspace' && !readsWorkspaces) {
       ctx.addIssue({
         code: 'custom',
         path: ['contributes', 'panels', index, 'scope'],

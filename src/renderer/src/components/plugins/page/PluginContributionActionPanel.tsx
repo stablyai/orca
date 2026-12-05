@@ -7,7 +7,7 @@ import { showPluginPanel } from '@/lib/plugins/panels/show-plugin-panel'
 
 /** Leaves Settings for the workspace it came from and reveals the panel there. */
 export function openPluginPanelFromSettings(
-  panel: Pick<PluginHostPanel, 'tabKey' | 'title' | 'location'>
+  panel: Pick<PluginHostPanel, 'tabKey' | 'title' | 'placement'>
 ): void {
   const state = useAppStore.getState()
   // Why re-check: the store may have moved on since this rendered.

@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import { pluginIdSchema } from '../manifest/plugin-manifest-fields'
-import { pluginFieldDoc, PLUGIN_PANEL_LOCATION_SINCE } from '../manifest/plugin-schema-field-docs'
+import { pluginFieldDoc, PLUGIN_PANEL_PLACEMENT_SINCE } from '../manifest/plugin-schema-field-docs'
 
-/** Where a panel lives; an enum so a later place is additive. */
-export const PLUGIN_PANEL_LOCATIONS = ['sidebar', 'tab'] as const
-export type PluginPanelLocation = (typeof PLUGIN_PANEL_LOCATIONS)[number]
+/** Where a panel lives; an enum so a later place (a page) is additive. */
+export const PLUGIN_PANEL_PLACEMENTS = ['sidebar', 'tab'] as const
+export type PluginPanelPlacement = (typeof PLUGIN_PANEL_PLACEMENTS)[number]
 
 /** What a tab panel works on; the same two words as a command's `when`. */
 export const PLUGIN_PANEL_SCOPES = ['global', 'workspace'] as const
@@ -13,13 +13,13 @@ export type PluginPanelScope = (typeof PLUGIN_PANEL_SCOPES)[number]
 /** What a `workspace` panel must hold: the capability reading the focused workspace needs. */
 export const PLUGIN_PANEL_WORKSPACE_SCOPE_CAPABILITY = 'workspace:read'
 
-const SINCE = PLUGIN_PANEL_LOCATION_SINCE
+const SINCE = PLUGIN_PANEL_PLACEMENT_SINCE
 
 /** The panel contribution's placement fields. Why a function: no schema is built at module load. */
 export function pluginPanelPlacementFields() {
   return {
-    location: z
-      .enum(PLUGIN_PANEL_LOCATIONS)
+    placement: z
+      .enum(PLUGIN_PANEL_PLACEMENTS)
       .optional()
       .meta(
         pluginFieldDoc(

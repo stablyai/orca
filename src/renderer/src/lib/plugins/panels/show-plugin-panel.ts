@@ -7,7 +7,7 @@ import { useAppStore } from '@/store'
 import { isPluginTabPanel } from '@/store/plugins/panel-tabs/plugin-tab-panels'
 import type { AppState } from '@/store/types'
 
-export type ShownPluginPanel = Pick<PluginHostPanel, 'tabKey' | 'title' | 'location'>
+export type ShownPluginPanel = Pick<PluginHostPanel, 'tabKey' | 'title' | 'placement'>
 
 /** The tab a workspace has for a panel; a workspace holds one tab per panel. */
 export function findPluginPanelTab(

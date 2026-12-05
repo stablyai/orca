@@ -7,8 +7,8 @@ import {
 } from '../catalog/plugin-contribution-catalog'
 
 /** True for a panel its manifest places in a tab of the central area; the sidebar otherwise. */
-export function isPluginTabPanel(panel: { location?: string }): boolean {
-  return panel.location === 'tab'
+export function isPluginTabPanel(panel: { placement?: string }): boolean {
+  return panel.placement === 'tab'
 }
 
 /** Enabled plugins' panels that open as tabs. */

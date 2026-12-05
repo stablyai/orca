@@ -7,7 +7,7 @@ import { isPluginTabPanel } from '@/store/plugins/panel-tabs/plugin-tab-panels'
 
 /** `orca plugin shot` measures and resizes the right sidebar, which a tab panel is never in. */
 export const PLUGIN_VIEW_TAB_PANEL_SHOT_MESSAGE =
-  'This panel opens in a tab (its manifest sets location "tab"), which `orca plugin shot` does not capture yet. `orca plugin open` shows it.'
+  'This panel opens in a tab (its manifest sets placement "tab"), which `orca plugin shot` does not capture yet. `orca plugin open` shows it.'
 
 /** The installed panel behind a tab key when its manifest places it in a tab; null otherwise. */
 export function findPluginViewTabPanel(

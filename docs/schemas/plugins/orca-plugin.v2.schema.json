@@ -649,7 +649,7 @@
             "keep"
           ]
         },
-        "location": {
+        "placement": {
           "description": "Where the panel lives. `sidebar` (default) is the right sidebar. `tab` is a tab in the central area of a workspace: the panel is offered in the tab strip's `+` menu, its `title` and `icon` are also the tab's, and a workspace shows at most one tab of it. A panel lives in one place.",
           "x-orca-since": "1.4.292",
           "examples": [

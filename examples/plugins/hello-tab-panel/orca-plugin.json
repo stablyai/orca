@@ -14,7 +14,7 @@
         "title": "Hello Board",
         "icon": "layers",
         "entry": "panel.html",
-        "location": "tab",
+        "placement": "tab",
         "scope": "workspace"
       }
     ],
