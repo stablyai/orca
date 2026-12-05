@@ -67,9 +67,10 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
       }
     })
   }
-  const label = t('tabWindow.chip', '{{count}} tab in {{window}}', {
+  const label = t('tabWindow.chip', '{{count}} tabs in {{window}}', {
     count: split.tabIds.length,
-    window: windowLabel
+    window: windowLabel,
+    defaultValue_one: '{{count}} tab in {{window}}'
   })
 
   return (
