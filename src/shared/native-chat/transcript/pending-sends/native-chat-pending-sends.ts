@@ -124,7 +124,7 @@ function gluedCandidateRows(
   const newerRowIds = newer.map(
     (entry) => new Set(rowsOf(messagesAfterPendingBoundary(messages, entry)).map((row) => row.id))
   )
-  // Every candidate follows the oldest send, which always starts the run.
+  // Candidates follow the oldest send's boundary; each send's own boundary still gates it.
   return rowsOf(messagesAfterPendingBoundary(messages, oldest)).map((row) => {
     const representablePendingIndices = new Set([0])
     newerRowIds.forEach((ids, index) => {

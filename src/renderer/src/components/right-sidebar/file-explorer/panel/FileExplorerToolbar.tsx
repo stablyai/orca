@@ -72,7 +72,7 @@ export function FileExplorerToolbar({
   const t = useTranslate()
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
   return (
-    <div className="flex h-8 min-h-8 items-center gap-2 border-b border-border px-2">
+    <div className="flex h-7 min-h-7 items-center gap-1.5 px-2">
       <span
         className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
         title={repoName}

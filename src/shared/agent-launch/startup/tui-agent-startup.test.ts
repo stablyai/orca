@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentStartupPlan } from './tui-agent-startup'
-import type { AgentStartupShell } from './tui-agent-startup-shell'
+import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 
 function promptLaunch(
@@ -64,5 +64,15 @@ describe('argv prompt separator (#48072)', () => {
     expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'happy')).toBe(
       "happy '--disallowedTools' 'Agent' 'Reply OK'"
     )
+  })
+})
+
+describe('PowerShell typographic single quotes (#57253)', () => {
+  it('reads a doubled typographic quote inside a single-quoted literal as one', () => {
+    const parsed = tokenizeStartupCommand(
+      "'Bob\u2019\u2019s \u2018\u2018x\u201A\u201A\u201B\u201B'",
+      'powershell'
+    )
+    expect(parsed.ok && parsed.tokens).toEqual(['Bob\u2019s \u2018x\u201A\u201B'])
   })
 })

@@ -518,7 +518,7 @@ it('refuses an unpinned relayed install and skips work for stale updater request
     pairing: { v: 2, endpoint: 'ws://127.0.0.1:6769', deviceToken: 'tok_1', publicKeyB64: 'pub_1' }
   }
   const reply = vi.fn<(frame: string) => void>()
-  const socket = { send: vi.fn(() => true), close: () => {} }
+  const socket = { send: vi.fn(() => true), sendBinary: () => false, close: () => {} }
   const link = new RelayLink(
     host.environmentId,
     {
