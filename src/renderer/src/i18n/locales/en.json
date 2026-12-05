@@ -26276,7 +26276,16 @@
       "loadFailedDescription": "Check the connection to this host, then try again.",
       "retry": "Try again",
       "unavailableTitle": "Bookmarks need a newer host",
-      "unavailableDescription": "Update Orca on the computer this client is paired with to bookmark sessions."
+      "unavailableDescription": "Update Orca on the computer this client is paired with to bookmark sessions.",
+      "paletteTitle": "Toggle Bookmark for This Chat",
+      "paletteDescription": "Keep the active chat in Session History’s Bookmarks, or remove it.",
+      "noSavedConversation": "This chat has no saved conversation in Session History yet.",
+      "verbs": {
+        "bookmark": "bookmark",
+        "bookmarkChat": "bookmark chat",
+        "unbookmark": "remove bookmark",
+        "save": "save chat"
+      }
     }
   },
   "common": {

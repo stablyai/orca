@@ -41,10 +41,18 @@ async function saveBookmark(session: AiVaultSession, bookmarked: boolean): Promi
 /**
  * Removing offers Undo once the host has dropped it: in the Bookmarks scope the row leaves at once.
  * Undo writes only to the host that removed it, since a web client can be re-paired meanwhile.
+ * `announceAdd` confirms an add made away from History, where no row shows the new mark.
  */
-export function toggleAiVaultSessionBookmark(session: AiVaultSession): void {
+export function toggleAiVaultSessionBookmark(
+  session: AiVaultSession,
+  options: { announceAdd?: boolean } = {}
+): void {
   if (!isAiVaultSessionBookmarked(session)) {
-    void saveBookmark(session, true)
+    void saveBookmark(session, true).then((added) => {
+      if (added && options.announceAdd) {
+        toast(translate('aiVault.bookmarks.bookmarked', 'Bookmarked'))
+      }
+    })
     return
   }
   const removedFrom = aiVaultSessionBookmarkHost()

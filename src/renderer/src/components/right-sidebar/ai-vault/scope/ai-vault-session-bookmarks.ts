@@ -97,6 +97,10 @@ export function refreshAiVaultSessionBookmarks(): Promise<void> {
   return store().refresh()
 }
 
+export function readAiVaultSessionBookmarkStatus(): AiVaultBookmarkSnapshot['status'] {
+  return store().getSnapshot().status
+}
+
 export function isAiVaultSessionBookmarked(session: AiVaultSession): boolean {
   return store().getSnapshot().keys.has(aiVaultBookmarkKey(session))
 }
