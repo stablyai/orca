@@ -11,7 +11,11 @@ import {
   writeAntigravityTranscript
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { createAntigravityWorkspaceResolver } from './session-scanner-antigravity-history'
-import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
+import {
+  antigravityHomePathsForScanRoot,
+  antigravitySummariesDbPath,
+  antigravityWorkspacePath
+} from './session-scanner-antigravity-metadata'
 import {
   createAntigravitySummaryWorkspaceLookup,
   readLocalAntigravitySummaryWorkspaces
@@ -349,5 +353,34 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
         '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.gemini\\antigravity\\history.jsonl'
       )
     ).toBe('\\\\wsl.localhost\\Ubuntu\\home\\dev\\.gemini\\antigravity\\conversation_summaries.db')
+  })
+
+  it('treats the scanned install\u2019s own home as home, including a WSL share\u2019s guest home', () => {
+    expect(
+      antigravityHomePathsForScanRoot(
+        '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.gemini\\antigravity-cli\\conversation_summaries.db'
+      )
+    ).toEqual(['/home/ada'])
+    expect(
+      antigravityHomePathsForScanRoot(
+        '\\\\wsl$\\Debian\\home\\ada\\.gemini\\antigravity\\conversation_summaries.db'
+      )
+    ).toEqual(['/home/ada'])
+    expect(
+      antigravityHomePathsForScanRoot(
+        'C:\\Users\\ada\\.gemini\\antigravity-cli\\conversation_summaries.db'
+      )
+    ).toEqual(['C:\\Users\\ada'])
+    expect(
+      antigravityHomePathsForScanRoot('/home/ada/.gemini/antigravity-cli/conversation_summaries.db')
+    ).toEqual(['/home/ada'])
+    expect(antigravityHomePathsForScanRoot('/tmp/elsewhere.db')).toEqual([])
+
+    expect(
+      antigravityWorkspacePath(['file:///home/ada', 'file:///home/ada/repo'], ['/home/ada'])
+    ).toBe('/home/ada/repo')
+    expect(
+      antigravityWorkspacePath(['file:///home/ada/repo', 'file:///home/ada'], ['/home/ada'])
+    ).toBe('/home/ada/repo')
   })
 })

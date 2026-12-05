@@ -118,9 +118,22 @@ function workspaceUriPath(uri: unknown): string | undefined {
 /** A launcher that ran from its own scratch dir records that dir beside the folders it was given. */
 const SCRATCH_DIR_RE = /[\\/](?:tmp|temp)(?=[\\/]|$)/i
 
-function isScratchOrHomePath(path: string): boolean {
+/** The home folder a scanned Antigravity install recorded its URIs from: a WSL share's guest path, not the UNC one. */
+export function antigravityHomePathsForScanRoot(dbPath: string): string[] {
+  const home = /^(.*?)[\\/]\.gemini[\\/]/i.exec(dbPath)?.[1]
+  if (!home) {
+    return []
+  }
+  const guest = /^[\\/]{2}(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/](.+)$/i.exec(home)?.[1]
+  return [guest ? `/${guest.replace(/\\/g, '/')}` : home]
+}
+
+function isScratchOrHomePath(path: string, homePaths: readonly string[]): boolean {
   const normalized = normalizeRuntimePathForComparison(path)
   if (normalized === normalizeRuntimePathForComparison(homedir())) {
+    return true
+  }
+  if (homePaths.some((home) => normalizeRuntimePathForComparison(home) === normalized)) {
     return true
   }
   const scratch = normalizeRuntimePathForComparison(tmpdir())
@@ -128,7 +141,10 @@ function isScratchOrHomePath(path: string): boolean {
 }
 
 /** `agy` records the launcher's cwd first and adds extras (a scratch bridge dir, the home folder) beside it. */
-export function antigravityWorkspacePath(uris: unknown): string | undefined {
+export function antigravityWorkspacePath(
+  uris: unknown,
+  homePaths: readonly string[] = []
+): string | undefined {
   if (!Array.isArray(uris)) {
     return undefined
   }
@@ -136,7 +152,7 @@ export function antigravityWorkspacePath(uris: unknown): string | undefined {
     .slice(0, MAX_WORKSPACE_URI_ENTRIES)
     .map(workspaceUriPath)
     .filter((path) => path !== undefined)
-  return paths.find((path) => !isScratchOrHomePath(path)) ?? paths[0]
+  return paths.find((path) => !isScratchOrHomePath(path, homePaths)) ?? paths[0]
 }
 
 export function antigravityMetadataTitles(metadata: string | null): Map<string, string> {
