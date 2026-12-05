@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useFocusEffect } from 'expo-router'
+import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { FileShareRefusedError } from '../../platform/file-sharing/file-sharer-contract'
 import { useFileSharer } from '../../platform/file-sharing/file-sharer'
@@ -16,13 +18,27 @@ export function useMobileFileExplorerShare(
   const sharer = useFileSharer()
   // The row whose file is downloading; its sheet row spins until the share sheet is up.
   const [sharing, setSharing] = useState<string | null>(null)
-  const pending = useRef<object | null>(null)
+  const [, refreshActions] = useState(0)
+  const scopeRef = useRef({ key: scope, generation: 0 })
+  if (scopeRef.current.key !== scope) {
+    scopeRef.current = { key: scope, generation: 0 }
+  }
+  const scopeToken = scopeRef.current
+  const renderedGeneration = scopeToken.generation
+  const pending = useRef<{ scope: typeof scopeToken } | null>(null)
+  const active = useRef(true)
 
   const share = (node: Pick<TreeNode, 'name' | 'relativePath'>, onShown: () => void) => {
-    if (!sharer || pending.current) {
+    if (
+      !sharer ||
+      pending.current ||
+      !active.current ||
+      scopeToken.generation !== renderedGeneration ||
+      scopeRef.current !== scopeToken
+    ) {
       return
     }
-    const attempt = {}
+    const attempt = { scope: scopeToken }
     pending.current = attempt
     setSharing(node.relativePath)
     void sharer.share({ worktreeId, relativePath: node.relativePath }).then(
@@ -60,23 +76,41 @@ export function useMobileFileExplorerShare(
   })
   useEffect(
     () => () => {
-      if (pending.current) {
+      scopeToken.generation++
+      if (pending.current?.scope === scopeToken) {
         pending.current = null
         setSharing(null)
         sharerRef.current?.cancel()
       }
     },
-    [scope]
+    [scopeToken]
   )
 
   // Closing the sheet while the file downloads abandons it, so no share sheet opens later.
   const cancel = () => {
-    if (pending.current) {
+    scopeToken.generation++
+    refreshActions((version) => version + 1)
+    if (pending.current?.scope === scopeToken) {
       pending.current = null
       setSharing(null)
       sharer?.cancel()
     }
   }
+
+  const cancelRef = useRef(cancel)
+  useEffect(() => {
+    cancelRef.current = cancel
+  })
+  useFocusEffect(
+    useCallback(() => {
+      active.current = true
+      return () => {
+        active.current = false
+        cancelRef.current()
+      }
+    }, [])
+  )
+  useEffect(() => onPageAppInactive(() => cancelRef.current()), [])
 
   return sharer ? { sharing, share, cancel } : null
 }

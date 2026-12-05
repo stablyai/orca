@@ -9,6 +9,7 @@ import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-hando
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 import type { MobileFilePreviewSource } from './mobile-file-preview-request'
+import { useMobileDocumentArtifactShare } from '../sharing/use-mobile-document-artifact-share'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
@@ -48,6 +49,22 @@ export function MobileFilePreviewMoreButton({ source, preview, draft, ...props }
   const moreRef = useRef<HostInstance>(null)
   const [open, setOpen] = useState(false)
   const loaded = preview.status === 'ready' && 'content' in preview ? preview : null
+  const artifact = useMobileDocumentArtifactShare({
+    scope: JSON.stringify([
+      props.params.hostId,
+      props.params.executionHost,
+      props.params.worktreeId,
+      props.path
+    ]),
+    worktreeId: props.params.worktreeId,
+    executionHostId: props.params.executionHost,
+    path: props.params.absolutePath || props.path,
+    name: props.name,
+    content: draft ?? loaded?.content ?? null,
+    truncated: draft === null && loaded?.truncated === true,
+    client: props.client,
+    showToast: props.showToast
+  })
   const actions = useMobileFilePreviewActions({
     ...props,
     worktreeId: source?.source === 'worktree' ? source.worktreeId : undefined,
@@ -66,9 +83,10 @@ export function MobileFilePreviewMoreButton({ source, preview, draft, ...props }
       <PullDownMenu
         visible={open}
         anchorRef={moreRef}
-        groups={[actions]}
+        groups={[[...actions, ...(artifact.action ? [artifact.action] : [])]]}
         onClose={() => setOpen(false)}
       />
+      {artifact.sheet}
     </>
   )
 }
@@ -168,7 +186,11 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
       ? [
           {
             id: 'share',
-            label: t('files.fileExplorerRowActions.share', 'Share'),
+            label: t('files.documentSharing.shareFile', 'Share / Save to device'),
+            disabled: options.unsaved,
+            hint: options.unsaved
+              ? t('files.filePreviewActions.saveFirst', 'Save your changes first')
+              : undefined,
             icon: Share,
             loading: sharing.sharing !== null,
             // The share sheet opens over the page; the menu goes first, as iOS can't stack them.

@@ -2585,6 +2585,22 @@
       "discard": "Discard",
       "restore": "Restore",
       "copyMyEdits": "Copy my edits"
+    },
+    "documentSharing": {
+      "shareFile": "Share / Save to device",
+      "artifact": "Share as artifact",
+      "publicNotice": "Anyone with the link can view this document. A shared copy is uploaded only when you generate or update the link.",
+      "copyLink": "Copy link",
+      "generateLink": "Generate public link",
+      "updateCopy": "Update shared copy",
+      "linkCopied": "Link copied",
+      "signIn": "Sign in to Orca on the connected computer, then try again.",
+      "enableSharing": "Artifact sharing is disabled on the connected computer. Check its Artifacts settings.",
+      "updateHost": "Update Orca on the connected computer to share document links.",
+      "failed": "Could not share this artifact. Try again.",
+      "completeOnly": "Open the complete document before sharing an artifact.",
+      "tooLarge": "This document is too large to publish from the phone. Share the file instead.",
+      "configureHost": "Configure Orca Cloud on the connected computer, then try again."
     }
   },
   "session": {
