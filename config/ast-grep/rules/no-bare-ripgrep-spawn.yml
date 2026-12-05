@@ -1,0 +1,43 @@
+# Ripgrep must come from the bundled binary, never a PATH/cwd lookup.
+# The TSX document below mirrors the TypeScript one; keep them in sync.
+id: no-bare-ripgrep-spawn
+language: typescript
+severity: error
+message: A bare 'rg' is resolved from the spawn cwd before PATH on Windows, and the user may have no rg at all. Spawn spawnBundledRipgrep (main) or resolveRelayRipgrepCommand (relay).
+files:
+  - src/**
+ignores:
+  - '**/*.test.*'
+  - '**/__tests__/**'
+rule:
+  kind: string
+  regex: '^.(?i:rg(\.exe)?).$'
+  nthChild: 1
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        regex: '(^|\.)(spawn|spawnSync|execFile|execFileSync|execFileAsync|runProcess|spawnProcess)$'
+---
+id: no-bare-ripgrep-spawn-tsx
+language: tsx
+severity: error
+message: A bare 'rg' is resolved from the spawn cwd before PATH on Windows, and the user may have no rg at all. Spawn spawnBundledRipgrep (main) or resolveRelayRipgrepCommand (relay).
+files:
+  - src/**
+ignores:
+  - '**/*.test.*'
+  - '**/__tests__/**'
+rule:
+  kind: string
+  regex: '^.(?i:rg(\.exe)?).$'
+  nthChild: 1
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        regex: '(^|\.)(spawn|spawnSync|execFile|execFileSync|execFileAsync|runProcess|spawnProcess)$'

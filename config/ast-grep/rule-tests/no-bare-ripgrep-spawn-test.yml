@@ -1,0 +1,16 @@
+id: no-bare-ripgrep-spawn
+valid:
+  - "spawnBundledRipgrep(['--files'], { cwd })"
+  - "splitSearchGlobPatterns(opts.includePattern, 'rg')"
+  - "spawn(command, ['rg'])"
+invalid:
+  - "spawn('rg', ['--files'], { cwd })"
+  - "execFileSync('rg.exe', args)"
+  - "childProcess.spawn('rg', args)"
+  - "runProcess('rg', args, options)"
+---
+id: no-bare-ripgrep-spawn-tsx
+valid:
+  - "spawnBundledRipgrep([])"
+invalid:
+  - 'spawn("rg", [])'
