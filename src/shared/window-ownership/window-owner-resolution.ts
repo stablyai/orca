@@ -2,7 +2,7 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
-import { isNonProjectWorkspaceRow, type ProjectRef } from './project-membership-roots'
+import { isNonProjectWorkspaceRow, type WorkspaceMembershipRoots } from './project-membership-roots'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
@@ -13,10 +13,6 @@ import {
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
 } from './window-claims'
-
-/** Reusable empty roots map for callers that skip lineage resolution when no project claim exists. */
-export const EMPTY_PROJECT_MEMBERSHIP_ROOTS: ReadonlyMap<WorkspaceIdentity, ProjectRef | null> =
-  new Map()
 
 export type OwnershipWorkspaceRow = {
   readonly id: string
@@ -65,21 +61,23 @@ export function ownerByWorkspaceRecord(
 /**
  * Pure ownership resolution (entries only for non-main owners):
  * 1. Matching workspace claim (when non-archived and instanceId agrees if both are known).
- * 2. Else, if non-archived worktree whose lineage root is a worktree in a claimed project, that project window.
- * 3. Else main (omitted).
+ * 2. Else, if non-archived workspace whose ancestor path reaches a claimed bot home (including the home itself), that bot window.
+ * 3. Else, if non-archived worktree whose lineage root is a worktree in a claimed project, that project window.
+ * 4. Else main (omitted).
  *
- * `workspaces` and `rootProjectByIdentity` must come from the same unfiltered rows revision (pass
- * `EMPTY_PROJECT_MEMBERSHIP_ROOTS` when `hasProjectClaim(windowClaims)` is false).
+ * `workspaces` and `membershipRoots` must come from the same unfiltered rows revision (pass
+ * `EMPTY_WORKSPACE_MEMBERSHIP_ROOTS` when `hasMembershipClaim(windowClaims)` is false).
  */
 export function desiredOwners(
   windowClaims: readonly WindowClaims[],
   workspaces: Iterable<OwnershipWorkspaceRow>,
-  rootProjectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
+  membershipRoots: WorkspaceMembershipRoots
 ): Map<WorkspaceIdentity, string> {
   const workspaceClaimsByIdentity = new Map<
     WorkspaceIdentity,
     { readonly windowKey: string; readonly claim: WorkspaceWindowClaim }
   >()
+  const botOwnerByHome = new Map<WorkspaceIdentity, string>()
   const projectOwnerByIdentity = new Map<ProjectIdentity, string>()
 
   for (const entry of windowClaims) {
@@ -92,6 +90,11 @@ export function desiredOwners(
         if (!workspaceClaimsByIdentity.has(identity)) {
           workspaceClaimsByIdentity.set(identity, { windowKey: entry.windowKey, claim })
         }
+      } else if (claim.kind === 'bot') {
+        const homeIdentity = workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)
+        if (!botOwnerByHome.has(homeIdentity)) {
+          botOwnerByHome.set(homeIdentity, entry.windowKey)
+        }
       } else if (claim.kind === 'project') {
         const projectId = projectIdentityOf(claim.hostId, claim.repoId)
         if (!projectOwnerByIdentity.has(projectId)) {
@@ -102,10 +105,15 @@ export function desiredOwners(
   }
 
   const desired = new Map<WorkspaceIdentity, string>()
-  if (workspaceClaimsByIdentity.size === 0 && projectOwnerByIdentity.size === 0) {
+  if (
+    workspaceClaimsByIdentity.size === 0 &&
+    botOwnerByHome.size === 0 &&
+    projectOwnerByIdentity.size === 0
+  ) {
     return desired
   }
 
+  const { projectByIdentity, botHomeByIdentity } = membershipRoots
   const seenIdentities = new Set<WorkspaceIdentity>()
 
   for (const row of workspaces) {
@@ -116,6 +124,13 @@ export function desiredOwners(
     const identity = workspaceIdentityOf(host.id, row.id)
     seenIdentities.add(identity)
     if (row.isArchived) {
+      continue
+    }
+
+    // K1: a bot's home always resolves to its bot window (never split by a workspace claim on the home).
+    const directBotOwner = botOwnerByHome.get(identity)
+    if (directBotOwner !== undefined) {
+      desired.set(identity, directBotOwner)
       continue
     }
 
@@ -130,11 +145,20 @@ export function desiredOwners(
       continue
     }
 
+    if (botOwnerByHome.size > 0) {
+      const botHome = botHomeByIdentity.get(identity)
+      const botOwner = botHome !== undefined ? botOwnerByHome.get(botHome) : undefined
+      if (botOwner !== undefined) {
+        desired.set(identity, botOwner)
+        continue
+      }
+    }
+
     if (projectOwnerByIdentity.size === 0 || isNonProjectWorkspaceRow(row)) {
       continue
     }
 
-    const rootProject = rootProjectByIdentity.get(identity) ?? null
+    const rootProject = projectByIdentity.get(identity) ?? null
     if (!rootProject) {
       continue
     }
@@ -148,26 +172,50 @@ export function desiredOwners(
 
   // Keep claims for workspaces not present in the current listing (restore reserve, offline paired hosts, floating terminal).
   for (const [identity, { windowKey }] of workspaceClaimsByIdentity) {
-    if (!seenIdentities.has(identity)) {
+    if (!seenIdentities.has(identity) && !botOwnerByHome.has(identity)) {
       desired.set(identity, windowKey)
+    }
+  }
+  for (const [homeIdentity, windowKey] of botOwnerByHome) {
+    if (!seenIdentities.has(homeIdentity)) {
+      desired.set(homeIdentity, windowKey)
     }
   }
 
   return desired
 }
 
-/** Ordering hint for P4 persistence: the project window owning a nested workspace claim, else undefined. */
+/** Ordering hint for P4 persistence: the enclosing bot or project window of a nested workspace claim, else undefined. */
 export function parentWindowKeyOfClaim(
   claim: WindowClaim,
   windowClaims: readonly WindowClaims[],
-  rootProjectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>,
+  membershipRoots: WorkspaceMembershipRoots,
   selfWindowKey?: string
 ): string | undefined {
   if (claim.kind !== 'workspace') {
     return undefined
   }
-  const rootProject =
-    rootProjectByIdentity.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ?? null
+  const wsIdentity = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
+  const { projectByIdentity, botHomeByIdentity } = membershipRoots
+
+  const targetBotHome = botHomeByIdentity.get(wsIdentity)
+  if (targetBotHome !== undefined) {
+    for (const entry of windowClaims) {
+      if (entry.windowKey === MAIN_WINDOW_KEY || entry.windowKey === selfWindowKey) {
+        continue
+      }
+      for (const candidate of entry.claims) {
+        if (
+          candidate.kind === 'bot' &&
+          workspaceIdentityOf(candidate.hostId, candidate.homeWorkspaceKey) === targetBotHome
+        ) {
+          return entry.windowKey
+        }
+      }
+    }
+  }
+
+  const rootProject = projectByIdentity.get(wsIdentity) ?? null
   if (!rootProject) {
     return undefined
   }

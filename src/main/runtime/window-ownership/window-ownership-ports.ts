@@ -1,7 +1,7 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   ProjectMembershipInput,
-  ProjectRef
+  WorkspaceMembershipRoots
 } from '../../../shared/window-ownership/project-membership-roots'
 import type {
   PersistedOwnershipWindowRecord,
@@ -149,4 +149,4 @@ export type WindowOwnershipPorts = {
 
 export type PersistedRestoreSource = Promise<readonly PersistedOwnershipWindowRecord[]>
 
-export type ProjectRootLookup = ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
+export type ProjectRootLookup = WorkspaceMembershipRoots

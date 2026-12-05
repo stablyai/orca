@@ -253,7 +253,7 @@ export function closedWindowRecordOf(
   // W11: Reopen must not steal the floating terminal back from whichever window opened it since.
   const persistentClaims = claims.filter((claim) => !isFloatingTerminalWindowClaim(claim))
   const primary = persistentClaims[0]
-  if (!primary || (primary.kind === 'group' && !tabIds?.length)) {
+  if (!primary || primary.kind === 'bot' || (primary.kind === 'group' && !tabIds?.length)) {
     return null
   }
   return {

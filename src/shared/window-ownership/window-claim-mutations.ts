@@ -6,6 +6,7 @@ import { splitWorktreeId } from '../worktree/id'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
+  isFloatingTerminalWindowClaim,
   isTabWindowClaims,
   parseWindowClaim,
   projectIdentityOf,
@@ -24,6 +25,7 @@ export type WindowClaimMutationResult = {
 export type ItemGoneEvent =
   | { readonly kind: 'workspace'; readonly hostId: ExecutionHostId; readonly workspaceKey: string }
   | { readonly kind: 'project'; readonly hostId: ExecutionHostId; readonly repoId: string }
+  | { readonly kind: 'bot'; readonly hostId: ExecutionHostId; readonly homeWorkspaceKey: string }
 
 export type ClaimReconciliationRow = {
   readonly id: string
@@ -79,16 +81,54 @@ export function filterWindowClaims(
   return { windows: nextWindows, windowsToClose, affectedWindowKeys }
 }
 
-/** A group claim goes only to a window holding nothing but groups of its workspace; other claims never
- * go to a tab window (S3). */
+/** A group claim goes only to a tab window of its workspace (S3); a bot window holds one bot claim as
+ * claims[0], plus at most the floating terminal (B4, W11). */
 function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolean {
   if (claims.length === 0) {
     return true
   }
-  if (claim.kind !== 'group') {
-    return !isTabWindowClaims(claims)
+  if (claim.kind === 'group') {
+    return isTabWindowClaims([...claims, claim])
   }
-  return isTabWindowClaims([...claims, claim])
+  if (isTabWindowClaims(claims)) {
+    return false
+  }
+  if (claim.kind === 'bot') {
+    return claims[0]?.kind === 'bot' && claimItemIdentity(claims[0]) === claimItemIdentity(claim)
+  }
+  if (claims[0]?.kind === 'bot') {
+    return isFloatingTerminalWindowClaim(claim)
+  }
+  return true
+}
+
+/** True when `existing` in another window conflicts with assigning `incoming` (same item, or a bot claim
+ * evicting a workspace claim on the bot's home so a bot can never split across two windows — K1). */
+function claimConflictsWith(existing: WindowClaim, incoming: WindowClaim): boolean {
+  if (claimItemIdentity(existing) === claimItemIdentity(incoming)) {
+    return true
+  }
+  return (
+    incoming.kind === 'bot' &&
+    existing.kind === 'workspace' &&
+    workspaceIdentityOf(existing.hostId, existing.workspaceKey) ===
+      workspaceIdentityOf(incoming.hostId, incoming.homeWorkspaceKey)
+  )
+}
+
+function hasBotClaimOnWorkspace(
+  windows: readonly WindowClaims[],
+  hostId: ExecutionHostId,
+  workspaceKey: string
+): boolean {
+  const targetHome = workspaceIdentityOf(hostId, workspaceKey)
+  return windows.some((entry) =>
+    entry.claims.some(
+      (claim) =>
+        claim.kind === 'bot' &&
+        workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey) === targetHome
+    )
+  )
 }
 
 /** Exclusively assign a claim to a non-main window, moving it out of any previous holder. */
@@ -103,6 +143,13 @@ export function assignWindowClaim(
   const normalizedClaim = parseWindowClaim(claim)
   const targetEntry = windows.find((entry) => entry.windowKey === targetWindowKey)
   if (!normalizedClaim || !admitsClaim(targetEntry?.claims ?? [], normalizedClaim)) {
+    return { windows, windowsToClose: [], affectedWindowKeys: [] }
+  }
+  // K1 / B7: a workspace claim on a bot's home cannot coexist with the bot claim.
+  if (
+    normalizedClaim.kind === 'workspace' &&
+    hasBotClaimOnWorkspace(windows, normalizedClaim.hostId, normalizedClaim.workspaceKey)
+  ) {
     return { windows, windowsToClose: [], affectedWindowKeys: [] }
   }
   const targetItemId = claimItemIdentity(normalizedClaim)
@@ -123,14 +170,15 @@ export function assignWindowClaim(
       affected.add(entry.windowKey)
       continue
     }
-    const existingIndex = entry.claims.findIndex((c) => claimItemIdentity(c) === targetItemId)
-    if (existingIndex === -1) {
+    const hasConflict = entry.claims.some((c) => claimConflictsWith(c, normalizedClaim))
+    if (!hasConflict) {
       nextWindows.push(entry)
       continue
     }
     affected.add(entry.windowKey)
-    const kept = entry.claims.filter((_, idx) => idx !== existingIndex)
-    if (closesAfterDrop(entry.claims, kept, existingIndex === 0)) {
+    const primaryDropped = claimConflictsWith(entry.claims[0], normalizedClaim)
+    const kept = entry.claims.filter((c) => !claimConflictsWith(c, normalizedClaim))
+    if (closesAfterDrop(entry.claims, kept, primaryDropped)) {
       windowsToClose.push(entry.windowKey)
     } else {
       nextWindows.push({ windowKey: entry.windowKey, claims: kept })
@@ -160,7 +208,11 @@ export function releaseWindowClaims(
   })
 }
 
-/** Drop claims invalidated by a workspace disappearing/archiving or a repo being removed. */
+function claimWorkspaceKey(claim: Exclude<WindowClaim, { kind: 'project' }>): string {
+  return claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
+}
+
+/** Drop claims invalidated by a workspace disappearing/archiving, a repo being removed, or a bot going away. */
 export function dropClaimsForItemGone(
   windows: readonly WindowClaims[],
   event: ItemGoneEvent
@@ -170,7 +222,16 @@ export function dropClaimsForItemGone(
     return filterWindowClaims(
       windows,
       (claim) =>
-        claim.kind !== 'project' && workspaceIdentityOf(claim.hostId, claim.workspaceKey) === goneId
+        claim.kind !== 'project' &&
+        workspaceIdentityOf(claim.hostId, claimWorkspaceKey(claim)) === goneId
+    )
+  }
+  if (event.kind === 'bot') {
+    const goneId = workspaceIdentityOf(event.hostId, event.homeWorkspaceKey)
+    return filterWindowClaims(
+      windows,
+      (claim) =>
+        claim.kind === 'bot' && workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey) === goneId
     )
   }
   const goneProjectId = projectIdentityOf(event.hostId, event.repoId)
@@ -178,10 +239,18 @@ export function dropClaimsForItemGone(
     if (claim.kind === 'project') {
       return projectIdentityOf(claim.hostId, claim.repoId) === goneProjectId
     }
+    if (claim.kind === 'bot') {
+      return false
+    }
     return (
       claim.hostId === event.hostId && splitWorktreeId(claim.workspaceKey)?.repoId === event.repoId
     )
   })
+}
+
+/** Drop every bot claim in one mutation (for example when Bots is turned off). */
+export function dropAllBotClaims(windows: readonly WindowClaims[]): WindowClaimMutationResult {
+  return filterWindowClaims(windows, (claim) => claim.kind === 'bot')
 }
 
 /** Drop claims contradicted by a known row: an archived workspace's, or a workspace claim whose row was
@@ -201,7 +270,7 @@ export function pruneStaleClaimsForRows(
     if (claim.kind === 'project') {
       return false
     }
-    const row = rowByIdentity.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+    const row = rowByIdentity.get(workspaceIdentityOf(claim.hostId, claimWorkspaceKey(claim)))
     if (!row) {
       return false
     }

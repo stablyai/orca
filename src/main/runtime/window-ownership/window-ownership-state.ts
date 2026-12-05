@@ -1,13 +1,17 @@
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
-import { resolveProjectMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
+import {
+  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
+  resolveWorkspaceMembershipRoots
+} from '../../../shared/window-ownership/project-membership-roots'
 import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
+  claimedBotHomesOf,
   cloneWindowClaim,
   encodeWindowOwnershipPayload,
-  hasProjectClaim,
+  hasMembershipClaim,
   isFloatingTerminalWindowClaim,
   type ClaimItemIdentity,
   type WindowClaim,
@@ -18,7 +22,6 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import {
-  EMPTY_PROJECT_MEMBERSHIP_ROOTS,
   desiredOwners,
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
@@ -108,9 +111,9 @@ export class WindowOwnershipState {
     return this.applied.size > 0 || this.appliedGroups.size > 0
   }
 
-  hasProjectClaims(): boolean {
+  hasMembershipClaims(): boolean {
     for (const claims of this.claimsByWindow.values()) {
-      if (claims.some((claim) => claim.kind === 'project')) {
+      if (claims.some((claim) => claim.kind === 'project' || claim.kind === 'bot')) {
         return true
       }
     }
@@ -230,9 +233,9 @@ export class WindowOwnershipState {
     readonly diff: WorkspaceOwnerDiff
   } {
     const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    const roots = hasProjectClaim(windows)
-      ? resolveProjectMembershipRoots(membershipInput)
-      : EMPTY_PROJECT_MEMBERSHIP_ROOTS
+    const roots = hasMembershipClaim(windows)
+      ? resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(windows))
+      : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
     const desired = desiredOwners(windows, rows, roots)
     const diff = diffWorkspaceOwners(this.applied, desired)
     return { rows, roots, desired, diff }
@@ -242,11 +245,11 @@ export class WindowOwnershipState {
     ports: WindowOwnershipPorts,
     windows: readonly WindowClaims[]
   ): ProjectRootLookup {
-    if (!hasProjectClaim(windows)) {
-      return EMPTY_PROJECT_MEMBERSHIP_ROOTS
+    if (!hasMembershipClaim(windows)) {
+      return EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
     }
     const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    return resolveProjectMembershipRoots(membershipInput)
+    return resolveWorkspaceMembershipRoots(membershipInput, claimedBotHomesOf(windows))
   }
 
   persistWindowPayload(

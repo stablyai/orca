@@ -24,8 +24,12 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { agentRowDisplayDotState } from '../../../../shared/agent-row-dot-state'
-import { resolveProjectMembershipRoots } from '../../../../shared/window-ownership/project-membership-roots'
-import { hasProjectClaim, MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+import { resolveWorkspaceMembershipRoots } from '../../../../shared/window-ownership/project-membership-roots'
+import {
+  claimedBotHomesOf,
+  hasMembershipClaim,
+  MAIN_WINDOW_KEY
+} from '../../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../../shared/window-ownership/window-owner-resolution'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { hasCustomTitleBar } from './app-window-chrome'
@@ -108,13 +112,14 @@ export function WorkspaceWindowHeader({
   const { isFolder, repo, workspaceLabel } = useWorkspaceHeaderIdentity(workspaceKey, hostId)
 
   const returnsToProjectWindow = useMemo(() => {
-    if (!claim || !hasProjectClaim(snapshot.claims)) {
+    if (!claim || !hasMembershipClaim(snapshot.claims)) {
       return false
     }
     const thisKey = currentWindowKey()
-    const roots = resolveProjectMembershipRoots({
-      rows: Object.values(worktreesByRepo).flat()
-    })
+    const roots = resolveWorkspaceMembershipRoots(
+      { rows: Object.values(worktreesByRepo).flat() },
+      claimedBotHomesOf(snapshot.claims)
+    )
     const parentKey = parentWindowKeyOfClaim(claim, snapshot.claims, roots, thisKey)
     return parentKey !== undefined && parentKey !== MAIN_WINDOW_KEY
   }, [claim, snapshot, worktreesByRepo])

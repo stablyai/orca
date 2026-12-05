@@ -3,7 +3,7 @@ import {
   type PersistedOwnershipWindowRecord,
   type PrunedRestoreClaimsResult
 } from '../../../shared/window-ownership/window-claim-restore'
-import { hasProjectClaim } from '../../../shared/window-ownership/window-claims'
+import { hasMembershipClaim } from '../../../shared/window-ownership/window-claims'
 import { applyRestoreReserveToState } from './window-ownership-lifecycle'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -40,8 +40,8 @@ export async function runBeginRestore(
   for (const record of pruned.restorable) {
     state.restoredRecordsByKey.set(record.windowKey, record)
   }
-  // Hold main's first snapshot until initial rows load when restoring a project window (F2).
-  if (hasProjectClaim(pruned.windowClaims) && ports.catalog.waitForInitialRows) {
+  // Hold main's first snapshot until initial rows load when restoring a project or bot window (F2).
+  if (hasMembershipClaim(pruned.windowClaims) && ports.catalog.waitForInitialRows) {
     const initialRows = [...ports.catalog.getMembershipInput().rows]
     if (initialRows.length === 0) {
       await awaitBounded(ports.catalog.waitForInitialRows(), INITIAL_ROWS_RESTORE_TIMEOUT_MS)
