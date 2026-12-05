@@ -89,12 +89,15 @@ export function TerminalKeyRail({
   keys,
   onKey,
   toolbar,
-  inputOwner
+  inputOwner,
+  above = 0
 }: {
   keys: BridgeTerminalKeyRail
   onKey: (key: BridgeTerminalKeyId) => boolean
   toolbar?: BridgeTerminalToolbar
   inputOwner?: string | null
+  /** Points of the strip drawn above these keys, so a pinned pad still leaves them room. */
+  above?: number
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -103,7 +106,7 @@ export function TerminalKeyRail({
   const padRef = useRef<TerminalDirectionPadHandle | null>(null)
   const strip = useSideRailStrip()
   const padAvailable = useSideRailDirectionPadAvailable()
-  const pinPad = hasTerminalDirectionPadSpace(strip)
+  const pinPad = hasTerminalDirectionPadSpace(strip, above)
   const showPad =
     strip !== null && padAvailable && toolbar !== undefined && toolbar.directionPadEnabled !== false
   const gesture = useRef({ x: 0, y: 0, cancelled: false, repeated: false })
