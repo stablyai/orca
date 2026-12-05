@@ -26,6 +26,11 @@ clearer.
   recording, save it as its own file in the `ORCA_CHAT_SCRATCH_DIR` folder (in the workspace only
   if the user wants it in the project) and give its path in your reply instead.
 - Don't size anything to the viewport height (`100vh`); Orca fits the frame to your content.
+- The page is as wide as your reply, and its left edge lines up with your text. Don't add side
+  padding, a max-width or centering to `html`, `body` or the outermost element, and don't wrap the
+  page in an outer card or border.
+- If a box needs its own background (a mock of a screen, a panel that must stand apart), give it at
+  least 16px of padding and `var(--radius)` corners.
 - Use Orca's theme variables for surfaces, text, and controls; pair hover `--accent` with
   `--accent-foreground`. Scope fixed-palette CSS to its mockup. Orca updates tokens and
   `color-scheme` live. Charts use `--chart-1` to `--chart-5`.

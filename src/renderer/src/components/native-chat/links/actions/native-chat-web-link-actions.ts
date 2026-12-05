@@ -19,6 +19,8 @@ export type NativeChatWebLinkDeps = {
   sourceTabId?: string | null
   sourceOwner: HttpLinkSourceOwner
   destinations: HttpLinkActionDestinations
+  /** Orca browser tabs open in the background, so a surface floating over the app stays put. */
+  background?: boolean
   /** Off: a plain click opens the routed destination outright, as it did before actions existed. */
   actionsEnabled: boolean
   plainClickBehavior?: TerminalLinkClickBehavior
@@ -38,7 +40,7 @@ type ChatLinkMouseEvent = Pick<
 
 export function openNativeChatWebLink(
   url: string,
-  deps: Pick<NativeChatWebLinkDeps, 'worktreeId' | 'sourceOwner' | 'sourceTabId'>,
+  deps: Pick<NativeChatWebLinkDeps, 'worktreeId' | 'sourceOwner' | 'sourceTabId' | 'background'>,
   destination: HttpLinkDestination | undefined,
   openInSourceGroup = false
 ): void {
@@ -48,7 +50,8 @@ export function openNativeChatWebLink(
     ...(openInSourceGroup ? { openInSourceGroup: true } : {}),
     sourceOwner: deps.sourceOwner,
     modifierHeld: false,
-    ...(destination ? { forceDestination: destination } : {})
+    ...(destination ? { forceDestination: destination } : {}),
+    ...(deps.background ? { background: true } : {})
   })
 }
 

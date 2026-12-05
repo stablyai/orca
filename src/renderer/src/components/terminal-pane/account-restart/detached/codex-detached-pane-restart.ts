@@ -29,6 +29,7 @@ import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-
 import type { LocatedCodexPane } from './located-codex-pane'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 const inFlightPtyIds = new Set<string>()
 
@@ -101,7 +102,7 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
 }
 
 function locateCodexPane(state: AppState, ptyId: string): LocatedCodexPane | null {
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     for (const tab of tabs) {
       if (tab.ptyId !== ptyId && !(state.ptyIdsByTabId[tab.id] ?? []).includes(ptyId)) {
         continue

@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 
 const uniqueTerminalTabsByIdBySource = new WeakMap<
@@ -16,7 +17,8 @@ export function indexUniqueTerminalTabsById(
   }
   const byId = new Map<string, { worktreeId: string; tab: TerminalTab }>()
   const duplicates = new Set<string>()
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+  // A viewed person's tabs are theirs: never this window's parked candidates.
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(tabsByWorktree)) {
     for (const tab of tabs) {
       if (duplicates.has(tab.id)) {
         continue

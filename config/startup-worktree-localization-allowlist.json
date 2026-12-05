@@ -22,5 +22,9 @@
     "dynamic": false,
     "count": 1,
     "reason": "Existing recovery detail is user-visible and remains untranslated; tracked in issue 32207."
+  },
+  {
+    "filePath": "src/shared/worktree/removal/worktree-removal-caller.ts",
+    "reason": "This diagnostic is returned only to the CLI that supplies its caller location."
   }
 ]
