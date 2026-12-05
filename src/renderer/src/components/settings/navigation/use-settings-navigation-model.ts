@@ -258,42 +258,39 @@ export function useSettingsNavigationModel(
       ]
     })
   }, [model.repos, model.settingsProjectList, navSections])
-  // Capture one activity snapshot per Settings visit in Recent mode so async nav/skill updates never reorder rows.
-  const recentActivitySnapshot = useMemo(() => {
+  // Capture numeric activity timestamps by value once per Settings visit in Recent mode:
+  // worktreeActivityStamps.table is mutated in place, so holding the slot object would drift on later rebuilds.
+  const repoLastActivityAt = useMemo(() => {
     if (model.projectOrderBy !== 'recent') {
-      return null
+      return undefined
     }
     const state = readAppStoreState()
-    return {
-      repoWorktrees: selectWorktreesByRepo(state),
-      activityStamps: state.worktreeActivityStamps
-    }
+    return collectRepoLastActivityAt(
+      state.repos,
+      selectWorktreesByRepo(state),
+      state.worktreeActivityStamps
+    )
   }, [model.projectOrderBy])
   // Memoize tree derivation on catalog/group inputs so typing in Settings search never rebuilds it.
-  const projectTree = useMemo(() => {
-    const repoLastActivityAt = recentActivitySnapshot
-      ? collectRepoLastActivityAt(
-          model.repos,
-          recentActivitySnapshot.repoWorktrees,
-          recentActivitySnapshot.activityStamps
-        )
-      : undefined
-    return buildSettingsProjectTree({
-      repoSections: projectNavSections,
-      repos: model.repos,
-      projectGroups: model.projectGroups,
-      hookSettingsGroups: model.hookSettingsGroups,
-      projectOrderBy: model.projectOrderBy,
+  const projectTree = useMemo(
+    () =>
+      buildSettingsProjectTree({
+        repoSections: projectNavSections,
+        repos: model.repos,
+        projectGroups: model.projectGroups,
+        hookSettingsGroups: model.hookSettingsGroups,
+        projectOrderBy: model.projectOrderBy,
+        repoLastActivityAt
+      }),
+    [
+      model.hookSettingsGroups,
+      model.projectGroups,
+      model.projectOrderBy,
+      model.repos,
+      projectNavSections,
       repoLastActivityAt
-    })
-  }, [
-    model.hookSettingsGroups,
-    model.projectGroups,
-    model.projectOrderBy,
-    model.repos,
-    projectNavSections,
-    recentActivitySnapshot
-  ])
+    ]
+  )
 
   return {
     applyTheme,
