@@ -66,10 +66,10 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
   readonly workspaceViewers = new WorkspaceViewers(
     Date.now,
     (worktreeId, hostId) => this.resolveWorkspaceIdentity(worktreeId, hostId),
-    (ws) => this.resolveWorkspaceOwner(ws)
+    (ws, tabId) => this.resolveWorkspaceOwner(ws, tabId)
   )
 
-  protected resolveWorkspaceOwner(_ws: WorkspaceIdentity): string {
+  protected resolveWorkspaceOwner(_ws: WorkspaceIdentity, _tabId?: string | null): string {
     return MAIN_WINDOW_KEY
   }
   readonly sortStamps = new SortStampsProducer({

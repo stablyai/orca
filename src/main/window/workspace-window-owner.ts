@@ -17,7 +17,10 @@ export type WorkspaceOwnerWindowEntry = {
 }
 
 // O1c adapts worktreeId: string -> WorkspaceIdentity and returns ownerWindow(ws): AppWindowEntry | null.
-export type WorkspaceOwnerWindowResolver = (worktreeId: string) => WorkspaceOwnerWindowEntry | null
+export type WorkspaceOwnerWindowResolver = (
+  worktreeId: string,
+  ptyId?: string | null
+) => WorkspaceOwnerWindowEntry | null
 
 // Null-initialized wrapper avoids Rolldown no-op folding (STA-5661).
 let workspaceOwnerWindowResolverImpl: WorkspaceOwnerWindowResolver | null = null
@@ -60,7 +63,7 @@ export function resolveRevealTargetWindow(
 
   // Final once installed: never fall through to another live window when O1 says the owner is absent.
   if (workspaceOwnerWindowResolverImpl !== null) {
-    const entry = workspaceOwnerWindowResolverImpl(worktreeId)
+    const entry = workspaceOwnerWindowResolverImpl(worktreeId, ptyId)
     return entry && isPtyRendererWindowLive(entry.window) ? entry.window : null
   }
 

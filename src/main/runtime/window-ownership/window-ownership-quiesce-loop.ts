@@ -3,9 +3,9 @@ import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-
 import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
 import {
   deliverHeldInputToCurrentOwners,
-  quiesceAffectedSources,
   type CommitOwnershipTransferResult
 } from './window-ownership-commit'
+import { quiesceAffectedSources } from './window-ownership-quiesce-sources'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 

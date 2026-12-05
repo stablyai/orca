@@ -14,6 +14,13 @@ import type {
   WindowWorkspaceRef,
   WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type {
+  LayoutApplyReply,
+  LayoutCommandResult
+} from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import type {
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
@@ -23,7 +30,7 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
 export type OpenOwnedWindowRequest = {
-  readonly kind: 'project' | 'workspace'
+  readonly kind: 'project' | 'workspace' | 'tab'
   readonly windowKey: string
   readonly primaryClaim: WindowClaim
   readonly bounds?: WindowBoundsRect | null
@@ -67,6 +74,25 @@ export type WindowOwnershipPtyPort = {
 /** Layout stream port for synchronous atomic publication of ownership changes. */
 export type WindowOwnershipLayoutPort = {
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void
+  /** Main's current layout of one workspace; undefined when none is loaded. */
+  readWorkspace?(ws: WorkspaceIdentity): WorkspaceLayout | undefined
+  /** The tab a group shows, as its window last saved it. */
+  activeTabOfGroup?(ws: WorkspaceIdentity, groupId: string): string | null | undefined
+  /** A tab's label as main's layout knows it (its custom title, else its content's). */
+  tabLabel?(ws: WorkspaceIdentity, tabId: string): string | null
+  /** True when the workspace's host layout is loaded, so a missing workspace is gone, not unloaded. */
+  hasLayoutPartition?(ws: WorkspaceIdentity): boolean
+  /**
+   * Apply one layout command and run `commit` synchronously inside the same write, after the model
+   * changed and before main publishes the frame, so claims, holders and layout change in one task.
+   */
+  applyInCommit?(
+    ws: WorkspaceIdentity,
+    command: Exclude<WindowLayoutCommand, { type: 'renameTabs' }>,
+    /** Returns false to veto the write (the ownership commit failed). */
+    commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => boolean,
+    visibility?: LayoutClientVisibility
+  ): Promise<LayoutApplyReply>
 }
 
 /** Persistence port backed by P4's AppWindowListCoordinator. */

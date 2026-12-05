@@ -23,7 +23,7 @@ import {
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { appWindowByKey, focusedFullWindow, windowOfSender } from '../../window/app-window-registry'
-import { ownerOf } from '../../window/app-window-routing'
+import { ownerOfTab } from '../../window/app-window-routing'
 
 type AgentHookHandlerDependencies = {
   getPtyIdForPaneKey?: (paneKey: string) => string | undefined
@@ -68,9 +68,10 @@ export function registerAgentHookHandlers(
             return enriched
           }
           const hint = { connectionId: enriched.connectionId }
-          const ownerKey = ownerOf(
+          const ownerKey = ownerOfTab(
             runtime?.resolveWorkspaceIdentity?.(enriched.worktreeId, hint) ??
-              workspaceIdentityFor(enriched.worktreeId, hint)
+              workspaceIdentityFor(enriched.worktreeId, hint),
+            enriched.tabId
           )
           const effectTarget =
             appWindowByKey(ownerKey) ?? (ownerKey === MAIN_WINDOW_KEY ? focusedFullWindow() : null)

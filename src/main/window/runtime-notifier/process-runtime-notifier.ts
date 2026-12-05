@@ -127,11 +127,7 @@ export function ensureProcessRuntimeNotifier(
           state.trackedWindows.sendToDeliveryWindow(target, channel, payload),
         resolveTarget: targets.revealTargetArgs()
       }),
-    ...agentLaunchWindowNotices({
-      resolveWindowForWorktree: targets.resolveWindowForWorktree,
-      sendToWorktreeOwner: targets.sendToWorktreeOwner,
-      sendToTabOwner: targets.sendToTabOwner
-    }),
+    ...agentLaunchWindowNotices(targets),
     splitTerminal: (tabId, paneRuntimeId, opts) => {
       const payload = {
         tabId,
@@ -146,27 +142,26 @@ export function ensureProcessRuntimeNotifier(
         ...(opts.activate === false ? { activate: false } : {})
       }
       if (opts.worktreeId) {
-        targets.sendToWorktreeOwner(opts.worktreeId, 'ui:splitTerminal', payload)
+        targets.sendToWorktreeTabOwner(opts.worktreeId, tabId, 'ui:splitTerminal', payload)
       } else {
         targets.sendToTabOwner(tabId, 'ui:splitTerminal', payload)
       }
     },
     focusTerminal: (tabId, worktreeId, leafId) =>
-      targets.sendToWorktreeOwner(worktreeId, 'ui:focusTerminal', { tabId, worktreeId, leafId }),
+      targets.sendTabEvent('ui:focusTerminal', { tabId, worktreeId, leafId }),
     revealTerminalPane: (target) => {
-      const ownerWindow = targets.resolveOwnerWindow(
-        runtime.resolveWorkspaceIdentity(target.worktreeId, target.executionHostId)
-      )
+      const { worktreeId, tabId, executionHostId } = target
+      const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
       return ownerWindow ? revealTerminalPaneInWindow(ownerWindow, target) : Promise.resolve(false)
     },
     focusEditorTab: (tabId, worktreeId, options) =>
-      targets.sendToWorktreeOwner(worktreeId, 'ui:focusEditorTab', {
+      targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:focusEditorTab', {
         tabId,
         worktreeId,
         ...options
       }),
     closeSessionTab: (tabId, worktreeId) => {
-      const ownerWindow = targets.resolveWindowForWorktree(worktreeId)
+      const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId)
       return ownerWindow
         ? requestSessionTabCloseFromRenderer(ownerWindow, tabId, worktreeId)
         : Promise.reject(new Error('renderer_unavailable'))
@@ -174,13 +169,13 @@ export function ensureProcessRuntimeNotifier(
     moveSessionTab: (worktreeId: string, move: RuntimeMobileSessionTabMove) =>
       targets.sendToWorktreeOwner(worktreeId, 'ui:moveSessionTab', { worktreeId, ...move }),
     movePaneToNewTab: (move) => {
-      const ownerWindow = targets.resolveWindowForWorktree(move.worktreeId)
+      const ownerWindow = targets.resolveWindowForWorktreeTab(move.worktreeId, move.sourceTabId)
       return ownerWindow
         ? requestTerminalPaneMoveFromRenderer(ownerWindow, move)
         : Promise.reject(new Error('renderer_unavailable'))
     },
     openFile: (worktreeId, filePath, relativePath, runtimeEnvironmentId?, navigation?, position?) =>
-      targets.sendToWorktreeOwner(worktreeId, 'ui:openFileFromMobile', {
+      targets.sendToWorktreeFileOwner(worktreeId, 'ui:openFileFromMobile', {
         worktreeId,
         filePath,
         relativePath,
@@ -188,8 +183,7 @@ export function ensureProcessRuntimeNotifier(
         ...(navigation ? { navigation } : {}),
         ...(position ? { position } : {})
       }),
-    revealEditorTab: (reveal) =>
-      targets.sendToWorktreeOwner(reveal.worktreeId, 'ui:revealEditorTabFromRuntime', reveal),
+    revealEditorTab: (reveal) => targets.sendTabEvent('ui:revealEditorTabFromRuntime', reveal),
     openDiff: (
       worktreeId,
       filePath,
@@ -199,7 +193,7 @@ export function ensureProcessRuntimeNotifier(
       navigation?,
       oldPath?
     ) =>
-      targets.sendToWorktreeOwner(worktreeId, 'ui:openDiffFromMobile', {
+      targets.sendToWorktreeFileOwner(worktreeId, 'ui:openDiffFromMobile', {
         worktreeId,
         filePath,
         relativePath,
@@ -211,7 +205,7 @@ export function ensureProcessRuntimeNotifier(
     workspaceSleepChanged: (notice) =>
       targets.sendToWorktreeOwner(notice.worktreeId, 'ui:workspaceSleep', notice),
     resumeSleepingAgents: (worktreeId, paneKey, prepareOnly, launchToken) => {
-      const ownerWindow = targets.resolveWindowForWorktree(worktreeId)
+      const ownerWindow = targets.resolveWindowForWorktreePane(worktreeId, paneKey)
       if (!ownerWindow) {
         return paneKey ? Promise.reject(new Error('renderer_unavailable')) : undefined
       }

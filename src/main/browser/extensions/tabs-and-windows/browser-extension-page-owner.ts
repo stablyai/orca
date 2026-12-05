@@ -6,7 +6,8 @@ import {
 import { mainProcessState as state } from '../../../startup/main-process-state'
 import { workspaceIdentityFor } from '../../../runtime/window-ownership/workspace-identity-resolution'
 import { appWindowByKey } from '../../../window/app-window-registry'
-import { hasNonMainWorkspaceOwner, ownerOf } from '../../../window/app-window-routing'
+import { hasNonMainWorkspaceOwner } from '../../../window/app-window-routing'
+import { ownerOfWorkspaceBrowserPage } from '../../../runtime/window-ownership/window-ownership-reader'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 
 /** Resolve a browser page (or outer browser tab) to its Orca workspace identity via browserManager or main's layout. */
@@ -26,7 +27,7 @@ export function resolveOwnerWindowKeyForBrowserPage(browserPageId: string): stri
     return MAIN_WINDOW_KEY
   }
   const ws = resolveWorkspaceForBrowserPage(browserPageId)
-  return ws ? ownerOf(ws) : MAIN_WINDOW_KEY
+  return ws ? ownerOfWorkspaceBrowserPage(ws, browserPageId) : MAIN_WINDOW_KEY
 }
 
 /** Resolve the live BrowserWindow holding a browser page. */

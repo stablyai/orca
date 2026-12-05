@@ -22,9 +22,20 @@ function buildWindowClaimSchema() {
   return z.discriminatedUnion('kind', [ProjectClaim, WorkspaceClaim, GroupClaim])
 }
 
+// `window.claim` also takes one tab: it pops out into a tab window, or moves into a window of its workspace.
+function buildClaimItemSchema() {
+  const TabItem = z.object({
+    kind: z.literal('tab'),
+    hostId: z.string().min(1),
+    workspaceKey: z.string().min(1),
+    tabId: z.string().min(1)
+  })
+  return z.union([buildWindowClaimSchema(), TabItem])
+}
+
 export const WindowClaimParams = lazyZodSchema(() =>
   z.object({
-    item: buildWindowClaimSchema(),
+    item: buildClaimItemSchema(),
     target: z.union([z.literal('new-window'), z.object({ windowKey: z.string().min(1) })]),
     cause: z.enum(['user', 'agent']).optional(),
     select: z.boolean().optional()
@@ -47,5 +58,14 @@ export const WindowFocusParams = lazyZodSchema(() =>
 export const WindowDestinationsParams = lazyZodSchema(() =>
   z.object({
     item: buildWindowClaimSchema()
+  })
+)
+
+export const WindowMoveTabsParams = lazyZodSchema(() =>
+  z.object({
+    hostId: z.string().min(1),
+    workspaceKey: z.string().min(1),
+    tabIds: z.array(z.string().min(1)).min(1),
+    target: z.object({ windowKey: z.string().min(1) })
   })
 )

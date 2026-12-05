@@ -28,7 +28,9 @@ export class WorkspaceViewers {
       worktreeId: string,
       hostId?: ExecutionHostId | null
     ) => WorkspaceIdentity = (worktreeId, hostId) => workspaceIdentityFor(worktreeId, hostId),
-    private readonly ownerOf: (ws: WorkspaceIdentity) => string = () => MAIN_WINDOW_KEY
+    /** The window drawing the workspace, or with a tab, that tab (a split workspace's may differ). */
+    private readonly ownerOf: (ws: WorkspaceIdentity, tabId: string | null) => string = () =>
+      MAIN_WINDOW_KEY
   ) {}
 
   /** Replaces the client's view; true the first time, so the caller ties it to the connection. */
@@ -87,7 +89,7 @@ export class WorkspaceViewers {
         continue
       }
       if (view.ownerWindowKey !== undefined) {
-        resolvedOwnerKey ??= this.ownerOf(this.resolveIdentity(worktreeId, hostId))
+        resolvedOwnerKey ??= this.ownerOf(this.resolveIdentity(worktreeId, hostId), tabId)
         if (view.ownerWindowKey !== resolvedOwnerKey) {
           continue
         }

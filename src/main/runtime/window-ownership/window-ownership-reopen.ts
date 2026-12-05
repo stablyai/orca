@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
+import type { WindowGroupOwnership } from './window-group-service'
 
 export async function runFocusWindowOrReopenMain(
   ports: WindowOwnershipPorts,
@@ -32,6 +33,7 @@ export async function runReopenLastClosedWindow(params: {
     target: ClaimTarget,
     bounds?: WindowBoundsRect | null
   ) => Promise<ClaimResult>
+  readonly groups: Pick<WindowGroupOwnership, 'reopen'>
 }): Promise<ClaimResult | null> {
   const { state, expectedWindowKey, claim } = params
   const record = state.takeLastClosedWindow(expectedWindowKey)
@@ -39,7 +41,10 @@ export async function runReopenLastClosedWindow(params: {
   if (!record || !primary) {
     return null
   }
-  const firstResult = await claim(primary, 'new-window', record.bounds)
+  const firstResult =
+    record.kind === 'tab'
+      ? await params.groups.reopen(record)
+      : await claim(primary, 'new-window', record.bounds)
   if (!firstResult.ok) {
     if (firstResult.code === 'busy' && state.lastClosedWindow === null) {
       state.lastClosedWindow = record

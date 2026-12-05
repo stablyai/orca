@@ -6,7 +6,7 @@ import type { WindowOwnershipService } from '../../runtime/window-ownership/wind
 export function registerDesktopWindowOwnershipRestore(params: {
   readonly ownership: WindowOwnershipService
   readonly openSecondaryWindow: (args: {
-    readonly kind: 'project' | 'workspace'
+    readonly kind: 'project' | 'workspace' | 'tab'
     readonly windowKey: string
     readonly title?: string | null
     readonly bounds?: PlannedSecondaryRestoreWindow['bounds']
@@ -25,7 +25,7 @@ export function registerDesktopWindowOwnershipRestore(params: {
   })
 
   const openRestored = (planned: PlannedSecondaryRestoreWindow): BrowserWindow | null => {
-    if (planned.kind !== 'project' && planned.kind !== 'workspace') {
+    if (planned.kind !== 'project' && planned.kind !== 'workspace' && planned.kind !== 'tab') {
       return null
     }
     const primaryClaim = ownership.getRestoredWindowRecord(planned.windowKey)?.payload.claims[0]
@@ -49,9 +49,12 @@ export function registerDesktopWindowOwnershipRestore(params: {
     openRestored
   )
 
+  const unregisterTabOpener = appWindowList.registerSecondaryWindowOpener('tab', openRestored)
+
   return () => {
     unregisterRestoreFilter()
     unregisterProjectOpener()
     unregisterWorkspaceOpener()
+    unregisterTabOpener()
   }
 }

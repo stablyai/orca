@@ -163,7 +163,10 @@ export function workspaceShareOf(
     layoutGroupIds.filter((groupId) => ownerOfGroup(owners, workspace, groupId) === windowKey)
   )
   if (owner === windowKey) {
-    return groupIds.size === layoutGroupIds.length ? { kind: 'all' } : { kind: 'groups', groupIds }
+    // With no layout read yet, reserved claims still keep their groups out of the owner's share (§8).
+    return layoutGroupIds.length > 0 && groupIds.size === layoutGroupIds.length
+      ? { kind: 'all' }
+      : { kind: 'groups', groupIds }
   }
   return groupIds.size ? { kind: 'groups', groupIds } : { kind: 'none' }
 }

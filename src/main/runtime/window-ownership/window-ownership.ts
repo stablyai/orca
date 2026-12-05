@@ -21,12 +21,14 @@ import type {
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import { WindowGroupOwnership } from './window-group-service'
 import type { PersistedRestoreSource, WindowOwnershipPorts } from './window-ownership-ports'
 import { computeWindowMoveDestinations } from './window-move-destinations'
 import {
   buildWindowOwnershipList,
   describeAllOwnedWindowTitles,
-  describeOwnedWindowTitle
+  describeOwnedWindowTitle,
+  windowViewOf
 } from './window-ownership-listing'
 import {
   runGuardedWindowClosing,
@@ -34,20 +36,19 @@ import {
   runWindowClosedTransfer
 } from './window-ownership-close-release'
 import {
-  bindWindowPty,
   listDeadClaimedWindowKeys,
   runFinishRestore,
-  runItemGoneMutation,
-  syncWindowPtyHolders,
-  unbindWindowPty
+  runItemGoneMutation
 } from './window-ownership-lifecycle'
 import {
-  WindowMembershipReconciler,
-  waitForInitialRowsBounded
-} from './window-ownership-created-worktree'
+  bindWindowPty,
+  syncWindowPtyHolders,
+  unbindWindowPty
+} from './window-ownership-pty-binding'
+import { WindowMembershipReconciler } from './window-ownership-created-worktree'
 import { runFocusWindowOrReopenMain, runReopenLastClosedWindow } from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
-import { EMPTY_VIEW, WindowOwnershipState } from './window-ownership-state'
+import { WindowOwnershipState } from './window-ownership-state'
 import { executeWindowClaim } from './window-ownership-transfer'
 import {
   createNoopWindowOwnershipPorts,
@@ -71,6 +72,8 @@ export class WindowOwnershipService {
   private readonly initialRowsWaitTimeoutMs: number
   private readonly state = new WindowOwnershipState()
   private readonly reconciler: WindowMembershipReconciler
+  /** Tab windows: pop-out, moves between a workspace's windows, Move back, S6/S7 routing (stage 2). */
+  readonly groups: WindowGroupOwnership
 
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
@@ -83,6 +86,12 @@ export class WindowOwnershipService {
     this.targetReadyTimeoutMs = options.targetReadyTimeoutMs ?? TARGET_READY_TIMEOUT_MS
     this.quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_RELEASE_TIMEOUT_MS
     this.initialRowsWaitTimeoutMs = options.initialRowsWaitTimeoutMs ?? INITIAL_ROWS_WAIT_TIMEOUT_MS
+    this.groups = new WindowGroupOwnership(this.state, {
+      getPorts: () => this.ports,
+      quiesceTimeoutMs: this.quiesceTimeoutMs,
+      targetReadyTimeoutMs: this.targetReadyTimeoutMs,
+      enqueueMutation: (task) => this.enqueueMutation(task)
+    })
     this.reconciler = new WindowMembershipReconciler(this.state, {
       getPorts: () => this.ports,
       getQuiesceTimeoutMs: () => this.quiesceTimeoutMs,
@@ -113,6 +122,11 @@ export class WindowOwnershipService {
   /** One Map.get; absent means the main window. */
   ownerOf(ws: WorkspaceIdentity): string {
     return this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
+  }
+
+  /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
+  shareOf(windowKey: string, ws: WorkspaceIdentity) {
+    return this.groups.shareOf(windowKey, ws)
   }
 
   isWindowClosing(windowKey: string): boolean {
@@ -163,20 +177,11 @@ export class WindowOwnershipService {
   }
 
   activeWorkspaceOf(windowKey: string): WindowWorkspaceRef | null {
-    if (windowKey === MAIN_WINDOW_KEY) {
-      return this.ports.catalog.getMainActiveWorkspace()
-    }
-    return this.state.viewsByWindow.get(windowKey)?.activeWorkspace ?? null
+    return windowViewOf(this.state, this.ports, windowKey).activeWorkspace
   }
 
   getWindowView(windowKey: string): WindowOwnershipView {
-    if (windowKey === MAIN_WINDOW_KEY) {
-      return {
-        activeWorkspace: this.ports.catalog.getMainActiveWorkspace(),
-        activeRepoId: this.ports.catalog.getMainActiveRepoId()
-      }
-    }
-    return this.state.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
+    return windowViewOf(this.state, this.ports, windowKey)
   }
 
   updateWindowView(windowKey: string, patch: Partial<WindowOwnershipView>): void {
@@ -198,15 +203,16 @@ export class WindowOwnershipService {
       state: this.state,
       expectedWindowKey: options?.expectedWindowKey,
       claim: (item, target, bounds) =>
-        this.claim(item, target, { cause: 'user', select: true, bounds })
+        this.claim(item, target, { cause: 'user', select: true, bounds }),
+      groups: this.groups
     })
   }
 
-  bindPty(ptyId: string, ws: WorkspaceIdentity): void {
+  bindPty(ptyId: string, ws: WorkspaceIdentity, tabId?: string): void {
     if (!this.state.applied.has(ws)) {
       this.reconcileNewProjectWorkspacesIfDirty()
     }
-    bindWindowPty(this.state, this.ports, ptyId, ws)
+    bindWindowPty(this.state, this.ports, ptyId, ws, tabId)
   }
 
   unbindPty(ptyId: string): void {
@@ -244,17 +250,10 @@ export class WindowOwnershipService {
     await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
   }
 
-  async claim(item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> {
-    if (item.kind === 'project') {
-      await waitForInitialRowsBounded(this.ports, this.initialRowsWaitTimeoutMs)
-    }
-    return executeWindowClaim({
-      ...this.baseCtx(),
-      item,
-      target,
-      opts,
-      targetReadyTimeoutMs: this.targetReadyTimeoutMs
-    })
+  claim(item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> {
+    const { targetReadyTimeoutMs, initialRowsWaitTimeoutMs } = this
+    const timeouts = { targetReadyTimeoutMs, initialRowsWaitTimeoutMs }
+    return executeWindowClaim({ ...this.baseCtx(), ...timeouts, item, target, opts })
   }
 
   async release(windowKey: string, item?: WindowClaim): Promise<void> {
@@ -336,7 +335,8 @@ export class WindowOwnershipService {
   }
 
   private baseCtx() {
-    return { state: this.state, ports: this.ports, quiesceTimeoutMs: this.quiesceTimeoutMs }
+    const { state, ports, quiesceTimeoutMs, groups } = this
+    return { state, ports, quiesceTimeoutMs, groups }
   }
   private enqueueMutation(task: () => Promise<void>): Promise<void> {
     const next = this.mutationQueue.then(task, task)
