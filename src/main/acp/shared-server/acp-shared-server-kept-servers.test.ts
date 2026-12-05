@@ -26,7 +26,12 @@ import { acpRelayFloorsBySession } from '../process/acp-relay-turns'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import type { AcpSharedServerProcess } from './acp-shared-server-types'
 
-function fakeRelayedChild(relayId: string, chatKey: string, sessions: string[]) {
+function fakeRelayedChild(
+  relayId: string,
+  chatKey: string,
+  sessions: string[],
+  options?: { failNextClose?: Set<string> }
+) {
   let currentSeq = 0
   const stdout = Object.assign(new PassThrough(), {
     relayRecords: {
@@ -108,10 +113,20 @@ function fakeRelayedChild(relayId: string, chatKey: string, sessions: string[]) 
           ? parsed.params
           : null
       if (method === 'session/close' && id !== undefined) {
-        if (params && 'sessionId' in params && typeof params.sessionId === 'string') {
-          closeCalls.push(params.sessionId)
+        const sid =
+          params && 'sessionId' in params && typeof params.sessionId === 'string'
+            ? params.sessionId
+            : ''
+        if (sid) {
+          closeCalls.push(sid)
         }
-        stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, result: {} })}\n`)
+        if (sid && options?.failNextClose?.delete(sid)) {
+          stdout.write(
+            `${JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32000, message: 'busy' } })}\n`
+          )
+        } else {
+          stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, result: {} })}\n`)
+        }
       }
     }
   })
@@ -335,6 +350,108 @@ describe('AcpKeptServers review and audit invariants', () => {
     } finally {
       launchSpy.mockRestore()
       runOfSpy.mockRestore()
+      gateSpy.mockRestore()
+      endPartSpy.mockRestore()
+    }
+  })
+
+  it('retries failed loseSession, isolates delete-only attach from pool/open, and preserves handoff fence', async () => {
+    const relayId = 'relay-shared-audit-2'
+    const daemon = { instance: 'd2', pid: 2, startedAtMs: 2 }
+    const run = { relayId, daemon, workload: 'wl-del' }
+    const fake = fakeRelayedChild(relayId, 'acp-shared:antigravity:attempt-2', ['sid-fail'], {
+      failNextClose: new Set(['sid-fail'])
+    })
+    const launchSpy = vi.spyOn(relayLaunch, 'launchRelayedSharedServerProcess').mockResolvedValue({
+      kind: 'relayed',
+      managed: fake.managed,
+      child: fake.child,
+      chatKey: fake.chatKey,
+      reattached: true,
+      floors: acpRelayFloorsBySession(false),
+      setDurable: () => {},
+      placement: { kind: 'relayed', relayId, daemon },
+      serverKey: 'canonical-key-should-not-register',
+      adoptOwner: () => {}
+    })
+    const gateSpy = vi.spyOn(pooledRuns, 'pooledRelayRunGate').mockResolvedValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the relay metadata read by AcpKeptServers.reattach.
+      { info: { relayId, chatKey: fake.chatKey }, channel: {} } as never
+    )
+    const endPartSpy = vi
+      .spyOn(placedRecords, 'endProviderRelayPooledRunPart')
+      .mockResolvedValue(undefined)
+    const registered: string[] = []
+    const stopped = vi.fn()
+    try {
+      const kept = new AcpKeptServers({
+        isClosed: () => false,
+        register: (s) => void registered.push(s.spec.key),
+        remove: () => {},
+        stopServer: stopped,
+        poolConfig: { relayOwnership: true },
+        serverHooks: { onFreed: () => {} }
+      })
+      const first = await kept.stopKeptChat({
+        sessionId: 'chat-fail',
+        run,
+        providerSessionId: 'sid-fail',
+        dataDirectory: '/tmp'
+      })
+      expect(first).toBe(false)
+      expect(registered).toEqual([])
+      expect(Array.from(kept.allServers())).toEqual([])
+
+      // Retry on a live server when a sibling lease keeps it alive must retry session/close.
+      const fake2 = fakeRelayedChild(
+        relayId,
+        'acp-shared:antigravity:attempt-3',
+        ['sid-r', 'sid-sib'],
+        { failNextClose: new Set(['sid-r']) }
+      )
+      launchSpy.mockResolvedValueOnce({
+        kind: 'relayed',
+        managed: fake2.managed,
+        child: fake2.child,
+        chatKey: fake2.chatKey,
+        reattached: true,
+        floors: acpRelayFloorsBySession(false),
+        setDurable: () => {},
+        placement: { kind: 'relayed', relayId, daemon },
+        serverKey: 'canonical-key-live',
+        adoptOwner: () => {}
+      })
+      const runOfSpy = vi.spyOn(pooledRuns, 'pooledRelayRunOf').mockReturnValue(run)
+      try {
+        const spec = await acpSharedServerSpec({
+          launch: { command: 'agy', args: ['acp'], cwd: '/tmp', env: {} }
+        })
+        const opened = await kept.resolveForOpen(
+          spec,
+          {
+            agent: 'antigravity',
+            dataDirectory: '/tmp',
+            launch: spec.launch,
+            options: {},
+            sessionId: 'chat-sib',
+            resumeSessionId: 'sid-sib'
+          },
+          () => {},
+          () => true
+        )
+        expect(opened?.kind).toBe('kept')
+        if (opened?.kind === 'kept') {
+          expect(await opened.server.keep!.loseSession('sid-r')).toBe(false)
+          expect(opened.server.keep!.keepsUnopenedWork()).toBe(true)
+          expect(await opened.server.keep!.loseSession('sid-r')).toBe(true)
+          expect(fake2.closeCalls.filter((s) => s === 'sid-r')).toHaveLength(2)
+        }
+      } finally {
+        runOfSpy.mockRestore()
+      }
+      expect(stopped).toHaveBeenCalled()
+    } finally {
+      launchSpy.mockRestore()
       gateSpy.mockRestore()
       endPartSpy.mockRestore()
     }

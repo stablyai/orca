@@ -206,7 +206,7 @@ export async function reattachKeptSharedServer(
   input.launchGate?.retain(server)
   input.onServerSpawned?.(server)
   launched.adoptOwner()
-  if ((registerInPool || launched.serverKey) && !server.keep?.agentExited) {
+  if (registerInPool && !server.keep?.agentExited) {
     host.register(server)
   }
   return server

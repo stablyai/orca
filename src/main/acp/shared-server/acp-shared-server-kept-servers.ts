@@ -8,7 +8,6 @@ import {
   noteProviderRelayReattachedFromLastRun
 } from '../../provider-relay/provider-relay-launch-inventory'
 import {
-  pooledRelayRunGate,
   pooledRelayRunOf,
   type PooledRelayRun
 } from '../../provider-relay/provider-relay-pooled-runs'
@@ -43,6 +42,10 @@ export type ResolvedKeptOpen =
 
 export class AcpKeptServers {
   private readonly servers: PooledRelayServers<AcpSharedServer, ReattachTarget>
+  private readonly deleteOnly = new Map<
+    AcpSharedServer,
+    { users: number; settled: PromiseWithResolvers<void> }
+  >()
 
   constructor(private readonly host: KeptHost) {
     this.servers = new PooledRelayServers({
@@ -125,23 +128,19 @@ export class AcpKeptServers {
       return
     }
     const open = await keep.fencedOpenWork()
-    if (
-      server.hasActiveLeases ||
-      providerRelayQuitting() ||
-      server.exited ||
-      keep.toDaemon ||
-      keep.isHandedOff
-    ) {
+    if (keep.toDaemon || keep.isHandedOff) {
+      return
+    }
+    if (server.hasActiveLeases || providerRelayQuitting() || server.exited) {
       keep.unfence()
       return
     }
     this.host.remove(server)
     const hand = () => (server.keep ? server.keep.handToDaemon(open) : Promise.resolve(false))
-    void this.servers.handBack(server.relayId, server, hand).then((handed) => {
-      if (!handed && !server.exited) {
-        this.host.stopServer(server)
-      }
-    })
+    const handed = await this.servers.handBack(server.relayId, server, hand)
+    if (!handed && !server.exited) {
+      this.host.stopServer(server)
+    }
   }
 
   async resolveForOpen(
@@ -156,7 +155,17 @@ export class AcpKeptServers {
     }
     const gone = input.kept === 'only' || takeAcpKeptVersionSkip(sessionId)
     const run = pooledRelayRunOf(sessionId)
-    const server = run ? await this.servers.serverFor(sessionId, run, { spec, input }) : null
+    let server: AcpSharedServer | null = null
+    for (let attempt = 0; run && attempt < 2; attempt += 1) {
+      server = await this.servers.serverFor(sessionId, run, { spec, input })
+      const temp = server ? this.deleteOnly.get(server) : undefined
+      if (!temp) {
+        break
+      }
+      await temp.settled.promise
+      await this.servers.awaitHandBack(run.relayId)
+      server = null
+    }
     if (!server || !run) {
       if (gone) {
         throw new AgentSessionPreSpawnError(new Error('agent_kept_running_gone'))
@@ -205,59 +214,59 @@ export class AcpKeptServers {
     providerSessionId?: string
     dataDirectory: string
   }): Promise<boolean> {
-    await this.servers.awaitHandBack(input.run.relayId)
-    let server = this.servers.find(input.run.relayId)
-    if (server && !server.exited && server.keep?.endedChats.has(input.sessionId)) {
-      return true
+    const emptyLaunch = { command: '', args: [], cwd: '' }
+    const target: ReattachTarget = {
+      spec: { key: input.run.relayId, launch: emptyLaunch },
+      input: {
+        agent: 'antigravity',
+        dataDirectory: input.dataDirectory,
+        launch: emptyLaunch,
+        options: {}
+      },
+      registerInPool: false
     }
-    if (!server || server.exited) {
-      const relay = await pooledRelayRunGate(input.sessionId).catch(() => undefined)
-      if (relay === undefined) {
-        return false
-      }
-      if (!relay) {
-        forgetListedProviderRelayChat(input.sessionId)
-        return true
-      }
-      const emptyLaunch = { command: '', args: [], cwd: '' }
-      const target: ReattachTarget = {
-        spec: { key: input.run.relayId, launch: emptyLaunch },
-        input: {
-          agent: 'antigravity',
-          dataDirectory: input.dataDirectory,
-          launch: emptyLaunch,
-          options: {}
-        },
-        registerInPool: false
-      }
-      server =
-        this.servers.find(input.run.relayId) ??
-        (await this.reattach(target, relay, input.run).catch(() => undefined))
-      if (!server) {
-        return false
-      }
-      this.servers.noteAttached(server.relayId, server)
-    }
-    if (
-      !(await server.ready.then(
-        () => true,
-        () => false
-      ))
-    ) {
+    let server: AcpSharedServer | null
+    try {
+      server = await this.servers.serverFor(input.sessionId, input.run, target)
+    } catch {
       return false
     }
-    if (
-      !(await this.disposeUnclaimed(
+    if (!server) {
+      forgetListedProviderRelayChat(input.sessionId)
+      return true
+    }
+    const temp = this.deleteOnly.get(server)
+    if (temp) {
+      temp.users += 1
+    }
+    try {
+      const disposed = await this.disposeUnclaimed(
         server,
         input.sessionId,
         input.run.workload,
         input.providerSessionId
-      ))
-    ) {
-      return false
+      )
+      if (!temp) {
+        this.freeIfIdle(server)
+      }
+      return disposed
+    } finally {
+      if (temp) {
+        temp.users -= 1
+        if (temp.users === 0) {
+          this.deleteOnly.delete(server)
+          if (!server.hasActiveLeases) {
+            if (server.keep?.keepsUnopenedWork()) {
+              await this.retireRelayed(server)
+            } else {
+              this.servers.forget(server)
+              this.host.stopServer(server)
+            }
+          }
+          temp.settled.resolve()
+        }
+      }
     }
-    this.freeIfIdle(server)
-    return true
   }
 
   private async disposeUnclaimed(
@@ -278,9 +287,23 @@ export class AcpKeptServers {
   private freeIfIdle = (server: AcpSharedServer): void =>
     void (!server.hasActiveLeases && this.host.serverHooks.onFreed(server))
 
-  private reattach = (
+  private async reattach(
     target: ReattachTarget,
     relay: KeptProviderRelay,
     run: PooledRelayRun
-  ): Promise<AcpSharedServer> => reattachKeptSharedServer(target, relay, run, this.host)
+  ): Promise<AcpSharedServer> {
+    const server = await reattachKeptSharedServer(target, relay, run, this.host)
+    if (target.registerInPool === false) {
+      const entry = { users: 0, settled: Promise.withResolvers<void>() }
+      this.deleteOnly.set(server, entry)
+      void server.ready.catch(() => {
+        if (this.deleteOnly.get(server) === entry && entry.users === 0) {
+          this.deleteOnly.delete(server)
+          this.servers.forget(server)
+          entry.settled.resolve()
+        }
+      })
+    }
+    return server
+  }
 }
