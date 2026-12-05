@@ -4,7 +4,7 @@ import { AlertCircle, Save } from 'lucide-react'
 import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import {
-  isNotebookTextTooLarge,
+  isNotebookSourceUnavailable,
   MAX_NOTEBOOK_SOURCE_VIEW_CHARS
 } from '../../../../../../shared/editor/notebooks/notebook-file-size-limit'
 import { basename } from '@/lib/path'
@@ -45,6 +45,8 @@ type IpynbViewerProps = {
   filePath: string
   worktreeId: string
   scrollCacheKey: string
+  /** The text read from disk, when `content` may be unsaved edits; decides whether Source is on. */
+  loadedContent?: string
   onContentChange: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
   onSave: (content: string) => Promise<boolean>
@@ -56,11 +58,15 @@ export default function IpynbViewer({
   filePath,
   worktreeId,
   scrollCacheKey,
+  loadedContent,
   onContentChange,
   onDirtyStateHint,
   onSave
 }: IpynbViewerProps): React.JSX.Element {
   const content = fileContent === '' ? NEW_IPYNB_CONTENT : fileContent
+  // Why false: this view shows only outside Source, where unsaved edits don't keep Source on.
+  const isSourceAvailable = !isNotebookSourceUnavailable(loadedContent, false)
+  const hasUnsavedChanges = loadedContent !== undefined && fileContent !== loadedContent
   const t = useTranslate()
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
   const rootPath = useAppStore(
@@ -184,7 +190,23 @@ export default function IpynbViewer({
           <AlertCircle className="mt-0.5 size-4 text-destructive" />
           <div>
             {/* Too large for Source, so Orca can't fix it; this view offers no edit or save. */}
-            {isNotebookTextTooLarge(content) ? (
+            {isSourceAvailable ? (
+              <>
+                <div className="font-medium text-foreground">
+                  {t('auto.components.editor.IpynbViewer.c1601b23b2', 'Unable to render notebook')}
+                </div>
+                <div className="mt-1">
+                  {parsed.error ??
+                    t('auto.components.editor.IpynbViewer.invalidNotebook', 'Invalid notebook')}
+                </div>
+                <div className="mt-1">
+                  {t(
+                    'auto.components.editor.IpynbViewer.invalidNotebookSourceHint',
+                    'Switch to Source to fix it.'
+                  )}
+                </div>
+              </>
+            ) : (
               <>
                 <div className="font-medium text-foreground">
                   {t(
@@ -194,21 +216,17 @@ export default function IpynbViewer({
                   )}
                 </div>
                 <div className="mt-1">
-                  {t(
-                    'auto.components.editor.IpynbViewer.invalidLargeNotebook.description',
-                    "It's over {{limit}} MB, too large to fix in Orca. Fix it in an external editor, then reopen it.",
-                    { limit: MAX_NOTEBOOK_SOURCE_VIEW_CHARS / (1024 * 1024) }
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="font-medium text-foreground">
-                  {t('auto.components.editor.IpynbViewer.c1601b23b2', 'Unable to render notebook')}
-                </div>
-                <div className="mt-1">
-                  {parsed.error ??
-                    t('auto.components.editor.IpynbViewer.invalidNotebook', 'Invalid notebook')}
+                  {hasUnsavedChanges
+                    ? t(
+                        'auto.components.editor.IpynbViewer.invalidLargeNotebook.unsavedDescription',
+                        "Your unsaved changes aren't valid notebook JSON, and the file is over {{limit}} MB, too large to fix in Orca. Save them, then fix the file in an external editor, or reload from disk to discard them.",
+                        { limit: MAX_NOTEBOOK_SOURCE_VIEW_CHARS / (1024 * 1024) }
+                      )
+                    : t(
+                        'auto.components.editor.IpynbViewer.invalidLargeNotebook.description',
+                        "It's over {{limit}} MB, too large to fix in Orca. Fix it in an external editor, then reopen it.",
+                        { limit: MAX_NOTEBOOK_SOURCE_VIEW_CHARS / (1024 * 1024) }
+                      )}
                 </div>
               </>
             )}
