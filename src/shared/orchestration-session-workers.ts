@@ -131,7 +131,7 @@ export function sessionWorkerRestsOnAsk(
 export function sessionWorkerIsWorking(
   worker: Pick<
     OrchestrationSessionWorker,
-    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait' | 'agentAsleep'
   >
 ): boolean {
   return worker.state === 'working' && sessionWorkerAgentState(worker) === 'working'

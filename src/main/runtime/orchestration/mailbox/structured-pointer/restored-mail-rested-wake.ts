@@ -11,7 +11,8 @@ import { observeStructuredSession } from '../../terminal-authority/structured-se
 import { structuredWorkerMailboxCustody } from '../routing/structured-session-mail-target'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
-/** A worker's own mailbox: its Dispatch's, or its direct handle. */
+/** A mailbox a worker may hold: a Dispatch's (a chat's too) or a worker handle; the worker-only
+ *  custody read decides whose. */
 export function isWorkerMailbox(mailboxHandle: string): boolean {
   return mailboxHandle.startsWith('dispatch:') || isStructuredWorkerHandle(mailboxHandle)
 }

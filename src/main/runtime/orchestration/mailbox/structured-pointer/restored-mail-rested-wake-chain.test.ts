@@ -17,6 +17,7 @@ import type { StructuredAgentSessionStopEnding } from '../../../../native-chat/a
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -47,8 +48,12 @@ afterEach(async () => {
   db = undefined
 })
 
-async function chat() {
-  const current = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+async function chat(location?: AgentSessionExecutionLocation) {
+  const current = await createQueuedMessageTestRig({
+    sessionId: SESSION,
+    restartable: true,
+    ...(location ? { location } : {})
+  })
   rig = current
   setStructuredAgentSessionHost(current.host)
   await current.store.setSessionTabVisibility(SESSION, true)
@@ -66,8 +71,8 @@ async function chat() {
 }
 
 /** A structured worker running in the chat, with an open Dispatch. */
-async function worker() {
-  const { current, database, run } = await chat()
+async function worker(location?: AgentSessionExecutionLocation) {
+  const { current, database, run } = await chat(location)
   const task = database.createTask({ spec: 'Tidy the notes', runId: run.id })
   const { dispatch } = database.createStartingWorkerDispatch({
     creator: { kind: 'system' },
@@ -105,7 +110,9 @@ async function stopAgent(current: QueuedMessageTestRig, ending: StructuredAgentS
 async function restartAndRedrive(
   current: QueuedMessageTestRig,
   database: OrchestrationDb,
-  mail: { mailbox: string; runId: string }[]
+  mail: { mailbox: string; runId: string }[],
+  /** Runs after recovery classified a mailbox's chat and before its delivery reaches the send. */
+  lapse?: () => Promise<void>
 ) {
   await current.restartHostProcess()
   setStructuredAgentSessionHost(null)
@@ -128,7 +135,19 @@ async function restartAndRedrive(
     timeout: 10_000,
     interval: 50
   })
-  const before = current.starts.mock.calls.length
+  let before = current.starts.mock.calls.length
+  const notifications = runtime['orchestrationMailboxNotifications']
+  const deliver = notifications.deliverRestoredForHandle.bind(notifications)
+  // Recovery hands a mailbox to delivery only once it classified the chat as one to reach.
+  const delivered = vi
+    .spyOn(notifications, 'deliverRestoredForHandle')
+    .mockImplementation(async (handle) => {
+      if (lapse) {
+        await lapse()
+        before = current.starts.mock.calls.length
+      }
+      return deliver(handle)
+    })
   setStructuredAgentSessionHost(current.host)
   // Its tab is open, so the chat is loaded: the worst case for a chat that must not start.
   expect(await current.host.history({ sessionId: SESSION, direction: 'tail' })).toMatchObject({
@@ -137,6 +156,7 @@ async function restartAndRedrive(
   runtime.redriveRestoredStructuredMail()
   return {
     attempts: () => current.starts.mock.calls.length - before,
+    delivered,
     /** Every restored mailbox was offered once; a wake it started may still be running. */
     offered: () =>
       vi.waitFor(
@@ -223,9 +243,8 @@ it('starts no worker Orca released while it slept', async () => {
   }
 })
 
-it('starts no worker woken since its rest: a later owner moved its fence', async () => {
-  const { current, database, run, dispatchMailbox } = await worker()
-  await stopAgent(current, INACTIVITY)
+/** Someone wakes the chat and it is then stopped for another reason: its rest's fence moved. */
+async function wakeAndStopPlainly(current: QueuedMessageTestRig) {
   const { host, store } = current
   const fence = store.getRecord(SESSION)!.lease.runtimeFence
   const wake = hostTestAttachParams(fence, {
@@ -242,6 +261,88 @@ it('starts no worker woken since its rest: a later owner moved its fence', async
   )
   await stopAgent(current, { cause: 'evict', resting: true })
   expect(store.getRecord(SESSION)?.restedAt).toBeDefined()
+}
+
+it('starts no worker woken since its rest: a later owner moved its fence', async () => {
+  const { current, database, run, dispatchMailbox } = await worker()
+  await stopAgent(current, INACTIVITY)
+  await wakeAndStopPlainly(current)
+  const chain = await restartAndRedrive(current, database, [
+    { mailbox: dispatchMailbox, runId: run.id }
+  ])
+  try {
+    await chain.settled()
+    expect(chain.attempts()).toBe(0)
+  } finally {
+    chain.stop()
+  }
+})
+
+it('starts no worker whose rest lapsed after recovery chose it: the send re-checks', async () => {
+  const { current, database, run, dispatchMailbox } = await worker()
+  await stopAgent(current, INACTIVITY)
+  // Its custody holds and its mail is still owed; only the rest is no longer current.
+  const chain = await restartAndRedrive(
+    current,
+    database,
+    [{ mailbox: dispatchMailbox, runId: run.id }],
+    () => wakeAndStopPlainly(current)
+  )
+  try {
+    await chain.settled()
+    expect(chain.delivered).toHaveBeenCalledTimes(1)
+    expect(chain.attempts()).toBe(0)
+  } finally {
+    chain.stop()
+  }
+})
+
+it('starts no worker Orca released after recovery chose it', async () => {
+  const { current, database, run, handle, dispatchMailbox } = await worker()
+  await stopAgent(current, INACTIVITY)
+  const chain = await restartAndRedrive(
+    current,
+    database,
+    [{ mailbox: dispatchMailbox, runId: run.id }],
+    async () => {
+      database.db
+        .prepare(
+          "UPDATE worker_terminal_resources SET release_state = 'released', ownership_state = 'released' WHERE terminal_handle = ?"
+        )
+        .run(handle)
+    }
+  )
+  try {
+    await chain.settled()
+    expect(chain.delivered).toHaveBeenCalledTimes(1)
+    expect(chain.attempts()).toBe(0)
+  } finally {
+    chain.stop()
+  }
+})
+
+it('starts no worker whose chat tab was retired while it slept', async () => {
+  const { current, database, run, dispatchMailbox } = await worker()
+  await stopAgent(current, INACTIVITY)
+  await current.store.setSessionTabVisibility(SESSION, false)
+  expect(current.store.getRecord(SESSION)?.restedAt).toBeDefined()
+  const chain = await restartAndRedrive(current, database, [
+    { mailbox: dispatchMailbox, runId: run.id }
+  ])
+  try {
+    await chain.settled()
+    expect(chain.attempts()).toBe(0)
+  } finally {
+    chain.stop()
+  }
+})
+
+it('starts no worker whose chat runs on another host', async () => {
+  const { current, database, run, dispatchMailbox } = await worker({
+    ...HOST_TEST_LOCATION,
+    wslDistro: 'Ubuntu'
+  })
+  await stopAgent(current, INACTIVITY)
   const chain = await restartAndRedrive(current, database, [
     { mailbox: dispatchMailbox, runId: run.id }
   ])

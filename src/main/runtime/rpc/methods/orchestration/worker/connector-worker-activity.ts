@@ -27,7 +27,7 @@ import { sessionWorkerState } from './session-worker-state'
 /** What a connector conversation's activity needs of each worker that may still run. */
 export type SessionWorkerActivityFacts = Pick<
   OrchestrationSessionWorker,
-  'state' | 'activity' | 'pendingQuestion'
+  'state' | 'activity' | 'pendingQuestion' | 'agentAsleep'
 >
 
 /**
@@ -103,7 +103,9 @@ export async function readConnectorWorkerActivity(
                 chatStatusRows
               )
             : 'unknown',
-        pendingQuestion: hasPendingQuestion(worker)
+        pendingQuestion: hasPendingQuestion(worker),
+        // Asleep, no turn runs: without this its unknown activity would read as working.
+        ...(worker.liveness.agentAsleep ? { agentAsleep: true as const } : {})
       })
     }
   }

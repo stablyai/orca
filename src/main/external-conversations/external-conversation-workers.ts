@@ -24,7 +24,10 @@ export type ConversationWorkersHost = {
   ) => Promise<
     ReadonlyMap<
       string,
-      readonly Pick<OrchestrationSessionWorker, 'state' | 'activity' | 'pendingQuestion'>[]
+      readonly Pick<
+        OrchestrationSessionWorker,
+        'state' | 'activity' | 'pendingQuestion' | 'agentAsleep'
+      >[]
     >
   >
 }
@@ -69,7 +72,10 @@ export async function conversationWorkerActivities(
 }
 
 function workerActivityOf(
-  workers: readonly Pick<OrchestrationSessionWorker, 'state' | 'activity' | 'pendingQuestion'>[]
+  workers: readonly Pick<
+    OrchestrationSessionWorker,
+    'state' | 'activity' | 'pendingQuestion' | 'agentAsleep'
+  >[]
 ): ConversationWorkerActivity {
   const running = workers.filter(sessionWorkerIsRunning)
   return running.some(sessionWorkerIsWorking)

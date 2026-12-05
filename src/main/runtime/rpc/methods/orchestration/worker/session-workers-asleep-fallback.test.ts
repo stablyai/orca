@@ -76,5 +76,5 @@ it('re-projects a worker found asleep after Fleet could not verify it exactly as
       activity: waiting
     })
   )
-  expect(fallback.liveness.agentAsleep).toBe(true)
+  expect(fallback.liveness).toMatchObject({ verdict: 'live', agentAsleep: true })
 })
