@@ -22,7 +22,7 @@ async function incumbentAfterWake(wake: Wake) {
     readBuildHash: vi.fn(),
     listen: vi.fn(),
     census,
-    liveness: vi.fn()
+    provenStopped: vi.fn()
   }
   const incumbent = await readWslOrcadIncumbent(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused wake returns before any other context or slot field is read.
@@ -71,7 +71,10 @@ describe('readWslOrcadIncumbent when the incumbent cannot be woken', () => {
 
 // An app update can end the incumbent for good; a wake that fails then must not defer forever (#52171).
 describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
-  async function failedWake(liveness: WslOrcadIncumbentDependencies['liveness']) {
+  async function failedWake(
+    provenStopped: WslOrcadIncumbentDependencies['provenStopped'],
+    failure = new Error('The orcad never published an orca_server_ready line.')
+  ) {
     const census = vi.fn<WslOrcadIncumbentDependencies['census']>()
     const incumbent = await readWslOrcadIncumbent(
       {
@@ -81,18 +84,18 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
           remoteHome: '/home/u',
           host: getRemoteHostPlatform('linux-x64')
         } as never,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stubbed liveness never reads the slot.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stubbed stop proof never reads the slot.
         slot: {} as never
       },
       {
         wake: async () => {
-          throw new Error('The orcad never published an orca_server_ready line.')
+          throw failure
         },
         probe: vi.fn(),
         readBuildHash: vi.fn(),
         listen: vi.fn(),
         census,
-        liveness
+        provenStopped
       }
     )
     expect(census).not.toHaveBeenCalled()
@@ -109,7 +112,7 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
     })
 
   it('updates past a proven-dead incumbent once the candidate finds no live daemon', async () => {
-    const incumbent = await failedWake(async () => 'DEAD')
+    const incumbent = await failedWake(async () => true)
     expect(incumbent.readiness).toBeNull()
     expect(incumbent.census).toMatchObject({ incumbentStopped: true, inProcessSessions: 0 })
     expect(incumbent.census.unansweredBecause).toContain('orca_server_ready')
@@ -121,7 +124,7 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
   })
 
   it('stays uncounted when the failed incumbent may still be running', async () => {
-    const incumbent = await failedWake(async () => 'UNKNOWN')
+    const incumbent = await failedWake(async () => false)
     expect(incumbent.census.incumbentStopped).toBeUndefined()
     expect(plan(incumbent.census, [])).toMatchObject({
       action: 'defer',
@@ -130,13 +133,22 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
   })
 
   it('recounts as uncounted once another client started the incumbent', async () => {
-    const liveness = vi
-      .fn<WslOrcadIncumbentDependencies['liveness']>()
-      .mockResolvedValueOnce('DEAD')
-      .mockResolvedValue('LIVE')
-    const incumbent = await failedWake(liveness)
+    const provenStopped = vi
+      .fn<WslOrcadIncumbentDependencies['provenStopped']>()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValue(false)
+    const incumbent = await failedWake(provenStopped)
     const recounted = await incumbent.recount()
     expect(recounted.incumbentStopped).toBeUndefined()
     expect(plan(recounted, [])).toMatchObject({ action: 'defer' })
+  })
+
+  // The launch error carries an orcad.log tail; that must not reach the deferral reason or the UI.
+  it('names the failed start by its first line only', async () => {
+    const tail = 'Last lines of orcad.log:\nsecret-ish log line'
+    const incumbent = await failedWake(async () => true, new Error(`${'x'.repeat(400)}\n${tail}`))
+    const because = incumbent.census.unansweredBecause ?? ''
+    expect(because).not.toContain('orcad.log')
+    expect(because.length).toBeLessThan(400)
   })
 })

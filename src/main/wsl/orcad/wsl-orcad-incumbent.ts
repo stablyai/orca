@@ -14,10 +14,9 @@ import { managedOrcadInstallDir } from '../../managed-server/lifecycle/orcad-man
 import { wakeStoppedManagedOrcad } from '../../managed-server/lifecycle/orcad-managed-wake'
 import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
 import {
-  slotLiveness,
+  slotProvenStopped,
   type OrcadSlotOptions
 } from '../../managed-server/activation/orcad-recovery-slot'
-import { orcadLivenessProvenExited } from '../../managed-server/install/orcad-remote-launch'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { readRemoteOrcadBuildHash } from '../../managed-server/install/orcad-remote-build-hash'
 import {
@@ -90,7 +89,7 @@ export type WslOrcadIncumbentDependencies = {
     target: WslOrcadHostTarget
   ) => Promise<StartedPortForward>
   census: typeof requestOrcadTerminalCensus
-  liveness: typeof slotLiveness
+  provenStopped: typeof slotProvenStopped
 }
 
 const DEFAULT_DEPENDENCIES: WslOrcadIncumbentDependencies = {
@@ -106,7 +105,7 @@ const DEFAULT_DEPENDENCIES: WslOrcadIncumbentDependencies = {
       label: `Orca server in WSL: ${target.label} (update check)`
     }),
   census: requestOrcadTerminalCensus,
-  liveness: slotLiveness
+  provenStopped: slotProvenStopped
 }
 
 /** Wake reboot/idle-stopped incumbent, census its daemon, then close the temporary bridge before returning. */
@@ -162,8 +161,8 @@ async function stoppedIncumbent(
   dependencies: WslOrcadIncumbentDependencies
 ): Promise<WslOrcadIncumbent> {
   const remoteDir = managedOrcadInstallDir(args.context, version)
-  const provenStopped = async (): Promise<boolean> =>
-    orcadLivenessProvenExited(await dependencies.liveness(args.slot, remoteDir))
+  // A live data-root owner (e.g. orcad_instance_lock_held) means the incumbent survived its PID record.
+  const provenStopped = (): Promise<boolean> => dependencies.provenStopped(args.slot, remoteDir)
   try {
     if (!(await provenStopped())) {
       return UNREADABLE
@@ -175,7 +174,7 @@ async function stoppedIncumbent(
     ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
     inProcessSessions: 0,
     incumbentStopped: true,
-    unansweredBecause: `orcad ${version} is not running and could not be started: ${errorMessage(error)}`
+    unansweredBecause: `orcad ${version} is not running and could not be started: ${launchFailureSummary(error)}`
   }
   return {
     census,
@@ -185,6 +184,16 @@ async function stoppedIncumbent(
       (await provenStopped().catch(() => false)) ? census : UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
     releaseAdmission: async () => {}
   }
+}
+
+const LAUNCH_FAILURE_SUMMARY_MAX_CHARS = 240
+
+/** The deferral reason reaches the UI; keep the first line, never the appended orcad.log tail. */
+export function launchFailureSummary(error: unknown): string {
+  const first = errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
+  return first.length > LAUNCH_FAILURE_SUMMARY_MAX_CHARS
+    ? `${first.slice(0, LAUNCH_FAILURE_SUMMARY_MAX_CHARS - 1)}…`
+    : first
 }
 
 async function countIncumbentTerminals(

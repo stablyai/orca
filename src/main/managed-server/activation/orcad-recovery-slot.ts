@@ -221,6 +221,17 @@ export async function dataRootOwnerAdmission(
   )
 }
 
+/** A dead `.orcad-pid` can name an older launcher's shell; the data-root owner records must be clear too. */
+export async function slotProvenStopped(
+  options: OrcadSlotOptions,
+  remoteDir: string
+): Promise<boolean> {
+  return (
+    orcadLivenessProvenExited(await slotLiveness(options, remoteDir)) &&
+    (await dataRootOwnerAdmission(options, remoteDir)).decision === 'proceed'
+  )
+}
+
 export async function slotLiveness(
   options: OrcadSlotOptions,
   remoteDir: string

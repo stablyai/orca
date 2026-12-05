@@ -13,10 +13,13 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => (
 }))
 
 import { stopTransactionIncumbent } from './orcad-transaction-incumbent'
-import { stopOrcadSlot, type OrcadSlotOptions } from './orcad-recovery-slot'
+import { slotProvenStopped, stopOrcadSlot, type OrcadSlotOptions } from './orcad-recovery-slot'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { readWslOrcadIncumbent } from '../../wsl/orcad/wsl-orcad-incumbent'
+import { emptyOrcadActivationRecord } from './orcad-activation-record'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 let root = ''
@@ -47,6 +50,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orcad-dead-incumbent-'))
   remoteDir = join(root, '.orca-remote', 'orcad-0.1.0+old')
   mkdirSync(remoteDir, { recursive: true })
+  mkdirSync(join(root, '.orca'), { recursive: true })
   writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), `${deadPid()}\n`)
   writeFileSync(join(remoteDir, ORCAD_READINESS_FILENAME), '')
 })
@@ -69,5 +73,55 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
     )
     expect(stopped).toBeNull()
     expect(lock.retain).not.toHaveBeenCalled()
+  })
+
+  // An older launcher recorded a shell that died while its runtime still holds the data root.
+  describe('while a live process still owns the data root', () => {
+    beforeEach(() => {
+      writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+    })
+
+    it('does not count the incumbent as stopped', async () => {
+      const lock = { retainOnError: vi.fn(), retain: vi.fn(), recovered: vi.fn() }
+      const stopped = await stopTransactionIncumbent(
+        options(),
+        { version: '0.1.0+old', remoteDir, buildHash: 'unused' },
+        lock
+      )
+      expect(stopped).toMatchObject({ stopMayBeUnderway: false })
+    })
+
+    it('leaves a failed wake uncounted rather than stopped', async () => {
+      await expect(slotProvenStopped(options(), remoteDir)).resolves.toBe(false)
+      writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: 1 << 22 }))
+      await expect(slotProvenStopped(options(), remoteDir)).resolves.toBe(true)
+      writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+      const incumbent = await readWslOrcadIncumbent(
+        {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a failed wake reads only the record and slot paths.
+          context: {
+            activationRecord: {
+              ...emptyOrcadActivationRecord(),
+              active: '0.1.0+old',
+              activatedAt: '2026-11-01T00:00:00.000Z'
+            },
+            remoteHome: root,
+            host: options().host
+          } as never,
+          slot: options()
+        },
+        {
+          wake: async () => {
+            throw new Error('orcad_instance_lock_held')
+          },
+          probe: vi.fn(),
+          readBuildHash: vi.fn(),
+          listen: vi.fn(),
+          census: vi.fn(),
+          provenStopped: slotProvenStopped
+        }
+      )
+      expect(incumbent.census.incumbentStopped).toBeUndefined()
+    })
   })
 })

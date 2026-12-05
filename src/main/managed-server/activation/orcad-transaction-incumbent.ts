@@ -3,10 +3,9 @@ import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
 import { withoutAbortSignal } from '../install/orcad-remote-runtime-control'
-import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
 import {
   launchOrcadSlot,
-  slotLiveness,
+  slotProvenStopped,
   stopOrcadSlot,
   ORCAD_SLOT_STOP_WAIT_SECONDS,
   type OrcadSlotIdentity,
@@ -28,11 +27,8 @@ export async function stopTransactionIncumbent(
   if (orcadStopFreedTheHost(stopped)) {
     return null
   }
-  // No stop was sent: a slot that died before readiness has no PID to agree with; liveness decides (#52171).
-  if (
-    stopped === 'unknown' &&
-    orcadLivenessProvenExited(await slotLiveness(options, incumbent.remoteDir))
-  ) {
+  // No stop was sent: a slot that died before readiness has no PID to agree with (#52171).
+  if (stopped === 'unknown' && (await slotProvenStopped(options, incumbent.remoteDir))) {
     return null
   }
   // Only a stop that may have been delivered can still change the host; otherwise nothing happened.
