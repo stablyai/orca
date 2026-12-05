@@ -1,3 +1,4 @@
+// Split from bot-run-results.ts to keep both modules under the repository's 300-line ratchet.
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import {
   formatOrcaSessionAddress,
