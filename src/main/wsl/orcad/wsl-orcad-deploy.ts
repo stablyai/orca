@@ -26,7 +26,8 @@ import { pruneWslOrcadVersionsUntilClean } from './wsl-orcad-version-gc-memo'
 import { pruneSupersededOrcadCandidates } from '../../managed-server/lifecycle/orcad-managed-version-gc'
 import { wakeAlreadyActiveOrcad } from '../../managed-server/lifecycle/orcad-already-active-wake'
 import { OrcadActiveReadinessError } from '../../managed-server/activation/orcad-active-readiness'
-import { assertWslOrcadInstalled, WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import { refuseUninstalled } from './wsl-orcad-install-refusal'
 import {
   deployOrcad,
   type OrcadDeployOptions
@@ -125,7 +126,7 @@ async function launchOverTransport(
   if (adoption.outcome === 'adopted') {
     context = { ...context, activationRecord: adoption.record }
   }
-  assertWslOrcadInstalled(name, options.requireInstalled, context.activationRecord.active)
+  await refuseUninstalled(name, options, holder, launchIdentity, context)
   options.onStage?.('installing-server')
   const localOrcadDir = await materializeOrcadArtifact(context.serverTarget, {
     signal,

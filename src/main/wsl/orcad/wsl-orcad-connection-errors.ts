@@ -75,17 +75,6 @@ export class WslOrcadNotInstalledError extends Error {
   }
 }
 
-/** Throws when a connect that must not install finds no active server. */
-export function assertWslOrcadInstalled(
-  distro: string,
-  requireInstalled: boolean | undefined,
-  active: string | null | undefined
-): void {
-  if (requireInstalled && !active) {
-    throw new WslOrcadNotInstalledError(distro)
-  }
-}
-
 /** A no-boot gate refused before anything spawned: stopped, or the running list was unreadable. */
 export function isNoBootRefusal(error: unknown): boolean {
   return (
