@@ -331,3 +331,23 @@ it('points the active group at the fold target when it named a folded group', ()
   expect(merged?.tabGroupLayouts?.[backslashId]).toEqual({ type: 'leaf', groupId: 'gs' })
   expect(merged?.activeGroupIdByWorktree?.[backslashId]).toBe('gs')
 })
+
+// #57602 QA profile, exactly: `C:/` has only a metadata row (displayName "") and its alias, while
+// the 4 tabs sit under a `C:\\` id that has no metadata row at all.
+it('moves C:\\ tabs whose id has no metadata row of its own', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
+  written.setWorktreeMeta(local(forwardId), { displayName: '' })
+  written.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+  expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
+  expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toBeUndefined()
+})

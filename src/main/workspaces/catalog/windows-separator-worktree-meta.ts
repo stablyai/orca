@@ -24,6 +24,7 @@ import { worktreeRetentionIdComparisonKey } from './worktree-retention-path-comp
 type AdoptStore = HostQualifiedWorktreeMetaStore & {
   adoptWorktreeIdentity?: Store['adoptWorktreeIdentity']
   setWorktreeMeta?: Store['setWorktreeMeta']
+  getWorkspaceSession?: Store['getWorkspaceSession']
 }
 
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
@@ -59,7 +60,10 @@ function isBackfillOnly(meta: WorktreeMeta): boolean {
 }
 
 /** The winner's values that differ from the loser's, for a loser that must stay where it is. */
-function newerValues(loser: WorktreeMeta, winner: WorktreeMeta): Partial<WorktreeMeta> {
+function newerValues(
+  loser: Partial<WorktreeMeta>,
+  winner: Partial<WorktreeMeta>
+): Partial<WorktreeMeta> {
   const current: Readonly<Record<string, unknown>> = loser
   return Object.fromEntries(
     Object.entries(winner).filter(
@@ -72,7 +76,10 @@ function newerValues(loser: WorktreeMeta, winner: WorktreeMeta): Partial<Worktre
 }
 
 /** The loser's fields the winner does not have at all; an explicit value, even a default, stands. */
-function absentFields(winner: WorktreeMeta, loser: WorktreeMeta): Partial<WorktreeMeta> {
+function absentFields(
+  winner: Partial<WorktreeMeta>,
+  loser: Partial<WorktreeMeta>
+): Partial<WorktreeMeta> {
   const present: Readonly<Record<string, unknown>> = winner
   return Object.fromEntries(
     Object.entries(loser).filter(
@@ -131,7 +138,9 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
       continue
     }
     const keptPathId = repo.folderUpgradeGitRootPath ? composeWorktreeId(repo.id, repo.path) : null
-    const listed = Object.keys(readAllWorktreeMetaForRepo(store, repo)).flatMap((id) => {
+    const sessionIds = sessionWorktreeIdsForRepo(store, repo.id)
+    const stored = new Set([...Object.keys(readAllWorktreeMetaForRepo(store, repo)), ...sessionIds])
+    const listed = [...stored].flatMap((id) => {
       const path = splitWorktreeId(id)?.worktreePath ?? ''
       return id !== keptPathId &&
         !id.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) &&
@@ -141,7 +150,7 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
     })
     if (listed.length > 0) {
       const before = moved.size
-      adoptListedSpellings(store, repo, listed, moved)
+      adoptListedSpellings(store, repo, listed, moved, sessionIds)
       // One line per repo with old ids, so a support log shows whether the re-key ran at all.
       console.info(
         `[worktrees] startup re-key for repo ${repo.id}: moved ${moved.size - before} of ${listed.length} C:\\ id(s)`
@@ -151,12 +160,29 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
   return moved
 }
 
+/** Ids the saved session holds tabs under, which can exist without a metadata row. */
+function sessionWorktreeIdsForRepo(store: AdoptStore, repoId: string): string[] {
+  const session = store.getWorkspaceSession?.()
+  const prefix = composeWorktreeId(repoId, '')
+  const ids = new Set<string>()
+  for (const record of [session?.tabsByWorktree, session?.unifiedTabs, session?.tabGroups]) {
+    for (const id of Object.keys(record ?? {})) {
+      if (id.startsWith(prefix)) {
+        ids.add(id)
+      }
+    }
+  }
+  return [...ids]
+}
+
 function adoptListedSpellings(
   store: AdoptStore,
   repo: Repo,
   gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
   /** Startup only, before any renderer holds sessions: a live renderer's next write would drop merged tabs. */
-  moved?: Map<string, string>
+  moved?: Map<string, string>,
+  /** Ids holding tabs but no metadata row (#57602 QA); they move like any other old id. */
+  sessionOnlyIds: readonly string[] = []
 ): boolean {
   if (!store.adoptWorktreeIdentity) {
     return false
@@ -171,8 +197,15 @@ function adoptListedSpellings(
     }
   }
   const allMeta = readAllWorktreeMetaForRepo(store, repo)
+  const candidates: [string, WorktreeMeta | undefined][] = [
+    ...Object.entries(allMeta),
+    ...sessionOnlyIds
+      .filter((id) => !(id in allMeta))
+      .map((id): [string, WorktreeMeta | undefined] => [id, undefined])
+  ]
   let adopted = false
-  for (const [staleId, staleMeta] of Object.entries(allMeta)) {
+  for (const [staleId, staleRow] of candidates) {
+    const staleMeta: Partial<WorktreeMeta> = staleRow ?? {}
     const path = splitWorktreeId(staleId)?.worktreePath ?? ''
     const key = WINDOWS_DRIVE_PATH.test(path)
       ? worktreeRetentionIdComparisonKey(staleId, 'win32')
