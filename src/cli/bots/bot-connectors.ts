@@ -42,7 +42,10 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     try {
       repos = reposFlag === undefined ? undefined : parseGitHubRepoNames([reposFlag])
     } catch (error) {
-      throw new RuntimeClientError('invalid_argument', (error as Error).message)
+      throw new RuntimeClientError(
+        'invalid_argument',
+        error instanceof Error ? error.message : String(error)
+      )
     }
     if (repos?.length === 0) {
       throw new RuntimeClientError('invalid_argument', '--repos takes owner/name,owner/name.')

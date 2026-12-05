@@ -29,11 +29,11 @@ function host(caller: Pick<RpcContext, 'caller' | 'callerScope'>) {
 }
 
 const setRepos = BOT_GITHUB_METHODS.find((method) => method.name === 'bots.github.setRepos')!
-const OWNER = { caller: { kind: 'desktop' } } as Pick<RpcContext, 'caller' | 'callerScope'>
-const TEAMMATE = {
+const OWNER: Pick<RpcContext, 'caller' | 'callerScope'> = { caller: { kind: 'desktop' } }
+const TEAMMATE: Pick<RpcContext, 'caller' | 'callerScope'> = {
   caller: { kind: 'desktop' },
   callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-2', workspaceTier: true }
-} as Pick<RpcContext, 'caller' | 'callerScope'>
+}
 
 describe("a bot's chosen GitHub repositories", () => {
   it('can be widened by no one but its owner: not by a teammate, not through a GitHub reconnect', async () => {
