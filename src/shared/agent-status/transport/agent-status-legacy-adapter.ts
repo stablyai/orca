@@ -100,10 +100,16 @@ export type AgentStatusLegacyAdapterOptions = {
   rowChanged?: (key: string, entry: AgentHookEventPayload | undefined) => void
 }
 
+const deeplyFrozenObjects = new WeakSet<object>()
+
 function freezeRecursively(value: unknown, seen: WeakSet<object>): void {
-  // Every status subtree is frozen through this deep path (or deepFreezeAgentStatusStoreValue),
-  // so already-frozen shared leaves (payload, providerSession) need no walk.
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value) || seen.has(value)) {
+  // Only skip subtrees this deep path has already frozen; shallow-frozen external objects are still walked.
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    deeplyFrozenObjects.has(value) ||
+    seen.has(value)
+  ) {
     return
   }
   seen.add(value)
@@ -114,10 +120,11 @@ function freezeRecursively(value: unknown, seen: WeakSet<object>): void {
     }
   }
   Object.freeze(value)
+  deeplyFrozenObjects.add(value)
 }
 
 function freezeStatusEntry(entry: AgentHookEventPayload): void {
-  if (Object.isFrozen(entry)) {
+  if (deeplyFrozenObjects.has(entry)) {
     return
   }
   freezeRecursively(entry, new WeakSet())

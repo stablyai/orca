@@ -49,5 +49,22 @@ describe('createAgentStatusLegacyAdapter', () => {
     expect(Object.isFrozen(second)).toBe(true)
     expect(adapter.view.get(second.paneKey)).toBe(second)
     expect(adapter.view.get(second.paneKey)?.payload).toBe(first.payload)
+
+    // A shallow-frozen external object with unfrozen descendants is still deeply frozen on admit.
+    const mutableCommands = ['npm test']
+    const shallowFrozenPayload = Object.freeze({
+      state: 'working' as const,
+      prompt: 'shallow',
+      agentType: 'claude' as const,
+      backgroundCommands: mutableCommands
+    })
+    const third = statusRow({
+      paneKey: 'tab-2:33333333-3333-4333-8333-333333333333',
+      payload: shallowFrozenPayload
+    })
+    expect(adapter.admit('main-status-update', AGENT_STATUS_2A_CURRENT_PRODUCER_MODE, third)).toBe(
+      true
+    )
+    expect(Object.isFrozen(mutableCommands)).toBe(true)
   })
 })

@@ -27,6 +27,7 @@ import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-s
 import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
 import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-terminal-prior-owner-index'
 import { installWorkerTerminalReleaseAttempts } from './worker-terminal/worker-terminal-release-attempt'
+import { installArmedAutoReleaseCacheInvalidation } from './worker-terminal/worker-terminal-auto-release'
 import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-terminal-claim'
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-created-worktrees'
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
@@ -218,7 +219,6 @@ class OrchestrationDbCore {
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
     installWorkerStatusNotice(this.db, (dispatchId, change) => {
-      this.armedAutoReleasePaneKeys = null
       this.idleShrink.schedule(this.getShrinkableDb)
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
@@ -233,6 +233,9 @@ class OrchestrationDbCore {
       if (dispatchId) {
         this.noteWorkerChanged(dispatchId)
       }
+    })
+    installArmedAutoReleaseCacheInvalidation(this.db, () => {
+      this.armedAutoReleasePaneKeys = null
     })
     hardenOrchestrationDatabaseFiles(dbPath)
     this.idleShrink.schedule(this.getShrinkableDb)
@@ -306,6 +309,7 @@ class OrchestrationDbCore {
     }
     this.closeListeners.clear()
     this.briefFetchedListeners.clear()
+    this.armedAutoReleasePaneKeys = null
     this.db.close()
   }
 }

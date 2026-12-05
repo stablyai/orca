@@ -88,10 +88,14 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
         return
       }
       if (retained.length < nextByteLength) {
+        const declared =
+          retained.length === 0 ? parsePositiveContentLength(req.headers['content-length']) : 0
+        // Never reserve beyond HOOK_REQUEST_INITIAL_BUFFER_BYTES ahead of received bytes.
         const initialCapacity =
           retained.length === 0
-            ? parsePositiveContentLength(req.headers['content-length']) ||
-              HOOK_REQUEST_INITIAL_BUFFER_BYTES
+            ? declared > 0
+              ? Math.min(declared, HOOK_REQUEST_INITIAL_BUFFER_BYTES)
+              : HOOK_REQUEST_INITIAL_BUFFER_BYTES
             : retained.length * 2
         const nextCapacity = Math.min(
           HOOK_REQUEST_MAX_BYTES,

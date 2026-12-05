@@ -142,6 +142,16 @@ describe('agent hook server main-path trim', () => {
     )
     expect(dotSegmentResponse.status).toBe(204)
     expect(server.getStatusSnapshot().find((row) => row.paneKey === PANE)?.state).toBe('done')
+
+    const encodedDotResponse = await postHookEvent(
+      server,
+      buildBody({ hook_event_name: 'UserPromptSubmit', prompt: 'encoded dot' }),
+      '/%2e/hook/claude'
+    )
+    expect(encodedDotResponse.status).toBe(204)
+    expect(server.getStatusSnapshot().find((row) => row.paneKey === PANE)?.prompt).toBe(
+      'encoded dot'
+    )
   })
 
   it('writes 204 with x-orca-tool-hooks=0 in one writeHead response when no plugin hooks listen', async () => {
@@ -254,5 +264,20 @@ describe('readRequestBody', () => {
       caught = error
     }
     expect(isHookRequestTruncatedError(caught)).toBe(true)
+    const bigDeclared = fakeIncomingMessage({
+      'content-type': 'application/json',
+      'content-length': String(HOOK_REQUEST_MAX_BYTES)
+    })
+    const bigDeclaredPromise = readRequestBody(bigDeclared)
+    bigDeclared.emit('data', Buffer.from('{"a":'))
+    bigDeclared.emit('data', Buffer.from('1}'))
+    bigDeclared.emit('close')
+    let bigDeclaredError: unknown
+    try {
+      await bigDeclaredPromise
+    } catch (error) {
+      bigDeclaredError = error
+    }
+    expect(isHookRequestTruncatedError(bigDeclaredError)).toBe(true)
   })
 })

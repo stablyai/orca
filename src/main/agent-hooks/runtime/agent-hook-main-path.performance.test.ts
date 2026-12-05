@@ -1,5 +1,11 @@
 // Perf contract for item 1273 (trim agent hook path on main).
+import { IncomingMessage } from 'node:http'
+import { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  HOOK_REQUEST_MAX_BYTES,
+  readRequestBody
+} from '../../../shared/agent-hook-listener/request-body'
 import { installHookStatusSessionTabsRepublish } from './hook-status-session-tabs-republish'
 import type { AgentHookStatusRowMutation } from '../server/server-types'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -171,24 +177,115 @@ describe('agent hook main-path perf contracts', () => {
     }
   })
 
-  it('performs zero terminal listings or event emissions when no plugin wants agent.status.changed', async () => {
+  it('does not rebuild the armed-pane cache during deadline suspension loops or unrelated dispatch writes', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const count = 20
+      for (let i = 0; i < count; i++) {
+        const dispatchId = `ctx-batch-${i}`
+        const paneKey = `tab-b-${i}:11111111-1111-4111-8111-${String(i).padStart(12, '0')}`
+        db.db
+          .prepare(
+            `INSERT INTO worker_dispatches (dispatch_id, run_id, task_id, state)
+             VALUES (?, 'run-batch', ?, 'completed')`
+          )
+          .run(dispatchId, `task-batch-${i}`)
+        db.createWorkerTerminalResourceStatement({
+          dispatchId,
+          worktreeId: 'wt-1',
+          terminalHandle: `term-batch-${i}`,
+          paneKey,
+          processIncarnation: `pty-batch-${i}:inc`,
+          ownership: 'owned'
+        })
+        db.armWorkerTerminalAutoReleaseStatement(dispatchId, 1_000)
+      }
+
+      let armedQueryCount = 0
+      const origPrepare = db.db.prepare.bind(db.db)
+      const prepareSpy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+        if (sql.includes('SELECT DISTINCT pane_key FROM worker_terminal_resources')) {
+          armedQueryCount += 1
+        }
+        return origPrepare(sql)
+      })
+      try {
+        // Suspending all 20 due workers in turn populates the cache once and never rebuilds inside the loop.
+        const claimed = db.claimDueWorkerTerminalAutoReleases(1_000_000_000, () => true)
+        expect(claimed).toBe(0)
+        expect(armedQueryCount).toBe(1)
+
+        // Unrelated worker_dispatches writes do not invalidate the armed-pane cache.
+        db.db
+          .prepare("UPDATE worker_dispatches SET state = 'completed' WHERE dispatch_id = ?")
+          .run('ctx-batch-0')
+        expect(
+          db.hasArmedWorkerTerminalAutoReleaseForPane(
+            'tab-b-0:11111111-1111-4111-8111-000000000000'
+          )
+        ).toBe(true)
+        expect(armedQueryCount).toBe(1)
+      } finally {
+        prepareSpy.mockRestore()
+      }
+    } finally {
+      db.close()
+    }
+  })
+
+  it('skips payload projection when no plugin listens and checks interest once synchronously when subscribed', async () => {
     const listTerminals = vi.fn(async () => ({ terminals: [] }))
     const emitEvent = vi.fn()
+    let subscribed = false
+    const wantsEvent = vi.fn(() => subscribed)
     const forward = createPluginAgentStatusForwarder(stubPluginRuntimeDelegate(listTerminals), {
-      wantsEvent: () => false,
+      wantsEvent,
       emitEvent
     })
 
+    const project = vi.fn((index: number) => ({
+      workspaceId: 'wt-1',
+      paneKey: `tab-${index}:11111111-1111-4111-8111-111111111111`,
+      state: 'working' as const,
+      receivedAt: 1_000 + index
+    }))
+
     for (let i = 0; i < 20; i++) {
-      forward({
-        workspaceId: 'wt-1',
-        paneKey: `tab-${i}:11111111-1111-4111-8111-111111111111`,
-        state: 'working',
-        receivedAt: 1_000 + i
-      })
+      forward(() => project(i))
     }
     await Promise.resolve()
+    expect(project).toHaveBeenCalledTimes(0)
     expect(listTerminals).toHaveBeenCalledTimes(0)
     expect(emitEvent).toHaveBeenCalledTimes(0)
+
+    subscribed = true
+    wantsEvent.mockClear()
+    forward(() => project(99), 'term-99')
+    // Exactly one synchronous interest check before enqueue (never duplicated).
+    expect(wantsEvent).toHaveBeenCalledTimes(1)
+    expect(project).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(emitEvent).toHaveBeenCalledTimes(1))
+  })
+
+  it('caps multi-chunk body allocation to the 4 KiB initial step even when content-length declares 1 MB', async () => {
+    const req = new IncomingMessage(new Socket())
+    req.headers = {
+      'content-type': 'application/json',
+      'content-length': String(HOOK_REQUEST_MAX_BYTES)
+    }
+    req.destroy = () => req
+
+    const allocSpy = vi.spyOn(Buffer, 'allocUnsafe')
+    try {
+      const pending = readRequestBody(req)
+      req.emit('data', Buffer.from('{"ok":'))
+      req.emit('data', Buffer.from('true}'))
+      req.emit('end')
+      expect(await pending).toEqual({ ok: true })
+      expect(allocSpy).toHaveBeenCalledTimes(1)
+      expect(allocSpy).toHaveBeenCalledWith(4096)
+    } finally {
+      allocSpy.mockRestore()
+    }
   })
 })

@@ -45,6 +45,7 @@ export function hookPathname(url: string | undefined): string {
     !url.includes('#') &&
     !url.includes('\\') &&
     !url.includes('/.') &&
+    !url.includes('%') &&
     url.trim() === url
   ) {
     const queryIndex = url.indexOf('?')

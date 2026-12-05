@@ -122,4 +122,34 @@ describe('WorkerAutoReleaseActivity', () => {
       db.close()
     }
   })
+
+  it('does not retain stale armed-pane membership after a rolled-back transaction', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const paneA = 'tab-a:11111111-1111-4111-8111-111111111111'
+      const paneB = 'tab-b:22222222-2222-4222-8222-222222222222'
+      const resource = seedOwnedWorkerResource(db, {
+        dispatchId: 'ctx-rollback-1',
+        paneKey: paneA,
+        terminalHandle: 'term-rollback-1'
+      })
+      db.armWorkerTerminalAutoReleaseStatement('ctx-rollback-1', 1_000_000)
+      db.suspendWorkerTerminalAutoRelease(paneA)
+      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+
+      // Mutate and read armed membership inside a transaction, then roll back.
+      db.db.exec('BEGIN IMMEDIATE')
+      db.rekeyWorkerTerminalResourcePaneKey({ fromPaneKey: paneA, toPaneKey: paneB })
+      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(true)
+      db.db.exec('ROLLBACK')
+
+      // Pane A is still armed after rollback and must restart its countdown.
+      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneA)).toBe(true)
+      expect(db.hasArmedWorkerTerminalAutoReleaseForPane(paneB)).toBe(false)
+      db.restartWorkerTerminalAutoRelease(paneA, 2_000_000)
+      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+    } finally {
+      db.close()
+    }
+  })
 })

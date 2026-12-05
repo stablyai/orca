@@ -252,13 +252,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   agentHookServer.subscribeEnrichedStatus((enriched) => {
-    if (!pluginService.wantsEvent('agent.status.changed')) {
-      return
-    }
-    const payload = projectPluginAgentStatusChangedPayload(enriched, store)
-    if (payload) {
-      forwardAgentStatus(payload, enriched.terminalHandle)
-    }
+    forwardAgentStatus(
+      () => projectPluginAgentStatusChangedPayload(enriched, store),
+      enriched.terminalHandle
+    )
   })
   watchPluginWorkspaceContext({
     delegate: pluginDelegate,
