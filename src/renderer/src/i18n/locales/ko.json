@@ -12004,6 +12004,17 @@
               "keyword_editing": "편집",
               "329882bdda": "테마 모드"
             },
+            "screenReader": {
+              "title": "스크린 리더 지원",
+              "description": "스크린 리더가 터미널 출력을 읽을 수 있도록 화면에 보이는 각 줄의 텍스트 사본을 유지합니다.",
+              "accessibility": "접근성",
+              "a11y": "a11y",
+              "screenReader": "스크린 리더",
+              "voiceover": "보이스오버",
+              "narrator": "내레이터",
+              "nvda": "nvda",
+              "assistive": "보조 기술"
+            },
             "39ea7c0d28": "터미널",
             "scroll": "스크롤",
             "scrolling": "스크롤",
@@ -14292,6 +14303,17 @@
               "windowsFailureDescription": "Windows 설정에서 Orca 알림을 켜세요."
             }
           }
+        },
+        "screenReader": {
+          "title": "스크린 리더 지원",
+          "description": "스크린 리더가 터미널 출력을 읽을 수 있도록 화면에 보이는 각 줄의 텍스트 사본을 유지합니다.",
+          "on": "항상 켭니다. 시스템이 보조 기술 클라이언트를 보고하지 않아도 행을 읽을 수 있습니다.",
+          "off": "항상 끕니다. 스크린 리더가 실행 중이어도 행 텍스트를 유지하지 않습니다.",
+          "autoDetected": "자동 - 시스템이 보조 기술 클라이언트를 보고하는 동안 켜지고, 그렇지 않으면 꺼집니다.",
+          "autoUndetected": "자동 - 이 플랫폼은 보조 기술 클라이언트를 보고하지 않으므로 자동은 꺼진 상태로 남습니다. 행을 읽을 수 있게 하려면 켜짐을 선택하세요.",
+          "auto": "자동",
+          "modeOn": "켜짐",
+          "modeOff": "끄기"
         },
         "recoverServer": {
           "checking": "잠금 확인 중…",

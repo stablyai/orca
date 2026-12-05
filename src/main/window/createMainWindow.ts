@@ -30,6 +30,7 @@ import { mainWindowLoadErrorCode } from './renderer-recovery/main-window-load-er
 import { installMainWindowFocusLifecycle } from './main-window/main-window-focus-lifecycle'
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
+import { installMainWindowAccessibilitySupport } from './main-window/main-window-accessibility-support'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
@@ -226,6 +227,7 @@ export function createMainWindow(
   })
   installMainWindowWebviewSecurity(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
+  const accessibilitySupport = installMainWindowAccessibilitySupport({ mainWindow })
   const activity = installMainWindowActivityRelay(mainWindow)
   if (pumpHiddenFrames) {
     stopHiddenWindowFramePumpOnShow(mainWindow)
@@ -256,6 +258,7 @@ export function createMainWindow(
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     closeLifecycle.dispose()
+    accessibilitySupport.dispose()
     activity.dispose()
     focus.dispose()
     browserManager.setDictationShortcutForwardingPredicate(null)
