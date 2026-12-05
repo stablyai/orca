@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
+  filterActivityInboxEntries,
   matchesActivityInboxSearch,
   matchesActivityInboxStatusFilter
 } from './activity-inbox-filters'
+import { keptListedOnOpen, needsActivityInboxAttention } from './activity-inbox-entry-state'
 
 function makeAgentEntry(
   overrides: {
@@ -40,6 +42,7 @@ function makeAgentEntry(
         }
       : {})
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
   const thread = {
     paneKey: 'tab-1:leaf-1',
     paneTitle: overrides.paneTitle ?? 'PR 55196 stable QA lead',
@@ -72,7 +75,8 @@ function makeAgentEntry(
     read: overrides.read ?? false,
     ...(overrides.todo ? { todo: true } : {}),
     bot: overrides.botName
-      ? ({ id: 'bot-1', hostId: 'local', name: overrides.botName } as NonNullable<
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test fixture holding only the fields the inbox filters read.
+        ({ id: 'bot-1', hostId: 'local', name: overrides.botName } as NonNullable<
           Extract<ActivityInboxEntry, { kind: 'agent' }>['bot']
         >)
       : null
@@ -108,6 +112,7 @@ describe('matchesActivityInboxStatusFilter', () => {
   })
 
   it('classifies bot items and access requests under attention', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
     const itemEntry = {
       kind: 'item',
       key: 'item:1',
@@ -116,6 +121,7 @@ describe('matchesActivityInboxStatusFilter', () => {
       bot: { id: 'bot-1', hostId: 'local', name: 'Eng - Jeff Dean' },
       item: { uid: 'u1', number: 42, title: 'Review PR #42', lastActivityAt: 1_000 }
     } as unknown as ActivityInboxEntry
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
     const accessEntry = {
       kind: 'access',
       key: 'access:1',
@@ -154,5 +160,146 @@ describe('matchesActivityInboxSearch', () => {
     expect(matchesActivityInboxSearch(entry, 'mac-stable')).toBe(true)
     expect(matchesActivityInboxSearch(entry, 'qa bot')).toBe(true)
     expect(matchesActivityInboxSearch(entry, 'unrelated-term')).toBe(false)
+  })
+})
+
+function makeItemEntry(
+  key: string,
+  overrides: { read?: boolean; todo?: true; gone?: true } = {}
+): ActivityInboxEntry {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
+  return {
+    kind: 'item',
+    key,
+    at: 1_000,
+    read: overrides.read ?? false,
+    ...(overrides.todo ? { todo: true } : {}),
+    ...(overrides.gone ? { gone: true } : {}),
+    bot: { id: 'bot-1', hostId: 'local', name: 'Seeded bot' },
+    item: { uid: key, number: 7, title: 'Seeded item', lastActivityAt: 1_000 }
+  } as unknown as ActivityInboxEntry
+}
+
+function makeAccessEntry(overrides: { gone?: true } = {}): ActivityInboxEntry {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
+  return {
+    kind: 'access',
+    key: 'access:1',
+    at: 1_000,
+    bot: null,
+    ...(overrides.gone ? { gone: true } : {}),
+    request: {
+      hostId: 'local',
+      requestId: 'r1',
+      botId: 'bot-1',
+      source: 'slack',
+      createdAt: 1_000,
+      expiresAt: 2_000,
+      requester: { name: 'Seeded requester', handle: 'seeded' }
+    }
+  } as unknown as ActivityInboxEntry
+}
+
+const unreadsOnly = (
+  entries: readonly ActivityInboxEntry[],
+  kept: ReadonlySet<string> = new Set()
+): string[] =>
+  filterActivityInboxEntries(entries, {
+    unreadsOnly: true,
+    keptWhileUnreadsOnly: kept,
+    statusFilter: 'all',
+    searchQuery: ''
+  }).map((entry) => entry.key)
+
+describe('needsActivityInboxAttention', () => {
+  it("keeps a bot's Needs you item, read or not, as its Home counts it", () => {
+    expect(needsActivityInboxAttention(makeItemEntry('item:unread'))).toBe(true)
+    expect(needsActivityInboxAttention(makeItemEntry('item:read', { read: true }))).toBe(true)
+    expect(
+      needsActivityInboxAttention(makeItemEntry('item:legacy', { read: true, todo: true }))
+    ).toBe(true)
+  })
+
+  it('keeps to-dos and unread news, and lets read news go', () => {
+    expect(needsActivityInboxAttention(makeAccessEntry())).toBe(true)
+    expect(
+      needsActivityInboxAttention(
+        makeAgentEntry({ state: 'waiting', ask: true, todo: true, read: true })
+      )
+    ).toBe(true)
+    expect(needsActivityInboxAttention(makeAgentEntry({ state: 'done' }))).toBe(true)
+    expect(needsActivityInboxAttention(makeAgentEntry({ state: 'done', read: true }))).toBe(false)
+  })
+})
+
+describe('filterActivityInboxEntries', () => {
+  it('lists every Needs you item under Unreads, read ones too, and drops read outcomes', () => {
+    const entries = [
+      makeItemEntry('item:unread'),
+      makeItemEntry('item:read', { read: true }),
+      makeItemEntry('item:legacy', { read: true, todo: true }),
+      makeAgentEntry({ state: 'done', read: true }),
+      makeAccessEntry()
+    ]
+    expect(unreadsOnly(entries)).toEqual(['item:unread', 'item:read', 'item:legacy', 'access:1'])
+  })
+
+  it('keeps a blocked agent and an unread outcome under Unreads', () => {
+    const blocked = {
+      ...makeAgentEntry({ state: 'blocked', ask: true, todo: true, read: true }),
+      key: 'agent:blocked'
+    }
+    const outcome = { ...makeAgentEntry({ state: 'done' }), key: 'agent:outcome' }
+    expect(unreadsOnly([blocked, outcome])).toEqual(['agent:blocked', 'agent:outcome'])
+  })
+
+  it('drops a gone row under Unreads unless it was read there this visit', () => {
+    const goneItem = makeItemEntry('item:gone', { read: true, gone: true })
+    const goneUnread = makeItemEntry('item:gone-unread', { gone: true })
+    const goneAccess = makeAccessEntry({ gone: true })
+    expect(unreadsOnly([goneItem, goneUnread, goneAccess])).toEqual([])
+    expect(unreadsOnly([goneItem, goneUnread], new Set(['item:gone']))).toEqual(['item:gone'])
+    // A read outcome kept this visit stays too.
+    const readOutcome = makeAgentEntry({ state: 'done', read: true })
+    expect(unreadsOnly([readOutcome], new Set([readOutcome.key]))).toEqual([readOutcome.key])
+  })
+
+  it('lists everything with Unreads off', () => {
+    const entries = [
+      makeItemEntry('item:read', { read: true }),
+      makeItemEntry('item:gone', { read: true, gone: true }),
+      makeAgentEntry({ state: 'done', read: true })
+    ]
+    expect(
+      filterActivityInboxEntries(entries, {
+        unreadsOnly: false,
+        keptWhileUnreadsOnly: new Set(),
+        statusFilter: 'all',
+        searchQuery: ''
+      })
+    ).toHaveLength(3)
+  })
+})
+
+describe('keptListedOnOpen', () => {
+  // Opened under Unreads, then answered in its popover: the row is gone, and only being kept holds it listed.
+  const shownOnceGone = (opened: ActivityInboxEntry): string[] => {
+    const gone: ActivityInboxEntry = { ...opened, gone: true }
+    return unreadsOnly([gone], new Set(keptListedOnOpen(opened)))
+  }
+
+  it('keeps an opened bot item listed once answered, whether it was read or not', () => {
+    expect(shownOnceGone(makeItemEntry('item:read', { read: true }))).toEqual(['item:read'])
+    expect(shownOnceGone(makeItemEntry('item:unread'))).toEqual(['item:unread'])
+    expect(shownOnceGone(makeItemEntry('item:legacy', { read: true, todo: true }))).toEqual([
+      'item:legacy'
+    ])
+  })
+
+  it('keeps an opened agent listed, and no access request', () => {
+    const agent = makeAgentEntry({ state: 'waiting', ask: true, todo: true, read: true })
+    expect(keptListedOnOpen(agent)).toEqual([agent.key])
+    expect(shownOnceGone(agent)).toEqual([agent.key])
+    expect(keptListedOnOpen(makeAccessEntry())).toEqual([])
   })
 })

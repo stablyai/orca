@@ -40,9 +40,17 @@ export type StructuredAgentSessionCreateIntentInput = {
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
   /** A folder inside the workspace the new chat runs in. */
   launchDirectory?: string
-  assertActive?: () => void
-  /** The account is prepared only when an accepted first turn starts its provider. */
-  deferAccountPreparation?: true
+}
+
+/** A create intent's optional sources, leaving out the ones the caller did not give. */
+export function structuredCreateIntentSources(
+  args: Pick<StructuredAgentSessionCreateIntentInput, 'launchDirectory' | 'resumeFrom' | 'forkFrom'>
+): Pick<StructuredAgentSessionCreateIntentInput, 'launchDirectory' | 'resumeFrom' | 'forkFrom'> {
+  return {
+    ...(args.launchDirectory ? { launchDirectory: args.launchDirectory } : {}),
+    ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
+    ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
+  }
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

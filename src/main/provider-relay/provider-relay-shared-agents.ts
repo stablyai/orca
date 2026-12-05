@@ -61,3 +61,14 @@ export function sharedProviderRelayChatDropped(chatKey: string): void {
     dropped(chatKey, null)
   }
 }
+
+const claims = new Set<string>()
+
+/** This app owns a fresh shared launch through first attachment and stream recovery. */
+export function claimProviderRelayLaunch(chatKey: string): () => void {
+  claims.add(chatKey)
+  return () => void claims.delete(chatKey)
+}
+
+export const providerRelayLaunchClaimed = (chatKey?: string): boolean =>
+  chatKey !== undefined && claims.has(chatKey)

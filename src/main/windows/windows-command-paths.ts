@@ -3,11 +3,15 @@ import { existsSync } from 'node:fs'
 
 /** Absolute path because service-launched Electron can omit System32 from PATH.
  * Blank or relative roots would resolve System32 binaries against the cwd. */
-export function getSystem32ExePath(exe: string, env: NodeJS.ProcessEnv = process.env): string {
+export function getSystem32Dir(env: NodeJS.ProcessEnv = process.env): string {
   const root = [env.SystemRoot, env.windir]
     .map((value) => value?.trim())
     .find((value) => value && /^[a-z]:[\\/]/i.test(value))
-  return win32.join(root ?? 'C:\\Windows', 'System32', exe)
+  return win32.join(root ?? 'C:\\Windows', 'System32')
+}
+
+export function getSystem32ExePath(exe: string, env: NodeJS.ProcessEnv = process.env): string {
+  return win32.join(getSystem32Dir(env), exe)
 }
 
 export function getRegExePath(env: NodeJS.ProcessEnv = process.env): string {
