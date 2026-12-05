@@ -119,11 +119,12 @@ export function VaultSessionRow({
   const t = useTranslate()
   const bookmarkSnapshot = useAiVaultSessionBookmarks()
   const bookmarked = bookmarkSnapshot.keys.has(aiVaultBookmarkKey(session))
-  // An older paired host keeps no bookmarks, so the row offers none.
+  // Offered once the host's list is in: an older paired host keeps none, and a click before the
+  // list loads would have nothing to change.
   const toggleBookmark =
-    bookmarkSnapshot.status === 'unavailable'
-      ? undefined
-      : (): void => toggleAiVaultSessionBookmark(session)
+    bookmarkSnapshot.status === 'ready'
+      ? (): void => toggleAiVaultSessionBookmark(session)
+      : undefined
   const resumeLabel = isAntigravityReferenceSession(session)
     ? t('aiVault.continueInCli', 'Continue in CLI')
     : defaultResumeLabel

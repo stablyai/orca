@@ -1,5 +1,9 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { aiVaultBookmarkKey } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
+import { requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session'
+import {
+  AI_VAULT_BOOKMARKS_UPDATE_REQUIRED,
+  aiVaultBookmarkKey
+} from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
 import {
   createAiVaultBookmarkStore,
   type AiVaultBookmarkBackend,
@@ -18,31 +22,29 @@ function rendererBackend(): AiVaultBookmarkBackend | null {
   return {
     read,
     mutate,
-    subscribe: (onState) => {
+    // The web client's check of its host's capabilities; the desktop always keeps bookmarks.
+    isUnsupported: (error) =>
+      error instanceof Error && error.message === AI_VAULT_BOOKMARKS_UPDATE_REQUIRED,
+    // A web client can be re-paired to another host without reloading.
+    hostKey: () => requireActiveEnvironmentOrNull()?.id ?? 'local',
+    subscribe: (onState, onStale) => {
       // The desktop pushes its UI state on every change, a phone's bookmark included; a web client's
       // host pushes nothing, so it re-reads whenever this window comes back to the front.
       const stopState = ui.onStateChanged?.((state) => onState(state.aiVaultBookmarks))
-      const onFocus = (): void => {
-        read().then(onState, () => {})
-      }
-      window.addEventListener('focus', onFocus)
+      window.addEventListener('focus', onStale)
       return () => {
         stopState?.()
-        window.removeEventListener('focus', onFocus)
+        window.removeEventListener('focus', onStale)
       }
     }
   }
 }
 
-let bookmarkStore: { read: unknown; store: AiVaultBookmarkStore } | null = null
+let bookmarkStore: AiVaultBookmarkStore | null = null
 
-// Why: component fixtures swap the host's methods between renders; a store keeps the backend it was made with.
 function store(): AiVaultBookmarkStore {
-  const read = typeof window === 'undefined' ? undefined : window.api?.ui?.getAiVaultBookmarks
-  if (!bookmarkStore || bookmarkStore.read !== read) {
-    bookmarkStore = { read, store: createAiVaultBookmarkStore(rendererBackend()) }
-  }
-  return bookmarkStore.store
+  bookmarkStore ??= createAiVaultBookmarkStore(rendererBackend())
+  return bookmarkStore
 }
 
 function subscribeToBookmarks(listener: () => void): () => void {

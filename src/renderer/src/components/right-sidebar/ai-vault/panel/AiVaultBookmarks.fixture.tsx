@@ -5,6 +5,7 @@ import type {
   AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
+  AI_VAULT_BOOKMARKS_UPDATE_REQUIRED,
   mutateAiVaultBookmarkState,
   type AiVaultBookmarkState
 } from '../../../../../../shared/ai-vault/bookmarks/ai-vault-bookmarks'
@@ -105,7 +106,8 @@ function seedHistory(bookmarked: ReadonlySet<string> | null): () => void {
       scannedAt: new Date(NOW).toISOString()
     })
     if (bookmarked === null) {
-      window.api.ui.getAiVaultBookmarks = () => Promise.reject(new Error('unknown_method'))
+      window.api.ui.getAiVaultBookmarks = () =>
+        Promise.reject(new Error(AI_VAULT_BOOKMARKS_UPDATE_REQUIRED))
       return
     }
     // The host's list, as the desktop's main process keeps it.

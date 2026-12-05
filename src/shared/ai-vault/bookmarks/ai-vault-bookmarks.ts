@@ -6,6 +6,7 @@ export const AI_VAULT_BOOKMARK_AGENT_MAX_LENGTH = 64
 export const AI_VAULT_BOOKMARK_SESSION_ID_MAX_LENGTH = 512
 export const AI_VAULT_BOOKMARK_CWD_MAX_LENGTH = 4096
 export const AI_VAULT_BOOKMARKS_UPDATE_REQUIRED = 'Update Orca on this host to bookmark sessions.'
+export const AI_VAULT_BOOKMARKS_LIMIT_REACHED = 'Bookmark limit reached.'
 
 /** The cwd lets a scan find the session again once it ages out of the recent list. */
 export type AiVaultBookmark = {
@@ -35,7 +36,7 @@ function boundedText(value: unknown, maxLength: number): string | null {
   return typeof value === 'string' && value !== '' && value.length <= maxLength ? value : null
 }
 
-/** Keeps the valid, distinct bookmarks, oldest first, so the cap drops the oldest. */
+/** Keeps the valid, distinct bookmarks, oldest first; the cap only guards against damaged state. */
 export function normalizeAiVaultBookmarkState(value: unknown): AiVaultBookmarkState {
   const entries: unknown =
     value && typeof value === 'object' && 'bookmarks' in value ? value.bookmarks : null
@@ -80,7 +81,10 @@ export function normalizeAiVaultBookmarkState(value: unknown): AiVaultBookmarkSt
   return { bookmarks: bookmarks.slice(-AI_VAULT_BOOKMARKS_MAX_COUNT) }
 }
 
-/** Applies one change on the host, so two clients editing at once never drop each other's bookmarks. */
+/**
+ * Applies one change on the host, so two clients editing at once never drop each other's bookmarks.
+ * A new bookmark past the cap is refused, as Jira saved filters are, rather than evicting another.
+ */
 export function mutateAiVaultBookmarkState(
   current: unknown,
   mutation: AiVaultBookmarkMutation,
@@ -92,10 +96,13 @@ export function mutateAiVaultBookmarkState(
   if (mutation.kind === 'remove') {
     return { bookmarks: rest }
   }
-  const { agent, sessionId, cwd } = mutation.bookmark
   const existing = bookmarks.find((bookmark) => aiVaultBookmarkKey(bookmark) === key)
+  if (!existing && bookmarks.length >= AI_VAULT_BOOKMARKS_MAX_COUNT) {
+    throw new Error(AI_VAULT_BOOKMARKS_LIMIT_REACHED)
+  }
+  const { agent, sessionId, cwd } = mutation.bookmark
   return normalizeAiVaultBookmarkState({
-    // Re-adding an existing bookmark keeps its date, so a repeated add never reorders the cap.
+    // Re-adding an existing bookmark keeps its date.
     bookmarks: [...rest, { agent, sessionId, cwd, bookmarkedAt: existing?.bookmarkedAt ?? now }]
   })
 }

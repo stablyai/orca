@@ -9,12 +9,22 @@ import {
   type AiVaultBookmarkState
 } from './ai-vault-bookmarks'
 
-/** The host that keeps the list: the desktop over IPC, or a paired client's host over RPC. */
+/**
+ * The host that keeps the list: the desktop over IPC, or a paired client's host over RPC. Replies
+ * are the host's raw list; the store normalizes them, so a newer host's extra fields never break it.
+ */
 export type AiVaultBookmarkBackend = {
-  read: () => Promise<AiVaultBookmarkState>
-  mutate: (mutation: AiVaultBookmarkMutation) => Promise<AiVaultBookmarkState>
-  /** Hands over the host's list whenever it may have changed, e.g. another client's edit. */
-  subscribe?: (onState: (state: unknown) => void) => () => void
+  read: () => Promise<unknown>
+  mutate: (mutation: AiVaultBookmarkMutation) => Promise<unknown>
+  /** Whether a failed call means the host predates bookmarks, rather than a passing outage. */
+  isUnsupported: (error: unknown) => boolean
+  /** Names the host now answering; a different host starts from an empty list. */
+  hostKey?: () => string
+  /**
+   * Hands over the host's list whenever it may have changed, e.g. another client's edit. `onStale`
+   * says it may have changed without a list to hand over, so the store reads it again.
+   */
+  subscribe?: (onState: (state: unknown) => void, onStale: () => void) => () => void
 }
 
 /** `unavailable`: the host is too old to keep bookmarks, so clients hide the controls. */
@@ -35,6 +45,8 @@ export type AiVaultBookmarkStore = {
     bookmarked: boolean
   ) => Promise<void>
 }
+
+const EMPTY: AiVaultBookmarkState = { bookmarks: [] }
 
 function snapshotOf(
   status: AiVaultBookmarkStatus,
@@ -62,13 +74,13 @@ function sameBookmarks(a: readonly AiVaultBookmark[], b: readonly AiVaultBookmar
 export function createAiVaultBookmarkStore(
   backend: AiVaultBookmarkBackend | null
 ): AiVaultBookmarkStore {
-  let snapshot: AiVaultBookmarkSnapshot = snapshotOf(backend ? 'idle' : 'unavailable', {
-    bookmarks: []
-  })
+  let snapshot: AiVaultBookmarkSnapshot = snapshotOf(backend ? 'idle' : 'unavailable', EMPTY)
   // Bumped by every local change, so a reply that predates the latest change never overwrites it.
   let revision = 0
   let pendingMutations = 0
+  let hostKey = backend?.hostKey?.()
   const listeners = new Set<() => void>()
+  let reading: { revision: number; done: Promise<void> } | null = null
   let unsubscribeBackend: (() => void) | null = null
 
   const publish = (next: AiVaultBookmarkSnapshot): void => {
@@ -81,25 +93,52 @@ export function createAiVaultBookmarkStore(
     }
   }
 
-  const refresh = async (): Promise<void> => {
-    if (!backend) {
-      return
+  const read = async (host: AiVaultBookmarkBackend): Promise<void> => {
+    const nextHostKey = host.hostKey?.()
+    if (nextHostKey !== hostKey) {
+      // Another host's bookmarks are not this one's: drop them before reading.
+      hostKey = nextHostKey
+      revision += 1
+      publish(snapshotOf('idle', EMPTY))
     }
     const startedAt = revision
     if (snapshot.status === 'idle') {
-      publish({ ...snapshot, status: 'loading' })
+      publish(snapshotOf('loading', EMPTY))
     }
     try {
-      const state = normalizeAiVaultBookmarkState(await backend.read())
+      const state = normalizeAiVaultBookmarkState(await host.read())
       if (revision === startedAt) {
         publish(snapshotOf('ready', state))
       }
-    } catch {
-      // A host without the bookmark methods: hide the controls rather than offer ones that fail.
-      if (revision === startedAt && snapshot.status !== 'ready') {
-        publish(snapshotOf('unavailable', { bookmarks: [] }))
+    } catch (error) {
+      if (revision !== startedAt) {
+        return
+      }
+      if (host.isUnsupported(error)) {
+        publish(snapshotOf('unavailable', EMPTY))
+      } else if (snapshot.status === 'loading') {
+        // A passing outage: the next refresh or focus tries again.
+        publish(snapshotOf('idle', EMPTY))
       }
     }
+  }
+
+  // One read at a time: the panel opening and its first subscriber both ask for one. A read begun
+  // before a local change would be discarded, so that change gets a read of its own.
+  const refresh = (): Promise<void> => {
+    if (!backend) {
+      return Promise.resolve()
+    }
+    if (reading?.revision !== revision) {
+      const current = { revision, done: Promise.resolve() }
+      current.done = read(backend).finally(() => {
+        if (reading === current) {
+          reading = null
+        }
+      })
+      reading = current
+    }
+    return reading.done
   }
 
   const applyPushed = (state: unknown): void => {
@@ -112,7 +151,10 @@ export function createAiVaultBookmarkStore(
     subscribe: (listener) => {
       listeners.add(listener)
       if (listeners.size === 1 && backend) {
-        unsubscribeBackend = backend.subscribe?.(applyPushed) ?? null
+        unsubscribeBackend =
+          backend.subscribe?.(applyPushed, () => {
+            void refresh()
+          }) ?? null
         void refresh()
       }
       return () => {
@@ -143,10 +185,12 @@ export function createAiVaultBookmarkStore(
             }
           }
         : { kind: 'remove', agent: session.agent, sessionId: session.sessionId }
+      // Throws at the cap before anything is sent or shown.
+      const applied = mutateAiVaultBookmarkState(snapshot, mutation)
       revision += 1
       const ownRevision = revision
       pendingMutations += 1
-      publish(snapshotOf('ready', mutateAiVaultBookmarkState(snapshot, mutation)))
+      publish(snapshotOf('ready', applied))
       try {
         const state = normalizeAiVaultBookmarkState(await backend.mutate(mutation))
         if (revision === ownRevision) {
