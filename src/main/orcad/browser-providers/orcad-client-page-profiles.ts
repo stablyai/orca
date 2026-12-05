@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import { BrowserError } from '../../browser/browser-error'
 import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
 import { DEFAULT_BROWSER_PROFILE_ID } from '../../runtime/browser/client-pages/browser-client-page-opening'
@@ -15,9 +16,9 @@ export async function resolveTargetClientPage(
   const page = params.page
     ? pages.getPage(params.page)
     : workspaceId !== undefined
-      ? pages.listPages(workspaceId).find((candidate) => candidate.active)
+      ? pages.pagesOf(workspaceId).find((candidate) => candidate.active)
       : undefined
-  if (page && workspaceId !== undefined && page.workspaceId !== workspaceId) {
+  if (page && workspaceId !== undefined && toWireWorkspaceId(page.workspaceId) !== workspaceId) {
     throw new BrowserError(
       'browser_tab_not_found',
       `Browser page ${page.browserPageId} was not found in this worktree`

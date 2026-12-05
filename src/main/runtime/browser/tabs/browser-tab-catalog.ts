@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeBrowserClientPage } from '../client-pages/runtime-browser-page-registry'
 import type { BrowserTabListResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
@@ -9,6 +10,28 @@ import type {
   RuntimeBrowserCommandHost
 } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
+
+/** A client page's row in a tab list (index 0 until the list numbers it). */
+export function clientPageTab(
+  page: RuntimeBrowserClientPage
+): BrowserTabListResult['tabs'][number] {
+  const profile =
+    browserSessionRegistry.getProfile(page.browserProfileId) ??
+    browserSessionRegistry.getDefaultProfile()
+  return {
+    browserPageId: page.browserPageId,
+    index: 0,
+    url: page.url,
+    title: page.title,
+    active: page.active,
+    loadError: null,
+    certificateFailure: null,
+    // A teammate's page is in their own workspace, which callers know as the Home.
+    worktreeId: toWireWorkspaceId(page.workspaceId),
+    profileId: profile.id,
+    profileLabel: profile.label
+  }
+}
 
 export class RuntimeBrowserTabCatalog {
   constructor(
@@ -35,23 +58,7 @@ export class RuntimeBrowserTabCatalog {
             active: clientPageActive ? false : tab.active
           }))
         : []
-    const clientTabs = clientPages.map((page) => {
-      const profile =
-        browserSessionRegistry.getProfile(page.browserProfileId) ??
-        browserSessionRegistry.getDefaultProfile()
-      return {
-        browserPageId: page.browserPageId,
-        index: 0,
-        url: page.url,
-        title: page.title,
-        active: page.active,
-        loadError: null,
-        certificateFailure: null,
-        worktreeId: page.workspaceId,
-        profileId: profile.id,
-        profileLabel: profile.label
-      }
-    })
+    const clientTabs = clientPages.map(clientPageTab)
     // Why no window check: headless snapshots list saved pages not yet started, which load on switch too.
     const tabBar = bridge
       ? (this.host.readBrowserTabBar?.(worktreeId) ?? []).map((entry) => ({
@@ -76,7 +83,7 @@ export class RuntimeBrowserTabCatalog {
       return
     }
     const workspace = await this.host.resolveBrowserWorkspace(selector)
-    if (workspace.id !== page.workspaceId) {
+    if (workspace.id !== toWireWorkspaceId(page.workspaceId)) {
       throw new BrowserError(
         'browser_tab_not_found',
         `Browser page ${page.browserPageId} was not found in this worktree`
@@ -100,7 +107,7 @@ export class RuntimeBrowserTabCatalog {
       return undefined
     }
     const workspaceId = (await this.host.resolveBrowserWorkspace(params.worktree)).id
-    return pages.listPages(workspaceId).find((page) => page.active)
+    return pages.pagesOf(workspaceId).find((page) => page.active)
   }
 
   describeClientHostedBrowserTab(
@@ -108,7 +115,7 @@ export class RuntimeBrowserTabCatalog {
   ): BrowserTabListResult['tabs'][number] {
     const tab = this.listLogicalBrowserTabs(
       page.workspaceId,
-      this.host.getRuntimeBrowserPageRegistry().listPages(page.workspaceId)
+      this.host.getRuntimeBrowserPageRegistry().pagesOf(page.workspaceId)
     ).find((candidate) => candidate.browserPageId === page.browserPageId)
     if (!tab) {
       throw new BrowserError(
@@ -138,7 +145,7 @@ export class RuntimeBrowserTabCatalog {
     // Why the caller's scope: the index must be the one `tab list`, `switch` and `close` use there.
     const listed = this.listLogicalBrowserTabs(
       explicitWorktreeId,
-      this.host.getRuntimeBrowserPageRegistry().listPages(explicitWorktreeId)
+      this.host.getRuntimeBrowserPageRegistry().pagesOf(explicitWorktreeId)
     ).find((entry) => entry.browserPageId === browserPageId)
     return listed ?? this.enrichBrowserTabInfo(tab)
   }

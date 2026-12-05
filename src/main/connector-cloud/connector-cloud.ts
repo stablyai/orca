@@ -18,6 +18,8 @@ import type {
   ConnectorCloudFeature,
   ConnectorConversation
 } from '../../shared/connectors/connector-cloud-contract'
+import { InviteWake } from './connector-invite-wake'
+import { connectorBotListFacts, type ConnectorBotListFacts } from './connector-bot-list-facts'
 
 export type { ConnectorCloudOptions } from './connector-cloud-options'
 import type { ConnectorCloudOptions } from './connector-cloud-options'
@@ -43,9 +45,18 @@ export class ConnectorCloud {
 
   // The account the last sign-in hook saw, so a refresh of the same one is not a switch.
   private lastAccount: string | null
+  /** The share list's wake: this desktop's own socket while no connector runs, else the connector's. */
+  readonly invites: InviteWake
 
   constructor(private readonly options: ConnectorCloudOptions) {
     this.lastAccount = options.account()
+    this.invites = new InviteWake({
+      ...options,
+      connectorRead: (path, schema, read) =>
+        this.call(path, undefined, schema, { ...read, method: 'GET' }),
+      account: () => this.activeAccount(),
+      connectorHolds: () => this.holdsWake()
+    })
   }
 
   /** The signed-in Orca account the connector acts as, or null. */
@@ -60,6 +71,7 @@ export class ConnectorCloud {
     const account = this.signingOut ? null : this.options.account()
     if (account !== this.lastAccount) {
       this.lastAccount = account
+      this.invites.stop()
       this.options.onAccountSwitched?.()
       if (account) {
         this.reach.accountSwitched()
@@ -123,34 +135,8 @@ export class ConnectorCloud {
   }
 
   /** What `bots.list` says of this connection. */
-  botListFacts(): {
-    threadReplies: boolean
-    githubEvents2: boolean
-    githubWorkflows: boolean
-    githubCiFinished: boolean
-    connectorStatus: ConnectorCloudStatus
-    connectorMessage?: string
-    connectorNeedsSignIn?: true
-  } {
-    const connectorStatus = this.status()
-    const features = this.cloudFeatures()
-    const needsSignIn = this.needsSignIn() || connectorStatus === 'needs-sign-in'
-    return {
-      threadReplies: this.takesThreadReplies(),
-      // Whether it sends GitHub's newer events and label=, so trigger-options offers only those it does.
-      githubEvents2: features?.has('triggers.github2' satisfies ConnectorCloudFeature) === true,
-      // Whether it sends github.workflow_finished, so trigger-options offers it only where it does.
-      githubWorkflows: features?.has('triggers.workflows' satisfies ConnectorCloudFeature) === true,
-      // Whether it sends github.ci_finished, so trigger-options and watch-pr use it only where it does.
-      githubCiFinished:
-        features?.has('triggers.ci_finished' satisfies ConnectorCloudFeature) === true,
-      connectorStatus,
-      ...((connectorStatus === 'refused' || connectorStatus === 'needs-sign-in') &&
-      this.reach.refusal
-        ? { connectorMessage: this.reach.refusal }
-        : {}),
-      ...(needsSignIn ? { connectorNeedsSignIn: true } : {})
-    }
+  botListFacts(): ConnectorBotListFacts {
+    return connectorBotListFacts(this, this.reach.refusal)
   }
 
   /**
@@ -200,6 +186,9 @@ export class ConnectorCloud {
     this.options.onStatusChanged?.()
   }
 
+  /** Where Orca Cloud's connector routes are, for a device that calls them with its own credential. */
+  readonly origin = (): string => this.options.origin
+
   /** An authorized call as the signed-in account, polling or not; refused while signing out or quitting. */
   async call<TSchema extends z.ZodType>(
     path: string,
@@ -209,6 +198,18 @@ export class ConnectorCloud {
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const account = this.activeAccount()
     return account ? await this.transportFor(account).call(path, body, schema, options) : SIGNED_OUT
+  }
+
+  /** Reads a shares route as the signed-in account: see `InviteWake.readShares`. */
+  readonly readShares: InviteWake['readShares'] = (...args) => this.invites.readShares(...args)
+
+  // The one rule for who holds this install's wake object: a connector that runs or is wanted (even
+  // before `connect`), else the invite socket. Both name `${account}:${machineId}`.
+  private holdsWake(): boolean {
+    const { required, provisional } = this.holds
+    return (
+      this.client !== null || required + provisional > 0 || this.options.machine.wantsConnection()
+    )
   }
 
   // Agents' item links in what goes out, decided against this cloud's hello and the item numbers.
@@ -279,6 +280,8 @@ export class ConnectorCloud {
         events,
         seam,
         machine: this.options.machine,
+        onSharesChanged: () => this.invites.sharesChanged(),
+        wakeSocketFactory: this.options.wakeSocketFactory,
         onHalt: (reason) => {
           if (this.client === client) {
             this.clientStop = reason
@@ -291,6 +294,10 @@ export class ConnectorCloud {
       this.client = client
       this.setupOnly = !ongoing && !hasOwedEvents
       client.start()
+    }
+    // Quitting, signed out, or a connector holds the wake object: the invite socket closes.
+    if (!account || this.holdsWake()) {
+      this.invites.stop()
     }
     if (this.connectionWanted || !this.client) {
       this.settling = null
@@ -326,9 +333,7 @@ export class ConnectorCloud {
   }
 
   /** The signed-in Orca account's name, as a mirrored Slack post names its author. */
-  orcaAccountName(): string {
-    return connectorAccountName(this.options.userDataPath)
-  }
+  readonly orcaAccountName = (): string => connectorAccountName(this.options.userDataPath)
 
   /** Whether a rule's run can answer in its event's thread; an older cloud would bind none and drop the post. */
   takesThreadReplies(): boolean {

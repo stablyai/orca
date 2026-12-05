@@ -140,6 +140,7 @@ export function MobileNativeChatView({
   collapsedPrompt,
   question,
   onAnswerQuestion,
+  questionAttachTo,
   permission,
   workerApprovals,
   promptKey,
@@ -211,9 +212,9 @@ export function MobileNativeChatView({
         cardId: '',
         timestamp: null,
         fallback: '',
-        fontScale: 1
+        fontScale
       }),
-    []
+    [fontScale]
   )
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
   // After failure require a tap; automatic near-top retries could spin forever.
@@ -328,10 +329,11 @@ export function MobileNativeChatView({
         {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
+        questionAttachTo={questionAttachTo}
         {...{ onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
-      <View style={promptOwnsInput ? styles.hidden : undefined}>
+      <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer
           {...composerFit}
           draftScopeKey={composerScopeKey}

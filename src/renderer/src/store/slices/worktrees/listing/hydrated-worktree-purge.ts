@@ -23,6 +23,7 @@ import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { worktreeCatalogVersionKey } from './worktree-catalog-version-state'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
 import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 
 // Why skip, not abort like the runtime-owner guard: every repo is listed by now, so no listing will ever cover this owner; keep only its rows.
 function hasUncoveredContestedOwner(
@@ -166,7 +167,8 @@ export function purgeHydratedWorktrees(
     if (!map) {
       continue
     }
-    for (const id of Object.keys(map)) {
+    // A viewed teammate's workspace is theirs; this window never purges it.
+    for (const id of ownWorkspaceKeys(map)) {
       addStaleCandidate(id)
     }
   }

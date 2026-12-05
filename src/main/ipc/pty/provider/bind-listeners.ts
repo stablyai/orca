@@ -20,6 +20,7 @@ import { invalidateHiddenRendererPtyTail } from '../delivery/hidden-transition'
 import { releaseWithheldHiddenDropMarker } from '../delivery/pty-hidden-delivery-gate'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function bindProviderListeners(session: PtyIpcSession): void {
   localDataUnsub?.()
@@ -37,7 +38,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         !session.mainWindow ||
         session.mainWindow.isDestroyed() ||
         (typeof session.mainWindow.webContents.isDestroyed === 'function' &&
-          session.mainWindow.webContents.isDestroyed())
+          session.mainWindow.webContents.isDestroyed()) ||
+        !windowHearsPty(payload.id)
       ) {
         return
       }
