@@ -6,12 +6,17 @@ const MAX_OPEN_ITEMS = 256
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+const toolCallKey = (sessionId: string | undefined, toolCallId: string): string =>
+  sessionId ? `${sessionId}\0${toolCallId}` : toolCallId
+
 /** Multi-session ack floor holding daemon acks below unclaimed frames, open tool calls, and active turns. */
 export class AcpSharedServerAckFloor implements ProviderRelayAckFloor {
   readonly keepsHeldReplay = true
   private readonly calls = new Map<string, { seq: number; session?: string }>()
   private readonly turns = new Map<string, { firstSeq: number | null; promptIds: Set<number> }>()
   private readonly unclaimed = new Map<string, number>()
+  private overflowFloor: number | null = null
+  private handoffFloor: number | null = null
   private wakeAck: (() => void) | null = null
   private lastSeq = 0
 
@@ -34,13 +39,15 @@ export class AcpSharedServerAckFloor implements ProviderRelayAckFloor {
         turn.firstSeq = seq
       }
     }
-    if (
-      sessionUpdate === 'tool_call' &&
-      toolCallId &&
-      !this.calls.has(toolCallId) &&
-      this.calls.size < MAX_OPEN_ITEMS
-    ) {
-      this.calls.set(toolCallId, { seq, ...(sessionId ? { session: sessionId } : {}) })
+    if (sessionUpdate === 'tool_call' && toolCallId) {
+      const key = toolCallKey(sessionId, toolCallId)
+      if (!this.calls.has(key)) {
+        if (this.calls.size < MAX_OPEN_ITEMS) {
+          this.calls.set(key, { seq, ...(sessionId ? { session: sessionId } : {}) })
+        } else {
+          this.noteOverflow(seq)
+        }
+      }
     }
   }
 
@@ -51,6 +58,8 @@ export class AcpSharedServerAckFloor implements ProviderRelayAckFloor {
         min = seq
       }
     }
+    consider(this.overflowFloor)
+    consider(this.handoffFloor)
     for (const seq of this.unclaimed.values()) {
       consider(seq)
     }
@@ -68,10 +77,18 @@ export class AcpSharedServerAckFloor implements ProviderRelayAckFloor {
   /** Highest seq guaranteed not held back by any open floor entry. */
   safeAckedSeq(): number {
     const held = this.floor()
-    return held === null ? this.lastSeq : Math.max(0, held - 1)
+    return held === null ? this.lastSeq : Math.min(this.lastSeq, Math.max(0, held - 1))
+  }
+
+  /** Prevents any frame arriving after quit handoff begins from being acknowledged. */
+  freezeForHandoff(): void {
+    this.handoffFloor ??= this.lastSeq + 1
   }
 
   released(seq: number): void {
+    if (this.overflowFloor !== null && this.overflowFloor <= seq) {
+      this.overflowFloor = null
+    }
     for (const [id, call] of this.calls) {
       if (call.seq <= seq) {
         this.calls.delete(id)
@@ -101,6 +118,7 @@ export class AcpSharedServerAckFloor implements ProviderRelayAckFloor {
     let turn = this.turns.get(providerSessionId)
     if (!turn) {
       if (this.turns.size >= MAX_OPEN_ITEMS) {
+        this.noteOverflow(firstSeq ?? this.lastSeq + 1)
         return
       }
       turn = { firstSeq, promptIds: new Set() }
@@ -130,12 +148,14 @@ export class AcpSharedServerAckFloor implements ProviderRelayAckFloor {
 
   noteSessionUpdate(params: unknown): void {
     const update = isRecord(params) ? params.update : undefined
+    const sessionId =
+      isRecord(params) && typeof params.sessionId === 'string' ? params.sessionId : undefined
     if (
       isRecord(update) &&
       (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
       (update.status === 'completed' || update.status === 'failed') &&
       typeof update.toolCallId === 'string' &&
-      this.calls.delete(update.toolCallId)
+      this.calls.delete(toolCallKey(sessionId, update.toolCallId))
     ) {
       this.wakeAck?.()
     }
@@ -149,6 +169,8 @@ export class AcpSharedServerAckFloor implements ProviderRelayAckFloor {
     if (existing === undefined) {
       if (this.unclaimed.size < MAX_OPEN_ITEMS) {
         this.unclaimed.set(providerSessionId, seq)
+      } else {
+        this.noteOverflow(seq)
       }
     } else if (seq < existing) {
       this.unclaimed.set(providerSessionId, seq)
@@ -158,6 +180,12 @@ export class AcpSharedServerAckFloor implements ProviderRelayAckFloor {
   clearUnclaimedSession(providerSessionId: string): void {
     if (this.unclaimed.delete(providerSessionId)) {
       this.wakeAck?.()
+    }
+  }
+
+  private noteOverflow(seq: number | null): void {
+    if (seq !== null && seq > 0) {
+      this.overflowFloor = this.overflowFloor === null ? seq : Math.min(this.overflowFloor, seq)
     }
   }
 }

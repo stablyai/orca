@@ -14,7 +14,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export type KeptAcpAdoptedPrompt = {
   clientMessageId: string
   commandTurnId?: string
-  answered: () => Promise<PromptResponse>
+  answered: (
+    received?: (response: PromptResponse) => void,
+    rejected?: (error: unknown) => void
+  ) => Promise<PromptResponse>
 }
 
 export type AcpKeptSessionLike = {
@@ -43,6 +46,8 @@ export type AdoptedPromptSlot = {
   providerSessionId: string
   delivered: boolean
   outcome?: { ok: true; value: PromptResponse } | { ok: false; error: unknown }
+  onWireResult?: (value: PromptResponse) => void
+  onWireError?: (error: unknown) => void
   deferred: ReturnType<typeof Promise.withResolvers<PromptResponse>>
 }
 
@@ -67,6 +72,7 @@ export function createKeptSharedLeaseSession(input: {
   initialize: InitializeResponse
   saved: KeptAcpSharedSessionState
   promptSlots: readonly AdoptedPromptSlot[]
+  unclaimedTruncatedThrough?: number
   deliverNotification: (method: string, params: unknown) => void
   onPromptSettled: (requestId: number) => void
   onReleaseOutput: () => void
@@ -74,10 +80,12 @@ export function createKeptSharedLeaseSession(input: {
   const { child, initialize, saved, promptSlots } = input
   let startTaken = false
   const attach = child.attachResult
-  const floor = attach?.truncatedThrough ?? child.attachedFrom
+  const unclaimedTruncated = input.unclaimedTruncatedThrough ?? 0
+  const floor = Math.max(attach?.truncatedThrough ?? 0, child.attachedFrom, unclaimedTruncated)
   const firstPrompt = promptSlots[0]?.prompt
   const promptReplayedWhole =
     firstPrompt !== undefined &&
+    unclaimedTruncated <= firstPrompt.sentAtSeq &&
     (attach?.outstanding?.some(
       (req) => req.id === firstPrompt.requestId && req.replayedWhole === true
     ) === true ||
@@ -87,7 +95,13 @@ export function createKeptSharedLeaseSession(input: {
     promptSlots.map((slot) => ({
       clientMessageId: slot.prompt.clientMessageId,
       ...(slot.prompt.commandTurnId ? { commandTurnId: slot.prompt.commandTurnId } : {}),
-      answered: () => {
+      answered: (received, rejected) => {
+        if (received) {
+          slot.onWireResult = received
+        }
+        if (rejected) {
+          slot.onWireError = rejected
+        }
         const promise = slot.deferred.promise
         void promise
           .finally(() => input.onPromptSettled(slot.prompt.requestId))
@@ -162,18 +176,16 @@ export function createKeptSharedLeaseSession(input: {
       Promise.reject(new Error('The message did not reach the agent before Orca restarted')),
     earlierPrompts,
     openWork: (group: string, ended = false): string[] => {
-      const daemonWork = ended ? attach?.endedWork : attach?.openWork
-      const fromDaemon = (daemonWork?.[group] ?? []).flatMap((key) => key[0] ?? [])
-      if (ended) {
-        return fromDaemon
-      }
       const fromSaved =
         group === 'task'
           ? saved.openWork.tasks
           : group === 'subagent'
             ? saved.openWork.subagents
             : []
-      return [...new Set([...fromSaved, ...fromDaemon])]
+      const endedSet = new Set((attach?.endedWork?.[group] ?? []).flatMap((key) => key[0] ?? []))
+      return ended
+        ? fromSaved.filter((id) => endedSet.has(id))
+        : fromSaved.filter((id) => !endedSet.has(id))
     },
     releaseOutput: input.onReleaseOutput
   }

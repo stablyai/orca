@@ -104,6 +104,52 @@ describe('AcpSharedServerKeepStateStore', () => {
     store.recordAuthenticated('oauth')
     expect(await store.ensureDurable(true)).toBe(false)
   })
+
+  it('returns false from ensureDurable when dispose discards dirty state, keeps >8 unacked prompts, and skips identical updates', async () => {
+    const dir = await makeTempDir()
+    const store = new AcpSharedServerKeepStateStore(dir, { specKey: 'spec-1' })
+    store.recordSessionStart({
+      chatId: 'chat-1',
+      workload: 'wl-1',
+      providerSessionId: 'ps-1',
+      startMethod: 'session/new',
+      startResponse: { sessionId: 'ps-1' }
+    })
+    for (let i = 1; i <= 260; i += 1) {
+      store.recordPromptStart('chat-1', {
+        requestId: i,
+        clientMessageId: `m-${i}`,
+        sentAtSeq: i * 10
+      })
+      store.recordPromptSettled('chat-1', i, i * 10 + 1)
+    }
+    expect(store.session('chat-1')?.prompts).toHaveLength(260)
+    expect(store.session('chat-1')?.prompts[0]?.requestId).toBe(1)
+    expect(await store.flush()).toBe(true)
+    const reloaded = await loadAcpSharedServerKeepState(dir)
+    expect(reloaded?.sessions['chat-1']?.prompts).toHaveLength(260)
+    store.pruneAckedPrompts(2_601)
+    expect(store.session('chat-1')?.prompts).toHaveLength(0)
+
+    const beforeMtime = (await stat(join(dir, ACP_KEPT_SERVER_STATE_FILE))).mtimeMs
+    store.recordSessionUpdate('ps-1', {
+      sessionUpdate: 'current_mode_update',
+      currentModeId: 'code'
+    })
+    expect(await store.flush()).toBe(true)
+    const afterFirst = (await stat(join(dir, ACP_KEPT_SERVER_STATE_FILE))).mtimeMs
+    expect(afterFirst).toBeGreaterThanOrEqual(beforeMtime)
+    store.recordSessionUpdate('ps-1', {
+      sessionUpdate: 'current_mode_update',
+      currentModeId: 'code'
+    })
+    // Identical update leaves store clean (ensureDurable(false) does no write).
+    expect(await store.ensureDurable(false)).toBe(true)
+
+    store.recordModelChange('chat-1', 'm-unsaved')
+    store.dispose()
+    expect(await store.ensureDurable(false)).toBe(false)
+  })
 })
 
 describe('AcpSharedServerAckFloor', () => {
@@ -153,6 +199,57 @@ describe('AcpSharedServerAckFloor', () => {
     floor.released(12)
     expect(floor.floor()).toBeNull()
     expect(floor.safeAckedSeq()).toBe(12)
+  })
+
+  it('scopes tool calls by session, preserves overflow floors past 256 items, clamps safeAckedSeq, and freezes handoff', () => {
+    const floor = new AcpSharedServerAckFloor()
+    floor.observe(
+      5,
+      JSON.stringify({
+        method: 'session/update',
+        params: { sessionId: 'sA', update: { sessionUpdate: 'tool_call', toolCallId: 'dup' } }
+      })
+    )
+    floor.observe(
+      6,
+      JSON.stringify({
+        method: 'session/update',
+        params: { sessionId: 'sB', update: { sessionUpdate: 'tool_call', toolCallId: 'dup' } }
+      })
+    )
+    floor.noteSessionUpdate({
+      sessionId: 'sA',
+      update: { sessionUpdate: 'tool_call_update', toolCallId: 'dup', status: 'completed' }
+    })
+    // sB's tool call must still hold the floor.
+    expect(floor.floor()).toBe(6)
+    floor.noteSessionUpdate({
+      sessionId: 'sB',
+      update: { sessionUpdate: 'tool_call_update', toolCallId: 'dup', status: 'completed' }
+    })
+    expect(floor.floor()).toBeNull()
+
+    // Overflow beyond 256 unclaimed sessions still holds frame 257 after clearing the first 256.
+    const overflow = new AcpSharedServerAckFloor()
+    for (let i = 1; i <= 257; i += 1) {
+      overflow.observe(i, '{}')
+      overflow.noteUnclaimedFrame(`u-${i}`, i)
+    }
+    for (let i = 1; i <= 256; i += 1) {
+      overflow.clearUnclaimedSession(`u-${i}`)
+    }
+    expect(overflow.floor()).toBe(257)
+    expect(overflow.safeAckedSeq()).toBe(256)
+
+    // Clamping and quit handoff freeze.
+    const handoff = new AcpSharedServerAckFloor()
+    handoff.observe(10, '{}')
+    handoff.notePromptStart('s1', 1, 50)
+    expect(handoff.safeAckedSeq()).toBe(10)
+    handoff.notePromptEnd('s1', 1)
+    handoff.freezeForHandoff()
+    handoff.observe(15, '{}')
+    expect(handoff.safeAckedSeq()).toBe(10)
   })
 })
 
@@ -220,13 +317,14 @@ describe('createKeptSharedLeaseSession', () => {
     }
     const rawChild = {
       relayId: 'relay-1',
-      attachedFrom: 15,
+      attachedFrom: 30,
       exited: null,
       attachResult: {
-        truncatedThrough: 25,
+        truncatedThrough: 10,
         exit: { code: 0, signal: null },
         outstanding: [{ id: 11, method: 'session/prompt' }],
-        openWork: { task: [['t-daemon']] }
+        openWork: { task: [['t-other-chat']] },
+        endedWork: { task: [['t-ended-saved'], ['t-other-ended']] }
       },
       replayAcked: () => false
     }
@@ -253,7 +351,7 @@ describe('createKeptSharedLeaseSession', () => {
         ],
         modelId: 'new-model',
         prompts: [slot.prompt],
-        openWork: { tasks: ['t-saved'], subagents: [] }
+        openWork: { tasks: ['t-saved', 't-ended-saved'], subagents: [] }
       },
       promptSlots: [slot],
       deliverNotification: (method, params) => delivered.push({ method, params }),
@@ -263,9 +361,12 @@ describe('createKeptSharedLeaseSession', () => {
 
     expect((await kept.initialize()).agentCapabilities?.loadSession).toBe(true)
     expect(kept.agentExited).toBe(true)
+    // attachedFrom=30 exceeds sentAtSeq=20 even though truncatedThrough=10.
     expect(kept.promptReplayedWhole).toBe(false)
-    expect(kept.replayKey).toBe('relay-1:25')
-    expect(kept.openWork('task')).toEqual(['t-saved', 't-daemon'])
+    expect(kept.replayKey).toBe('relay-1:30')
+    // Scoped strictly to saved.openWork; sibling daemon work is never leaked.
+    expect(kept.openWork('task')).toEqual(['t-saved'])
+    expect(kept.openWork('task', true)).toEqual(['t-ended-saved'])
 
     const started = await kept.answerStart(
       'session/resume',

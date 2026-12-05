@@ -1,83 +1,44 @@
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpKeptUpdate } from '../process/acp-kept-agent-state'
+import {
+  ACP_KEPT_SERVER_STATE_FILE,
+  MAX_KEPT_WORK_IDS,
+  type KeptAcpSharedPrompt,
+  type KeptAcpSharedServerState,
+  type KeptAcpSharedSessionState
+} from './acp-shared-server-keep-schema'
 
-export const ACP_KEPT_SERVER_STATE_FILE = '.orca-sessions.json'
-const MAX_PROMPTS_PER_SESSION = 8
-const MAX_WORK_IDS = 128
+export {
+  ACP_KEPT_SERVER_STATE_FILE,
+  loadAcpSharedServerKeepState,
+  type KeptAcpSharedPrompt,
+  type KeptAcpSharedServerState,
+  type KeptAcpSharedSessionState
+} from './acp-shared-server-keep-schema'
+
+const WRITE_COALESCE_MS = 250
 const TRACKED_UPDATES = new Set([
   'config_option_update',
   'current_mode_update',
   'available_commands_update'
 ])
 
-const keptPromptSchema = lazyZodSchema(() =>
-  z.object({
-    requestId: z.int().positive(),
-    clientMessageId: z.string(),
-    commandTurnId: z.string().min(1).optional(),
-    sentAtSeq: z.int().nonnegative(),
-    settledAtSeq: z.int().nonnegative().optional()
-  })
-)
-
-const keptSessionSchema = lazyZodSchema(() =>
-  z.object({
-    chatId: z.string().min(1),
-    workload: z.string().min(1),
-    providerSessionId: z.string().min(1),
-    startMethod: z.enum(['session/new', 'session/load', 'session/resume']),
-    startResponse: z.record(z.string(), z.unknown()),
-    updates: z
-      .array(
-        z.object({ sessionId: z.string().optional(), update: z.record(z.string(), z.unknown()) })
-      )
-      .max(8),
-    modelId: z.string().nullable(),
-    prompts: z.array(keptPromptSchema).max(MAX_PROMPTS_PER_SESSION),
-    openWork: z.object({
-      tasks: z.array(z.string()).max(MAX_WORK_IDS),
-      subagents: z.array(z.string()).max(MAX_WORK_IDS)
-    })
-  })
-)
-
-const serverStateSchema = lazyZodSchema(() =>
-  z.object({
-    version: z.literal(1),
-    specKey: z.string().min(1),
-    accountKey: z.string().optional(),
-    authenticatedMethods: z.array(z.string()).max(16),
-    sessions: z.record(z.string(), keptSessionSchema)
-  })
-)
-
-export type KeptAcpSharedPrompt = z.infer<typeof keptPromptSchema>
-export type KeptAcpSharedSessionState = z.infer<typeof keptSessionSchema>
-export type KeptAcpSharedServerState = z.infer<typeof serverStateSchema>
-
-export async function loadAcpSharedServerKeepState(
-  folderPath: string
-): Promise<KeptAcpSharedServerState | null> {
-  try {
-    const raw = await readFile(join(folderPath, ACP_KEPT_SERVER_STATE_FILE), 'utf8')
-    return serverStateSchema.safeParse(JSON.parse(raw)).data ?? null
-  } catch {
-    return null
-  }
-}
+const sameStrings = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((item, idx) => item === b[idx])
 
 export class AcpSharedServerKeepStateStore {
   private readonly filePath: string
   private readonly state: KeptAcpSharedServerState
+  private readonly byProviderId = new Map<string, KeptAcpSharedSessionState>()
+  private readonly settledPromptSessions = new Set<string>()
   private writing: Promise<void> | null = null
+  private writeTimer: ReturnType<typeof setTimeout> | null = null
   private dirty = false
   private lastWriteFailed = false
   private disposed = false
+  private discardedOnDispose = false
 
   constructor(
     folderPath: string,
@@ -95,6 +56,12 @@ export class AcpSharedServerKeepStateStore {
             authenticatedMethods: [],
             sessions: {}
           }
+    for (const entry of Object.values(this.state.sessions)) {
+      this.byProviderId.set(entry.providerSessionId, entry)
+      if (entry.prompts.some((p) => p.settledAtSeq !== undefined)) {
+        this.settledPromptSessions.add(entry.chatId)
+      }
+    }
   }
 
   get specKey(): string {
@@ -108,6 +75,11 @@ export class AcpSharedServerKeepStateStore {
   isAuthenticated = (methodId: string): boolean =>
     this.state.authenticatedMethods.includes(methodId)
 
+  session = (chatId: string): KeptAcpSharedSessionState | undefined => this.state.sessions[chatId]
+  chatIdForProvider = (providerSessionId: string): string | undefined =>
+    this.byProviderId.get(providerSessionId)?.chatId
+  allSessions = (): KeptAcpSharedSessionState[] => Object.values(this.state.sessions)
+
   recordAuthenticated(methodId: string): void {
     if (!this.isAuthenticated(methodId) && this.state.authenticatedMethods.length < 16) {
       this.state.authenticatedMethods.push(methodId)
@@ -115,34 +87,41 @@ export class AcpSharedServerKeepStateStore {
     }
   }
 
-  session = (chatId: string): KeptAcpSharedSessionState | undefined => this.state.sessions[chatId]
-  allSessions = (): KeptAcpSharedSessionState[] => Object.values(this.state.sessions)
-
-  recordSessionStart(input: {
-    chatId: string
-    workload: string
-    providerSessionId: string
-    startMethod: 'session/new' | 'session/load' | 'session/resume'
-    startResponse: Record<string, unknown>
-  }): void {
-    this.state.sessions[input.chatId] = {
+  recordSessionStart(
+    input: Pick<
+      KeptAcpSharedSessionState,
+      'chatId' | 'workload' | 'providerSessionId' | 'startMethod' | 'startResponse'
+    >
+  ): void {
+    const prev = this.state.sessions[input.chatId]
+    if (prev && this.byProviderId.get(prev.providerSessionId) === prev) {
+      this.byProviderId.delete(prev.providerSessionId)
+    }
+    const entry: KeptAcpSharedSessionState = {
       ...input,
       updates: [],
       modelId: null,
       prompts: [],
       openWork: { tasks: [], subagents: [] }
     }
+    this.state.sessions[input.chatId] = entry
+    this.byProviderId.set(input.providerSessionId, entry)
+    this.settledPromptSessions.delete(input.chatId)
     this.scheduleWrite()
   }
 
   recordSessionUpdate(providerSessionId: string, update: Record<string, unknown>): void {
     const kind = typeof update.sessionUpdate === 'string' ? update.sessionUpdate : null
-    const entry = kind && TRACKED_UPDATES.has(kind) ? this.byProvider(providerSessionId) : undefined
+    const entry =
+      kind && TRACKED_UPDATES.has(kind) ? this.byProviderId.get(providerSessionId) : undefined
     if (!entry) {
       return
     }
     const next: AcpKeptUpdate = { sessionId: providerSessionId, update }
     const idx = entry.updates.findIndex((item) => item.update.sessionUpdate === kind)
+    if (idx !== -1 && JSON.stringify(entry.updates[idx]) === JSON.stringify(next)) {
+      return
+    }
     if (idx === -1) {
       entry.updates.push(next)
     } else {
@@ -176,9 +155,6 @@ export class AcpSharedServerKeepStateStore {
     }
     entry.prompts = entry.prompts.filter((p) => p.requestId !== prompt.requestId)
     entry.prompts.push(prompt)
-    if (entry.prompts.length > MAX_PROMPTS_PER_SESSION) {
-      entry.prompts.splice(0, entry.prompts.length - MAX_PROMPTS_PER_SESSION)
-    }
     this.scheduleWrite()
   }
 
@@ -186,18 +162,30 @@ export class AcpSharedServerKeepStateStore {
     const prompt = this.state.sessions[chatId]?.prompts.find((p) => p.requestId === requestId)
     if (prompt && prompt.settledAtSeq === undefined) {
       prompt.settledAtSeq = settledAtSeq
+      this.settledPromptSessions.add(chatId)
       this.scheduleWrite()
     }
   }
 
   pruneAckedPrompts(ackedSeq: number): void {
+    if (this.settledPromptSessions.size === 0) {
+      return
+    }
     let changed = false
-    for (const entry of Object.values(this.state.sessions)) {
+    for (const chatId of this.settledPromptSessions) {
+      const entry = this.state.sessions[chatId]
+      if (!entry) {
+        this.settledPromptSessions.delete(chatId)
+        continue
+      }
       const before = entry.prompts.length
       entry.prompts = entry.prompts.filter(
         (p) => p.settledAtSeq === undefined || p.settledAtSeq > ackedSeq
       )
       changed ||= entry.prompts.length !== before
+      if (!entry.prompts.some((p) => p.settledAtSeq !== undefined)) {
+        this.settledPromptSessions.delete(chatId)
+      }
     }
     if (changed) {
       this.scheduleWrite()
@@ -212,18 +200,28 @@ export class AcpSharedServerKeepStateStore {
     if (!entry) {
       return
     }
-    entry.openWork = {
-      tasks: open.tasks.slice(0, MAX_WORK_IDS),
-      subagents: open.subagents.slice(0, MAX_WORK_IDS)
+    const tasks = open.tasks.slice(0, MAX_KEPT_WORK_IDS)
+    const subagents = open.subagents.slice(0, MAX_KEPT_WORK_IDS)
+    if (
+      sameStrings(entry.openWork.tasks, tasks) &&
+      sameStrings(entry.openWork.subagents, subagents)
+    ) {
+      return
     }
+    entry.openWork = { tasks, subagents }
     this.scheduleWrite()
   }
 
   removeSession(chatId: string): boolean {
-    if (!(chatId in this.state.sessions)) {
+    const entry = this.state.sessions[chatId]
+    if (!entry) {
       return false
     }
     delete this.state.sessions[chatId]
+    if (this.byProviderId.get(entry.providerSessionId) === entry) {
+      this.byProviderId.delete(entry.providerSessionId)
+    }
+    this.settledPromptSessions.delete(chatId)
     this.scheduleWrite()
     return true
   }
@@ -240,31 +238,32 @@ export class AcpSharedServerKeepStateStore {
 
   /** Flushes pending or failed writes; returns false when state could not be persisted. */
   async ensureDurable(force: boolean): Promise<boolean> {
-    if (this.disposed) {
-      return !this.lastWriteFailed
-    }
-    if (force || this.dirty || this.lastWriteFailed) {
-      this.scheduleWrite()
+    if (!this.disposed && (force || this.dirty || this.lastWriteFailed)) {
+      this.dirty = true
+      this.startWrite()
     }
     while (this.writing) {
       await this.writing
     }
-    return !this.lastWriteFailed && !this.dirty
+    return !this.lastWriteFailed && !this.dirty && !this.discardedOnDispose
   }
 
-  flush(): Promise<boolean> {
-    return this.ensureDurable(true)
-  }
+  flush = (): Promise<boolean> => this.ensureDurable(true)
 
   dispose(): void {
+    this.clearWriteTimer()
+    if (this.dirty) {
+      this.discardedOnDispose = true
+      this.dirty = false
+    }
     this.disposed = true
-    this.dirty = false
   }
 
-  private byProvider(providerSessionId: string): KeptAcpSharedSessionState | undefined {
-    return Object.values(this.state.sessions).find(
-      (entry) => entry.providerSessionId === providerSessionId
-    )
+  private clearWriteTimer(): void {
+    if (this.writeTimer) {
+      clearTimeout(this.writeTimer)
+      this.writeTimer = null
+    }
   }
 
   private scheduleWrite(): void {
@@ -272,31 +271,47 @@ export class AcpSharedServerKeepStateStore {
       return
     }
     this.dirty = true
-    if (!this.writing) {
-      this.writing = this.drainWrites().finally(() => {
-        this.writing = null
-      })
+    if (!this.writing && !this.writeTimer) {
+      this.writeTimer = setTimeout(() => {
+        this.writeTimer = null
+        this.startWrite()
+      }, WRITE_COALESCE_MS)
+      this.writeTimer.unref?.()
+    }
+  }
+
+  private startWrite(): void {
+    this.clearWriteTimer()
+    if (!this.disposed && this.dirty && !this.writing) {
+      this.writing = this.drainWrites()
     }
   }
 
   private async drainWrites(): Promise<void> {
-    while (this.dirty && !this.disposed) {
-      this.dirty = false
-      try {
-        await writeFileDurable(
-          durableWriteTempPath(this.filePath),
-          this.filePath,
-          JSON.stringify(this.state),
-          0o600
-        )
-        this.lastWriteFailed = false
-      } catch (error) {
-        this.lastWriteFailed = true
-        this.logger?.warn('ACP kept shared-server state write failed', {
-          scope: 'acp-kept-temp',
-          path: this.filePath,
-          error
-        })
+    try {
+      while (this.dirty && !this.disposed) {
+        this.dirty = false
+        try {
+          await writeFileDurable(
+            durableWriteTempPath(this.filePath),
+            this.filePath,
+            JSON.stringify(this.state),
+            0o600
+          )
+          this.lastWriteFailed = false
+        } catch (error) {
+          this.lastWriteFailed = true
+          this.logger?.warn('ACP kept shared-server state write failed', {
+            scope: 'acp-kept-temp',
+            path: this.filePath,
+            error
+          })
+        }
+      }
+    } finally {
+      this.writing = null
+      if (this.dirty && !this.disposed) {
+        this.scheduleWrite()
       }
     }
   }
