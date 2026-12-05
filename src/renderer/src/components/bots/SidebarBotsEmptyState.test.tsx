@@ -73,6 +73,8 @@ function renderEnableBots(): HTMLElement {
 
 async function skipFromCard(how: 'skip' | 'hide'): Promise<void> {
   renderSidebarBots()
+  // The card shows once the list read has answered with no bot.
+  await screen.findByText('Your AI teammate')
   if (how === 'skip') {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
@@ -103,9 +105,23 @@ it.each(['skip', 'hide'] as const)(
     cleanup()
 
     renderSidebarBots()
-    expect(screen.getByText('Your AI teammate')).toBeTruthy()
+    expect(await screen.findByText('Your AI teammate')).toBeTruthy()
   }
 )
+
+it('offers no Skip or Hide on a web client, which has no Bots settings page to turn bots back on', async () => {
+  vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+  try {
+    renderSidebarBots()
+    await screen.findByText('Your AI teammate')
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull()
+    fireEvent.contextMenu(screen.getByText('Your AI teammate'))
+    expect(screen.queryByRole('menuitem', { name: 'Hide from sidebar' })).toBeNull()
+    expect(settings.botsEnabled).not.toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('turning Enable bots off still hides the Bots section', async () => {
   const enable = renderEnableBots()
