@@ -1,5 +1,12 @@
 import type React from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityActionEvent,
+  type AccessibilityActionInfo
+} from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import { BoldMatches } from './MobileBotPreviewMatches'
@@ -33,6 +40,10 @@ import {
   MobileBotUpNextCount
 } from './MobileBotRowBadges'
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
+import {
+  mobileBotAccessibilityProps,
+  type MobileBotAccessibilityAction
+} from './mobile-bot-row-accessibility'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 /** The bot's home opens through the same workspace control as every other row. */
@@ -260,6 +271,8 @@ export function MobileBotRowView({
   disabled = false,
   onPress,
   onLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
   titleTrailing = null,
   titleMark = null,
   accessibilityAction
@@ -279,17 +292,18 @@ export function MobileBotRowView({
   age: string | null
   active?: boolean
   dimmed?: boolean
-  /** A hairline above it, from its text's edge: the Bots list's rows draw their own, since a
-   *  bot's chats and lines under it have none. */
+  /** A hairline above the row, inset to the text. */
   divider?: boolean
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
+  accessibilityActions?: readonly AccessibilityActionInfo[]
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
   titleMark?: React.ReactNode
   /** A control inside the row offered as a screen reader action on the row itself. */
-  accessibilityAction?: { label: string; run: () => void; expanded: boolean }
+  accessibilityAction?: MobileBotAccessibilityAction
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -301,21 +315,10 @@ export function MobileBotRowView({
       onLongPress={onLongPress}
       delayLongPress={400}
       disabled={disabled}
-      accessibilityActions={
-        accessibilityAction ? [{ name: 'rowAction', label: accessibilityAction.label }] : undefined
-      }
-      onAccessibilityAction={
-        accessibilityAction
-          ? (event) => {
-              if (event.nativeEvent.actionName === 'rowAction') {
-                accessibilityAction.run()
-              }
-            }
-          : undefined
-      }
-      accessibilityState={
-        accessibilityAction ? { expanded: accessibilityAction.expanded } : undefined
-      }
+      {...mobileBotAccessibilityProps(accessibilityAction, {
+        actions: accessibilityActions,
+        onAction: onAccessibilityAction
+      })}
       accessibilityRole="button"
       accessibilityLabel={[
         title,
