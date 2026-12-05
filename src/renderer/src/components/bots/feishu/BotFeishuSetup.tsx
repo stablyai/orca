@@ -135,10 +135,10 @@ export function BotFeishuSetup({
             }
           : { botId: bot.id, profile: selected, dmAllowlist: dm.data }
       )
-      setSecret('')
     } catch {
       setError(true)
     }
+    setSecret('')
     setBusy(false)
   }
   const disconnect = async (): Promise<void> => {
