@@ -4,22 +4,20 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
-import { isDefaultBranchWorkspace } from '../../../../../shared/worktree/visibility/workspace-kinds'
-import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import { computeVisibleWorktrees } from '../worktree-list/listing/compute-visible-worktrees'
+import { buildVisibleWorktreeOptionsFromState } from '../worktree-list/listing/visible-worktree-options-from-state'
 import { showDefaultBranchWorkspaces } from './default-branch-visibility-actions'
 
 type HiddenDefaultBranchInfo = {
   hidesSomething: boolean
-  /** Shared stripped default branch name across hidden copies, or null to fall back to generic copy. */
+  /** Shared stripped default branch name across hidden rows, or null to fall back to generic copy. */
   branchName: string | null
 }
-
-type HidesSomeInputs = readonly unknown[]
-let hidesSomeCache: { inputs: HidesSomeInputs; result: HiddenDefaultBranchInfo } | null = null
 
 const NO_HIDDEN_DEFAULT_BRANCH: HiddenDefaultBranchInfo = {
   hidesSomething: false,
@@ -30,67 +28,61 @@ function stripRefsHeads(branch: string | undefined): string {
   return (branch ?? '').replace(/^refs\/heads\//, '').trim()
 }
 
-/** Reports whether a shown project copy (per host) hides its default branch, and its branch name when unambiguous. */
-export function selectHiddenDefaultBranch(state: AppState): HiddenDefaultBranchInfo {
+let cachedResult: HiddenDefaultBranchInfo = NO_HIDDEN_DEFAULT_BRANCH
+
+/** Uses the workspace list's real visibility predicate so the notice only appears when a default-branch row is actually hidden. */
+export function selectHiddenDefaultBranch(
+  state: AppState,
+  statuses: RuntimeStatuses
+): HiddenDefaultBranchInfo {
   const worktreesByRepo = selectWorktreesByRepo(state)
-  const inputs: HidesSomeInputs = [
-    state.repos,
-    worktreesByRepo,
-    state.visibleWorkspaceHostIds,
-    state.workspaceHostScope
-  ]
-  if (hidesSomeCache && inputs.every((input, i) => input === hidesSomeCache?.inputs[i])) {
-    return hidesSomeCache.result
+  const repoMap = getIndexedRepoMap(state.repos)
+  const options = buildVisibleWorktreeOptionsFromState(state, statuses, repoMap)
+  const withoutHide = computeVisibleWorktrees(worktreesByRepo, [], {
+    ...options,
+    hideDefaultBranchWorkspace: false
+  })
+  const withHide = computeVisibleWorktrees(worktreesByRepo, [], {
+    ...options,
+    hideDefaultBranchWorkspace: true
+  })
+
+  if (withoutHide.length === withHide.length) {
+    cachedResult = NO_HIDDEN_DEFAULT_BRANCH
+    return cachedResult
   }
-  const shownHosts = resolveVisibleWorkspaceHostIds(
-    state.visibleWorkspaceHostIds,
-    state.workspaceHostScope
-  )
+
+  const shownIdentities = new Set(withHide.map(getWorktreeHostIdentity))
   let hidesSomething = false
   let sharedBranchName: string | null = null
   let mixedBranchNames = false
 
-  for (const repo of state.repos) {
-    if (isFolderRepo(repo) || isRepoHidden(repo)) {
+  for (const worktree of withoutHide) {
+    if (shownIdentities.has(getWorktreeHostIdentity(worktree))) {
       continue
     }
-    const copies = new Map<string, { defaultBranches: string[]; others: number }>()
-    for (const worktree of worktreesByRepo[repo.id] ?? []) {
-      // A row without a host stamp is local-era data; local is its host.
-      const hostId = worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
-      if (worktree.isArchived || (shownHosts && !shownHosts.includes(hostId))) {
-        continue
-      }
-      const copy = copies.get(hostId) ?? { defaultBranches: [], others: 0 }
-      if (isDefaultBranchWorkspace(worktree, repo)) {
-        copy.defaultBranches.push(stripRefsHeads(worktree.branch))
-      } else {
-        copy.others += 1
-      }
-      copies.set(hostId, copy)
-    }
-    for (const copy of copies.values()) {
-      if (copy.defaultBranches.length === 0 || copy.others === 0) {
-        continue
-      }
-      hidesSomething = true
-      for (const name of copy.defaultBranches) {
-        if (!name) {
-          mixedBranchNames = true
-        } else if (sharedBranchName === null) {
-          sharedBranchName = name
-        } else if (sharedBranchName !== name) {
-          mixedBranchNames = true
-        }
-      }
+    hidesSomething = true
+    const name = stripRefsHeads(worktree.branch)
+    if (!name) {
+      mixedBranchNames = true
+    } else if (sharedBranchName === null) {
+      sharedBranchName = name
+    } else if (sharedBranchName !== name) {
+      mixedBranchNames = true
     }
   }
 
-  const result: HiddenDefaultBranchInfo = hidesSomething
-    ? { hidesSomething: true, branchName: mixedBranchNames ? null : sharedBranchName }
+  const nextBranchName = hidesSomething && !mixedBranchNames ? sharedBranchName : null
+  if (
+    cachedResult.hidesSomething === hidesSomething &&
+    cachedResult.branchName === nextBranchName
+  ) {
+    return cachedResult
+  }
+  cachedResult = hidesSomething
+    ? { hidesSomething: true, branchName: nextBranchName }
     : NO_HIDDEN_DEFAULT_BRANCH
-  hidesSomeCache = { inputs, result }
-  return result
+  return cachedResult
 }
 
 const FOCUSABLE_SELECTOR =
@@ -122,83 +114,28 @@ function focusNextSidebarControl(noticeEl: HTMLElement | null): void {
 
 type NoticePhase = 'notice' | 'confirmed' | 'reopened' | 'dismissed'
 
-/** Explains the default hide once, with an inline Show button, Undo confirmation, and Dismiss. */
-export function DefaultBranchHiddenNotice(): React.JSX.Element | null {
+function DefaultBranchHiddenNoticeRow({
+  pendingFocusRef,
+  onShow,
+  onDismiss
+}: {
+  pendingFocusRef: React.MutableRefObject<'undo' | 'show' | null>
+  onShow: () => void
+  onDismiss: (noticeEl: HTMLElement | null) => void
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
-  const seen = useAppStore((s) => s.defaultBranchHiddenNoticeSeen)
-  const { hidesSomething, branchName } = useAppStore(selectHiddenDefaultBranch)
-
-  const [phase, setPhase] = useState<NoticePhase>('notice')
+  const { hidesSomething, branchName } = useAppStoreWithHostStatuses(selectHiddenDefaultBranch)
   const sectionRef = useRef<HTMLElement | null>(null)
   const showButtonRef = useRef<HTMLButtonElement | null>(null)
-  const undoButtonRef = useRef<HTMLButtonElement | null>(null)
-  const pendingFocusRef = useRef<'undo' | 'show' | null>(null)
-
-  const showConfirmation = persistedUIReady && phase === 'confirmed' && !hideDefaultBranchWorkspace
-  const showNotice =
-    persistedUIReady &&
-    hidesSomething &&
-    hideDefaultBranchWorkspace &&
-    phase !== 'dismissed' &&
-    (!seen || phase === 'reopened')
 
   useEffect(() => {
-    if (pendingFocusRef.current === 'undo' && showConfirmation) {
-      pendingFocusRef.current = null
-      undoButtonRef.current?.focus()
-    } else if (pendingFocusRef.current === 'show' && showNotice) {
+    if (pendingFocusRef.current === 'show' && hidesSomething) {
       pendingFocusRef.current = null
       showButtonRef.current?.focus()
     }
-  }, [showConfirmation, showNotice])
+  }, [hidesSomething, pendingFocusRef])
 
-  const handleShow = (): void => {
-    pendingFocusRef.current = 'undo'
-    setPhase('confirmed')
-    showDefaultBranchWorkspaces()
-  }
-
-  const handleUndo = (): void => {
-    pendingFocusRef.current = 'show'
-    setPhase('reopened')
-    const store = useAppStore.getState()
-    store.setHideDefaultBranchWorkspace(true)
-    if (store.workspaceOptionsHint === 'default-branch-shown') {
-      store.setWorkspaceOptionsHint(null)
-    }
-  }
-
-  const handleDismiss = (): void => {
-    focusNextSidebarControl(sectionRef.current)
-    setPhase('dismissed')
-    useAppStore.getState().markDefaultBranchHiddenNoticeSeen()
-  }
-
-  if (showConfirmation) {
-    return (
-      <div
-        role="status"
-        data-testid="default-branch-shown-confirmation"
-        className="mx-1 mt-0.5 mb-1 flex min-w-0 shrink-0 items-center justify-between gap-1.5 whitespace-nowrap rounded-md border border-theme-accent/35 bg-theme-accent/14 px-1.5 py-1 text-2xs text-worktree-sidebar-foreground"
-      >
-        <span className="min-w-0 truncate">
-          {t('sidebar.defaultBranchHiddenNotice.shownTitle', 'Showing default branch')}
-        </span>
-        <button
-          ref={undoButtonRef}
-          type="button"
-          onClick={handleUndo}
-          className="shrink-0 cursor-pointer rounded-sm px-0.5 text-2xs font-medium text-theme-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent"
-        >
-          {t('sidebar.defaultBranchHiddenNotice.undo', 'Undo')}
-        </button>
-      </div>
-    )
-  }
-
-  if (!showNotice) {
+  if (!hidesSomething) {
     return null
   }
 
@@ -235,7 +172,7 @@ export function DefaultBranchHiddenNotice(): React.JSX.Element | null {
         </span>
       )}
       <span className="inline-flex shrink-0 items-center gap-1.5">
-        <Button ref={showButtonRef} type="button" variant="outline" size="xs" onClick={handleShow}>
+        <Button ref={showButtonRef} type="button" variant="outline" size="xs" onClick={onShow}>
           {t('sidebar.defaultBranchHiddenNotice.show', 'Show')}
         </Button>
         <Button
@@ -244,12 +181,94 @@ export function DefaultBranchHiddenNotice(): React.JSX.Element | null {
           size="icon-xs"
           aria-label={dismissLabel}
           title={dismissLabel}
-          onClick={handleDismiss}
+          onClick={() => onDismiss(sectionRef.current)}
           className="shrink-0"
         >
           <X className="size-3.5" aria-hidden="true" />
         </Button>
       </span>
     </section>
+  )
+}
+
+/** Explains the default hide once, with an inline Show button, Undo confirmation, and Dismiss. */
+export function DefaultBranchHiddenNotice(): React.JSX.Element | null {
+  const t = useTranslate()
+  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
+  const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
+  const seen = useAppStore((s) => s.defaultBranchHiddenNoticeSeen)
+
+  const [phase, setPhase] = useState<NoticePhase>('notice')
+  const undoButtonRef = useRef<HTMLButtonElement | null>(null)
+  const pendingFocusRef = useRef<'undo' | 'show' | null>(null)
+
+  const showConfirmation = persistedUIReady && phase === 'confirmed' && !hideDefaultBranchWorkspace
+  const noticeEligible =
+    persistedUIReady &&
+    hideDefaultBranchWorkspace &&
+    phase !== 'dismissed' &&
+    (!seen || phase === 'reopened')
+
+  useEffect(() => {
+    if (pendingFocusRef.current === 'undo' && showConfirmation) {
+      pendingFocusRef.current = null
+      undoButtonRef.current?.focus()
+    }
+  }, [showConfirmation])
+
+  const handleShow = (): void => {
+    pendingFocusRef.current = 'undo'
+    setPhase('confirmed')
+    showDefaultBranchWorkspaces()
+  }
+
+  const handleUndo = (): void => {
+    pendingFocusRef.current = 'show'
+    setPhase('reopened')
+    const store = useAppStore.getState()
+    store.setHideDefaultBranchWorkspace(true)
+    if (store.workspaceOptionsHint === 'default-branch-shown') {
+      store.setWorkspaceOptionsHint(null)
+    }
+  }
+
+  const handleDismiss = (noticeEl: HTMLElement | null): void => {
+    focusNextSidebarControl(noticeEl)
+    setPhase('dismissed')
+    useAppStore.getState().markDefaultBranchHiddenNoticeSeen()
+  }
+
+  if (showConfirmation) {
+    return (
+      <div
+        role="status"
+        data-testid="default-branch-shown-confirmation"
+        className="mx-1 mt-0.5 mb-1 flex min-w-0 shrink-0 items-center justify-between gap-1.5 whitespace-nowrap rounded-md border border-theme-accent/35 bg-theme-accent/14 px-1.5 py-1 text-2xs text-worktree-sidebar-foreground"
+      >
+        <span className="min-w-0 truncate">
+          {t('sidebar.defaultBranchHiddenNotice.shownTitle', 'Showing default branch')}
+        </span>
+        <button
+          ref={undoButtonRef}
+          type="button"
+          onClick={handleUndo}
+          className="shrink-0 cursor-pointer rounded-sm px-0.5 text-2xs font-medium text-theme-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-accent"
+        >
+          {t('sidebar.defaultBranchHiddenNotice.undo', 'Undo')}
+        </button>
+      </div>
+    )
+  }
+
+  if (!noticeEligible) {
+    return null
+  }
+
+  return (
+    <DefaultBranchHiddenNoticeRow
+      pendingFocusRef={pendingFocusRef}
+      onShow={handleShow}
+      onDismiss={handleDismiss}
+    />
   )
 }

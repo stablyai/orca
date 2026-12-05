@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { DefaultBranchHiddenNotice } from './DefaultBranchHiddenNotice'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../../shared/execution-host/execution-host'
 
 const LONG_BRANCH = 'release/2026-q4-platform-stabilization-0'
 
@@ -42,6 +43,10 @@ function seedStore(
     persistedUIReady: overrides.persistedUIReady ?? true,
     hideDefaultBranchWorkspace: overrides.hideDefaultBranchWorkspace ?? true,
     defaultBranchHiddenNoticeSeen: overrides.defaultBranchHiddenNoticeSeen ?? false,
+    hideCliCreatedWorkspaces: false,
+    showSleepingWorkspaces: true,
+    visibleWorkspaceHostIds: null,
+    workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,
     workspaceOptionsHint: null
   })
 }
@@ -126,5 +131,82 @@ describe('DefaultBranchHiddenNotice (Variation A)', () => {
     const hiddenSuffix = screen.getByText('hidden')
     expect(hiddenSuffix.className).toContain('whitespace-nowrap')
     expect(hiddenSuffix.className).toContain('shrink-0')
+  })
+
+  it('hides the notice when the only sibling is filtered out and shows it when filters change (R3)', () => {
+    useAppStore.setState({
+      repos: [repo],
+      worktreesByRepo: {
+        [repo.id]: [
+          makeWorktree({
+            id: 'project::/main',
+            repoId: repo.id,
+            branch: 'refs/heads/main',
+            isMainWorktree: true
+          }),
+          makeWorktree({
+            id: 'project::/cli-sibling',
+            repoId: repo.id,
+            branch: 'refs/heads/cli-branch',
+            cliProvenance: { kind: 'created-by-cli', createdAt: 1 }
+          })
+        ]
+      },
+      persistedUIReady: true,
+      hideDefaultBranchWorkspace: true,
+      defaultBranchHiddenNoticeSeen: false,
+      hideCliCreatedWorkspaces: true
+    })
+
+    render(<DefaultBranchHiddenNotice />)
+    // The only sibling is hidden by the CLI filter, so the sibling floor keeps main visible -> no notice.
+    expect(screen.queryByTestId('default-branch-hidden-notice')).toBeNull()
+
+    // Turning the CLI filter off makes the sibling visible, so main is now hidden -> notice appears.
+    act(() => {
+      useAppStore.setState({ hideCliCreatedWorkspaces: false })
+    })
+    expect(screen.getByTestId('default-branch-hidden-label').textContent).toBe('mainhidden')
+  })
+
+  it('resolves remote-host repo copies through the production visibility predicate (R3)', () => {
+    const remoteRepo = {
+      ...repo,
+      id: 'remote-project',
+      executionHostId: 'runtime:server' as const
+    }
+    // Worktrees omit hostId so host resolution must inherit remoteRepo.hostId, not assume local.
+    useAppStore.setState({
+      repos: [remoteRepo],
+      worktreesByRepo: {
+        [remoteRepo.id]: [
+          makeWorktree({
+            id: 'remote-project::/main',
+            repoId: remoteRepo.id,
+            branch: 'refs/heads/main',
+            isMainWorktree: true
+          }),
+          makeWorktree({
+            id: 'remote-project::/feature',
+            repoId: remoteRepo.id,
+            branch: 'refs/heads/feature'
+          })
+        ]
+      },
+      persistedUIReady: true,
+      hideDefaultBranchWorkspace: true,
+      defaultBranchHiddenNoticeSeen: false,
+      visibleWorkspaceHostIds: ['local']
+    })
+
+    render(<DefaultBranchHiddenNotice />)
+    // Local-only host filter hides the remote repo completely; notice must not falsely assume local.
+    expect(screen.queryByTestId('default-branch-hidden-notice')).toBeNull()
+
+    // Switching to the remote host reveals the remote copy's sibling, so its main is hidden -> notice appears.
+    act(() => {
+      useAppStore.setState({ visibleWorkspaceHostIds: ['runtime:server'] })
+    })
+    expect(screen.getByTestId('default-branch-hidden-label').textContent).toBe('mainhidden')
   })
 })
