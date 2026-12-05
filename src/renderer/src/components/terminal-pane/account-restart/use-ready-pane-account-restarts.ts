@@ -8,8 +8,6 @@ import {
 import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import type { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
-import { refuseUnverifiedWindowsCodexRestart } from '@/lib/agent-session/accounts/agent-account-restart-startup'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function useReadyPaneAccountRestarts({
   consumePendingPaneAccountRestart,
@@ -45,19 +43,11 @@ export function useReadyPaneAccountRestarts({
         continue
       }
       const agent = consumePendingPaneAccountRestart(ptyId)
-      if (!agent) {
-        continue
+      const startup = agent ? buildAccountRestartStartup(agent, pane.leafId) : null
+      if (agent && startup) {
+        // Why: one Claude switch restarts many panes at once; none was the one the user clicked.
+        handleRestartPane(pane.id, startup, { focus: agent === 'codex' })
       }
-      const startup = buildAccountRestartStartup(agent, pane.leafId)
-      if (!startup) {
-        continue
-      }
-      // The main-owned layout's restart command does not carry a verified account resume yet.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && refuseUnverifiedWindowsCodexRestart(agent, ptyId)) {
-        continue
-      }
-      // Why: one Claude switch restarts many panes at once; none was the one the user clicked.
-      handleRestartPane(pane.id, startup, { focus: agent === 'codex' })
     }
   }, [
     buildAccountRestartStartup,

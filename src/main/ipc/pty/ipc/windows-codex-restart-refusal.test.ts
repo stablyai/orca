@@ -10,19 +10,28 @@ import { getLocalPtyProvider } from '../provider/registry'
 import { DaemonPtyInventoryObservation } from '../../../daemon/providers/adapter/daemon-pty-inventory-observation'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
 import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../host-env/codex-resume'
+import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 
-it.runIf(process.platform === 'win32')(
-  'keeps a verified conversation running when the old writer has no lock evidence',
-  async () => {
+it.each(['original writer is unproven', 'destination lock folder is a file'])(
+  'keeps a verified conversation running when the %s',
+  async (failure) => {
     const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-unproven-writer-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
+    const probe = vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
     try {
       const home = join(dataDir, 'codex')
+      const target = join(dataDir, 'target')
       const day = join(home, 'sessions', '2026', '12', '04')
       const id = '00000000-0000-4000-8000-000000000726'
       const transcriptPath = join(day, `rollout-2026-12-04T00-00-00-${id}.jsonl`)
       await mkdir(day, { recursive: true })
       await writeFile(transcriptPath, '{}\n')
+      if (failure === 'destination lock folder is a file') {
+        await mkdir(join(home, writerLocks.WRITER_LOCKS))
+        await mkdir(target)
+        await writeFile(join(target, writerLocks.WRITER_LOCKS), '')
+        probe.mockResolvedValue({ answer: 'held' })
+      }
       const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
         getSettings: () => getDefaultSettings(dataDir),
         getRuntimeHome: () => ({
@@ -30,7 +39,7 @@ it.runIf(process.platform === 'win32')(
           getRetainedHostCodexHookHomePaths: () => [home],
           isHostSystemDefaultRealHomeSelected: () => false,
           prepareAccountHistoryForPinnedHome: async () => {},
-          resolveSelectedHostAccountCodexHomePathForResume: () => home
+          resolveSelectedHostAccountCodexHomePathForResume: () => target
         })
       })
       await expect(
@@ -47,6 +56,7 @@ it.runIf(process.platform === 'win32')(
         })
       ).rejects.toThrow(CODEX_WINDOWS_RESTART_UNAVAILABLE)
     } finally {
+      probe.mockRestore()
       vi.unstubAllEnvs()
       await rm(dataDir, { recursive: true, force: true })
     }

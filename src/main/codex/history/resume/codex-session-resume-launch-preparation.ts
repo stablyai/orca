@@ -26,23 +26,27 @@ import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../ipc/pty/host-env/cod
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { threadIdsOf } from '../bridges/codex-legacy-session-copy-writer-locks'
 
+async function resolveWriterLockDirs(homes: string[], create: boolean) {
+  const dirs = new Map<string, string>()
+  for (const home of new Set(homes)) {
+    const locks = join(home, WRITER_LOCKS)
+    if (create) {
+      await mkdir(locks, { recursive: true })
+    }
+    const physical = await realpath(locks)
+    dirs.set(normalizeRuntimePathForComparison(physical), physical)
+  }
+  return [...dirs.values()]
+}
+
 async function probeWindowsCodexThreadWriter(
-  homes: string[],
+  dirs: string[],
   threadIds: string[],
   mode: 'check' | 'wait'
 ) {
   try {
-    const dirs = new Map<string, string>()
-    for (const home of new Set(homes)) {
-      const locks = join(home, WRITER_LOCKS)
-      if (mode === 'wait') {
-        await mkdir(locks, { recursive: true })
-      }
-      const physical = await realpath(locks)
-      dirs.set(normalizeRuntimePathForComparison(physical), physical)
-    }
     return (
-      await startCodexThreadLockProbe([...dirs.values()], false, [], undefined, threadIds, {
+      await startCodexThreadLockProbe(dirs, false, [], undefined, threadIds, {
         windowsWriterProbe: mode
       })
     )?.answer
@@ -125,21 +129,27 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
                 ? runtimeHome.getRetainedHostCodexHookHomePaths([ptyId])
                 : [sessionSource.homePath]
           const threadIds = threadIdsOf(sessionSource.transcriptPath)
+          const originalDirs = await resolveWriterLockDirs(originalHomes, false).catch(() => [])
           // A missing lock alone cannot distinguish an exited writer from a client without locks.
           if (
-            originalHomes.length === 0 ||
-            (await probeWindowsCodexThreadWriter(originalHomes, threadIds, 'check')) !== 'held'
+            originalDirs.length === 0 ||
+            (await probeWindowsCodexThreadWriter(originalDirs, threadIds, 'check')) !== 'held'
           ) {
+            throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+          }
+          const destinationHomes = [sessionSource.homePath, targetHome]
+          if (!(await resolveWriterLockDirs(destinationHomes, true).catch(() => null))) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
           await stop()
           // The existing probe watchdog bounds the wait after the PTY stop.
+          const writerDirs = await resolveWriterLockDirs(
+            [...originalHomes, ...destinationHomes],
+            false
+          ).catch(() => [])
           if (
-            (await probeWindowsCodexThreadWriter(
-              [...originalHomes, sessionSource.homePath, targetHome],
-              threadIds,
-              'wait'
-            )) !== 'idle'
+            writerDirs.length === 0 ||
+            (await probeWindowsCodexThreadWriter(writerDirs, threadIds, 'wait')) !== 'idle'
           ) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }

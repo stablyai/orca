@@ -227,11 +227,7 @@ async function resolveCanonicalCodexSessionResume(
   trustedHomes: readonly string[]
 ): Promise<{ homePath: string; transcriptPath: string } | null> {
   const comparisonPath = toCodexTrustedPathComparisonCopy(persistedPath)
-  if (
-    !comparisonPath ||
-    !isLocalAbsolutePath(comparisonPath) ||
-    !claimsCodexRolloutLayout(persistedPath)
-  ) {
+  if (!comparisonPath || !isLocalAbsolutePath(comparisonPath)) {
     return null
   }
   for (const homePath of trustedHomes) {
