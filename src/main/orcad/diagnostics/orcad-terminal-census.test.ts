@@ -6,6 +6,7 @@ import { ProviderRelay } from '../../daemon/provider-relay/provider-relay'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
 import { registerReattachableProviderRelayAgent } from '../../provider-relay/provider-relay-launch-inventory'
 import {
+  captureProviderRelayObservation,
   retainProviderRelay,
   trackManagedProviderRelayOwnership
 } from '../../provider-relay/provider-relay-ownership'
@@ -368,16 +369,32 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'retired' })
   })
 
-  it('keeps a finished relay recorded until the same daemon inventory is empty', async () => {
+  it('keeps draining or attached relays, then reclaims a finished relay before atomic retirement', async () => {
+    const ownership = trackManagedProviderRelayOwnership()
+    cleanups.unshift(async () => ownership())
     const current = await (await daemon()).start()
     replaceDaemonProvider(current.adapter)
+    const listing = () => current.client.request<ProviderRelayListResult>('relayList', {})
     const relay = await current.spawn('finished-retained-relay')
+    retainProviderRelay(current.launchNonce, relay.relayId)
+
+    relay.exit()
+    expect((await listing()).relays[0].outputEnded).toBeUndefined()
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({
+      retirement: 'live',
+      liveSessions: 1
+    })
+
+    relay.endOutput()
+    await expect.poll(async () => (await listing()).relays[0].outputEnded).toBe(true)
     // Seed a retained row while its exit is delivered and its output drains.
     const release = vi.spyOn(ProviderRelay.prototype, 'finished', 'get').mockReturnValue(false)
     try {
       await current.client.request('relayAttach', { relayId: relay.relayId, fromSeq: 0 })
-      relay.exit()
-      relay.endOutput()
+      await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({
+        retirement: 'live',
+        liveSessions: 1
+      })
       await current.client.request('relayDetach', { relayId: relay.relayId })
     } finally {
       release.mockRestore()
@@ -389,26 +406,124 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       liveSessions: 0,
       liveRelays: 0
     })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
-    await expect(
-      current.client.request<ProviderRelayListResult>('relayList', {})
-    ).resolves.toMatchObject({
-      daemonInstance: current.launchNonce,
-      relays: [{ relayId: relay.relayId, exitDelivered: true, outputEnded: true }]
-    })
 
-    await expect(current.client.request('relayClose', { relayId: relay.relayId })).resolves.toEqual(
-      {
-        closed: true
+    const realRequest = current.client.request.bind(current.client)
+    let mode: 'older-host' | 'missing-receipt' | 'real' = 'older-host'
+    const closePayloads: unknown[] = []
+    vi.spyOn(current.client, 'request').mockImplementation(
+      async (type, payload, timeout, signal) => {
+        if (type === 'relayList' && mode === 'older-host') {
+          const reply = await realRequest<ProviderRelayListResult>(type, payload, timeout, signal)
+          return { ...reply, closesFinishedRelays: undefined }
+        }
+        if (type === 'relayClose') {
+          closePayloads.push(payload)
+          if (mode === 'missing-receipt') {
+            return { closed: true, relayId: relay.relayId }
+          }
+        }
+        return realRequest(type, payload, timeout, signal)
       }
     )
-    await expect(
-      current.client.request<ProviderRelayListResult>('relayList', {})
-    ).resolves.toMatchObject({
-      daemonInstance: current.launchNonce,
-      relays: []
+
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+    expect(closePayloads).toHaveLength(0)
+
+    mode = 'missing-receipt'
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+    expect(closePayloads).toEqual([{ relayId: relay.relayId, finishedOn: current.launchNonce }])
+    expect(captureProviderRelayObservation(current.launchNonce, relay.relayId)).not.toBeNull()
+
+    mode = 'real'
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({
+      retirement: 'retired',
+      liveSessions: 0
     })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'retired' })
+    expect(captureProviderRelayObservation(current.launchNonce, relay.relayId)).toBeNull()
+  })
+
+  it('refuses reclamation for unread, late-admitted, or unproven relays', async () => {
+    const ownership = trackManagedProviderRelayOwnership()
+    cleanups.unshift(async () => ownership())
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    const listing = () => current.client.request<ProviderRelayListResult>('relayList', {})
+
+    const unread = await current.spawn('unread')
+    unread.write('{"method":"fixture"}\n')
+    unread.exit()
+    unread.endOutput()
+    await expect.poll(async () => (await listing()).relays[0].nextSeq).toBe(2)
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({
+      retirement: 'live',
+      liveSessions: 1
+    })
+    await expect(listing()).resolves.toMatchObject({
+      relays: [{ relayId: unread.relayId, ackedSeq: 0 }]
+    })
+    await current.client.request('relayClose', { relayId: unread.relayId })
+
+    const reclaimed = await current.spawn('reclaimed-before-late-admission')
+    reclaimed.exit()
+    reclaimed.endOutput()
+    await expect.poll(async () => (await listing()).relays[0].outputEnded).toBe(true)
+    const releaseReclaimed = vi
+      .spyOn(ProviderRelay.prototype, 'finished', 'get')
+      .mockReturnValue(false)
+    try {
+      await current.client.request('relayAttach', { relayId: reclaimed.relayId, fromSeq: 0 })
+      await current.client.request('relayDetach', { relayId: reclaimed.relayId })
+    } finally {
+      releaseReclaimed.mockRestore()
+    }
+    const realRequest = current.client.request.bind(current.client)
+    let lateRelayId: string | undefined
+    const closeSpy = vi
+      .spyOn(current.client, 'request')
+      .mockImplementation(async (type, payload, timeout, signal) => {
+        const reply = await realRequest(type, payload, timeout, signal)
+        if (type === 'relayClose' && !lateRelayId) {
+          const admitted = await spawnSettlingUnanswered(
+            providerRelayChannel(current.client),
+            'late-during-reclaim',
+            async () => ({
+              relayId: (await current.spawn('late-during-reclaim')).relayId,
+              pid: process.pid,
+              daemonInstance: current.launchNonce
+            })
+          )
+          if ('relayId' in admitted) {
+            lateRelayId = admitted.relayId
+          }
+        }
+        return reply
+      })
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+    closeSpy.mockRestore()
+    expect(lateRelayId).toBeDefined()
+    await expect(listing()).resolves.toMatchObject({
+      relays: [{ relayId: lateRelayId, exit: null }]
+    })
+    await current.client.request('relayClose', { relayId: lateRelayId })
+
+    const unproven = await current.spawn('unproven', 'unverifiable')
+    unproven.exit()
+    unproven.endOutput()
+    await expect.poll(async () => (await listing()).relays[0].outputEnded).toBe(true)
+    const releaseUnproven = vi
+      .spyOn(ProviderRelay.prototype, 'finished', 'get')
+      .mockReturnValue(false)
+    try {
+      await current.client.request('relayAttach', { relayId: unproven.relayId, fromSeq: 0 })
+      await current.client.request('relayDetach', { relayId: unproven.relayId })
+    } finally {
+      releaseUnproven.mockRestore()
+    }
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+    await expect(listing()).resolves.toMatchObject({
+      relays: [{ relayId: unproven.relayId, treeCloseUnproven: true }]
+    })
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveRelays: 1 })
   })
 
   it('refuses atomic retirement for a relay admitted after the stop census', async () => {
