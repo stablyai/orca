@@ -1050,6 +1050,8 @@
       "status": "Status",
       "pr": "PR",
       "project": "Project",
+      "displayName": "Display name",
+      "icon": "Icon",
       "name": "Name",
       "agentActivitySort": "Agent Activity",
       "recent": "Recent",

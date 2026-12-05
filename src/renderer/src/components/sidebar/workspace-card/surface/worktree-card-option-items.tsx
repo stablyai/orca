@@ -69,6 +69,7 @@ export function WorktreeCardDisplayMenuItem({
   const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
   const identityScope = useAppStore(selectWorktreeCardIdentityScope)
   const toggleProperty = useToggleCardProperty()
+  const showsProject = worktreeCardProperties.includes('project')
   const isV1Card = useAppStore((s) => selectDrawnWorktreeCardStyle(s) === 'v1')
   // Why: v1 draws the PR in its status lane, so the PR/MR row would toggle nothing visible there.
   const options = useMemo(
@@ -107,16 +108,20 @@ export function WorktreeCardDisplayMenuItem({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        {options.map((opt) => (
-          <DropdownMenuCheckboxItem
-            key={opt.id}
-            checked={worktreeCardProperties.includes(opt.id)}
-            onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {opt.label}
-          </DropdownMenuCheckboxItem>
-        ))}
+        {options.map((opt) => {
+          const forced = opt.id === 'display-name' && !showsProject
+          return (
+            <DropdownMenuCheckboxItem
+              key={opt.id}
+              checked={forced || worktreeCardProperties.includes(opt.id)}
+              disabled={forced}
+              onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
+              onSelect={(e) => e.preventDefault()}
+            >
+              {opt.label}
+            </DropdownMenuCheckboxItem>
+          )
+        })}
         <AgentModelProperty />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
@@ -173,6 +178,7 @@ export function WorktreeCardPropertiesMenuItem({
   const agentActivityDisplayMode = useAppStore((s) => s.agentActivityDisplayMode)
   const setAgentActivityDisplayMode = getAppStoreState().setAgentActivityDisplayMode
   const toggleProperty = useToggleCardProperty()
+  const showsProject = worktreeCardProperties.includes('project')
   const value = getWorkspaceCardPropertiesValue(worktreeCardProperties, compact)
   return (
     <DropdownMenuSub>
@@ -194,16 +200,20 @@ export function WorktreeCardPropertiesMenuItem({
         className="w-48"
         data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
       >
-        {PROPERTY_OPTIONS.map((opt) => (
-          <DropdownMenuCheckboxItem
-            key={opt.id}
-            checked={worktreeCardProperties.includes(opt.id)}
-            onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {opt.label}
-          </DropdownMenuCheckboxItem>
-        ))}
+        {PROPERTY_OPTIONS.map((opt) => {
+          const forced = opt.id === 'display-name' && !showsProject
+          return (
+            <DropdownMenuCheckboxItem
+              key={opt.id}
+              checked={forced || worktreeCardProperties.includes(opt.id)}
+              disabled={forced}
+              onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
+              onSelect={(e) => e.preventDefault()}
+            >
+              {opt.label}
+            </DropdownMenuCheckboxItem>
+          )
+        })}
         <AgentModelProperty />
         <DropdownMenuSeparator />
         <DropdownMenuLabel>

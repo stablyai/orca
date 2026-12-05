@@ -19,6 +19,10 @@ export type WorkspaceCardShowOptions = {
   ports: boolean
   inlineAgents: boolean
   host: boolean
+  project: boolean
+  /** Effective: a card with no project line always keeps its display name. */
+  displayName: boolean
+  icon: boolean
 }
 
 /** What a card template can read about one workspace. Host-neutral: SSH and server workspaces

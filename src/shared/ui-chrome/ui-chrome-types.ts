@@ -51,6 +51,10 @@ export type WorktreeCardProperty =
   | 'inline-agents'
   // Execution-host pill, shown only when the visible workspaces span more than one host; on by default.
   | 'host'
+  // The workspace card's project line, display name line and leading project icon.
+  | 'project'
+  | 'display-name'
+  | 'icon'
 
 export type WorktreeCardMode = 'Default' | 'Compact'
 

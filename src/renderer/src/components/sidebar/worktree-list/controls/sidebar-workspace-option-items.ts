@@ -122,6 +122,9 @@ export const AGENT_ACTIVITY_DISPLAY_OPTIONS = localizeChoices<
 export const PROPERTY_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_CARD_PROPERTY_CHOICES>>(
   WORKSPACE_CARD_PROPERTY_CHOICES,
   {
+    project: () => translate('sidebar.cardProperties.project', 'Project'),
+    'display-name': () => translate('sidebar.cardProperties.displayName', 'Display name'),
+    icon: () => translate('sidebar.cardProperties.icon', 'Icon'),
     issue: () =>
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.91dfc653e8', 'GitHub ticket'),
     'linear-issue': () =>
@@ -146,6 +149,9 @@ const CARD_DISPLAY_LABELS: Record<
   ChoiceId<typeof WORKSPACE_CARD_DISPLAY_CHOICES>,
   (identityScope: WorktreeCardIdentityScope) => string
 > = {
+  project: () => translate('sidebar.cardProperties.project', 'Project'),
+  'display-name': () => translate('sidebar.cardProperties.displayName', 'Display name'),
+  icon: () => translate('sidebar.cardProperties.icon', 'Icon'),
   issue: () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.bdd23b4e07', 'GitHub issues'),
   'linear-issue': () =>

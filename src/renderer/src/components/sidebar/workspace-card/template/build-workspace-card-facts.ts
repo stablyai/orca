@@ -29,7 +29,10 @@ function showOptions(cardProps: readonly WorktreeCardProperty[]): WorkspaceCardS
     comment: has('comment'),
     ports: has('ports'),
     inlineAgents: has('inline-agents'),
-    host: has('host')
+    host: has('host'),
+    project: has('project'),
+    displayName: has('display-name') || !has('project'),
+    icon: has('icon')
   }
   showOptionsCache.set(cardProps, show)
   return show

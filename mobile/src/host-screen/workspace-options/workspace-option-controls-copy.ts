@@ -81,6 +81,9 @@ export const activityLayoutChoices = (t: Translate) =>
 export const cardPropertyChoices = (t: Translate) =>
   phoneCardPropertyChoices(
     workspaceOptionChoices(viewOptions.WORKSPACE_CARD_PROPERTY_CHOICES, {
+      project: t('hostScreen.workspaceOptionControls.project', 'Project'),
+      'display-name': t('hostScreen.workspaceOptionControls.displayName', 'Display name'),
+      icon: t('hostScreen.workspaceOptionControls.icon', 'Icon'),
       issue: t('hostScreen.workspaceOptionControls.githubTicket', 'GitHub ticket'),
       'linear-issue': t('hostScreen.workspaceOptionControls.linearIssue', 'Linear issue'),
       'jira-issue': t('hostScreen.workspaceOptionControls.jiraIssue', 'Jira issue'),
@@ -103,6 +106,9 @@ export function cardDisplayChoices(
   )
   return phoneCardPropertyChoices(
     workspaceOptionChoices(viewOptions.WORKSPACE_CARD_DISPLAY_CHOICES, {
+      project: t('hostScreen.workspaceOptionControls.project', 'Project'),
+      'display-name': t('hostScreen.workspaceOptionControls.displayName', 'Display name'),
+      icon: t('hostScreen.workspaceOptionControls.icon', 'Icon'),
       issue: t('hostScreen.workspaceOptionControls.githubIssues', 'GitHub issues'),
       'linear-issue': t('hostScreen.workspaceOptionControls.linearIssues', 'Linear issues'),
       'jira-issue': t('hostScreen.workspaceOptionControls.jiraIssues', 'Jira issues'),
