@@ -8,7 +8,7 @@ import {
   joinedTurnSections,
   type TurnSectionsMemo
 } from './bot-active-work'
-import { botIdleItemsNote, botIdleItemsNow } from './bot-idle-items-note'
+import { botIdleItemsNote, botTurnIdleItems } from './bot-idle-items-note'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
@@ -128,24 +128,20 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       } catch {
         route = undefined
       }
-      // Only this chat's Waiting items not yet said are checked, within what is left of the bound;
-      // a look-around opening names every idle item, so each of its Waiting ones is checked.
-      const items =
-        work && route
-          ? await botIdleItemsNow(
-              work.idle ?? [],
-              {
-                said: looking ? undefined : idleSaid.get(sessionId),
-                own: (item) => route?.(item.chatId) === sessionId,
-                timeoutMs: BOT_WORK_NOTE_TIMEOUT_MS - (Date.now() - startedAt)
-              },
-              (uids) => sources.waitingNow(botId, uids)
-            )
-          : null
-      const stillIdle = new Set(items?.map(({ number }) => number))
-      const lookItems = looking
-        ? (work?.idleLookItems?.filter(({ number }) => stillIdle.has(number)) ?? [])
-        : []
+      // Waiting items are checked again within what is left of the bound.
+      const turnIdle = work
+        ? await botTurnIdleItems(
+            work,
+            {
+              sessionId,
+              said: idleSaid.get(sessionId),
+              looking,
+              sessionForChat: route,
+              timeoutMs: BOT_WORK_NOTE_TIMEOUT_MS - (Date.now() - startedAt)
+            },
+            (uids) => sources.waitingNow(botId, uids)
+          )
+        : null
       let idle: ReturnType<typeof botIdleItemsNote> = null
       if (!unanswered && !needsYou && !work && !asker) {
         return null
@@ -153,14 +149,21 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       return {
         get text() {
           try {
-            idle =
-              items && route
-                ? botIdleItemsNote(idleSaid, sessionId, items, route, work?.idleKnown)
-                : null
+            idle = turnIdle?.sessionForChat
+              ? botIdleItemsNote(
+                  idleSaid,
+                  sessionId,
+                  turnIdle.items,
+                  turnIdle.sessionForChat,
+                  turnIdle.known
+                )
+              : null
           } catch {
             idle = null
           }
-          const lookFacts = lookItems.length ? lookAroundIdleItemFacts(lookItems) : null
+          const lookFacts = turnIdle?.lookItems.length
+            ? lookAroundIdleItemFacts(turnIdle.lookItems)
+            : null
           return [unanswered, needsYou?.text, idle?.text, lookFacts, asker]
             .filter(Boolean)
             .join('\n\n')

@@ -1,6 +1,6 @@
 // Reads a bot's live work for any of its turns: open items and the work record, cached for a few
 // seconds per bot, since the work record checks each worker it lists.
-import type { BotItem } from '../../shared/bots/bot-items'
+import { BOT_ITEM_WAITING_IDLE_MS, type BotItem } from '../../shared/bots/bot-items'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
@@ -64,11 +64,15 @@ export function createBotActiveWorkReader() {
         reads.items('waiting', WORKING_READ),
         reads.workers()
       ])
+      // Only a Waiting item untouched a day can be idle, so only those need the PR-watch read.
+      const dayOld = waiting.items.filter(
+        ({ lastActivityAt }) => lastActivityAt <= startedAt - BOT_ITEM_WAITING_IDLE_MS
+      )
       const [items, watched] = await Promise.all([
         reads.views([...needsYou, ...working.items, ...waiting.items]),
         // Null when it failed: then no Waiting item is idle, and none is known, so what the note
         // said of them stays said.
-        waiting.items.length > 0 ? (reads.prWatched?.(waiting.items).catch(() => null) ?? []) : []
+        dayOld.length > 0 ? (reads.prWatched?.(dayOld).catch(() => null) ?? []) : []
       ])
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".

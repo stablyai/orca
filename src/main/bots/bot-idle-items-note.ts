@@ -2,7 +2,12 @@
 // Waiting ones nothing linked has woken for a day, each said once until it changes.
 import { botItemEventId } from '../../shared/bots/bot-items'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import type { BotItemInChat, BotTurnNote } from './bot-active-work'
+import type {
+  BotActiveWorkSection,
+  BotIdleItem,
+  BotItemInChat,
+  BotTurnNote
+} from './bot-active-work'
 import type { BotItemListQuery } from './bot-items-reads'
 import type { BotItemRecord } from './bot-items-schema'
 import { waitingIdleText } from './bot-item-waiting-wake'
@@ -106,6 +111,61 @@ export async function botIdleItemsNow(
   return idle.filter(
     (item) => !item.waiting || !checked(item) || now?.get(item.waiting.uid) === item.key
   )
+}
+
+/** A turn's idle items, checked now (`botIdleItemsNow`): those for its note, with the chat each is
+ *  said in (asked once per chat), the items the note's memo knows the state of (not those left out
+ *  unchecked, so what was said of them stays said), and on a look-around opening, its facts. */
+export async function botTurnIdleItems(
+  work: Pick<BotActiveWorkSection, 'idle' | 'idleLookItems' | 'idleKnown'>,
+  turn: {
+    sessionId: string
+    said: ReadonlyMap<number, string> | undefined
+    /** A look-around opening names every idle item, so each of its Waiting ones is checked. */
+    looking: boolean
+    /** Undefined while the chat records can't say: no note, though a look still gets its facts. */
+    sessionForChat: ((chatId: string) => string | null) | undefined
+    timeoutMs: number
+  },
+  waitingNow: (uids: readonly string[]) => Promise<ReadonlyMap<string, string>>
+): Promise<{
+  items: readonly BotItemInChat[]
+  sessionForChat: ((chatId: string) => string | null) | undefined
+  known: ReadonlySet<number> | undefined
+  lookItems: readonly BotIdleItem[]
+}> {
+  const idle = work.idle ?? []
+  const lookNumbers = new Set(turn.looking ? work.idleLookItems?.map(({ number }) => number) : [])
+  const routed = new Map<string, string | null>()
+  const route = turn.sessionForChat
+  const sessionForChat =
+    route &&
+    ((chatId: string): string | null => {
+      if (!routed.has(chatId)) {
+        routed.set(chatId, route(chatId))
+      }
+      return routed.get(chatId) ?? null
+    })
+  const items = await botIdleItemsNow(
+    idle,
+    {
+      said: turn.looking ? undefined : turn.said,
+      own: (item) =>
+        lookNumbers.has(item.number) || sessionForChat?.(item.chatId) === turn.sessionId,
+      timeoutMs: turn.timeoutMs
+    },
+    waitingNow
+  )
+  const kept = new Set(items.map(({ number }) => number))
+  const left = new Set(idle.flatMap(({ number }) => (kept.has(number) ? [] : [number])))
+  return {
+    items,
+    sessionForChat,
+    known: work.idleKnown && new Set([...work.idleKnown].filter((number) => !left.has(number))),
+    lookItems: (work.idleLookItems ?? []).filter(
+      ({ number }) => lookNumbers.has(number) && kept.has(number)
+    )
+  }
 }
 
 /** Of these items, those still Waiting, each with its newest event (an idle item's `key`). */

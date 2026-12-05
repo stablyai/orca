@@ -196,7 +196,8 @@ it('names the typist of a message that is not whom the chat is for', async () =>
 })
 
 // The live-work read is cached a few seconds: a Waiting item closed since is not named, while an In
-// progress one nothing runs for still is, and a failed check leaves out only the Waiting one.
+// progress one nothing runs for still is, and a failed check leaves out only the Waiting one. A
+// look-around opening checks each Waiting item it names, whichever chat owns it.
 it('names a Waiting item only while it still waits when the note is said', async () => {
   const chat = { id: OWNER_CHAT, kind: 'home' as const, title: null }
   const section = {
@@ -204,14 +205,19 @@ it('names a Waiting item only while it still waits when the note is said', async
     key: 'k',
     idle: [
       { number: 7, key: 'e1', chatId: OWNER_CHAT, waiting: { uid: 'uid-7' } },
-      { number: 8, key: 'e1', chatId: OWNER_CHAT }
+      { number: 8, key: 'e1', chatId: OWNER_CHAT },
+      { number: 9, key: 'e1', chatId: 'another-chat', waiting: { uid: 'uid-9' } }
     ],
     idleLookItems: [
       { number: 7, title: 'Waits', chat, status: 'waiting' as const },
-      { number: 8, title: 'Works', chat, status: 'working' as const }
+      { number: 8, title: 'Works', chat, status: 'working' as const },
+      { number: 9, title: 'Elsewhere', chat, status: 'waiting' as const }
     ]
   }
-  const note = async (waitingNow: () => Promise<ReadonlyMap<string, string>>) => {
+  const note = async (
+    waitingNow: (botId: string, uids: readonly string[]) => Promise<ReadonlyMap<string, string>>,
+    routed = true
+  ) => {
     const notes = createBotTurnNotes({
       audience: createBotTurnAudience({
         getOrchestrationDb: () => db,
@@ -225,22 +231,30 @@ it('names a Waiting item only while it still waits when the note is said', async
       activeWork: async () => section,
       endedTurns: async () => 0,
       bot: () => ({ shares: [] }),
-      routeIdleItems: () => (chatId) => chatId,
+      routeIdleItems: () => (routed ? (chatId) => chatId : undefined),
       waitingNow,
       isLookOpening: () => true
     })
     return (await notes.turnNote(OWNER_CHAT, BOT, undefined, 'look-1'))?.text ?? ''
   }
-  for (const waitingNow of [
-    async () => new Map<string, string>(),
-    () => Promise.reject(new Error('busy'))
-  ]) {
-    const text = await note(waitingNow)
+  const asked: string[][] = []
+  const closed = await note(async (_botId, uids) => {
+    asked.push([...uids])
+    return new Map([['uid-9', 'e1']])
+  })
+  expect(asked).toEqual([['uid-7', 'uid-9']])
+  for (const text of [closed, await note(() => Promise.reject(new Error('busy')))]) {
     expect(text).toContain('Item 8 is In progress but nothing is running for it')
     expect(text).toContain('Item 8 "Works" is In progress')
     expect(text).not.toMatch(/Item 7 /)
   }
+  expect(closed).toContain('Item 9 "Elsewhere" has been Waiting')
   const stillWaits = await note(async () => new Map([['uid-7', 'e1']]))
   expect(stillWaits).toContain('Item 7 has been Waiting over a day')
   expect(stillWaits).toContain('Item 7 "Waits" has been Waiting')
+  // While the chat records can't say, there is no note, but the look still gets its facts.
+  const unrouted = await note(async () => new Map([['uid-7', 'e1']]), false)
+  expect(unrouted).not.toContain('nothing is running for it')
+  expect(unrouted).toContain('Item 8 "Works" is In progress')
+  expect(unrouted).toContain('Item 7 "Waits" has been Waiting')
 })

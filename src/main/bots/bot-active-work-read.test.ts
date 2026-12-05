@@ -35,7 +35,8 @@ it('flags a Waiting row a day old with nothing linked, unless a PR watch will wa
   ]
   const { section, asked } = read(waiting, () => [2])
   const { idle, idleLookItems } = await section
-  expect(asked).toEqual([[1, 2, 3]])
+  // Only the day-old ones can be idle, so only they are asked about.
+  expect(asked).toEqual([[1, 2]])
   expect(idle).toEqual([{ number: 1, key: 'e10', chatId: 'chat-home', waiting: { uid: 'uid-1' } }])
   expect(idleLookItems?.map(({ number }) => number)).toEqual([1])
 })
