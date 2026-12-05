@@ -5,10 +5,7 @@ import {
   readAgentSessionExecutionOptions,
   type AgentSessionExecutionOptions
 } from '../options/protocol/agent-session-execution-options'
-import {
-  queuedCardTurnOptions,
-  type AgentSessionJournalPosition
-} from '../lifecycle/provider-switch/agent-session-provider-switch'
+import { queuedCardTurnOptions } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -101,6 +98,7 @@ type QueueBatchRow = {
   holdReason: string | null
   queuedAt: AgentJournalCursor | null
   options?: AgentSessionExecutionOptions
+  optionsAgent?: string
   unattended?: boolean
   recovers?: string
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -119,13 +117,13 @@ const ordinaryBatchFields = {
 
 export type QueueBatchRun<TCard extends QueueBatchRow = QueueBatchRow> = {
   cards: TCard[]
+  agent?: string
   options: ReturnType<typeof readAgentSessionExecutionOptions>
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 function batchCardOptions(
   card: QueueBatchRow,
-  switchedAt: AgentSessionJournalPosition | undefined,
   picksApply: boolean,
   currentAgent: string | undefined,
   cardAgent: string | undefined
@@ -137,18 +135,15 @@ function batchCardOptions(
       : null
   }
   return readAgentSessionExecutionOptions(
-    queuedCardTurnOptions(card, picksApply, {
-      providerSwitchedAt: switchedAt,
-      ...(cardAgent ? { provider: cardAgent } : {})
-    })
+    queuedCardTurnOptions(card, picksApply, cardAgent ? { provider: cardAgent } : undefined)
   )
 }
 
 export function queueBatchCompatibility<TCard extends QueueBatchRow>(
   cards: readonly TCard[],
-  switchedAt: AgentSessionJournalPosition | undefined,
-  /** Set only while switching is released: cards split into contiguous same-agent runs. */
-  currentAgent: string | undefined
+  currentAgent: string | undefined,
+  /** True while switching is released: cards split into contiguous same-agent runs. */
+  picksApply = false
 ):
   | {
       options: ReturnType<typeof readAgentSessionExecutionOptions>
@@ -156,7 +151,6 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
       block?: never
     }
   | { block: AgentSessionQueueBatchBlock } {
-  const picksApply = currentAgent !== undefined
   const runs: QueueBatchRun<TCard>[] = []
   let activeAgent = currentAgent
   for (const card of cards) {
@@ -178,13 +172,14 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
     }
     const target = picksApply ? card.targetSelection : undefined
     const cardAgent = target?.agent ?? activeAgent
-    const cardOptions = batchCardOptions(card, switchedAt, picksApply, currentAgent, cardAgent)
+    const cardOptions = batchCardOptions(card, picksApply, currentAgent, cardAgent)
     const last = runs.at(-1)
     const sameRunAgent = last !== undefined && (!picksApply || cardAgent === activeAgent)
     if (!sameRunAgent) {
       activeAgent = cardAgent
       runs.push({
         cards: [card],
+        ...(cardAgent ? { agent: cardAgent } : {}),
         options: cardOptions,
         ...(target ? { targetSelection: target } : {})
       })

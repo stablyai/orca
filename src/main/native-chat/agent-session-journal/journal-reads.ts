@@ -100,7 +100,7 @@ export type JournalContinuationContext = {
   promptEligibilityPending?: true
   /** Populated when `boundary.checkHistoryOnly` is true; O(1) indexed check independent of reply budgets. */
   hasConversationHistory?: boolean
-  /** Populated when `boundary.checkConsumedAfterSequence` is set; true if an ordinary prompt was already accepted after that sequence. */
+  /** Populated when `boundary.checkConsumedAtOrAfterFence` is set; true if an ordinary prompt was already accepted at or after that fence. */
   handoffAlreadyConsumed?: boolean
 }
 
@@ -111,8 +111,8 @@ export type JournalContinuationBoundary = {
   maxReplyBytes?: number
   /** Return only `hasConversationHistory` via O(1) indexed checks, loading no item payloads. */
   checkHistoryOnly?: true
-  /** Return only `handoffAlreadyConsumed` via O(1) indexed check on accepted submissions after this sequence. */
-  checkConsumedAfterSequence?: number
+  /** Return only `handoffAlreadyConsumed` via O(1) indexed check on accepted submissions at or after this fence. */
+  checkConsumedAtOrAfterFence?: number
   /** Skip status and reasoning rows within a bounded recent scan so diagnostic tails cannot crowd out conversation history. */
   excludeStatus?: true
   /** Hard upper bound on rows scanned from `journal_items_visible_position` when filtering excluded rows. */

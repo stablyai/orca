@@ -145,8 +145,6 @@ export async function commitProviderSwitchOnRecord(
     )
     publishedJournal = true
   }
-  // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
-  const switchedAtPosition = session.journal.physicalCursor()
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
@@ -156,7 +154,6 @@ export async function commitProviderSwitchOnRecord(
       permissionMode: target.permissionMode,
       handoff,
       ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
-      switchedAtPosition,
       now
     }
   })
