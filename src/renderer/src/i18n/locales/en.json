@@ -22375,7 +22375,11 @@
         "convertingImage": "Converting {{name}} to JPEG…",
         "imageConversionFailed": "Couldn't convert {{files}} to JPEG, so it attached as a file. The image may be damaged.",
         "conversionHoldsSend": "Send waits while {{name}} converts to JPEG.",
-        "imageConversionPages": "{{files}} has several pages, so it attached as a file instead of one JPEG."
+        "imageConversionPages": "{{files}} has several pages, so it attached as a file instead of one JPEG.",
+        "codeLanguageSearch": "Language",
+        "codeLanguageNone": "No language found",
+        "codeLanguagePlain": "Plain text",
+        "codeLanguagePick": "Code block language"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -24536,7 +24540,11 @@
         "composerDetailsSearchComposer": "composer",
         "composerDetailsSearchRow": "bottom row",
         "composerDetailsSearchBranch": "branch",
-        "composerDetailsSearchFolder": "folder"
+        "composerDetailsSearchFolder": "folder",
+        "composerMarkdownTitle": "Format Markdown as you type",
+        "composerMarkdownCopy": "Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.",
+        "composerMarkdownSearchMarkdown": "markdown",
+        "composerMarkdownSearchRichText": "rich text"
       },
       "voice": {
         "dictationLanguage": {

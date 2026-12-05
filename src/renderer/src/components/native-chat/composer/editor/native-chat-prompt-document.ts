@@ -17,6 +17,7 @@ import { ReactNodeViewRenderer, Node, type Editor, type JSONContent } from '@tip
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -280,6 +281,12 @@ function promptTextPositions(
   }
   take(() => end, Infinity)
   return positions
+}
+
+/** Puts prompt content in place of the selection as a paste, which undoes on its own. */
+export function pastePromptContent(view: EditorView, content: ProseMirrorNode): void {
+  const tr = view.state.tr.replaceSelection(new Slice(content.content, 1, 1))
+  view.dispatch(tr.setMeta('uiEvent', 'paste'))
 }
 
 /** Replaces prompt-text ranges and sets the selection as one undo step. False, changing nothing,
