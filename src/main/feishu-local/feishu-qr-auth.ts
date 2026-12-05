@@ -73,8 +73,9 @@ type Session = {
 const defaultRegister: FeishuQrRegister = registerFeishuApp
 
 /**
- * One QR authorization session per bot. `begin` resolves with the QR artifact
- * (never the secret); the credentials go through `connect` and are then dropped.
+ * One QR authorization session for the whole app: `begin` cancels any existing
+ * session, regardless of bot. It resolves with the QR artifact (never the
+ * secret); the credentials go through `connect` and are then dropped.
  */
 export class FeishuQrAuth {
   private readonly sessions = new Map<string, Session>()
