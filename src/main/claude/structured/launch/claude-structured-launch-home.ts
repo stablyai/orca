@@ -34,17 +34,19 @@ export async function claudeLaunchResumesTranscript(input: {
   recordHome: string
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
+  /** Ephemeral runs write no transcript, so a missing file starts fresh even with a saved leaf. */
+  ephemeral?: boolean
   hasTranscript?: typeof claudeTranscriptExists
 }): Promise<boolean> {
   const { router, providerSessionId, claudeConfigDir, cwd } = input
-  if (!router && input.leafUuid !== null) {
+  if (!input.ephemeral && !router && input.leafUuid !== null) {
     return true
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
   if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
     return true
   }
-  if (input.leafUuid === null) {
+  if (input.ephemeral || input.leafUuid === null) {
     return false
   }
   const otherHomes = router

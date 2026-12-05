@@ -97,6 +97,7 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    ephemeral?: boolean
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
@@ -117,6 +118,7 @@ export async function openCodexThread(
         ...threadSettings,
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
+        ...(launch.ephemeral ? { ephemeral: true } : {}),
         ...(launch.model ? { model: launch.model } : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
@@ -129,6 +131,9 @@ export async function openCodexThread(
   let supersededThreadId: string | undefined
   let opened: unknown
   if (!resumeThreadId) {
+    opened = await startThread()
+  } else if (launch.ephemeral && launch.supersedeIfUnsaved) {
+    supersededThreadId = resumeThreadId
     opened = await startThread()
   } else {
     // Omitting model preserves the resumed thread's model, provider and effort.
