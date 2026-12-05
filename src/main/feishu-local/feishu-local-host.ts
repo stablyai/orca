@@ -1,16 +1,25 @@
 import { access, open } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { FeishuLocalState, FeishuRules, FeishuSetup } from '../../shared/bots/feishu-local'
+import type {
+  FeishuLocalState,
+  FeishuQrBeginResult,
+  FeishuQrRules,
+  FeishuQrStatus,
+  FeishuRules,
+  FeishuSetup
+} from '../../shared/bots/feishu-local'
 import { dmKey, type Binding } from './feishu-binding'
 import { feishuStore, type FeishuStore } from './feishu-store-ops'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { listProfiles } from './feishu-cli'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { FeishuConnection } from './feishu-connection'
+import { FeishuQrAuth } from './feishu-qr-auth'
 
 export class FeishuLocalHost {
   private readonly inbox: FeishuStore
+  private readonly qr: FeishuQrAuth
   private readonly active = new Map<string, FeishuConnection>()
   private readonly opening: Promise<void>
   private stopping = false
@@ -29,6 +38,10 @@ export class FeishuLocalHost {
     this.file = join(root, 'feishu-local.sqlite')
     this.scope = relative(root, profile).split(sep).join('/')
     this.inbox = feishuStore(runtime.botsDb, this.file)
+    this.qr = new FeishuQrAuth({
+      connect: (bot, setup) => this.connectBot(bot, setup, { awaitPairing: true }),
+      log: (message) => console.warn('[feishu-qr]', message)
+    })
     this.opening = this.restore().catch(() => {
       this.restoreFailed = true
     })
@@ -75,16 +88,25 @@ export class FeishuLocalHost {
         return
       }
       if (this.runtime.bots.list().some((bot) => bot.id === b.bot)) {
-        this.launch(b, secret, false)
+        this.launch(b, secret, false, b.awaitingPair)
       } else {
         await this.inbox.remove(this.scope, b.bot, b.account)
       }
     }
   }
-  private launch(b: Binding, secret: string | null, pair: boolean): void {
+  private launch(b: Binding, secret: string | null, pair: boolean, awaitingPair = false): void {
     const c = new FeishuConnection(this.runtime, this.inbox, this.scope, b)
     this.active.set(b.bot, c)
-    c.start(secret, pair)
+    c.start(secret, pair, awaitingPair)
+  }
+  qrBegin(bot: string, setup: FeishuQrRules): Promise<FeishuQrBeginResult> {
+    return this.qr.begin(bot, setup)
+  }
+  qrStatus(bot: string, sessionId: string): FeishuQrStatus {
+    return this.qr.status(bot, sessionId)
+  }
+  qrCancel(bot: string, sessionId: string): { cancelled: boolean } {
+    return { cancelled: this.qr.cancel(bot, sessionId) }
   }
   async state(bot: string): Promise<FeishuLocalState> {
     await this.opening
@@ -108,7 +130,11 @@ export class FeishuLocalHost {
       this.connecting.delete(pending)
     }
   }
-  private async connectBot(bot: string, setup: FeishuSetup): Promise<void> {
+  private async connectBot(
+    bot: string,
+    setup: FeishuSetup,
+    options: { awaitPairing?: boolean } = {}
+  ): Promise<void> {
     await this.opening
     if (
       this.restoreFailed ||
@@ -142,7 +168,8 @@ export class FeishuLocalHost {
         appId: setup.appId,
         sealedSecret: encrypted.toString('base64'),
         dmAllowlist: setup.dmAllowlist ?? [],
-        ...(setup.group ? { group: setup.group } : {})
+        ...(setup.group ? { group: setup.group } : {}),
+        ...(options.awaitPairing ? { awaitingPair: true } : {})
       }
     }
     let binding: Binding
@@ -156,8 +183,25 @@ export class FeishuLocalHost {
       await this.inbox.remove(this.scope, bot, binding.account)
       throw new Error('The bot is unavailable')
     }
-    this.launch(binding, 'appSecret' in setup ? setup.appSecret : null, true)
+    this.launch(
+      binding,
+      'appSecret' in setup ? setup.appSecret : null,
+      !options.awaitPairing,
+      options.awaitPairing === true
+    )
     this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
+  }
+  async startPairing(bot: string): Promise<FeishuLocalState> {
+    await this.opening
+    const connection = this.active.get(bot)
+    if (!connection || this.stopping || this.restoreFailed) {
+      throw new Error('Connect Feishu before pairing')
+    }
+    if (!connection.startPairing()) {
+      throw new Error('This Feishu connection cannot start pairing')
+    }
+    this.runtime.notifyBotsChanged({ botIds: [bot], kinds: ['settings'] })
+    return connection.state()
   }
   async updateRules(bot: string, rules: FeishuRules): Promise<void> {
     await this.opening
@@ -246,6 +290,7 @@ export class FeishuLocalHost {
     }
     this.stopping = true
     this.unwatch()
+    this.qr.cancelAll()
     await Promise.allSettled(
       [...this.active.values()]
         .map((c) => c.stop())

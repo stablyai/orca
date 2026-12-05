@@ -66,6 +66,11 @@ export function feishuSetupStatus(
         'bots.feishu.verificationFailed',
         'Could not verify the original DM. Check the app’s permission to read private messages, then send the code again.'
       )
+    case 'awaiting-pair':
+      return t(
+        'bots.feishu.awaitingPair',
+        'The app is saved. Grant the permissions listed below, set up the event subscription, publish it, then start pairing.'
+      )
     case 'pairing':
       return t(
         'bots.feishu.pairing',

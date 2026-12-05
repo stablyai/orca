@@ -13,7 +13,8 @@ export const binding = lazyZodSchema(() =>
     chat: z.string().nullable(),
     pairedAt: z.number().int().nullable(),
     dmAllowlist: FeishuDmAllowlist,
-    group: FeishuGroupPolicy.optional()
+    group: FeishuGroupPolicy.optional(),
+    awaitingPair: z.boolean().optional()
   })
 )
 export type Binding = z.infer<typeof binding>

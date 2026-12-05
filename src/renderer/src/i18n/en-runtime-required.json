@@ -1815,6 +1815,16 @@
       "toolValueMissing": "Enter a value for each row, or remove the row.",
       "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
     },
+    "feishu": {
+      "qrErrorCancelled": "Authorization was cancelled.",
+      "qrErrorDenied": "Authorization was cancelled in Feishu.",
+      "qrErrorExpired": "The QR code expired. Generate a new one.",
+      "qrErrorLark": "That account is on Lark (international). This connector needs a Feishu tenant.",
+      "qrErrorSave": "The app was created, but Orca could not save its credentials. Try again, or copy them from the Feishu developer console.",
+      "qrErrorTimeout": "Feishu did not return a QR code. Check the network and try again.",
+      "qrErrorTls": "This network intercepts Feishu’s sign-in domain and Orca does not trust its certificate. Trust the network’s root certificate, then try again.",
+      "qrErrorUnknown": "Could not create the app. Try again."
+    },
     "github": {
       "pill": {
         "addedRepositories_one": "Added {{count}} repository",

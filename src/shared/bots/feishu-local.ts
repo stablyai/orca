@@ -3,6 +3,26 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FEISHU_CLI_MISSING = 'Feishu CLI is not installed on this host'
 
+const FEISHU_AUTHORIZATION_ORIGINS = new Set([
+  'https://accounts.feishu.cn',
+  'https://accounts.larksuite.com'
+])
+
+/** Only the official device-authorization page may be displayed or opened. */
+export function isFeishuAuthorizationUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return (
+      url.protocol === 'https:' &&
+      FEISHU_AUTHORIZATION_ORIGINS.has(url.origin) &&
+      url.username === '' &&
+      url.password === ''
+    )
+  } catch {
+    return false
+  }
+}
+
 export const FeishuOpenId = lazyZodSchema(() => z.string().regex(/^ou_[a-zA-Z0-9_-]{1,120}$/))
 export const FeishuChatId = lazyZodSchema(() => z.string().regex(/^oc_[a-zA-Z0-9_-]{1,120}$/))
 export const FeishuGroupPolicy = lazyZodSchema(() =>
@@ -48,6 +68,26 @@ export type FeishuRules = {
   dmAllowlist: FeishuDmAllowlist
   group: FeishuGroupPolicy | null
 }
+export type FeishuQrErrorCode =
+  | 'denied'
+  | 'expired'
+  | 'timeout'
+  | 'tls'
+  | 'lark'
+  | 'save-failed'
+  | 'cancelled'
+  | 'unknown'
+export type FeishuQrBeginResult =
+  | { ok: true; sessionId: string; authUrl: string; expireIn: number }
+  | { ok: false; error: FeishuQrErrorCode }
+export type FeishuQrStatus =
+  | { status: 'waiting' }
+  | { status: 'connected' }
+  | { status: 'error'; error: FeishuQrErrorCode }
+export type FeishuQrRules = {
+  dmAllowlist?: FeishuDmAllowlist
+  group?: FeishuGroupPolicy
+}
 export type FeishuLocalState = {
   method?: 'cli' | 'sdk'
   profile?: string
@@ -57,6 +97,7 @@ export type FeishuLocalState = {
     | 'disconnect-failed'
     | 'upload-permission'
     | 'connecting'
+    | 'awaiting-pair'
     | 'pairing'
     | 'verification-failed'
     | 'listening'
