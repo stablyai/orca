@@ -40,7 +40,7 @@ export function codexHomeSessionsDir(): string {
 }
 
 export function copilotSessionsHostDirs(): string[] {
-  const defaultHome = join(homedir(), '.copilot')
+  const defaultHome = defaultAgentHomeDir('COPILOT_HOME', '.copilot')
   return [join(resolveAbsoluteDirOverride(process.env.COPILOT_HOME, defaultHome), 'session-state')]
 }
 

@@ -104,6 +104,7 @@ const ALLOWED: Allowed[] = [
   { file: 'src/wsl-guest/plugins/overlays/claude-agent-view-plugin.ts', reason: WSL },
   { file: 'src/main/grok/grok-hook-remote-install.ts', reason: WSL },
   { file: 'src/main/copilot/copilot-remote-hook-install.ts', reason: WSL },
+  { file: 'src/main/antigravity/remote-hook-install.ts', reason: WSL },
   { file: 'src/main/codex/hooks/installation/codex-hook-remote-install.ts', reason: WSL },
   { file: 'src/main/droid/hook-service.ts', line: 'remoteScriptPath', reason: WSL },
   { file: 'src/main/command-code/hook-service.ts', line: 'remoteScriptPath', reason: WSL },
@@ -119,8 +120,8 @@ const ALLOWED: Allowed[] = [
     reason: WSL
   },
   {
-    file: 'src/main/qwen-code/workspace-trust.ts',
-    line: "join(env.QWEN_CLI_HOME, '.qwen')",
+    file: 'src/main/qwen-code/qwen-config-dir.ts',
+    line: "join(cliHome, '.qwen')",
     reason: "Qwen 1.0's own folder variable from the launch env"
   },
   {
