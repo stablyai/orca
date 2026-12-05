@@ -81,12 +81,14 @@ function AccessRequestRows({
   requests,
   onReview,
   onDecline,
-  rowRef
+  rowRef,
+  reviewRef
 }: {
   requests: readonly HostAccessRequest[]
   onReview: (request: HostAccessRequest, launcher: HTMLButtonElement) => void
   onDecline: (request: HostAccessRequest) => void
   rowRef: React.Ref<HTMLLIElement>
+  reviewRef: React.Ref<HTMLButtonElement>
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -105,7 +107,11 @@ function AccessRequestRows({
             <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
               {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}
             </Button>
-            <Button size="xs" onClick={(event) => onReview(request, event.currentTarget)}>
+            <Button
+              ref={reviewRef}
+              size="xs"
+              onClick={(event) => onReview(request, event.currentTarget)}
+            >
               {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
             </Button>
           </li>
@@ -169,6 +175,7 @@ export function BotWhoCanAskList({
     addButtonRef,
     captionRef,
     requestRowRef,
+    reviewButtonRef,
     save,
     saving,
     cap,
@@ -219,6 +226,7 @@ export function BotWhoCanAskList({
           onReview={review}
           onDecline={decline}
           rowRef={requestRowRef}
+          reviewRef={reviewButtonRef}
         />
       ) : null}
       {/* Requests come through Orca Cloud: signed out, nobody's shows, so say why. */}
