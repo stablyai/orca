@@ -7,6 +7,7 @@ import type {
   JournalInputReader
 } from './journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
+import type { JournalItemKindsSelection } from './journal-reads'
 import { withJournalSqlFindReads } from './journal-find-reads'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
@@ -193,17 +194,20 @@ export function journalSqlReads(
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
     visitItems: async (filter, visit) => {
-      const { signal, kinds, running, agentId, outputs } = filter
+      const { signal, running, agentId } = filter
+      const selection: JournalItemKindsSelection =
+        filter.outputs === 'preview'
+          ? { kinds: filter.kinds, outputs: filter.outputs }
+          : { kinds: filter.kinds }
       for (let afterOrdinal = -1; ;) {
         const page = await read(
           {
             kind: 'items-by-kind',
-            kinds,
+            ...selection,
             afterOrdinal,
             limit: VISIT_PAGE,
             ...(running ? { running: true } : {}),
-            ...(agentId !== undefined ? { agentId } : {}),
-            ...(outputs ? { outputs } : {})
+            ...(agentId !== undefined ? { agentId } : {})
           },
           { signal }
         )
