@@ -192,7 +192,7 @@ it('adds new home sessions incrementally without re-walking historical Dispatche
   }
 })
 
-// Perf contract (follow-up to #54727 — main-process bot chat-tree full walks): a look-around write
+// Perf contract (#57576, follow-up to #54727 — main-process bot chat-tree full walks): a look-around write
 // rebuilds only the bot whose home record became or stopped being a run, and any other write no bot.
 it('rebuilds only the bot whose home record became a look-around run', () => {
   const db = new OrchestrationDb(':memory:')
