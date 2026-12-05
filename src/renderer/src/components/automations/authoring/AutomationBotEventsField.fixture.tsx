@@ -185,3 +185,36 @@ export const linearProjects = defineFixture({
     </div>
   )
 })
+
+// Whole-workspace places (github:<id>:workspace) saved without names, as `orca automations create
+// --on "github.pr_opened in=github:<id>:workspace,..."` keeps them.
+const wholeWorkspaces: AutomationEventTrigger[] = [
+  {
+    id: 'ws-1',
+    source: 'github',
+    event: 'pr_opened',
+    in: ['github:111111111:workspace', 'github:222222222:workspace']
+  },
+  {
+    id: 'ws-2',
+    source: 'github',
+    event: 'pr_opened',
+    in: ['github:111111111:workspace']
+  },
+  {
+    id: 'ws-3',
+    source: 'github',
+    event: 'pr_opened',
+    in: ['github:111111111:workspace', 'github:42:777'],
+    names: { 'github:42:777': 'stablyai/orca' }
+  }
+]
+
+export const githubOrganizations = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="p-4">
+      <AutomationBotEventsField triggers={wholeWorkspaces} onEditInChat={() => {}} />
+    </div>
+  )
+})
