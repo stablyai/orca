@@ -21,3 +21,23 @@ export function resolveHideDefaultBranchWorkspace(
   }
   return ui?.hideDefaultBranchWorkspace === true
 }
+
+/**
+ * Every UI write of the default-branch hide lands here: the new key holds the choice, and the
+ * legacy key only ever learns false, so a pre-PR build never hides what this one shows.
+ */
+export function normalizeDefaultBranchUiUpdates(
+  updates: Partial<PersistedUIState>
+): Partial<PersistedUIState> {
+  if (
+    updates.defaultBranchHidden === undefined &&
+    updates.hideDefaultBranchWorkspace === undefined
+  ) {
+    return updates
+  }
+  const { hideDefaultBranchWorkspace, ...rest } = updates
+  const hidden = updates.defaultBranchHidden ?? hideDefaultBranchWorkspace === true
+  return hidden
+    ? { ...rest, defaultBranchHidden: true }
+    : { ...rest, defaultBranchHidden: false, hideDefaultBranchWorkspace: false }
+}

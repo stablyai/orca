@@ -40,24 +40,6 @@ import {
 import { DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { resolveHideDefaultBranchWorkspace } from '../../../../../shared/workspace-view/default-branch-visibility'
 
-/** Persists default-branch hide writes into the separate R6 key so legacy hideDefaultBranchWorkspace never turns true for pre-PR rollbacks. */
-export function normalizeDefaultBranchUiUpdates(
-  updates: Partial<PersistedUIState>
-): Partial<PersistedUIState> {
-  if (
-    updates.defaultBranchHidden === undefined &&
-    updates.hideDefaultBranchWorkspace === undefined
-  ) {
-    return updates
-  }
-  const { hideDefaultBranchWorkspace, ...rest } = updates
-  const nextHidden =
-    updates.defaultBranchHidden !== undefined
-      ? updates.defaultBranchHidden
-      : hideDefaultBranchWorkspace
-  return { ...rest, defaultBranchHidden: nextHidden }
-}
-
 export function uiForCaller(
   state: PersistedUIState,
   context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId' | 'clientCapabilities'>
@@ -267,11 +249,11 @@ export const CLIENT_UI_METHODS = [
       // Why: the wire schema keeps workspaceHostScope a plain string for older clients; drop unknown scopes.
       const { workspaceHostScope, ...uiUpdates } = omitPairingLocalUiFields(params)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys match PersistedUIState (ui-state-schema-parity-checks.ts); wider wire values such as host-id lists are not narrowed here.
-      const updates = normalizeDefaultBranchUiUpdates({
+      const updates = {
         ...uiUpdates,
         ...(isWorkspaceHostScope(workspaceHostScope) ? { workspaceHostScope } : {}),
         ...ownPhoneFilter
-      } as Partial<PersistedUIState>)
+      } as Partial<PersistedUIState>
       return { ui: uiForCaller(context.runtime.updateUIState(updates), context) }
     }
   }),

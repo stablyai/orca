@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeDefaultBranchUiUpdates, uiForCaller } from './client-ui'
+import { uiForCaller } from './client-ui'
 import { getDefaultPersistedState } from '../../../../../shared/orca-profiles/constants'
 import { DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/web-runtime-client-capabilities'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import { normalizeDefaultBranchUiUpdates } from '../../../../../shared/workspace-view/default-branch-visibility'
 
 describe('uiForCaller default-branch hide compatibility (STA-21382, R4, R6)', () => {
   const newProfileState: PersistedUIState = {
@@ -70,7 +71,8 @@ describe('uiForCaller default-branch hide compatibility (STA-21382, R4, R6)', ()
     expect(written).toEqual({ defaultBranchHidden: true })
     expect('hideDefaultBranchWorkspace' in written).toBe(false)
 
+    // Off also reaches the legacy key, so a pre-PR build shows what this one shows.
     const explicitOff = normalizeDefaultBranchUiUpdates({ defaultBranchHidden: false })
-    expect(explicitOff).toEqual({ defaultBranchHidden: false })
+    expect(explicitOff).toEqual({ defaultBranchHidden: false, hideDefaultBranchWorkspace: false })
   })
 })
