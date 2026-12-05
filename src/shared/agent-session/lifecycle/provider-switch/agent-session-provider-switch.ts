@@ -76,12 +76,6 @@ export type AgentSessionProviderSwitchFields = {
   providerSwitchedAtFence?: number
 }
 
-export type AgentSessionSwitchProviderResult = {
-  agent: StructuredAgentId
-  applied: 'immediate' | 'pending' | 'unchanged'
-  options: Record<string, string>
-}
-
 function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
