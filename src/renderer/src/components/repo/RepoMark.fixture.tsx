@@ -25,7 +25,7 @@ const REPOS: Repo[] = [
   repo('site', 6, { repoIcon: { type: 'emoji', emoji: '🚀' } })
 ]
 
-/** Shared emoji gets colored boxes; default folders get distinct auto colors; unique marks stay plain. */
+/** Emoji stay plain; default letters and shared icons get distinct auto colors. */
 export const disambiguated = defineFixture({
   width: 320,
   store: { repos: REPOS },
