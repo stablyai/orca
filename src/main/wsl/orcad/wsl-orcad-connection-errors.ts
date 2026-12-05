@@ -75,6 +75,25 @@ export class WslOrcadNotInstalledError extends Error {
   }
 }
 
+/**
+ * Joins a connect already in flight. A joiner that may install must not inherit the launch
+ * connect's install refusal: once that refusal lands, it runs its own connect instead.
+ */
+export function joinUnlessRefused<T>(
+  pending: Promise<T>,
+  { requireInstalled }: { requireInstalled?: boolean },
+  connectOwn: () => Promise<T>
+): Promise<T> {
+  return requireInstalled
+    ? pending
+    : pending.catch((error: unknown) => {
+        if (error instanceof WslOrcadNotInstalledError) {
+          return connectOwn()
+        }
+        throw error
+      })
+}
+
 /** A no-boot gate refused before anything spawned: stopped, or the running list was unreadable. */
 export function isNoBootRefusal(error: unknown): boolean {
   return (

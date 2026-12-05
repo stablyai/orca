@@ -63,3 +63,9 @@ export type WslOrcadDeployOptions = {
   /** Each step of the launch as it starts, for an Add's progress. */
   onStage?: (stage: WslHostAddStage) => void
 }
+
+/** What a bridge connect passes straight through to its deploy. */
+export type WslOrcadConnectDeployOptions = Pick<
+  WslOrcadDeployOptions,
+  'pastUncountedTerminals' | 'requireInstalled'
+>
