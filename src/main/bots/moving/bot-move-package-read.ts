@@ -150,15 +150,6 @@ export async function readBotMovePackage(input: {
   const decipher = createDecipheriv('aes-256-gcm', key, head.subarray(MAGIC.length))
   decipher.setAuthTag(tag)
   const plain = new PassThrough()
-  // pipeline tears every stage down together, whichever fails or is abandoned first.
-  pipeline(
-    createReadStream(input.packagePath, { start: head.length, end: size - TAG_BYTES - 1 }),
-    decipher,
-    createGunzip(),
-    plain
-  ).catch((error: unknown) =>
-    plain.destroy(error instanceof Error ? error : new Error(String(error)))
-  )
   // Every stage's failure (a wrong key, a forged tag, bad gzip) ends up as one unreadable package.
   const failed = (error: unknown): never => {
     if (error instanceof BotMovePackageError) {
@@ -169,6 +160,16 @@ export async function readBotMovePackage(input: {
   await mkdir(dirname(input.destinationDirectory), { recursive: true })
   await mkdir(input.destinationDirectory, { mode: 0o700 })
   try {
+    // Started once its folder exists, so a refused folder leaves no stream open. pipeline tears every
+    // stage down together, whichever fails or is abandoned first.
+    pipeline(
+      createReadStream(input.packagePath, { start: head.length, end: size - TAG_BYTES - 1 }),
+      decipher,
+      createGunzip(),
+      plain
+    ).catch((error: unknown) =>
+      plain.destroy(error instanceof Error ? error : new Error(String(error)))
+    )
     const reader = new ByteReader(plain[Symbol.asyncIterator]())
     const manifest = await (async () => {
       if (!(await reader.readExact(HEADER.length)).equals(HEADER)) {

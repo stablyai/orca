@@ -81,16 +81,24 @@ export class BotMovePackageError extends Error {
   }
 }
 
-/** A relative path made of plain segments, under one of the known roles. */
+// What Windows can't create in a file name: its reserved characters (a colon also names a drive or
+// a stream), its device names with any extension, and a name ending in a dot or a space.
+const WINDOWS_UNSAFE_SEGMENT = /[<>:"|?*]|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$|[. ]$/i
+
+/** A relative path made of plain segments, under one of the known roles, that every supported system
+ *  can create. */
 export function botMovePackageRoleOf(path: string): BotMovePackageRole | null {
   const segments = path.split('/')
   if (
     path.length > 1024 ||
     path.includes('\\') ||
     /\p{Cc}/u.test(path) ||
-    // A colon names a drive or a stream on Windows, in any segment.
     segments.some(
-      (segment) => segment === '' || segment === '.' || segment === '..' || segment.includes(':')
+      (segment) =>
+        segment === '' ||
+        segment === '.' ||
+        segment === '..' ||
+        WINDOWS_UNSAFE_SEGMENT.test(segment)
     )
   ) {
     return null
@@ -102,7 +110,14 @@ export function botMovePackageRoleOf(path: string): BotMovePackageRole | null {
   return BOT_MOVE_PACKAGE_ROLES.find((known) => known === role && segments.length > 1) ?? null
 }
 
-/** Every rule a manifest meets on either side: known paths, each once (case folded), within limits. */
+/** A carried row file's store: `rows/<store>.<ext>`. */
+export function botMovePackageRowStore(path: string): string {
+  return (path.split('/')[1] ?? '').split('.')[0] ?? ''
+}
+
+/** Every rule a manifest meets on either side: known paths, each once as a case-folding,
+ *  normalizing volume sees it, none both a file and a folder, every carried row store with its
+ *  schema version, within limits. */
 export function parseBotMovePackageManifest(value: unknown): BotMovePackageManifest {
   const parsed = BotMovePackageManifestSchema.safeParse(value)
   if (!parsed.success) {
@@ -111,12 +126,26 @@ export function parseBotMovePackageManifest(value: unknown): BotMovePackageManif
   const seen = new Set<string>()
   let total = 0
   for (const file of parsed.data.files) {
-    const folded = file.path.toLocaleLowerCase('en-US')
+    const folded = file.path.normalize('NFC').toLocaleLowerCase('en-US')
     if (botMovePackageRoleOf(file.path) !== file.role || seen.has(folded)) {
       throw new BotMovePackageError('bot-move-package-path')
     }
+    if (
+      file.role === 'rows' &&
+      parsed.data.rowSchemas[botMovePackageRowStore(file.path)] === undefined
+    ) {
+      throw new BotMovePackageError('bot-move-package-schema-mismatch')
+    }
     seen.add(folded)
     total += file.size
+  }
+  for (const folded of seen) {
+    const segments = folded.split('/')
+    if (
+      segments.slice(1, -1).some((_, index) => seen.has(segments.slice(0, index + 2).join('/')))
+    ) {
+      throw new BotMovePackageError('bot-move-package-path')
+    }
   }
   if (total > BOT_MOVE_PACKAGE_MAX_BYTES) {
     throw new BotMovePackageError('bot-move-package-size-limit')

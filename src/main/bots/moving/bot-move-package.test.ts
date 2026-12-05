@@ -6,6 +6,7 @@ import {
   BotMovePackageError,
   botMovePackageRoleOf,
   newBotMovePackageKey,
+  parseBotMovePackageManifest,
   writeBotMovePackage
 } from './bot-move-package'
 import { readBotMovePackage } from './bot-move-package-read'
@@ -83,10 +84,12 @@ describe('bot move package', () => {
     await expectRefused(read({ key: newBotMovePackageKey() }), 'bot-move-package-unreadable')
     await expectRefused(read({ rows: { items: 4 } }), 'bot-move-package-schema-mismatch')
 
+    // One byte of the GCM tag (the file's last 16): the ciphertext, gzip and per-file hashes stay intact.
+    const { size } = await stat(path)
     const handle = await open(path, 'r+')
     const byte = Buffer.alloc(1)
-    await handle.read(byte, 0, 1, 40)
-    await handle.write(Buffer.from([byte[0] ^ 1]), 0, 1, 40)
+    await handle.read(byte, 0, 1, size - 1)
+    await handle.write(Buffer.from([byte[0] ^ 1]), 0, 1, size - 1)
     await handle.close()
     await expectRefused(read({}), 'bot-move-package-digest-mismatch')
     // A tamperer who also forged the record's hash still fails the cipher's tag.
@@ -109,9 +112,54 @@ describe('bot move package', () => {
       'secrets/a',
       'home',
       'C:/home/a',
-      'home/C:/Windows/x'
+      'home/C:/Windows/x',
+      // Names Windows can't create.
+      'home/notes?.md',
+      'home/CON',
+      'home/aux.txt',
+      'home/a.',
+      'home/a '
     ]) {
       expect(botMovePackageRoleOf(path)).toBeNull()
     }
+    expect(botMovePackageRoleOf('home/console.md')).toBe('home')
+  })
+
+  it('refuses a manifest no supported volume can unpack', () => {
+    const file = (path: string, role = path.split('/')[0]) => ({
+      path,
+      role,
+      size: 0,
+      sha256: '0'.repeat(64)
+    })
+    const manifest = (
+      files: ReturnType<typeof file>[],
+      rowSchemas: Record<string, number> = {}
+    ) => ({
+      schemaVersion: 1,
+      kind: 'bot-move',
+      moveId: 'move-1',
+      botName: 'reviewer',
+      createdAt: new Date(0).toISOString(),
+      rowSchemas,
+      files
+    })
+    const code = (value: unknown) => {
+      try {
+        parseBotMovePackageManifest(value)
+        return null
+      } catch (error) {
+        return error instanceof BotMovePackageError ? error.code : error
+      }
+    }
+    expect(code(manifest([file('home/a/b'), file('home/a/c')]))).toBeNull()
+    expect(code(manifest([file('home/a'), file('home/a/b')]))).toBe('bot-move-package-path')
+    expect(code(manifest([file('home/A/b'), file('home/a')]))).toBe('bot-move-package-path')
+    // The same name composed and decomposed: one file on a normalizing volume.
+    expect(code(manifest([file('home/caf\u00e9.md'), file('home/cafe\u0301.md')]))).toBe(
+      'bot-move-package-path'
+    )
+    expect(code(manifest([file('rows/items.json')]))).toBe('bot-move-package-schema-mismatch')
+    expect(code(manifest([file('rows/items.json')], { items: 3 }))).toBeNull()
   })
 })
