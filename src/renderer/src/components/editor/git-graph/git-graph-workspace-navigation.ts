@@ -33,6 +33,16 @@ export function gitGraphWorkspaceCatalog(
   )
 }
 
+/** Changes when a commit, checkout or worktree change moves a head this repo's graph can show. */
+export const gitGraphHeadsKey = (...args: Parameters<typeof gitGraphWorkspaceCatalog>): string => {
+  const own = args[0]?.worktree
+  return JSON.stringify(
+    [...(own ? [own] : []), ...gitGraphWorkspaceCatalog(...args)]
+      .map((row) => JSON.stringify([row.id, row.head, row.branch]))
+      .sort()
+  )
+}
+
 export async function switchGitGraphWorkspace(
   scope: ReturnType<typeof gitGraphScope>,
   refId: string,
