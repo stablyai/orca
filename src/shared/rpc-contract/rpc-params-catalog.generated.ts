@@ -1016,7 +1016,10 @@ import {
   AttachmentUploadStartParams
 } from './structured-agent-session/agent-session-attachment-params'
 import { CurrentRequestsParams } from './structured-agent-session/agent-session-current-requests-params'
-import { ReadVisualParams } from './structured-agent-session/agent-session-visual-params'
+import {
+  ReadVisualImageParams,
+  ReadVisualParams
+} from './structured-agent-session/agent-session-visual-params'
 import { SkipAsyncQuestionsParams } from './structured-agent-session/skip-async-questions-params'
 import { AutoReviewApprovalParams } from './structured-agent-session/structured-agent-session-auto-review-params'
 import { ContinueInterruptedParams } from './structured-agent-session/structured-agent-session-continue-params'
@@ -1051,6 +1054,7 @@ import {
   RestartResumableParams,
   RestartResumeParams,
   RevealParams,
+  RewindCheckpointParams,
   RewindParams,
   SleepWorkspaceParams,
   SubscribeTurnCompletionsParams,
@@ -1323,6 +1327,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
   'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
   'agentSession.readVisual': ReadVisualParams,
+  'agentSession.readVisualImage': ReadVisualImageParams,
   'agentSession.regenerateName': OptionsParams,
   'agentSession.release': HoldParams,
   'agentSession.rename': RenameParams,
@@ -1335,6 +1340,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.restartResume': RestartResumeParams,
   'agentSession.reveal': RevealParams,
   'agentSession.rewind': RewindParams,
+  'agentSession.rewindCheckpoint': RewindCheckpointParams,
   'agentSession.send': SendParams,
   'agentSession.sendRecorded': SendRecordedParams,
   'agentSession.setOption': SetOptionParams,

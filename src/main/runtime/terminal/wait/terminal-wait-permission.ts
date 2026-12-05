@@ -29,6 +29,8 @@ import {
 } from './tui-idle-hook-lane'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { isAntigravityConfirmedPermissionScreen } from './antigravity-mail-screen-guard'
+import { isPtyActivelyTyping } from './terminal-delivery-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 
 export type TerminalWaitPermissionInputs = ReturnType<
@@ -178,13 +180,70 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     })
   }
 
-  protected isPtyAwaitingUserInput(ptyId: string): boolean {
+  protected hasOpenApproval(_paneKey?: string): boolean {
+    return false
+  }
+
+  protected hasOpenApprovalForPty(ptyId: string): boolean {
+    if (!this.hasOpenApproval()) {
+      return false
+    }
+    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
+      if (this.hasOpenApproval(paneKey)) {
+        return true
+      }
+    }
+    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+    return Boolean(ptyPaneKey && this.hasOpenApproval(ptyPaneKey))
+  }
+
+  private isClaudeDialogHoldingPty(ptyId: string): boolean {
     const join = this.readHookRowJoinForPty(ptyId)
     return isClaudeDialogHoldingPane({
       row: join ? selectFreshExplicitAgentStatusRow(join) : null,
       respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
       readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
     })
+  }
+
+  protected isPtyAwaitingUserInput(ptyId: string): boolean {
+    if (this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)) {
+      return true
+    }
+    return (
+      this.isAntigravityMailGuardTarget(ptyId) &&
+      isAntigravityConfirmedPermissionScreen(this.readCurrentTrustedScreen(ptyId))
+    )
+  }
+
+  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, or fail-closed agy screen. */
+  protected readPtyDeliveryInputHold(ptyId: string): 'prompt' | 'restoring' | 'unsettled' | null {
+    if (this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)) {
+      return 'prompt'
+    }
+    return this.readAntigravityDeliveryScreenHold(ptyId)
+  }
+
+  protected isPtyBlockedForMailDelivery(ptyId: string): boolean {
+    return this.readPtyDeliveryInputHold(ptyId) !== null
+  }
+
+  protected canResumeDeferredMailEnter(ptyId: string): boolean {
+    return (
+      !this.isPtyBlockedForMailDelivery(ptyId) && !isPtyActivelyTyping(this.terminalRunFacts, ptyId)
+    )
+  }
+
+  protected async preparePtyScreenBeforeEnter(
+    ptyId: string,
+    options?: { deferred?: boolean }
+  ): Promise<void> {
+    if (
+      !this.isPtyAwaitingUserInput(ptyId) &&
+      (options?.deferred === true || this.isAntigravityMailGuardTarget(ptyId))
+    ) {
+      await this.catchUpTrustedScreen(ptyId)
+    }
   }
 
   private resolveTuiIdleHookBlockedText(

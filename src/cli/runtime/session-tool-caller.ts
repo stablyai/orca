@@ -173,6 +173,32 @@ function readNonEmptyString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null
 }
 
+/** Shared `agy acp` spawns synced `mcp_config.json` bridges once across all chats, bots and workers,
+ *  so `orca mcp connect --agent antigravity` stays inert there instead of failing pre-init or authorizing siblings. */
+export function isSharedAntigravityMcpConnect(
+  commandPath: readonly string[],
+  flags: ReadonlyMap<string, string | boolean>,
+  env: NodeJS.ProcessEnv
+): boolean {
+  if (
+    commandPath.length !== 2 ||
+    commandPath[0] !== 'mcp' ||
+    commandPath[1] !== 'connect' ||
+    env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV]?.trim() !== 'antigravity'
+  ) {
+    return false
+  }
+  const id = flags.get('id')
+  const agent = flags.get('agent')
+  return (
+    typeof id === 'string' &&
+    id.trim().length > 0 &&
+    typeof agent === 'string' &&
+    agent.trim() === 'antigravity' &&
+    flags.get('workspace') !== true
+  )
+}
+
 /** A chat whose tools run in a process other chats share carries a token in place of its identity:
  *  trade it with this host once, before anything reads the identity. Without an answer the command
  *  runs nothing: as no one it would pass as the owner, past a bot's own limits. */

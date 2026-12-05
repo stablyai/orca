@@ -4,7 +4,10 @@ import {
 } from '../../../composer/reply/native-chat-reply-target'
 import { agentSessionAttachmentUploadIdOfPath } from '../../../../../../../shared/agent-session/agent-session-attachments'
 import type { AgentJournalMessageItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatComposerDraftImage } from '../../../drafts/native-chat-composer-draft-storage'
+import type {
+  NativeChatComposerDraftImage,
+  NativeChatComposerDraftOwner
+} from '../../../drafts/native-chat-composer-draft-storage'
 import { appendToNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
 import { unavailableNativeChatComposerDraftImage } from '../../../drafts/native-chat-composer-draft-persistence'
@@ -31,7 +34,9 @@ export function returnMessageToComposer(
   skills?: AgentJournalMessageItem['skills'],
   /** The reply custody its send took the reply under, or null if it took none; absent when unknown
    *  (a message from an earlier session), where the strip returns unless the box holds another reply. */
-  replyCustody?: number | null
+  replyCustody?: number | null,
+  /** For a chat whose tab may be gone, so its workspace's removal still finds the draft. */
+  owner?: NativeChatComposerDraftOwner
 ): boolean {
   // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
   const imageIds = blocks.flatMap((block, index) =>
@@ -67,13 +72,17 @@ export function returnMessageToComposer(
     return true
   }
   // Stable image ids make repeated hand-back idempotent despite later typing.
-  return appendToNativeChatComposerDraft(composerScopeKey, {
-    text,
-    images,
-    ...(skills?.length
-      ? { document: seedPromptSkillReferences(promptTextContent(text), skills) }
-      : {})
-  })
+  return appendToNativeChatComposerDraft(
+    composerScopeKey,
+    {
+      text,
+      images,
+      ...(skills?.length
+        ? { document: seedPromptSkillReferences(promptTextContent(text), skills) }
+        : {})
+    },
+    owner
+  )
 }
 
 /** Return unaccepted input to its conversation draft even when unmounted; true means durable. */
