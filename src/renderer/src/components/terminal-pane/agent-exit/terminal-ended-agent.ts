@@ -22,11 +22,14 @@ export function readTerminalEndedAgent(
       ? foreground.agent
       : null
   // A process-detected agent without hooks has no status row: it can start fresh, with no session to resume.
-  const last =
-    getLastPaneAgent(state, paneKey) ??
-    (foregroundAgent && isTuiAgent(foregroundAgent)
+  const hookless =
+    foregroundAgent && isTuiAgent(foregroundAgent)
       ? { agent: foregroundAgent, sessionId: null }
-      : null)
+      : null
+  const remembered = getLastPaneAgent(state, paneKey)
+  // The remembered agent outlives its exit, so a different agent in the foreground now is the one that ended.
+  const last =
+    hookless && remembered?.agent !== hookless.agent ? hookless : (remembered ?? hookless)
   if (!last) {
     return null
   }
