@@ -31,6 +31,8 @@ const FOLD_CHARS = 1600
 const openTabs = new Set<string>()
 // The reply that a {} link asked the tab's panel to mark. A new object for each click.
 const focusedTabs = new Map<string, { messageId: string }>()
+// The journal row ids of each open chat, so a {} link redraws only when its own answer changes.
+const tabItemIds = new Map<string, ReadonlySet<string>>()
 const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void): () => void {
@@ -96,18 +98,21 @@ function toggleReply(tabId: string, messageId: string): void {
   notify()
 }
 
-type RawLinkSource = { tabId: string; has: (messageId: string) => boolean }
-const NativeChatRawLinkContext = createContext<RawLinkSource | undefined>(undefined)
+const NativeChatRawLinkContext = createContext<string | undefined>(undefined)
 
 /** The {} action under a reply. It shows only for a reply that has raw entries. */
 export function NativeChatRawLink({ messageId }: { messageId: string }): React.JSX.Element | null {
   const t = useTranslate()
-  const source = useContext(NativeChatRawLinkContext)
+  const tabId = useContext(NativeChatRawLinkContext)
   const shown = useSyncExternalStore(
     subscribe,
-    () => source !== undefined && showsReply(source.tabId, messageId)
+    () => tabId !== undefined && showsReply(tabId, messageId)
   )
-  if (!source?.has(messageId)) {
+  const has = useSyncExternalStore(
+    subscribe,
+    () => tabId !== undefined && (tabItemIds.get(tabId)?.has(messageId) ?? false)
+  )
+  if (tabId === undefined || !has) {
     return null
   }
   const label = shown
@@ -121,7 +126,7 @@ export function NativeChatRawLink({ messageId }: { messageId: string }): React.J
           className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={label}
           aria-expanded={shown}
-          onClick={() => toggleReply(source.tabId, messageId)}
+          onClick={() => toggleReply(tabId, messageId)}
         >
           <Braces className="size-3.5" />
         </button>
@@ -303,19 +308,17 @@ export function NativeChatRawFrame({
 }): React.JSX.Element {
   const { open } = useNativeChatRawPanel(tabId)
   const focus = useSyncExternalStore(subscribe, () => focusedTabs.get(tabId))
-  // A journal update must not draw the links again. They read the newest rows from this ref.
-  const itemsRef = useRef(items)
-  itemsRef.current = items
-  const links = useMemo(
-    (): RawLinkSource => ({
-      tabId,
-      has: (messageId) => itemsRef.current.some((item) => item.itemId === messageId)
-    }),
-    [tabId]
-  )
+  // Before paint, so a new reply shows its {} link in the same frame.
+  useLayoutEffect(() => {
+    tabItemIds.set(tabId, new Set(items.map((item) => item.itemId)))
+    notify()
+    return () => {
+      tabItemIds.delete(tabId)
+    }
+  }, [tabId, items])
   return (
     <div className="flex min-h-0 flex-1">
-      <NativeChatRawLinkContext.Provider value={links}>
+      <NativeChatRawLinkContext.Provider value={tabId}>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
       </NativeChatRawLinkContext.Provider>
       {open ? <NativeChatRawPanel items={items} focus={focus} /> : null}
