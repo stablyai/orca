@@ -2863,12 +2863,6 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Volver a las opciones de espacio de trabajo",
       "cardDisplay": "Visualización de tarjeta",
-      "showSleeping": "En reposo",
-      "showDefaultBranch": "Rama predeterminada",
-      "showAutomationWorkspaces": "Automatizaciones",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "Otros dispositivos",
-      "showNoBranch": "Sin rama",
       "cardLayout": "Diseño de tarjeta",
       "exceptDefaultBranch": "Excepto la rama predeterminada",
       "groupBy": "Agrupar por",
@@ -2877,7 +2871,6 @@
       "localWindows": "Windows local",
       "projectOrder": "Orden del proyecto",
       "projects": "Proyectos",
-      "show": "Mostrar",
       "showProperties": "Mostrar propiedades",
       "sortBy": "Ordenar por",
       "done": "Listo",
@@ -2886,7 +2879,14 @@
       "saving": "Guardando…",
       "stillSaving": "Aún guardando…",
       "thisComputer": "Este equipo",
-      "workspaceOptions": "Opciones de espacio de trabajo"
+      "workspaceOptions": "Opciones de espacio de trabajo",
+      "filters": "Filtros",
+      "hideSleeping": "Ocultar en reposo",
+      "hideDefaultBranch": "Ocultar rama predeterminada",
+      "hideAutomationWorkspaces": "Ocultar creados por automatizaciones",
+      "hideCliWorkspaces": "Ocultar creados por CLI",
+      "hideOtherDevicesWorkspaces": "Ocultar espacios de trabajo de otros clientes",
+      "hideNoBranch": "Ocultar HEAD desacoplado"
     },
     "hostBottomBar": {
       "workspaceOptions": "Opciones de espacio de trabajo",

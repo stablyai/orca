@@ -2784,12 +2784,6 @@
     "workspaceOptionsSheet": {
       "backToOptions": "ワークスペースのオプションに戻る",
       "cardDisplay": "カード表示",
-      "showSleeping": "スリープ中",
-      "showDefaultBranch": "デフォルトのブランチ",
-      "showAutomationWorkspaces": "自動化",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "他のデバイス",
-      "showNoBranch": "ブランチなし",
       "cardLayout": "カードのレイアウト",
       "exceptDefaultBranch": "デフォルトのブランチを除く",
       "groupBy": "グループ化",
@@ -2798,7 +2792,6 @@
       "localWindows": "ローカル Windows",
       "projectOrder": "プロジェクトの順序",
       "projects": "プロジェクト",
-      "show": "表示",
       "showProperties": "プロパティを表示する",
       "sortBy": "並べ替え",
       "done": "完了",
@@ -2807,7 +2800,14 @@
       "saving": "保存中…",
       "stillSaving": "まだ保存中…",
       "thisComputer": "このコンピュータ",
-      "workspaceOptions": "ワークスペースのオプション"
+      "workspaceOptions": "ワークスペースのオプション",
+      "filters": "フィルター",
+      "hideSleeping": "スリープ中を非表示",
+      "hideDefaultBranch": "デフォルトのブランチを非表示にする",
+      "hideAutomationWorkspaces": "自動化で作成されたワークスペースを非表示",
+      "hideCliWorkspaces": "CLI が作成したものを非表示",
+      "hideOtherDevicesWorkspaces": "他のクライアントのワークスペースを非表示にする",
+      "hideNoBranch": "分離 HEAD を非表示"
     },
     "hostBottomBar": {
       "workspaceOptions": "ワークスペースのオプション",

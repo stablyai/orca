@@ -2802,12 +2802,6 @@
     "workspaceOptionsSheet": {
       "backToOptions": "워크스페이스 옵션으로 돌아가기",
       "cardDisplay": "카드 표시",
-      "showSleeping": "절전 중",
-      "showDefaultBranch": "기본 브랜치",
-      "showAutomationWorkspaces": "자동화",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "다른 기기",
-      "showNoBranch": "브랜치 없음",
       "cardLayout": "카드 레이아웃",
       "exceptDefaultBranch": "기본 브랜치는 제외",
       "groupBy": "그룹화 기준",
@@ -2816,7 +2810,6 @@
       "localWindows": "로컬 Windows",
       "projectOrder": "프로젝트 순서",
       "projects": "프로젝트",
-      "show": "표시",
       "showProperties": "속성 표시",
       "sortBy": "정렬 기준",
       "done": "완료",
@@ -2825,7 +2818,14 @@
       "saving": "저장 중…",
       "stillSaving": "아직 저장 중…",
       "thisComputer": "이 컴퓨터",
-      "workspaceOptions": "워크스페이스 옵션"
+      "workspaceOptions": "워크스페이스 옵션",
+      "filters": "필터",
+      "hideSleeping": "절전 중인 항목 숨기기",
+      "hideDefaultBranch": "기본 브랜치 숨기기",
+      "hideAutomationWorkspaces": "자동화로 생성된 워크스페이스 숨기기",
+      "hideCliWorkspaces": "CLI로 생성된 워크스페이스 숨기기",
+      "hideOtherDevicesWorkspaces": "다른 클라이언트 워크스페이스 숨기기",
+      "hideNoBranch": "분리된 HEAD 숨기기"
     },
     "hostBottomBar": {
       "workspaceOptions": "워크스페이스 옵션",

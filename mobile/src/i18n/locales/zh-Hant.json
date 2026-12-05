@@ -2784,12 +2784,6 @@
     "workspaceOptionsSheet": {
       "backToOptions": "返回工作區選項",
       "cardDisplay": "卡片顯示",
-      "showSleeping": "休眠項",
-      "showDefaultBranch": "預設分支",
-      "showAutomationWorkspaces": "自動化",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "其他裝置",
-      "showNoBranch": "無分支",
       "cardLayout": "卡片版面配置",
       "exceptDefaultBranch": "預設分支除外",
       "groupBy": "分組依據",
@@ -2798,7 +2792,6 @@
       "localWindows": "本機 Windows",
       "projectOrder": "專案排序",
       "projects": "專案",
-      "show": "顯示",
       "showProperties": "顯示屬性",
       "sortBy": "排序方式",
       "done": "完成",
@@ -2807,7 +2800,14 @@
       "saving": "儲存中…",
       "stillSaving": "仍在儲存…",
       "thisComputer": "本機",
-      "workspaceOptions": "工作區選項"
+      "workspaceOptions": "工作區選項",
+      "filters": "篩選條件",
+      "hideSleeping": "隱藏休眠項",
+      "hideDefaultBranch": "隱藏預設分支",
+      "hideAutomationWorkspaces": "隱藏自動化建立的工作區",
+      "hideCliWorkspaces": "隱藏透過 CLI 建立的工作區",
+      "hideOtherDevicesWorkspaces": "隱藏其他用戶端工作區",
+      "hideNoBranch": "隱藏分離 HEAD"
     },
     "hostBottomBar": {
       "workspaceOptions": "工作區選項",

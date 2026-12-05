@@ -2917,12 +2917,6 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Вернуться к параметрам рабочих пространств",
       "cardDisplay": "Отображение карточек",
-      "showSleeping": "Спящие",
-      "showDefaultBranch": "Ветка по умолчанию",
-      "showAutomationWorkspaces": "Автоматизации",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "Другие устройства",
-      "showNoBranch": "Без ветки",
       "cardLayout": "Вид карточек",
       "exceptDefaultBranch": "Кроме ветки по умолчанию",
       "groupBy": "Группировать по",
@@ -2931,7 +2925,6 @@
       "localWindows": "Локальный ПК с Windows",
       "projectOrder": "Порядок проектов",
       "projects": "Проекты",
-      "show": "Показать",
       "showProperties": "Показывать свойства",
       "sortBy": "Сортировать по",
       "thisComputer": "Этот компьютер",
@@ -2940,7 +2933,14 @@
       "reset": "Сбросить",
       "computers": "Компьютеры",
       "saving": "Сохранение…",
-      "stillSaving": "Всё ещё сохраняется…"
+      "stillSaving": "Всё ещё сохраняется…",
+      "filters": "Фильтры",
+      "hideSleeping": "Скрыть спящие рабочие пространства",
+      "hideDefaultBranch": "Скрыть ветку по умолчанию",
+      "hideAutomationWorkspaces": "Скрыть созданные автоматизацией",
+      "hideCliWorkspaces": "Скрыть созданные через CLI",
+      "hideOtherDevicesWorkspaces": "Скрыть рабочие пространства других клиентов",
+      "hideNoBranch": "Скрыть с отсоединённым HEAD"
     },
     "workspaceRenameSheet": {
       "title": "Переименовать рабочее пространство",

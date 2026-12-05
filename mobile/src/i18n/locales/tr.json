@@ -2780,12 +2780,6 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Çalışma alanı seçenekleri bölümüne dön",
       "cardDisplay": "Kart görünümü",
-      "showSleeping": "Uyuyanlar",
-      "showDefaultBranch": "Varsayılan branch",
-      "showAutomationWorkspaces": "Otomasyonlar",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "Diğer aygıtlar",
-      "showNoBranch": "Branch'i olmayanlar",
       "cardLayout": "Kart düzeni",
       "exceptDefaultBranch": "Varsayılan branch hariç",
       "groupBy": "Gruplama ölçütü",
@@ -2794,7 +2788,6 @@
       "localWindows": "Yerel Windows",
       "projectOrder": "Proje sırası",
       "projects": "Projeler",
-      "show": "Göster",
       "showProperties": "Özellikleri göster",
       "sortBy": "Sıralama ölçütü",
       "thisComputer": "Bu bilgisayar",
@@ -2803,7 +2796,14 @@
       "reset": "Sıfırla",
       "computers": "Masaüstleri",
       "saving": "Kaydediliyor…",
-      "stillSaving": "Hâlâ kaydediliyor…"
+      "stillSaving": "Hâlâ kaydediliyor…",
+      "filters": "Filtreler",
+      "hideSleeping": "Uyuyanları gizle",
+      "hideDefaultBranch": "Varsayılan branch'i gizle",
+      "hideAutomationWorkspaces": "Otomasyonla oluşturulanları gizle",
+      "hideCliWorkspaces": "CLI ile oluşturulanları gizle",
+      "hideOtherDevicesWorkspaces": "Diğer istemcilerin çalışma alanlarını gizle",
+      "hideNoBranch": "Detached HEAD durumundakileri gizle"
     },
     "workspaceRenameSheet": {
       "title": "Çalışma alanını yeniden adlandır",
