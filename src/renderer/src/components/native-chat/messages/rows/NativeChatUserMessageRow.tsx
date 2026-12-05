@@ -20,6 +20,8 @@ import { NativeChatReplyQuoteChip } from '../../composer/reply/NativeChatReplyQu
 import { nativeChatReplyQuoteOf } from '../../composer/reply/native-chat-reply-quote'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
+import { useAppStore } from '@/store'
+import { orchestrationMailNotice } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
@@ -110,9 +112,11 @@ export function NativeChatUserMessageRow({
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
+  // Display only: the agent was still handed this mail.
+  const noticesHidden = useAppStore((s) => s.settings?.showOrchestrationNotices === false)
   // A Slack message draws its markup; copy keeps `markdown`, its readable form.
   const drawn = message.drawnMarkdown
-  if (folded && !unfoldedForFind) {
+  if ((folded && !unfoldedForFind) || (noticesHidden && orchestrationMailNotice(from))) {
     return <div ref={rowRef} hidden />
   }
   // The quote a reply carries is for the agent; the user sees it as one compact line.
