@@ -108,6 +108,10 @@ export class WindowOwnershipService {
     this.ports = mergeWindowOwnershipPorts(this.ports, ports)
   }
 
+  setBotHomeTabGuard(guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void {
+    this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab: guard } }
+  }
+
   setOnHasClaimsChanged(listener: ((hasClaims: boolean) => void) | null): void {
     this.state.setOnHasClaimsChanged(listener)
   }

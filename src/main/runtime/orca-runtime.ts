@@ -66,6 +66,7 @@ import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
+import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
@@ -219,6 +220,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
     this.wireWindowOwnership()
+    this.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => this.bots))
   }
 
   protected override getOwnershipLayoutStream = () => this.workspaceLayoutStream

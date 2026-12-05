@@ -100,7 +100,12 @@ export type WindowOwnershipSnapshot = {
   readonly splitByWorkspace?: Readonly<Record<string, readonly WorkspaceSplitWindow[]>>
 }
 
-export type WorkspaceSplitWindow = Readonly<{ windowKey: string; tabIds: readonly string[] }>
+export type WorkspaceSplitWindow = Readonly<{
+  windowKey: string
+  tabIds: readonly string[]
+  /** Agent session entity ids drawn in this tab window's groups (independent of tab id format). */
+  agentSessionIds?: readonly string[]
+}>
 
 export type WorkspaceIdentity = HostScopedWorktreeKey
 

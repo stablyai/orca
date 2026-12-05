@@ -72,6 +72,18 @@ export async function executeTabsMove(
     return { ok: false, code: 'busy' }
   }
   const tabIds = [...new Set(params.tabIds.flatMap((tabId) => tabsPoppedOutWith(layout, tabId)))]
+  // B7: a bot's locked Home tab stays in the home's window; moving back to its owner stays allowed.
+  if (targetKey !== owner && ports.catalog.isBotHomeTab) {
+    const tabById = new Map(layout.tabs.map((tab) => [tab.id, tab]))
+    if (
+      tabIds.some((tabId) => {
+        const tab = tabById.get(tabId)
+        return tab !== undefined && ports.catalog.isBotHomeTab!(hostId, workspaceKey, tab)
+      })
+    ) {
+      return { ok: false, code: 'invalid_target' }
+    }
+  }
   state.lockWorkspaces([ws])
   const windowKey = targetKey ?? randomUUID()
   let createdWindow = false

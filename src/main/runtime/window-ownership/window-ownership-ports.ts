@@ -139,6 +139,12 @@ export type WindowOwnershipCatalogPort = {
   ): readonly (string | null)[]
   /** Await initial worktree rows when restoring a project window before the first scan completes (F2). */
   waitForInitialRows?: () => Promise<void>
+  /** True when a tab is a bot's locked Home tab and must not pop out into a tab window (B7). */
+  isBotHomeTab?(
+    hostId: ExecutionHostId,
+    workspaceKey: string,
+    tab: { readonly kind: string; readonly entityId: string }
+  ): boolean
 }
 
 export type WindowOwnershipPorts = {

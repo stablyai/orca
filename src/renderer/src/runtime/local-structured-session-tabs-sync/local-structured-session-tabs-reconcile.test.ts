@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { setWindowOwnershipSnapshot } from '../../lib/workspace/ownership/window-ownership-client'
 import { setLocalRuntimeCapabilitiesForTests } from '../hosts/capabilities/local-runtime-capabilities'
 import {
   makeSnapshot,
@@ -47,6 +50,7 @@ function reset(): void {
   localStructuredSessionVersionByWorktree.clear()
   localStructuredSessionEpochHistoryByWorktree.clear()
   setLocalRuntimeCapabilitiesForTests(null)
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
 }
 
 describe('local structured session tab sync invariants', () => {
@@ -95,6 +99,24 @@ describe('local structured session tab sync invariants', () => {
         (t) => t.id
       )
     ).toEqual(['structured-agent-session-sess-ag-1'])
+  })
+
+  it('skips local workspaces owned by another window so popped-out tabs are never re-injected into main', () => {
+    setWindowOwnershipSnapshot({
+      claims: [],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WORKTREE_ID)]: 'bot-2'
+      }
+    })
+    const initial = makeState({ activeWorktreeId: null })
+    const next = applyLocalStructuredSessionTabSnapshots(
+      initial,
+      [chatSnapshot('sess-popped-1', 1, 'renderer:1')],
+      undefined,
+      1_700_000_001_000,
+      { framesDraw: () => false }
+    )
+    expect(next.unifiedTabsByWorktree[WORKTREE_ID]).toBeUndefined()
   })
 
   it('recovers tab delivery after a multi-second startup outage with one subscription and ignores late frames after disposal', async () => {
