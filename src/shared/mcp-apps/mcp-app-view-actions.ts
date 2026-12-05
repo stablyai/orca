@@ -46,9 +46,11 @@ function missing(): never {
 }
 
 // The SDK's views read a declined ask as a result that says so, not as a protocol error.
-const DECLINED = { isError: true }
+type McpAppViewAnswer = { isError?: true }
 
-async function accepted(ok: boolean | Promise<boolean>): Promise<object> {
+const DECLINED: McpAppViewAnswer = { isError: true }
+
+async function accepted(ok: boolean | Promise<boolean>): Promise<McpAppViewAnswer> {
   return (await ok) === true ? {} : DECLINED
 }
 
@@ -77,7 +79,7 @@ export function createMcpAppViewActions(options: {
     }
   }
 
-  const openLink = (params: unknown): object | Promise<object> => {
+  const openLink = (params: unknown): McpAppViewAnswer | Promise<McpAppViewAnswer> => {
     const url =
       readMcpAppViewLink(typeof params === 'object' && params && 'url' in params && params.url) ??
       invalid()
@@ -89,7 +91,7 @@ export function createMcpAppViewActions(options: {
     return accepted(open(url))
   }
 
-  const message = (params: unknown): object | Promise<object> => {
+  const message = (params: unknown): McpAppViewAnswer | Promise<McpAppViewAnswer> => {
     const text = readMcpAppMessageText(params) ?? invalid()
     const deliver = handlers.message ?? missing()
     if (now() - lastMessageAt < MCP_APP_VIEW_MESSAGE_COOLDOWN_MS) {

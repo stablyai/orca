@@ -12,6 +12,7 @@ import { createClaudeJournalTranslator } from './claude-structured-journal-trans
 import type { ClaudeInitProof } from '../startup/claude-structured-init-proof'
 import { claimClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
+import { createClaudeMcpAppViewCapture } from '../mcp-apps/claude-mcp-app-view-capture'
 import type {
   ClaudeAcquisitionAttempt,
   ClaudeSession,
@@ -55,7 +56,8 @@ export function createClaudeSessionJournalTranslator(
           return session ? claimClaudeFullAccessRefusalNotice(session) : null
         },
         steerAwaitingEcho: () =>
-          currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false
+          currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false,
+        mcpAppViews: createClaudeMcpAppViewCapture(failure.sessionId, currentSession)
       })
     : null
 }

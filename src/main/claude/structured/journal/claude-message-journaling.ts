@@ -44,6 +44,7 @@ import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
+import type { ClaudeMcpAppViewCapture } from '../mcp-apps/claude-mcp-app-view-capture'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -63,6 +64,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
+  mcpAppViews?: ClaudeMcpAppViewCapture
 }
 
 export function journalClaudeStream(
@@ -208,6 +210,7 @@ export function journalClaudeMessage(
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
+    ctx.mcpAppViews?.toolStarted(tool, toolBody)
     ctx.sink.appendItem(toolIdentity, toolBody, {
       ...stamp(toolIdentity, toolBody),
       lifecycle: true
@@ -222,6 +225,19 @@ export function journalClaudeMessage(
     }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
+    const appendResult = (): void =>
+      void ctx.sink.appendItem(resultIdentity, resultBody, {
+        ...stamp(resultIdentity, resultBody),
+        lifecycle: true
+      })
+    ctx.mcpAppViews?.toolEnded({
+      tool,
+      failed: result.failed,
+      output: result.output,
+      raw: message.tool_use_result,
+      body: resultBody,
+      republish: appendResult
+    })
     ctx.sink.appendItem(resultIdentity, resultBody, {
       ...stamp(resultIdentity, resultBody),
       lifecycle: true

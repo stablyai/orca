@@ -8,7 +8,7 @@ type Sent = { id?: unknown; method?: string; params?: unknown; result?: unknown;
 function harness(handlers: McpAppHostHandlers = {}, clock = { now: 0 }) {
   const sent: Sent[] = []
   const bridge = createMcpAppHostBridge({
-    send: (message) => sent.push(message as Sent),
+    send: (message) => void sent.push(message),
     hostInfo: { name: 'orca', version: '1.0.0' },
     hostCapabilities: () => ({ serverTools: {} }),
     hostContext: () => ({ displayMode: 'inline', theme: 'dark' }),

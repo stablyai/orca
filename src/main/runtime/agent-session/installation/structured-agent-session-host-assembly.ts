@@ -12,6 +12,7 @@ import {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { scheduleNativeChatVisualsSweep } from '../../../native-chat/conversation-files/native-chat-visuals-sweep'
+import { scheduleMcpAppViewSweepWith } from '../../../native-chat/mcp-app-views/mcp-app-view-sweep'
 import {
   createPendingWritesDrainer,
   type InstalledRuntime
@@ -225,6 +226,12 @@ export async function installOnJournal(
           logger: deps.logger
         })
       : undefined
+    // MCP App view records are swept with the chats' other files, and stop with them.
+    stopVisualsSweep = scheduleMcpAppViewSweepWith(stopVisualsSweep, {
+      stateDirectory: deps.stateDirectory,
+      listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
+      logger: deps.logger
+    })
     stopCommands = bindAtRestCommandContexts(
       registrations.map(({ adapter }) => adapter.atRestCommands)
     )

@@ -19,6 +19,7 @@ import type { ClaudeCommandStart } from '../turns/claude-command-turn'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
+import type { ClaudeMcpAppViewCapture } from '../mcp-apps/claude-mcp-app-view-capture'
 
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
@@ -44,6 +45,8 @@ export type ClaudeJournalTranslatorDeps = {
   steerAwaitingEcho?: () => boolean
   /** The Full access refusal warning this chat is due and has not had yet, else null. */
   fullAccessRefusalNotice?: () => ClaudeFullAccessRefusalNotice | null
+  /** Marks tool calls whose tool has an MCP App view and keeps what the view is shown. */
+  mcpAppViews?: ClaudeMcpAppViewCapture
 }
 
 export type ClaudeJournalTranslator = {

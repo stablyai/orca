@@ -37,9 +37,12 @@ export function readMcpAppToolCallParams(params: unknown): McpAppToolCallParams 
   if (args === undefined || args === null) {
     return { name }
   }
-  const length = isMcpAppRecord(args) ? serializedLength(args) : null
+  if (!isMcpAppRecord(args)) {
+    return null
+  }
+  const length = serializedLength(args)
   return length !== null && length <= MCP_APP_VIEW_ARGUMENTS_MAX_BYTES
-    ? { name, arguments: args as Record<string, unknown> }
+    ? { name, arguments: args }
     : null
 }
 

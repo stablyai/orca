@@ -8,6 +8,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import { claudeMcpAppViewControls } from '../structured/mcp-apps/claude-mcp-app-view-controls'
 
 export class ClaudeControlRequestError extends Error {
   constructor(
@@ -221,7 +222,8 @@ function createClaudeMcpControls(run: RunControl): ClaudeMcpControls {
             : missingClaudeControl('mcp_oauth_callback_url')
         },
         30_000
-      ).then(() => {})
+      ).then(() => {}),
+    ...claudeMcpAppViewControls(run)
   }
 }
 

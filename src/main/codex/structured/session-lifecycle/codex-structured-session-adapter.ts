@@ -43,6 +43,7 @@ import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-st
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
+import { codexMcpAppViewBackend } from '../mcp-apps/codex-mcp-app-view-backend'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -85,6 +86,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     (id) => this.acquisitions.get(id) !== undefined
   )
   approveAutoReviewDenial = approveCodexAutoReviewDenial(this.sessions)
+  mcpAppViewBackend = (sessionId: string) => codexMcpAppViewBackend(this.sessions.get(sessionId))
 
   supportsLocation = supportsCodexStructuredLocation
 

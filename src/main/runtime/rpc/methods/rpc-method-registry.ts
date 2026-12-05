@@ -86,6 +86,7 @@ import { TERMINAL_METHODS } from './terminal/terminal'
 import { AGENT_SESSION_METHODS } from './terminal/agent-session'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from './structured-sessions/attachments/structured-agent-session-attachments'
 import { STRUCTURED_AGENT_SESSION_VISUAL_METHODS } from './structured-sessions/attachments/structured-agent-session-visual'
+import { STRUCTURED_AGENT_SESSION_MCP_APP_VIEW_METHODS } from './structured-sessions/mcp-apps/structured-agent-session-mcp-app-view'
 import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from './structured-sessions/catalog/structured-agent-session-agents'
 import { STRUCTURED_AGENT_SESSION_METHODS } from './structured-sessions/structured-agent-session'
 import { AGENT_ACTIVITY_METHODS } from './workspaces/agent-activity-methods'
@@ -120,6 +121,7 @@ const CORE_RPC_METHODS = [
   ...AGENT_SESSION_METHODS,
   ...STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS,
   ...STRUCTURED_AGENT_SESSION_VISUAL_METHODS,
+  ...STRUCTURED_AGENT_SESSION_MCP_APP_VIEW_METHODS,
   ...STRUCTURED_AGENT_SESSION_AGENTS_METHODS,
   ...STRUCTURED_AGENT_SESSION_METHODS,
   ...AGENT_ACTIVITY_METHODS,

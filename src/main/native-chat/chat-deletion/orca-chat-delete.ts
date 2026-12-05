@@ -30,6 +30,7 @@ import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/
 import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
 import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { forgetMcpAppViewRecords } from '../mcp-app-views/mcp-app-view-records'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -264,6 +265,8 @@ export async function deleteOrcaChat(
     dropListedProviderRelay(record.sessionId)
     // Drop hidden Git checkpoint refs and kept capture indexes owned by this chat.
     void host.deleteSessionCheckpoints(record.sessionId)
+    // What its MCP App views were shown goes with it.
+    forgetMcpAppViewRecords(record.sessionId)
   }
   if (bot) {
     for (const record of chat.records) {

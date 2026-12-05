@@ -13,6 +13,7 @@ import {
   mcpAppResult,
   readMcpAppViewMessage,
   type McpAppDisplayMode,
+  type McpAppHostMessage,
   type McpAppJsonRpcId
 } from './mcp-app-protocol'
 import { createMcpAppViewActions, type McpAppHostHandlers } from './mcp-app-view-actions'
@@ -20,7 +21,7 @@ import type { McpAppToolResult } from './mcp-app-view-record'
 import { readMcpAppViewDisplayModes, readMcpAppViewSize } from './mcp-app-view-requests'
 
 export type McpAppHostBridgeOptions = {
-  send: (message: object) => void
+  send: (message: McpAppHostMessage) => void
   hostInfo: { name: string; version: string }
   hostCapabilities: () => Record<string, unknown>
   hostContext: () => McpAppHostContext
@@ -70,7 +71,7 @@ export function createMcpAppHostBridge(options: McpAppHostBridgeOptions): McpApp
     viewDisplayModes: () => viewModes
   })
 
-  const send = (message: object): void => {
+  const send = (message: McpAppHostMessage): void => {
     if (phase !== 'disposed') {
       options.send(message)
     }

@@ -4,7 +4,9 @@ import { isMcpAppRecord, MCP_APP_VIEW_MIME_TYPE } from './mcp-app-protocol'
 import type { McpAppViewCsp } from './mcp-app-view-csp'
 
 export const MCP_APP_VIEW_HTML_MAX_BYTES = 4 * 1024 * 1024
-export const MCP_APP_VIEW_RESULT_MAX_BYTES = 2 * 1024 * 1024
+/** A reply to a remote client is bounded, so a client reads a large document in pages. */
+export const MCP_APP_VIEW_HTML_PAGE_CHARS = 512 * 1024
+export const MCP_APP_VIEW_RESULT_MAX_BYTES = 1024 * 1024
 export const MCP_APP_VIEW_ARGUMENTS_MAX_BYTES = 256 * 1024
 export const MCP_APP_VIEW_RECORDS_PER_SESSION = 200
 
@@ -49,18 +51,28 @@ export type McpAppViewRecord = {
   result: McpAppToolResult | null
   /** The call ended without a result. */
   cancelled?: true
+  /** The result was over the limit and is not kept. */
+  resultTooLarge?: true
   toolDefinition?: McpAppToolDefinition
   /** Filled the first time the view is read. */
   document?: McpAppViewDocument
   savedAt: number
 }
 
-/** A view as a client reads it. */
+/** A view as a client reads it; `html` is the first page of `htmlLength` characters. */
 export type AgentSessionMcpAppView = Pick<
   McpAppViewRecord,
-  'server' | 'tool' | 'resourceUri' | 'input' | 'result' | 'cancelled' | 'toolDefinition'
+  | 'server'
+  | 'tool'
+  | 'resourceUri'
+  | 'input'
+  | 'result'
+  | 'cancelled'
+  | 'resultTooLarge'
+  | 'toolDefinition'
 > &
   McpAppViewDocument & {
+    htmlLength: number
     /** Whether the chat's agent can run a tool for the view right now. */
     canCallTools: boolean
     canReadResources: boolean
@@ -76,6 +88,8 @@ export type AgentSessionMcpAppViewReadError =
 
 export type AgentSessionReadMcpAppViewResult =
   | { ok: true; view: AgentSessionMcpAppView }
+  /** A later page of the document, asked for with `htmlOffset`. */
+  | { ok: true; htmlPage: string }
   | { ok: false; error: AgentSessionMcpAppViewReadError }
 
 export type AgentSessionMcpAppViewCallError =

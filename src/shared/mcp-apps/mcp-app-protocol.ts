@@ -50,6 +50,16 @@ export type McpAppJsonRpcId = string | number
 
 export type McpAppJsonRpcError = { code: number; message: string }
 
+/** A JSON-RPC 2.0 message the host posts to a view. */
+export type McpAppHostMessage = {
+  jsonrpc: '2.0'
+  id?: McpAppJsonRpcId
+  method?: string
+  params?: unknown
+  result?: unknown
+  error?: McpAppJsonRpcError
+}
+
 export type McpAppViewMessage =
   | { kind: 'request'; id: McpAppJsonRpcId; method: string; params: unknown }
   | { kind: 'notification'; method: string; params: unknown }
@@ -98,19 +108,23 @@ export function readMcpAppViewMessage(data: unknown): McpAppViewMessage | null {
   return { kind: 'response', id, result: data.result }
 }
 
-export function mcpAppRequest(id: McpAppJsonRpcId, method: string, params: unknown): object {
+export function mcpAppRequest(
+  id: McpAppJsonRpcId,
+  method: string,
+  params: unknown
+): McpAppHostMessage {
   return { jsonrpc: '2.0', id, method, params }
 }
 
-export function mcpAppNotification(method: string, params: unknown): object {
+export function mcpAppNotification(method: string, params: unknown): McpAppHostMessage {
   return { jsonrpc: '2.0', method, params }
 }
 
-export function mcpAppResult(id: McpAppJsonRpcId, result: unknown): object {
+export function mcpAppResult(id: McpAppJsonRpcId, result: unknown): McpAppHostMessage {
   return { jsonrpc: '2.0', id, result }
 }
 
-export function mcpAppError(id: McpAppJsonRpcId, code: number, message: string): object {
+export function mcpAppError(id: McpAppJsonRpcId, code: number, message: string): McpAppHostMessage {
   return { jsonrpc: '2.0', id, error: { code, message } }
 }
 

@@ -1007,6 +1007,11 @@ import {
 } from './structured-agent-session/agent-session-attachment-params'
 import { CurrentRequestsParams } from './structured-agent-session/agent-session-current-requests-params'
 import {
+  CallMcpAppViewToolParams,
+  ReadMcpAppViewParams,
+  ReadMcpAppViewResourceParams
+} from './structured-agent-session/agent-session-mcp-app-view-params'
+import {
   ReadVisualImageParams,
   ReadVisualParams
 } from './structured-agent-session/agent-session-visual-params'
@@ -1286,6 +1291,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.agents': AgentsParams,
   'agentSession.approveAutoReviewDenial': AutoReviewApprovalParams,
   'agentSession.backgroundCommand': BackgroundCommandParams,
+  'agentSession.callMcpAppViewTool': CallMcpAppViewToolParams,
   'agentSession.cancel': CancelParams,
   'agentSession.cancelUsageLimitContinue': CancelUsageLimitContinueParams,
   'agentSession.close': OptionsParams,
@@ -1316,6 +1322,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
   'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
+  'agentSession.readMcpAppView': ReadMcpAppViewParams,
+  'agentSession.readMcpAppViewResource': ReadMcpAppViewResourceParams,
   'agentSession.readVisual': ReadVisualParams,
   'agentSession.readVisualImage': ReadVisualImageParams,
   'agentSession.regenerateName': OptionsParams,
