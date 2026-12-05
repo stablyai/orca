@@ -5,7 +5,7 @@ import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env
 import {
   chunkPathspecs,
   isCaseVariantGitAttributesPath,
-  listLfsFilteredPaths
+  listUnionLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
 import { isEffectiveGitAttributesPath } from './git-checkpoint-live-attributes'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
@@ -99,18 +99,6 @@ async function listUntrackedFilesInDirectories(
   return dirFiles
 }
 
-function collectNestedGitAttributesPaths(paths: readonly string[]): string[] {
-  const dirs = new Set<string>()
-  for (const file of paths) {
-    let slash = file.indexOf('/')
-    while (slash !== -1) {
-      dirs.add(`${file.slice(0, slash + 1)}.gitattributes`)
-      slash = file.indexOf('/', slash + 1)
-    }
-  }
-  return [...dirs]
-}
-
 async function collectEffectiveAttrPaths(
   cwd: string,
   paths: readonly string[],
@@ -137,32 +125,16 @@ async function listProtectedLfsPaths(
   liveAttrsEnv?: NodeJS.ProcessEnv,
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
 ): Promise<Set<string>> {
-  if (paths.length === 0 || lfsFilters.length === 0) {
-    return new Set()
-  }
-  if (liveAttrsEnv && syncLiveAttributes) {
-    // Sync any ancestor `.gitattributes` (including ignored nested rule files) so live root macros combine with nested rules.
-    const nestedAttrs = collectNestedGitAttributesPaths(paths)
-    if (nestedAttrs.length > 0) {
-      await syncLiveAttributes(nestedAttrs)
-    }
-  }
-  const [worktreeLfs, liveLfs] = await Promise.all([
-    listLfsFilteredPaths(target, paths, lfsFilters, { env }),
-    liveAttrsEnv
-      ? listLfsFilteredPaths(target, paths, lfsFilters, { cached: true, env: liveAttrsEnv })
-      : Promise.resolve(new Set<string>())
-  ])
-  const combined = new Set<string>()
-  for (const file of worktreeLfs) {
-    if (!effectiveAttrPaths.has(file)) {
-      combined.add(file)
-    }
-  }
-  for (const file of liveLfs) {
-    if (!effectiveAttrPaths.has(file)) {
-      combined.add(file)
-    }
+  const combined = await listUnionLfsFilteredPaths({
+    target,
+    paths,
+    lfsFilters,
+    env,
+    liveAttrsEnv,
+    syncLiveAttributes
+  })
+  for (const attrPath of effectiveAttrPaths) {
+    combined.delete(attrPath)
   }
   return combined
 }
