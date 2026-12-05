@@ -3,7 +3,7 @@
 import type * as React from 'react'
 import type { NativeChatMessage } from '../native-chat-types'
 import type { OrcaUiComponent } from './orca-ui-catalog'
-import { orcaUiClick } from './orca-ui-action-message'
+import { orcaUiChoiceKey, orcaUiClick } from './orca-ui-action-message'
 import {
   orcaUiChatReplies,
   orcaUiChatSurfaces,
@@ -21,6 +21,7 @@ import {
 } from './orca-ui-data-model'
 import type { OrcaUiScope } from './orca-ui-resolve'
 import {
+  ORCA_UI_CHOSEN_KEY,
   orcaUiMergeEdits,
   type OrcaUiSavedState,
   type OrcaUiSurface,
@@ -40,6 +41,8 @@ export type OrcaUiChatCards = {
   edit: (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => void
   /** A card file arrived from the host (the block on screen asked for it): rebuild with it. */
   fileArrived: () => void
+  /** Surfaces whose edits the host refused as too large: they stay on this screen only. */
+  unsaved: ReadonlySet<string>
 }
 
 /** What every component in one drawn surface reads: its data, how to write it, how to act. */
@@ -51,6 +54,10 @@ export type OrcaUiSurfaceRender<ClickEvent = void> = {
   sending: boolean
   /** The last click couldn't be sent. */
   failed: boolean
+  /** The clicked action button on this revision (orcaUiChoiceKey); the card's other actions are spent. */
+  chosen: string | null
+  /** The host refused this card's edits as too large; they stay on this screen only. */
+  unsaved: boolean
   /** Writes an input's value at an absolute data path. */
   write: (segments: readonly string[], value: OrcaUiJson | undefined) => void
   /** A click on a component with an action; null where the card can't send. */
@@ -117,14 +124,18 @@ export function createOrcaUiChatCardHooks({
           : (_file: string) => undefined,
       [fileRevision, host]
     )
-    const { surfaces, madeIn } = useMemo(
+    const { surfaces, madeIn, lastIn } = useMemo(
       () =>
         hasCards
           ? orcaUiChatSurfaces(replies, NONE, files, cache.current.parsed)
-          : { surfaces: new Map(), madeIn: new Map<string, string>() },
+          : {
+              surfaces: new Map(),
+              madeIn: new Map<string, string>(),
+              lastIn: new Map<string, string>()
+            },
       [files, hasCards, replies]
     )
-    const saved = useSavedStates(hasCards ? host : null, surfaces, madeIn)
+    const saved = useSavedStates(hasCards ? host : null, chatKey, surfaces, madeIn, lastIn)
     const merged = useMemo(() => {
       if (local.size === 0) {
         return saved.states
@@ -146,7 +157,7 @@ export function createOrcaUiChatCardHooks({
           : orcaUiChatSurfaces(replies, merged, files, cache.current.parsed).surfaces,
       [files, merged, replies, surfaces]
     )
-    const { write } = saved
+    const { write, unsaved } = saved
     const edit = useCallback(
       (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => {
         const key = `${madeIn.get(surfaceId) ?? ''}\u0000${surfaceId}`
@@ -163,8 +174,8 @@ export function createOrcaUiChatCardHooks({
     )
     const fileArrived = useCallback(() => setFileRevision((revision) => revision + 1), [])
     return useMemo(
-      () => ({ surfaces: withEdits, edit, fileArrived }),
-      [edit, fileArrived, withEdits]
+      () => ({ surfaces: withEdits, edit, fileArrived, unsaved }),
+      [edit, fileArrived, unsaved, withEdits]
     )
   }
 
@@ -177,12 +188,19 @@ export function createOrcaUiChatCardHooks({
     send: ((text: string) => Promise<boolean>) | null,
     openUrl: (url: string, event: ClickEvent) => void
   ): OrcaUiSurfaceRender<ClickEvent> {
-    const [own, setOwn] = useState<{ revision: number; data: OrcaUiObject } | null>(null)
+    const [own, setOwn] = useState<{
+      revision: number
+      data: OrcaUiObject
+      chosen: string | null
+    } | null>(null)
     const [sending, setSending] = useState(false)
     const [failed, setFailed] = useState(false)
-    const data = !cards && own?.revision === surface.revision ? own.data : surface.dataModel
-    const latest = useRef({ send, openUrl })
-    latest.current = { send, openUrl }
+    const mine = !cards && own?.revision === surface.revision ? own : null
+    const data = mine?.data ?? surface.dataModel
+    const chosen = cards ? (surface.chosen ?? null) : (mine?.chosen ?? null)
+    const unsaved = cards?.unsaved.has(surface.surfaceId) === true
+    const latest = useRef({ send, openUrl, cards })
+    latest.current = { send, openUrl, cards }
     const canSend = send !== null
     return useMemo<OrcaUiSurfaceRender<ClickEvent>>(
       () => ({
@@ -191,6 +209,8 @@ export function createOrcaUiChatCardHooks({
         streaming,
         sending,
         failed,
+        chosen,
+        unsaved,
         write: (segments, value) => {
           // Picking what's already picked writes nothing: no rebuild, no save.
           if (JSON.stringify(orcaUiGetAt(data, segments)) === JSON.stringify(value)) {
@@ -202,25 +222,45 @@ export function createOrcaUiChatCardHooks({
             return
           }
           const written = orcaUiSetAt(data, segments, value)
-          setOwn({ revision: surface.revision, data: isOrcaUiObject(written) ? written : {} })
+          setOwn({
+            revision: surface.revision,
+            data: isOrcaUiObject(written) ? written : {},
+            chosen
+          })
         },
         act: canSend
           ? (component, scope, label, event) => {
               const click = orcaUiClick(component, scope, surface.surfaceId, label)
               if (click?.kind === 'open-url') {
                 latest.current.openUrl(click.url, event)
-              } else if (click && latest.current.send) {
+              } else if (click && latest.current.send && chosen === null) {
                 setSending(true)
                 setFailed(false)
+                const key = orcaUiChoiceKey(component, scope)
+                const revision = surface.revision
                 void latest.current.send(click.text).then((sent) => {
                   setSending(false)
                   setFailed(!sent)
+                  if (!sent) {
+                    return
+                  }
+                  // The click is kept with the card's edits, so a reload still shows what was chosen.
+                  const chat = latest.current.cards
+                  if (chat) {
+                    chat.edit(surface.surfaceId, revision, { [ORCA_UI_CHOSEN_KEY]: key })
+                  } else {
+                    setOwn((current) => ({
+                      revision,
+                      data: current?.revision === revision ? current.data : surface.dataModel,
+                      chosen: key
+                    }))
+                  }
                 })
               }
             }
           : null
       }),
-      [canSend, cards, data, failed, sending, streaming, surface]
+      [canSend, cards, chosen, data, failed, sending, streaming, surface, unsaved]
     )
   }
 

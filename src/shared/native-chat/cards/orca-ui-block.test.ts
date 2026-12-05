@@ -4,6 +4,7 @@ import { orcaUiSetAt } from './orca-ui-data-model'
 import { orcaUiActionMessage, parseOrcaUiActionMessage } from './orca-ui-action-message'
 import { orcaUiBlocksOf } from './orca-ui-fence'
 import { orcaUiTurnIssues } from './orca-ui-repair-note'
+import { orcaUiChatSurfaces } from './orca-ui-chat-surfaces'
 import { withoutNativeChatVisualDirectiveLines } from '../visuals/native-chat-visual-directive'
 
 const CARD = `[
@@ -93,5 +94,24 @@ describe('orca-ui blocks', () => {
         issues: [expect.objectContaining({ path: '/updateDataModel/surfaceId', surfaceId: 'nope' })]
       }
     ])
+  })
+
+  it('draws saved edits only on the revision they were made on, never into later agent data', () => {
+    const fence = (body: string): string => `\`\`\`orca-ui\n${body}\n\`\`\``
+    const made = { id: 'r1', final: true, text: fence(CARD) }
+    const later = {
+      id: 'r2',
+      final: true,
+      text: fence('{"version":"1.0","updateDataModel":{"surfaceId":"db","path":"/m","value":2}}')
+    }
+    const saved = new Map([['db', { base: 1, patches: { '/n': 9, '#chosen': 'pick' } }]])
+    const at = (replies: (typeof made)[]) =>
+      orcaUiChatSurfaces(replies, saved, () => undefined, new Map())
+    const first = at([made])
+    expect(first.surfaces.get('db')).toMatchObject({ dataModel: { n: 9 }, chosen: 'pick' })
+    const second = at([made, later])
+    expect(second.surfaces.get('db')?.dataModel).toEqual({ n: 1, m: 2 })
+    expect(second.surfaces.get('db')?.chosen).toBeUndefined()
+    expect(second.lastIn.get('db')).toBe('r2')
   })
 })

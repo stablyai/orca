@@ -2,6 +2,7 @@
 // Button press reaches the agent, as the person's own visible message.
 
 import { useId, useState } from 'react'
+import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -25,6 +26,10 @@ import {
   type OrcaUiScope
 } from '../../../../../../shared/native-chat/cards/orca-ui-resolve'
 import type { OrcaUiComponent } from '../../../../../../shared/native-chat/cards/orca-ui-catalog'
+import {
+  orcaUiChoiceKey,
+  orcaUiSendsAction
+} from '../../../../../../shared/native-chat/cards/orca-ui-action-message'
 import { useNativeChatCardRender, type NativeChatCardNodeProps } from './native-chat-cards-context'
 
 /** Where an input writes, and a setter; read-only when its value isn't a binding. */
@@ -52,17 +57,33 @@ function NativeChatCardButton({ component, scope }: NativeChatCardNodeProps): Re
   const label = orcaUiLabel(component, scope, render.components)
   const child = typeof component.child === 'string' ? render.components.get(component.child) : null
   const text = (child?.component === 'Text' ? resolveOrcaUiString(child.text, scope) : '') || label
+  // Once one action is clicked the card's actions are spent: the clicked one stays marked.
+  const sends = orcaUiSendsAction(component)
+  const chosen = sends && render.chosen === orcaUiChoiceKey(component, scope)
+  const spent = sends && render.chosen !== null
   return (
     <Button
       type="button"
       size="sm"
-      variant={BUTTON_VARIANT[String(component.variant)] ?? 'outline'}
-      disabled={!render.act || render.sending || failed.length > 0}
+      // The pick is filled and the rest outlined, whatever the agent styled them as.
+      variant={
+        chosen
+          ? 'default'
+          : spent
+            ? 'outline'
+            : (BUTTON_VARIANT[String(component.variant)] ?? 'outline')
+      }
+      disabled={!render.act || render.sending || failed.length > 0 || spent}
       title={failed[0]}
       aria-label={label && label !== text ? label : undefined}
+      aria-pressed={sends && render.chosen !== null ? chosen : undefined}
       onClick={(event) => render.act?.(component, scope, text, event)}
-      className="max-w-full self-start whitespace-normal [overflow-wrap:anywhere]"
+      className={cn(
+        'max-w-full self-start whitespace-normal [overflow-wrap:anywhere]',
+        chosen && 'disabled:opacity-100'
+      )}
     >
+      {chosen ? <Check aria-hidden className="size-3.5" /> : null}
       {text}
     </Button>
   )

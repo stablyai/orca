@@ -104,6 +104,14 @@ function NativeChatCardSurfaceView({
     <NativeChatCardRenderContext value={render}>
       <div data-native-chat-card={surface.surfaceId} className="my-3 min-w-0 text-sm">
         <NativeChatCardNode id="root" scope={orcaUiRootScope(render.data)} />
+        {render.unsaved ? (
+          <div role="status" className="mt-2 text-xs text-muted-foreground">
+            {t(
+              'components.native-chat.cards.unsaved',
+              "This card's changes are too large to save, so they stay on this screen only"
+            )}
+          </div>
+        ) : null}
       </div>
     </NativeChatCardRenderContext>
   )

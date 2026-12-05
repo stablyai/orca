@@ -11,6 +11,7 @@ import {
   applyOrcaUiMessages,
   orcaUiExpandedSize,
   orcaUiSurfaceIssues,
+  orcaUiWithSavedEdits,
   type OrcaUiSavedState,
   type OrcaUiSurface,
   type OrcaUiSurfaces
@@ -71,6 +72,8 @@ export type OrcaUiChatCards = {
   surfaces: OrcaUiSurfaces
   /** The reply that made each surface: the person's saved edits go when it does. */
   madeIn: ReadonlyMap<string, string>
+  /** The reply holding each surface's latest message: edits made on that revision go when it does. */
+  lastIn: ReadonlyMap<string, string>
 }
 
 export function orcaUiChatSurfaces(
@@ -81,6 +84,7 @@ export function orcaUiChatSurfaces(
 ): OrcaUiChatCards {
   const surfaces: OrcaUiSurfaces = new Map()
   const madeIn = new Map<string, string>()
+  const lastIn = new Map<string, string>()
   const seen = new Set<string>()
   for (const reply of replies) {
     seen.add(reply.id)
@@ -109,7 +113,18 @@ export function orcaUiChatSurfaces(
       cache.set(reply.id, entry)
     }
     for (const messages of entry.blocks) {
-      applyOrcaUiMessages(surfaces, messages, saved)
+      const before = new Map(
+        messages.map((message) => {
+          const id = orcaUiMessageSurfaceId(message)
+          return [id, surfaces.get(id)?.revision ?? 0]
+        })
+      )
+      applyOrcaUiMessages(surfaces, messages)
+      for (const [id, revision] of before) {
+        if ((surfaces.get(id)?.revision ?? 0) !== revision) {
+          lastIn.set(id, reply.id)
+        }
+      }
       for (const message of messages) {
         if ('createSurface' in message && !madeIn.has(message.createSurface.surfaceId)) {
           madeIn.set(message.createSurface.surfaceId, reply.id)
@@ -122,7 +137,12 @@ export function orcaUiChatSurfaces(
       cache.delete(id)
     }
   }
-  return { surfaces, madeIn }
+  if (saved.size > 0) {
+    for (const [id, surface] of surfaces) {
+      surfaces.set(id, orcaUiWithSavedEdits(surface, saved))
+    }
+  }
+  return { surfaces, madeIn, lastIn }
 }
 
 export type OrcaUiBlockView = {

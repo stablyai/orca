@@ -33,7 +33,13 @@ export type OrcaUiSurface = {
   /** How many agent messages built this surface; a saved edit names the count it was made on. */
   revision: number
   deleted: boolean
+  /** The action button the person clicked on this revision (see orcaUiChoiceKey). */
+  chosen?: string
 }
+
+/** The saved-edit key that names a surface's clicked button. Not a JSON Pointer, so it never
+ *  writes into the card's data. */
+export const ORCA_UI_CHOSEN_KEY = '#chosen'
 
 /** The person's edits to a surface: each value by the pointer it was written at, made when the
  *  agent's messages had reached `base`. Saved as edits, not a copy of the data, so two devices editing
@@ -62,7 +68,9 @@ function orcaUiWithPatches(
   dataModel: OrcaUiObject,
   patches: Readonly<Record<string, OrcaUiJson>>
 ): OrcaUiObject {
-  const entries = Object.entries(patches).slice(0, ORCA_UI_MAX_PATCHES)
+  const entries = Object.entries(patches)
+    .filter(([pointer]) => pointer.startsWith('/'))
+    .slice(0, ORCA_UI_MAX_PATCHES)
   if (entries.length === 0) {
     return dataModel
   }
@@ -105,8 +113,7 @@ function withComponents(
  */
 export function applyOrcaUiMessages(
   surfaces: OrcaUiSurfaces,
-  messages: readonly OrcaUiMessage[],
-  saved: ReadonlyMap<string, OrcaUiSavedState> = new Map()
+  messages: readonly OrcaUiMessage[]
 ): OrcaUiIssue[] {
   const issues: OrcaUiIssue[] = []
   messages.forEach((message, messageIndex) => {
@@ -144,10 +151,7 @@ export function applyOrcaUiMessages(
       }
       surfaces.set(
         body.surfaceId,
-        restore(
-          withComponents(created, body.components ?? [], messageIndex, '/createSurface/components'),
-          saved
-        )
+        withComponents(created, body.components ?? [], messageIndex, '/createSurface/components')
       )
       return
     }
@@ -186,20 +190,27 @@ export function applyOrcaUiMessages(
     } else {
       next = { ...surface, deleted: true }
     }
-    surfaces.set(surfaceId, restore({ ...next, revision: surface.revision + 1 }, saved))
+    surfaces.set(surfaceId, { ...next, revision: surface.revision + 1 })
   })
   return issues
 }
 
-/** Puts back the person's edits once the agent's messages reach the point they were made at. */
-function restore(
+/** The person's edits drawn over a finished surface, only while it is at the revision they were
+ *  made on. Applied to the view alone: later agent updates build on the agent's own data. */
+export function orcaUiWithSavedEdits(
   surface: OrcaUiSurface,
   saved: ReadonlyMap<string, OrcaUiSavedState>
 ): OrcaUiSurface {
   const state = saved.get(surface.surfaceId)
-  return state && state.base === surface.revision
-    ? { ...surface, dataModel: orcaUiWithPatches(surface.dataModel, state.patches) }
-    : surface
+  if (!state || state.base !== surface.revision) {
+    return surface
+  }
+  const chosen = state.patches[ORCA_UI_CHOSEN_KEY]
+  return {
+    ...surface,
+    dataModel: orcaUiWithPatches(surface.dataModel, state.patches),
+    ...(typeof chosen === 'string' ? { chosen } : {})
+  }
 }
 
 const SAFE_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=\s]+$/

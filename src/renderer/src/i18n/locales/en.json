@@ -23977,7 +23977,8 @@
         "trendUp": "Up",
         "trendDown": "Down",
         "trendFlat": "Flat",
-        "updatedEarlier": "Updated a card from earlier in this chat"
+        "updatedEarlier": "Updated a card from earlier in this chat",
+        "unsaved": "This card's changes are too large to save, so they stay on this screen only"
       }
     },
     "tab": {

@@ -46,6 +46,7 @@ export const cardStyles = themedStyleSheet((colors) => ({
   buttonBorderless: { borderColor: 'transparent', paddingHorizontal: spacing.sm },
   buttonText: { ...type.buttonCompact, color: colors.textPrimary },
   buttonTextPrimary: { color: colors.bgBase },
+  buttonChosen: { flexDirection: 'row', gap: spacing.xs },
   disabled: { opacity: 0.4 },
   field: {
     ...type.field,

@@ -3,13 +3,17 @@
 
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
-import { Circle, CircleDot, Square, SquareCheck } from 'lucide-react-native'
+import { Check as CheckMark, Circle, CircleDot, Square, SquareCheck } from 'lucide-react-native'
 import { MobileSlider } from '../../../components/controls/MobileSlider'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { pressedStyle } from '../../../theme/mobile-theme'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { OrcaUiComponent } from '../../../../../src/shared/native-chat/cards/orca-ui-catalog'
+import {
+  orcaUiChoiceKey,
+  orcaUiSendsAction
+} from '../../../../../src/shared/native-chat/cards/orca-ui-action-message'
 import {
   orcaUiChoice,
   orcaUiLabel,
@@ -52,24 +56,31 @@ function MobileNativeChatCardButton({
   const label = orcaUiLabel(component, scope, render.components)
   const child = typeof component.child === 'string' ? render.components.get(component.child) : null
   const text = (child?.component === 'Text' ? resolveOrcaUiString(child.text, scope) : '') || label
-  const disabled = !render.act || render.sending || failed.length > 0
-  const primary = component.variant === 'primary'
+  // Once one action is tapped the card's actions are spent: the tapped one stays marked and filled.
+  const sends = orcaUiSendsAction(component)
+  const chosen = sends && render.chosen === orcaUiChoiceKey(component, scope)
+  const spent = sends && render.chosen !== null
+  const disabled = !render.act || render.sending || failed.length > 0 || spent
+  const primary = chosen || (!spent && component.variant === 'primary')
+  const colors = useMobileColors()
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={failed[0]}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, ...(spent ? { selected: chosen } : {}) }}
       disabled={disabled}
       onPress={() => render.act?.(component, scope, text)}
       style={({ pressed }) => [
         styles.button,
         primary && styles.buttonPrimary,
-        component.variant === 'borderless' && styles.buttonBorderless,
-        disabled && styles.disabled,
+        !spent && component.variant === 'borderless' && styles.buttonBorderless,
+        disabled && !chosen && styles.disabled,
+        chosen && styles.buttonChosen,
         pressed && pressedStyle
       ]}
     >
+      {chosen ? <CheckMark size={14} color={colors.bgBase} /> : null}
       <Text style={[styles.buttonText, primary && styles.buttonTextPrimary]}>{text}</Text>
     </Pressable>
   )

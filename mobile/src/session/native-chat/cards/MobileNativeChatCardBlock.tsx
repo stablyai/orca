@@ -120,6 +120,14 @@ function SurfaceView({
             {t('nativeChat.cards.sendFailed', "Couldn't send that to the agent")}
           </Text>
         ) : null}
+        {render.unsaved ? (
+          <Text style={styles.removed} accessibilityLiveRegion="polite">
+            {t(
+              'nativeChat.cards.unsaved',
+              "This card's changes are too large to save, so they stay on this screen only"
+            )}
+          </Text>
+        ) : null}
       </View>
     </MobileNativeChatCardRenderContext>
   )

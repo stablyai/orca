@@ -98,3 +98,16 @@ export function orcaUiClick(
   }
   return null
 }
+
+/** Names one clicked action button: its id, plus the list item it sits in for a template's copies. */
+export function orcaUiChoiceKey(component: OrcaUiComponent, scope: OrcaUiScope): string {
+  return scope.base.length === 0 ? component.id : `${component.id}@/${scope.base.join('/')}`
+}
+
+/** Whether a click on the component sends an action to the agent (not an openUrl link). */
+export function orcaUiSendsAction(component: OrcaUiComponent): boolean {
+  const { action } = component
+  return (
+    isOrcaUiObject(action) && isOrcaUiObject(action.event) && typeof action.event.name === 'string'
+  )
+}
