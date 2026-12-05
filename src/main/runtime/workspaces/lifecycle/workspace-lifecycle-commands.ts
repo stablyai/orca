@@ -18,6 +18,7 @@ import {
   StructuredSessionTeardownRefusedError
 } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import { LiveChildWorkerRemovalRefusalError } from '../removal/live-child-worker-refusal'
 import {
   getExplicitWorktreeIdSelector,
   getRuntimeWorktreeRemovalOptionsKey
@@ -102,6 +103,7 @@ export function deleteLostContact(error: unknown): boolean {
 /** The gate's own error, or the recipe relay's copy of the environment's reply carrying the same proof. */
 function isProvenSessionRefusal(error: unknown): boolean {
   return (
+    error instanceof LiveChildWorkerRemovalRefusalError ||
     error instanceof StructuredSessionTeardownRefusedError ||
     (error instanceof RecipeWorkspaceRemovalError &&
       readStructuredSessionTeardownRefusal(error.data) !== null)

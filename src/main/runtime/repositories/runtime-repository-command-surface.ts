@@ -6,6 +6,7 @@ import type {
   RuntimeRepositoryHooksSurface,
   RuntimeRepositoryIssueCommandSurface
 } from './lazy-runtime-repository-review-commands'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeNestedRepoImport } from './runtime-nested-repo-import'
 import type { RuntimeProjectGroupController } from './runtime-project-group-controller'
 import type { RuntimeProjectHostSetupController } from './runtime-project-host-setup-controller'
@@ -99,6 +100,7 @@ type RuntimeRepositoryCommandOwners = {
 
 export function installRuntimeRepositoryCommandSurface(
   target: RuntimeRepositoryCommandSurface & {
+    assertNoLiveChildWorker: (targetId: string, hostId?: ExecutionHostId) => void
     readonly repositoryForkBackfill: Pick<
       RuntimeRepositoryForkBackfill,
       keyof RuntimeRepositoryForkBackfill
@@ -143,7 +145,11 @@ export function installRuntimeRepositoryCommandSurface(
     createFolderWorkspace: groups.createFolderWorkspace.bind(groups),
     getFolderWorkspacePathStatus: groups.getFolderPathStatus.bind(groups),
     updateFolderWorkspace: groups.updateFolderWorkspace.bind(groups),
-    deleteFolderWorkspace: groups.deleteFolderWorkspace.bind(groups),
+    deleteFolderWorkspace: (id, opts) =>
+      groups.deleteFolderWorkspace(id, {
+        ...opts,
+        assertNoLiveChildWorker: target.assertNoLiveChildWorker.bind(target)
+      }),
     scanNestedRepos: nested.scan.bind(nested),
     importNestedRepos: nested.import.bind(nested),
     browseServerDir: server.browseDirectory.bind(server),

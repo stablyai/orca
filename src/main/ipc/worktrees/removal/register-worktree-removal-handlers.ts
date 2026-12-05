@@ -10,6 +10,7 @@ import {
   type WorktreeRemovalRefusedReply
 } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { parseWorktreeId } from '../paths/worktree-logic'
@@ -65,6 +66,9 @@ export function registerWorktreeRemovalHandlers(
     assertWslMoveRepoWritable(store, repo)
     // Legacy callers omit hostId; the resolved repo supplies removal ownership.
     const removalHostId = getRepoExecutionHostId(repo)
+    const nestedIds =
+      args.approvedNestedWorktrees?.map((entry) => composeWorktreeId(repoId, entry.path)) ?? []
+    context.runtime.assertNoLiveChildWorker([args.worktreeId, ...nestedIds], removalHostId)
     const pending = waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
     if (pending) {
       return { ...(await pending), catalogVersion: getLocalWorktreeCatalogVersion(repoId) }
