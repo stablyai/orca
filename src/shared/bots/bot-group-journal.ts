@@ -91,9 +91,8 @@ function buildBotGroupJournalIndex(
   ): AgentJournalRenderItem[] => {
     const { submission, turnId } = readOperation(operationId)
     if (submission?.dispatchState === 'accepted' && submission.answeredInTurn?.via === 'steer') {
-      const prompt = items.get(agentJournalSubmissionKey(submission.clientMessageId))
       const turn = items.get(submission.answeredInTurn.turnItemId)
-      return [prompt, turn].filter((item) => item !== undefined)
+      return turn ? [turn] : []
     }
     return turnId
       ? [...(byTurn.get(turnId) ?? []), ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]

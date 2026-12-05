@@ -12,6 +12,7 @@ import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/
 import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
+  type indexBotGroupJournal,
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
@@ -45,7 +46,7 @@ import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
-  groupTurnItems: ReturnType<ReturnType<typeof createBotGroupJournalIndexer>>
+  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
 }
 
 export function useMobileBotGroupSessions() {
@@ -230,11 +231,7 @@ export function MobileBotGroupTurn({
   )
   // The answer a member asked for closes what shows, unless the shown words already said it: folding
   // may hide the prose that held it.
-  const joined =
-    session?.groupTurnItems.readOperation(turn.operationId).submission?.answeredInTurn?.via ===
-    'steer'
-  const answer =
-    turn.answer ?? (items.length === 0 && !joined ? (turn.reply ?? undefined) : undefined)
+  const answer = turn.answer ?? (items.length === 0 ? (turn.reply ?? undefined) : undefined)
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
