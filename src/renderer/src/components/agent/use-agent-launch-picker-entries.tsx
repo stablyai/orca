@@ -56,13 +56,16 @@ export function useAgentLaunchPickerEntries({
     const disabledAgents = model.pickerContext
       ? model.pickerContext.settings?.disabledTuiAgents
       : desktopDisabledAgents
+    const selectedRows = agent ? model.rows.filter((row) => row.agent === agent) : undefined
     return filterUsableAgentPickerEntries(observedEntries, {
       disabled: disabledAgents,
       selectedAgent: agent,
+      selectedRows,
+      detectionFailed: model.detection.detectionFailed,
       label: getAgentLabel,
       executionHostId:
         parseExecutionHostId(model.pickerContext?.executionHostId)?.id ??
-        model.rows.find((row) => row.agent === agent)?.executionHostId ??
+        selectedRows?.[0]?.executionHostId ??
         model.rows[0]?.executionHostId
     })
   }, [suppliedEntries, model, observedEntries, desktopDisabledAgents, agent])

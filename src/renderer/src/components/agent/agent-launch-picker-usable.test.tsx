@@ -158,6 +158,45 @@ describe('AgentLaunchPicker usable harness filtering', () => {
     expect(onOpenSettings).toHaveBeenCalledTimes(1)
   })
 
+  it('shows failed-check recovery copy without install links when the selected agent check failed', async () => {
+    const model = settledModel(
+      [
+        { kind: 'chat', agent: 'claude' },
+        { kind: 'chat-unavailable', agent: 'codex', reason: 'check-failed' }
+      ],
+      ['claude'],
+      []
+    )
+    const { unmount } = renderWithTooltip(
+      <AgentLaunchPicker
+        model={model}
+        agent="codex"
+        onOpenAgentSettings={() => {}}
+        onPick={() => {}}
+      />
+    )
+    openPicker()
+    await waitFor(() => expect(tabLabels()).toEqual(['Codex', 'Claude']))
+    expect(screen.getByText('Couldn’t check chat availability')).toBeTruthy()
+    expect(screen.queryByText(/isn't installed/i)).toBeNull()
+    expect(screen.queryByRole('link', { name: /Install Codex/i })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Agent settings…' })).toBeTruthy()
+    unmount()
+
+    renderWithTooltip(
+      <AgentLaunchPicker
+        model={model}
+        agent="codex"
+        setupDisabled
+        onOpenAgentSettings={() => {}}
+        onPick={() => {}}
+      />
+    )
+    openPicker()
+    await waitFor(() => expect(screen.getByText('Couldn’t check chat availability')).toBeTruthy())
+    expect(screen.queryByText(/isn't installed/i)).toBeNull()
+  })
+
   it('closes AgentSessionContinuationDialog when opening Agent settings from the empty picker', async () => {
     const worktree = makeWorktree({
       id: `${TEST_REPO.id}::/handoff`,
@@ -274,6 +313,11 @@ describe('AgentLaunchPicker usable harness filtering', () => {
     )
     openPicker()
     await waitFor(() => expect(tabLabels()).toEqual(['Codex']))
+    expect(screen.queryByText(/isn't installed|disabled|Couldn’t check/i)).toBeNull()
+    expect(screen.queryByRole('link', { name: /Install Codex/i })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open as terminal' }).hasAttribute('disabled')).toBe(
+      false
+    )
   })
 
   it('leaves the + tab menu inventory source unchanged (retaining setup and unavailable rows)', async () => {

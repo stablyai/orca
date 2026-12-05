@@ -131,6 +131,38 @@ describe('filterUsableAgentPickerEntries', () => {
     ).toEqual([])
   })
 
+  it('preserves check-failed recovery reason without reporting missing installation, while disabled still wins', () => {
+    const checkFailedRows = [
+      { kind: 'chat' as const, agent: 'claude' as const },
+      {
+        kind: 'chat-unavailable' as const,
+        agent: 'codex' as const,
+        reason: 'check-failed' as const
+      }
+    ]
+    const raw = buildEntries(checkFailedRows, ['claude'], 'claude')
+    const usableOnly = filterUsableAgentPickerEntries(raw, { label: labelFor })
+    const recovered = filterUsableAgentPickerEntries(usableOnly, {
+      selectedAgent: 'codex',
+      selectedRows: checkFailedRows.filter((row) => row.agent === 'codex'),
+      label: labelFor
+    })
+    expect(recovered[0]).toMatchObject({
+      agent: 'codex',
+      surfaces: [],
+      catalogRead: 'unsupported',
+      recoveryReason: 'check-failed',
+      rows: [{ kind: 'chat-unavailable', agent: 'codex', reason: 'check-failed' }]
+    })
+    const disabledWins = filterUsableAgentPickerEntries(usableOnly, {
+      disabled: ['codex'],
+      selectedAgent: 'codex',
+      selectedRows: checkFailedRows.filter((row) => row.agent === 'codex'),
+      label: labelFor
+    })
+    expect(disabledWins[0]?.recoveryReason).toBe('disabled')
+  })
+
   it('keeps the + tab menu rows unchanged (retaining setup and chat-unavailable rows)', () => {
     const rows = buildNewTabAgentMenuRows({
       settings: { agentDefaultSurface: 'chat', defaultTuiAgent: 'claude' },

@@ -5,6 +5,16 @@ import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { chatUnavailableLabel } from './launch-menu/agent-menu-row-presentation'
+
+function isCheckFailedRecovery(entry: AgentPickerEntry): boolean {
+  return (
+    entry.recoveryReason === 'check-failed' ||
+    (entry.recoveryReason !== 'disabled' &&
+      !entry.surfaces.length &&
+      entry.rows.some((row) => row.kind === 'chat-unavailable' && row.reason === 'check-failed'))
+  )
+}
 
 export function agentRecoveryMessage(entry: AgentPickerEntry, t: Translate): string {
   if (entry.recoveryReason === 'disabled') {
@@ -13,6 +23,9 @@ export function agentRecoveryMessage(entry: AgentPickerEntry, t: Translate): str
       '{{agent}} is disabled in Agent settings.',
       { agent: entry.label }
     )
+  }
+  if (isCheckFailedRecovery(entry)) {
+    return chatUnavailableLabel('check-failed', t)
   }
   const local = (parseExecutionHostId(entry.rows[0]?.executionHostId)?.kind ?? 'local') === 'local'
   return local
@@ -33,14 +46,15 @@ export function AgentLaunchInstallPrompt({
   onOpenAgentSettings?: () => void
 }) {
   const t = useTranslate()
-  const isDisabled = entry.recoveryReason === 'disabled'
   const homepageUrl = getAgentCatalog().find((agent) => agent.id === entry.agent)?.homepageUrl
+  const showInstallLink =
+    entry.recoveryReason !== 'disabled' && !isCheckFailedRecovery(entry) && Boolean(homepageUrl)
   return (
     <div className="grid gap-2 px-2.5 py-3 text-xs text-muted-foreground">
       <span>{agentRecoveryMessage(entry, t)}</span>
-      {(!isDisabled && homepageUrl) || onOpenAgentSettings ? (
+      {showInstallLink || onOpenAgentSettings ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          {!isDisabled && homepageUrl ? (
+          {showInstallLink && homepageUrl ? (
             <Button asChild variant="outline" size="xs">
               <a
                 href={homepageUrl}

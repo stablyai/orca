@@ -56,7 +56,7 @@ export type AgentPickerEntry = {
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
   keptSetup?: { permissions?: readonly AgentChatPermissionMode[]; inheritLabel?: string }
   /** Set on a pinned recovery entry kept only while an ineligible agent remains selected. */
-  recoveryReason?: 'disabled' | 'unavailable'
+  recoveryReason?: 'disabled' | 'check-failed' | 'unavailable'
 }
 export type AgentPickerDraft = {
   agent: TuiAgent
@@ -236,6 +236,8 @@ export function filterUsableAgentPickerEntries(
   options: {
     disabled?: Iterable<unknown> | null
     selectedAgent?: TuiAgent | null
+    selectedRows?: readonly NewTabAgentMenuRow[]
+    detectionFailed?: boolean
     label: (agent: TuiAgent) => string
     executionHostId?: ExecutionHostId
   }
@@ -252,16 +254,26 @@ export function filterUsableAgentPickerEntries(
   }
   const existing = entries.find((entry) => entry.agent === selected)
   const disabled = !isTuiAgentEnabled(selected, options.disabled)
-  const executionHostId = existing?.rows[0]?.executionHostId ?? options.executionHostId
-  const recoveryRows = existing?.rows.length
-    ? existing.rows.map((row) =>
+  const sourceRows = existing?.rows.length ? existing.rows : (options.selectedRows ?? [])
+  const checkFailed =
+    !disabled &&
+    (options.detectionFailed === true ||
+      sourceRows.some((row) => row.kind === 'chat-unavailable' && row.reason === 'check-failed'))
+  const recoveryReason: NonNullable<AgentPickerEntry['recoveryReason']> = disabled
+    ? 'disabled'
+    : checkFailed
+      ? 'check-failed'
+      : 'unavailable'
+  const executionHostId = sourceRows[0]?.executionHostId ?? options.executionHostId
+  const recoveryRows = sourceRows.length
+    ? sourceRows.map((row) =>
         row.executionHostId || !executionHostId ? row : { ...row, executionHostId }
       )
     : [
         {
           kind: 'chat-unavailable' as const,
           agent: selected,
-          reason: 'not-installed' as const,
+          reason: checkFailed ? ('check-failed' as const) : ('not-installed' as const),
           ...(executionHostId ? { executionHostId } : {})
         }
       ]
@@ -272,7 +284,7 @@ export function filterUsableAgentPickerEntries(
         surfaces: [],
         catalog: { origin: 'unknown' },
         catalogRead: 'unsupported',
-        recoveryReason: disabled ? 'disabled' : 'unavailable'
+        recoveryReason
       }
     : {
         agent: selected,
@@ -284,7 +296,7 @@ export function filterUsableAgentPickerEntries(
         structured: {},
         catalog: { origin: 'unknown' },
         catalogRead: 'unsupported',
-        recoveryReason: disabled ? 'disabled' : 'unavailable'
+        recoveryReason
       }
   return [recovery, ...usable]
 }
