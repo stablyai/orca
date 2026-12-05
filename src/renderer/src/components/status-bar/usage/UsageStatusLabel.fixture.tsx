@@ -33,10 +33,14 @@ function base(provider: ProviderRateLimits['provider']): ProviderRateLimits {
   return { provider, session: null, weekly: null, updatedAt: NOW, error: null, status: 'ok' }
 }
 
-function rosterFor(host: string, many: boolean): ProviderRateLimits[] {
+function rosterFor(host: string, many: boolean, notConfigured = false): ProviderRateLimits[] {
   const claude: ProviderRateLimits = {
     ...base('claude'),
-    usageMetadata: { ownerNotSetUp: { kind: 'claude-unknown', ownerLabel: host } }
+    usageMetadata: {
+      ownerNotSetUp: notConfigured
+        ? { kind: 'not-configured', ownerLabel: host, signInSavedHereOnly: true }
+        : { kind: 'claude-unknown', ownerLabel: host }
+    }
   }
   if (!many) {
     return [claude]
@@ -93,8 +97,13 @@ function Harness({
   )
 }
 
-function statusLabelFixture(host: string, many: boolean, popoverWidth: 280 | 320) {
-  const providers = rosterFor(host, many)
+function statusLabelFixture(
+  host: string,
+  many: boolean,
+  popoverWidth: 280 | 320,
+  notConfigured = false
+) {
+  const providers = rosterFor(host, many, notConfigured)
   return defineFixture({
     width: popoverWidth + 24,
     store: { usagePercentageDisplay: 'used', statusBarUsageMode: 'compact' },
@@ -107,3 +116,4 @@ export const one320 = statusLabelFixture(LONG_HOST, false, 320)
 export const shortHost280 = statusLabelFixture('Remote Linux', false, 280)
 export const many280 = statusLabelFixture(LONG_HOST, true, 280)
 export const many320 = statusLabelFixture(LONG_HOST, true, 320)
+export const notConfigured280 = statusLabelFixture(LONG_HOST, false, 280, true)

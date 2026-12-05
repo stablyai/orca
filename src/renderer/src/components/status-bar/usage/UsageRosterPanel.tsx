@@ -83,8 +83,11 @@ export function UsageRow({
         </span>
         {!hasUsage ? (
           <>
-            {/* Why one line: a long host would grow the row; the info note carries the full text. */}
-            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+            {/* Why one line: a long host would grow the row; the title keeps the full label on hover. */}
+            <span
+              title={state.statusLabel ?? undefined}
+              className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground"
+            >
               {state.statusLabel}
             </span>
             {state.note ? (
@@ -214,17 +217,15 @@ function UsageFooterItem({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
+    // Why not a native button: it clicks on Space keyup, so typeahead ("manage a") would activate it.
     <DropdownMenuItem
-      asChild
       variant="flush"
       disabled={disabled}
       onSelect={onSelect}
-      className="justify-between text-left"
+      className="justify-between"
     >
-      <button type="button">
-        {children}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </button>
+      {children}
+      <ChevronRight size={14} className="text-muted-foreground" />
     </DropdownMenuItem>
   )
 }
