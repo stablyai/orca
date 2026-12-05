@@ -199,6 +199,8 @@ Use only one host mode at a time. If the Orca desktop app is already sharing tha
 
 `orca serve` runs on Orca's own Node server (orcad) by default. If orcad can't serve on this computer, it uses the desktop app's server instead and prints one line saying why. On a packaged macOS app it uses the desktop app's server, so paired clients can still update it, unless you set `ORCA_SERVE_RUNTIME=orcad` (see [A Mac reached only over SSH](#a-mac-reached-only-over-ssh)). To always use the desktop app's server, set `ORCA_SERVE_RUNTIME=electron`.
 
+For a headless server primarily used from a phone, set `ORCA_MOBILE_DEFAULT_DISPLAY_MODE=auto` in the environment that starts `orca serve` to fit newly viewed terminals to the phone by default. The terminal's size also changes for other connected viewers. Leave the variable unset for the default desktop-width view; restart the server to change the default.
+
 ### Install only the server on Linux
 
 Each release also publishes the server alone for Linux x64 and arm64: orcad, the Node runtime it runs on, and the `orca-ide` CLI. It needs no desktop packages (GTK, X11, Xvfb), so it suits your own headless Linux servers, VMs and containers. It is about 60 MB to download, against 190 MB for the `.deb`. Download it, check it, and unpack it:
