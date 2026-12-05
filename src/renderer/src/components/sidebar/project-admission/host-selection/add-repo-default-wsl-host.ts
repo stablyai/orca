@@ -19,13 +19,14 @@ export function defaultWslHostForAddProject(
     return undefined
   }
   const runtimeDefault = normalizeGlobalWindowsRuntimeDefault(settings?.localWindowsRuntimeDefault)
-  if (runtimeDefault.kind !== 'wsl') {
+  const distro = runtimeDefault.kind === 'wsl' ? runtimeDefault.distro : null
+  if (!distro) {
     return undefined
   }
   return hosts.find(
     (host) =>
       host.wslDistro !== undefined &&
-      sameWslDistroName(host.wslDistro, runtimeDefault.distro) &&
+      sameWslDistroName(host.wslDistro, distro) &&
       canSelectAddRepoHost(host)
   )
 }
