@@ -28,6 +28,7 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
+import { delegatedDevicesContext } from './pairing/delegated-devices-context'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import { RuntimeRpcBotShareDevices } from './runtime-rpc-bot-share-devices'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
@@ -117,16 +118,12 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
                 )
             }
           : undefined,
-      delegatedMobileDevices:
-        device.scope === 'runtime'
-          ? {
-              sync: (phones, clientInstanceId) =>
-                this.syncDelegatedMobileDevices(device.deviceId, phones, {
-                  connectionId: ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined,
-                  clientInstanceId
-                })
-            }
-          : undefined,
+      delegatedMobileDevices: delegatedDevicesContext(device, authenticatedSocket, (phones, id) =>
+        this.syncDelegatedMobileDevices(device.deviceId, phones, {
+          connectionId: ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined,
+          clientInstanceId: id
+        })
+      ),
       delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device)
     }
   }
@@ -149,6 +146,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       view?: PersonWorkspaceKey
       /** Caller-read stager when admitted via `stagedReplies.admit(...)`. */
       stager?: AdmittedRpcRequest['stager']
+      /** Stamped on this connection's status.get, beside the runtime's own capabilities. */
+      connectionCapabilities?: readonly string[]
     },
     paired: Pick<
       RpcDispatchStreamingOptions,
@@ -184,7 +183,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
     )
     const replyForRequest =
       request.method === 'status.get'
-        ? (response: string): boolean => boundedReply(injectDeviceScope(response, device.scope))
+        ? (response: string): boolean =>
+            boundedReply(injectDeviceScope(response, device.scope, device.connectionCapabilities))
         : boundedReply
 
     const socketConnectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined

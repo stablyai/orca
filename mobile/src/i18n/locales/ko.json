@@ -5540,7 +5540,8 @@
       "trustFailed": "설정 스크립트 신뢰 설정에 실패했습니다."
     },
     "worktreeCreateRetry": {
-      "createFailed": "워크스페이스를 생성하지 못했습니다."
+      "createFailed": "워크스페이스를 생성하지 못했습니다.",
+      "hostBusy": "이 호스트가 혼잡합니다. 잠시 후 다시 시도하세요."
     },
     "jiraConnect": {
       "title": "Jira 연결",
@@ -7565,7 +7566,6 @@
         "replyTo": "{{name}}에게 답장…",
         "replyingTo": "답장 대상:",
         "showLess": "접기",
-        "fileOnComputer": "컴퓨터에서 {{name}}을(를) 여세요.",
         "hideReplyingTo": "숨기기"
       },
       "link": {

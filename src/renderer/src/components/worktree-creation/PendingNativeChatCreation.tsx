@@ -36,6 +36,7 @@ import { useWorktreeCreationClock } from './worktree-creation-clock'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
 import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 import { usePendingNativeChatOptions } from './use-pending-native-chat-options'
+import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 import { pendingNativeChatHeldMessage } from './pending-native-chat-held-message'
 
 const NO_COMMAND_CAUSES = {
@@ -208,55 +209,57 @@ export default function PendingNativeChatCreation({
         reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
         onCancel={dismiss}
       />
-      <div
-        data-native-chat-root="true"
-        className={cn(NATIVE_CHAT_APPEARANCE_ROOT_CLASS, 'flex min-h-0 w-full flex-1 flex-col')}
-        style={appearanceStyle}
-        data-native-chat-scheme={appearanceStyle.colorScheme}
-      >
-        <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
-          {steps ? (
-            <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-              <div className={nativeChatTranscriptOuterClass(false)}>
-                <div className={NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS}>
-                  {heldMessage !== null ? (
-                    <HeldMessageRow
-                      creationId={creationId}
-                      text={heldMessage}
-                      images={entry.heldChatAttachments}
-                    />
-                  ) : null}
-                  {steps}
+      <PaneCard>
+        <div
+          data-native-chat-root="true"
+          className={cn(NATIVE_CHAT_APPEARANCE_ROOT_CLASS, 'flex min-h-0 w-full flex-1 flex-col')}
+          style={appearanceStyle}
+          data-native-chat-scheme={appearanceStyle.colorScheme}
+        >
+          <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
+            {steps ? (
+              <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
+                <div className={nativeChatTranscriptOuterClass(false)}>
+                  <div className={NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS}>
+                    {heldMessage !== null ? (
+                      <HeldMessageRow
+                        creationId={creationId}
+                        text={heldMessage}
+                        images={entry.heldChatAttachments}
+                      />
+                    ) : null}
+                    {steps}
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : (
-            // Before the first message the steps card is absent, so the empty chat carries the workspace loader.
-            <NativeChatEmptyState
-              kind="empty"
-              agent={agent}
-              status={<PendingCreationStatusLine entry={entry} />}
-            />
-          )}
+            ) : (
+              // Before the first message the steps card is absent, so the empty chat carries the workspace loader.
+              <NativeChatEmptyState
+                kind="empty"
+                agent={agent}
+                status={<PendingCreationStatusLine entry={entry} />}
+              />
+            )}
+          </div>
+          <PendingCreationQueuedMessages
+            creationId={creationId}
+            messages={entry.queuedChatMessages}
+            locked={handedOff}
+            onRemoved={() => composerRef.current?.focus()}
+          />
+          <NativeChatComposer
+            ref={composerRef}
+            terminalTabId={tabId}
+            paneKey={`${tabId}:composer`}
+            draftScopeKey={pendingCreationChatDraftScopeKey(creationId)}
+            targetPtyId={null}
+            agent={agent}
+            structuredTransport={transport}
+            notices={notices}
+            workspacePending
+          />
         </div>
-        <PendingCreationQueuedMessages
-          creationId={creationId}
-          messages={entry.queuedChatMessages}
-          locked={handedOff}
-          onRemoved={() => composerRef.current?.focus()}
-        />
-        <NativeChatComposer
-          ref={composerRef}
-          terminalTabId={tabId}
-          paneKey={`${tabId}:composer`}
-          draftScopeKey={pendingCreationChatDraftScopeKey(creationId)}
-          targetPtyId={null}
-          agent={agent}
-          structuredTransport={transport}
-          notices={notices}
-          workspacePending
-        />
-      </div>
+      </PaneCard>
     </div>
   )
 }

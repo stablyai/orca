@@ -68,6 +68,7 @@ export function ChatBehaviorSetting({
     entries.markNewMessages,
     entries.linkPreviews,
     entries.composerSpellcheck,
+    entries.composerMarkdown,
     entries.composerDetails,
     entries.promptSuggestions,
     entries.shellEnvironment
@@ -81,6 +82,7 @@ export function ChatBehaviorSetting({
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
+  const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
   const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
   return (
@@ -251,6 +253,20 @@ export function ChatBehaviorSetting({
           onChange={() =>
             updateSettings({ nativeChatComposerSpellcheck: !composerSpellcheckEnabled })
           }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.composerMarkdown}
+        id={entries.composerMarkdown.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.composerMarkdown.title}
+          description={entries.composerMarkdown.description}
+          checked={composerMarkdownEnabled}
+          ariaLabel={entries.composerMarkdown.title}
+          onChange={() => updateSettings({ nativeChatComposerMarkdown: !composerMarkdownEnabled })}
         />
       </SearchableSetting>
       <SearchableSetting

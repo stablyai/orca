@@ -42,7 +42,10 @@ import {
 } from '../../key-input/terminal-direction-pad-placement'
 import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
 import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'
-import { sendTerminalHistoryText } from './send-terminal-history-text'
+import {
+  isActiveTerminalBracketedPaste,
+  sendTerminalHistoryText
+} from './send-terminal-history-text'
 import { TOOLBAR_LEADING_OFFSET, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
 import type { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 
@@ -341,9 +344,11 @@ export function MobileTerminalToolbar({
       </View>
       <MobileTerminalHistorySheet
         visible={historyOpen}
+        activeHandle={controller.activeHandle}
         canSend={canSend}
+        isBracketedPaste={() => isActiveTerminalBracketedPaste(controller)}
         onClose={() => setHistoryOpen(false)}
-        onSend={(text) => sendTerminalHistoryText(controller, text)}
+        onSend={(text, options) => sendTerminalHistoryText(controller, text, options)}
       />
     </View>
   )
