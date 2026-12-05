@@ -19,6 +19,7 @@ import { readCursorAgentPasteDraft } from '../../../../shared/terminal/input/cur
 import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
+import { readVibeComposerDraft } from '../../../../shared/terminal/input/vibe-composer-draft'
 import {
   detectTerminalComposerDraft,
   readTerminalComposerTypedText,
@@ -182,6 +183,13 @@ export function readAgentComposerDraftFromScreen(
   const agentDraft = readPiOrOmpComposerDraft(context, agent)
   if (agentDraft !== null) {
     return agentDraft || undefined
+  }
+  if (agent === 'mistral-vibe') {
+    // Why: Vibe's `> ` composer has no ❯ glyph, so the shared projection cannot see a held paste (#56913).
+    const vibeDraft = readVibeComposerDraft(context)
+    if (vibeDraft !== null) {
+      return vibeDraft || undefined
+    }
   }
   const composerDraft = projectedComposerDraft(screen)
   if (composerDraft !== undefined) {

@@ -3,14 +3,10 @@ import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-option
 import {
   AGENT_PROMPT_SUBMIT,
   cursorCollapsesPaste,
-  isHeldAgentPromptDraft,
-  openCodeCollapsesPaste
+  getWindowsKeyRecordPasteBurstMs,
+  isHeldAgentPromptDraft
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
-import {
-  isAgentPromptStalledError,
-  verifyAgentPromptSubmission
-} from './agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import {
@@ -20,6 +16,12 @@ import {
   type DeferredPointerComposerState
 } from './agent-composer-draft-reader'
 import { readCursorAgentPasteDraft } from '../../../../shared/terminal/input/cursor-agent-composer-draft'
+import {
+  agentPromptSettledWithin,
+  armsOmpLaunchSubmitRetry,
+  armsOpenCodePasteRetry,
+  type HeldAgentPrompt
+} from './terminal-agent-prompt-retry-policy'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
@@ -27,30 +29,6 @@ const HELD_PROMPT_RECHECK_MS = 1000
 const DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS = 4 * 60_000
 /** Once past the normal submit budget, sample activity at 2 s cadence instead of 50 ms so main-thread tail reads stay bounded. */
 const DSH_LAUNCHPAD_EXTENDED_POLL_MS = 2_000
-
-type HeldAgentPrompt = {
-  baseline: AgentPromptActivity
-  readActivity: () => AgentPromptActivity
-  /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
-  assertWritable?: () => void
-  prompt: string | undefined
-  heldBudgetMs: number
-}
-
-/** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
- *  collapses into `[Pasted ~N lines]` asynchronously, so an Enter that beats it leaves the prompt
- *  unsent (#45760). */
-function armsOpenCodePasteRetry(held: HeldAgentPrompt): boolean {
-  return held.prompt !== undefined && openCodeCollapsesPaste(held.prompt)
-}
-
-/** Whether an OMP send keeps retrying past its resolution: a starting OMP takes a launch prompt's
- *  paste but drops the Enter written with it until it lifts its submit gate, after it already
- *  reports idle (#65585). Only launch sends arm it, since a running OMP hands back some prompts on
- *  purpose (a bare slash, `!cmd` while busy) that must not be resent. */
-function armsOmpLaunchSubmitRetry(options: RuntimeAgentPromptWriteOptions): boolean {
-  return options.inputKind === 'launch' && options.composerReady === true
-}
 
 export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
   /** The extra Enters a send waits for; OpenCode's and OMP's retries run on after the send instead. */
@@ -62,8 +40,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
     const retriesAfterSend = agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
-    // Why: a busy Pi, OMP, OpenCode or Cursor steers or queues the send, with no new turn edge to end the wait on.
-    const queuesWhileBusy = retriesAfterSend || agent === 'pi' || agent === 'cursor'
+    // Why: a busy Pi, Vibe, OMP, OpenCode or Cursor steers or queues the send, with no new turn edge to end the wait on.
+    const queuesWhileBusy =
+      retriesAfterSend || agent === 'pi' || agent === 'cursor' || agent === 'mistral-vibe'
     if (queuesWhileBusy && held.baseline.status === 'working') {
       return Promise.resolve(0)
     }
@@ -174,7 +153,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
     const prompt = held.prompt
     const openCode = agent === 'opencode' || agent === 'opencode2'
-    const copilot = agent === 'copilot'
+    // Why two gone reads: Copilot and Vibe repaint between retries, so one mid-repaint frame is not proof the send landed.
+    const repaintsBetweenRetries = agent === 'copilot' || agent === 'mistral-vibe'
     const gated = held.heldBudgetMs > 0 && prompt !== undefined
     // Why: the draft reader knows dsh's launchpad and chat composer; its first-run guide covers them once ready.
     const readsDshDraft = agent === 'dsh'
@@ -194,6 +174,14 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     let resubmits = 0
     let gatedResubmits = 0
     let consecutiveGoneReads = 0
+    let sawHeldDraft = false
+    // Why: a Windows paste burst leaves Vibe's composer blank until it ends, so only a chip seen once can prove the send landed.
+    const goneNeedsHeldChip = agent === 'mistral-vibe'
+    // Why bounded: a brief whose first Enter landed never paints a chip, so let the burst window be the proof it is gone.
+    const noChipSettledAt =
+      goneNeedsHeldChip && this.getPtyWriteHostPlatform(ptyId) === 'win32'
+        ? retryStartedAt + getWindowsKeyRecordPasteBurstMs(prompt ?? '')
+        : 0
     try {
       do {
         const inExtendedWait = !blind && Date.now() >= initialDeadline
@@ -229,13 +217,18 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
             readsDshDraft ||
             openCode ||
             agent === 'pi' ||
-            ((gatedResubmits > 0 || copilot) && ++consecutiveGoneReads >= 2)
+            ((gatedResubmits > 0 || repaintsBetweenRetries) &&
+              (!goneNeedsHeldChip || sawHeldDraft || Date.now() >= noChipSettledAt) &&
+              ++consecutiveGoneReads >= 2)
           ) {
             return resubmits
           }
           continue
         }
         consecutiveGoneReads = 0
+        if (!blind) {
+          sawHeldDraft = true
+        }
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
@@ -324,27 +317,5 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       agent,
       agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
     )
-  }
-}
-
-/** True once a turn started, or a permission prompt or new process makes another Enter unsafe. */
-async function agentPromptSettledWithin(
-  held: HeldAgentPrompt,
-  timeoutMs: number,
-  signal: AbortSignal | undefined,
-  pollMs?: number
-): Promise<boolean> {
-  try {
-    await verifyAgentPromptSubmission({
-      baseline: held.baseline,
-      readActivity: held.readActivity,
-      allowOutputEvidence: false,
-      timeoutMs,
-      pollMs,
-      signal
-    })
-    return true
-  } catch (error) {
-    return !isAgentPromptStalledError(error)
   }
 }
