@@ -57,8 +57,9 @@ describe('defaultWslHostForAddProject', () => {
     expect(defaultWslHostForAddProject(settings, [local, wslHost()], local, true)).toBeUndefined()
   })
 
+  // `distro: null` is how a saved `{ kind: 'wsl' }` without a distro normalizes (WSL's own default).
   it('keeps Local when the WSL default names no distro', () => {
-    const settings = { localWindowsRuntimeDefault: { kind: 'wsl' } } as never
+    const settings = { localWindowsRuntimeDefault: { kind: 'wsl', distro: null } } as const
     expect(defaultWslHostForAddProject(settings, [local, wslHost()], local, true)).toBeUndefined()
   })
 })
