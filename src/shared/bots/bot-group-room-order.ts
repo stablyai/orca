@@ -32,13 +32,35 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
 
 export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
 
+function isQuietItemWake(message: BotGroupMessage): boolean {
+  return (
+    message.fromItems === true &&
+    message.author.kind === 'bot' &&
+    !message.mentioned &&
+    !message.images?.length &&
+    !message.remoteAsks?.length &&
+    message.turns.length > 0 &&
+    message.turns.every(
+      (turn) =>
+        turn.reply === '' &&
+        !turn.revoked &&
+        turn.error === undefined &&
+        !turn.failure &&
+        turn.answer === undefined &&
+        !turn.mailed?.length &&
+        !turn.handedOff?.length &&
+        !turn.workerDispatchIds?.length
+    )
+  )
+}
+
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
 ): BotGroupRoomRow[] {
   const ordered = botGroupRoomOrder(messages)
   if (!replies.length) {
-    return ordered
+    return ordered.filter((message) => !isQuietItemWake(message))
   }
   const posted = new Map(replies.map((reply) => [reply.turn.operationId, reply]))
   const loaded = new Set(messages.map(({ sequence }) => sequence))
@@ -74,7 +96,6 @@ export function botGroupRoomTimeline(
   }
   const repliesAtPosition = groupedBy(placed, ({ order }) => positions.get(order.after))
   return visible.flatMap((message, index) => {
-    const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
     const followUps: BotGroupRoomRow[] = (repliesAtPosition.get(index) ?? []).flatMap(
       ({ order, turn }) => [
         {
@@ -91,6 +112,10 @@ export function botGroupRoomTimeline(
         ...(handoffs.get(turn.operationId) ?? [])
       ]
     )
+    if (isQuietItemWake(message)) {
+      return followUps
+    }
+    const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
     return [turns.length === message.turns.length ? message : { ...message, turns }, ...followUps]
   })
 }

@@ -1,4 +1,8 @@
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionTurnReply } from '../agent-session/requests/structured-agent-session-turn-reply'
+import { journalItemHasSideEffects } from '../agent-session/requests/tool-call-side-effects'
+import { isQuietBotResult } from '../bot-quiet-result'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
@@ -120,8 +124,21 @@ export function botGroupCompletedText(items: readonly AgentJournalRenderItem[]):
   return botGroupCompletedReply(items)?.text ?? null
 }
 
-/** A turn's finished reply (`text` cut for room history, `full` whole) and when it finished; null
- *  until it completes with text. */
+/** Room pages carry settlement for item wakes while prose still renders from the chat. */
+export function botGroupTranscriptPost({
+  mailFollowUp,
+  ...message
+}: BotGroupMessage): BotGroupMessage {
+  return {
+    ...message,
+    ...(message.fromItems && mailFollowUp ? { mailFollowUp } : {}),
+    turns: message.turns.map(({ reply, ...turn }) =>
+      message.fromItems && reply !== undefined ? { ...turn, reply: reply === '' ? '' : null } : turn
+    )
+  }
+}
+
+/** Finished reply text for room history and mentions. Empty `text` records confirmed silence. */
 export function botGroupCompletedReply(
   items: readonly AgentJournalRenderItem[]
 ): { text: string; full: string; completedAt: number | undefined } | null {
@@ -129,15 +146,30 @@ export function botGroupCompletedReply(
   if (turn?.body.kind !== 'turn' || turn.body.state !== 'completed') {
     return null
   }
-  const completedAt = turn.body.completedAt
-  const full = items
-    .flatMap((item) =>
-      item.body.kind === 'message' && item.body.role === 'assistant'
-        ? item.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
+  const outcome = readAgentJournalTurnOutcome(turn.body)
+  if (outcome !== 'success' && turn.body.outcome !== undefined) {
+    return null
+  }
+  const { botProse: full, toolsRan } = structuredAgentSessionTurnReply(items, turn.itemId)
+  if (!full) {
+    return null
+  }
+  const { completedAt, steered } = turn.body
+  if (isQuietBotResult(full)) {
+    if (outcome !== 'success' || steered || toolsRan) {
+      return null
+    }
+    const hasReceipt = items.some(
+      ({ body }) =>
+        journalItemHasSideEffects(body) ||
+        body.kind === 'approval' ||
+        body.kind === 'question' ||
+        (body.kind === 'status' && body.failure !== undefined) ||
+        (body.kind === 'tool-call' && body.state === 'failed')
     )
-    .join('\n')
-  return full ? { text: full.slice(-16_000), full, completedAt } : null
+    return hasReceipt ? null : { text: '', full, completedAt }
+  }
+  return { text: full.slice(-16_000), full, completedAt }
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept

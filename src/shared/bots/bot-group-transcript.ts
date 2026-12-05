@@ -25,11 +25,11 @@ export async function readBotGroupTranscript(
   isCurrent = () => true
 ): Promise<BotGroupTranscript> {
   const result = await read({ beforeSequence, includeReplies: true })
-  const page = beforeSequence === undefined ? result : { ...result, beforeSequence }
+  let page = beforeSequence === undefined ? result : { ...result, beforeSequence }
   const { messages, replyCursor: throughId } = page
   const first = messages[0]?.sequence
   const last = messages.at(-1)?.sequence
-  if (!first || !last || !throughId) {
+  if (!first || !last) {
     return page
   }
   const retained =
@@ -40,6 +40,41 @@ export async function readBotGroupTranscript(
     (current.messages.at(-1)?.sequence ?? 0) >= first
       ? current
       : null
+  if (retained) {
+    const pending = new Map(
+      retained.messages
+        .filter(
+          (message) =>
+            message.sequence < first &&
+            message.fromItems &&
+            message.mailFollowUp &&
+            message.turns.some((turn) => turn.reply === undefined && !turn.error && !turn.revoked)
+        )
+        .map((message) => [message.id, message.sequence])
+    )
+    const refreshed: BotGroupMessage[] = []
+    let covered = first
+    for (const sequence of [...pending.values()].toReversed()) {
+      if (!isCurrent()) {
+        return page
+      }
+      if (sequence >= covered) {
+        continue
+      }
+      const older = await read({ beforeSequence: sequence + 1, includeReplies: true })
+      if (older.group.revision !== page.group.revision) {
+        break
+      }
+      covered = older.messages[0]?.sequence ?? sequence
+      refreshed.push(...older.messages.filter((message) => pending.has(message.id)))
+    }
+    if (refreshed.length) {
+      page = { ...page, messages: upsert(refreshed, messages) }
+    }
+  }
+  if (!throughId) {
+    return page
+  }
   const range: BotGroupReplyRange = {
     first: retained?.messages[0]?.sequence ?? first,
     last,
