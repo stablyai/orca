@@ -24,6 +24,22 @@ function pausedCardBody(body: AgentJournalMessageItem): AgentJournalMessageItem 
   return rest
 }
 
+/** A queued card a paused send consumed, kept the same way as a paused direct send's. */
+export function pausedConsumedCard(
+  sessionId: string,
+  card: QueuedMessageRow,
+  send: { rejection?: { kind: string } }
+): QueuedMessageRow {
+  if (
+    send.rejection?.kind !== 'selectionUnavailableAfterSignInChange' ||
+    !card.body.connectorDelivery
+  ) {
+    return card
+  }
+  const body = pausedCardBody(card.body)
+  return { ...card, body, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }
+}
+
 /**
  * Inserts the returned card for a rejected person's message: a plain message (no command), outside
  * any queued family, not already a card. `cursorSequence` is the chat's last sequence; the card's

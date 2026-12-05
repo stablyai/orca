@@ -1,0 +1,38 @@
+import { expect, it } from 'vitest'
+import { agentSessionFailureFact } from './agent-session-failure'
+import { agentSessionFailureSentence } from './agent-session-failure-words'
+import { formatUsageLimitResetClock } from './agent-session-usage-limit'
+
+const RESETS_AT = Date.UTC(2026, 11, 8, 6, 43)
+const paused = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+  selection: { which: 'model', model: 'Gemini 4 Neon (High)', resetsAt: RESETS_AT }
+})
+
+// Worded from the fact by each reader, never by matching the writer's clock-dependent text.
+it('words a pause’s reset in each reader’s own clock and day', () => {
+  const zone = (timeZone: string) => (at: number) =>
+    new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(at)
+  const tokyo = agentSessionFailureSentence(paused, 'rejection', {
+    usageLimitReset: zone('Asia/Tokyo')
+  })
+  const pacific = agentSessionFailureSentence(paused, 'rejection', {
+    usageLimitReset: zone('America/Los_Angeles')
+  })
+  expect(tokyo).toContain(zone('Asia/Tokyo')(RESETS_AT))
+  expect(pacific).toContain(zone('America/Los_Angeles')(RESETS_AT))
+  expect(tokyo).not.toBe(pacific)
+  // The same reader after the day boundary: the clock now names the day, as the reset is no longer today.
+  const sameDay = (at: number) => formatUsageLimitResetClock(at, RESETS_AT - 60_000, 'en-US')
+  const dayBefore = (at: number) =>
+    formatUsageLimitResetClock(at, RESETS_AT - 2 * 86_400_000, 'en-US')
+  expect(agentSessionFailureSentence(paused, 'rejection', { usageLimitReset: sameDay })).not.toBe(
+    agentSessionFailureSentence(paused, 'rejection', { usageLimitReset: dayBefore })
+  )
+})
+
+it('makes no claim about a reset the agent did not give', () => {
+  const fact = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+    selection: { which: 'model', model: 'Gemini 4 Neon (High)' }
+  })
+  expect(agentSessionFailureSentence(fact, 'rejection', {})).not.toMatch(/until|reset/i)
+})

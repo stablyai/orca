@@ -50,6 +50,7 @@ import type { QueuedMessageInlineEditor } from '@/components/native-chat/queue/e
 import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
 import { QueuedMessageFullText } from '@/components/native-chat/queue/NativeChatQueuedMessageFullText'
 import { QueuedMessageExpandToggle } from '@/components/native-chat/queue/NativeChatQueuedMessageExpandToggle'
+import { readerUsageLimitResetWords } from '../messages/notices/agent-session-reader-reset-words'
 
 /** The visible caption under the text; the default waiting hold needs none. */
 export function queuedMessageCardCaption(
@@ -60,7 +61,12 @@ export function queuedMessageCardCaption(
 ): string | null {
   switch (card.hold) {
     case 'returned': {
-      const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)
+      const notice = queuedMessageReturnedNotice(
+        card,
+        agentName,
+        statedFailures,
+        readerUsageLimitResetWords
+      )
       if (notice === null) {
         return null
       }

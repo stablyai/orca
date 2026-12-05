@@ -180,25 +180,19 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
       selectionModelUnavailable: (values) =>
         t(
           'session.failure.selectionModelUnavailable',
-          "{{detail}} isn't offered on this sign-in, no reset time known. Pick another model to continue.",
+          "{{detail}} isn't available on this sign-in. Pick another model to continue.",
           values
         ),
       selectionModelUnavailableUntil: (values) =>
         t(
           'session.failure.selectionModelUnavailableUntil',
-          "{{detail}} isn't offered on this sign-in until {{when}}. Pick another model to continue.",
+          '{{detail}} is unavailable until {{when}}. Pick another model to continue.',
           values
         ),
       selectionEffortUnavailable: (values) =>
         t(
           'session.failure.selectionEffortUnavailable',
-          '{{detail}} has no {{option}} effort on this sign-in, no reset time known. Pick another effort to continue.',
-          values
-        ),
-      selectionEffortUnavailableUntil: (values) =>
-        t(
-          'session.failure.selectionEffortUnavailableUntil',
-          '{{detail}} has no {{option}} effort on this sign-in until {{when}}. Pick another effort to continue.',
+          "{{option}} effort isn't available for {{detail}}. Pick another effort to continue.",
           values
         ),
       signInChangedModel: (values) =>
@@ -208,10 +202,7 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           values
         ),
       signInChangedModelUnconfirmed: () =>
-        t(
-          'session.failure.signInChangedModelUnconfirmed',
-          "Couldn't confirm the model after the sign-in changed."
-        ),
+        t('session.failure.signInChangedModelUnconfirmed', "Couldn't confirm the model."),
       sessionRestoredWithHistory: (values) =>
         t(
           'session.failure.sessionRestoredWithHistory',

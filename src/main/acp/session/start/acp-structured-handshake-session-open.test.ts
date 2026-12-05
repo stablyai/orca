@@ -302,7 +302,9 @@ describe('an Antigravity chat open', () => {
     expect(link).toMatchObject({
       handle: {
         nativeId: 'replacement-session',
-        resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}'
+        // The model the chat ran on stays owed, so its next send pauses instead of running the default.
+        resumeCursor:
+          '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[],"intendedModel":{"model":"gemini-4-carbon-medium"}}'
       },
       replaces: { key: 'earlier-key', reason: 'backend-changed' }
     })

@@ -16,7 +16,7 @@ import type { AgentSessionSlashCommand } from '../../../shared/agent-session/age
 
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type { ReplacementSelectionIntent } from './acp-replacement-selection'
+import type { ReplacementSelectionIntent } from './acp-replacement-selection-judge'
 import {
   unpickedSessionConfiguredChoice,
   withLiveCatalogListing,
@@ -55,12 +55,16 @@ export class AcpStructuredOptions {
   replacementIntent: ReplacementSelectionIntent | undefined = undefined
   /** This send's intent and what was written for it, read back before the prompt is admitted. */
   replacementSend:
-    | { intent: ReplacementSelectionIntent; written: ReplacementSelectionIntent }
+    | {
+        intent: ReplacementSelectionIntent
+        written: ReplacementSelectionIntent
+        /** The written model and effort as the chat lists them, for a pause's words. */
+        label: string
+        effortLabel?: string
+      }
     | undefined = undefined
   /** The intent the cursor keeps across restarts: set while paused or unconfirmed, null clears it. */
   intendedModel: ReplacementSelectionIntent | null | undefined = undefined
-  /** The running model was read back for this send; a dispatch it admits clears the kept intent. */
-  replacementConfirmed = false
   /** This start replaced the backend or still owes a model: the read-back writes one notice row. */
   replacementNotice = false
   readonly picked = new Set<string>()

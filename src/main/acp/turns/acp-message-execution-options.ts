@@ -133,10 +133,6 @@ export async function applyAcpMessageOptions(
         throw modelCommandRefusal(error, value, await acpAgentUpdate(session))
       }
       if (error instanceof AcpAgentError) {
-        const pause = replacementWriteRefusal(session, key, error, Date.now())
-        if (pause) {
-          throw pause
-        }
         if (
           staleModelTarget !== undefined &&
           session.spec.dialect.staleModelOptionError?.(error, staleModelTarget) &&
@@ -144,6 +140,11 @@ export async function applyAcpMessageOptions(
           claimStaleModelRecycle?.()
         ) {
           throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+        }
+        // After a sign-in change the agent's own refusal of the kept model pauses, reset or not.
+        const pause = replacementWriteRefusal(session, key, error, Date.now())
+        if (pause) {
+          throw pause
         }
         const detail = acpPromptErrorDetail(session.spec.dialect, error)
         const rejection = acpAuthenticationRequired(session.spec.dialect, error)

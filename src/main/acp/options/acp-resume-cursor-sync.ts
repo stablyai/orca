@@ -16,7 +16,7 @@ import type { AcpStructuredOptions } from './acp-structured-options'
 import {
   judgeReplacementSelection,
   readBackReplacementSelection
-} from './acp-replacement-selection'
+} from './acp-replacement-selection-judge'
 import { acpIsBackendReplacementReason } from '../session/start/acp-session-reopen-failure'
 
 type AcpResumeCursorSession = Pick<
@@ -160,6 +160,8 @@ async function restoreReplacementSelection(
   if (!replacing || !intent) {
     return undefined
   }
+  // Owed until a confirmed send: this start's cursor keeps it, so a restart before then still asks.
+  options.intendedModel = intent
   const judged = judgeReplacementSelection(intent, options.read().models, spec.dialect.levelModelId)
   if (judged.kind !== 'apply') {
     return undefined

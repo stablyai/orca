@@ -13,6 +13,7 @@ import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import { readerUsageLimitResetWords } from '../../../messages/notices/agent-session-reader-reset-words'
 
 /** One shared value, so a rebuilt map re-renders no row still sending. */
 const STRUCTURED_AGENT_SESSION_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }
@@ -64,7 +65,10 @@ export function structuredAgentSessionDeliveryNotices(args: {
         text: agentSessionWriteNoticeText(
           statedByRow
             ? agentSessionWriteNotDoneParts('send')
-            : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, { agentName })
+            : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, {
+                agentName,
+                usageLimitReset: readerUsageLimitResetWords
+              })
         ),
         ...(detail ? { detail } : {})
       })

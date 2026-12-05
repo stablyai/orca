@@ -22289,12 +22289,11 @@
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "attachmentsExpired": "{{names}} expired.",
-        "selectionModelUnavailable": "{{detail}} isn't offered on this sign-in, no reset time known. Pick another model to continue.",
-        "selectionModelUnavailableUntil": "{{detail}} isn't offered on this sign-in until {{when}}. Pick another model to continue.",
-        "selectionEffortUnavailable": "{{detail}} has no {{option}} effort on this sign-in, no reset time known. Pick another effort to continue.",
-        "selectionEffortUnavailableUntil": "{{detail}} has no {{option}} effort on this sign-in until {{when}}. Pick another effort to continue.",
+        "selectionModelUnavailable": "{{detail}} isn't available on this sign-in. Pick another model to continue.",
+        "selectionModelUnavailableUntil": "{{detail}} is unavailable until {{when}}. Pick another model to continue.",
+        "selectionEffortUnavailable": "{{option}} effort isn't available for {{detail}}. Pick another effort to continue.",
         "signInChangedModel": "Now on {{detail}} after the sign-in changed.",
-        "signInChangedModelUnconfirmed": "Couldn't confirm the model after the sign-in changed."
+        "signInChangedModelUnconfirmed": "Couldn't confirm the model."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",

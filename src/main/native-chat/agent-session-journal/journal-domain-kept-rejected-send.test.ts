@@ -21,7 +21,7 @@ import { readJournalConnectorReplies } from './connector-replies/journal-connect
 import { applyJournalDomainDispatchCommand } from './journal-domain-dispatch-command'
 import { journalDomainLifecycleCommit } from './journal-domain-lifecycle'
 import { applyJournalDomainLifecycleDispatches } from './journal-domain-lifecycle-dispatch'
-import { journalDomainQueueRow } from './journal-domain-queue-rows'
+import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-domain-queue-rows'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 
@@ -66,7 +66,11 @@ const fromSlack = (deliveryId: string): AgentJournalMessageItem => ({
 })
 
 /** Admitted as a connector send is: a person's message (personsMessage maps to the user source). */
-function send(messageId: string, body: AgentJournalMessageItem = fromSlack(messageId)): void {
+function send(
+  messageId: string,
+  body: AgentJournalMessageItem = fromSlack(messageId),
+  queuedMessageId?: string
+): void {
   inWriter(() =>
     applyJournalDomainSubmission(
       db,
@@ -81,7 +85,8 @@ function send(messageId: string, body: AgentJournalMessageItem = fromSlack(messa
           fence: 1,
           handoverRecorded: true,
           origin: 'client',
-          source: { kind: 'user' }
+          source: { kind: 'user' },
+          ...(queuedMessageId ? { queuedMessageId } : {})
         }
       },
       {
@@ -187,4 +192,37 @@ it('keeps a failed start’s send as sent, as before', () => {
   expect(kept?.body).toEqual(fromSlack('d1'))
   expect(kept?.position).toBe(-1)
   expect(result.coordinates).toContainEqual({ kind: 'queue', epoch: 'e', seq: 12 })
+})
+
+/** A queued card of the thread's, handed to the agent as send `sentAs`. */
+function queuedCard(messageId: string, sentAs: string): void {
+  const body = fromSlack(sentAs)
+  inWriter(() =>
+    insertJournalDomainQueueRow(db, target, {
+      messageId,
+      position: 0,
+      body,
+      fingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+      state: 'dispatched',
+      holdReason: null,
+      returnedReason: null,
+      returnedRejection: null,
+      consumedAs: sentAs,
+      queuedAt: null,
+      deliveryMode: 'queue',
+      unattended: false
+    })
+  )
+  send(sentAs, body, messageId)
+}
+
+it.each([
+  ['a paused send', paused, false],
+  ['another rejection', agentSessionFailureFact('modelUnavailable'), true]
+])('a queued card %s consumed keeps its reply key only when not paused', (_case, fact, keeps) => {
+  queuedCard('card-1', 'd1')
+  rejectLive('d1', fact)
+  const settled = card('card-1')
+  expect(settled?.state).not.toBe('dispatched')
+  expect(settled?.body.connectorDelivery !== undefined).toBe(keeps)
 })

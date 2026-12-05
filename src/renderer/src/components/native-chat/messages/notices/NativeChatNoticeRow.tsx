@@ -50,6 +50,7 @@ import {
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { readerUsageLimitResetWords, signInChangeKind } from './agent-session-reader-reset-words'
 import {
   agentCliInstallationFailureWords,
   sayAgentSessionFailureEnglish
@@ -74,7 +75,6 @@ function toneClass(tone: NativeChatNoticeTone): string {
       ? 'text-destructive'
       : 'text-chat-foreground-faint'
 }
-
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -270,17 +270,17 @@ export function NativeChatNoticeRow({
       'providerUnavailable',
       'providerSafetyStopped',
       'providerResponseFailed',
-      'sessionRestoredWithHistory',
-      'selectionUnavailableAfterSignInChange',
-      'signInChangedModel',
-      'signInChangedModelUnconfirmed'
+      'sessionRestoredWithHistory'
     ].includes(failure.kind)
       ? (['row', 'rejection'] as const).find(
           (surface) =>
             block.text ===
             agentSessionFailureSentence(failure, surface, { agentName: factWordsName })
         )
-      : undefined
+      : // Its fact says it all, so its words never depend on matching clock-dependent host text.
+        failure && signInChangeKind(failure.kind)
+        ? 'row'
+        : undefined
   // The host can't tell it's a WSL host; name the distro only over its plain not-installed words.
   const wslMissingSurface =
     failure?.kind === 'cliMissing' && wslDistro
@@ -307,7 +307,7 @@ export function NativeChatNoticeRow({
       ? agentSessionFailureSentence(
           failure,
           factSurface,
-          { agentName },
+          { agentName, usageLimitReset: readerUsageLimitResetWords },
           sayAgentSessionFailureTranslated
         )
       : failure && wslMissingSurface && wslDistro

@@ -12,14 +12,25 @@ import { completeAcpHandshakeLink } from './acp-resume-cursor-sync'
 import { writeAcpSessionOption } from './acp-session-option-write'
 import {
   confirmReplacementSelection,
-  judgeReplacementSelection,
-  readBackReplacementSelection,
-  settleReplacementSelection
+  noteReplacementPick,
+  settleReplacementDispatch
 } from './acp-replacement-selection'
+import {
+  judgeReplacementSelection,
+  readBackReplacementSelection
+} from './acp-replacement-selection-judge'
 
 const levelModelId = ANTIGRAVITY_LAUNCH_SPEC.dialect.levelModelId
 
 type Listing = { families: string[]; efforts: string[]; model: string; effort: string }
+
+const LABELS: Record<string, string> = {
+  'gemini-4-neon': 'Gemini 4 Neon',
+  'gemini-3.1-pro': 'Gemini 3.1 Pro',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High'
+}
 
 function config({ families, efforts, model, effort }: Listing): SessionConfigOption[] {
   const select = (id: string, category: string, currentValue: string, values: string[]) => ({
@@ -28,7 +39,7 @@ function config({ families, efforts, model, effort }: Listing): SessionConfigOpt
     category,
     type: 'select' as const,
     currentValue,
-    options: values.map((value) => ({ value, name: value }))
+    options: values.map((value) => ({ value, name: LABELS[value] ?? value }))
   })
   return [
     select('model', 'model', model, families),
@@ -83,15 +94,16 @@ function replacedSession(listing: Listing, stuck = false) {
       value
     })
   }
-  /** One send as the adapter runs it: options, then the read-back, then the dispatch. */
+  /** One send as the adapter runs it: options, then the read-back, then the dispatch the agent took. */
   const send = async (requested: Parameters<typeof applyAcpMessageOptions>[1]) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec, options and the cursor sync
     const acp = session as unknown as AcpStructuredSession
     await applyAcpMessageOptions(acp, requested, setOption, () => true)
-    confirmReplacementSelection(session)
-    settleReplacementSelection(session)
+    const confirmed = confirmReplacementSelection(session)
+    await settleReplacementDispatch(session, confirmed, Promise.resolve({ state: 'accepted' }))
   }
-  return { options, writes, rows, send, cursor: () => cursor, connection }
+  const pick = (key: string, value: string) => noteReplacementPick(session, key, value)
+  return { options, writes, rows, send, pick, session, cursor: () => cursor, connection }
 }
 
 const NEON_ONLY = {
@@ -117,7 +129,7 @@ describe('the bug: a replaced backend never silently runs its default model', ()
     const rejection = await pauseOf(send({ model: 'gemini-4-neon', effort: 'high' }))
     expect(rejection).toMatchObject({
       kind: 'selectionUnavailableAfterSignInChange',
-      selection: { which: 'model', model: 'gemini-4-neon', effort: 'high' }
+      selection: { which: 'model', model: 'gemini-4-neon', effort: 'High' }
     })
     expect(writes).toEqual([])
     expect(JSON.parse(cursor()).intendedModel).toEqual({ model: 'gemini-4-neon', effort: 'high' })
@@ -140,7 +152,7 @@ describe('the bug: a replaced backend never silently runs its default model', ()
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
       item: 'selection-transition:native-2',
-      body: { kind: 'status', text: 'Now on gemini-4-neon after the sign-in changed.' }
+      body: { kind: 'status', text: 'Now on Gemini 4 Neon after the sign-in changed.' }
     })
   })
 })
@@ -162,7 +174,8 @@ describe('rows, judged on the live listing', () => {
       kind: 'apply',
       model: 'gemini-4-neon',
       effort: 'high',
-      label: 'Gemini 4 Neon'
+      label: 'Gemini 4 Neon',
+      effortLabel: 'High'
     })
     expect(
       judgeReplacementSelection(
@@ -192,7 +205,7 @@ describe('rows, judged on the live listing', () => {
     ).toMatchObject({ kind: 'apply', effort: 'high' })
     expect(
       judgeReplacementSelection({ model: 'gemini-4-neon', effort: 'low' }, listed, levelModelId)
-    ).toEqual({ kind: 'unavailable', which: 'effort', label: 'Gemini 4 Neon', effort: 'low' })
+    ).toEqual({ kind: 'unavailable', which: 'effort', label: 'Gemini 4 Neon', effortLabel: 'Low' })
     expect(
       judgeReplacementSelection(
         { model: 'gemini-3.5-flash-low', effort: 'high' },
@@ -226,12 +239,12 @@ describe('sends on a replaced backend', () => {
     }
     expect(
       await pauseOf(replacedSession(refused).send({ model: 'gemini-4-neon', effort: 'high' }))
-    ).toMatchObject({ selection: { which: 'effort', model: 'gemini-4-neon', effort: 'high' } })
+    ).toMatchObject({ selection: { which: 'effort', model: 'Gemini 4 Neon', effort: 'High' } })
     // Efforts the listing did not report for that model: the read-back catches the effort it kept.
     const unreported = { ...refused, model: 'gemini-3.1-pro' }
     expect(
       await pauseOf(replacedSession(unreported).send({ model: 'gemini-4-neon', effort: 'high' }))
-    ).toMatchObject({ selection: { which: 'effort', effort: 'high' } })
+    ).toMatchObject({ selection: { which: 'effort', effort: 'High' } })
   })
 
   it('V2b: pauses when the agent keeps running another model after the write', async () => {
@@ -320,4 +333,145 @@ describe('the restore when the backend is replaced', () => {
       expect(JSON.parse(resumeCursor!)).toMatchObject({ auth: 'gemini-api-key' })
     }
   )
+})
+
+/** A start of `chat` on `cursor`: a replacing one after a sign-in change, or a later reopen. */
+async function startOn(
+  chat: ReturnType<typeof replacedSession>,
+  cursor: string,
+  replacing: boolean
+): Promise<string | undefined> {
+  const input = {
+    launch: {
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      resume: { cursor },
+      antigravityChatAuth: { method: 'gemini-api-key' }
+    },
+    connection: chat.connection,
+    options: chat.options,
+    acquire: { fence: replacing ? 6 : 8 },
+    deps: {},
+    signal: new AbortController().signal
+  }
+  const { resumeCursor } = await completeAcpHandshakeLink(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the restore reads only these launch fields
+    input as unknown as Parameters<typeof completeAcpHandshakeLink>[0],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a resumed start's response is read only for its model inventory, absent here
+    (replacing
+      ? { kind: 'new', sessionId: 'native-2', response: { sessionId: 'native-2' } }
+      : { kind: 'resume', sessionId: 'native-2', response: {} }) as Parameters<
+      typeof completeAcpHandshakeLink
+    >[1],
+    replacing ? { replaces: { key: 'lost', reason: 'backend-changed', replacedAt: 1 } } : null
+  )
+  return resumeCursor
+}
+
+const refuseWrites = (chat: ReturnType<typeof replacedSession>) => {
+  chat.connection.setConfigOption = async () => {
+    throw new AcpAgentError(-32602, 'Invalid params', { details: 'Model not available' })
+  }
+}
+
+describe('code review C1', () => {
+  it.each([
+    ['the new listing lacks it', NO_NEON, false],
+    ['the restore write is refused', NEON_ONLY, true]
+  ])(
+    'C1-1: keeps the model owed across a restart before the first send when %s',
+    async (_case, listing, refused) => {
+      const first = replacedSession(listing)
+      if (refused) {
+        refuseWrites(first)
+      }
+      const cursor = await startOn(
+        first,
+        '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high"}',
+        true
+      )
+      expect(JSON.parse(cursor!).intendedModel).toEqual({ model: 'gemini-4-neon-high' })
+      // Orca restarts before any send: the next start finds the owed model and pauses, never the default.
+      const second = replacedSession(listing)
+      if (refused) {
+        refuseWrites(second)
+      }
+      second.options.replacementNotice = false
+      await startOn(second, cursor!, false)
+      expect(await pauseOf(second.send(undefined))).toMatchObject({
+        kind: 'selectionUnavailableAfterSignInChange'
+      })
+    }
+  )
+
+  it('C1-2: an effort-only pick runs on the owed model, and recovers from a refused effort', async () => {
+    const chat = replacedSession(NEON_ONLY)
+    chat.options.replacementIntent = { model: 'gemini-4-neon-high' }
+    await chat.send({ effort: 'low' })
+    expect(chat.options.read().current).toMatchObject({ model: 'gemini-4-neon', effort: 'low' })
+
+    const refused = replacedSession({
+      ...NEON_ONLY,
+      model: 'gemini-4-neon',
+      effort: 'medium',
+      efforts: ['low', 'medium']
+    })
+    refused.options.replacementIntent = { model: 'gemini-4-neon-high' }
+    await pauseOf(refused.send(undefined))
+    await refused.send({ effort: 'medium' })
+    expect(refused.options.read().current).toMatchObject({
+      model: 'gemini-4-neon',
+      effort: 'medium'
+    })
+    expect(JSON.parse(refused.cursor()).intendedModel).toBeUndefined()
+  })
+
+  it('C1-3: the agent’s refusal with no reset pauses and keeps the model owed', async () => {
+    const chat = replacedSession(NEON_ONLY)
+    refuseWrites(chat)
+    const paused = await pauseOf(chat.send({ model: 'gemini-4-neon', effort: 'high' }))
+    expect(paused).toMatchObject({
+      kind: 'selectionUnavailableAfterSignInChange',
+      selection: { which: 'model', model: 'Gemini 4 Neon', effort: 'High' }
+    })
+    expect(paused?.selection?.resetsAt).toBeUndefined()
+    expect(JSON.parse(chat.cursor()).intendedModel).toEqual({
+      model: 'gemini-4-neon',
+      effort: 'high'
+    })
+  })
+
+  it('C1-5: only a confirmed send the agent took clears the owed model', async () => {
+    const chat = replacedSession(NEON_ONLY)
+    chat.options.intendedModel = { model: 'gemini-4-neon-high' }
+    await settleReplacementDispatch(chat.session, false, Promise.resolve({ state: 'accepted' }))
+    await settleReplacementDispatch(chat.session, true, Promise.resolve({ state: 'rejected' }))
+    expect(chat.options.intendedModel).toEqual({ model: 'gemini-4-neon-high' })
+    await settleReplacementDispatch(chat.session, true, Promise.resolve({ state: 'admitted' }))
+    expect(chat.options.intendedModel).toBeNull()
+  })
+
+  it('C1-6: a picker change supersedes the owed model before the next start', () => {
+    const chat = replacedSession(NEON_ONLY)
+    chat.options.intendedModel = { model: 'gemini-4-neon-high' }
+    chat.session.syncResumeCursor()
+    chat.pick('effort', 'low')
+    expect(AGY_CONVERSATION_BACKEND.recordedSelection?.(chat.cursor()).intended).toEqual({
+      model: 'gemini-4-neon-high',
+      effort: 'low'
+    })
+    chat.pick('model', 'gemini-3.1-pro')
+    expect(AGY_CONVERSATION_BACKEND.recordedSelection?.(chat.cursor()).intended).toBeUndefined()
+  })
+
+  it('C1-8: names listed models in pauses, and what runs when nothing was owed', async () => {
+    const stuck = replacedSession(NEON_ONLY, true)
+    expect(await pauseOf(stuck.send({ model: 'gemini-4-neon', effort: 'high' }))).toMatchObject({
+      selection: { which: 'model', model: 'Gemini 4 Neon' }
+    })
+    const fresh = replacedSession(NEON_ONLY)
+    await fresh.send(undefined)
+    expect(fresh.rows[0]).toMatchObject({
+      body: { text: 'Now on Gemini 3.1 Pro after the sign-in changed.' }
+    })
+  })
 })

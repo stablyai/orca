@@ -19,7 +19,8 @@ export function modelUnavailableSentence(
     : say('modelUnavailable', words)
 }
 
-/** A pause after a sign-in change: which part is not offered, and when it comes back if the agent said. */
+/** A pause after a sign-in change: which part is not available, and until when only when the
+ *  agent's own refusal said. The reader's clock words the time when it has one. */
 export function selectionUnavailableSentence(
   context: AgentSessionFailureWordsContext,
   fact: AgentSessionFailureFact,
@@ -28,17 +29,14 @@ export function selectionUnavailableSentence(
 ): string {
   const selection = fact.selection
   const detail = selection?.model ?? say('selectedModel')
-  // A writer with no reader clock still names the reset it has, never "no reset time known".
+  if (selection?.which === 'effort' && selection.effort) {
+    return say('selectionEffortUnavailable', { detail, option: selection.effort })
+  }
   const when =
     selection?.resetsAt !== undefined
       ? (context.usageLimitReset?.(selection.resetsAt) ??
         formatUsageLimitResetClock(selection.resetsAt))
       : null
-  if (selection?.which === 'effort' && selection.effort) {
-    return when
-      ? say('selectionEffortUnavailableUntil', { detail, option: selection.effort, when })
-      : say('selectionEffortUnavailable', { detail, option: selection.effort })
-  }
   return when
     ? say('selectionModelUnavailableUntil', { detail, when })
     : say('selectionModelUnavailable', { detail })
