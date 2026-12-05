@@ -642,7 +642,8 @@
       "add": "Bookmark",
       "removeFailed": "Couldn't remove this bookmark.",
       "addFailed": "Couldn't bookmark this session.",
-      "unavailable": "Bookmarks are unavailable"
+      "unavailable": "Bookmarks are unavailable",
+      "limitReached": "You have reached the bookmark limit. Remove a bookmark to add another."
     }
   },
   "diagnostics": {

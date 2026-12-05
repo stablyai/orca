@@ -6,12 +6,23 @@ import {
   type AiVaultBookmarkStore
 } from '../../../src/shared/ai-vault/bookmarks/ai-vault-bookmark-store'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
+import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { translate } from '../i18n/mobile-i18n'
 import {
   agentHistoryBookmarkMutation,
   agentHistoryBookmarksRead
 } from './mobile-agent-history-operations'
+
+/** A desktop that predates bookmarks refuses the methods; other failures are passing outages. */
+class BookmarksUnsupportedError extends Error {}
+
+function throwIfUnsupported(reply: RpcResponse): void {
+  if (!reply.ok && isMobileMethodUnavailableError(reply.error?.code, reply.error?.message)) {
+    throw new BookmarksUnsupportedError(reply.error.message)
+  }
+}
 
 // The paired desktop keeps the list, so the phone shows the bookmarks made on the desktop and its web clients.
 function mobileBookmarkBackend(client: RpcClient): AiVaultBookmarkBackend {
@@ -19,6 +30,7 @@ function mobileBookmarkBackend(client: RpcClient): AiVaultBookmarkBackend {
   return {
     read: async () => {
       const reply = await agentHistoryBookmarksRead.request(client)
+      throwIfUnsupported(reply)
       return interpretOrThrowRefusalMessage(
         () => agentHistoryBookmarksRead.interpret(reply),
         failed
@@ -30,7 +42,8 @@ function mobileBookmarkBackend(client: RpcClient): AiVaultBookmarkBackend {
         () => agentHistoryBookmarkMutation.interpret(reply),
         failed
       )
-    }
+    },
+    isUnsupported: (error) => error instanceof BookmarksUnsupportedError
   }
 }
 
