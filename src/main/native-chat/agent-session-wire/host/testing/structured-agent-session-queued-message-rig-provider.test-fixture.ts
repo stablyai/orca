@@ -90,7 +90,7 @@ export function createQueuedRigProvider(
     vi.fn(async () => true)
   let events: StructuredAgentSessionEventSink | undefined
   let proveOpen: (() => void) | null = null
-  let openLink: AgentSessionProviderHandleLink | undefined
+  const openLinks = new Map<string, AgentSessionProviderHandleLink>()
 
   const reported = () => ({
     model: options.reportsModel ?? 'default',
@@ -98,18 +98,18 @@ export function createQueuedRigProvider(
   })
   const scripted: StructuredAgentSessionAdapter = {
     ...(options.readOptions ? { readOptions: options.readOptions } : {}),
-    open: (input) =>
-      options.endedBeforeAcquire === 'during-startup' &&
-      input.acquisitionGeneration === KEPT_ENDED_GENERATION
+    open: (input) => {
+      const link = options.linksOnOpen ? openLinks.get(input.sessionId) : undefined
+      const opened = () => ({ reportedOptions: reported(), ...(link ? { link } : {}) })
+      return options.endedBeforeAcquire === 'during-startup' &&
+        input.acquisitionGeneration === KEPT_ENDED_GENERATION
         ? Promise.reject(new Error('kept agent connection closed'))
         : options.starting
           ? new Promise((resolve) => {
-              proveOpen = () => resolve({ reportedOptions: reported() })
+              proveOpen = () => resolve(opened())
             })
-          : Promise.resolve({
-              reportedOptions: reported(),
-              ...(options.linksOnOpen ? { link: openLink } : {})
-            }),
+          : Promise.resolve(opened())
+    },
     acquire: async ({ identity, fence, spawnToken, events: sink }) => {
       starts()
       const hold = startHold
@@ -141,7 +141,7 @@ export function createQueuedRigProvider(
         mintedAtFence: fence,
         observedAt: NOW
       }
-      openLink = link
+      openLinks.set(identity.sessionId, link)
       return {
         process: {
           hostId: 'local',
