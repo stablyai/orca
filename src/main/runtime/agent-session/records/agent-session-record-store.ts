@@ -64,7 +64,7 @@ import type {
   CompareAndSetConversationName
 } from './agent-session-record-conversation-name'
 import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
-import { JournalSqlCardStates } from '../../../native-chat/agent-session-journal/card-state/journal-card-state'
+import { JournalSqlCardStates } from '../../../native-chat/agent-session-journal/card-state/journal-sql-card-states'
 
 /** Single-writer records/operation ledger in the host chat-journal database. */
 

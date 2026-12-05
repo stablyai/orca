@@ -7,6 +7,7 @@ import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat
 import { AGENT_SESSION_CARDS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { AgentSessionReadCardStatesResult } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-card-state-params'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { OrcaUiComponent } from '../../../../../../shared/native-chat/cards/orca-ui-catalog'
 import type { OrcaUiScope } from '../../../../../../shared/native-chat/cards/orca-ui-resolve'
 import {
@@ -47,44 +48,43 @@ export function useNativeChatCardRender(): NativeChatCardRender {
  *  A host without the cards capability keeps edits on this screen only. */
 export function useNativeChatCardHost(): OrcaUiCardHost | null {
   const owner = useNativeChatVisualOwner()
-  return useMemo(() => {
-    if (!owner) {
-      return null
+  return useMemo(() => (owner ? nativeChatCardHost(owner.target, owner.sessionId) : null), [owner])
+}
+
+// Outside the hook: the capability answer is cached per chat and asked again while unknown.
+function nativeChatCardHost(target: RuntimeClientTarget, sessionId: string): OrcaUiCardHost {
+  let capability: ReturnType<typeof structuredAgentSessionHostCapabilityState> | null = null
+  const supported = async (): Promise<boolean> => {
+    if (capability === null) {
+      capability = structuredAgentSessionHostCapabilityState(
+        target,
+        AGENT_SESSION_CARDS_RUNTIME_CAPABILITY
+      )
     }
-    const { target, sessionId } = owner
-    let capability: ReturnType<typeof structuredAgentSessionHostCapabilityState> | null = null
-    return {
-      peekFile: (file) => peekCachedNativeChatVisual({ target, sessionId, file })?.html,
-      readFile: (file) =>
-        readNativeChatVisual({ target, sessionId, file }).then((outcome) =>
-          outcome.ok ? outcome.document.html : null
-        ),
-      readStates: async (surfaceIds) => {
-        capability ??= structuredAgentSessionHostCapabilityState(
-          target,
-          AGENT_SESSION_CARDS_RUNTIME_CAPABILITY
-        )
-        const state = await capability
-        if (state === 'unknown') {
-          // Why: an unanswered probe isn't a no; throwing makes the reader ask again shortly.
-          capability = null
-          throw new Error('Card state support is not known yet')
-        }
-        return state === 'supported'
-          ? callRuntimeRpc<AgentSessionReadCardStatesResult>(
-              target,
-              'agentSession.readCardStates',
-              {
-                sessionId,
-                surfaceIds
-              }
-            )
-          : null
-      },
-      writeState: (edit) =>
-        callRuntimeRpc(target, 'agentSession.writeCardState', { sessionId, ...edit })
+    const state = await capability
+    if (state === 'unknown') {
+      // Why: an unanswered probe isn't a no; throwing makes the reader ask again shortly.
+      capability = null
+      throw new Error('Card state support is not known yet')
     }
-  }, [owner])
+    return state === 'supported'
+  }
+  return {
+    peekFile: (file) => peekCachedNativeChatVisual({ target, sessionId, file })?.html,
+    readFile: (file) =>
+      readNativeChatVisual({ target, sessionId, file }).then((outcome) =>
+        outcome.ok ? outcome.document.html : null
+      ),
+    readStates: async (surfaceIds) =>
+      (await supported())
+        ? callRuntimeRpc<AgentSessionReadCardStatesResult>(target, 'agentSession.readCardStates', {
+            sessionId,
+            surfaceIds
+          })
+        : null,
+    writeState: (edit) =>
+      callRuntimeRpc(target, 'agentSession.writeCardState', { sessionId, ...edit })
+  }
 }
 
 /** Around a chat's own transcript; a subagent sheet or a group room draws cards without it. */

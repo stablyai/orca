@@ -27,7 +27,7 @@ it('merges two devices’ edits, drops stale ones, and keeps them only while the
       itemId: 'reply-1',
       base,
       patches,
-      now: Date.now()
+      now: 1_700_000_000_000
     })
   const read = () => readJournalCardStates(db, 'chat', ['form']).map((row) => row.patches)
   // The desktop names the project; the phone ticks a box.

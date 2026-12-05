@@ -1,5 +1,4 @@
 import type Database from '../../../sqlite/sync-database'
-import type { JournalSqlDatabase } from '../database/journal-sql-database'
 
 // A chat's card edits (design: native ```orca-ui cards): one row per surface, the values the person
 // wrote by pointer and the agent message count they were made on. Created without a user_version
@@ -68,12 +67,14 @@ export function readJournalCardStates(
     })
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function parseObject(json: string): Record<string, unknown> | null {
   try {
-    const value = JSON.parse(json) as unknown
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null
+    const value: unknown = JSON.parse(json)
+    return isPlainRecord(value) ? value : null
   } catch {
     return null
   }
@@ -123,32 +124,4 @@ export function writeJournalCardState(
     write.itemId
   )
   return true
-}
-
-// Writes share one lane of their own on the writer worker; reads use the reader pool.
-const LANE = 'journal.card-state'
-
-/** A chat's card edits, outside any chat's lane: never SQL on Electron main. */
-export class JournalSqlCardStates {
-  constructor(
-    private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'>
-  ) {}
-
-  async read(sessionId: string, surfaceIds: readonly string[]): Promise<JournalCardStateRow[]> {
-    const result = await this.db.readers.database({ kind: 'card-states', sessionId, surfaceIds })
-    if (result.kind !== 'card-states') {
-      throw new Error('journal reader returned no card states')
-    }
-    return result.rows
-  }
-
-  async write(write: Omit<JournalCardStateWrite, 'now'>): Promise<boolean> {
-    if (this.db.readOnly) {
-      return false
-    }
-    const saved = await this.db.serialize(LANE, (writer) =>
-      writer.maintain({ kind: 'card-state-write', write: { ...write, now: Date.now() } })
-    )
-    return saved === true
-  }
 }
