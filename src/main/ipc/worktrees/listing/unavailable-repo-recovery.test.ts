@@ -134,7 +134,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     dropWorkspacesTheListingInvalidates(
       {
         getRepos: () => [repo],
-        getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
+        getAllWorkspaceSessionPartitionIds: () => [LOCAL_EXECUTION_HOST_ID],
         getWorkspaceSession: () => ({
           activeRepoId: repo.id,
           activeWorktreeId: linkedId,

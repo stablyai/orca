@@ -134,10 +134,8 @@ export async function getMergeRequestForBranch(
         source_branch?: string
         diff_refs?: unknown
       } = JSON.parse(stdout)
-      return {
-        raw,
-        info: mapMRInfo(raw, derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null))
-      }
+      const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
+      return { raw, info: { ...mapMRInfo(raw, pipelineStatus), projectRef } }
     }
     if (typeof linkedMRIid === 'number') {
       return (await fetchByIid(linkedMRIid)).info

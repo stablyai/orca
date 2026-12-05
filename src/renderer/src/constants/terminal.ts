@@ -82,4 +82,6 @@ export type WakeHibernatedAgentsWorktreeDetail = {
   paneKey?: string
   /** Collect provider-session claims from panes consuming/latching wake so generic resume cannot launch those sessions twice. */
   wokenClaimKeys?: Set<string>
+  /** Whole-workspace browsing claims host-deferred panes without retrying paused or capacity-held spawns. */
+  skipDeferredRetry?: boolean
 }

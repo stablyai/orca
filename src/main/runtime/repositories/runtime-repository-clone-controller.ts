@@ -159,7 +159,6 @@ export class RuntimeRepositoryCloneController {
         claimStagedCloneTarget,
         cleanupFailedCloneTargetWithTreeProof,
         cloneTargetExists,
-        pruneStaleStagedCloneTargets,
         publishOrPreserveStagedCloneTarget
       },
       { reuseSavedCloneTarget },
@@ -189,7 +188,6 @@ export class RuntimeRepositoryCloneController {
     }
 
     await ensureCloneDestination(trimmedDestination)
-    void pruneStaleStagedCloneTargets(trimmedDestination)
     cancellation?.signal.throwIfAborted()
     const targetExists = await cloneTargetExists(clonePath)
     if (targetExists && cancellation) {
@@ -236,7 +234,6 @@ export class RuntimeRepositoryCloneController {
       await cleanupFailedCloneTargetWithTreeProof({
         gitTargetPath,
         claimedTarget,
-        staged,
         cancelRequested,
         treeTermination,
         waitForTreeTermination: waitForCloneChildTermination,

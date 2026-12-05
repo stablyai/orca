@@ -236,6 +236,7 @@ export async function getPullRequestDraftContext(
       'log',
       '--no-show-signature',
       '--no-color',
+      '--encoding=UTF-8',
       '--pretty=format:- %s',
       '--max-count=50',
       range

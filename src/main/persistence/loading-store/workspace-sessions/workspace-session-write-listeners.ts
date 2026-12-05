@@ -1,7 +1,7 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { refileEditorViews } from './layout-editor-views'
+import { refileHeldLayouts } from './held-layouts'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { MembershipRewrites } from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
@@ -9,7 +9,7 @@ import { rowShareRef } from '../../../../shared/workspace-layout/persistence/wor
 
 /** Null means any partition may have changed; absent workspaces mean any workspace of that partition. `refs`: Loader share refs (rows, panes, worktrees) naming more written workspaces. */
 export type WorkspaceSessionWriteListener = (
-  hostId: ExecutionHostId | null,
+  hostId: WorkspaceSessionPartitionId | null,
   workspaces?: ReadonlySet<string>,
   refs?: ReadonlySet<string>
 ) => void
@@ -47,16 +47,15 @@ export function withStoreRewrites(
 }
 
 /** Null means any partition may have changed. */
-export type WorkspaceSessionOperationListener = (hostIds: readonly ExecutionHostId[] | null) => void
+export type WorkspaceSessionOperationListener = (
+  hostIds: readonly WorkspaceSessionPartitionId[] | null
+) => void
 
 /** Full saves may contain untracked session edits; an absent host makes all partitions candidates. */
 export function notifyWorkspaceSessionWritten(
-  runtime: Pick<
-    StoreRuntimeState,
-    'workspaceSessionWriteListeners' | 'layoutEditorViews' | 'state'
-  >,
+  runtime: Pick<StoreRuntimeState, 'workspaceSessionWriteListeners' | 'heldLayouts' | 'state'>,
   dirtyDomains?: readonly string[],
-  hostId?: ExecutionHostId,
+  hostId?: WorkspaceSessionPartitionId,
   workspaces?: ReadonlySet<string>,
   refs?: ReadonlySet<string>
 ): void {
@@ -70,7 +69,7 @@ export function notifyWorkspaceSessionWritten(
     return
   }
   // Refile views before listeners project the updated session.
-  const refiled = refileEditorViews(runtime)
+  const refiled = refileHeldLayouts(runtime)
   // A refiled view can move between any of the partition's workspaces; writes re-add WSL-move-frozen workspaces last, reordering the partition beyond the reported ones.
   const scoped =
     workspaces !== undefined &&
@@ -92,11 +91,11 @@ export function notifyWorkspaceSessionOperationEnded(
     StoreRuntimeState,
     | 'workspaceSessionWriteListeners'
     | 'workspaceSessionOperationListeners'
-    | 'layoutEditorViews'
+    | 'heldLayouts'
     | 'state'
   >,
-  hostIds: readonly ExecutionHostId[] | null,
-  workspaces?: ReadonlyMap<ExecutionHostId, ReadonlySet<string>>
+  hostIds: readonly WorkspaceSessionPartitionId[] | null,
+  workspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
 ): void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     notifyWorkspaceSessionWritten(runtime)

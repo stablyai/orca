@@ -55,6 +55,36 @@ export function presentPdf(uri: string): Promise<void> {
   ).presentPdf(uri)
 }
 
+// As presentPdf, for an Office file of type mime. Android rejects with code native_document_no_viewer when no installed app opens it.
+export function presentDocument(uri: string, mime: string): Promise<void> {
+  return requireNativeModule<{ presentDocument: (uri: string, mime: string) => Promise<void> }>(
+    'OrcaMobileWebShell'
+  ).presentDocument(uri, mime)
+}
+
+// Pre-download check so missing native presenters or Android viewers refuse before transferring up to 256 MB.
+export function canPresentDocument(mime: string): Promise<boolean> {
+  const shell = requireOptionalNativeModule<{
+    presentPdf?: (uri: string) => Promise<void>
+    presentDocument?: (uri: string, mime: string) => Promise<void>
+    canPresentDocument?: (mime: string) => Promise<boolean>
+  }>('OrcaMobileWebShell')
+  if (!shell) {
+    return Promise.resolve(true)
+  }
+  const hasPresenter =
+    mime === 'application/pdf'
+      ? typeof shell.presentPdf === 'function'
+      : typeof shell.presentDocument === 'function'
+  if (!hasPresenter) {
+    return Promise.resolve(false)
+  }
+  if (Platform.OS === 'android' && typeof shell.canPresentDocument === 'function') {
+    return shell.canPresentDocument(mime)
+  }
+  return Promise.resolve(true)
+}
+
 type ImageModule = {
   shareImage: (uri: string, mime: string) => Promise<void>
   saveImageToPhotos: (uri: string, mime: string) => Promise<void>

@@ -217,7 +217,8 @@ export function NativeChatEventRow({
   const disclosure = useNativeChatDisclosure(disclosureKey, defaultOpen)
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const t = useTranslate()
-  const time = useNativeChatMessageTimeLabel(timestamp)
+  const toggles = details !== undefined && details !== null && details !== false
+  const time = useNativeChatMessageTimeLabel(toggles ? timestamp : null)
   const state =
     badge === 'running'
       ? t('components.native-chat.eventRow.running', 'Running')
@@ -225,7 +226,6 @@ export function NativeChatEventRow({
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : null
   const detailsId = useId()
-  const toggles = details !== undefined && details !== null && details !== false
   const open = openProp ?? disclosure.open
   const hasTime = timestamp !== undefined && timestamp !== null
   // Find searches drawn text: while it has a query, folded details are drawn so it can reach them.
@@ -300,7 +300,7 @@ export function NativeChatEventRow({
               <ChevronRight
                 aria-hidden
                 className={cn(
-                  'pointer-events-none size-3.5 shrink-0 transition-transform',
+                  'pointer-events-none size-3.5 shrink-0 transition-transform [[data-native-chat-bot-fold-member]_&]:order-last [[data-native-chat-bot-fold-member]_&]:translate-x-1.25',
                   shown && 'rotate-90'
                 )}
               />

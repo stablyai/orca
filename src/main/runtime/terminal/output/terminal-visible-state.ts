@@ -12,11 +12,11 @@ import {
   VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
 } from './provider-snapshot-budget'
 import {
+  projectTerminalRows,
   projectTerminalTailLines,
   projectTerminalVisibleLines
 } from '../../../daemon/emulation/terminal-screen-projection'
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
-import { visibleNonBlankTerminalLines } from './tail/terminal-tail-read'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
@@ -269,7 +269,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     // Why raw rows, not the read projection: it blanks a composer it takes for a draft, and Cline's
     // placeholder reads as one, so a typed draft and an empty composer would look the same.
     return {
-      lines: visibleNonBlankTerminalLines(state.emulator.getVisibleLines()),
+      ...projectTerminalRows(state.emulator.getVisibleRows()),
       alternateScreen: state.emulator.isAlternateScreen
     }
   }

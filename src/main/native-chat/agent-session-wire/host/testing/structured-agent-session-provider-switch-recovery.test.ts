@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -13,8 +14,15 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
+const release = vi.hoisted(() => ({ on: true }))
+vi.mock(
+  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  () => ({ isAgentSessionProviderSwitchReleased: () => release.on })
+)
+
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  release.on = true
   await rig?.dispose()
   rig = undefined
 })
@@ -72,6 +80,18 @@ async function waitForIdleLoop(current: QueuedMessageTestRig): Promise<void> {
   )
 }
 
+async function listHarnessSwitchDividers(current: QueuedMessageTestRig) {
+  const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!page.ok) {
+    throw new Error('history refused')
+  }
+  return page.page.items.filter(
+    (item) =>
+      item.body.kind === 'status' &&
+      item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+  )
+}
+
 function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): string {
   return call[0].body.blocks
     .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
@@ -79,7 +99,309 @@ function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): str
     .join('\n')
 }
 
+async function finishTurnLeavingAgentRunning(current: QueuedMessageTestRig): Promise<void> {
+  const id = await current.workingSend()
+  await current.settleAccepted(id, 'first')
+  await waitForIdleLoop(current)
+  expect(current.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeDefined()
+}
+
 describe('in-chat harness switching recovery & boundary guards', () => {
+  it('holds a queued target when its account cannot resolve without switching or writing a divider', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => {
+          throw new Error('not signed in')
+        }
+      }
+    })
+    rig = current
+
+    const running = await current.workingSend()
+    const failed = current.send('Use unavailable Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    })
+    const accepted = await failed.result
+    expect(accepted).toMatchObject({ ok: true })
+    if (!accepted.ok || !('queued' in accepted.value)) {
+      throw new Error('expected target selection to queue')
+    }
+    const messageId = accepted.value.queued.messageId
+    await current.settleAccepted(running, 'running')
+    await eventually(async () =>
+      expect(
+        await current.host
+          .collaboratorsForTests()
+          .sessions.get(SESSION)!
+          .journal.queuedMessages.get(messageId)
+      ).toMatchObject({
+        state: 'waiting',
+        holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+        targetSelection: { agent: 'codex' }
+      })
+    )
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('commits an idle target immediately before its user message', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
+    })
+    rig = current
+    // An idle agent keeps running between turns; the pick must still move the next message.
+    await finishTurnLeavingAgentRunning(current)
+
+    const sent = current.send('Start on Codex', undefined, { targetSelection: { agent: 'codex' } })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(page.ok).toBe(true)
+    if (page.ok) {
+      const divider = page.page.items.findIndex(
+        (item) =>
+          item.body.kind === 'status' &&
+          item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+      )
+      const message = page.page.items.findIndex(
+        (item) =>
+          item.body.kind === 'message' &&
+          item.body.role === 'user' &&
+          item.body.blocks.some((block) => block.type === 'text' && block.text === 'Start on Codex')
+      )
+      expect(divider).toBeGreaterThanOrEqual(0)
+      expect(message).toBeGreaterThan(divider)
+    }
+  })
+
+  it('commits a queued message target at dispatch and writes its divider before the message', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
+    })
+    rig = current
+    await finishTurnLeavingAgentRunning(current)
+
+    const queued = current.send('Run this on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    expect(await queued.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
+  })
+
+  it('never holds a later card that carries its own pick when an earlier pick switches', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
+    })
+    rig = current
+
+    const running = await current.workingSend()
+    const first = current.send('First on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    })
+    expect(await first.result).toMatchObject({ ok: true })
+    const second = await current.send('Second on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!second.ok || !('queued' in second.value)) {
+      throw new Error('expected the second pick to queue')
+    }
+    const secondId = second.value.queued.messageId
+    await current.settleAccepted(running, 'running')
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(
+      await current.host
+        .collaboratorsForTests()
+        .sessions.get(SESSION)!
+        .journal.queuedMessages.get(secondId)
+    ).toMatchObject({ state: 'waiting', holdReason: null })
+  })
+
+  async function queuePickBehindRunningTurn(): Promise<{
+    current: QueuedMessageTestRig
+    running: string
+    messageId: string
+  }> {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
+    })
+    rig = current
+    const running = await current.workingSend()
+    const queued = await current.send('Run this on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!queued.ok || !('queued' in queued.value)) {
+      throw new Error('expected the pick to queue')
+    }
+    return { current, running, messageId: queued.value.queued.messageId }
+  }
+
+  async function expectStillOnClaude(current: QueuedMessageTestRig): Promise<void> {
+    await waitForIdleLoop(current)
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  }
+
+  it('leaves the chat on its agent when Stop lands between the pick and its claim', async () => {
+    const { current } = await queuePickBehindRunningTurn()
+    expect(await current.stop()).toMatchObject({ ok: true })
+    await expectStillOnClaude(current)
+  })
+
+  it('leaves the chat on its agent when the picked card is deleted before its claim', async () => {
+    const { current, running, messageId } = await queuePickBehindRunningTurn()
+    expect(await current.deleteQueued(messageId)).toMatchObject({ ok: true })
+    await current.settleAccepted(running, 'running')
+    await expectStillOnClaude(current)
+    expect(current.dispatch.mock.calls).toHaveLength(1)
+  })
+
+  it('never switches for a picked card whose claim is refused', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome,
+        assertQueuedMessageAllowed: () => {
+          throw new Error('not allowed')
+        }
+      }
+    })
+    rig = current
+    const running = await current.workingSend()
+    const queued = await current.send('Run this on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!queued.ok || !('queued' in queued.value)) {
+      throw new Error('expected the pick to queue')
+    }
+    const { messageId } = queued.value.queued
+    await current.settleAccepted(running, 'running')
+    await eventually(async () =>
+      expect(
+        await current.host
+          .collaboratorsForTests()
+          .sessions.get(SESSION)!
+          .journal.queuedMessages.get(messageId)
+      ).toMatchObject({ holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED })
+    )
+    await expectStillOnClaude(current)
+  })
+
+  it('leaves the chat on its agent after a crash between the pick and its claim', async () => {
+    const { current } = await queuePickBehindRunningTurn()
+    await current.crashRestartHostFromDisk()
+    await expectStillOnClaude(current)
+  })
+
+  it('drops a stray target while the gate is off and sends on the current agent', async () => {
+    release.on = false
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => false }
+    })
+    rig = current
+
+    const sent = current.send('Gate-off target', undefined, { targetSelection: { agent: 'codex' } })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('sends a target matching the current agent without a divider', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
+    rig = current
+
+    const sent = current.send('Stay on Claude', undefined, { targetSelection: { agent: 'claude' } })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('keeps an unsent target out of a running turn settlement', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
+    rig = current
+
+    const running = await current.workingSend()
+    await current.settleAccepted(running, 'running')
+    await waitForIdleLoop(current)
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('keeps legacy sends without a target on its existing dispatch path', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
+    rig = current
+
+    const sent = current.send('Old client send')
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
+  it('steers through the running agent and ignores its target selection', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
+    rig = current
+
+    const runningId = await current.workingSend()
+    const steered = current.send('Steer Claude', undefined, { targetSelection: { agent: 'codex' } })
+    expect(await steered.result).toMatchObject({ ok: true })
+    // This rig's agent cannot steer, so the message waits for the running turn, without its target.
+    await eventually(async () => expect(await current.drafts()).toHaveLength(1))
+    await current.settleAccepted(runningId, 'running')
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  })
+
   it('preserves the new handoff when an already-accepted pre-switch receipt repeats', async () => {
     const current = await createQueuedMessageTestRig({ restartable: true })
     rig = current
@@ -319,7 +641,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('own')
   })
 
-  it('holds queued turns paused and steps down full-access to ask when a staged switch commits', async () => {
+  it('steps down full-access to ask before a queued card runs on the switched agent', async () => {
     const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
     rig = current
 
@@ -333,7 +655,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     const runningId = await current.workingSend()
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(1))
     const dispatchBefore = current.dispatch.mock.calls.length
-    const queued = current.send('Do not auto-run on Codex under full-access', 'queue-if-active', {
+    const queued = current.send('Runs on Codex under ask', 'queue-if-active', {
       fence: currentFence(current)
     })
     expect(await queued.result).toMatchObject({ ok: true })
@@ -343,102 +665,69 @@ describe('in-chat harness switching recovery & boundary guards', () => {
       value: { agent: 'codex', applied: 'pending' }
     })
 
+    // No switch hold: the card runs once the switch commits, never under the old full-access.
     await current.settleAccepted(runningId, 'turn-full-access')
-    await eventually(async () => {
-      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    })
-
-    // Permission stepped down to ask and queued turn stays paused with text preserved.
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore)
-    const historyAfterSwitch = await current.host.history({ sessionId: SESSION, direction: 'tail' })
-    expect(historyAfterSwitch.ok).toBe(true)
-    if (historyAfterSwitch.ok) {
-      expect(historyAfterSwitch.page.queuedMessages).toHaveLength(1)
-      expect(historyAfterSwitch.page.queuedMessages?.[0]?.paused).toBe(true)
-      expect(historyAfterSwitch.page.queuedMessages?.[0]?.body.blocks).toEqual([
-        { type: 'text', text: 'Do not auto-run on Codex under full-access' }
-      ])
-    }
-
-    // A brand-new turn sent on the new provider runs immediately and must NOT unpause pre-switch cards.
-    const manualSend = current.send('Check current branch first', undefined, {
-      fence: currentFence(current)
-    })
-    expect(await manualSend.result).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
     expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
-      'Check current branch first'
-    )
-    await current.settleAccepted(manualSend.id, 'turn-codex-manual')
-    expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1)
-
-    // Explicit Send on the paused card dispatches it onto Codex.
-    const [heldDraft] = await current.drafts()
-    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 2))
-    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore + 1]!)).toContain(
-      'Do not auto-run on Codex under full-access'
+      'Runs on Codex under ask'
     )
   })
 
-  it('releases a provider_switch hold when deferred Send is clicked during a running turn', async () => {
-    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+  it('drops a switch staged by an earlier build instead of committing it while switching is unreleased', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      probeOwner: async () => ({ outcome: 'pid-absent' })
+    })
     rig = current
 
-    const runningId = await current.workingSend()
-    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(1))
-    const dispatchBefore = current.dispatch.mock.calls.length
-    const queued = current.send('Deferred send after provider switch', 'queue-if-active', {
-      fence: currentFence(current)
-    })
-    expect(await queued.result).toMatchObject({ ok: true })
-
-    expect(await switchHarness(current, 'codex')).toMatchObject({
+    await current.workingSend()
+    await appendAssistantReply(current, 'Partial output before quit.', 'turn-quit')
+    expect(await switchHarness(current, 'codex', { model: 'gpt-6.2-sol' })).toMatchObject({
       ok: true,
       value: { agent: 'codex', applied: 'pending' }
     })
 
-    await current.settleAccepted(runningId, 'turn-pre-switch')
-    await eventually(async () => {
-      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    })
-    const [heldDraft] = await current.drafts()
-
-    // Start a new Codex turn and change model while running so Send must defer via steerWhenReady.
-    const codexTurnId = await current.workingSend()
+    release.on = false
+    await current.crashRestartHostFromDisk()
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const sent = current.send('Still on Claude', undefined, { fence: currentFence(current) })
+    expect(await sent.result).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
-    const steeringSpy = vi.spyOn(current.adapter, 'captureMessageSteeringInputs').mockReturnValue({
-      kind: 'codex',
-      compiler: {
-        active: { model: 'default' },
-        activeInput: { model: 'default' },
-        defaults: { model: 'gpt-5.4-mini' },
-        models: [],
-        listedServiceTiers: []
-      }
-    })
-    try {
-      const deferredSend = await current.sendNow(heldDraft!.messageId)
-      expect(deferredSend).toMatchObject({
-        ok: true,
-        value: { queued: { messageId: heldDraft!.messageId, state: 'waiting' } }
-      })
-      expect(await current.drafts()).toEqual([
-        { messageId: heldDraft!.messageId, state: 'waiting' }
-      ])
-    } finally {
-      steeringSpy.mockRestore()
-    }
 
-    // Once the active Codex turn finishes, the deferred card dispatches without another click.
-    await current.settleAccepted(codexTurnId, 'turn-codex-active')
-    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 2))
-    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore + 1]!)).toContain(
-      'Deferred send after provider switch'
+    const record = current.store.getRecord(SESSION)
+    expect(record?.provider).toBe('claude')
+    expect(record?.pendingProviderSwitch).toBeUndefined()
+    expect(record?.providerSwitchedAtFence).toBeUndefined()
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!page.ok) {
+      throw new Error('history refused')
+    }
+    expect(
+      page.page.items.some(
+        (item) =>
+          item.body.kind === 'status' &&
+          item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+      )
+    ).toBe(false)
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
+      'Still on Claude'
     )
+
+    const option = await current.host.setOption(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...current.envelope(
+          { key: 'model', value: 'claude-opus-4-8' },
+          'agentSession.setOption',
+          hostTestOperationId()
+        ),
+        expectedRuntimeFence: currentFence(current)
+      },
+      key: 'model',
+      value: 'claude-opus-4-8'
+    })
+    expect(option).toMatchObject({ ok: true })
   })
 })

@@ -18,7 +18,6 @@ import { canOpenMobileBranchCompareDiff } from '../branches/mobile-branch-compar
 import {
   NO_REVIEW_SHEETS,
   reduceReviewSheets,
-  reviewComposer,
   reviewSheetIntents
 } from './diff-actions/mobile-diff-review-sheets'
 import { useMobileDiffReviewInteractions } from './diff-actions/use-mobile-diff-review-interactions'
@@ -77,7 +76,6 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const clearScrollToLine = useCallback(() => setPendingLine(null), [])
   const [sheets, dispatchSheets] = useReducer(reduceReviewSheets, NO_REVIEW_SHEETS)
   const sheetIntents = useMemo(() => reviewSheetIntents(dispatchSheets), [])
-  const composer = reviewComposer(sheets)
   const executionHost = useWorkspaceExecutionHost()
   const noteDraft = useMobileDiffReviewNoteDraft({
     draftKey: workspaceDraftRowKey('reviewNote', { hostId, executionHost, worktreeId }, ''),
@@ -205,7 +203,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet: sheets.requested,
     composerBody,
     setScreenState,
     selectIndex,
@@ -253,7 +251,6 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     actionError,
     busyAction,
     commentsByLine,
-    composer,
     composerBody,
     currentIndex,
     currentItem,

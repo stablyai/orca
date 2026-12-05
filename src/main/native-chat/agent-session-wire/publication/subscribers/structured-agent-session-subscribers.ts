@@ -23,7 +23,6 @@ import { trackSubscriberRetention } from './agent-session-subscriber-retention'
 import { AgentSessionPromptSuggestionDelivery } from './agent-session-prompt-suggestion-delivery'
 import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-delivery'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
-import type { StructuredAgentSessionEphemeralTarget } from '../../journal-ingress/structured-agent-session-ephemeral-publications'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
@@ -192,34 +191,6 @@ export class AgentSessionSubscribers {
       // Checked per subscriber, in case ending one ends another mid fan-out.
       const recipients = [...liveText.liveTextRecipients(group, items.length > 0)]
       recipients.forEach((t) => this.isActive(t) && this.lanes.of(t).liveText(live))
-    }
-  }
-
-  /** The bound event sink's ephemeral publishers for one session. */
-  ephemeralTarget = (sessionId: string): StructuredAgentSessionEphemeralTarget => ({
-    publishPromptSuggestion: (suggestion) => this.promptSuggestions.publish(sessionId, suggestion),
-    publishContextUsage: (usage) => this.contextUsage.publish(sessionId, usage),
-    publishProviderReceived: (clientMessageId) => this.providerReceived(sessionId, clientMessageId)
-  })
-
-  /** In-memory only: a reader that misses it keeps "Sending…" until the echo. Sent bare and at
-   *  once, outside the delivery lane, so it reads no queue, restates no state and splits no
-   *  catch-up; the reader drops the frame after noting it. */
-  private providerReceived(sessionId: string, clientMessageId: string): void {
-    for (const subscriber of this.subscribers(sessionId)) {
-      if (!subscriber.receivesProviderReceipts || !this.isActive(subscriber)) {
-        continue
-      }
-      try {
-        subscriber.emit({
-          type: 'batch',
-          sessionId,
-          batch: emptyAgentSessionBatch(subscriber.cursor),
-          providerReceived: clientMessageId
-        })
-      } catch (error) {
-        this.fail(subscriber, error)
-      }
     }
   }
 

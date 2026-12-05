@@ -43,8 +43,7 @@ export function BotItemQuestionLines({
   byOrder,
   ended = null,
   onShowLive,
-  actions,
-  className
+  actions
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -63,8 +62,6 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
-  /** Its spacing from the body above; by default a gap under a body. */
-  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = actions?.steps?.askId === askId ? actions.steps : null
@@ -86,7 +83,7 @@ export function BotItemQuestionLines({
     return words ? { words, markdown: false } : null
   })
   const answered = lines.map((line) => line?.words ?? null)
-  const spacing = className ?? (shape.body.trim() ? 'mt-4' : undefined)
+  const spacing = shape.body.trim() ? 'mt-4' : undefined
   if (waiting && several && steps && actions) {
     return (
       <div data-bot-item-question="waiting" className={spacing}>

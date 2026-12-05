@@ -7,13 +7,23 @@ export class DaemonRouterRetirement {
   spawnInFlight = 0
   private retirementAttempted = false
   private retired = false
-  private idleRetirementPromise: Promise<DaemonIdleRetirementResult> | null = null
+  private idleRetirement: {
+    expected: ReadonlyMap<DaemonPtyAdapter, string | null> | undefined
+    canDispatch: (() => boolean) | undefined
+    request: Promise<DaemonIdleRetirementResult>
+    releaseRequested: boolean
+  } | null = null
 
   constructor(private readonly allAdapters: () => DaemonPtyAdapter[]) {}
 
   /** Reopens a fence left by an attempt that did not retire every generation. */
   releaseFence(): void {
-    if (this.idleRetirementPromise || this.retired) {
+    if (this.retired) {
+      return
+    }
+    if (this.idleRetirement) {
+      // A newer caller can refuse before the in-flight dispatch settles.
+      this.idleRetirement.releaseRequested = true
       return
     }
     this.admissionClosed = false
@@ -22,21 +32,47 @@ export class DaemonRouterRetirement {
     }
   }
 
-  async requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
-    if (this.idleRetirementPromise) {
-      return this.idleRetirementPromise
+  async requestIdleRetirement(
+    expected?: ReadonlyMap<DaemonPtyAdapter, string | null>,
+    canDispatch?: () => boolean
+  ): Promise<DaemonIdleRetirementResult> {
+    const pending = this.idleRetirement
+    if (pending) {
+      if (
+        canDispatch !== pending.canDispatch ||
+        expected?.size !== pending.expected?.size ||
+        (expected &&
+          [...expected].some(
+            ([adapter, instance]) => pending.expected?.get(adapter) !== instance
+          )) ||
+        canDispatch?.() === false
+      ) {
+        return { state: 'unverifiable' }
+      }
+      const result = await pending.request
+      return result.state === 'retiring' && canDispatch?.() === false
+        ? { state: 'unverifiable' }
+        : result
     }
     this.admissionClosed = true
-    const request = this.finishIdleRetirementRequest().finally(() => {
-      if (this.idleRetirementPromise === request) {
-        this.idleRetirementPromise = null
+    const cohort = expected && new Map(expected)
+    const request = this.finishIdleRetirementRequest(cohort, canDispatch).finally(() => {
+      const pending = this.idleRetirement
+      if (pending?.request === request) {
+        this.idleRetirement = null
+        if (pending.releaseRequested) {
+          this.releaseFence()
+        }
       }
     })
-    this.idleRetirementPromise = request
+    this.idleRetirement = { expected: cohort, canDispatch, request, releaseRequested: false }
     return request
   }
 
-  private async finishIdleRetirementRequest(): Promise<DaemonIdleRetirementResult> {
+  private async finishIdleRetirementRequest(
+    expected: ReadonlyMap<DaemonPtyAdapter, string | null> | undefined,
+    canDispatch?: () => boolean
+  ): Promise<DaemonIdleRetirementResult> {
     const adapters = this.allAdapters()
     if (this.spawnInFlight > 0) {
       this.admissionClosed = this.retirementAttempted
@@ -70,9 +106,44 @@ export class DaemonRouterRetirement {
         ...(!this.retirementAttempted ? { admissionReopened: true as const } : {})
       }
     }
+    if (
+      (canDispatch && !canDispatch()) ||
+      (expected &&
+        (adapters.length !== expected.size ||
+          adapters.some(
+            (adapter) =>
+              !expected.get(adapter) ||
+              expected.get(adapter) !== adapter.getDaemonIdentity()?.launchNonce
+          )))
+    ) {
+      this.admissionClosed = this.retirementAttempted
+      return { state: 'unverifiable' }
+    }
     this.retirementAttempted = true
-    const results = await Promise.all(adapters.map((adapter) => adapter.requestIdleRetirement()))
+    const results = await Promise.all(
+      adapters.map((adapter) =>
+        adapter.requestIdleRetirement(expected?.get(adapter) ?? undefined, canDispatch)
+      )
+    )
     if (results.every((result) => result.state === 'retiring')) {
+      const current = this.allAdapters()
+      const counted = new Set(adapters)
+      if (
+        current.length !== counted.size ||
+        current.some((adapter) => {
+          if (!counted.has(adapter) || !adapter.hasRetiredForIdle()) {
+            return true
+          }
+          if (!expected) {
+            return false
+          }
+          const identity =
+            adapter.getDaemonIdentity() ?? adapter.getLastAuthenticatedDaemonIdentity()
+          return identity?.launchNonce !== expected.get(adapter)
+        })
+      ) {
+        return { state: 'unverifiable' }
+      }
       this.retired = true
       return { state: 'retiring' }
     }

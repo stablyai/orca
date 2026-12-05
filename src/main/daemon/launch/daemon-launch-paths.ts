@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -58,40 +59,40 @@ export function daemonLogArgs(): string[] {
 export const DAEMON_SOCKET_PROBE_TIMEOUT_MS = 1_000
 
 // A connection proves reachability; authentication and health need separate checks.
-export function probeDaemonSocket(
+export async function probeDaemonSocket(
   socketPath: string,
   timeoutMs = DAEMON_SOCKET_PROBE_TIMEOUT_MS
 ): Promise<boolean> {
-  let resolve!: (alive: boolean) => void
-  const promise = new Promise<boolean>((settle) => {
-    resolve = settle
+  if (process.platform !== 'win32') {
+    try {
+      await access(socketPath)
+    } catch {
+      return false
+    }
+  }
+  return new Promise<boolean>((resolve) => {
+    const socket = connect({ path: socketPath })
+    let settled = false
+    let timer: ReturnType<typeof setTimeout>
+    const finish = (alive: boolean, destroy = false): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      socket.removeListener('connect', onConnect)
+      socket.removeListener('error', onError)
+      if (destroy) {
+        socket.destroy()
+      }
+      resolve(alive)
+    }
+    const onConnect = (): void => finish(true, true)
+    const onError = (): void => finish(false)
+    timer = setTimeout(() => finish(false, true), timeoutMs)
+    socket.on('connect', onConnect)
+    socket.on('error', onError)
   })
-  if (process.platform !== 'win32' && !existsSync(socketPath)) {
-    resolve(false)
-    return promise
-  }
-  const socket = connect({ path: socketPath })
-  let settled = false
-  let timer: ReturnType<typeof setTimeout>
-  const finish = (alive: boolean, destroy = false): void => {
-    if (settled) {
-      return
-    }
-    settled = true
-    clearTimeout(timer)
-    socket.removeListener('connect', onConnect)
-    socket.removeListener('error', onError)
-    if (destroy) {
-      socket.destroy()
-    }
-    resolve(alive)
-  }
-  const onConnect = (): void => finish(true, true)
-  const onError = (): void => finish(false)
-  timer = setTimeout(() => finish(false, true), timeoutMs)
-  socket.on('connect', onConnect)
-  socket.on('error', onError)
-  return promise
 }
 
 // Require the startup deadline: client defaults exceed the recovery budget.

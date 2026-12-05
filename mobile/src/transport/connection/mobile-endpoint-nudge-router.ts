@@ -17,7 +17,7 @@ export class MobileEndpointNudgeRouter {
       controller: RelayReconnectController
       isStopped: () => boolean
       isForeground: () => boolean
-      setForeground: (foreground: boolean) => void
+      setForeground: (foreground: boolean, fromBackground?: boolean) => void
       scheduleDirectProbe: () => void
       readLocalNetwork: () => Promise<string | null>
       onNetworkChange: () => void
@@ -45,7 +45,7 @@ export class MobileEndpointNudgeRouter {
       if (reason === 'network-change') {
         return
       }
-      args.setForeground(true)
+      args.setForeground(true, reason === 'app-resume')
     }
     args.controller.handleActiveNudge(args.logical, reason)
     if (reason !== 'network-change') {

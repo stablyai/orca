@@ -37,9 +37,7 @@ export const newUserHidesOptInOnlyExperiments = defineFixture({
 const optedInSettings = {
   ...getDefaultSettings('/home/test'),
   experimentalAgentDashboardPopout: true,
-  experimentalTerminalAttention: true,
-  worktreeCardStyleInSettings: true,
-  experimentalWorktreeCardV2: false
+  experimentalTerminalAttention: true
 }
 
 /** A user who already turned both on keeps both rows. */
@@ -47,6 +45,19 @@ export const optedInKeepsOptInOnlyExperiments = defineFixture({
   width: 760,
   store: { settings: optedInSettings },
   render: () => <Pane settings={optedInSettings} />
+})
+
+const optedOutAfterEnablingSettings = {
+  ...getDefaultSettings('/home/test'),
+  experimentalAgentDashboardPopout: false,
+  experimentalAgentDashboardEverEnabled: true
+}
+
+/** Opted out after enabling: the Agent Dashboard row stays findable. */
+export const optedOutAfterEnablingKeepsOptInOnlyExperiments = defineFixture({
+  width: 760,
+  store: { settings: optedOutAfterEnablingSettings },
+  render: () => <Pane settings={optedOutAfterEnablingSettings} />
 })
 
 const railOffSettings = {

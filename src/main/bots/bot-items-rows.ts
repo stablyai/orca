@@ -1,5 +1,6 @@
 // Item rows as SQLite holds them, read loosely: a field a later build wrote, or one it can't read,
 // falls back instead of throwing.
+import { resolve } from 'node:path'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import {
   BOT_ITEM_EVENT_KINDS,
@@ -15,6 +16,7 @@ import type {
   BotItemEventRecord,
   BotItemLinkRecord,
   BotItemMadeBy,
+  BotItemReassignTarget,
   BotItemRecord,
   BotItemSource
 } from './bot-items-schema'
@@ -85,9 +87,25 @@ function actorOf(value: unknown): BotItemActor {
   }
   if (fields?.kind === 'owner') {
     const device = str(fields.device)
-    return device ? { kind: 'owner', device } : { kind: 'owner' }
+    const person = record(fields.person)
+    const accountId = str(person?.accountId)
+    const name = str(person?.name)
+    return {
+      kind: 'owner',
+      ...(device ? { device } : {}),
+      ...(accountId && name ? { person: { accountId, name } } : {})
+    }
   }
   return { kind: 'orca', why: str(fields?.why) ?? 'orca' }
+}
+
+function accountsOf(value: unknown): readonly string[] | null {
+  if (!Array.isArray(value)) {
+    return null
+  }
+  const accounts = value.filter((entry): entry is string => typeof entry === 'string' && !!entry)
+  // A row naming no account is no one's, never the owner's.
+  return accounts
 }
 
 export function itemRecordOf(row: SqliteRow): BotItemRecord {
@@ -95,9 +113,12 @@ export function itemRecordOf(row: SqliteRow): BotItemRecord {
     uid: text(row, 'uid'),
     number: integer(row, 'number'),
     ownerBotId: text(row, 'owner_bot_id'),
+    assigneeKind: row.assignee_kind === 'owner' ? 'owner' : null,
+    reassignEvent: optionalInteger(row, 'reassign_event'),
     chatId: text(row, 'chat_id'),
     source: sourceOf(json(row, 'source')),
     madeBy: madeByOf(json(row, 'made_by')),
+    actsForAccounts: accountsOf(json(row, 'acts_for_accounts')),
     title: text(row, 'title'),
     description: optionalText(row, 'description'),
     doneMeans: optionalText(row, 'done_means'),
@@ -148,4 +169,27 @@ export function eventViewOf(event: BotItemEventRecord): BotItemEvent {
     data: event.data,
     at: event.createdAt
   }
+}
+
+export function relativeFileLinkResolutions(links: readonly BotItemLinkRecord[], folder: string) {
+  return links
+    .filter((l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref))
+    .map((l) => ({ oldRef: l.ref, nextRef: resolve(folder, l.ref), addedEvent: l.addedEvent }))
+}
+
+export function reassignEventData(
+  item: BotItemRecord,
+  target: BotItemReassignTarget,
+  fromBotName?: string | null,
+  note?: string
+): Record<string, unknown> {
+  const from =
+    item.assigneeKind === 'owner'
+      ? { kind: 'owner' }
+      : { kind: 'bot', botId: item.ownerBotId, name: fromBotName ?? null }
+  const to =
+    target.kind === 'owner'
+      ? { kind: 'owner' }
+      : { kind: 'bot', botId: target.botId, name: target.name }
+  return note ? { from, to, note } : { from, to }
 }

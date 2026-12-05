@@ -2,6 +2,7 @@ import { Gauge, RefreshCw } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Animated as ScrollAnimated, Pressable, Text, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
+import { ProviderBalanceRows } from '../../accounts/usage/ProviderBalanceRows'
 import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
 import { hasRenderableUsage } from '../../accounts/usage/usage-selectors'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
@@ -343,6 +344,9 @@ function UsageCard(props: {
             reducedMotion={props.reducedMotion}
           />
         ))}
+        {windows.length === 0 && card.limits?.prepaidBalance ? (
+          <ProviderBalanceRows balance={card.limits.prepaidBalance} />
+        ) : null}
         {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
         {card.limits?.error && (card.metered || !card.managedProvider) ? (
           <View style={styles.statusNote}>
