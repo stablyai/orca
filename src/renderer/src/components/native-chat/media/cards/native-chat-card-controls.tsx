@@ -73,15 +73,13 @@ function NativeChatCardButton({ component, scope }: NativeChatCardNodeProps): Re
             ? 'outline'
             : (BUTTON_VARIANT[String(component.variant)] ?? 'outline')
       }
-      disabled={!render.act || render.sending || failed.length > 0 || spent}
+      // The pick stays drawn at full strength; the card refuses a second send either way.
+      disabled={!render.act || render.sending || failed.length > 0 || (spent && !chosen)}
       title={failed[0]}
       aria-label={label && label !== text ? label : undefined}
       aria-pressed={sends && render.chosen !== null ? chosen : undefined}
-      onClick={(event) => render.act?.(component, scope, text, event)}
-      className={cn(
-        'max-w-full self-start whitespace-normal [overflow-wrap:anywhere]',
-        chosen && 'disabled:opacity-100'
-      )}
+      onClick={spent ? undefined : (event) => render.act?.(component, scope, text, event)}
+      className="max-w-full self-start whitespace-normal [overflow-wrap:anywhere]"
     >
       {chosen ? <Check aria-hidden className="size-3.5" /> : null}
       {text}
