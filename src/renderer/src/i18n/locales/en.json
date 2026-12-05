@@ -10249,9 +10249,6 @@
           "515baa0f5c": "Screen recording"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Keeps a pane-level highlight visible after terminal bell or agent-completion events until you interact with that pane. Experimental while we tune the signal.",
-          "ec897e8d89": "Terminal attention",
-          "88b7613afb": "Persistent pane highlight for terminal bell and agent-completion events.",
           "agentHibernation": {
             "copy": "Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again. Agent sleep preserves launch options for agents started by Orca. Manually started agents may resume with your current Orca defaults. Experimental while we tune the safety model.",
             "description": "Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again.",
@@ -12472,17 +12469,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "unread",
-            "f10d307468": "completion",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notification",
-            "8facf10138": "bell",
-            "edc49480a1": "pane",
-            "268e99d957": "highlight",
-            "01567f19ca": "attention",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Persistent pane highlight for terminal bell and agent-completion events.",
-            "9e4ddf776d": "Terminal attention",
             "agentHibernation": {
               "agent": "agent",
               "agents": "agents",
