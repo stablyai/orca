@@ -98,9 +98,10 @@ it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s'
   if (state === 'stop_unknown') {
     db.markWorkerStopUnknown(dispatch.id, 'stop unproven')
   }
+  let waitingForMail = state === 'stop_unknown'
   const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
   const watch = new ChatWorkerModelWait(
-    { getDb: () => db, notify: () => {}, isWaitingForMail: () => state === 'stop_unknown' },
+    { getDb: () => db, notify: () => {}, isWaitingForMail: () => waitingForMail },
     {
       observe: (_sessionId, listener) => {
         feed.onItems = listener
@@ -141,4 +142,12 @@ it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s'
   expect(ownershipReads).toHaveBeenCalledTimes(2)
   expect(stopReads).toHaveBeenCalledTimes(2)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toEqual([])
+
+  db.transitionLifecycle({ entity: 'worker', id: dispatch.id, from: state, to: 'ready' })
+  waitingForMail = false
+  publish('tool-2', tool)
+  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  expect(db.getUnreadRunMailbox(run.id, 100, ['escalation']).map(({ subject }) => subject)).toEqual(
+    ['Worker tool has gone quiet']
+  )
 })

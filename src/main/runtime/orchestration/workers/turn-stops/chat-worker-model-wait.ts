@@ -132,10 +132,11 @@ export class ChatWorkerModelWait {
     }
   }
 
-  private recordActivity(watch: Watch): void {
+  private recordActivity(watch: Watch, workContinued = false): void {
     watch.activityAt = this.now()
     watch.lastRetry = undefined
     watch.quietReported = false
+    watch.stopSuppressed &&= !workContinued
     clearChatWorkerModelWaitStalls(watch)
   }
 
@@ -148,6 +149,7 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
+    const hadTools = watch.tools.size > 0
     if (!items) {
       watch.seeding = true
       watch.turnItemId = undefined
@@ -191,6 +193,10 @@ export class ChatWorkerModelWait {
         }
       }
     }
+    if (hadTools && watch.tools.size === 0) {
+      watch.cancelTimer?.()
+      watch.cancelTimer = undefined
+    }
     this.schedule(sessionId, watch)
   }
 
@@ -218,7 +224,7 @@ export class ChatWorkerModelWait {
           (inTurn && tool.name !== 'wait_agent') ||
           (agentId && tool.waitingFor?.includes(agentId))
         ) {
-          this.recordActivity(watch)
+          this.recordActivity(watch, true)
           return
         }
       }
@@ -249,7 +255,11 @@ export class ChatWorkerModelWait {
         watch.tools.set(itemId, { name: body.name })
       }
     }
-    this.recordActivity(watch)
+    this.recordActivity(
+      watch,
+      (body.kind === 'message' && body.role === 'assistant') ||
+        (body.kind === 'tool-call' && body.state === 'running')
+    )
   }
 
   private schedule(sessionId: string, watch: Watch): void {

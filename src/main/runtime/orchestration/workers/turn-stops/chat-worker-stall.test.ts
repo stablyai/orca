@@ -244,7 +244,9 @@ it('suppresses a quiet tool while ask waits on its question and resumes after th
 it('shows the stall in worker status only while the silence lasts', async () => {
   const worker = chatWorker()
   const { dispatchId, watch } = worker
+  await vi.advanceTimersByTimeAsync(9 * MINUTE)
   worker.write('tool-1', { ...toolCall('running'), name: 'apply_patch' })
+  await vi.advanceTimersByTimeAsync(2 * MINUTE)
   worker.write('tool-1', { kind: 'diff', path: 'app.ts', patch: output })
   const since = Date.now()
   await vi.advanceTimersByTimeAsync(9 * MINUTE)
@@ -425,12 +427,17 @@ it.each([false, true])(
       turnScope: { kind: 'turn', turnItemId: turn.itemId }
     } as const
     await session.journal.appendItem(toolKey, tool, toolContext)
+    await session.journal.appendItem(
+      { provider: 'codex', threadId: 'helper', turnId: 'helper-turn', ordinal: 0 },
+      { kind: 'turn', turnId: 'helper-turn', state: 'running' },
+      { ...turnContext, agentId: 'helper' }
+    )
     setStructuredAgentSessionHost(rig.host)
     const readRunningTurn = session.journal.reads.runningTurn
     const running = vi
       .spyOn(session.journal.reads, 'runningTurn')
-      .mockImplementationOnce(async (signal) => {
-        const result = await readRunningTurn(signal)
+      .mockImplementationOnce(async (options) => {
+        const result = await readRunningTurn(options)
         await session.journal.appendItem(toolKey, { ...tool, output }, toolContext)
         await session.journal.appendItem(
           turnKey,

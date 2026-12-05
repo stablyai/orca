@@ -154,9 +154,10 @@ export type AgentSessionJournalReads = {
   receiptFor(clientMessageId: string): Promise<AgentJournalAcceptanceReceipt | null>
   pendingSubmissions(): Promise<AgentJournalSubmission[]>
   lastProviderActivityAt(fence: number): Promise<number | undefined>
-  runningTurn(
+  runningTurn(options?: {
     signal?: AbortSignal
-  ): Promise<{ item: AgentJournalRenderItem; turnId: string } | null>
+    root?: true
+  }): Promise<{ item: AgentJournalRenderItem; turnId: string } | null>
   newestTurn(): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>

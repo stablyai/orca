@@ -31,7 +31,7 @@ export const hostJournal: ChatModelWaitJournal = {
       seed = current
       const { signal } = current.abort
       try {
-        const running = await journal.reads.runningTurn(signal)
+        const running = await journal.reads.runningTurn({ signal, root: true })
         if (signal.aborted) {
           return
         }
