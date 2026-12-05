@@ -1,14 +1,15 @@
 // Groups compact root journal items into digest-backed turns bounded past prior-provider history.
 
 import { setImmediate } from 'node:timers/promises'
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
-import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   digestAntigravityText,
-  normalizeAntigravityText,
-  stripRecognizedOrcaWrappers,
+  normalizeAntigravityText
+} from './antigravity-transcript-prompt-digests'
+import {
+  maxJournalPosition,
+  minJournalPosition,
+  positionOfJournalItem,
   type AntigravityJournalTurn,
   type PositionedJournalItem
 } from './antigravity-transcript-turn-matching'
@@ -42,100 +43,56 @@ export type CompactRootJournalItem =
       orcaClientMessageId?: string
     }
 
-/** Reads a consistent journal snapshot via optimistic cursor bracketing without holding `readInOrder`. */
-export async function captureOptimisticJournalSnapshot<View>(
-  history: StructuredAgentSessionHistoryJournal,
-  read: (physicalCursor: AgentJournalCursor) => Promise<View>,
-  signal: AbortSignal
-): Promise<View & { physicalCursor: AgentJournalCursor }> {
-  signal.throwIfAborted()
-  const physicalCursor = await history.reads.physicalCursor(signal)
-  signal.throwIfAborted()
-  const view = await read(physicalCursor)
-  signal.throwIfAborted()
-  const after = await history.reads.physicalCursor(signal)
-  if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
-    throw new Error('stale-history')
-  }
-  return { ...view, physicalCursor }
+type CompactTurnItem = Extract<CompactRootJournalItem, { kind: 'turn' }>
+
+type JournalTurnBuilder = {
+  userItemId: string | null
+  userText: string
+  hasNonText: boolean
+  hasTurnRow: boolean
+  turnOutcomeUnsettled: boolean
+  importedOnly: boolean
+  ignoredCompact: boolean
+  assistantTexts: string[]
+  startPosition: PositionedJournalItem
+  endPosition: PositionedJournalItem
+  turnItemIds: Set<string>
 }
 
-export function classifyAntigravityTurnOwnership(
-  turnId: string,
-  parsedId: ReturnType<typeof parseAgentJournalItemKey>,
-  namespacePrefix: string
-): 'own' | 'foreign' | 'minted' {
-  if (
-    turnId.startsWith(namespacePrefix) ||
-    (parsedId?.provider === 'legacy' &&
-      parsedId.agent === 'antigravity' &&
-      parsedId.recordId.startsWith(`turn-lifecycle:${namespacePrefix}`))
-  ) {
-    return 'own'
-  }
-  if (
-    parsedId?.provider === 'legacy' &&
-    parsedId.agent === 'antigravity' &&
-    turnId.startsWith('m:')
-  ) {
-    return 'minted'
-  }
-  return 'foreign'
+function isFoldableSelfOpenedTurn(
+  turn: CompactTurnItem | undefined,
+  floor: PositionedJournalItem | null,
+  userScopedTurnIds: ReadonlySet<string>
+): turn is CompactTurnItem {
+  return (
+    turn !== undefined &&
+    !turn.commandTurn &&
+    turn.ownership !== 'foreign' &&
+    (!floor || compareAgentJournalItems(turn, floor) > 0) &&
+    (turn.userItemId === turn.itemId ||
+      (turn.userItemId === undefined && !userScopedTurnIds.has(turn.itemId)))
+  )
 }
 
-export function isForeignAntigravityMessage(
-  parsedId: ReturnType<typeof parseAgentJournalItemKey>,
-  sessionId: string,
-  providerSessionId: string,
-  namespacePrefix: string
-): boolean {
-  if (!parsedId || parsedId.provider === 'orca') {
-    return false
+function attachTurnToBuilder(
+  target: JournalTurnBuilder,
+  turnItemId: string,
+  turn: PositionedJournalItem | undefined,
+  turnForTurnItemId: Map<string, JournalTurnBuilder>
+): void {
+  target.turnItemIds.add(turnItemId)
+  target.importedOnly = false
+  turnForTurnItemId.set(turnItemId, target)
+  if (turn) {
+    target.startPosition = minJournalPosition(target.startPosition, turn)
+    target.endPosition = maxJournalPosition(target.endPosition, turn)
   }
-  if (parsedId.provider !== 'legacy' || parsedId.agent !== 'antigravity') {
-    return true
-  }
-  const { recordId } = parsedId
-  if (
-    recordId.startsWith('item:p:') ||
-    recordId.startsWith('frame:p:') ||
-    recordId.startsWith('turn-lifecycle:p:')
-  ) {
-    const providerPart = recordId.slice(recordId.indexOf(':') + 1)
-    return !providerPart.startsWith(namespacePrefix)
-  }
-  if (
-    recordId.startsWith('item:m:') ||
-    recordId.startsWith('frame:m:') ||
-    recordId.startsWith('turn-lifecycle:m:')
-  ) {
-    return false
-  }
-  return parsedId.sessionId !== providerSessionId && parsedId.sessionId !== sessionId
-}
-
-export function positionOfJournalItem(item: PositionedJournalItem): PositionedJournalItem {
-  return { sequence: item.sequence, sequenceIndex: item.sequenceIndex ?? 0 }
-}
-
-export function minJournalPosition(
-  a: PositionedJournalItem,
-  b: PositionedJournalItem
-): PositionedJournalItem {
-  return compareAgentJournalItems(a, b) <= 0 ? positionOfJournalItem(a) : positionOfJournalItem(b)
-}
-
-export function maxJournalPosition(
-  a: PositionedJournalItem,
-  b: PositionedJournalItem
-): PositionedJournalItem {
-  return compareAgentJournalItems(a, b) >= 0 ? positionOfJournalItem(a) : positionOfJournalItem(b)
 }
 
 export async function buildAntigravityJournalTurns(input: {
   rootItems: readonly CompactRootJournalItem[]
-  turnById: ReadonlyMap<string, Extract<CompactRootJournalItem, { kind: 'turn' }>>
-  turnByUserItemId: ReadonlyMap<string, Extract<CompactRootJournalItem, { kind: 'turn' }>>
+  turnById: ReadonlyMap<string, CompactTurnItem>
+  turnByUserItemId: ReadonlyMap<string, CompactTurnItem>
   commandTurnItemIds: ReadonlySet<string>
   rejectedSubmissionIds: ReadonlySet<string>
   queuedSubmissionIds: ReadonlySet<string>
@@ -157,17 +114,19 @@ export async function buildAntigravityJournalTurns(input: {
       ) {
         continue
       }
-      if (item.kind === 'turn' && !item.commandTurn && item.ownership === 'own') {
-        const opener = item.userItemId ? itemsById.get(item.userItemId) : undefined
-        const start = opener ? minJournalPosition(opener, item) : positionOfJournalItem(item)
+      const start =
+        item.kind === 'turn' && !item.commandTurn && item.ownership === 'own'
+          ? (() => {
+              const opener = item.userItemId ? itemsById.get(item.userItemId) : undefined
+              return opener ? minJournalPosition(opener, item) : positionOfJournalItem(item)
+            })()
+          : item.kind === 'message' && item.ownLegacyStep
+            ? positionOfJournalItem(item)
+            : null
+      if (start) {
         firstOwnAfterBoundary = firstOwnAfterBoundary
           ? minJournalPosition(firstOwnAfterBoundary, start)
           : start
-      } else if (item.kind === 'message' && item.ownLegacyStep) {
-        const pos = positionOfJournalItem(item)
-        firstOwnAfterBoundary = firstOwnAfterBoundary
-          ? minJournalPosition(firstOwnAfterBoundary, pos)
-          : pos
       }
     }
     if (!firstOwnAfterBoundary) {
@@ -182,17 +141,22 @@ export async function buildAntigravityJournalTurns(input: {
       : candidateFloor
   }
 
-  const builders: {
-    userItemId: string | null
-    userText: string
-    hasNonText: boolean
-    turnOutcomeUnsettled: boolean
-    assistantTexts: string[]
-    startPosition: PositionedJournalItem
-    endPosition: PositionedJournalItem
-    turnItemIds: Set<string>
-  }[] = []
-  const turnForTurnItemId = new Map<string, (typeof builders)[number]>()
+  const builders: JournalTurnBuilder[] = []
+  const turnForTurnItemId = new Map<string, JournalTurnBuilder>()
+  const userScopedTurnIds = new Set<string>()
+  for (const item of input.rootItems) {
+    if (
+      item.kind === 'message' &&
+      item.role === 'user' &&
+      !item.command &&
+      item.scopedTurnId &&
+      !input.commandTurnItemIds.has(item.scopedTurnId) &&
+      !input.rejectedSubmissionIds.has(item.itemId) &&
+      !input.queuedSubmissionIds.has(item.itemId)
+    ) {
+      userScopedTurnIds.add(item.scopedTurnId)
+    }
+  }
 
   for (let index = 0; index < input.rootItems.length; index++) {
     const item = input.rootItems[index]!
@@ -202,8 +166,19 @@ export async function buildAntigravityJournalTurns(input: {
     ) {
       continue
     }
+    if (item.kind === 'turn') {
+      // Fold unprompted / background-wakeup turns into the preceding kept turn to match agy's transcript.
+      const preceding = builders.findLast((builder) => !builder.ignoredCompact)
+      if (
+        isFoldableSelfOpenedTurn(item, conversationFloorPosition, userScopedTurnIds) &&
+        !turnForTurnItemId.has(item.itemId) &&
+        preceding
+      ) {
+        attachTurnToBuilder(preceding, item.itemId, item, turnForTurnItemId)
+      }
+      continue
+    }
     if (
-      item.kind !== 'message' ||
       (item.scopedTurnId && input.commandTurnItemIds.has(item.scopedTurnId)) ||
       input.rejectedSubmissionIds.has(item.itemId) ||
       input.queuedSubmissionIds.has(item.itemId)
@@ -214,14 +189,27 @@ export async function buildAntigravityJournalTurns(input: {
       if (item.command) {
         continue
       }
+      const scopedCandidate = item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined
+      // A prompt submitted while a self-opened wakeup turn is open must not claim that wakeup turn.
       const associated =
         input.turnByUserItemId.get(item.itemId) ??
-        (item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined)
-      const entry = {
+        (scopedCandidate &&
+        !turnForTurnItemId.has(scopedCandidate.itemId) &&
+        scopedCandidate.userItemId !== scopedCandidate.itemId
+          ? scopedCandidate
+          : undefined)
+      const ignoredCompact =
+        item.ownLegacyStep &&
+        associated === undefined &&
+        normalizeAntigravityText(item.text) === '/compact'
+      const entry: JournalTurnBuilder = {
         userItemId: item.itemId,
         userText: item.text,
         hasNonText: item.hasNonText,
+        hasTurnRow: associated !== undefined,
         turnOutcomeUnsettled: associated?.unsettled ?? false,
+        importedOnly: item.ownLegacyStep && associated === undefined,
+        ignoredCompact,
         assistantTexts: [],
         startPosition: associated
           ? minJournalPosition(item, associated)
@@ -237,17 +225,25 @@ export async function buildAntigravityJournalTurns(input: {
       }
     } else {
       let target = item.scopedTurnId ? turnForTurnItemId.get(item.scopedTurnId) : undefined
-      // Never attach a turn-scoped assistant message from a different turn onto an earlier kept turn.
+      const scopedTurn = item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined
+      // Fold unprompted / background-wakeup replies into the preceding turn, keeping different user-opened turns isolated.
       if (!target && !item.scopedTurnId) {
         target = builders.at(-1)
+      } else if (
+        !target &&
+        isFoldableSelfOpenedTurn(scopedTurn, conversationFloorPosition, userScopedTurnIds)
+      ) {
+        target = builders.findLast((builder) => !builder.ignoredCompact)
       }
       if (!target) {
-        const scopedTurn = item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined
         target = {
           userItemId: null,
           userText: '',
           hasNonText: false,
+          hasTurnRow: scopedTurn !== undefined,
           turnOutcomeUnsettled: scopedTurn?.unsettled ?? false,
+          importedOnly: item.ownLegacyStep && !item.scopedTurnId,
+          ignoredCompact: false,
           assistantTexts: [],
           startPosition: scopedTurn
             ? minJournalPosition(scopedTurn, item)
@@ -262,7 +258,9 @@ export async function buildAntigravityJournalTurns(input: {
           turnForTurnItemId.set(item.scopedTurnId, target)
         }
       } else if (item.scopedTurnId) {
-        target.turnItemIds.add(item.scopedTurnId)
+        attachTurnToBuilder(target, item.scopedTurnId, scopedTurn, turnForTurnItemId)
+      } else if (!item.ownLegacyStep) {
+        target.importedOnly = false
       }
       if (item.text.length > 0) {
         target.assistantTexts.push(item.text)
@@ -278,21 +276,30 @@ export async function buildAntigravityJournalTurns(input: {
 
   return {
     conversationFloorPosition,
-    journalTurns: builders.map((entry) => {
-      const joinedAssist = normalizeAntigravityText(entry.assistantTexts.join('\n'))
-      const strippedUser = stripRecognizedOrcaWrappers(entry.userText)
-      return {
-        userItemId: entry.userItemId,
-        userTextDigest: entry.userItemId !== null ? digestAntigravityText(strippedUser) : null,
-        userTextEmpty: strippedUser.length === 0,
-        hasNonText: entry.hasNonText,
-        turnOutcomeUnsettled: entry.turnOutcomeUnsettled,
-        hasAssistText: joinedAssist.length > 0,
-        assistTextDigest: joinedAssist.length > 0 ? digestAntigravityText(joinedAssist) : null,
-        startPosition: entry.startPosition,
-        endPosition: entry.endPosition,
-        turnItemIds: entry.turnItemIds
-      }
-    })
+    // Drop adopted/imported `/compact` turns symmetrically with `readAntigravityTranscriptTurns`.
+    journalTurns: builders
+      .filter((entry) => !entry.ignoredCompact)
+      .map((entry) => {
+        const joinedAssist = normalizeAntigravityText(entry.assistantTexts.join('\n'))
+        const normalizedUser = normalizeAntigravityText(entry.userText)
+        const hasAssistText = joinedAssist.length > 0
+        const importedOnly = entry.importedOnly && entry.turnItemIds.size === 0
+        const turnOutcomeUnsettled =
+          entry.turnOutcomeUnsettled || (!importedOnly && !entry.hasTurnRow && !hasAssistText)
+        return {
+          userItemId: entry.userItemId,
+          userTextDigest: entry.userItemId !== null ? digestAntigravityText(normalizedUser) : null,
+          userTextLength: normalizedUser.length,
+          userTextEmpty: normalizedUser.length === 0,
+          hasNonText: entry.hasNonText,
+          turnOutcomeUnsettled,
+          importedOnly,
+          hasAssistText,
+          assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,
+          startPosition: entry.startPosition,
+          endPosition: entry.endPosition,
+          turnItemIds: entry.turnItemIds
+        }
+      })
   }
 }
