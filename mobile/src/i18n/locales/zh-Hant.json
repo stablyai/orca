@@ -5266,7 +5266,12 @@
       "status": "狀態",
       "team": "團隊",
       "updated": "更新時間",
-      "updatedSortDescription": "最新活動優先"
+      "updatedSortDescription": "最新活動優先",
+      "giteaOpenDescription": "開放的議題與 PR",
+      "giteaAssignedDescription": "指派給你的開放議題與 PR",
+      "giteaCreatedDescription": "由你建立的開放議題與 PR",
+      "giteaClosedDescription": "已關閉的議題與 PR",
+      "giteaDescription": "議題與 PR"
     },
     "pickerProjection": {
       "allRepos": "所有存放庫",
@@ -5432,7 +5437,8 @@
       "noGitLabTasks": "沒有 GitLab 任務",
       "noJiraTasks": "沒有 Jira 任務",
       "noLinearTasks": "沒有 Linear 任務",
-      "reportedSubtitle": "你回報的未解決議題"
+      "reportedSubtitle": "你回報的未解決議題",
+      "noGiteaTasks": "沒有 Gitea 任務"
     },
     "tasksCreateDrawers": {
       "connect": "連線",
@@ -5536,6 +5542,9 @@
     "trackerAccount": {
       "destinationChanged": "儲存此帳號的電腦已變更。請重新開啟設定以確認新目標。",
       "destinationUnconfirmed": "無法確認由哪台電腦儲存此帳號。請重新連線後再試一次。"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "無法載入 Gitea 任務"
     }
   },
   "terminal": {

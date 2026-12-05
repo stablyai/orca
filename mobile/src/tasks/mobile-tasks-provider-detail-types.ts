@@ -109,6 +109,21 @@ export type GitLabWorkItem = {
   repoName: string
 }
 
+// A Gitea row in the GitHub/GitLab shape, so the hosted list and workspace paths read it alike.
+export type GiteaTaskWorkItem = {
+  id: number
+  type: 'issue' | 'pr'
+  number: number
+  title: string
+  state: 'open' | 'closed' | 'merged'
+  draft: boolean
+  url: string
+  updatedAt: string
+  author: string | null
+  repoId: string
+  repoName: string
+}
+
 // Require only unguarded reader fields; optional host fields retain consumer fallbacks.
 export type GitLabTodo = {
   id: number
@@ -245,6 +260,16 @@ export type DetailPayload =
         webUrl?: string | null
         duration?: number | null
       }[]
+    }
+  | {
+      provider: 'gitea'
+      // The task key the read was for, so a late write result never lands on another item.
+      targetKey: string
+      body: string
+      comments: DetailComment[]
+      labels: string[]
+      assignees: string[]
+      checks: GitHubDetailCheck[]
     }
   | {
       provider: 'linear'

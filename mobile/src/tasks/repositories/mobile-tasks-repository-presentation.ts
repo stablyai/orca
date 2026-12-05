@@ -61,7 +61,7 @@ export function taskRepositoryMeta(
   reposById: Map<string, RepoSummary>,
   colors: MobilePalette
 ): { key: string; label: string; color: string } {
-  if (item.provider === 'github' || item.provider === 'gitlab') {
+  if (item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea') {
     const repo = reposById.get(item.source.repoId)
     return {
       key: item.source.repoId,

@@ -1,5 +1,4 @@
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
-import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl } from './auth-config'
 
 const REQUEST_TIMEOUT_MS = 5000
 
@@ -8,6 +7,8 @@ export type GiteaRequestOptions = {
   timeoutMs?: number
   // Why: only a single-resource fetch may read 404 as "absent". See requestJsonAtBase.
   allowNotFound?: true | 'api'
+  // Resolved by resolveGiteaAuth: ORCA_GITEA_TOKEN for its configured URL, or a saved server's token.
+  token?: string | null
 }
 
 function apiUrl(
@@ -31,13 +32,14 @@ export async function requestJsonAtBase<T>(
   // Creation needs transport/auth failures distinguished from confirmed absence.
   throwOnFailure = false
 ): Promise<T | null> {
-  const config = getGiteaAuthConfig()
   try {
     const response = await fetch(apiUrl(baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
-        ...giteaAuthHeadersForBaseUrl(baseUrl, config)
+        ...(options.token ? { Authorization: `token ${options.token}` } : {})
       },
+      // A token never follows a redirect; anonymous reads keep following them.
+      redirect: options.token ? 'error' : 'follow',
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
     if (!response.ok) {

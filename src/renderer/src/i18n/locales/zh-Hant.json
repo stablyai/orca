@@ -4652,7 +4652,17 @@
           "linearProjectRestoreFailed": "無法還原已儲存的 Linear 專案。",
           "linearViewNotFound": "找不到已儲存的 Linear 檢視。",
           "linearViewRestoreFailed": "無法還原已儲存的 Linear 檢視。"
-        }
+        },
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "未選取專案",
+        "giteaEmptyTitle": "沒有 Gitea 項目",
+        "giteaEmptyNoProjectsDescription": "選取託管於 Gitea 的專案以查看其議題和 PR。",
+        "giteaEmptyDescription": "所選專案中沒有符合此篩選條件的項目。",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "從 PR {{number}} 啟動工作區",
+        "openInGitea": "在 Gitea 中開啟",
+        "giteaLoadFailed": "無法載入 Gitea 工作項目。請重新整理以再試一次。",
+        "giteaCreateIssueFailed": "無法建立議題。"
       },
       "Terminal": {
         "73768427cf": "關閉",
@@ -10666,7 +10676,13 @@
           "integrationsLink": "整合",
           "skillHint": "。連線 Linear 後，可在設定 → Linear 中檢視使用示例。",
           "incompleteBannerBodyWithLinear": "隱藏不使用的供應商，或展開卡片並完成其中的步驟。Linear 需要 API 存取權限、代理程式技能以及在任務中顯示。",
-          "30255b39dc": "任務提供者"
+          "30255b39dc": "任務提供者",
+          "connectGiteaTitle": "連線 Gitea",
+          "connectGiteaDescription": "使用個人存取權杖新增 Gitea 或 Forgejo 伺服器。",
+          "manageGitea": "管理伺服器",
+          "addGitea": "新增 Gitea 伺服器",
+          "giteaLabel": "Gitea",
+          "giteaDescription": "連線 Gitea 或 Forgejo 伺服器，並在任務中顯示其議題和 PR。"
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "不透明度套用於目前非作用中的窗格。",
@@ -12458,7 +12474,8 @@
             "apiKey": "API 金鑰",
             "skill": "技能",
             "connect": "連線",
-            "12d2fdff3c": "任務提供者"
+            "12d2fdff3c": "任務提供者",
+            "gitea": "Gitea"
           }
         },
         "terminal": {
@@ -15067,6 +15084,21 @@
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "shownPluginCount_other": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "samePublisher": "更多列為 {{value0}} 的外掛"
+        },
+        "gitea": {
+          "integration": {
+            "card": {
+              "d4e5f6a7b8": "連線失敗。",
+              "bdcb1e773f": "新增伺服器",
+              "9ce5f12a0d": "連線 Gitea",
+              "3852b1fd6f": "已驗證",
+              "09bde44485": "測試中...",
+              "2bf28d5929": "測試",
+              "d0b31b4845": "中斷 {{value0}} 的連線",
+              "f47924e554": "每個伺服器會在本機儲存一個權杖，並在執行環境的儲存機制支援時加密。"
+            }
+          },
+          "disconnectFailed": "無法中斷此伺服器的連線。"
         }
       },
       "right": {
@@ -16915,7 +16947,9 @@
             "crossRepoDifferentTaskSource": "GitHub URL 指向 {{repo}}，與所選的任務來源不同。",
             "crossRepoDifferentProject": "GitHub URL 指向 {{repo}}，與所選的專案不同。",
             "useAsWorkspaceName": "以 <name>「{{name}}」</name> 作為工作區名稱",
-            "createNewBranchNamed": "建立新分支 <name>{{name}}</name>"
+            "createNewBranchNamed": "建立新分支 <name>{{name}}</name>",
+            "searchGitea": "搜尋 Gitea 拉取請求與議題",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "沒有符合搜尋的專案。",
@@ -16946,7 +16980,8 @@
                   "b1418294ea": "開始輸入以搜尋 GitLab MR 和議題。",
                   "80e7791c93": "沒有符合的分支。",
                   "b4e65d98a6": "開始輸入以搜尋 Linear 議題。",
-                  "5ba5d3e516": "開始輸入以搜尋 Jira 議題，或貼上議題 URL。"
+                  "5ba5d3e516": "開始輸入以搜尋 Jira 議題，或貼上議題 URL。",
+                  "gitea": "開始輸入以搜尋 Gitea 拉取請求與議題。"
                 }
               }
             }
@@ -20731,6 +20766,187 @@
         "folderGoneShort": "資料夾不見了。",
         "startFailedShort": "代理程式未能啟動。",
         "commandNotRunnableShort": "設定中的命令未能啟動代理程式。"
+      },
+      "GiteaIssueWorkspace": {
+        "47b064c003": "已複製 {{value0}}",
+        "927222e135": "複製失敗。",
+        "b7c8d9e0f1": "無法載入議題。",
+        "2d2e69fe70": "無法更新議題。",
+        "565680a39b": "新增留言失敗。",
+        "a792c22414": "Gitea 項目",
+        "01b6ea43ca": "預覽選定的 Gitea 項目並開始工作。",
+        "ce513e3ca2": "關閉",
+        "e849a4c80f": "啟動工作區",
+        "c0d4f97901": "已關閉",
+        "ab08895bb5": "開啟中",
+        "1ab551635b": "重新開啟",
+        "6b3c5a3144": "關閉議題",
+        "63cbb99973": "在 Gitea 中開啟",
+        "c29b657be3": "複製網址",
+        "0fee3f06ff": "新增留言...",
+        "d3e0033e0f": "留言",
+        "commentRefreshFailed": "已新增留言。請重新整理以查看。"
+      },
+      "GiteaPullRequestWorkspace": {
+        "f5cf34ed40": "新增留言失敗。",
+        "22f9c29c9b": "PR 已合併。",
+        "d93415a77d": "合併失敗。",
+        "c7c84081fc": "無法新增審查留言。",
+        "f51240a59a": "對話",
+        "4f4abe43ab": "檔案",
+        "95a6c97ba6": "檢查項目",
+        "8e44409da0": "Gitea PR",
+        "0a432f2c1a": "檢閱檔案、檢查項目與對話，然後合併或開始工作。",
+        "5fa5ec9fff": "關閉",
+        "f88c7cf08c": "啟動工作區",
+        "9813b44d73": "在 Gitea 中開啟",
+        "ddc99ed766": "新增留言...",
+        "d646ddef48": "留言",
+        "c2d3e4f5a6": "無法載入 PR 檢查項目。",
+        "commentRefreshFailed": "已新增留言。請重新整理以查看。",
+        "detailRefreshFailed": "已儲存。請重新整理以查看變更。"
+      },
+      "gitea": {
+        "issue": {
+          "comments": {
+            "8608602d16": "留言",
+            "ea3f6f14a1": "還沒有留言。",
+            "6a519bdb1c": "未知"
+          },
+          "meta": {
+            "controls": {
+              "ba343731c0": "無法更新議題。",
+              "63f46a8d86": "標題",
+              "8cc407607b": "標籤",
+              "11fac85e07": "此存放庫中沒有標籤。",
+              "401f7dc7a2": "負責人",
+              "3cd6f5acbd": "沒有可指派的使用者。"
+            }
+          }
+        },
+        "pr": {
+          "checks": {
+            "bed82a55cd": "此 PR 沒有回報任何狀態檢查。",
+            "448c6113a4": "開啟檢查詳細資訊",
+            "loading": "正在載入狀態檢查…"
+          },
+          "file": {
+            "diff": {
+              "f1a2b3c4d5": "無法載入檔案差異。",
+              "e6f7a8b9c0": "重試",
+              "81e07de6a5": "未顯示二進位檔案。"
+            }
+          },
+          "line": {
+            "comments": {
+              "489b36633a": "第 {{value0}} 行",
+              "c01a062b92": "未知",
+              "4e59b0c4f8": "行號",
+              "a43b5cc38b": "差異中新檔案的行號",
+              "02339776da": "審查留言…",
+              "317313f8af": "留言",
+              "6cbd906d88": "在某一行留言"
+            }
+          },
+          "merge": {
+            "button": {
+              "2378ab4908": "衝突",
+              "8e662b9b6b": "合併"
+            }
+          },
+          "tab": {
+            "body": {
+              "413feaa83a": "行內",
+              "5372c28376": "並排",
+              "53ab0c5a49": "沒有變更的檔案。",
+              "truncatedFiles": "顯示 {{total}} 個變更檔案中的 {{shown}} 個。請在 Gitea 中開啟 PR 查看其餘檔案。"
+            }
+          },
+          "actions": {
+            "updateFailed": "無法更新 PR。",
+            "reviewFailed": "無法提交審查。",
+            "review": "審查",
+            "reviewPlaceholder": "留下審查留言",
+            "comment": "留言",
+            "requestChanges": "要求變更",
+            "approve": "核准",
+            "more": "更多 PR 動作",
+            "markReady": "標示為可供審查",
+            "close": "關閉 PR",
+            "reopen": "重新開啟 PR",
+            "runs": {
+              "loadingLog": "正在載入記錄",
+              "truncatedLog": "… 已省略較早的輸出",
+              "emptyLog": "沒有記錄輸出。",
+              "rerunJob": "重新執行",
+              "openJob": "在 Gitea 中開啟作業",
+              "loading": "正在載入工作流程執行…",
+              "failed": "無法載入工作流程執行。",
+              "retry": "重試",
+              "heading": "工作流程執行",
+              "refresh": "重新整理工作流程執行",
+              "rerunAll": "重新執行所有作業",
+              "openRun": "在 Gitea 中開啟執行",
+              "rerunFailed": "重新執行失敗。"
+            }
+          },
+          "title": {
+            "label": "PR 標題",
+            "cancel": "取消",
+            "save": "儲存標題",
+            "edit": "編輯標題"
+          }
+        },
+        "connect": {
+          "dialog": {
+            "d2823a1de0": "連線 Gitea 伺服器",
+            "d076a10ae3": "使用 Gitea 伺服器 URL 和個人存取權杖來瀏覽議題並審查 PR。",
+            "690c1da1bb": "Gitea 伺服器 URL",
+            "83b75fa9b7": "https://gitea.example.com",
+            "062ae1ea05": "存取權杖",
+            "79c04f358b": "Gitea 個人存取權杖",
+            "3ecb3e1153": "在 Gitea 設定 → 應用程式中建立具有 read:user、write:issue 和 write:repository 範圍的權杖。請將存取權限限制為所需的存放庫。",
+            "4d1f2d9f21": "你的權杖儲存在本機，並會在本機執行環境的儲存機制支援時加密。",
+            "7acfed1da5": "取消",
+            "f5d526570f": "正在驗證…",
+            "f68c3d011f": "連線"
+          }
+        },
+        "new": {
+          "issue": {
+            "dialog": {
+              "db951c3a29": "在 {{value0}} 中新增議題",
+              "b42f72cfc5": "在所選的 Gitea 專案中建立議題。",
+              "becfadf1df": "標題",
+              "6c8b731fb2": "描述",
+              "032fd2ed27": "取消",
+              "5e1d23a112": "建立議題"
+            }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "描述",
+            "cancel": "取消",
+            "save": "儲存",
+            "empty": "未提供描述。",
+            "edit": "編輯描述"
+          }
+        }
+      },
+      "GiteaTaskList": {
+        "c07dd13940": "全部開放",
+        "ab2a229e50": "指派給我",
+        "74f30cd767": "已建立",
+        "031c70d963": "已關閉",
+        "bf66fad935": "全部",
+        "65a3bffe7a": "議題",
+        "9b21aab4c9": "PR",
+        "9986e0e679": "已合併",
+        "747423c0f8": "草稿",
+        "980519b0c8": "開啟中",
+        "5997067bee": "新增議題",
+        "e3db16e7c7": "重新整理 Gitea 任務"
       }
     },
     "i18n": {
@@ -25815,7 +26031,8 @@
         "jira_task_url": "Jira 任務（URL）",
         "bitbucket_pr": "Bitbucket PR",
         "azure_devops_pr": "Azure DevOps PR",
-        "gitea_pr": "Gitea PR"
+        "gitea_pr": "Gitea PR",
+        "gitea_issue": "Gitea 議題"
       },
       "mrReference": "MR !{{number}}",
       "prReference": "PR #{{number}}",
@@ -30823,5 +31040,39 @@
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦",
     "rowCount_other": "{{count}} 項"
+  },
+  "gitea": {
+    "status": {
+      "added": "已新增",
+      "modified": "已修改",
+      "deleted": "已刪除",
+      "renamed": "已重新命名",
+      "copied": "已複製",
+      "changed": "已變更",
+      "open": "開啟中",
+      "closed": "已關閉",
+      "merged": "已合併",
+      "draft": "草稿",
+      "pending": "待處理",
+      "success": "成功",
+      "failure": "失敗",
+      "error": "錯誤",
+      "warning": "警告",
+      "merge": "合併",
+      "squash": "壓縮並合併",
+      "rebase": "變基並合併",
+      "cancelled": "已取消",
+      "skipped": "已略過",
+      "running": "執行中"
+    },
+    "errors": {
+      "loadPullRequest": "無法載入部分 PR 資料。"
+    },
+    "readFailed": {
+      "retry": "重試",
+      "comments": "無法載入留言。",
+      "reviewComments": "無法載入行內留言。",
+      "files": "無法載入已變更的檔案。"
+    }
   }
 }

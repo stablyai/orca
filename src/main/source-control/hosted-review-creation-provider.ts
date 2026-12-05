@@ -96,7 +96,8 @@ export function reviewCopy(provider: HostedReviewProvider): {
       shortLabel: 'PR',
       reviewLabel: 'pull request',
       providerName: 'Gitea',
-      authInstruction: 'Set ORCA_GITEA_TOKEN and Gitea server URL in Settings > Integrations'
+      authInstruction:
+        'Connect Gitea, or set ORCA_GITEA_TOKEN and the Gitea server URL, in Settings > Integrations'
     }
   }
   if (provider === 'bitbucket') {
@@ -127,7 +128,11 @@ export async function isProviderAuthenticated(
     ).isAzureDevOpsReviewCreationAuthenticated()
   }
   if (provider === 'gitea') {
-    return (await import('../gitea/pull-request-creation')).isGiteaReviewCreationAuthenticated()
+    return (await import('../gitea/pull-request-creation')).isGiteaReviewCreationAuthenticated(
+      repoPath,
+      hostedReviewSshConnectionId(executionHostId),
+      getHostedReviewLocalGitOptions(options)
+    )
   }
   if (provider === 'bitbucket') {
     // Bitbucket authentication must not fall through to GitHub login requirements.

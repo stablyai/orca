@@ -4715,7 +4715,17 @@
           "linearProjectRestoreFailed": "Gespeichertes Linear-Projekt konnte nicht wiederhergestellt werden.",
           "linearViewNotFound": "Gespeicherte Linear-Ansicht wurde nicht gefunden.",
           "linearViewRestoreFailed": "Gespeicherte Linear-Ansicht konnte nicht wiederhergestellt werden."
-        }
+        },
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "Keine Projekte ausgewählt",
+        "giteaEmptyTitle": "Keine Gitea-Elemente",
+        "giteaEmptyNoProjectsDescription": "Ein auf Gitea gehostetes Projekt auswählen, um seine Issues und Pull Requests zu sehen.",
+        "giteaEmptyDescription": "In den ausgewählten Projekten entspricht nichts diesem Filter.",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "Arbeitsbereich aus PR {{number}} starten",
+        "openInGitea": "In Gitea öffnen",
+        "giteaLoadFailed": "Gitea-Arbeitselemente konnten nicht geladen werden. Aktualisiere, um es erneut zu versuchen.",
+        "giteaCreateIssueFailed": "Issue konnte nicht erstellt werden."
       },
       "Terminal": {
         "73768427cf": "Schließen",
@@ -10827,7 +10837,13 @@
           "integrationsLink": "Integrationen",
           "skillHint": ". Nach dem Verbinden von Linear bleiben Nutzungsbeispiele unter Einstellungen → Linear verfügbar.",
           "incompleteBannerBodyWithLinear": "Nicht verwendete Anbieter ausblenden oder eine Karte aufklappen und die Einrichtungsschritte abschließen. Für Linear: API-Zugriff, Agenten-Skill und „In Aufgaben anzeigen“.",
-          "30255b39dc": "Aufgabenanbieter"
+          "30255b39dc": "Aufgabenanbieter",
+          "connectGiteaTitle": "Gitea verbinden",
+          "connectGiteaDescription": "Einen Gitea- oder Forgejo-Server mit einem persönlichen Zugriffstoken hinzufügen.",
+          "manageGitea": "Server verwalten",
+          "addGitea": "Gitea-Server hinzufügen",
+          "giteaLabel": "Gitea",
+          "giteaDescription": "Einen Gitea- oder Forgejo-Server verbinden und dessen Issues und Pull Requests unter „Aufgaben“ anzeigen."
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Deckkraft der derzeit inaktiven Bereiche.",
@@ -12619,7 +12635,8 @@
             "apiKey": "API-Schlüssel",
             "skill": "Skill",
             "connect": "Verbinden",
-            "12d2fdff3c": "Aufgabenanbieter"
+            "12d2fdff3c": "Aufgabenanbieter",
+            "gitea": "gitea"
           }
         },
         "terminal": {
@@ -15231,6 +15248,21 @@
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",
           "shownPluginCount_other": "{{count}} passende Plugins angezeigt, einschließlich dieses Plugins",
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
+        },
+        "gitea": {
+          "integration": {
+            "card": {
+              "d4e5f6a7b8": "Verbindung fehlgeschlagen.",
+              "bdcb1e773f": "Server hinzufügen",
+              "9ce5f12a0d": "Gitea verbinden",
+              "3852b1fd6f": "Überprüft",
+              "09bde44485": "Wird getestet…",
+              "2bf28d5929": "Testen",
+              "d0b31b4845": "Verbindung zu {{value0}} trennen",
+              "f47924e554": "Jeder Server speichert ein Token lokal, verschlüsselt, sofern der Laufzeitspeicher dies unterstützt."
+            }
+          },
+          "disconnectFailed": "Die Verbindung zu diesem Server konnte nicht getrennt werden."
         }
       },
       "right": {
@@ -17113,7 +17145,9 @@
             "crossRepoDifferentTaskSource": "Die GitHub-URL verweist auf {{repo}} und damit auf eine andere als die ausgewählte Aufgabenquelle.",
             "crossRepoDifferentProject": "Die GitHub-URL verweist auf {{repo}} und damit auf ein anderes als das ausgewählte Projekt.",
             "useAsWorkspaceName": "<name>„{{name}}“</name> als Namen für den Arbeitsbereich verwenden",
-            "createNewBranchNamed": "Neuen Branch <name>{{name}}</name> erstellen"
+            "createNewBranchNamed": "Neuen Branch <name>{{name}}</name> erstellen",
+            "searchGitea": "Gitea-Pull-Requests und -Issues durchsuchen",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "Keine Projekte entsprechen der Suche.",
@@ -17144,7 +17178,8 @@
                   "b1418294ea": "Tippe, um GitLab-MRs und -Issues zu durchsuchen.",
                   "80e7791c93": "Keine passenden Branches.",
                   "b4e65d98a6": "Tippe, um Linear-Issues zu durchsuchen.",
-                  "5ba5d3e516": "Tippe, um Jira-Issues zu durchsuchen, oder füge eine Issue-URL ein."
+                  "5ba5d3e516": "Tippe, um Jira-Issues zu durchsuchen, oder füge eine Issue-URL ein.",
+                  "gitea": "Tippe, um Gitea-Pull-Requests und -Issues zu durchsuchen."
                 }
               }
             }
@@ -20985,6 +21020,187 @@
         "folderGoneShort": "Der Ordner ist weg.",
         "startFailedShort": "Der Agent ist nicht gestartet.",
         "commandNotRunnableShort": "Sein Befehl in den Einstellungen hat den Agent nicht gestartet."
+      },
+      "GiteaIssueWorkspace": {
+        "47b064c003": "{{value0}} kopiert",
+        "927222e135": "Kopieren fehlgeschlagen.",
+        "b7c8d9e0f1": "Issue konnte nicht geladen werden.",
+        "2d2e69fe70": "Issue konnte nicht aktualisiert werden.",
+        "565680a39b": "Der Kommentar konnte nicht hinzugefügt werden.",
+        "a792c22414": "Gitea-Element",
+        "01b6ea43ca": "Das ausgewählte Gitea-Element in der Vorschau anzeigen und die Arbeit daran starten.",
+        "ce513e3ca2": "Schließen",
+        "e849a4c80f": "Arbeitsbereich starten",
+        "c0d4f97901": "Geschlossen",
+        "ab08895bb5": "Offen",
+        "1ab551635b": "Erneut öffnen",
+        "6b3c5a3144": "Issue schließen",
+        "63cbb99973": "In Gitea öffnen",
+        "c29b657be3": "URL kopieren",
+        "0fee3f06ff": "Kommentar hinzufügen…",
+        "d3e0033e0f": "Kommentieren",
+        "commentRefreshFailed": "Kommentar hinzugefügt. Aktualisiere, um ihn zu sehen."
+      },
+      "GiteaPullRequestWorkspace": {
+        "f5cf34ed40": "Der Kommentar konnte nicht hinzugefügt werden.",
+        "22f9c29c9b": "Pull Request gemergt.",
+        "d93415a77d": "Mergen fehlgeschlagen.",
+        "c7c84081fc": "Der Review-Kommentar konnte nicht hinzugefügt werden.",
+        "f51240a59a": "Unterhaltung",
+        "4f4abe43ab": "Dateien",
+        "95a6c97ba6": "Checks",
+        "8e44409da0": "Gitea-Pull-Request",
+        "0a432f2c1a": "Dateien, Checks und Unterhaltung prüfen, dann mergen oder die Arbeit starten.",
+        "5fa5ec9fff": "Schließen",
+        "f88c7cf08c": "Arbeitsbereich starten",
+        "9813b44d73": "In Gitea öffnen",
+        "ddc99ed766": "Kommentar hinzufügen…",
+        "d646ddef48": "Kommentieren",
+        "c2d3e4f5a6": "PR-Checks konnten nicht geladen werden.",
+        "commentRefreshFailed": "Kommentar hinzugefügt. Aktualisiere, um ihn zu sehen.",
+        "detailRefreshFailed": "Gespeichert. Aktualisiere, um die Änderung zu sehen."
+      },
+      "gitea": {
+        "issue": {
+          "comments": {
+            "8608602d16": "Kommentare",
+            "ea3f6f14a1": "Noch keine Kommentare.",
+            "6a519bdb1c": "Unbekannt"
+          },
+          "meta": {
+            "controls": {
+              "ba343731c0": "Issue konnte nicht aktualisiert werden.",
+              "63f46a8d86": "Titel",
+              "8cc407607b": "Labels",
+              "11fac85e07": "Keine Labels in diesem Repository.",
+              "401f7dc7a2": "Zuständige Personen",
+              "3cd6f5acbd": "Keine zuweisbaren Benutzer."
+            }
+          }
+        },
+        "pr": {
+          "checks": {
+            "bed82a55cd": "Für diesen PR wurden keine Status-Checks gemeldet.",
+            "448c6113a4": "Check-Details öffnen",
+            "loading": "Status-Checks werden geladen…"
+          },
+          "file": {
+            "diff": {
+              "f1a2b3c4d5": "Datei-Diff konnte nicht geladen werden.",
+              "e6f7a8b9c0": "Erneut versuchen",
+              "81e07de6a5": "Binärdatei wird nicht angezeigt."
+            }
+          },
+          "line": {
+            "comments": {
+              "489b36633a": "Zeile {{value0}}",
+              "c01a062b92": "Unbekannt",
+              "4e59b0c4f8": "Zeilennr.",
+              "a43b5cc38b": "Zeilennummer der neuen Datei aus dem Diff",
+              "02339776da": "Review-Kommentar…",
+              "317313f8af": "Kommentieren",
+              "6cbd906d88": "Zeile kommentieren"
+            }
+          },
+          "merge": {
+            "button": {
+              "2378ab4908": "Konflikte",
+              "8e662b9b6b": "Mergen"
+            }
+          },
+          "tab": {
+            "body": {
+              "413feaa83a": "Untereinander",
+              "5372c28376": "Nebeneinander",
+              "53ab0c5a49": "Keine geänderten Dateien.",
+              "truncatedFiles": "{{shown}} von {{total}} geänderten Dateien werden angezeigt. Öffne den Pull Request in Gitea, um den Rest zu sehen."
+            }
+          },
+          "actions": {
+            "updateFailed": "Pull Request konnte nicht aktualisiert werden.",
+            "reviewFailed": "Review konnte nicht gesendet werden.",
+            "review": "Review",
+            "reviewPlaceholder": "Review-Kommentar hinterlassen",
+            "comment": "Kommentieren",
+            "requestChanges": "Änderungen anfordern",
+            "approve": "Genehmigen",
+            "more": "Weitere Pull-Request-Aktionen",
+            "markReady": "Als bereit für Review markieren",
+            "close": "Pull Request schließen",
+            "reopen": "Pull Request erneut öffnen",
+            "runs": {
+              "loadingLog": "Log wird geladen",
+              "truncatedLog": "… frühere Ausgabe ausgelassen",
+              "emptyLog": "Keine Log-Ausgabe.",
+              "rerunJob": "Erneut ausführen",
+              "openJob": "Job in Gitea öffnen",
+              "loading": "Workflow-Läufe werden geladen…",
+              "failed": "Workflow-Läufe konnten nicht geladen werden.",
+              "retry": "Erneut versuchen",
+              "heading": "Workflow-Läufe",
+              "refresh": "Workflow-Läufe aktualisieren",
+              "rerunAll": "Alle Jobs erneut ausführen",
+              "openRun": "Lauf in Gitea öffnen",
+              "rerunFailed": "Erneute Ausführung fehlgeschlagen."
+            }
+          },
+          "title": {
+            "label": "Titel des Pull Requests",
+            "cancel": "Abbrechen",
+            "save": "Titel speichern",
+            "edit": "Titel bearbeiten"
+          }
+        },
+        "connect": {
+          "dialog": {
+            "d2823a1de0": "Gitea-Server verbinden",
+            "d076a10ae3": "Eine Gitea-Server-URL und einen persönlichen Zugriffstoken verwenden, um Issues zu durchsuchen und Pull Requests zu prüfen.",
+            "690c1da1bb": "Gitea-Server-URL",
+            "83b75fa9b7": "https://gitea.example.com",
+            "062ae1ea05": "Zugriffstoken",
+            "79c04f358b": "Persönlicher Gitea-Zugriffstoken",
+            "3ecb3e1153": "Ein Token unter Gitea-Einstellungen → Anwendungen mit den Berechtigungen read:user, write:issue und write:repository erstellen. Den Zugriff auf die benötigten Repositorys beschränken.",
+            "4d1f2d9f21": "Dein Token wird lokal gespeichert und verschlüsselt, sofern der lokale Laufzeitspeicher dies unterstützt.",
+            "7acfed1da5": "Abbrechen",
+            "f5d526570f": "Wird überprüft…",
+            "f68c3d011f": "Verbinden"
+          }
+        },
+        "new": {
+          "issue": {
+            "dialog": {
+              "db951c3a29": "Neues Issue in {{value0}}",
+              "b42f72cfc5": "Ein Issue im ausgewählten Gitea-Projekt erstellen.",
+              "becfadf1df": "Titel",
+              "6c8b731fb2": "Beschreibung",
+              "032fd2ed27": "Abbrechen",
+              "5e1d23a112": "Issue erstellen"
+            }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "Beschreibung",
+            "cancel": "Abbrechen",
+            "save": "Speichern",
+            "empty": "Keine Beschreibung angegeben.",
+            "edit": "Beschreibung bearbeiten"
+          }
+        }
+      },
+      "GiteaTaskList": {
+        "c07dd13940": "Alle offenen",
+        "ab2a229e50": "Mir zugewiesen",
+        "74f30cd767": "Erstellt",
+        "031c70d963": "Geschlossen",
+        "bf66fad935": "Alle",
+        "65a3bffe7a": "Issues",
+        "9b21aab4c9": "PRs",
+        "9986e0e679": "Gemergt",
+        "747423c0f8": "Entwurf",
+        "980519b0c8": "Offen",
+        "5997067bee": "Neues Issue",
+        "e3db16e7c7": "Gitea-Aufgaben aktualisieren"
       }
     },
     "i18n": {
@@ -26180,7 +26396,8 @@
         "jira_task_url": "Jira-Aufgabe (URL)",
         "bitbucket_pr": "Bitbucket-PR",
         "azure_devops_pr": "Azure DevOps-PR",
-        "gitea_pr": "Gitea-PR"
+        "gitea_pr": "Gitea-PR",
+        "gitea_issue": "Gitea-Issue"
       },
       "mrReference": "MR !{{number}}",
       "prReference": "PR #{{number}}",
@@ -31234,5 +31451,39 @@
     "toDo": "Offen",
     "rowCount_one": "{{count}} Eintrag",
     "rowCount_other": "{{count}} Einträge"
+  },
+  "gitea": {
+    "status": {
+      "added": "Hinzugefügt",
+      "modified": "Geändert",
+      "deleted": "Gelöscht",
+      "renamed": "Umbenannt",
+      "copied": "Kopiert",
+      "changed": "Verändert",
+      "open": "Offen",
+      "closed": "Geschlossen",
+      "merged": "Gemergt",
+      "draft": "Entwurf",
+      "pending": "Ausstehend",
+      "success": "Erfolgreich",
+      "failure": "Fehlgeschlagen",
+      "error": "Fehler",
+      "warning": "Warnung",
+      "merge": "Mergen",
+      "squash": "Squashen und mergen",
+      "rebase": "Rebasen und mergen",
+      "cancelled": "Abgebrochen",
+      "skipped": "Übersprungen",
+      "running": "Läuft"
+    },
+    "errors": {
+      "loadPullRequest": "Einige Pull-Request-Daten konnten nicht geladen werden."
+    },
+    "readFailed": {
+      "retry": "Erneut versuchen",
+      "comments": "Kommentare konnten nicht geladen werden.",
+      "reviewComments": "Zeilenkommentare konnten nicht geladen werden.",
+      "files": "Geänderte Dateien konnten nicht geladen werden."
+    }
   }
 }

@@ -4724,7 +4724,17 @@
           "linearViewNotFound": "Kaydedilen Linear görünümü bulunamadı.",
           "linearViewRestoreFailed": "Kaydedilen Linear görünümü geri yüklenemedi."
         },
-        "gitlabLoadFailed": "GitLab iş kayıtları yüklenemedi. Yeniden denemek için sayfayı yenileyin."
+        "gitlabLoadFailed": "GitLab iş kayıtları yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "Seçili proje yok",
+        "giteaEmptyTitle": "Gitea öğesi yok",
+        "giteaEmptyNoProjectsDescription": "Sorunlarını ve pull request'lerini görmek için Gitea'da barındırılan bir proje seçin.",
+        "giteaEmptyDescription": "Seçili projelerde bu filtreyle eşleşen bir şey yok.",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "PR {{number}} üzerinden çalışma alanı başlat",
+        "openInGitea": "Gitea'da aç",
+        "giteaLoadFailed": "Gitea iş öğeleri yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
+        "giteaCreateIssueFailed": "Sorun oluşturulamadı."
       },
       "Terminal": {
         "73768427cf": "Kapat",
@@ -10839,7 +10849,13 @@
           "integrationsLink": "Entegrasyonlar",
           "skillHint": ". Linear bağlandıktan sonra kullanım örnekleri Ayarlar → Linear altında kalır.",
           "incompleteBannerBodyWithLinear": "Kullanmadığınız sağlayıcıları gizleyin veya bir kartı genişletip adımlarını tamamlayın. Linear için: API erişimi, ajan becerisi ve Görevler'de Göster.",
-          "30255b39dc": "Görev Sağlayıcıları"
+          "30255b39dc": "Görev Sağlayıcıları",
+          "connectGiteaTitle": "Gitea bağlantısı kur",
+          "connectGiteaDescription": "Kişisel erişim belirteciyle bir Gitea veya Forgejo sunucusu ekleyin.",
+          "manageGitea": "Sunucuları yönet",
+          "addGitea": "Gitea sunucusu ekle",
+          "giteaLabel": "Gitea",
+          "giteaDescription": "Bir Gitea veya Forgejo sunucusu bağlayın ve sorunlarını ve pull request'lerini Görevler'de gösterin."
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Şu anda etkin olmayan bölmelere uygulanan opaklık.",
@@ -12631,7 +12647,8 @@
             "apiKey": "api anahtarı",
             "skill": "beceri",
             "connect": "bağlan",
-            "12d2fdff3c": "Görev Sağlayıcıları"
+            "12d2fdff3c": "Görev Sağlayıcıları",
+            "gitea": "gitea"
           }
         },
         "terminal": {
@@ -15240,6 +15257,21 @@
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
             "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
+        },
+        "gitea": {
+          "integration": {
+            "card": {
+              "d4e5f6a7b8": "Bağlantı başarısız oldu.",
+              "bdcb1e773f": "Sunucu ekle",
+              "9ce5f12a0d": "Gitea bağlantısı kur",
+              "3852b1fd6f": "Doğrulandı",
+              "09bde44485": "Test ediliyor...",
+              "2bf28d5929": "Test et",
+              "d0b31b4845": "{{value0}} bağlantısını kes",
+              "f47924e554": "Her sunucu bir belirteci yerel olarak saklar; çalışma zamanı depolaması destekliyorsa şifrelenir."
+            }
+          },
+          "disconnectFailed": "Bu sunucunun bağlantısı kesilemedi."
         }
       },
       "right": {
@@ -17122,7 +17154,9 @@
             "crossRepoDifferentTaskSource": "GitHub URL'si, seçili görev kaynağından farklı olan {{repo}} reposunu gösteriyor.",
             "crossRepoDifferentProject": "GitHub URL'si, seçili projeden farklı olan {{repo}} reposunu gösteriyor.",
             "useAsWorkspaceName": "Çalışma alanı adı olarak <name>\"{{name}}\"</name> kullan",
-            "createNewBranchNamed": "<name>{{name}}</name> adlı yeni branch oluştur"
+            "createNewBranchNamed": "<name>{{name}}</name> adlı yeni branch oluştur",
+            "searchGitea": "Gitea pull request’lerini ve issue’larını ara",
+            "giteaMode": "Gitea"
           },
           "ProjectCombobox": {
             "empty": "Aramanızla eşleşen proje yok.",
@@ -17153,7 +17187,8 @@
                   "b1418294ea": "GitLab merge request'lerini ve sorunlarını aramak için yazmaya başlayın.",
                   "80e7791c93": "Eşleşen branch yok.",
                   "b4e65d98a6": "Linear’daki iş kayıtlarını aramak için yazmaya başlayın.",
-                  "5ba5d3e516": "Jira sorunlarını aramak için yazmaya başlayın veya bir sorun URL'si yapıştırın."
+                  "5ba5d3e516": "Jira sorunlarını aramak için yazmaya başlayın veya bir sorun URL'si yapıştırın.",
+                  "gitea": "Gitea pull request’lerini ve issue’larını aramak için yazmaya başlayın."
                 }
               }
             }
@@ -20994,6 +21029,187 @@
       },
       "NewWorkspaceComposerFooter": {
         "create": "Oluştur"
+      },
+      "GiteaIssueWorkspace": {
+        "47b064c003": "{{value0}} kopyalandı",
+        "927222e135": "Kopyalanamadı.",
+        "b7c8d9e0f1": "Sorun yüklenemedi.",
+        "2d2e69fe70": "Sorun güncellenemedi.",
+        "565680a39b": "Yorum eklenemedi.",
+        "a792c22414": "Gitea öğesi",
+        "01b6ea43ca": "Seçili Gitea öğesini önizleyin ve üzerinde çalışmaya başlayın.",
+        "ce513e3ca2": "Kapat",
+        "e849a4c80f": "Çalışma alanı başlat",
+        "c0d4f97901": "Kapalı",
+        "ab08895bb5": "Açık",
+        "1ab551635b": "Yeniden aç",
+        "6b3c5a3144": "Sorunu kapat",
+        "63cbb99973": "Gitea'da aç",
+        "c29b657be3": "URL'yi kopyala",
+        "0fee3f06ff": "Yorum ekleyin...",
+        "d3e0033e0f": "Yorum",
+        "commentRefreshFailed": "Yorum eklendi. Görmek için yenileyin."
+      },
+      "GiteaPullRequestWorkspace": {
+        "f5cf34ed40": "Yorum eklenemedi.",
+        "22f9c29c9b": "Pull request merge edildi.",
+        "d93415a77d": "Merge edilemedi.",
+        "c7c84081fc": "İnceleme yorumu eklenemedi.",
+        "f51240a59a": "Görüşme",
+        "4f4abe43ab": "Dosyalar",
+        "95a6c97ba6": "Kontroller",
+        "8e44409da0": "Gitea pull request'i",
+        "0a432f2c1a": "Dosyaları, kontrolleri ve görüşmeyi inceleyin, ardından merge edin veya çalışmaya başlayın.",
+        "5fa5ec9fff": "Kapat",
+        "f88c7cf08c": "Çalışma alanı başlat",
+        "9813b44d73": "Gitea'da aç",
+        "ddc99ed766": "Yorum ekleyin...",
+        "d646ddef48": "Yorum",
+        "c2d3e4f5a6": "PR kontrolleri yüklenemedi.",
+        "commentRefreshFailed": "Yorum eklendi. Görmek için yenileyin.",
+        "detailRefreshFailed": "Kaydedildi. Değişikliği görmek için yenileyin."
+      },
+      "gitea": {
+        "issue": {
+          "comments": {
+            "8608602d16": "Yorumlar",
+            "ea3f6f14a1": "Henüz yorum yok.",
+            "6a519bdb1c": "Bilinmiyor"
+          },
+          "meta": {
+            "controls": {
+              "ba343731c0": "Sorun güncellenemedi.",
+              "63f46a8d86": "Başlık",
+              "8cc407607b": "Etiketler",
+              "11fac85e07": "Bu depoda etiket yok.",
+              "401f7dc7a2": "Atananlar",
+              "3cd6f5acbd": "Atanabilir kullanıcı yok."
+            }
+          }
+        },
+        "pr": {
+          "checks": {
+            "bed82a55cd": "Bu PR için bildirilen durum kontrolü yok.",
+            "448c6113a4": "Kontrol ayrıntılarını aç",
+            "loading": "Durum kontrolleri yükleniyor…"
+          },
+          "file": {
+            "diff": {
+              "f1a2b3c4d5": "Dosya diff'i yüklenemedi.",
+              "e6f7a8b9c0": "Yeniden dene",
+              "81e07de6a5": "İkili dosya gösterilmiyor."
+            }
+          },
+          "line": {
+            "comments": {
+              "489b36633a": "Satır {{value0}}",
+              "c01a062b92": "Bilinmiyor",
+              "4e59b0c4f8": "Satır no",
+              "a43b5cc38b": "Diff'teki yeni dosya satır numarası",
+              "02339776da": "İnceleme yorumu…",
+              "317313f8af": "Yorum",
+              "6cbd906d88": "Bir satıra yorum yap"
+            }
+          },
+          "merge": {
+            "button": {
+              "2378ab4908": "Çakışmalar",
+              "8e662b9b6b": "Merge"
+            }
+          },
+          "tab": {
+            "body": {
+              "413feaa83a": "Satır İçi",
+              "5372c28376": "Yan Yana",
+              "53ab0c5a49": "Değiştirilen dosya yok.",
+              "truncatedFiles": "Değiştirilen {{total}} dosyadan {{shown}} tanesi gösteriliyor. Geri kalanı için pull request'i Gitea'da açın."
+            }
+          },
+          "actions": {
+            "updateFailed": "Pull request güncellenemedi.",
+            "reviewFailed": "İnceleme gönderilemedi.",
+            "review": "İncele",
+            "reviewPlaceholder": "Bir inceleme yorumu bırakın",
+            "comment": "Yorum yap",
+            "requestChanges": "Değişiklik iste",
+            "approve": "Onayla",
+            "more": "Diğer pull request işlemleri",
+            "markReady": "İncelemeye hazır olarak işaretle",
+            "close": "Pull request'i kapat",
+            "reopen": "Pull request'i yeniden aç",
+            "runs": {
+              "loadingLog": "Günlük yükleniyor",
+              "truncatedLog": "… önceki çıktı atlandı",
+              "emptyLog": "Günlük çıktısı yok.",
+              "rerunJob": "Yeniden çalıştır",
+              "openJob": "İşi Gitea’da aç",
+              "loading": "İş akışı çalıştırmaları yükleniyor…",
+              "failed": "İş akışı çalıştırmaları yüklenemedi.",
+              "retry": "Yeniden dene",
+              "heading": "İş akışı çalıştırmaları",
+              "refresh": "İş akışı çalıştırmalarını yenile",
+              "rerunAll": "Tüm işleri yeniden çalıştır",
+              "openRun": "Çalıştırmayı Gitea’da aç",
+              "rerunFailed": "Yeniden çalıştırılamadı."
+            }
+          },
+          "title": {
+            "label": "Pull request başlığı",
+            "cancel": "İptal",
+            "save": "Başlığı kaydet",
+            "edit": "Başlığı düzenle"
+          }
+        },
+        "connect": {
+          "dialog": {
+            "d2823a1de0": "Gitea sunucusu bağla",
+            "d076a10ae3": "Sorunlara göz atmak ve pull request'leri incelemek için bir Gitea sunucu URL'si ve kişisel erişim belirteci kullanın.",
+            "690c1da1bb": "Gitea sunucu URL'si",
+            "83b75fa9b7": "https://gitea.example.com",
+            "062ae1ea05": "Erişim belirteci",
+            "79c04f358b": "Gitea kişisel erişim belirteci",
+            "3ecb3e1153": "Gitea Ayarlar → Uygulamalar bölümünde read:user, write:issue ve write:repository kapsamlarıyla bir belirteç oluşturun. Erişimi ihtiyaç duyduğunuz depolarla sınırlayın.",
+            "4d1f2d9f21": "Belirteciniz yerel olarak saklanır ve yerel çalışma zamanı depolaması destekliyorsa şifrelenir.",
+            "7acfed1da5": "İptal",
+            "f5d526570f": "Doğrulanıyor…",
+            "f68c3d011f": "Bağlan"
+          }
+        },
+        "new": {
+          "issue": {
+            "dialog": {
+              "db951c3a29": "{{value0}} içinde yeni sorun",
+              "b42f72cfc5": "Seçili Gitea projesinde bir sorun oluşturun.",
+              "becfadf1df": "Başlık",
+              "6c8b731fb2": "Açıklama",
+              "032fd2ed27": "İptal",
+              "5e1d23a112": "Sorun oluştur"
+            }
+          }
+        },
+        "item": {
+          "description": {
+            "placeholder": "Açıklama",
+            "cancel": "İptal",
+            "save": "Kaydet",
+            "empty": "Açıklama sağlanmadı.",
+            "edit": "Açıklamayı düzenle"
+          }
+        }
+      },
+      "GiteaTaskList": {
+        "c07dd13940": "Tümü açık",
+        "ab2a229e50": "Bana atananlar",
+        "74f30cd767": "Oluşturulanlar",
+        "031c70d963": "Kapalı",
+        "bf66fad935": "Tümü",
+        "65a3bffe7a": "Sorunlar",
+        "9b21aab4c9": "PR'lar",
+        "9986e0e679": "Merge edildi",
+        "747423c0f8": "Taslak",
+        "980519b0c8": "Açık",
+        "5997067bee": "Yeni sorun",
+        "e3db16e7c7": "Gitea görevlerini yenile"
       }
     },
     "i18n": {
@@ -26189,7 +26405,8 @@
         "jira_task_url": "Jira görevi (URL)",
         "bitbucket_pr": "Bitbucket PR",
         "azure_devops_pr": "Azure DevOps PR",
-        "gitea_pr": "Gitea PR"
+        "gitea_pr": "Gitea PR",
+        "gitea_issue": "Gitea sorunu"
       },
       "mrReference": "MR !{{number}}",
       "prReference": "PR #{{number}}",
@@ -31666,5 +31883,39 @@
     "toDo": "Yapılacak",
     "rowCount_one": "{{count}} öğe",
     "rowCount_other": "{{count}} öğe"
+  },
+  "gitea": {
+    "status": {
+      "added": "Eklendi",
+      "modified": "Değiştirildi",
+      "deleted": "Silindi",
+      "renamed": "Yeniden adlandırıldı",
+      "copied": "Kopyalandı",
+      "changed": "Değişti",
+      "open": "Açık",
+      "closed": "Kapalı",
+      "merged": "Merge edildi",
+      "draft": "Taslak",
+      "pending": "Beklemede",
+      "success": "Başarılı",
+      "failure": "Başarısız",
+      "error": "Hata",
+      "warning": "Uyarı",
+      "merge": "Merge",
+      "squash": "Squash et ve merge et",
+      "rebase": "Rebase et ve merge et",
+      "cancelled": "İptal edildi",
+      "skipped": "Atlandı",
+      "running": "Çalışıyor"
+    },
+    "errors": {
+      "loadPullRequest": "Bazı pull request verileri yüklenemedi."
+    },
+    "readFailed": {
+      "retry": "Yeniden dene",
+      "comments": "Yorumlar yüklenemedi.",
+      "reviewComments": "Satır yorumları yüklenemedi.",
+      "files": "Değiştirilen dosyalar yüklenemedi."
+    }
   }
 }
