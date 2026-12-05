@@ -32784,5 +32784,9 @@
       "label": "{{distro}} on {{machine}}",
       "needsUpdate": "Update Orca on {{distro}} to open its projects here"
     }
+  },
+  "lsp": {
+    "startupFailed": "{{language}} language server failed to start",
+    "tryAgain": "Try again"
   }
 }

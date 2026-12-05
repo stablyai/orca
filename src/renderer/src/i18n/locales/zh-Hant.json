@@ -30856,5 +30856,9 @@
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦",
     "rowCount_other": "{{count}} 項"
+  },
+  "lsp": {
+    "startupFailed": "{{language}} 語言伺服器啟動失敗",
+    "tryAgain": "重試"
   }
 }

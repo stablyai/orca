@@ -9,9 +9,25 @@ import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-c
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
 
 export function runtimeOwnerKey(runtimeEnvironmentId: string | null | undefined): string | null {
   return runtimeEnvironmentId?.trim() || null
+}
+
+export function isSameEditorFilePath(
+  leftPath: string,
+  rightPath: string,
+  runtimeEnvironmentId?: string | null
+): boolean {
+  if (leftPath === rightPath) {
+    return true
+  }
+  const localWindows =
+    isLocalWindowsDesktopClient() && runtimeOwnerKey(runtimeEnvironmentId) === null
+  return (
+    editorBufferPathKey(leftPath, localWindows) === editorBufferPathKey(rightPath, localWindows)
+  )
 }
 
 export function isSameEditorOwner(
@@ -135,7 +151,7 @@ export function resolveEditorFileIdForOwner(
 ): string {
   const existing = state.openFiles.find(
     (file) =>
-      file.filePath === filePath &&
+      isSameEditorFilePath(file.filePath, filePath, runtimeEnvironmentId) &&
       matchesEditorMode(file, modes) &&
       isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)
   )
@@ -167,7 +183,7 @@ export function getOpenedEditFileIdAfterOpen(
   const activeFile = state.openFiles.find(
     (file) =>
       file.id === activeFileId &&
-      file.filePath === filePath &&
+      isSameEditorFilePath(file.filePath, filePath, file.runtimeEnvironmentId) &&
       file.worktreeId === worktreeId &&
       file.mode === 'edit'
   )
@@ -176,7 +192,10 @@ export function getOpenedEditFileIdAfterOpen(
   }
   return (
     state.openFiles.find(
-      (file) => file.filePath === filePath && file.worktreeId === worktreeId && file.mode === 'edit'
+      (file) =>
+        isSameEditorFilePath(file.filePath, filePath, file.runtimeEnvironmentId) &&
+        file.worktreeId === worktreeId &&
+        file.mode === 'edit'
     )?.id ?? filePath
   )
 }
