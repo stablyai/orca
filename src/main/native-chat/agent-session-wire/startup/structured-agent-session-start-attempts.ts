@@ -16,7 +16,11 @@ import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
-import { structuredAgentSessionStartFlightLock } from './structured-agent-session-start-flight'
+import {
+  structuredAgentSessionStartFlightLock,
+  type StructuredAgentSessionStartFlightChild
+} from './structured-agent-session-start-flight'
+import { structuredAgentSessionStartReplay } from './structured-agent-session-start-replay'
 import {
   isStructuredAgentSessionStartupContractBreach,
   isStructuredAgentSessionStartupExpired
@@ -45,7 +49,11 @@ export function registerStructuredAgentSessionStart(
   let attemptId = randomUUID()
   let handle = attempts.begin(sessionId, attemptId)
   const registeredAt = handle.registeredAt
-  const children: NonNullable<ReturnType<typeof flights.get>>['children'] = []
+  const children: StructuredAgentSessionStartFlightChild[] = []
+  const replay = structuredAgentSessionStartReplay(context, sessionId, startedFor, {
+    signal: acquire.signal,
+    pastCeiling: () => attempts.pastCeiling(registeredAt)
+  })
   const register = () =>
     flights.register(sessionId, {
       attemptId,
@@ -60,7 +68,11 @@ export function registerStructuredAgentSessionStart(
       for (let number = 0; number < 5; number++) {
         throwIfSignalAborted(acquire.signal)
         if (attempts.pastCeiling(registeredAt)) {
-          result = { ...failedStructuredAgentSessionStart(), expired: true }
+          // A replay the ceiling stopped ends with the answer it was replaying.
+          result = (!result.ok && replay.refuse(result, 'pastCeiling')) || {
+            ...failedStructuredAgentSessionStart(),
+            expired: true
+          }
           break
         }
         const lock = structuredAgentSessionStartFlightLock({
@@ -74,7 +86,7 @@ export function registerStructuredAgentSessionStart(
           structuredAgentSessionStartStillQueued(context.sessions.get(sessionId), startedFor)
         )
         if (!stillQueued) {
-          return { ...failedStructuredAgentSessionStart(), aborted: true }
+          return replay.settled({ ...failedStructuredAgentSessionStart(), aborted: true })
         }
         result = await run(lock, attemptId)
         if (result.ok) {
@@ -82,7 +94,7 @@ export function registerStructuredAgentSessionStart(
           const ready = await lock.wait(handle.ended)
           throwIfSignalAborted(acquire.signal)
           if (ready === 'ready') {
-            return result
+            return replay.settled(result)
           }
           const owned = handle.result
           const generation = owned.child?.generation
@@ -95,7 +107,18 @@ export function registerStructuredAgentSessionStart(
                   structuredAgentSessionOpenFailure(context.sessions.get(sessionId), owned)
                 )
         }
-        if (result.ok || result.aborted || result.expired || !result.retry || number === 4) {
+        replay.settled(result)
+        if (result.ok || result.aborted || result.expired || !result.retry) {
+          break
+        }
+        // An allowance already spent ends the start before the attempt cap or a new key does.
+        if (result.replayOnce !== undefined) {
+          const refused = await replay.admission(result, number, children)
+          if (refused) {
+            result = refused
+            break
+          }
+        } else if (number === 4) {
           break
         }
         attempts.abandon(sessionId, attemptId)
@@ -108,6 +131,7 @@ export function registerStructuredAgentSessionStart(
       return result
     })
     .catch((error: unknown): StructuredAgentSessionResumeOutcome => {
+      replay.settled(acquire.signal.aborted ? 'stopped' : failedStructuredAgentSessionStart())
       if (!acquire.signal.aborted) {
         context.deps.logger.warn('starting the agent failed', {
           scope: 'agent-start',
@@ -252,7 +276,12 @@ function structuredAgentSessionOpenFailure(
     !!ended?.rootGone &&
     sameProviderChild(ended, child) &&
     !(session?.child && sameProviderChild(session.child, child))
-  if (!child || !failure || (failure.retry === 'safe' && !exitProven)) {
+  // A verdict replayed at most once needs no exit proof to end as its own answer.
+  if (
+    !child ||
+    !failure ||
+    (failure.retry === 'safe' && !exitProven && failure.replayOnce === undefined)
+  ) {
     return refusedStructuredAgentSessionStart(
       'agent_session_ownership_unknown',
       { reason: 'ownerUnproven' },
@@ -263,7 +292,8 @@ function structuredAgentSessionOpenFailure(
     ...failedStructuredAgentSessionStart(),
     startKey: child.generation,
     failure: failure.fact,
-    retry: failure.retry === 'safe'
+    ...(failure.replayOnce === undefined ? {} : { replayOnce: failure.replayOnce }),
+    retry: failure.retry === 'safe' && exitProven
   }
 }
 

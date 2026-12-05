@@ -44,10 +44,13 @@ export type AgentSessionStartAnswer = (
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact
 
+  /** `replayOnce`: a `safe` verdict that a send's start may run again only once, under this key;
+   *  everywhere else, and once spent, the start ends with `fact` as a final answer would. */
   constructor(
     cause: unknown,
     readonly retry: AgentSessionStartRetry,
-    fact?: SubmissionRejectionFact
+    fact?: SubmissionRejectionFact,
+    readonly replayOnce?: string
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })
     this.name = 'AgentSessionStartFailure'

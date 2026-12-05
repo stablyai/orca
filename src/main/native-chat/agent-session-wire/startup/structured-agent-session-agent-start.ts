@@ -56,6 +56,8 @@ export type StructuredAgentSessionResumeOutcome =
       expired?: true
       argumentProblem?: AgentSessionArgumentProblem
       retry?: boolean
+      /** The verdict's single-use allowance: a send's start replays it once at most. */
+      replayOnce?: string
       failure?: SubmissionRejectionFact
       startKey?: string | null
     }
@@ -254,6 +256,7 @@ function withDiagnostic(
     ...(expired ? { expired: true as const } : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(failure ? { failure: failure.fact } : {}),
+    ...(failure?.replayOnce === undefined ? {} : { replayOnce: failure.replayOnce }),
     retry: retryableAgentSessionAcquisition(error)
   }
 }

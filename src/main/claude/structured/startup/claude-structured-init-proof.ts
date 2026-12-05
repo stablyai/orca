@@ -3,6 +3,8 @@ import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../launch/claude-discovery-optio
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeAuthDiagnostic } from '../lifecycle/claude-structured-session-event'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 
 export type ClaudeInitObservation = {
   providerSessionId: string
@@ -146,6 +148,32 @@ export function claudeInitializationAuthError(
         accountKind
       )
     : null
+}
+
+/** The allowance a send's start spends replaying Claude's no-login answer. A closed name: logs
+ *  carry it, never the account, its folder or a credential. */
+export const CLAUDE_NO_LOGIN_REPLAY = 'claude-no-login'
+
+/** A freshly launched CLI whose keychain read timed out on a loaded host answers
+ *  `tokenSource: "none"` for an account that is signed in, so a send's start runs once more before
+ *  it says so. The verdict words itself as the refusal does, so every start that does not run
+ *  again (one with no send behind it, a spent allowance, a passed ceiling, another account or an
+ *  unproven exit) still ends with "isn't signed in" and Sign in. The refusal stays out of the
+ *  cause chain, where it would make the verdict final. */
+export function claudeNoLoginStartFailure(
+  refusal: AgentSessionAcquisitionRefusal
+): AgentSessionStartFailure {
+  return new AgentSessionStartFailure(
+    new Error(refusal.message),
+    'safe',
+    providerStartupFailureFact(refusal),
+    CLAUDE_NO_LOGIN_REPLAY
+  )
+}
+
+/** Whether a start failed only on Claude's no-login answer, which a send may still replay. */
+export function isClaudeNoLoginStartFailure(error: unknown): error is AgentSessionStartFailure {
+  return error instanceof AgentSessionStartFailure && error.replayOnce === CLAUDE_NO_LOGIN_REPLAY
 }
 
 export function claudeAuthDiagnostic(
