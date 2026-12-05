@@ -100,5 +100,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ChatDeleteSettings &
   FloatingWorkspaceRolloutSettings & {
     experimentalAccountSwitching?: boolean
+    experimentalRustTerminalHost?: boolean
     providerAccountOrder?: ProviderAccountOrder
   }
