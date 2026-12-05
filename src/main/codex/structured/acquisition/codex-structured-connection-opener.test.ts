@@ -37,6 +37,8 @@ const pooledRun = {
 }
 
 const POOL_OPENED = 'a shared server was opened'
+/** How often the run gate was asked since the last `opener`. */
+let gateAsks = 0
 
 function opener(
   verdicts: ('unknown' | 'gone')[],
@@ -45,7 +47,9 @@ function opener(
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener reads only the record's run placement
   installProviderRelayRecords({ get: () => pooledRun as never, list: () => [] })
+  gateAsks = 0
   installProviderRelayRunGate(async () => {
+    gateAsks += 1
     const verdict = verdicts.shift()
     if (!verdict) {
       throw new Error('the run gate was asked more often than this open allows')
@@ -109,6 +113,7 @@ it('a pooled chat whose last run may still run opens no shared server', async ()
   const { started, outcome } = await openWith(open)
   expect(outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
   expect(started).toBe(false)
+  expect(gateAsks).toBe(1)
 })
 
 it('a chat no longer pooled never falls back to the pool, before or after its run is over', async () => {
@@ -116,10 +121,12 @@ it('a chat no longer pooled never falls back to the pool, before or after its ru
   const refused = await openWith(open)
   expect(refused.outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
   expect(refused.started).toBe(false)
+  expect(gateAsks).toBe(1)
   // Proven gone: its own app-server launch runs, and it gets that app-server's connection.
   const opened = await openWith(open)
   expect(opened.started).toBe(true)
   expect(opened.outcome).toMatchObject({ closed: true, closeResult: { root: 'exited' } })
+  expect(gateAsks).toBe(2)
 })
 
 it("a launch given a daemon start's front still refuses to run outside it", async () => {
@@ -128,6 +135,7 @@ it("a launch given a daemon start's front still refuses to run outside it", asyn
   const { started, outcome } = await openWith(open)
   expect(outcome).toMatchObject({ message: 'agent_tool_front_moved' })
   expect(started).toBe(false)
+  expect(gateAsks).toBe(1)
 })
 
 it('Windows never shares a server: its own launch waits for the last run, then runs', async () => {
@@ -135,9 +143,11 @@ it('Windows never shares a server: its own launch waits for the last run, then r
   const refused = await openWith(open)
   expect(refused.outcome).toBeInstanceOf(KeptProviderRelayUnreachableError)
   expect(refused.started).toBe(false)
+  expect(gateAsks).toBe(1)
   const opened = await openWith(open)
   expect(opened.started).toBe(true)
   expect(opened.outcome).toMatchObject({ closed: true, closeResult: { root: 'exited' } })
+  expect(gateAsks).toBe(2)
 })
 
 it.skipIf(process.platform === 'win32')(
@@ -153,5 +163,6 @@ it.skipIf(process.platform === 'win32')(
     const { started, outcome } = await openWith(opener(['unknown'], true))
     expect(outcome).toMatchObject({ message: POOL_OPENED })
     expect(started).toBe(false)
+    expect(gateAsks).toBe(0)
   }
 )
