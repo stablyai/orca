@@ -105,7 +105,9 @@ export async function readConnectorWorkerActivity(
             : 'unknown',
         pendingQuestion: hasPendingQuestion(worker),
         // Asleep, no turn runs: without this its unknown activity would read as working.
-        ...(worker.liveness.agentAsleep ? { agentAsleep: true as const } : {})
+        ...(worker.liveness.verdict === 'live' && worker.liveness.agentAsleep
+          ? { agentAsleep: true as const }
+          : {})
       })
     }
   }
