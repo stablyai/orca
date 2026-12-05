@@ -105,15 +105,11 @@ export function readJournalHistoryItemsPage(
   return { items, bytes }
 }
 
-const measuredEntries = new WeakMap<JournalHistoryItem, number>()
-
-function entryBytes(entry: JournalHistoryItem): number {
-  return measuredEntries.get(entry) ?? Buffer.byteLength(JSON.stringify(entry))
-}
-
 /**
  * One bounded observation of the named rows and their saved placement dependencies, read in pages
  * that may come from different snapshots; catch-up commits still check the cursor they planned on.
+ * Every discovery wave costs its own round trip, so the only hard bound is one call per queued key:
+ * 4,096, as the 4,097th is refused before it is read.
  */
 export async function collectJournalHistoryItems(
   itemIds: readonly string[],
@@ -157,7 +153,6 @@ export async function collectJournalHistoryItems(
       if (observed > JOURNAL_HISTORY_ITEMS_BYTES) {
         throw new Error('history-workspace-too-large')
       }
-      measuredEntries.set(entry, size)
       result.push(entry)
       discover(entry.canonicalItemId)
       for (const turnItemId of entry.openedTurnIds ?? []) {
@@ -238,7 +233,8 @@ export function createJournalHistoryItems() {
   return {
     adopt(items: readonly JournalHistoryItem[]) {
       for (const entry of items) {
-        const size = entryBytes(entry)
+        // Measured here, not trusted from the reader: callers hold these entries and can change them.
+        const size = Buffer.byteLength(JSON.stringify(entry))
         bytes += size - (sizes.get(entry.key) ?? 0)
         sizes.set(entry.key, size)
         entries.set(entry.key, entry)

@@ -1,5 +1,5 @@
 import { serialize } from 'node:v8'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
@@ -175,14 +175,28 @@ describe('history-items continuation', () => {
       expect(Buffer.byteLength(JSON.stringify(page), 'utf8')).toBeLessThanOrEqual(2 * MiB)
       expect(serialize(page).byteLength).toBeLessThanOrEqual(2 * MiB)
     }
+  })
 
-    const stringify = vi.spyOn(JSON, 'stringify')
-    try {
-      createJournalHistoryItems().adopt(items)
-      expect(stringify).not.toHaveBeenCalled()
-    } finally {
-      stringify.mockRestore()
+  it('refuses to adopt a read entry that grew past 16 MiB after the read', async () => {
+    const { reads } = pagedReads(openDb([reply('a', THREAD)]))
+    const [entry] = await reads.historyItems(['a'])
+    const journal = createJournalHistoryItems()
+
+    entry!.item = { ...entry!.item!, body: reply('a', THREAD, 16 * MiB).body }
+
+    expect(() => journal.adopt([entry!])).toThrow('history-workspace-too-large')
+  })
+
+  it('refuses to adopt an entry no reader measured once it is past 16 MiB', () => {
+    const { body } = reply('a', THREAD, 16 * MiB)
+    const entry: JournalHistoryItem = {
+      key: 'a',
+      canonicalItemId: 'a',
+      item: { itemId: 'a', revision: 1, sequence: 1, observedAt: 1, body },
+      removed: false
     }
+
+    expect(() => createJournalHistoryItems().adopt([entry])).toThrow('history-workspace-too-large')
   })
 
   it('refuses past 4,096 keys discovered across pages, with no partial answer', async () => {

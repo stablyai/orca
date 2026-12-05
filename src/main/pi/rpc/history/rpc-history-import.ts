@@ -102,8 +102,10 @@ export async function createPiHistoryImportPlan(input: {
   check: () => void
 }): Promise<HistoryCatchUpPlan | null> {
   const batch = createHistoryCatchUpBatch()
-  // Pi keys are never another row's provider alias (a user row aliases only itself), so a direct
-  // visible-row lookup answers as a canonical one would; tombstones don't count as saved.
+  // Alias writers (provider echoes, accepted-send provider ids, context replacement, imports) map a
+  // Pi key only to itself: its user rows declare `echoOf`, which writes a self-alias. Since
+  // canonicalItemId(k) === k through one, a direct visible-row lookup answers as a canonical one
+  // would; tombstones don't count as saved.
   const saved = new Set<string>()
   const keys = input.path.map((entry) =>
     agentJournalItemKey(piHistoryEntryIdentity(input.sessionFile, entry.id))
