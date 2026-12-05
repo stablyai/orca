@@ -103,6 +103,12 @@ export function createRuntimeNotifierTargets(
     payload?: unknown
   ): boolean => sendToWindow(resolveWindowForWorktreeTab(worktreeId, tabId), channel, payload)
 
+  /** A tab event whose payload names its workspace and tab. */
+  const sendTabEvent = <P extends { worktreeId: string; tabId: string }>(
+    channel: string,
+    payload: P
+  ): boolean => sendToWorktreeTabOwner(payload.worktreeId, payload.tabId, channel, payload)
+
   const resolveWindowForTab = (tabId: string): BrowserWindow | null => {
     if (!runtime.windowOwnership.hasNonMainOwners()) {
       return resolveLiveWindow(MAIN_WINDOW_KEY)
@@ -167,6 +173,7 @@ export function createRuntimeNotifierTargets(
     resolveWindowForWorktreeTab,
     resolveWindowForWorktreePane,
     sendToWorktreeTabOwner,
+    sendTabEvent,
     sendToWorktreeFileOwner,
     sendToTabOwner,
     sendToPtyOwner,

@@ -1,6 +1,6 @@
 // Main's side of a split workspace for the runtime: its layout reads, in-write applies, and a sender's share.
 
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import {
   layoutGroupsVisibility,
@@ -18,8 +18,8 @@ import type { WindowOwnershipLayoutPort } from './window-ownership-ports'
 
 export type SplitWorkspaceLayoutDeps = {
   readonly ownership: WindowOwnershipService
-  readonly sessionHostOf: (workspaceKey: string) => ExecutionHostId | null
-  readonly readPartition: (hostId: ExecutionHostId) => LoadedWorkspaceLayoutRead | null
+  readonly sessionHostOf: (workspaceKey: string) => WorkspaceSessionPartitionId | null
+  readonly readPartition: (hostId: WorkspaceSessionPartitionId) => LoadedWorkspaceLayoutRead | null
   readonly resolveWorkspace: (workspaceKey: string) => WorkspaceIdentity
   readonly apply: (
     command: WindowLayoutCommand,

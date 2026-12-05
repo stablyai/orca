@@ -65,6 +65,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
   defineMethod({
     name: 'window.moveTabs',
     permission: 'desktop-control',
+    share: 'not-shared',
     params: WindowMoveTabsParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)

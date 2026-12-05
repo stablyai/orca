@@ -151,10 +151,8 @@ export function ensureProcessRuntimeNotifier(
         targets.sendToTabOwner(tabId, 'ui:splitTerminal', payload)
       }
     },
-    focusTerminal: (tabId, worktreeId, leafId) => {
-      const payload = { tabId, worktreeId, leafId }
-      return targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:focusTerminal', payload)
-    },
+    focusTerminal: (tabId, worktreeId, leafId) =>
+      targets.sendTabEvent('ui:focusTerminal', { tabId, worktreeId, leafId }),
     revealTerminalPane: (target) => {
       const { worktreeId, tabId, executionHostId } = target
       const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
@@ -189,10 +187,7 @@ export function ensureProcessRuntimeNotifier(
         ...(navigation ? { navigation } : {}),
         ...(position ? { position } : {})
       }),
-    revealEditorTab: (reveal) => {
-      const channel = 'ui:revealEditorTabFromRuntime'
-      return targets.sendToWorktreeTabOwner(reveal.worktreeId, reveal.tabId, channel, reveal)
-    },
+    revealEditorTab: (reveal) => targets.sendTabEvent('ui:revealEditorTabFromRuntime', reveal),
     openDiff: (
       worktreeId,
       filePath,
