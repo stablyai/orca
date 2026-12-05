@@ -2,13 +2,15 @@
 
 const MAX_REGEX_INPUT = 256
 const MAX_VARIABLE_QUANTIFIERS = 2
+const MAX_REPEAT_COUNT = 1000
 
 /**
  * Whether an agent's pattern is safe to run on the UI thread. JS regexes backtrack, so only a
  * subset that can't blow up passes: no backreferences, lookbehind, named groups or \p{…} (barred by
- * the A2UI dialect too), no quantifier on a group holding a quantifier or alternation, and at most
- * two variable quantifiers. With inputs capped at 256 characters the worst case stays polynomial
- * and small.
+ * the A2UI dialect too), no quantifier (exact counts too) on a group holding a quantifier or
+ * alternation, counts of at most 1000, and at most two variable quantifiers. Quantifiers never
+ * nest, so even a group that matches empty repeats at most 1000 times per position, and with inputs
+ * capped at 256 characters the work stays a small polynomial in the input.
  */
 export function isOrcaUiRegexSafe(pattern: string): boolean {
   if (pattern.length > 256 || /\\[1-9]|\\k<|\(\?<|\\[pP]\{/.test(pattern)) {
@@ -51,12 +53,14 @@ export function isOrcaUiRegexSafe(pattern: string): boolean {
     const quantifier = /^(?:[*+?]|\{(\d+)(,(\d*))?\})/.exec(pattern.slice(index))
     if (quantifier) {
       const exact = quantifier[1] !== undefined && quantifier[2] === undefined
-      if (closedGroup === true) {
+      const counts = [quantifier[1], quantifier[3]].filter((count) => count)
+      if (closedGroup === true || counts.some((count) => Number(count) > MAX_REPEAT_COUNT)) {
         return false
       }
+      // Any repetition makes its enclosing groups unsafe to repeat: nested counts multiply.
+      markRisky()
       if (!exact) {
         variable += 1
-        markRisky()
       }
       index += quantifier[0].length
       if (pattern[index] === '?') {
