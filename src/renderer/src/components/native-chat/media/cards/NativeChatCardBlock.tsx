@@ -45,8 +45,8 @@ function NativeChatCardIssues({
             : t('components.native-chat.cards.notShown', 'This card could not be shown')}
         </div>
         <ul className="mt-0.5 font-mono text-chat-code [overflow-wrap:anywhere]">
-          {issues.slice(0, MAX_LISTED_ISSUES).map((issue, index) => (
-            <li key={index}>
+          {issues.slice(0, MAX_LISTED_ISSUES).map((issue) => (
+            <li key={`${issue.surfaceId}:${issue.messageIndex}:${issue.path}:${issue.message}`}>
               {issue.path} {issue.message}
             </li>
           ))}

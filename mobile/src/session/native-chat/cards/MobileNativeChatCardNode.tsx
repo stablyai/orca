@@ -95,7 +95,7 @@ function Tabs({ component, scope, depth, ancestors }: Props): React.JSX.Element 
       <View style={styles.row} accessibilityRole="tablist">
         {tabs.map((tab, index) => (
           <Pressable
-            key={index}
+            key={tab.child}
             accessibilityRole="tab"
             accessibilityState={{ selected: index === active }}
             onPress={() => setActive(index)}

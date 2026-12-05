@@ -88,7 +88,7 @@ function NativeChatCardTextField({ component, scope }: NativeChatCardNodeProps):
   const types: Record<string, string> = { number: 'number', obscured: 'password' }
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
+      <Label htmlFor={id} variant="settings">
         {orcaUiLabel(component, scope)}
       </Label>
       {component.variant === 'longText' ? (
@@ -117,7 +117,7 @@ function CheckRow({
   return (
     <div className="flex items-center gap-2">
       {children}
-      <Label htmlFor={id} className="text-sm font-normal">
+      <Label htmlFor={id} variant="dialog">
         {label}
       </Label>
     </div>
@@ -250,7 +250,7 @@ function NativeChatCardDateTime({ component, scope }: NativeChatCardNodeProps): 
     resolveOrcaUiString(field, scope).slice(0, DATE_TIME_LENGTH[type])
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
+      <Label htmlFor={id} variant="settings">
         {orcaUiLabel(component, scope)}
       </Label>
       <Input

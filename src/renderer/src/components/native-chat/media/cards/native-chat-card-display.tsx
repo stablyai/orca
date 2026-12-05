@@ -45,6 +45,7 @@ function InlineMarkdown({ text }: { text: string }): React.JSX.Element {
           case 'link':
             return (
               <a
+                // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Parts are positional pieces of one string and never reorder.
                 key={index}
                 href={part.href}
                 className="underline underline-offset-2"
@@ -212,6 +213,7 @@ function NativeChatCardTable({ component, scope }: NativeChatCardNodeProps): Rea
         </thead>
         <tbody>
           {rows.map((cells, index) => (
+            // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Table rows are positional data with no id of their own.
             <tr key={index} className="border-b border-border last:border-b-0">
               {cells.map((cell, column) => (
                 <td

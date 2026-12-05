@@ -121,6 +121,7 @@ export function NativeChatCardChart({
           <tr>
             <th scope="col" />
             {columns.map((label, index) => (
+              // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Series labels can repeat; columns keep the chart's series order.
               <th key={index} scope="col">
                 {label}
               </th>
@@ -129,6 +130,7 @@ export function NativeChatCardChart({
         </thead>
         <tbody>
           {rows.map((row, index) => (
+            // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Category labels can repeat; rows keep the chart's label order.
             <tr key={index}>
               <th scope="row">{row.label}</th>
               {row.values.map((cell, column) => (

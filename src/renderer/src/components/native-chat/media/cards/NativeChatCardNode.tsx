@@ -99,13 +99,13 @@ function CardTabs({ component, scope, depth, ancestors }: Props): React.JSX.Elem
     <Tabs defaultValue="0" className="min-w-0">
       <TabsList>
         {tabs.map((tab, index) => (
-          <TabsTrigger key={index} value={String(index)}>
+          <TabsTrigger key={tab.child} value={String(index)}>
             {tab.title}
           </TabsTrigger>
         ))}
       </TabsList>
       {tabs.map((tab, index) => (
-        <TabsContent key={index} value={String(index)} className="pt-2">
+        <TabsContent key={tab.child} value={String(index)} className="mt-2">
           <NativeChatCardNode
             id={tab.child}
             scope={scope}

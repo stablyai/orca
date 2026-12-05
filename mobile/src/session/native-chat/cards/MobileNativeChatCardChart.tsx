@@ -56,12 +56,12 @@ export function MobileNativeChatCardChart({
             {value(tick.value)}
           </SvgText>
         ])}
-        {geometry.marks.map((mark, index) => {
+        {geometry.marks.map((mark) => {
           switch (mark.kind) {
             case 'rect':
               return (
                 <Rect
-                  key={index}
+                  key={`rect:${mark.series}:${mark.index}`}
                   x={mark.x}
                   y={mark.y}
                   width={mark.width}
@@ -73,7 +73,7 @@ export function MobileNativeChatCardChart({
             case 'line':
               return (
                 <Path
-                  key={index}
+                  key={`line:${mark.series}`}
                   d={mark.d}
                   fill="none"
                   stroke={color(mark.series)}
@@ -83,12 +83,18 @@ export function MobileNativeChatCardChart({
               )
             case 'dot':
               return (
-                <Circle key={index} cx={mark.cx} cy={mark.cy} r={2.5} fill={color(mark.series)} />
+                <Circle
+                  key={`dot:${mark.series}:${mark.index}`}
+                  cx={mark.cx}
+                  cy={mark.cy}
+                  r={2.5}
+                  fill={color(mark.series)}
+                />
               )
             case 'slice':
               return (
                 <Path
-                  key={index}
+                  key={`slice:${mark.index}`}
                   d={mark.d}
                   fill={color(mark.series)}
                   stroke={colors.chatPanel}
@@ -97,9 +103,9 @@ export function MobileNativeChatCardChart({
               )
           }
         })}
-        {geometry.categories.map((category, index) => (
+        {geometry.categories.map((category) => (
           <SvgText
-            key={index}
+            key={category.x}
             x={category.x}
             y={geometry.height - 8}
             textAnchor="middle"
@@ -113,6 +119,7 @@ export function MobileNativeChatCardChart({
       {legend.length > 1 || pie ? (
         <View style={styles.row}>
           {legend.map((entry, index) => (
+            // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Legend entries follow the chart's series or labels in order; labels can repeat.
             <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <View
                 style={{

@@ -40,6 +40,7 @@ function InlineMarkdown({ text }: { text: string }): React.JSX.Element {
           <Fragment key={index}>{part.text}</Fragment>
         ) : (
           <Text
+            // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Parts are positional pieces of one string and never reorder.
             key={index}
             style={part.kind === 'code' ? styles.issueLine : PART_STYLE[part.kind]}
             accessibilityRole={part.kind === 'link' ? 'link' : undefined}
@@ -177,6 +178,7 @@ function MobileNativeChatCardKeyValue({
   return (
     <View style={{ gap: 4 }}>
       {orcaUiKeyValues(component, scope).map((row, index) => (
+        // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Rows are positional data and labels can repeat.
         <View key={index} style={{ flexDirection: 'row', gap: 12 }}>
           <Text style={[styles.label, { minWidth: 96 }]}>{row.label}</Text>
           <Text selectable style={[styles.text, { flex: 1 }]}>
@@ -208,6 +210,7 @@ function MobileNativeChatCardTable({
             ))}
           </View>
           {rows.map((cells, index) => (
+            // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Table rows are positional data with no id of their own.
             <View key={index} style={styles.tableRow}>
               {cells.map((cell, column) => (
                 <Text

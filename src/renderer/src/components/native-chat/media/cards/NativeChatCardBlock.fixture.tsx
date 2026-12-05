@@ -44,8 +44,8 @@ const BROKEN = `{"version":"1.0","createSurface":{"surfaceId":"broken","componen
 function Cards({ sources }: { sources: string[] }): React.JSX.Element {
   return (
     <div className="native-chat-appearance space-y-2 p-4 text-chat-foreground">
-      {sources.map((source, index) => (
-        <NativeChatCardBlock key={index} source={source} final />
+      {sources.map((source) => (
+        <NativeChatCardBlock key={source} source={source} final />
       ))}
     </div>
   )
