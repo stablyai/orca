@@ -4,8 +4,8 @@ import { projectGroupHookTrustKey } from '../../../../src/shared/workspace-setup
 import { isFolderWorkspaceInstanceId } from '../../../../src/shared/worktree/id'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { newWorkspaceUiStateRead } from '../../new-workspace/creation/runtime/new-workspace-operations'
+import { isOrcaHookTrusted } from '../../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
-  isOrcaHookTrusted,
   usesVersionedOrcaHookTrust,
   wasOrcaHookPreviouslyApproved
 } from '../../new-workspace/creation/setup-hook-trust'
