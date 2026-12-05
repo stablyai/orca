@@ -2593,7 +2593,7 @@
       "seeAll": "Voir tous les agents"
     },
     "bots": {
-      "newGroupOn": "Sur quel ordinateur créer le groupe ?",
+      "newGroupOn": "Créer un groupe sur",
       "noBotsTitle": "Aucun bot pour l’instant",
       "seeAll": "Voir tous les bots",
       "offOneBody": "Pour les activer, ouvrez Orca sur {{host}} et allez dans Paramètres › Bots › Activer les bots.",
