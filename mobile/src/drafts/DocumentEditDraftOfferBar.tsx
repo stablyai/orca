@@ -1,4 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
+import { MotionView } from '../components/motion/css-transition'
+import { useFadePresence } from '../components/motion/use-fade-presence'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -60,7 +62,7 @@ export function DocumentEditDraftOfferBar({
       primary={
         offer.baseMatches
           ? { label: t('files.unsavedEditsOffer.restore', 'Restore'), onPress: onRestore }
-          : { label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy My Edits'), onPress: onCopy }
+          : { label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'), onPress: onCopy }
       }
     />
   )
@@ -85,8 +87,14 @@ export function DocumentFloatingBar({
   primary: DocumentFloatingBarAction
 }) {
   const styles = useThemedStyles(mobileSessionReviewCommentStylesSheet)
+  // Fades in over the editor rather than landing on it.
+  const { motion } = useFadePresence(true)
   return (
-    <View pointerEvents="box-none" style={[styles.markdownFloatingBar, { bottom }]}>
+    <MotionView
+      ref={motion.ref}
+      pointerEvents="box-none"
+      style={[styles.markdownFloatingBar, { bottom }, motion.style]}
+    >
       <Text
         style={[styles.markdownFloatingStatus, statusColor ? { color: statusColor } : null]}
         numberOfLines={2}
@@ -122,6 +130,6 @@ export function DocumentFloatingBar({
           <Text style={styles.markdownFloatingButtonText}>{primary.label}</Text>
         </Pressable>
       </View>
-    </View>
+    </MotionView>
   )
 }

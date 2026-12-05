@@ -290,6 +290,23 @@ function switcherFixture(
 
 export const sixAccounts = switcherFixture(BASE_ACCOUNTS)
 
+export const resetConfirmation = defineFixture({
+  ...sixAccounts,
+  interact: async (frame) => {
+    await sixAccounts.interact?.(frame)
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const reset = Array.from(frame.ownerDocument.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Reset now'
+      )
+      if (reset) {
+        reset.click()
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+  }
+})
+
 export const systemDefaultOnly = switcherFixture(BASE_ACCOUNTS.slice(1, 2), false, false, true)
 
 export const staleSession = switcherFixture(BASE_ACCOUNTS, false, true)

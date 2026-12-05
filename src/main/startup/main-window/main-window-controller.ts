@@ -21,7 +21,8 @@ import {
   notifyMainWindowHidden
 } from '../../window/visibility/main-window-visibility'
 import { setTrayAttention } from '../../tray/system-tray'
-import { createSystemTrayDeferred, showRendererRecoveryPrompt } from './main-window-actions'
+import { createSystemTrayDeferred } from './main-window-actions'
+import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
 import { attachMainWindowCoreServices } from './main-window-core-services'
 import {
   clearMainWindowAgentStatusListeners,

@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { feedback, radii, spacing } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -14,6 +14,8 @@ type SheetPrimaryButtonProps = {
   tone?: 'default' | 'merge'
   size?: 'default' | 'compact'
   icon?: LucideIcon
+  accessibilityLabel?: string
+  accessibilityHint?: string
 }
 
 /** A sheet's full-width commit at its foot, e.g. "Create worktree". */
@@ -25,7 +27,9 @@ export function SheetPrimaryButton({
   testID,
   tone = 'default',
   size = 'default',
-  icon: Icon
+  icon: Icon,
+  accessibilityLabel,
+  accessibilityHint
 }: SheetPrimaryButtonProps) {
   const colors = useMobileColors()
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
@@ -50,6 +54,8 @@ export function SheetPrimaryButton({
       onPress={onPress}
       hitSlop={size === 'compact' ? 8 : undefined}
       testID={testID}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
     />
   )
 }
@@ -66,8 +72,8 @@ export const sheetPrimaryButtonStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg
   },
   compact: { height: 32, paddingHorizontal: spacing.md },
-  compactLabel: { fontSize: 13 },
+  compactLabel: type.buttonCompact,
   merge: { backgroundColor: colors.mergeGreen },
   pressed: { opacity: feedback.pressedOpacity },
-  label: { color: colors.bgBase, fontSize: 15, fontWeight: '600' }
+  label: { ...type.button, color: colors.bgBase }
 }))

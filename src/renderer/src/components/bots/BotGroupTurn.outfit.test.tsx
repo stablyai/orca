@@ -52,6 +52,6 @@ it("draws the member's outfit as it was when the turn ran", async () => {
   })
   const view = renderTurn({ ...turn, avatar: 'mascot:A1', avatarOutfit: 'tie' })
   await vi.waitFor(() =>
-    expect(view.container.querySelector('img[src^="data:image/webp"]')).not.toBeNull()
+    expect(view.container.querySelector('img[src*="outfits/small/tie.webp"]')).not.toBeNull()
   )
 })

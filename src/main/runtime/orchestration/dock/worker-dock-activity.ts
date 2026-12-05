@@ -14,6 +14,8 @@ import { chatPaneKey } from '../../../../shared/agent-session/view/structured-ag
 import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
+import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockActivity = {
   episode: string
@@ -83,7 +85,13 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
 export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
-    rows.map((row) => [row.state, row.stateStartedAt, row.structuredHost, statusFresh(row, now)])
+    rows.map((row) => [
+      row.state,
+      row.stateStartedAt,
+      row.structuredHost,
+      statusFresh(row, now),
+      Boolean(agentBackgroundWait(row))
+    ])
   )
 }
 
@@ -204,15 +212,20 @@ export function deriveActivity(
       }
     }
     // A session the host proved exited (e.g. Orca quit mid-turn) stopped; it is not unavailable.
+    const badge = fresh
+      ? sessionWorkerActivityBadge({
+          state: 'working',
+          activity: status.state,
+          backgroundWait: agentBackgroundWait(status) ?? undefined
+        })
+      : null
     const state = !fresh
       ? session?.status === 'exited'
         ? 'unexpected'
         : 'unavailable'
-      : status.state === 'working'
+      : badge === 'working'
         ? 'running'
-        : status.state === 'done'
-          ? 'idle'
-          : 'coordinator'
+        : (badge ?? 'coordinator')
     const episode = fresh
       ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
       : state

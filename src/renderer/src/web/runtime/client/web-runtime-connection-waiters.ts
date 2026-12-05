@@ -6,7 +6,6 @@ type WebRuntimeConnectionWaiterOptions = {
   getState: () => WebRuntimeConnectionState
   getAuthError: () => Error
   isIntentionallyClosed: () => boolean
-  getSetupFailure?: () => { error: unknown } | undefined
 }
 
 export class WebRuntimeConnectionWaiters {
@@ -17,10 +16,6 @@ export class WebRuntimeConnectionWaiters {
   wait(timeoutMs = 30_000, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) {
       return Promise.reject(signal.reason)
-    }
-    const failure = this.options.getSetupFailure?.()
-    if (failure) {
-      return Promise.reject(failure.error)
     }
     if (this.options.getState() === 'connected') {
       return Promise.resolve()

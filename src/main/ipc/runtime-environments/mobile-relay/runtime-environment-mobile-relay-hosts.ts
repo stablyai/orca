@@ -7,6 +7,7 @@ import { listEnvironments } from '../../../../shared/remote-runtime/host-store/r
 import { prepareRuntimeEnvironmentBrowserPlacement } from '../browser-hosting/runtime-environment-browser-placement'
 import {
   getPreferredPairingOffer,
+  isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
@@ -40,6 +41,11 @@ import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-chan
 import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environment-registry-root'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
+
+let rewriteStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
+let rewriteUpdaterStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
 
 const retirementListeners = new Set<(environmentId: string) => void>()
 
@@ -87,7 +93,9 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
 }
 
 /** Relay requests use exact saved environment IDs. */
-export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHosts {
+export function createRuntimeEnvironmentMobileRelayHosts(
+  getSettingsReader?: () => RemoteServerPolicySettingsReader | null | undefined
+): MobileDesktopRelayHosts {
   const userDataPath = getRuntimeEnvironmentRegistryRoot()
   return {
     list: async () => {
@@ -126,6 +134,9 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
           name: environment.name,
           source: environment.source,
           orcadDeployment: environment.orcadDeployment,
+          ...(isWslHostRuntimeEnvironment(environment)
+            ? { wslDistro: environment.orcadDeployment.distro }
+            : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
           ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),
@@ -134,6 +145,11 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
         statusByEnvironmentId
       }
     },
+    // A WSL listing carries its reach; any other server's is null, and a hidden host is not listed.
+    isOwnWslHost: async (environmentId) =>
+      (await listRelayableEnvironments(userDataPath)).some(
+        ({ environment, reach }) => environment.id === environmentId && reach !== null
+      ),
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
     resolve: async (environmentId, openingMethod, signal) => {
@@ -179,6 +195,35 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
             : {})
         }
       ),
+    enforceUpdaterPolicy: async ({ host, method, params, signal }) => {
+      const { dispatchRemoteServerUpdaterPolicy } =
+        await import('../connectivity/remote-server-updater-policy-gate')
+      return dispatchRemoteServerUpdaterPolicy({
+        userDataPath,
+        environmentId: host.environmentId,
+        runtimeId: null,
+        expectedPairingRevision: host.pairingRevision,
+        method,
+        params,
+        settingsReader: getSettingsReader?.(),
+        signal
+      })
+    },
+    prepareRelayedStatus: async () => {
+      if (getActiveTeamCapabilities()?.teamPolicy !== undefined && !rewriteStatusResultFn) {
+        const mod = await import('../../../updater/releases/remote-server-release-policy')
+        rewriteStatusResultFn = mod.rewriteStatusResultWithClientPolicy
+        rewriteUpdaterStatusResultFn = mod.rewriteUpdaterStatusResultWithClientPolicy
+      }
+    },
+    rewriteRelayedStatus: (result) =>
+      getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteStatusResultFn !== null
+        ? rewriteStatusResultFn(result)
+        : false,
+    rewriteRelayedUpdaterStatus: (result) =>
+      getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteUpdaterStatusResultFn !== null
+        ? rewriteUpdaterStatusResultFn(result)
+        : false,
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,

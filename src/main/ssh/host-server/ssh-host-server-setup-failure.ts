@@ -1,13 +1,14 @@
 import type { SshManagedServerNodeDownloadBlocked } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { isNodeDistMirrorAttempt } from '../../../shared/node-runtime/node-dist-mirror'
 import { isSftpSessionClosedError } from '../file-transfer/ssh-file-transfer-abort'
+import { OrcadLaunchReadinessError } from '../../managed-server/activation/orcad-active-readiness'
 
 // Bounds a failure's detail; the host log tail inside it is already capped.
 const MAX_FAILURE_DETAIL_CHARS = 16_000
 
 export type SetupFailure = {
   detail: string
-  /** The deferral code setup stopped on; thrown errors carry none. */
+  /** The deferral code setup stopped on; thrown errors carry one only when the host proved the cause. */
   code?: string
   /** Contact was lost mid-setup: nothing proves the host failed, so it is never called a failure. */
   contactLost?: true
@@ -17,6 +18,7 @@ export type SetupFailure = {
 export function setupFailure(failure: unknown): SetupFailure {
   return {
     detail: failure instanceof Error ? failure.message : String(failure),
+    ...(failure instanceof OrcadLaunchReadinessError && failure.code ? { code: failure.code } : {}),
     ...(lostContact(failure) ? { contactLost: true as const } : {}),
     ...nodeDownloadBlocked(failure)
   }

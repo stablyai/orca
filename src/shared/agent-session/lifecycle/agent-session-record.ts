@@ -1,7 +1,9 @@
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
-import { isAgentSessionRewindRecord } from './rewind/agent-session-rewind'
-import type { AgentSessionRewindRecord } from './rewind/agent-session-rewind'
+import {
+  isAgentSessionRewindRecord,
+  type AgentSessionRewindRecord
+} from './rewind/agent-session-rewind'
 import { isAgentSessionLaunchArgs } from './records/agent-session-launch-args'
 import { isAgentSessionConversationName } from '../conversation-naming/agent-session-conversation-name'
 import {
@@ -17,8 +19,10 @@ import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
 export type { AgentSessionForkedFrom }
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import { isAgentSessionConversationCommandRecord } from '../conversation-context/agent-session-conversation-command'
-import type { AgentSessionConversationCommandRecord } from '../conversation-context/agent-session-conversation-command'
+import {
+  isAgentSessionConversationCommandRecord,
+  type AgentSessionConversationCommandRecord
+} from '../conversation-context/agent-session-conversation-command'
 import {
   decodePersistedAgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
@@ -38,6 +42,12 @@ import {
 } from './accounts/agent-session-account-home'
 
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
+import {
+  hasValidOptionalProviderSwitchFields,
+  isAgentSessionOptions,
+  type AgentSessionProviderSwitchFields
+} from './provider-switch/agent-session-provider-switch'
+export { isAgentSessionOptions }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
 
@@ -107,7 +117,7 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
-export type AgentSessionRecord = {
+export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
   location: AgentSessionExecutionLocation
@@ -220,20 +230,6 @@ export function isAgentSessionProcessIdentity(
   )
 }
 
-export function isAgentSessionOptions(value: unknown): value is Record<string, string> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const entries = Object.entries(value)
-  return (
-    entries.length <= 32 &&
-    entries.every(
-      ([key, option]) =>
-        isBoundedString(key, MAX_ID_LENGTH) && isBoundedString(option, MAX_ID_LENGTH)
-    )
-  )
-}
-
 export function isAgentSessionLaunchEnv(value: unknown): value is AgentSessionLaunchEnv {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false
@@ -335,6 +331,7 @@ export function isPersistedAgentSessionObservationRecord(
         isAgentSessionConversationName(record.conversationName)) &&
       (record.conversationNameSource === undefined || record.conversationNameSource === 'user') &&
       (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+      hasValidOptionalProviderSwitchFields(record) &&
       !Object.hasOwn(record, 'launchEnv') &&
       isPersistedAgentSessionObservationLease(record.lease) &&
       record.lease.sessionId === record.sessionId &&

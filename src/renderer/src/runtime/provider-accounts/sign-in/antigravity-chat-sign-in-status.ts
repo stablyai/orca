@@ -5,8 +5,14 @@ import type {
   AntigravityChatSignInStartResult,
   AntigravityChatSignInStatus
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { onRuntimeEnvironmentsRetired } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { forgetHostModelCatalogSnapshots } from '../../native-chat/model-catalogs/host-model-catalog-snapshots'
+import {
+  advanceSettledAntigravityAuth,
+  type SettledAntigravityAuth
+} from './antigravity-chat-auth-version'
 import {
   createRevisionedHostStateStore,
   type RevisionedHostSnapshot
@@ -36,6 +42,8 @@ export type AntigravityChatSignInView = {
 type HostStatus = AntigravityChatSignInStatus & { runtimeId?: string }
 
 type Notes = Pick<AntigravityChatSignInView, 'error' | 'openFailed'> & {
+  /** An ended flow that described agy's previous login, hidden until another flow replaces it. */
+  dismissedFlow?: string | null
   attempt: {
     intent: AntigravityChatSignInIntent
     previousFlow: string | null | undefined
@@ -50,10 +58,18 @@ type Local = {
   /** The flow this client started while shown, whose link it opens once. */
   opens: string | null
   starts: number
+  /** Increments when settled auth changes (sign-in, account switch, auth method switch). */
+  authVersion: number
+  lastSettled: SettledAntigravityAuth | null
   notes: Notes
 }
 
-const NO_NOTES: Notes = { error: null, openFailed: false, attempt: null }
+const NO_NOTES: Notes = { error: null, openFailed: false, attempt: null, dismissedFlow: null }
+
+const endedFlowKey = (flow: AntigravityChatSignInState | null | undefined): string | null =>
+  flow && (flow.phase === 'failed' || flow.phase === 'cancelled' || flow.phase === 'expired')
+    ? `${flow.flowId ?? ''}|${flow.phase}|${flow.error ?? ''}`
+    : null
 const hostKey = (owner: RuntimeClientTarget): string =>
   owner.kind === 'local' ? '' : owner.environmentId
 
@@ -109,10 +125,27 @@ function reconcile(local: Local): void {
 function localFor(owner: RuntimeClientTarget): Local {
   let local = locals.get(hostKey(owner))
   if (!local) {
-    local = { owner, observers: 0, opens: null, starts: 0, notes: NO_NOTES }
+    local = {
+      owner,
+      observers: 0,
+      opens: null,
+      starts: 0,
+      authVersion: 0,
+      lastSettled: null,
+      notes: NO_NOTES
+    }
     locals.set(hostKey(owner), local)
   }
   return local
+}
+
+function trackSettledAuthChange(local: Local): void {
+  const { next, changed } = advanceSettledAntigravityAuth(local.lastSettled, observed(local.owner))
+  local.lastSettled = next
+  if (changed) {
+    local.authVersion += 1
+    forgetHostModelCatalogSnapshots(local.owner, ['antigravity'])
+  }
 }
 
 function note(local: Local, patch: Partial<Notes>): void {
@@ -130,6 +163,9 @@ function openStartedLinks(): void {
     if (local.opens && flow?.flowId === local.opens && flow.phase === 'waiting' && flow.url) {
       const { flowId } = flow
       local.opens = null
+      if (local.owner.kind === 'local' && !isWebClientLocation() && flow.hostOpenedBrowser) {
+        continue
+      }
       void window.api.shell.openUrl(flow.url).catch(() => {
         if (flowOf(local.owner)?.flowId === flowId) {
           note(local, { openFailed: true })
@@ -139,7 +175,10 @@ function openStartedLinks(): void {
   }
 }
 signIns.subscribe(() => {
-  locals.forEach(reconcile)
+  locals.forEach((local) => {
+    reconcile(local)
+    trackSettledAuthChange(local)
+  })
   openStartedLinks()
 })
 onRuntimeEnvironmentsRetired((ids) => {
@@ -148,6 +187,7 @@ onRuntimeEnvironmentsRetired((ids) => {
     if (local) {
       local.starts += 1
       local.opens = null
+      local.lastSettled = null
       note(local, NO_NOTES)
     }
   }
@@ -201,6 +241,15 @@ export async function startAntigravityChatSignIn(
   }
 }
 
+/** Drops a start error, and an ended flow's failure, that described agy's previous login. */
+export function clearAntigravityChatSignInError(owner: RuntimeClientTarget): void {
+  const local = localFor(owner)
+  const dismissedFlow = endedFlowKey(stateFor(owner)?.flow) ?? local.notes.dismissedFlow ?? null
+  if (local.notes.error !== null || dismissedFlow !== (local.notes.dismissedFlow ?? null)) {
+    note(local, { error: null, dismissedFlow })
+  }
+}
+
 /** Only the client that started a flow is told its id, so only it can cancel or complete it. */
 const ownFlowId = (owner: RuntimeClientTarget): string | null => flowOf(owner)?.flowId ?? null
 
@@ -245,15 +294,23 @@ export function observeAntigravityChatSignIn(owner: RuntimeClientTarget): () => 
 
 export function readAntigravityChatSignIn(owner: RuntimeClientTarget): AntigravityChatSignInView {
   const snapshot = signIns.read(owner)
-  const notes = locals.get(hostKey(owner))?.notes ?? NO_NOTES
+  const known = stateFor(owner)
+  const flow = known?.flow ?? null
+  // A dismissal covers only the flow it hid: once the host shows another, it lapses, so a later
+  // failure reads again even when its words match. Lapsed before the cache is checked, so the
+  // next read finds the same view.
+  const local = locals.get(hostKey(owner))
+  if (local?.notes.dismissedFlow && endedFlowKey(flow) !== local.notes.dismissedFlow) {
+    local.notes = { ...local.notes, dismissedFlow: null }
+  }
+  const notes = local?.notes ?? NO_NOTES
   const cached = views.get(hostKey(owner))
   if (cached?.snapshot === snapshot && cached.notes === notes) {
     return cached.view
   }
-  const known = stateFor(owner)
   const view = {
     status: known ? ('known' as const) : snapshot.kind,
-    flow: known?.flow ?? null,
+    flow: notes.dismissedFlow && endedFlowKey(flow) === notes.dismissedFlow ? null : flow,
     auth: known?.auth ?? 'unknown',
     error: notes.error,
     openFailed: notes.openFailed,
@@ -278,4 +335,9 @@ export function readAntigravityChatSignInSnapshot(
   owner: RuntimeClientTarget
 ): RevisionedHostSnapshot<AntigravityChatSignInStatus> {
   return signIns.read(owner)
+}
+
+/** Monotonic counter per host that bumps on settled sign-in, account switch, or auth-method change. */
+export function readAntigravityChatAuthVersion(owner: RuntimeClientTarget): number {
+  return locals.get(hostKey(owner))?.authVersion ?? 0
 }

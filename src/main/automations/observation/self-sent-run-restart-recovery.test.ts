@@ -52,10 +52,10 @@ async function sendRunPrompt(chat: QueuedMessageTestRig): Promise<void> {
 /** Orca quit while the run's prompt waited for its agent to start. */
 async function quitBeforeTheAgentGotIt(): Promise<QueuedMessageTestRig> {
   const chat = await createQueuedMessageTestRig({
+    starting: true,
     probeOwner: async () => ({ outcome: 'pid-absent' })
   })
   rig = chat
-  chat.holdNextStart()
   await sendRunPrompt(chat)
   await chat.crashRestartHostFromDisk()
   setStructuredAgentSessionHost(chat.host)

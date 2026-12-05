@@ -2,7 +2,10 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { AntigravityAgyAccountRows } from './AntigravityAgyAccountRows'
+import {
+  AntigravityAgyAccountRows,
+  type AntigravityAccountError
+} from './AntigravityAgyAccountRows'
 
 const saved = {
   id: 'saved',
@@ -45,7 +48,7 @@ function signInControls(
 function rows(
   state: AntigravityAccountState | null,
   options: {
-    error?: string | null
+    error?: string | AntigravityAccountError | null
     windowsHost?: boolean
     signIn?: AntigravityChatSignInControls
   } = {}
@@ -55,7 +58,11 @@ function rows(
       <SettingsGroup title="Antigravity">
         <AntigravityAgyAccountRows
           state={state}
-          error={options.error ?? null}
+          error={
+            typeof options.error === 'string'
+              ? { message: options.error, accountId: null }
+              : (options.error ?? null)
+          }
           busy={false}
           windowsHost={options.windowsHost ?? false}
           run={() => {}}
@@ -243,6 +250,90 @@ export const narrowWindow = defineFixture({
         activeAccountId: saved.id,
         selectedAccountId: saved.id,
         currentAccount: loggedIn(saved)
+      },
+      { signIn: signInControls() }
+    )
+})
+
+const expiredAt = Date.UTC(2026, 10, 20, 6)
+
+export const expiredLoginWithAdc = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [],
+        activeAccountId: null,
+        selectedAccountId: null,
+        agyAdcAuth: true,
+        currentAccount: {
+          email: null,
+          subject: null,
+          authMethod: 'consumer',
+          identityKnown: false,
+          expiredAt,
+          cannotRefresh: true
+        }
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const expiredLogin = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [],
+        activeAccountId: null,
+        selectedAccountId: null,
+        currentAccount: { ...loggedIn(personal), expiredAt, cannotRefresh: true }
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const saveFailedOnCurrentLogin = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved],
+        activeAccountId: null,
+        selectedAccountId: null,
+        currentAccount: loggedIn(personal)
+      },
+      {
+        signIn: signInControls(),
+        error: 'Could not reach Google to identify the Antigravity account; nothing was saved.'
+      }
+    )
+})
+
+export const adcWithSavedAccount = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        agyAdcAuth: true,
+        currentAccount: loggedIn(saved)
+      },
+      { signIn: signInControls() }
+    )
+})
+
+export const savedLoginExpired = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [saved, personal],
+        activeAccountId: saved.id,
+        selectedAccountId: saved.id,
+        currentAccount: { ...loggedIn(saved), expiredAt, cannotRefresh: true }
       },
       { signIn: signInControls() }
     )

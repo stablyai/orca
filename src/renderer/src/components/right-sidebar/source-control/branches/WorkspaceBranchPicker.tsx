@@ -128,11 +128,7 @@ export function WorkspaceBranchPicker({
   )
   // Checking out moves HEAD under the agent, so creating a branch waits too; the host re-checks on switch.
   const blocker = agentWorking
-    ? (agentNotice ??
-      t(
-        'sourceControl.branchPicker.agentWorking',
-        'An agent is working in this workspace. Switch branches after it finishes, or close its tab if it has stopped.'
-      ))
+    ? (agentNotice ?? t('sourceControl.branchPicker.agentWorking', 'Wait for the agent to finish.'))
     : statusReadError
       ? t(
           'sourceControl.branchPicker.statusFailed',

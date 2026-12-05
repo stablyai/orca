@@ -40,6 +40,7 @@ export function PickerRow<Value extends string>(props: {
         })
       }
       disabled={props.disabled}
+      picker
     />
   )
 }

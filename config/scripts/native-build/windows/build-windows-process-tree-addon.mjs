@@ -26,7 +26,10 @@ import {
   nodeGypRebuildInvocation,
   stageWindowsProcessTreeNodeAddonApiHeaders,
   windowsProcessTreeAddonHasBreakawayLauncher,
+  windowsProcessTreeAddonHasWalkCompletion,
   KILL_ON_CLOSE_JOB_EXPORT,
+  RELEASE_JOB_EXPORT,
+  SPAWN_IN_JOB_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
 
@@ -102,6 +105,7 @@ function assertPatchApplied() {
     ['src/process.h', 'CREATIONTIME = 4'],
     ['src/process.h', 'ULONGLONG creationTimeMs'],
     ['src/process.cc', 'GetProcessCreationTime(pinfo)'],
+    ['src/process.cc', 'WithholdsCommandLine'],
     ['src/process.cc', 'GetProcessTimes(hProcess, &creationTime'],
     ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
     ['src/addon.cc', 'exports.Set("supportedProcessDataFlags"'],
@@ -139,7 +143,12 @@ function assertPatchApplied() {
     // Shared Codex servers on Windows hold each server's tree in one of these jobs.
     ['binding.gyp', '"src/process_job.cc"'],
     ['src/addon.cc', `exports.Set("${KILL_ON_CLOSE_JOB_EXPORT}"`],
-    ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE']
+    ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE'],
+    // Windows chat relays release a finished agent's job so what it launched keeps running.
+    ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
+    // They start each agent suspended, outside the daemon's own job, in its own job.
+    ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
+    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)
@@ -481,9 +490,17 @@ function main() {
         'which refuses to launch it for a standard user.'
     )
   }
-  if (!readFileSync(built).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
+  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
+    if (!readFileSync(built).includes(name)) {
+      throw new Error(
+        `The built addon does not export ${name}, so it was built without the job patch.`
+      )
+    }
+  }
+
+  if (!windowsProcessTreeAddonHasWalkCompletion(built)) {
     throw new Error(
-      `The built addon does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it was built without the job patch.`
+      'The built addon can return a partial process list, so it was built without the walk-completion patch.'
     )
   }
 

@@ -48,7 +48,7 @@ export type AntigravitySwitchableMethod = Exclude<Method, 'oauth-business'>
 /** An Antigravity chat's host. */
 export type NativeChatAntigravityAuthTarget = {
   host: RuntimeClientTarget
-  /** This chat runs on agy's own home and Google login, whatever method new chats use. */
+  /** This chat runs on agy's own home; API key and Agent Platform apply, Enterprise stays on new chats. */
   ownLogin: boolean
 }
 

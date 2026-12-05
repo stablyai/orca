@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { ActivityIndicator } from 'react-native'
 import { FileText, Globe, SquareTerminal, UserRound } from 'lucide-react-native'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
@@ -12,7 +13,7 @@ import {
   ListRow,
   SectionHeader
 } from '../../components/list/ListGroup'
-import { MobileAgentTileGrid } from '../agent-launch/MobileAgentTileGrid'
+import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
@@ -106,7 +107,7 @@ export function MobileNewTabSheet({
     onClose()
     action()
   }
-  const showAgentGrid = bot === null && agentStatusRow === null && agentOptions.length > 0
+  const showAgentRows = bot === null && agentStatusRow === null && agentOptions.length > 0
   const iconColor = colors.textSecondary
   return (
     <BottomDrawer
@@ -122,7 +123,6 @@ export function MobileNewTabSheet({
       <SheetHeader
         title={t('session.sheets.newTab', 'New tab')}
         {...(workspaceName ? { subtitle: workspaceName } : {})}
-        onClose={onClose}
       />
       {bot ? (
         <>
@@ -139,11 +139,7 @@ export function MobileNewTabSheet({
           />
         </>
       ) : null}
-      {bot === null && (showAgentGrid || agentStatusRow) ? (
-        <SectionHeader title={t('session.sheets.agents', 'Agents')} first />
-      ) : null}
-      {bot === null && agentStatusRow ? <ActionSheetContent actions={[agentStatusRow]} /> : null}
-      {showAgentGrid && surfaceChoice ? (
+      {showAgentRows && surfaceChoice ? (
         <MobileSegmentedControl
           segments={[
             { value: 'chat', label: t('session.sheets.chat', 'Chat') },
@@ -157,17 +153,48 @@ export function MobileNewTabSheet({
           style={styles.surfaceChoice}
         />
       ) : null}
-      {showAgentGrid ? (
-        <MobileAgentTileGrid
-          options={agentOptions}
-          showCliOnly={surfaceChoice?.selected === 'chat'}
-          onPick={(option) =>
-            closeAndRun(() => onCreateAgent(option.agent, option.nativeChatDefault))
-          }
-        />
-      ) : null}
       {bot ? <SectionHeader title={t('session.sheets.more', 'More')} /> : null}
-      <ListGroup separatorInset={LIST_LEADING_INSET} style={bot ? undefined : styles.actions}>
+      {/* One group: the agents, then the other kinds of tab. Rows that act carry no chevron. */}
+      <ListGroup
+        separatorInset={LIST_LEADING_INSET}
+        style={
+          bot ? undefined : showAgentRows && surfaceChoice ? styles.underChoice : styles.actions
+        }
+      >
+        {bot === null && agentStatusRow ? (
+          <ListRow
+            key="agentStatus"
+            title={agentStatusRow.label}
+            subtitle={agentStatusRow.hint}
+            value={agentStatusRow.status}
+            leading={
+              agentStatusRow.icon ? <agentStatusRow.icon size={16} color={iconColor} /> : undefined
+            }
+            accessory={
+              agentStatusRow.loading ? (
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              ) : undefined
+            }
+            disabled={agentStatusRow.disabled}
+            busy={agentStatusRow.loading}
+            onPress={agentStatusRow.onPress}
+          />
+        ) : null}
+        {showAgentRows
+          ? agentOptions.map((option) => (
+              <ListRow
+                key={option.agent}
+                title={option.label}
+                leading={<MobileAgentIcon agentId={option.agent} size={AGENT_MARK_SIZE} />}
+                {...(surfaceChoice?.selected === 'chat' && option.cliOnly
+                  ? { value: t('session.sheets.cliOnly', 'CLI only') }
+                  : {})}
+                onPress={() =>
+                  closeAndRun(() => onCreateAgent(option.agent, option.nativeChatDefault))
+                }
+              />
+            ))
+          : null}
         {terminalShells.length > 0 ? (
           terminalShells.map((shell) => (
             <ListRow
@@ -192,7 +219,6 @@ export function MobileNewTabSheet({
             key="browser"
             title={t('session.sheets.browser', 'Browser')}
             leading={<Globe size={16} color={iconColor} />}
-            navigates
             onPress={() => closeThen(onCreateBrowser)}
           />
         ) : null}
@@ -202,7 +228,7 @@ export function MobileNewTabSheet({
             title={t('session.browserProfile.title', 'Profile')}
             leading={<UserRound size={16} color={iconColor} />}
             value={browserProfileLabel}
-            navigates
+            picker
             onPress={() => closeThen(onChooseBrowserProfile)}
           />
         ) : null}
@@ -219,7 +245,11 @@ export function MobileNewTabSheet({
   )
 }
 
+// An agent's mark is drawn a little larger than the 16 pt icons, in the same 24 pt slot.
+const AGENT_MARK_SIZE = 18
+
 const stylesSheet = themedStyleSheet(() => ({
-  surfaceChoice: { marginBottom: spacing.sm },
+  surfaceChoice: { marginTop: spacing.lg },
+  underChoice: { marginTop: spacing.md },
   actions: { marginTop: spacing.lg }
 }))

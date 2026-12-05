@@ -74,15 +74,38 @@ export async function captureJournalFrame<T>(
   return captured && open() ? captured : undefined
 }
 
-export function captureSubscriberFrame<T>(
+const SUBSCRIBER_FRAME_ATTEMPTS = 3
+
+/** Retries bounded transient authority churn so opening/catch-up frames cannot strand on a silent authority change. */
+export async function captureSubscriberFrame<T>(
   port: SubscriberDeliveryPort,
   subscriber: Subscriber,
   journal: AgentSessionJournal,
   rows: (work: JournalDomainHistoryWork | undefined) => Promise<AgentSessionHistoryFrame<T>>
 ): Promise<SubscriberFrameCapture<T> | undefined> {
-  return captureJournalFrame(port.hooks, subscriber.sessionId, journal, rows, () =>
-    port.isActive(subscriber)
-  )
+  const live = (): boolean => {
+    if (!port.isActive(subscriber) || journal.isClosed) {
+      return false
+    }
+    const owner = port.hooks.readSessionJournal?.(subscriber.sessionId)
+    return owner === undefined || owner === journal
+  }
+  for (let attempt = 0; attempt < SUBSCRIBER_FRAME_ATTEMPTS; attempt += 1) {
+    if (!live()) {
+      return undefined
+    }
+    const captured = await captureJournalFrame(
+      port.hooks,
+      subscriber.sessionId,
+      journal,
+      rows,
+      live
+    )
+    if (captured !== undefined) {
+      return captured
+    }
+  }
+  return undefined
 }
 
 async function readWorkFrame<T>(

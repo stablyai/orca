@@ -216,6 +216,7 @@ export async function deliverRemoteAsks(
                   id: ask.requestId,
                   to: `bot:${ask.botId}`,
                   chat: ask.chatSessionId,
+                  homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
                   subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
                   body: bodies?.get(ask.requestId),

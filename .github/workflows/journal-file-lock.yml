@@ -1,6 +1,7 @@
 name: Journal file lock
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'native/journal-file-lock/**'
       - 'config/scripts/native-build/build-journal-file-lock.mjs'
@@ -10,8 +11,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: journal-file-lock-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   lock:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     timeout-minutes: 20
     strategy:
       fail-fast: false

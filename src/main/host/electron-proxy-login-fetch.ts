@@ -27,7 +27,7 @@ function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
 }
 
-/** Mirror Electron 43 net.fetch with proxy login support; its internal request cancels challenges without a listener. */
+/** Mirror Electron net.fetch with proxy login support; its internal request cancels challenges without a listener. */
 export function fetchWithProxyLogin(request: Request, proxySession: Session): Promise<Response> {
   const { signal } = request
   if (signal.aborted) {
@@ -80,18 +80,25 @@ export function fetchWithProxyLogin(request: Request, proxySession: Session): Pr
         reject(new TypeError('Electron response is not a readable stream'))
         return
       }
-      const headers = new Headers()
-      for (const [key, value] of Object.entries(response.headers)) {
-        headers.set(key, Array.isArray(value) ? value.join(', ') : value)
+      // Why: a throw here escapes through Electron's emitter and quits main (e.g. a proxy's status 0).
+      try {
+        const headers = new Headers()
+        for (const [key, value] of Object.entries(response.headers)) {
+          headers.set(key, Array.isArray(value) ? value.join(', ') : value)
+        }
+        const bodyless =
+          NULL_BODY_STATUSES.includes(response.statusCode) || request.method === 'HEAD'
+        resolve(
+          new Response(bodyless ? null : toWebBody(response), {
+            headers,
+            status: response.statusCode,
+            statusText: response.statusMessage
+          })
+        )
+      } catch (error) {
+        native.abort()
+        reject(error)
       }
-      const bodyless = NULL_BODY_STATUSES.includes(response.statusCode) || request.method === 'HEAD'
-      resolve(
-        new Response(bodyless ? null : toWebBody(response), {
-          headers,
-          status: response.statusCode,
-          statusText: response.statusMessage
-        })
-      )
     })
     native.on('error', reject)
     if (request.mode && (request.mode !== 'cors' || origin)) {

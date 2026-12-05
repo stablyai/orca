@@ -2,6 +2,7 @@ import { setActiveSink } from '../../observability/tracer'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
 import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
@@ -9,10 +10,12 @@ import {
   initSessionParseCachePersistence
 } from '../parse-cache/session-parse-cache-persistence'
 import { scanAiVaultSessions } from '../session-scanner'
+import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
 import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
+  AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE,
   aiVaultServiceLane,
   cacheServiceTitle,
   isAiVaultServiceRequest,
@@ -37,7 +40,12 @@ if (!process.send) {
 }
 
 setActiveSink({
-  push: (record) => process.send?.({ type: 'trace', record }),
+  push: (record) => {
+    if (process.connected) {
+      // Traces can finish during teardown, so a closed channel must not interrupt the cache flush.
+      process.send?.({ type: 'trace', record }, () => {})
+    }
+  },
   flush() {},
   close() {}
 })
@@ -55,6 +63,42 @@ let interactiveLane = Promise.resolve()
 
 function send(message: AiVaultServiceChildMessage): void {
   process.send?.(message)
+}
+
+// Waits for the channel to take each page, so the history is never queued whole on either side.
+function sendAndDrain(message: AiVaultServiceChildMessage): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (!process.send) {
+      resolve()
+      return
+    }
+    process.send(message, (error: Error | null) => (error ? reject(error) : resolve()))
+  })
+}
+
+async function sendResult(id: number, value: AiVaultServiceResultValue): Promise<void> {
+  if (value.operation !== 'scan') {
+    send({ type: 'result', id, ...value })
+    return
+  }
+  const { sessions } = value.value.result
+  for (let start = 0; start < sessions.length; start += AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE) {
+    // A cancel that lands while pages are going out stops them; the parent awaits only an answer.
+    if (cancelled.has(id)) {
+      throw createAiVaultScanCancelledError()
+    }
+    await sendAndDrain({
+      type: 'sessions',
+      id,
+      sessions: sessions.slice(start, start + AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE)
+    })
+  }
+  send({
+    type: 'result',
+    id,
+    operation: 'scan',
+    value: { ...value.value, result: { ...value.value.result, sessions: [] } }
+  })
 }
 
 function titleKey(request: { agent: string; sessionId: string }): string {
@@ -117,7 +161,7 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
     const startedAt = performance.now()
     const { result, work } = await scanReportingProgress(request, controller.signal)
     for (const session of result.sessions) {
-      if ((session.agent === 'claude' || session.agent === 'codex') && session.title.trim()) {
+      if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
         cacheServiceTitle(titleIndex, {
           agent: session.agent,
           sessionId: session.sessionId,
@@ -147,8 +191,7 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
 
 async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
   try {
-    const value = await executeRequest(request)
-    send({ type: 'result', id: request.id, ...value })
+    await sendResult(request.id, await executeRequest(request))
   } catch (error) {
     send({
       type: 'error',
@@ -158,6 +201,7 @@ async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
     })
   } finally {
     pending.delete(request.id)
+    cancelled.delete(request.id)
   }
 }
 
@@ -195,7 +239,9 @@ async function shutdown(): Promise<void> {
   await sessionSearch.close()
   await Promise.allSettled([cacheLane, interactiveLane])
   await flushSessionParseCachePersist()
-  process.disconnect?.()
+  if (process.connected) {
+    process.disconnect?.()
+  }
 }
 
 process.on('message', (raw: AiVaultServiceParentMessage) => {
