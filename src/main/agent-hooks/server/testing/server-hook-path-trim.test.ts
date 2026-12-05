@@ -8,7 +8,7 @@ import { AgentHookServer, agentHookServer } from '../agent-hook-server'
 import type { AgentHookStatusRowMutation } from '../server-types'
 import { installFirstWorkRenameHookSubscription } from '../../first-work/first-work-rename-hook-subscription'
 import type { FirstWorkBranchRenameDeps } from '../../first-work/first-work-branch-rename'
-import { buildBody, PANE, postHookEvent } from './server.test-fixtures'
+import { type Body, buildBody, PANE, postHookEvent } from './server.test-fixtures'
 import {
   HOOK_REQUEST_MAX_BYTES,
   readRequestBody
@@ -58,7 +58,7 @@ function stubFirstWorkDeps(onReadSettings: () => void): FirstWorkBranchRenameDep
   }
 }
 
-function postRawHookPath(target: AgentHookServer, body: object, rawPath: string): Promise<number> {
+function postRawHookPath(target: AgentHookServer, body: Body, rawPath: string): Promise<number> {
   const env = target.buildPtyEnv()
   const payload = JSON.stringify(body)
   return new Promise((resolve, reject) => {
