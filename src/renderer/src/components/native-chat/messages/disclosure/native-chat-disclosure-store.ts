@@ -12,7 +12,11 @@ export type NativeChatDisclosureStore = {
   /** Opening with `group` (a key prefix) closes that group's other open keys: one open at a time. */
   write: (key: string, open: boolean, group?: string) => void
   toolRunMeasurements: Map<string, VirtualItem[]>
+  reasoningScroll: Map<string, NativeChatReasoningScroll>
 }
+
+/** Where a reader left a reasoning box, so its live and finished boxes share one position. */
+export type NativeChatReasoningScroll = { followsEnd: boolean; scrollTop: number }
 
 export const NativeChatDisclosureContext = createContext<NativeChatDisclosureStore | null>(null)
 
@@ -29,6 +33,7 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
+  const [reasoningScroll] = useState(() => new Map<string, NativeChatReasoningScroll>())
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
       setOpen((current) => {
@@ -58,8 +63,8 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
     [setOpen]
   )
   return useMemo(
-    () => ({ read: (key: string) => open.get(key), write, toolRunMeasurements }),
-    [open, write, toolRunMeasurements]
+    () => ({ read: (key: string) => open.get(key), write, toolRunMeasurements, reasoningScroll }),
+    [open, write, toolRunMeasurements, reasoningScroll]
   )
 }
 
