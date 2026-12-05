@@ -67,6 +67,8 @@ type QuestionHostFeed = {
   host: QuestionHost
   feed: ReturnType<typeof getStructuredAgentSessionStatusFeed>
   sessions: Map<string, NativeChatQuestionCandidate[]>
+  // Why: a release drops questions without retiring them; the later authoritative empty must still notify.
+  awaitingRetirement: Set<string>
   stop: () => void
 }
 
@@ -98,20 +100,29 @@ function questionCandidateStore() {
 
   const refresh = (
     hostKey: string,
-    { host, feed, sessions }: QuestionHostFeed,
+    { host, feed, sessions, awaitingRetirement }: QuestionHostFeed,
     touched: ReadonlySet<string> | null
   ): boolean => {
     let changed = false
     const summaries = feed.getSnapshot()
-    for (const sessionId of touched ?? new Set([...sessions.keys(), ...summaries.keys()])) {
+    const sessionIds =
+      touched ?? new Set([...sessions.keys(), ...awaitingRetirement, ...summaries.keys()])
+    for (const sessionId of sessionIds) {
       const summary = summaries.get(sessionId)
       const refs = questionRefs(summary)
       if (!summary || !refs?.length) {
-        if (sessions.delete(sessionId)) {
+        const retired =
+          !summary || (refs !== undefined && feed.getSessionObservation(sessionId) === 'live')
+        const dropped = sessions.delete(sessionId)
+        if (retired ? awaitingRetirement.delete(sessionId) || dropped : dropped) {
           sessionDropped = changed = true
+        }
+        if (dropped && !retired) {
+          awaitingRetirement.add(sessionId)
         }
         continue
       }
+      awaitingRetirement.delete(sessionId)
       const next = refs.flatMap((ref): NativeChatQuestionCandidate[] =>
         ref &&
         typeof ref.itemId === 'string' &&
@@ -166,7 +177,13 @@ function questionCandidateStore() {
         }
         const feed = getStructuredAgentSessionStatusFeed(host.target)
         const release = feed.activate()
-        const owned: QuestionHostFeed = { host, feed, sessions: new Map(), stop: () => {} }
+        const owned: QuestionHostFeed = {
+          host,
+          feed,
+          sessions: new Map(),
+          awaitingRetirement: new Set(),
+          stop: () => {}
+        }
         const unsubscribe = feed.subscribe((touched) => {
           if (refresh(hostKey, owned, touched)) {
             publish()
