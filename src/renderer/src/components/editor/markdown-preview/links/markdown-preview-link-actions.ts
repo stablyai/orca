@@ -16,10 +16,7 @@ import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-ex
 import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
 import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
 import { showRefusedMarkdownFileLinkToast } from '../../markdown/link-routing/markdown-refused-file-link-toast'
-import {
-  findMarkdownPreviewOpenedEditFileId,
-  findMarkdownPreviewTargetWorktree
-} from './markdown-preview-source-routing'
+import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
   markdownPreviewLinkEditorOpener
