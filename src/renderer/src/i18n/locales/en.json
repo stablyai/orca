@@ -16950,6 +16950,13 @@
                   "1ea9ba37aa": "Pick an agent in Settings -> Git -> Source Control AI."
                 },
                 "completeMergeFailed": "Complete merge failed"
+              },
+              "notes": {
+                "notes": {
+                  "shelf": {
+                    "380a282be1": "All unsent notes"
+                  }
+                }
               }
             }
           },
