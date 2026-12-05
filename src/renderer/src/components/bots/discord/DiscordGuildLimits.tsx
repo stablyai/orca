@@ -27,12 +27,18 @@ import { botDiscordErrorMessage } from './bot-discord-copy'
 type Named = { id: string; name: string }
 type LimitKind = 'roles' | 'channels'
 
-/** Saves one list of one server's limits. The host merges it into the servers it has, so the other
- *  servers, this server's other list and its people stay as stored, even when changed meanwhile. */
-async function saveLimits(bot: Bot, guildId: string, kind: LimitKind, next: Named[]) {
-  await updateBot(bot, { discordGuildLimits: { guildId, [kind]: next } }).catch((error: unknown) =>
-    toast.error(botErrorMessage(error))
-  )
+/** Adds to, or takes off, one list of one server's limits. The host applies it to the list it has,
+ *  so the other servers, the other entries and this server's people stay as stored, even when changed
+ *  meanwhile from another view. */
+async function saveLimits(
+  bot: Bot,
+  guildId: string,
+  kind: LimitKind,
+  change: { add: Named[] } | { remove: string[] }
+) {
+  await updateBot(bot, {
+    discordGuildLimits: { guildId, [kind]: change }
+  }).catch((error: unknown) => toast.error(botErrorMessage(error)))
 }
 
 export function DiscordGuildLimits({
@@ -73,7 +79,7 @@ export function DiscordGuildLimits({
         listed={guild.roles ?? []}
         options={options('roles')}
         onOpen={load}
-        onChange={(next) => void saveLimits(bot, guild.guildId, 'roles', next)}
+        onChange={(change) => void saveLimits(bot, guild.guildId, 'roles', change)}
       />
       <LimitList
         title={t('bots.discord.limits.channels', 'Channels it answers in')}
@@ -85,7 +91,7 @@ export function DiscordGuildLimits({
         listed={guild.channels ?? []}
         options={options('channels')}
         onOpen={load}
-        onChange={(next) => void saveLimits(bot, guild.guildId, 'channels', next)}
+        onChange={(change) => void saveLimits(bot, guild.guildId, 'channels', change)}
       />
     </>
   )
@@ -107,7 +113,7 @@ function LimitList({
   /** The server's own, once read; null while it is read. */
   options: readonly Named[] | null
   onOpen: () => void
-  onChange: (next: Named[]) => void
+  onChange: (change: { add: Named[] } | { remove: string[] }) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -146,7 +152,7 @@ function LimitList({
                   key={option.id}
                   value={`${option.name} ${option.id}`}
                   onSelect={() => {
-                    onChange([...listed, { id: option.id, name: option.name }])
+                    onChange({ add: [{ id: option.id, name: option.name }] })
                     setOpen(false)
                   }}
                 >
@@ -179,7 +185,7 @@ function LimitList({
                 aria-label={t('bots.discord.limits.remove', 'Remove {{name}}', {
                   name: entry.name || entry.id
                 })}
-                onClick={() => onChange(listed.filter((other) => other.id !== entry.id))}
+                onClick={() => onChange({ remove: [entry.id] })}
               >
                 <X />
               </Button>

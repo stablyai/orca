@@ -9,14 +9,20 @@ import { updateBot } from './bots-update'
 const params: BotUpdateParams = {
   botId: 'bot-1',
   updates: {
-    discordGuildLimits: { guildId: 'guild-a', roles: [{ id: 'role-eng', name: 'Engineers' }] }
+    discordGuildLimits: {
+      guildId: 'guild-a',
+      roles: { add: [{ id: 'role-eng', name: 'Engineers' }] }
+    }
   }
 }
 
 function contextFor(caller: RpcCallerIdentity) {
   const update = vi.fn(async () => ({ id: 'bot-1' }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Discord limits update only saves through runtime.bots.update and reads the caller.
-  const context = { caller, runtime: { bots: { update } } } as unknown as RpcContext
+  const context = {
+    caller,
+    runtime: { bots: { update } }
+  } as unknown as RpcContext
   return { context, update }
 }
 
@@ -41,7 +47,9 @@ it('saves the owner’s Discord roles and channels', async () => {
   ]
   for (const caller of people) {
     const { context, update } = contextFor(caller)
-    await expect(updateBot(params, context)).resolves.toEqual({ bot: { id: 'bot-1' } })
+    await expect(updateBot(params, context)).resolves.toEqual({
+      bot: { id: 'bot-1' }
+    })
     expect(update).toHaveBeenCalledWith('bot-1', params.updates)
   }
 })

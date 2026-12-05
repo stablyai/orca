@@ -18,31 +18,76 @@ export const BotDiscordGuildSchema = lazyZodSchema(() =>
   })
 )
 
-/** One server's new limits, as `bots.update` takes them: only the lists given change. */
+const DiscordLimitChange = lazyZodSchema(() =>
+  z
+    .object({
+      add: z.array(DiscordNamed).max(BOT_MAX_DISCORD_LIMITS).optional(),
+      /** Ids taken off the list. */
+      remove: z.array(z.string().min(1)).max(BOT_MAX_DISCORD_LIMITS).optional()
+    })
+    .strict()
+)
+
+/** One server's limits changed, as `bots.update` takes them: entries added to or taken off a list,
+ *  so two edits of the same list made from the same view keep each other's change. */
 export const BotDiscordGuildLimitsSchema = lazyZodSchema(() =>
-  BotDiscordGuildSchema.pick({ guildId: true, roles: true, channels: true }).strict()
+  z
+    .object({
+      guildId: z.string().min(1),
+      roles: DiscordLimitChange.optional(),
+      channels: DiscordLimitChange.optional()
+    })
+    .strict()
 )
 
 type BotDiscordGuild = z.infer<typeof BotDiscordGuildSchema>
+type DiscordLimit = z.infer<typeof DiscordNamed>
+type DiscordLimitChange = z.infer<typeof DiscordLimitChange>
 export type BotDiscordGuildLimits = z.infer<typeof BotDiscordGuildLimitsSchema>
 
-/** The servers with one server's limits changed. Applied to the list the host has now, so the other
- *  servers' limits and the servers themselves stay as stored; a server no longer listed is left out. */
+/** Thrown, saving nothing, when an add would pass BOT_MAX_DISCORD_LIMITS (the record would not load). */
+export const DISCORD_LIMITS_FULL = `A Discord server takes at most ${BOT_MAX_DISCORD_LIMITS} roles and ${BOT_MAX_DISCORD_LIMITS} channels.`
+
+function changedList(
+  listed: readonly DiscordLimit[] | undefined,
+  change: DiscordLimitChange | undefined
+): DiscordLimit[] | undefined {
+  if (!change) {
+    return listed ? [...listed] : undefined
+  }
+  const removed = new Set(change.remove ?? [])
+  const next = (listed ?? []).filter((entry) => !removed.has(entry.id))
+  for (const entry of change.add ?? []) {
+    if (!next.some((other) => other.id === entry.id)) {
+      next.push({ id: entry.id, name: entry.name })
+    }
+  }
+  if (next.length > BOT_MAX_DISCORD_LIMITS) {
+    throw new Error(DISCORD_LIMITS_FULL)
+  }
+  return next
+}
+
+/** The servers with one server's limits changed. Applied to the lists the host has now, so the other
+ *  servers, the entries this change doesn't name and the servers themselves stay as stored; a server
+ *  no longer listed is left out. */
 export function withDiscordGuildLimits<T extends { guilds: BotDiscordGuild[] }>(
   discord: T,
   limits: BotDiscordGuildLimits
 ): T {
-  const { guildId, roles, channels } = limits
   return {
     ...discord,
-    guilds: discord.guilds.map((guild) =>
-      guild.guildId === guildId
-        ? {
-            ...guild,
-            ...(roles !== undefined ? { roles } : {}),
-            ...(channels !== undefined ? { channels } : {})
-          }
-        : guild
-    )
+    guilds: discord.guilds.map((guild) => {
+      if (guild.guildId !== limits.guildId) {
+        return guild
+      }
+      const roles = changedList(guild.roles, limits.roles)
+      const channels = changedList(guild.channels, limits.channels)
+      return {
+        ...guild,
+        ...(roles !== undefined ? { roles } : {}),
+        ...(channels !== undefined ? { channels } : {})
+      }
+    })
   }
 }

@@ -172,8 +172,8 @@ export const BotUpdate = lazyZodSchema(() =>
         linear: BotLinearSchema.nullable().optional(),
         linearWorkspaces: z.array(BotLinearSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         github: BotGitHubSchema.nullable().optional(),
-        /** One Discord server's roles or channels, merged on the host into the servers it has, so
-         *  another server's change is kept. The servers themselves follow Orca Cloud (bots.discord.*). */
+        /** Roles or channels added to or taken off one Discord server's limits, applied on the host to
+         *  the lists it has, so a concurrent change is kept. The servers follow Orca Cloud (bots.discord.*). */
         discordGuildLimits: BotDiscordGuildLimitsSchema.optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
