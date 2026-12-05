@@ -238,7 +238,7 @@ export function useTaskPageComposerActions(model: TaskPageJiraListEffectsModel) 
   )
   const taskPageListChromeHidden = shouldHideTaskPageListChrome({
     taskSource,
-    hasGitHubDetail: Boolean(dialogWorkItem),
+    hasGitHubDetail: Boolean(dialogWorkItem || model.pageData.openCnbDetail),
     hasGitLabDetail: Boolean(gitlabDialogItem),
     hasJiraDetail: Boolean(selectedJiraIssue),
     hasLinearIssueDetail: Boolean(selectedLinearIssue),

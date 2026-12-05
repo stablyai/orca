@@ -68,6 +68,18 @@ export function registerPluginHandlers(
 ): void {
   // All handlers must await startup discovery to avoid returning a pre-discovery empty list.
   ipcMain.handle('plugins:list', async () => listPluginsForClients(pluginService))
+  ipcMain.handle('plugins:updateCnbToken', async (_event, token: unknown) => {
+    const { updateCnbToken } = await import('../../plugins/panels/cnb-task-source')
+    await updateCnbToken(pluginService, token)
+  })
+  ipcMain.handle('plugins:cnbNativeTasks', async (_event, input: unknown) => {
+    const { cnbNativeTasks } = await import('../../plugins/panels/cnb-task-source')
+    return cnbNativeTasks(pluginService, input)
+  })
+  ipcMain.handle('plugins:listCnbIssues', async (_event, page: unknown) => {
+    const { readCnbIssuePage } = await import('../../plugins/panels/cnb-task-source')
+    return readCnbIssuePage(pluginService, page)
+  })
   ipcMain.handle('plugins:takeRequiredPluginFailures', () => takeRequiredPluginFailures())
   ipcMain.handle('plugins:getInstalledManifest', async (_event, args: unknown) => {
     const { pluginKey } = logsArgsSchema.parse(args)

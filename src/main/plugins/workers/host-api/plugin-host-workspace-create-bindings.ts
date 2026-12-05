@@ -75,7 +75,7 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
       'pass the hostId project.list gives'
     )
     if (project.kind === 'folder') {
-      throw new PluginHostCallError('action_failed', 'folder projects have no worktrees')
+      throw new PluginHostCallError('invalid_params', 'folder projects have no worktrees')
     }
     const existing = await projectWorktrees(call, project)
     const open = params.open === true

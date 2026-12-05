@@ -20,6 +20,9 @@ const PUBLIC_REFERENCE_HOSTS = new Set([
 ])
 
 function referenceHostProvider(host: string): WorkspaceAttachment['provider'] | undefined {
+  if (host === 'cnb.cool') {
+    return 'cnb'
+  }
   if (host === 'linear.app') {
     return 'linear'
   }
@@ -88,6 +91,13 @@ function parseReferenceRoute(
   url: URL,
   providerHint?: WorkspaceAttachment['provider']
 ): WorkspaceAttachment {
+  if (url.hostname === 'cnb.cool') {
+    const match = /^(\/.+\/-\/(issues|pulls))\/([1-9]\d*)$/.exec(url.pathname)
+    if (!match) {
+      throw new Error('Expected a CNB issue or pull request URL.')
+    }
+    return numberedReference(url, 'cnb', match[2] === 'pulls' ? 'pr' : 'issue', match[1], match[3])
+  }
   const linear = parseLinearIssueUrlIntent(url.href)
   if (linear) {
     url.pathname = `/${linear.organizationUrlKey.toLowerCase()}/issue/${linear.identifier}`

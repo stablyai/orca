@@ -51,7 +51,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
   // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
-    (taskSource === 'github' && Boolean(dialogWorkItem)) ||
+    (taskSource === 'github' && Boolean(dialogWorkItem || model.pageData.openCnbDetail)) ||
     (taskSource === 'linear' && Boolean(selectedLinearIssue))
   useEffect(() => {
     // Why: when a modal is open, let it own Esc dismissal.

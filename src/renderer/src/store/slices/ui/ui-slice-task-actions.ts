@@ -27,6 +27,8 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     previousViewBeforePlugins: 'terminal',
     previousViewBeforeArtifacts: 'terminal',
     setActiveView: (view) => set({ activeView: view }),
+    taskForgeSource: 'all',
+    setTaskForgeSource: (taskForgeSource) => set({ taskForgeSource }),
     taskPageData: {},
     taskResumeState: undefined,
     taskListPosition: null,
@@ -59,36 +61,38 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         get().recordFeatureInteraction?.('jira-tasks')
       }
       // Why: record a Tasks visit in shared back/forward history; all task-source variants collapse to one deduped 'tasks' entry.
-      const detailEntry = data.openGitHubWorkItem
-        ? ({
-            kind: 'task-detail',
-            source: 'github',
-            workItem: data.openGitHubWorkItem,
-            sourceContext: data.openGitHubSourceContext,
-            initialTab: data.openGitHubInitialTab
-          } as const)
-        : data.openGitLabWorkItem
+      const detailEntry = data.openCnbDetail
+        ? ({ kind: 'task-detail', source: 'cnb', target: data.openCnbDetail } as const)
+        : data.openGitHubWorkItem
           ? ({
               kind: 'task-detail',
-              source: 'gitlab',
-              workItem: data.openGitLabWorkItem,
-              sourceContext: data.openGitLabSourceContext
+              source: 'github',
+              workItem: data.openGitHubWorkItem,
+              sourceContext: data.openGitHubSourceContext,
+              initialTab: data.openGitHubInitialTab
             } as const)
-          : data.openLinearIssue
+          : data.openGitLabWorkItem
             ? ({
                 kind: 'task-detail',
-                source: 'linear',
-                issue: data.openLinearIssue,
-                sourceContext: data.openLinearSourceContext
+                source: 'gitlab',
+                workItem: data.openGitLabWorkItem,
+                sourceContext: data.openGitLabSourceContext
               } as const)
-            : data.openJiraIssue
+            : data.openLinearIssue
               ? ({
                   kind: 'task-detail',
-                  source: 'jira',
-                  issue: data.openJiraIssue,
-                  sourceContext: data.openJiraSourceContext
+                  source: 'linear',
+                  issue: data.openLinearIssue,
+                  sourceContext: data.openLinearSourceContext
                 } as const)
-              : null
+              : data.openJiraIssue
+                ? ({
+                    kind: 'task-detail',
+                    source: 'jira',
+                    issue: data.openJiraIssue,
+                    sourceContext: data.openJiraSourceContext
+                  } as const)
+                : null
       const currentEntry = get().worktreeNavHistory[get().worktreeNavHistoryIndex]
       const currentIsTaskStack =
         currentEntry === 'tasks' ||

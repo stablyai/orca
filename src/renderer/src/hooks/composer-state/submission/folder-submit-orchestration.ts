@@ -166,6 +166,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           lastAutoName: lastAutoNameRef.current,
           linkedWorkItem: submitLinkedWorkItem,
           linkedTaskSourceContext: taskSourceContext,
+          cnbReferenceUrl: options?.cnbReferenceUrl,
           note,
           quickAgent: agent,
           launchChoice: options?.launchChoice,
