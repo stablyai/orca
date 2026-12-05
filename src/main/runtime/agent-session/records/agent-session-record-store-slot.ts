@@ -38,6 +38,8 @@ export type OpenedAgentSessionRecordStore = {
 type RecordStoreSlot = {
   stateDirectory: string
   opened: Promise<OpenedAgentSessionRecordStore>
+  /** Active startup phase while `opened` is pending, for timeout diagnostics. */
+  progress: { stage: string | null }
   /** Nonawaiting readers can inspect the store only after open resolves. */
   store?: AgentSessionRecordStore
   database?: JournalSqlDatabase
@@ -74,10 +76,15 @@ export function openAgentSessionRecordStoreOnce(
     }
     return opening.opened
   }
+  const progress: { stage: string | null } = { stage: 'starting' }
   const slot: RecordStoreSlot = {
     stateDirectory: location.stateDirectory,
-    opened: openRecordStore(location).then(
+    progress,
+    opened: openRecordStore(location, (stage) => {
+      progress.stage = stage
+    }).then(
       (opened) => {
+        progress.stage = null
         if (opened.journalDatabase.readOnly) {
           location.logger.warn(
             'old chat journal: not checked (store uses a newer schema; opened read-only)',
@@ -104,6 +111,7 @@ export function openAgentSessionRecordStoreOnce(
         return opened
       },
       (error: unknown) => {
+        progress.stage = null
         // Failed opens must leave the next caller able to retry.
         if (opening === slot && !slot.retire) {
           opening = null
@@ -114,6 +122,10 @@ export function openAgentSessionRecordStoreOnce(
   }
   opening = slot
   return slot.opened
+}
+
+export function describeAgentSessionRecordStoreOpenStage(): string | null {
+  return opening?.progress.stage ?? null
 }
 
 export function peekOpenedAgentSessionRecordStore(): AgentSessionRecordStore | null {
@@ -133,14 +145,18 @@ setAgentProcessChatReader((agentSessionId) => {
 })
 
 async function openRecordStore(
-  location: AgentSessionRecordStoreLocation
+  location: AgentSessionRecordStoreLocation,
+  setStage: (stage: string) => void
 ): Promise<OpenedAgentSessionRecordStore> {
+  setStage('closing previous journal database')
   await closeAgentSessionRecordStoreDatabase()
   const { journalDatabase, records } = await openStructuredAgentSessionSqlJournalDatabase({
     ...location,
+    onStage: setStage,
     closeFailedOpen: closeAgentSessionRecordStoreDatabase
   })
   try {
+    setStage('reading deleted chats')
     return {
       journalDatabase,
       store: AgentSessionRecordStore.open({
