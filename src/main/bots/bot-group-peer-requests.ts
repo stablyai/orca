@@ -1,5 +1,5 @@
 import {
-  botGroupTurnOperation,
+  botGroupLatestOperation,
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
@@ -8,6 +8,7 @@ import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { mailRoot, mailTurnRan, ownRequestMail, rootOf } from './bot-group-mail-root'
@@ -245,7 +246,7 @@ export function reserveGroupMailTurn(
 }
 
 /** The group operation a member is running now (as it starts a worker or answers a peer), read
- *  from its live turn. */
+ *  from its live turn; a turn it woke itself in continues the room operation it last ran. */
 export async function liveGroupOperation(
   groups: BotGroupRuntime,
   sessionId: string
@@ -255,16 +256,40 @@ export async function liveGroupOperation(
   if (!host || !turnItemId || !groups.store.memberOf(sessionId)) {
     return null
   }
-  const { snapshot } = await (
-    await host.journalReads(sessionId)
-  ).operationWindow({ itemIds: [turnItemId], withoutToolOutput: true })
-  const operationId = botGroupTurnOperation(snapshot, turnItemId)
+  const reads = await host.journalReads(sessionId)
+  const { snapshot } = await reads.operationWindow({
+    itemIds: [turnItemId],
+    withoutToolOutput: true
+  })
+  // The turn's own window holds the turn before it, the room turn a single wake follows.
+  const operationId =
+    botGroupLatestOperation(snapshot, turnItemId) ?? (await wokenTurnOperation(reads, turnItemId))
   const owned = operationId
     ? groups.store
         .operationMessage(operationId)
         ?.turns.some((turn) => turn.operationId === operationId && turn.sessionId === sessionId)
     : false
   return owned ? operationId : null
+}
+
+/** For a turn no send opened (a background task's end woke the member), the operation of the
+ *  newest earlier turn any send opened, room or not (the caller's ownership check rejects the
+ *  rest), widening the read over the newest turns until one did. */
+export async function wokenTurnOperation(
+  reads: Pick<JournalSqlReads, 'operationWindow'>,
+  turnItemId: string
+): Promise<string | null> {
+  for (let newestTurns = 8; ; newestTurns *= 4) {
+    const { snapshot, complete } = await reads.operationWindow({
+      latestTurns: newestTurns,
+      turnShape: true
+    })
+    const operationId = botGroupLatestOperation(snapshot, turnItemId)
+    // The live turn is the newest: a window of the newest turns that lacks it never will.
+    if (operationId || complete || !snapshot.items.some((item) => item.itemId === turnItemId)) {
+      return operationId
+    }
+  }
 }
 
 export async function recordGroupWorker(
