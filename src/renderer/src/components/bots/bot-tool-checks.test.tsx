@@ -135,6 +135,22 @@ describe('useBotTools', () => {
     expect(result.current.view).toMatchObject({ status: 'ready', problems: {} })
   })
 
+  it('stops showing a shown check once the tools, read again, name other settings', async () => {
+    const { useBotTools } = await import('./bot-tool-checks')
+    const { result } = renderHook(() => useBotTools(BOT, 'check'))
+    await answer(pending('bots.tools.list')[0], tools([linear], 'a'))
+    await answer(pending('bots.tools.problems')[0], { problems: failed, checkBasis: 'a' })
+    expect(result.current.view).toMatchObject({ status: 'ready', problems: failed })
+    act(() => host.changed?.('local', undefined))
+    await answer(pending('bots.tools.list')[1], tools([linear], 'b'))
+    // While the tools are read again, the check from under A no longer shows.
+    expect(pending('bots.tools.list')).toHaveLength(3)
+    expect(result.current.view).toMatchObject({
+      status: 'ready',
+      problems: { linear: { kind: 'unconfirmed' } }
+    })
+  })
+
   it('leaves another host’s check under way alone', async () => {
     const { useBotTools } = await import('./bot-tool-checks')
     renderHook(() => useBotTools(BOT, 'check'))

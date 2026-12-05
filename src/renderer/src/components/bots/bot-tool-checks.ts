@@ -30,7 +30,8 @@ import {
   droppedOf,
   problemsUnder,
   rememberBasis,
-  StaleCheck
+  StaleCheck,
+  useUnconfirmedOnDrop
 } from './bot-tool-check-basis'
 
 /** all: every server, as Tools shows them; remote: the URL servers only, so no command starts. */
@@ -259,6 +260,7 @@ export function useBotTools(
   const readsDropped = useSyncExternalStore(subscribe, () => (bot ? droppedOf(botRefKey(bot)) : 0))
   const agent = useBots(bot !== null).find((entry) => bot && isSameBot(entry, bot))?.agent ?? null
   const [view, setView] = useState<BotToolsView>(LOADING)
+  useUnconfirmedOnDrop(bot ? botRefKey(bot) : null, readsDropped, setView)
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   useEffect(() => {
