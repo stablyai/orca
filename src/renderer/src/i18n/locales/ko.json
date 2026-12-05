@@ -1243,6 +1243,9 @@
     "browserUse": {
       "teamDisabled": "팀에서 브라우저 사용을 꺼 두었습니다."
     },
+    "keepAwake": {
+      "teamDisabled": "팀에서 컴퓨터 절전 방지를 꺼 두었습니다."
+    },
     "artifacts": {
       "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다."
     },
@@ -2130,6 +2133,9 @@
             "creation": {
               "f3785eddc2": "새 브라우저 탭"
             }
+          },
+          "availability": {
+            "desktopOnly": "데스크톱 앱에서만 사용할 수 있습니다."
           }
         }
       },
@@ -3611,8 +3617,26 @@
           "participant": "참여자",
           "teamMember": "팀원"
         },
+        "statusMergedInto": "{{base}}에 병합됨",
+        "statusChecksFailing_other": "체크 {{count}}개 실패",
+        "statusNeedsLocalRepo": "로컬 저장소 필요",
+        "readyForReview": "리뷰 준비 완료로 표시",
+        "mergeOptions": "병합 옵션",
+        "moreActions": "추가 작업",
+        "markedReady": "PR을 리뷰 준비 완료로 표시했습니다",
+        "markReadyFailed": "리뷰 준비 완료로 표시하지 못했습니다",
+        "filesTab": "파일",
+        "hideWhitespace": "공백 숨기기",
+        "diffUnified": "인라인",
+        "diffSplit": "나란히",
+        "filesViewedShort": "{{viewed}}/{{count}}개 확인함",
+        "diffOptions": "차이점 옵션",
+        "wrapLines": "줄 바꿈",
         "eb722a5a8c": "모두 확장",
-        "dd94111c18": "모두 축소"
+        "dd94111c18": "모두 축소",
+        "openFileOnGitHub": "GitHub에서 파일 열기",
+        "review": "리뷰",
+        "reviewOnGitHub": "GitHub에서 리뷰"
       },
       "QuickOpen": {
         "1dbd3f59ff": "이동",
@@ -5380,6 +5404,10 @@
             "active": "활성",
             "inactive": "비활성",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "컴퓨터 절전 방지: 켜짐",
+            "tooltipAutoActive": "컴퓨터 절전 방지: 활성",
+            "tooltipAutoIdle": "컴퓨터 절전 방지: 유휴",
+            "tooltipOff": "컴퓨터 절전 방지: 꺼짐",
             "onDescription": "이 컴퓨터가 절전 모드로 전환되지 않도록 항상 유지",
             "autoDescription": "에이전트가 작업하는 동안 절전 모드로 전환되지 않도록 유지",
             "offDescription": "시스템의 기본 절전 동작 허용"
@@ -8869,6 +8897,16 @@
             "description": "설정이 같은 Codex 채팅은 채팅마다 백그라운드 프로세스를 시작하지 않고 하나를 공유합니다.",
             "copy": "메모리를 덜 쓰고 새 채팅이 더 빨리 시작됩니다. 공유 프로세스가 중단되면 그 프로세스의 모든 채팅이 다시 연결됩니다. 변경한 뒤 이 컴퓨터에서 시작한 채팅에 적용되며, 원격 및 WSL 호스트는 채팅마다 프로세스를 하나씩 유지합니다.",
             "toggleLabel": "공유 Codex 서버 전환"
+          },
+          "activityCenter": {
+            "title": "활동 센터",
+            "description": "확인이 필요한 에이전트와 봇을 모아 보는 앱 레일의 통합 수신함입니다.",
+            "copy": "사용자의 조치가 필요한 에이전트, 아직 읽지 않은 작업 결과, 봇 요청을 모아 보는 활동 수신함을 앱 레일에 추가합니다. 앱 레일이 필요합니다.",
+            "toggleLabel": "활동 센터 전환",
+            "confirmAppRailTitle": "활동 센터에 필요한 앱 레일을 켤까요?",
+            "confirmAppRailDescription": "활동 센터는 앱 레일에 표시됩니다. 활동 센터를 켜면 실험적 기능인 앱 레일도 함께 켜집니다.",
+            "confirmAppRailCancel": "취소",
+            "confirmAppRailConfirm": "둘 다 켜기"
           }
         },
         "FloatingWorkspacePane": {
@@ -11019,6 +11057,16 @@
               "description": "설정이 같은 Codex 채팅은 채팅마다 백그라운드 프로세스를 시작하지 않고 하나를 공유합니다.",
               "codex": "codex",
               "memory": "메모리"
+            },
+            "activityCenter": {
+              "title": "활동 센터",
+              "description": "확인이 필요한 에이전트와 봇을 모아 보는 앱 레일의 통합 수신함입니다.",
+              "activity": "활동",
+              "activityCenter": "활동 센터",
+              "inbox": "수신함",
+              "notifications": "알림",
+              "agents": "에이전트",
+              "bots": "봇"
             }
           }
         },
@@ -19745,7 +19793,8 @@
           "openAccountSettings": "계정 설정 열기",
           "deleteManyDescription_other": "아티팩트 {{count}}개를 공개 링크에서 더 이상 사용할 수 없습니다.",
           "deleteNamedFailed": "“{{name}}”을(를) 삭제할 수 없습니다.",
-          "deleteBatchStopped_other": "“{{name}}”을(를) 삭제할 수 없습니다. 나머지 {{count}}개는 삭제되지 않았습니다."
+          "deleteBatchStopped_other": "“{{name}}”을(를) 삭제할 수 없습니다. 나머지 {{count}}개는 삭제되지 않았습니다.",
+          "deleted_other": "아티팩트 {{count}}개 삭제됨"
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "아티팩트로 공유",
@@ -21787,7 +21836,8 @@
         "unavailable": "이 페이지는 미리 볼 수 없습니다."
       },
       "workers": {
-        "stopUnconfirmed": "Orca가 워커가 중지되었는지 확인하지 못했습니다."
+        "stopUnconfirmed": "Orca가 워커가 중지되었는지 확인하지 못했습니다.",
+        "stopHelperUnconfirmed": "Orca가 {{agent}}의 도우미 중지 여부를 확인하지 못했습니다."
       },
       "connectorAsker": {
         "anApp": "어떤 앱",
@@ -25741,6 +25791,16 @@
       "cancel": "취소",
       "save": "저장",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
+    },
+    "lastSignedInTooltip": "마지막 로그인: {{value0}}",
+    "search": {
+      "placeholder": "계정 검색…",
+      "ariaLabel": "계정 검색",
+      "noMatches": "“{{value0}}”과(와) 일치하는 계정 없음",
+      "resultsStatus": "계정 {{value1}}개 중 {{value0}}개",
+      "matchCount": "{{value1}}개 중 {{value0}}개",
+      "clear": "검색 지우기",
+      "clearButton": "지우기"
     }
   },
   "osDocumentOpen": {
@@ -29560,7 +29620,15 @@
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
         "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
         "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
-        "suggested": "추천"
+        "suggested": "추천",
+        "other": "기타…",
+        "yourAnswer": "내 답변…",
+        "otherLabel": "기타 답변",
+        "otherToBox": "Shift+Enter를 누르면 댓글 입력란에서 파일을 첨부하여 답변할 수 있습니다",
+        "sendOther": "답변 보내기",
+        "answered": "답변함",
+        "answeredCount": "{{total}}개 중 {{count}}개 답변함",
+        "change": "변경"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {
