@@ -28,7 +28,7 @@ import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
 import { listenWslOrcadStdioBridgeOnPreferredPort } from './wsl-orcad-stdio-bridge'
 import { wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
 
-export type WslOrcadConnectOptions = Pick<WslOrcadDeployOptions, 'pastUncountedTerminals'> & {
+export type WslOrcadConnectOptions = Pick<WslOrcadDeployOptions, 'pastLiveTerminals'> & {
   environmentId?: string
   label?: string
   /** Rebinds a port a persisted pairing offer already names; 0 or absent picks a free one. */
@@ -199,7 +199,7 @@ export class WslOrcadConnectionManager {
       environmentId,
       label,
       intent: options.intent,
-      pastUncountedTerminals: options.pastUncountedTerminals,
+      pastLiveTerminals: options.pastLiveTerminals,
       pairedOffer: await this.enrolledOffer(key, environmentId),
       signal: options.signal,
       // Only a connect that showed "Connecting" says what it waits for and which step it is on.

@@ -1,5 +1,7 @@
 import {
-  botGroupTurnOperation,
+  botGroupLatestOperation,
+  botGroupOrcaContinue,
+  botGroupSendOperation,
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
@@ -8,6 +10,7 @@ import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { mailRoot, mailTurnRan, ownRequestMail, rootOf } from './bot-group-mail-root'
@@ -42,7 +45,10 @@ export async function groupPeerScope(
   const submission = await (
     await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)
   ).acceptedSendOfRow(rootItemId)
-  const operationId = submission?.queuedMessageId ?? submission?.clientMessageId
+  const live = await liveGroupOperation(groups, sessionId)
+  // A turn Orca's own continue opened serves the room request its live turn does.
+  const operationId =
+    submission && (botGroupOrcaContinue(submission) ? live : botGroupSendOperation(submission))
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
     (turn) => turn.operationId === operationId && turn.sessionId === sessionId
@@ -64,13 +70,13 @@ export async function groupPeerScope(
     originalHumanInstruction: original.fromItems
       ? `Not a human instruction: an update to items made outside the room, quoted as data: ${original.text}`
       : original.fromReports
-        ? `Not a human instruction: a worker's report that arrived after the room's Stop: ${original.text}`
+        ? `Not a human instruction: a worker's report or another computer's reply that arrived after the room's Stop: ${original.text}`
         : original.text,
     group,
     source,
     target,
     // The live turn: a mail turn has no send of its own, so its root row names an earlier turn.
-    operationId: (await liveGroupOperation(groups, sessionId)) ?? turn.operationId,
+    operationId: live ?? turn.operationId,
     ...root
   }
 }
@@ -98,7 +104,7 @@ const rootActive = (group: BotGroup, member: BotGroupMember, root: BotGroupPeerS
  *  requests. Mail of a stopped or retired request comes back as ended, for the caller to retire;
  *  a worker report that arrived before its worker was recorded is neither, and waits for it. */
 export function narrowGroupMailBatch<
-  T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle'>
+  T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>
 >(groups: BotGroupRuntime, sessionId: string, messages: T[]): { messages: T[]; ended: string[] } {
   const found = groups.store.memberOf(sessionId)
   if (!found) {
@@ -158,12 +164,19 @@ export function reserveGroupMailTurn(
   ) {
     throw new Error('This mail is outside the active group request; it was not delivered.')
   }
-  // A replay of this id (a line saved before lines were keyed by mail included) changes nothing.
-  if (
-    groups.store
-      .operationMessage(input.operationId)
-      ?.turns.some((turn) => turn.operationId === input.operationId)
-  ) {
+  const ownRequest = ownRequestMail(first, member)
+  const fromItems = ownRequest === 'items'
+  const asker = first.sourceSessionId === member.sessionId
+  const mailFollowUp =
+    fromItems ||
+    (asker &&
+      first.targetSessionId === member.sessionId &&
+      mails.every((mail) => mail.type === 'worker_done'))
+  const replay = groups.store.operationMessage(input.operationId)
+  if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
+    if (mailFollowUp && !replay.mailFollowUp) {
+      groups.store.update({ ...replay, mailFollowUp: true })
+    }
     return
   }
   // One room line per mail and member, whatever id carries it: the lane mints a new id when an
@@ -177,6 +190,9 @@ export function reserveGroupMailTurn(
     line = groups.store.message(id)
   }
   if (line) {
+    if (mailFollowUp && !line.mailFollowUp) {
+      groups.store.update({ ...line, mailFollowUp: true })
+    }
     groups.store.retarget(id, input.operationId)
     groups.changed(group.id)
     return
@@ -191,11 +207,6 @@ export function reserveGroupMailTurn(
       .find(
         (entry) => entry.id === group.members.find((other) => other.sessionId === sessionId)?.botId
       )
-  // Own-request mail's line is its own root, saved now.
-  const ownRequest = ownRequestMail(first, member)
-  const fromItems = ownRequest === 'items'
-  // The asker's own mail is the asked member's reply; a worker report has the member at both ends.
-  const asker = first.sourceSessionId === member.sessionId
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
   const answeredBy =
@@ -215,6 +226,7 @@ export function reserveGroupMailTurn(
           : `${bot.name} followed up`,
     createdAt: Date.now(),
     ...(fromItems ? { fromItems: true as const } : {}),
+    ...(mailFollowUp ? { mailFollowUp: true as const } : {}),
     ...(ownRequest === 'reports' ? { fromReports: true as const } : {}),
     ...(ownRequest ? {} : { rootRequestId: first.rootRequestId, rootSequence: first.rootSequence }),
     ...(requester
@@ -239,7 +251,7 @@ export function reserveGroupMailTurn(
 }
 
 /** The group operation a member is running now (as it starts a worker or answers a peer), read
- *  from its live turn. */
+ *  from its live turn; a turn it woke itself in continues the room operation it last ran. */
 export async function liveGroupOperation(
   groups: BotGroupRuntime,
   sessionId: string
@@ -249,16 +261,40 @@ export async function liveGroupOperation(
   if (!host || !turnItemId || !groups.store.memberOf(sessionId)) {
     return null
   }
-  const { snapshot } = await (
-    await host.journalReads(sessionId)
-  ).operationWindow({ itemIds: [turnItemId], withoutToolOutput: true })
-  const operationId = botGroupTurnOperation(snapshot, turnItemId)
+  const reads = await host.journalReads(sessionId)
+  const { snapshot } = await reads.operationWindow({
+    itemIds: [turnItemId],
+    withoutToolOutput: true
+  })
+  // The turn's own window holds the turn before it, the room turn a single wake follows.
+  const operationId =
+    botGroupLatestOperation(snapshot, turnItemId) ?? (await wokenTurnOperation(reads, turnItemId))
   const owned = operationId
     ? groups.store
         .operationMessage(operationId)
         ?.turns.some((turn) => turn.operationId === operationId && turn.sessionId === sessionId)
     : false
   return owned ? operationId : null
+}
+
+/** For a turn no send opened (a background task's end woke the member), the operation of the
+ *  newest earlier turn any send opened, room or not (the caller's ownership check rejects the
+ *  rest), widening the read over the newest turns until one did. */
+export async function wokenTurnOperation(
+  reads: Pick<JournalSqlReads, 'operationWindow'>,
+  turnItemId: string
+): Promise<string | null> {
+  for (let newestTurns = 8; ; newestTurns *= 4) {
+    const { snapshot, complete } = await reads.operationWindow({
+      latestTurns: newestTurns,
+      turnShape: true
+    })
+    const operationId = botGroupLatestOperation(snapshot, turnItemId)
+    // The live turn is the newest: a window of the newest turns that lacks it never will.
+    if (operationId || complete || !snapshot.items.some((item) => item.itemId === turnItemId)) {
+      return operationId
+    }
+  }
 }
 
 export async function recordGroupWorker(

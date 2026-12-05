@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -309,15 +310,23 @@ function EditorPanelInner({
   const createActiveArtifactRequest =
     activeDocumentContent === null || artifactContentType === null
       ? undefined
-      : () =>
-          Promise.resolve(
-            createCurrentEditorArtifactRequest(
-              activeFile,
-              markdownDocumentStateFileId,
-              activeDocumentContent ?? '',
-              artifactContentType
-            )
+      : () => {
+          const request = createCurrentEditorArtifactRequest(
+            activeFile,
+            markdownDocumentStateFileId,
+            activeDocumentContent ?? '',
+            artifactContentType
           )
+          const target = getRuntimeTargetForFileOwner(
+            useAppStore.getState(),
+            activeFile.worktreeId,
+            activeFile.runtimeEnvironmentId
+          )
+          // A chat visual opened here shares with its images, as from the chat.
+          return target
+            ? withSharedVisualImages(request, { target, path: activeFile.filePath })
+            : Promise.resolve(request)
+        }
 
   return (
     <EditorCommandOwnerContext value={isCmdSaveOwner}>

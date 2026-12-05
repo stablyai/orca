@@ -1,11 +1,12 @@
 import { realpathSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { readObservedFileSync } from '../filesystem/file-content-observation'
 import { withTrustDirectory } from '../qoder/workspace-trust'
+import { qwenTrustConfigDir } from './qwen-config-dir'
 
 /** text is null when the file does not exist. */
 type JsoncObjectFile = { text: string | null; config: Record<string, unknown> }
@@ -38,10 +39,7 @@ export function markQwenWorkspaceTrusted(
   } catch {
     // Missing paths retain their supplied spelling.
   }
-  // Mirrors Qwen 1.0 getConfigHomeDir.
-  const configDir = env.QWEN_CONFIG_DIR
-    ? resolve(env.QWEN_CONFIG_DIR)
-    : join(env.QWEN_CLI_HOME || home, '.qwen')
+  const configDir = qwenTrustConfigDir(env, home)
   const settingsPath = join(configDir, 'settings.json')
   const settings = readJsoncObject(settingsPath)
   const updated = settings && withTrustDirectory(settings.config, canonicalPath)

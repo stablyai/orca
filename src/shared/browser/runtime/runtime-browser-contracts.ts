@@ -308,7 +308,11 @@ export type BrowserNetworkEntry = {
 export type BrowserNetworkLogResult = { entries: BrowserNetworkEntry[]; truncated: boolean }
 export type BrowserCaptureStartResult = { capturing: boolean }
 export type BrowserCaptureStopResult = { stopped: boolean }
-export type BrowserTabCreateResult = { browserPageId: string }
+export type BrowserTabCreateResult = {
+  browserPageId: string
+  /** Layout owner: the frame that shows the created tab; older hosts omit it. */
+  frameSeq?: number
+}
 
 export type BrowserErrorCode =
   | typeof BROWSER_UNAVAILABLE_ERROR_CODE

@@ -53,7 +53,7 @@ const restart = vi.hoisted(() => {
   const alerts: string[] = []
   return { alerts }
 })
-vi.mock('../bots/bot-run-results', async (actual) => ({
+vi.mock('../bots/bot-could-not-finish', async (actual) => ({
   ...(await actual<object>()),
   runtimeBotRunsNotLaunched: () => (automation: { name: string }) =>
     restart.alerts.push(automation.name)
@@ -116,7 +116,7 @@ describe('a launch step that timed out is withdrawn', () => {
       waitForSendSettlement: async () => ({ status: 'sent' })
     }
     const chats = botChatSessions({
-      bots: { list: () => [bot], setChatSession: async () => bot },
+      bots: { list: () => [bot], setHome: async () => bot },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Chat send reads only getConversation, requireWritableRecord, send and waitForSendSettlement
       host: async () => host as unknown as BotChatHost,
       createChat: async () => {},
@@ -164,7 +164,7 @@ describe('a launch step that timed out is withdrawn', () => {
     } as unknown as BotGroupRuntime
     const { dispatcher } = agentIdentityDispatcher(
       botChatSessions({
-        bots: { list: () => [bot], setChatSession: async () => bot },
+        bots: { list: () => [bot], setHome: async () => bot },
         host: () => new Promise(() => {}),
         createChat: async () => {},
         showTab: async () => {},
@@ -427,7 +427,7 @@ describe('a launch step that timed out is withdrawn', () => {
       agent: 'claude',
       activate: false,
       atRest: true,
-      publishTab: false,
+      person: 'no-one',
       firstMessage: { clientMessageId: 'm1', body: { kind: 'message', role: 'user', blocks: [] } },
       signal: launch.signal
     })
@@ -599,10 +599,10 @@ describe('a launch step that timed out is withdrawn', () => {
   it("passes a launch's abort on to the terminal a structured launch falls back to", async () => {
     const signal = new AbortController().signal
     const createTerminal = vi.fn(() => Promise.reject(new Error('stop here')))
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal surface reads only createTerminal before it spawns
-    const context = { runtime: { createTerminal } } as unknown as Parameters<
-      typeof agentLaunchSurfaceFactory
-    >[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal surface reads only tabListHolderOf and createTerminal before it spawns
+    const context = {
+      runtime: { createTerminal, tabListHolderOf: async () => undefined }
+    } as unknown as Parameters<typeof agentLaunchSurfaceFactory>[0]
 
     await agentLaunchSurfaceFactory(context)
       .createTerminalAgent({ worktreeId: 'r1::wt1', agent: 'claude', signal })

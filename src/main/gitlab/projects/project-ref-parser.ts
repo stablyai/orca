@@ -1,5 +1,6 @@
 import type { GitLabProjectRef } from '../../../shared/gitlab/gitlab-types'
 import { normalizeGitLabRemoteHost } from '../../../shared/git/remotes/git-remote-host-alias'
+import { isLocalFilesystemRemote } from '../../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 
 export type ProjectRef = GitLabProjectRef
@@ -50,6 +51,10 @@ function knownHostMatches(urlHost: string, knownHost: string): boolean {
 
 export function parseRemoteProjectRefCandidate(remoteUrl: string): ProjectRef | null {
   const trimmed = remoteUrl.trim()
+  // Git reads `C:/...` as a local Windows path, never as scp-like `host:path`.
+  if (isLocalFilesystemRemote(trimmed)) {
+    return null
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
     if (scpLike) {

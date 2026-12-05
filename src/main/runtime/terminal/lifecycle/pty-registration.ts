@@ -213,7 +213,8 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
     }
     // Switch point: a pane main binds lists its terminal now, in the same push as the flip below.
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      mainTerminalRegistered(this, ptyId)
+      this.workspaceLayoutReads.invalidateRoutes?.([worktreeId])
+      mainTerminalRegistered(this, ptyId, worktreeId)
     }
     // Why: a listed surface's pending-handle → ready flip must not wait on a later renderer graph change.
     this.touchMobileSessionSnapshotsForPty(ptyId)

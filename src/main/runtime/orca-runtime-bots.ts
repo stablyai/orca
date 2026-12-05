@@ -28,7 +28,7 @@ import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
+import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
@@ -40,7 +40,7 @@ import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
 
-export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
+export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
    *  active profile while this store lives on. */
   protected servedOrcaProfileId: string | null = null
@@ -49,7 +49,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     this.servedOrcaProfileId = profileId
   }
   /** The host's access-request store, once the desktop connector starts it; null on a host without one. */
-  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
+  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered' | 'cachedPendingCount'> | null =
+    null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
 
@@ -101,7 +102,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       this.servedOrcaProfileId
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
-    forgetBot: (botId) => {
+    forgetBot: async (botId) => {
       void this.botSharePicks()
         .then((picks) => picks.forget(botId))
         .catch(() => undefined)
@@ -109,6 +110,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       this.bots.memory.removed(botId)
+      await this.forgetSharedBot(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
@@ -226,10 +228,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   /** Debounced `botsChanged` for clients showing a bot; every source of change calls it. */
   protected readonly botChangeNotices = new BotChangeNotices({
-    emit: (scope) => {
-      this.notifier?.botsChanged?.(scope)
-      this.emitClientEvent({ type: 'botsChanged', ...scope })
-    },
+    emit: (scope) => this.emitBotsChanged(scope),
     hasBots: () => this.bots.list().length > 0,
     needsYouCounts: () => this.botItems.needsYouCounts(Date.now())
   })
@@ -249,6 +248,15 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
    *  Unscoped, every reader re-reads. */
   notifyBotsChanged(scope: BotChangeScope = {}): void {
     this.botChangeNotices.changed(scope)
+  }
+
+  /** The agents shared with this computer's account changed. Sent with no bots of its own too: a
+   *  phone listing those agents reads the notice. */
+  readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
+
+  private emitBotsChanged(scope: BotChangeScope): void {
+    this.notifier?.botsChanged?.(scope)
+    this.emitClientEvent({ type: 'botsChanged', ...scope })
   }
 
   /** This host's waiting access requests changed; windows and phones re-read them. */

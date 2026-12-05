@@ -33,6 +33,7 @@ export function toServerStatus(
           : 'reconnect-required'
   return {
     state,
+    ...(state === 'signed-in' && auth.cloud ? { userId: auth.cloud.userId } : {}),
     ...(auth.cloud
       ? {
           email: auth.cloud.email,

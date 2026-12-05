@@ -18,7 +18,6 @@ export type CodexSharedLeaseHost = {
   readonly pid: number | undefined
   readonly closed: boolean
   readonly connection: CodexAppServerConnection
-  requestTimedOut: (method: string, timeoutMs: number) => void
   claim: (
     threadId: string,
     lease: CodexSharedServerLease,

@@ -6,10 +6,6 @@ import {
 // Read by the hook script: this entry runs async, so Claude ignores its output and nothing waits on it.
 const ASYNC_FLAG = 'export ORCA_HOOK_ASYNC=1; '
 
-export function unwrapClaudeAsyncPermissionRequest(command: string): string {
-  return command.startsWith(ASYNC_FLAG) ? command.slice(ASYNC_FLAG.length) : command
-}
-
 /** A managed PermissionRequest entry the user made async prints `{}` first, never waits for an
  *  answer, and keeps the shared timeout. Only POSIX commands can carry the flag. */
 export function withClaudeAsyncPermissionRequest(

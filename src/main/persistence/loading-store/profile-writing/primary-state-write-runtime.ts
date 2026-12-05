@@ -28,7 +28,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'writesFrozen'
   | 'workspaceSessionWriteListeners'
   | 'workspaceSessionOperationListeners'
-  | 'layoutEditorViews'
+  | 'heldLayouts'
 >
 
 export function markPrimaryStateWriteDurable(

@@ -1,5 +1,7 @@
 // Per-upload directories preserve original filenames without collisions; atomic commit hides partial bytes.
 
+import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
+import type { InFlightUpload } from './agent-session-attachment-in-flight-upload'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
 import { createHash, randomUUID } from 'node:crypto'
@@ -39,19 +41,10 @@ function isTooLarge(error: unknown): boolean {
   return error instanceof Error && error.message === PREVIEW_TOO_LARGE
 }
 
-type InFlightUpload = {
-  callerKey: string
-  uploadDir: string
-  name: string
-  expectedLength: number
-  receivedLength: number
-  /** Set once this upload created its folder or part file, so teardown undoes only those. */
-  owned: boolean
-  part: boolean
-}
-
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
+  /** The chats whose messages claim an upload; absent where no journal holds claims. */
+  claimingSessions?: (uploadId: string) => Promise<readonly string[]>
 }
 
 export class AgentSessionAttachmentStore {
@@ -66,6 +59,9 @@ export class AgentSessionAttachmentStore {
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
+  // The chat each upload this launch was made for: it reads its file back before any message claims it
+  // (a composer chip's thumbnail), which a shared agent's guard asks the claims for.
+  private readonly uploadedFor = new AttachmentUploaderChats()
 
   constructor(
     readonly rootDir: string,
@@ -91,6 +87,7 @@ export class AgentSessionAttachmentStore {
   /** Only after the caller has verified the destination on this host. */
   async stageUpload(args: {
     callerKey: string
+    sessionId?: string
     name: string
     byteLength: number
   }): Promise<{ uploadId: string }> {
@@ -99,6 +96,7 @@ export class AgentSessionAttachmentStore {
       callerKey: args.callerKey,
       uploadDir: join(this.rootDir, id),
       name,
+      sessionId: args.sessionId ?? null,
       expectedLength: args.byteLength,
       receivedLength: 0,
       owned: false,
@@ -169,6 +167,9 @@ export class AgentSessionAttachmentStore {
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
         finalPath
       )
+      if (upload.sessionId !== null) {
+        this.uploadedFor.remember(args.uploadId, upload.sessionId)
+      }
     } catch (error) {
       await this.settleFailed(args.uploadId, upload, error)
     }
@@ -260,6 +261,18 @@ export class AgentSessionAttachmentStore {
   /** Refuse out-of-store paths and previews exceeding the remote reply budget. */
   readTextChunk(request: AttachmentTextRequest, maxContentBytes?: number) {
     return readAttachmentTextChunk(this.rootDir, request, maxContentBytes)
+  }
+
+  /** The chats whose messages claim the stored file at `filePath`, and the one it was uploaded for this
+   *  launch; none for a path outside the store. */
+  async claimingSessions(filePath: string): Promise<readonly string[]> {
+    const stored = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
+    if (!stored) {
+      return []
+    }
+    const claimed = (await this.options.claimingSessions?.(stored.uploadId)) ?? []
+    const uploader = this.uploadedFor.chatOf(stored.uploadId)
+    return uploader && !claimed.includes(uploader) ? [...claimed, uploader] : claimed
   }
 
   async readPreview(filePath: string, maxContentBytes?: number): Promise<RuntimeFilePreviewResult> {

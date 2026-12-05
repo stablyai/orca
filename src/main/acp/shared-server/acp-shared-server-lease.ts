@@ -20,11 +20,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   readonly shared = true as const
   readonly kept = null
   readonly processTreeUnproven = false
-  private readonly events: leaseState.AcpLeaseEventDispatcher
-  private readonly prompts: AcpPromptRequest
   private readonly pending = new leaseState.AcpLeasePendingCalls()
   private readonly exitState = new leaseState.AcpLeaseExitState()
-  private readonly sessions: leaseOpen.AcpLeaseSessionTracker
   private starting?: Promise<AcpSessionStarted>
   private started?: AcpSessionStarted
   private leaseClosed = false
@@ -35,21 +32,22 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private sessionClosedProven = false
   private drainedWithSiblingsOnClose = false
   private closingPromise: Promise<boolean> | null = null
+  private readonly events: leaseState.AcpLeaseEventDispatcher
+  private readonly prompts: AcpPromptRequest
+  private readonly sessions: leaseOpen.AcpLeaseSessionTracker
 
   constructor(
     private readonly host: AcpSharedServerHost,
     private readonly options: AcpAgentConnectionOptions,
-    private readonly closeTimeoutMs = DEFAULT_SESSION_CLOSE_TIMEOUT_MS
+    private readonly closeTimeoutMs = DEFAULT_SESSION_CLOSE_TIMEOUT_MS,
+    readonly leaseId?: string
   ) {
     this.events = new leaseState.AcpLeaseEventDispatcher(options, this.diagnose)
     this.sessions = new leaseOpen.AcpLeaseSessionTracker(
       (id) => this.host.reserveClosingSession(id, this),
       (id) => this.host.releaseClosingSession(id, this)
     )
-    this.prompts = new AcpPromptRequest(
-      options.retryBusyPrompts === true,
-      options.concurrentPrompts === true
-    )
+    this.prompts = new AcpPromptRequest(!!options.retryBusyPrompts, !!options.concurrentPrompts)
   }
 
   get closed() {
@@ -57,6 +55,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   }
   get sharedHasLiveSiblings() {
     return this.drainedWithSiblingsOnClose || (!this.host.closed && this.host.hasActiveLeases)
+  }
+  get sharedServerLoginInvalidated() {
+    return this.host.loginInvalidated
   }
   get spawned() {
     return this.host.spawned
