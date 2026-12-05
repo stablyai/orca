@@ -4309,7 +4309,6 @@
       "deleteWord": "Удалить слово",
       "deleteLine": "Удалить до начала строки",
       "shortcuts": "Сочетания клавиш",
-      "functionKeys": "Функциональные клавиши",
       "add": "Добавить"
     },
     "terminalPaneView": {

@@ -1,4 +1,5 @@
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
+import { recordTerminalInputHistory } from '../../terminal/history/terminal-input-history'
 import { MobileBotCardSendContext } from './transcript/bot-cards/mobile-bot-card-host'
 import { mobileNativeChatOtherBotCard } from './transcript/bot-cards/mobile-native-chat-bot-cards'
 import { MobileMarkdownBotCardContext } from '../../components/markdown/blocks/mobile-markdown-bot-card-context'
@@ -199,6 +200,7 @@ export function MobileNativeChatView({
       if (!accepted) {
         return false
       }
+      recordTerminalInputHistory(send[0], 'chat')
       jumpToTail()
       return true
     },
