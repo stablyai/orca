@@ -183,6 +183,8 @@ export class StructuredAgentSessionHost {
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
   close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
 
+  /** Stop an idle chat's agent so its next send starts on the current account and settings. */
+  restartAgent = (id: string, force: boolean) => this.lifetime.restartAgent(id, force)
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
   releaseIdleSession = (id: string, anyway?: boolean, onlyAccountKey?: string) =>

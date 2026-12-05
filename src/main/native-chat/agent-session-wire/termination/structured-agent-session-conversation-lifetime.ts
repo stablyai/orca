@@ -30,6 +30,8 @@ import type {
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionIdleSweep } from './structured-agent-session-idle-sweep'
+import { createStructuredAgentSessionRestartAgent } from './structured-agent-session-restart-agent'
+import { structuredAgentSessionDispatchHolds } from './structured-agent-session-dispatch-holds'
 import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -82,12 +84,7 @@ export function createStructuredAgentSessionConversationLifetime(
 
   const closeContext = { sessions, serialize, closeConversation, deps }
 
-  const hasOpenDispatch = (sessionId: string): boolean => {
-    const record = deps().store.getConversation(sessionId)
-    return record !== null && deps().hasOpenDispatch?.(record) === true
-  }
-  const providerHoldsDispatch = (sessionId: string): boolean =>
-    deps().adapter.holdsDispatch?.(sessionId) === true
+  const { hasOpenDispatch, providerHoldsDispatch } = structuredAgentSessionDispatchHolds(deps)
 
   const holdStopClose = async <T>(
     sessionId: string,
@@ -209,6 +206,7 @@ export function createStructuredAgentSessionConversationLifetime(
     closeForWorkspaceSleep,
     idleSweep,
     stopAgent,
+    restartAgent: createStructuredAgentSessionRestartAgent(host),
     /** Expire only the matching still-starting child; its end fails queued work. */
     expireStartup: ({ sessionId, child }: StructuredAgentSessionExpiredStartup): void =>
       stopStartingChild(sessionId, child),
