@@ -1,0 +1,305 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
+import {
+  closeTestStores,
+  createStore,
+  makeRepo,
+  testState
+} from '../persistence/persistence-test-harness'
+import { AdvertisedUrlWatcher } from './advertised-url-watcher'
+import {
+  attributePortsToWorkspaces,
+  reconcileAdvertisedUrls,
+  resolveCachedWorkspacePortProbes,
+  resolveWorkspacePortProbes
+} from './local-workspace-port-attribution'
+import {
+  getCachedStoreWorkspacePortProbes,
+  getStoreWorkspacePortProbes,
+  hasStoreWorkspacePortProbe
+} from './workspace-port-ownership'
+import { ALIAS_REFRESH_INTERVAL_MS } from './workspace-port-probe-cache'
+import { registerWorkspacePortIpcHandlers } from '../ipc/ports/workspace-ports'
+import * as platformScanner from './local-workspace-platform-port-scanner'
+import type { PlatformListeningPortScan } from './local-workspace-port-scan-state'
+import type { IpcMainInvokeEvent } from 'electron'
+import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import type { WorkspacePortScanResult } from '../../shared/workspace/ports/workspace-ports'
+
+let workDir: string
+
+beforeEach(() => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-port-cache-store-'))
+  workDir = mkdtempSync(join(tmpdir(), 'orca-port-cache-fs-'))
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await closeTestStores()
+  rmSync(testState.dir, { recursive: true, force: true })
+  rmSync(workDir, { recursive: true, force: true })
+})
+
+describe('workspace-port-probe-cache', () => {
+  it('reuses probes, key, aliases and path index across unchanged and non-structural writes, then invalidates and prunes on structural changes', async () => {
+    const store = createStore()
+    const repoPath = join(workDir, 'repo-1')
+    const wt1 = join(workDir, 'wt-1')
+    const wt2 = join(workDir, 'wt-2')
+    mkdirSync(repoPath, { recursive: true })
+    mkdirSync(wt1, { recursive: true })
+    mkdirSync(wt2, { recursive: true })
+
+    store.addRepo(makeRepo({ id: 'repo-1', path: repoPath }))
+    const target1 = hostWorktreeTarget({ id: `repo-1::${wt1}`, hostId: 'local' })
+    store.setWorktreeMeta(target1, { displayName: 'Worktree One' })
+
+    const getAllMetaSpy = vi.spyOn(store, 'getAllWorktreeMeta')
+
+    const snap1 = getCachedStoreWorkspacePortProbes(store)
+    expect(getAllMetaSpy).toHaveBeenCalledTimes(1)
+    expect(hasStoreWorkspacePortProbe(store, target1.id)).toBe(true)
+    expect(getAllMetaSpy).toHaveBeenCalledTimes(1)
+
+    const resolved1 = await resolveCachedWorkspacePortProbes(snap1, 1_000)
+    expect(resolved1.complete).toBe(true)
+    expect(snap1.aliases.has(wt1)).toBe(true)
+
+    // Non-structural metadata churn (unread, timestamps) and unrelated settings keep revision and index hot.
+    store.setWorktreeMeta(target1, { isUnread: true, lastActivityAt: 123 })
+    store.updateSettings({ theme: 'dark' })
+
+    const snap2 = getCachedStoreWorkspacePortProbes(store)
+    expect(snap2).toBe(snap1)
+    expect(snap2.revision).toBe(snap1.revision)
+    expect(snap2.cacheKey).toBe(snap1.cacheKey)
+    expect(getAllMetaSpy).toHaveBeenCalledTimes(1)
+
+    const resolved2 = await resolveCachedWorkspacePortProbes(snap2, 60_000)
+    expect(resolved2.index).toBe(resolved1.index)
+    expect(resolved2.complete).toBe(true)
+
+    // Renaming displayName bumps revision and rebuilds probes while keeping existing path aliases.
+    store.setWorktreeMeta(target1, { displayName: 'Renamed One' })
+    const snap3 = getCachedStoreWorkspacePortProbes(store)
+    expect(snap3.revision).toBeGreaterThan(snap1.revision)
+    expect(snap3.cacheKey).not.toBe(snap1.cacheKey)
+    expect(getStoreWorkspacePortProbes(store)[0]?.displayName).toBe('Renamed One')
+    expect(snap3.aliases.has(wt1)).toBe(true)
+
+    // Adding a second worktree bumps revision; removing the first prunes its path from aliases.
+    const target2 = hostWorktreeTarget({ id: `repo-1::${wt2}`, hostId: 'local' })
+    store.setWorktreeMeta(target2, { displayName: 'Worktree Two' })
+    const snap4 = getCachedStoreWorkspacePortProbes(store)
+    await resolveCachedWorkspacePortProbes(snap4, 65_000)
+    expect(snap4.aliases.has(wt1)).toBe(true)
+    expect(snap4.aliases.has(wt2)).toBe(true)
+
+    store.removeWorktreeMeta(target1)
+    const snap5 = getCachedStoreWorkspacePortProbes(store)
+    expect(snap5.worktreeIds.has(target1.id)).toBe(false)
+    expect(snap5.worktreeIds.has(target2.id)).toBe(true)
+    expect(snap5.aliases.has(wt1)).toBe(false)
+    expect(snap5.aliases.has(wt2)).toBe(true)
+  })
+
+  it('refreshes repointed symlink aliases on the slow cadence while requireMetadata stays fresh immediately', async () => {
+    const store = createStore()
+    const realTargetA = join(workDir, 'real-a')
+    const realTargetB = join(workDir, 'real-b')
+    const linkPath = join(workDir, 'linked-wt')
+    mkdirSync(realTargetA, { recursive: true })
+    mkdirSync(realTargetB, { recursive: true })
+    symlinkSync(realTargetA, linkPath)
+
+    store.addRepo(makeRepo({ id: 'repo-1', path: workDir }))
+    const target = hostWorktreeTarget({ id: `repo-1::${linkPath}`, hostId: 'local' })
+    store.setWorktreeMeta(target, { displayName: 'Linked' })
+
+    const snapshot = getCachedStoreWorkspacePortProbes(store)
+    const t0 = 1_000_000
+    const first = await resolveCachedWorkspacePortProbes(snapshot, t0)
+    expect(first.complete).toBe(true)
+
+    const canonicalA = realpathSync(realTargetA)
+    const canonicalB = realpathSync(realTargetB)
+    const attributedA = attributePortsToWorkspaces(
+      [{ host: '127.0.0.1', port: 3000, pid: 10, cwd: canonicalA }],
+      snapshot.normalized,
+      first.index
+    )
+    expect(attributedA[0]?.owner?.worktreeId).toBe(target.id)
+
+    // Repoint symlink on disk without changing store state.
+    unlinkSync(linkPath)
+    symlinkSync(realTargetB, linkPath)
+
+    // Before the slow refresh cadence, cached resolution reuses the index, while requireFresh sees target B immediately.
+    const beforeRefresh = await resolveCachedWorkspacePortProbes(snapshot, t0 + 60_000)
+    expect(beforeRefresh.index).toBe(first.index)
+
+    const fresh = await resolveWorkspacePortProbes(snapshot.probes, true)
+    const freshAttributed = attributePortsToWorkspaces(
+      [{ host: '127.0.0.1', port: 3000, pid: 10, cwd: canonicalB }],
+      fresh.probes
+    )
+    expect(freshAttributed[0]?.owner?.worktreeId).toBe(target.id)
+
+    // Once the slow refresh interval elapses, stale aliases expire and re-resolve to target B.
+    const afterRefresh = await resolveCachedWorkspacePortProbes(
+      snapshot,
+      t0 + ALIAS_REFRESH_INTERVAL_MS
+    )
+    expect(afterRefresh.complete).toBe(true)
+    expect(afterRefresh.index).not.toBe(first.index)
+
+    const attributedAfter = attributePortsToWorkspaces(
+      [
+        { host: '127.0.0.1', port: 3000, pid: 10, cwd: canonicalA },
+        { host: '127.0.0.1', port: 3001, pid: 11, cwd: canonicalB }
+      ],
+      snapshot.normalized,
+      afterRefresh.index
+    )
+    expect(attributedAfter[0]?.owner).toBeUndefined()
+    expect(attributedAfter[1]?.owner?.worktreeId).toBe(target.id)
+  })
+
+  it('reconciles only active listeners and tracked advertised URLs instead of every workspace', () => {
+    const watcher = new AdvertisedUrlWatcher({ now: () => 1_000 })
+    const scannedIds = new Set<string>()
+    for (let i = 0; i < 200; i += 1) {
+      scannedIds.add(`repo-1::/tmp/wt-${i}`)
+    }
+    const activeId = 'repo-1::/tmp/wt-5'
+    const staleId = 'repo-1::/tmp/wt-42'
+    const otherRepoId = 'repo-other::/tmp/wt-99'
+
+    watcher.bindPty('pty-stale', staleId)
+    watcher.ingest('pty-stale', 'ready on http://app.local:5173\n', 1_000)
+    // Pin validatedListenerPid so absence on the next scan evicts immediately.
+    expect(watcher.lookup(staleId, 5173, 9001)?.origin).toBe('http://app.local:5173')
+
+    watcher.bindPty('pty-other', otherRepoId)
+    watcher.ingest('pty-other', 'ready on http://other.local:5174\n', 1_000)
+    expect(watcher.lookup(otherRepoId, 5174, 9002)?.origin).toBe('http://other.local:5174')
+
+    const reconcileSpy = vi.spyOn(watcher, 'reconcileWorkspaces')
+    reconcileAdvertisedUrls(
+      [
+        {
+          port: { host: '127.0.0.1', port: 3000, pid: 7001 },
+          owner: {
+            worktreeId: activeId,
+            repoId: 'repo-1',
+            displayName: 'wt-5',
+            path: '/tmp/wt-5',
+            confidence: 'cwd'
+          }
+        }
+      ],
+      [],
+      watcher,
+      scannedIds
+    )
+
+    expect(reconcileSpy).toHaveBeenCalledTimes(1)
+    const passed = reconcileSpy.mock.calls[0]?.[0]
+    expect(passed?.size).toBe(2)
+    expect(passed?.has(activeId)).toBe(true)
+    expect(passed?.has(staleId)).toBe(true)
+    expect(passed?.has(otherRepoId)).toBe(false)
+    // Stale URL in scanned scope is evicted; out-of-scope worktree URL stays untouched.
+    expect(watcher.lookup(staleId, 5173)).toBeUndefined()
+    expect(watcher.lookup(otherRepoId, 5174)?.origin).toBe('http://other.local:5174')
+
+    // On the next scan, the evicted 0-port worktree is no longer tracked, so only the active listener is reconciled.
+    reconcileAdvertisedUrls(
+      [
+        {
+          port: { host: '127.0.0.1', port: 3000, pid: 7001 },
+          owner: {
+            worktreeId: activeId,
+            repoId: 'repo-1',
+            displayName: 'wt-5',
+            path: '/tmp/wt-5',
+            confidence: 'cwd'
+          }
+        }
+      ],
+      [],
+      watcher,
+      scannedIds
+    )
+    expect(reconcileSpy.mock.calls[1]?.[0]?.size).toBe(1)
+    expect(reconcileSpy.mock.calls[1]?.[0]?.has(activeId)).toBe(true)
+  })
+
+  it('deduplicates concurrent scans by revision key and recovers cleanly after a mid-scan failure', async () => {
+    const store = createStore()
+    const wt1 = join(workDir, 'wt-live')
+    mkdirSync(wt1, { recursive: true })
+    store.addRepo(makeRepo({ id: 'repo-1', path: workDir }))
+    const target = hostWorktreeTarget({ id: `repo-1::${wt1}`, hostId: 'local' })
+    store.setWorktreeMeta(target, { displayName: 'Live' })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspacePorts:scan ignores its IpcMainInvokeEvent parameter
+    const fakeEvent = {} as IpcMainInvokeEvent
+    let scanHandler: ((rawArgs?: unknown) => Promise<unknown>) | undefined
+    const fakeIpc: IpcHandleRegistrar = {
+      handle: (channel, listener) => {
+        if (channel === 'workspacePorts:scan') {
+          scanHandler = (rawArgs) => Promise.resolve(listener(fakeEvent, rawArgs))
+        }
+      }
+    }
+    registerWorkspacePortIpcHandlers(store, fakeIpc)
+    expect(scanHandler).toBeDefined()
+
+    let rejectFirst!: (error: Error) => void
+    const firstScanPromise = new Promise<PlatformListeningPortScan>((_resolve, reject) => {
+      rejectFirst = reject
+    })
+    const scanSpy = vi
+      .spyOn(platformScanner, 'scanPlatformListeningPorts')
+      .mockImplementationOnce(() => firstScanPromise)
+      .mockResolvedValueOnce({
+        ports: [{ host: '127.0.0.1', port: 4321, pid: 555, cwd: realpathSync(wt1) }],
+        metadataAvailable: true
+      })
+
+    // Two concurrent requests at the same revision share one in-flight scan.
+    const pendingA = scanHandler!({})
+    const pendingB = scanHandler!({})
+    expect(scanSpy).toHaveBeenCalledTimes(1)
+
+    // Mid-scan helper/worker failure returns unavailable and clears in-flight state.
+    rejectFirst(new Error('Port scan probe worker exited with code 1'))
+    const [resA, resB] = await Promise.all([pendingA, pendingB])
+    expect(resA).toMatchObject({
+      ports: [],
+      unavailableReason: expect.stringContaining('Port scanning is unavailable')
+    })
+    expect(resB).toEqual(resA)
+
+    // Follow-up scan recovers immediately with live workspace attribution.
+    const recovered = await scanHandler!({})
+    expect(scanSpy).toHaveBeenCalledTimes(2)
+    expect(recovered).toMatchObject({
+      ports: [
+        {
+          port: 4321,
+          kind: 'workspace',
+          owner: { worktreeId: target.id }
+        }
+      ]
+    })
+    const recoveredResult: Partial<WorkspacePortScanResult> =
+      typeof recovered === 'object' && recovered !== null ? recovered : {}
+    expect(recoveredResult.unavailableReason).toBeUndefined()
+    expect(recoveredResult.ports).toHaveLength(1)
+  })
+})
