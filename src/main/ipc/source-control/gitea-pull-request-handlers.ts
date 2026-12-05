@@ -17,8 +17,7 @@ import {
   GiteaPullRequestFileContents
 } from '../../../shared/rpc-contract/source-control/gitea-params'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GiteaRepoSelectorArgs } from './gitea-repo-access'
-import { parseGiteaRepoArgs } from './gitea'
+import { parseGiteaRepoArgs, type GiteaRepoSelectorArgs } from './gitea-repo-access'
 
 type Args = GiteaRepoSelectorArgs & Record<string, unknown>
 

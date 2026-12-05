@@ -30,19 +30,13 @@ import { listGiteaAccountRepositories } from '../../gitea/servers/gitea-account-
 import type { Store } from '../../persistence/loading-store/store'
 import { _resetPreflightCache } from '../../preflight/agent-detection'
 import { registerGiteaPullRequestHandlers } from './gitea-pull-request-handlers'
-import { giteaRepoTarget, type GiteaRepoSelectorArgs } from './gitea-repo-access'
+import {
+  giteaRepoTarget,
+  parseGiteaRepoArgs,
+  type GiteaRepoSelectorArgs
+} from './gitea-repo-access'
 
 type RepoScoped<Schema extends z.ZodObject> = GiteaRepoSelectorArgs & Omit<z.input<Schema>, 'repo'>
-
-/** Validates a repo-scoped payload with the shared RPC schema; the repo comes from the selector. */
-export function parseGiteaRepoArgs<Schema extends z.ZodObject>(
-  schema: Schema,
-  args: GiteaRepoSelectorArgs,
-  store: Store
-): { target: ReturnType<typeof giteaRepoTarget>; params: z.output<Schema> } {
-  const target = giteaRepoTarget(args, store)
-  return { target, params: schema.parse({ ...args, repo: target.repoPath }) }
-}
 
 export function registerGiteaHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle('gitea:connect', async (_event, args: unknown) => {

@@ -22,7 +22,7 @@ import {
   normalizeGiteaApiBaseUrl
 } from './auth-config'
 import { resolveGiteaAuth, type GiteaResolvedAuth } from './requests/gitea-request'
-import { getServerTokens } from './servers/gitea-server-store'
+import { savedServerAuthStatus, type GiteaAuthStatus } from './servers/gitea-saved-server-status'
 
 export { giteaAuthHeadersForBaseUrl, normalizeGiteaApiBaseUrl }
 
@@ -31,13 +31,7 @@ const PULL_REQUEST_LIST_TIMEOUT_MS = 15_000
 const PULL_REQUEST_PAGE_LIMIT = 50
 const MAX_PULL_REQUEST_PAGES = 5
 
-export type GiteaAuthStatus = {
-  configured: boolean
-  authenticated: boolean
-  account: string | null
-  baseUrl: string | null
-  tokenConfigured: boolean
-}
+export type { GiteaAuthStatus }
 
 type BranchLookupOptions = HostedReviewExecutionOptions & { creationBaseBranch?: string }
 
@@ -148,27 +142,6 @@ export async function getGiteaAuthStatus(): Promise<GiteaAuthStatus> {
     baseUrl: config.apiBaseUrl,
     tokenConfigured
   }
-}
-
-// Servers connected in Settings authenticate when their token was verified at connect time.
-async function savedServerAuthStatus(tokenConfigured: boolean): Promise<GiteaAuthStatus> {
-  const saved = await getServerTokens().catch(() => [])
-  const first = saved[0]?.server
-  return first
-    ? {
-        configured: true,
-        authenticated: true,
-        account: first.account,
-        baseUrl: first.baseUrl,
-        tokenConfigured: true
-      }
-    : {
-        configured: false,
-        authenticated: false,
-        account: null,
-        baseUrl: null,
-        tokenConfigured
-      }
 }
 
 export async function getGiteaPullRequest(

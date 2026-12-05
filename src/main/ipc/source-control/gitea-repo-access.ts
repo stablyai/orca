@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import { resolve } from 'node:path'
 import {
   getRepoExecutionHostId,
@@ -71,4 +72,14 @@ export function giteaRepoTarget(args: GiteaRepoSelectorArgs, store: Store): Gite
 function wslGitOptions(store: Store, repo: Repo): GiteaRepoTarget['localGitOptions'] {
   const { wslDistro } = getLocalProjectWorktreeGitOptions(store, repo)
   return wslDistro ? { wslDistro } : undefined
+}
+
+/** Validates a repo-scoped payload with the shared RPC schema; the repo comes from the selector. */
+export function parseGiteaRepoArgs<Schema extends z.ZodObject>(
+  schema: Schema,
+  args: GiteaRepoSelectorArgs,
+  store: Store
+): { target: ReturnType<typeof giteaRepoTarget>; params: z.output<Schema> } {
+  const target = giteaRepoTarget(args, store)
+  return { target, params: schema.parse({ ...args, repo: target.repoPath }) }
 }

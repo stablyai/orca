@@ -36,3 +36,22 @@ export function giteaApiBelongsToRepoHost(apiBaseUrl: string, repoHost: string):
 function hasExplicitPort(host: string): boolean {
   return /^(?:\[[^\]]+\]|[^:[\]]+):\d+$/.test(host)
 }
+
+/**
+ * The authority a remote names: an HTTP(S) remote keeps its port in its API base, while SSH and
+ * scp-style remotes only name the hostname.
+ */
+export function giteaRepoAuthority(repo: {
+  host: string
+  apiBaseUrl: string
+  explicitHttpRemote?: boolean
+}): string {
+  if (repo.explicitHttpRemote) {
+    try {
+      return new URL(repo.apiBaseUrl).host.toLowerCase()
+    } catch {
+      return repo.host
+    }
+  }
+  return repo.host
+}

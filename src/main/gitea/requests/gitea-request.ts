@@ -1,13 +1,18 @@
-import { getServerForRepo, normalizeGiteaApiBaseUrl } from '../servers/gitea-server-store'
+import { getServerForRepo } from '../servers/gitea-server-store'
+import {
+  getGiteaAuthConfig,
+  giteaApiBaseUrlForRepo,
+  giteaAuthHeadersForBaseUrl
+} from '../auth-config'
 import type { GiteaRepoRef } from '../repository-ref'
-import { giteaApiBelongsToRepoHost, validateGiteaApiUrl } from './gitea-api-url'
+import { giteaApiBelongsToRepoHost, giteaRepoAuthority, validateGiteaApiUrl } from './gitea-api-url'
 import { z } from 'zod'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 
 // Shared Gitea REST plumbing used by both the pull-request client and the
 // issue/task-source operations: resolves the API base + token for a repo
-// (env vars first for back-compat, then a stored server matching the repo
-// remote host) and issues authenticated reads and writes.
+// (ORCA_GITEA_TOKEN for its configured server, or a stored server matching the
+// repo remote) and issues authenticated reads and writes.
 
 const DEFAULT_TIMEOUT_MS = 8000
 
@@ -30,41 +35,26 @@ export type GiteaWriteResult<T> =
   | { ok: true; data: T | null }
   | { ok: false; error: string; status: number | null }
 
-function envValue(name: string): string | null {
-  const value = process.env[name]?.trim() ?? ''
-  return value.length > 0 ? value : null
-}
-
-export function getEnvGiteaAuth(): { apiBaseUrl: string | null; token: string | null } {
-  const apiBaseUrl = envValue('ORCA_GITEA_API_BASE_URL')
-  return {
-    apiBaseUrl: apiBaseUrl ? normalizeGiteaApiBaseUrl(apiBaseUrl) : null,
-    token: envValue('ORCA_GITEA_TOKEN')
-  }
-}
-
+/**
+ * One credential rule for every Gitea request. A server saved in Settings for this remote wins
+ * unless ORCA_GITEA_TOKEN's configured server is the remote's own host. Otherwise
+ * ORCA_GITEA_TOKEN goes only to the configured server URL (env or Settings), and every other
+ * read is anonymous against the remote's configured API base.
+ */
 export async function resolveGiteaAuth(repo: GiteaRepoRef): Promise<GiteaResolvedAuth> {
-  const env = getEnvGiteaAuth()
-  if (env.token) {
-    // With an explicit ORCA_GITEA_API_BASE_URL, scope the token to that host so a
-    // global token can't leak to a different server. Without one, fall back to the
-    // repo's own host — the documented env-var back-compat that hosted review uses.
-    if (env.apiBaseUrl) {
-      if (giteaApiBelongsToRepoHost(env.apiBaseUrl, repo.host)) {
-        return { apiBaseUrl: env.apiBaseUrl, token: env.token }
-      }
-    } else {
-      return { apiBaseUrl: repo.apiBaseUrl, token: env.token }
-    }
+  const config = getGiteaAuthConfig()
+  const configuredBase = giteaApiBaseUrlForRepo(repo)
+  const envTokenApplies =
+    config.token !== null &&
+    Object.keys(giteaAuthHeadersForBaseUrl(configuredBase, config)).length > 0
+  if (envTokenApplies && giteaApiBelongsToRepoHost(configuredBase, giteaRepoAuthority(repo))) {
+    return { apiBaseUrl: configuredBase, token: config.token }
   }
   const stored = await getServerForRepo(repo)
   if (stored) {
     return { apiBaseUrl: stored.server.apiBaseUrl, token: stored.token }
   }
-  // Anonymous reads still honor ORCA_GITEA_API_BASE_URL for its own host, like the hosted-review client did.
-  const envBaseForRepo =
-    env.apiBaseUrl && giteaApiBelongsToRepoHost(env.apiBaseUrl, repo.host) ? env.apiBaseUrl : null
-  return { apiBaseUrl: envBaseForRepo ?? repo.apiBaseUrl, token: null }
+  return { apiBaseUrl: configuredBase, token: envTokenApplies ? config.token : null }
 }
 
 // A token never follows a redirect; anonymous reads keep following them like before.

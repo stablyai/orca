@@ -1,5 +1,6 @@
 import type { GiteaAccountRepository } from '../../../shared/gitea/gitea-types'
-import { getEnvGiteaAuth, giteaGetJsonAtBase } from '../requests/gitea-request'
+import { getGiteaAuthConfig } from '../auth-config'
+import { giteaGetJsonAtBase } from '../requests/gitea-request'
 import { getServerTokens } from './gitea-server-store'
 
 const PAGE_LIMIT = 50
@@ -17,7 +18,7 @@ type RawGiteaAccountRepository = {
 type AccountCredential = { apiBaseUrl: string; token: string }
 
 async function accountCredentials(): Promise<AccountCredential[]> {
-  const env = getEnvGiteaAuth()
+  const env = getGiteaAuthConfig()
   const stored = await getServerTokens()
   const credentials = [
     ...(env.apiBaseUrl && env.token ? [{ apiBaseUrl: env.apiBaseUrl, token: env.token }] : []),
