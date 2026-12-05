@@ -254,7 +254,6 @@ export function ProjectSecretConnectorsSection({
         <ProjectAwsProviderDialog
           key={`${project.id}:aws`}
           open
-          projectId={project.id}
           initialConfig={aws}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) {
