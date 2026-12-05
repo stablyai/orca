@@ -167,7 +167,7 @@ export async function handleRelayHookRequest(
         }
         options.retryScheduler.stopTranscriptReads.schedule(source, hookBody, stored, env, version)
         options.retryScheduler.scheduleTranscriptPoll(source, hookBody, stored, env, version)
-        options.retryScheduler.armClaudeOwedNotificationExpiry(source, stored.paneKey, env, version)
+        options.retryScheduler.armLeaseExpiry(source, stored.paneKey, env, version)
       }
     }
     res.writeHead(204)
