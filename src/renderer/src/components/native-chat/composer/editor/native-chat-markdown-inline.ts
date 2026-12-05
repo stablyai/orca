@@ -114,14 +114,12 @@ function wrapOne(
     : toggleWrap(text, start, end, WRAP_MARKERS[command])
 }
 
-/** The numbers, from 0, of the lines a code block holds, fences included. */
-function codeBlockLines(nodes: readonly Nodes[]): Set<number> {
+/** The numbers, from 0, of the lines the given nodes cover, a code block's fences included. */
+function linesOf(nodes: readonly Nodes[]): Set<number> {
   const lines = new Set<number>()
-  for (const { type, position } of nodes) {
-    if (type === 'code') {
-      for (let line = position!.start.line; line <= position!.end.line; line++) {
-        lines.add(line - 1)
-      }
+  for (const { position } of nodes) {
+    for (let line = position!.start.line; line <= position!.end.line; line++) {
+      lines.add(line - 1)
     }
   }
   return lines
@@ -143,7 +141,7 @@ function wrapLines(
     .map((line, index) => {
       const atLineStart = at === 0 || text[at - 1] === '\n'
       at += line.length + 1
-      // A code block's lines stay as they are.
+      // Lines of code stay as they are.
       if (code.has(first + index)) {
         return { lead: line, body: '', tail: '' }
       }
@@ -171,10 +169,14 @@ export function wrapEdit(
   command: WrapCommand
 ): MarkdownFormatEdit {
   const nodes = markdownNodes(text)
-  const code = codeBlockLines(nodes)
+  const blocks = nodes.filter(({ type }) => type === 'code')
   const selected = text.slice(start, end)
   if (selected.includes('\n')) {
-    return wrapLines(text, start, end, command, code)
+    // A code span running over lines is as literal as a block.
+    const spans = nodes.filter(
+      ({ type, position }) => type === 'inlineCode' && position!.start.line < position!.end.line
+    )
+    return wrapLines(text, start, end, command, linesOf([...blocks, ...spans]))
   }
   // Code takes no emphasis, and what looks like a marker there must not be removed.
   const inSpan =
@@ -183,7 +185,7 @@ export function wrapEdit(
       ({ type, position }) =>
         type === 'inlineCode' && position!.start.offset! < start && position!.end.offset! > end
     )
-  if (inSpan || code.has(text.slice(0, start).split('\n').length - 1)) {
+  if (inSpan || linesOf(blocks).has(text.slice(0, start).split('\n').length - 1)) {
     return edit(start, start, '', start, end)
   }
   // A marker beside a space opens or closes nothing, so the outer spaces stay outside.
