@@ -5516,7 +5516,8 @@
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
-      "createFailed": "建立工作區失敗"
+      "createFailed": "建立工作區失敗",
+      "hostBusy": "此主機忙碌中，請稍後再試一次。"
     },
     "jiraConnect": {
       "title": "連接 Jira",

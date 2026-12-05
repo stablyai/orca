@@ -23134,7 +23134,9 @@
           "gitListFailed": "Git 無法列出工作樹",
           "multipleErrorsWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsCount_other": "無法檢查 {{count}} 個存放庫（{{names}}）。部分工作區可能未顯示。請重新整理後再試一次。",
-          "readyCount_other": "找到 {{count}} 個工作區。"
+          "readyCount_other": "找到 {{count}} 個工作區。",
+          "pairedServerDisconnected": "已配對的 Orca 伺服器已中斷連線。",
+          "pairedScanStreamClosed": "工作區清理掃描串流已關閉"
         },
         "relativeTime": {
           "never": "從未",
@@ -25070,6 +25072,8 @@
       "transcriptTooLarge": "有一個 {{label}} 對話過大，無法在工作階段歷史記錄中載入。請嘗試直接在 {{label}} 中繼續該對話。",
       "openCodeScannerUnavailable": "由於無法啟動背景掃描器，已跳過 OpenCode 歷史記錄；應用程式仍可正常回應。",
       "openCodeScanIncomplete": "OpenCode 歷史記錄掃描未完成：{{detail}}",
+      "orcaJournalScannerUnavailable": "由於無法啟動掃描器，已跳過 Orca 聊天記錄。",
+      "orcaJournalScanIncomplete": "Orca 聊天記錄掃描未完成：{{detail}}",
       "openCodeWslReaderPreparing": "正在準備 WSL SQLite 讀取器。設定完成後請重新整理 Vault。",
       "openCodeWslReaderNotPrepared": "WSL SQLite 讀取器尚未準備就緒。請重新整理 Vault 以重試。",
       "openCodeDatabaseBusy": "{{label}} 正在寫入 {{name}}，因此已跳過其歷史記錄。下次重新整理時會再次讀取。",

@@ -9,6 +9,22 @@ const DEFAULT_PORTS: Record<string, string> = {
   ftp: '21'
 }
 
+type ExtensionMatchPatternParts = { scheme: string; host: string; port: string; path: string }
+
+/** Splits a Chrome match pattern; a missing port means any port (`*`). Null when Chrome rejects it. */
+export function parseExtensionMatchPattern(pattern: string): ExtensionMatchPatternParts | null {
+  const match = MATCH_PATTERN.exec(pattern)
+  if (!match) {
+    return null
+  }
+  const [, scheme, host = '', port = '*', path] = match
+  // Chrome rejects a numeric port on the * scheme, which has no default port.
+  if (scheme === '*' && port !== '*') {
+    return null
+  }
+  return { scheme, host, port, path }
+}
+
 function globToRegExp(glob: string): RegExp {
   const escaped = glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')
   return new RegExp(`^${escaped}$`)
