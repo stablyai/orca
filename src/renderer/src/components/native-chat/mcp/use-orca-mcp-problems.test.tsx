@@ -24,6 +24,9 @@ vi.mock('@/lib/mcp-servers-changed-window-event', () => ({
     }
   }
 }))
+vi.mock('@/components/bots/bot-tools-client', () => ({
+  botToolErrorMessage: () => 'failed'
+}))
 
 afterEach(() => {
   cleanup()
