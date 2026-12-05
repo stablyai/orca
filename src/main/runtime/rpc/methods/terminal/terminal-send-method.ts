@@ -190,9 +190,8 @@ export const TERMINAL_SEND_METHODS = [
                 }
               }
             : undefined
-        const reserveReply = params.requireEmptyDraft
-          ? await reserveEmptyTerminalDraft(runtime, params.terminal)
-          : undefined
+        // prettier-ignore
+        const reserveReply = params.requireEmptyDraft ? await reserveEmptyTerminalDraft(runtime, params.terminal) : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, params.client)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
