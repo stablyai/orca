@@ -84,17 +84,17 @@ export function UsageRow({
         </span>
         {!hasUsage ? (
           <>
-            {/* Why one line: a long host would grow the row; the tooltip shows the full label. */}
+            {/* Why one line: a long host would grow the row. The full text is one hover or key away:
+                the note (label or icon) when the row has one, else a tooltip on a cut-off label. */}
             {state.statusLabel ? (
-              <UsageStatusLabel label={state.statusLabel} hasNote={Boolean(state.note)} />
+              <UsageStatusLabel label={state.statusLabel} note={state.note} />
+            ) : state.note ? (
+              <UsageNoteInfo note={state.note} />
             ) : null}
             {state.note ? (
-              <>
-                <UsageNoteInfo note={state.note} />
-                <span id={noteId} hidden>
-                  {state.note}
-                </span>
-              </>
+              <span id={noteId} hidden>
+                {state.note}
+              </span>
             ) : null}
             {showSignInAction ? (
               <span className="ml-auto shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground">
@@ -183,25 +183,50 @@ function UsageModeSegments({
         className="flex w-full items-center"
       >
         {options.map((option) => (
-          <Tooltip key={option.value}>
-            {/* Why hover only: the labels speak for themselves, and a focus tooltip covers the next row. */}
-            <TooltipTrigger asChild onFocus={(event) => event.preventDefault()}>
-              <DropdownMenuRadioItem
-                variant="segment"
-                value={option.value}
-                // Why: keep the menu open so the new density shows right away.
-                onSelect={(event) => event.preventDefault()}
-              >
-                {option.label}
-              </DropdownMenuRadioItem>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {option.tooltip}
-            </TooltipContent>
-          </Tooltip>
+          <UsageModeSegment key={option.value} {...option} />
         ))}
       </DropdownMenuRadioGroup>
     </div>
+  )
+}
+
+/** Hover-only tooltip: the labels speak for themselves, and a focus tooltip covers the next row. */
+function UsageModeSegment({
+  value,
+  label,
+  tooltip
+}: {
+  value: StatusBarUsageMode
+  label: string
+  tooltip: string
+}): React.JSX.Element {
+  const hoveredRef = React.useRef(false)
+  const [open, setOpen] = React.useState(false)
+  return (
+    // Why controlled: keyboard focus asks to open too; only a pointer over the segment may.
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && hoveredRef.current)}>
+      <TooltipTrigger
+        asChild
+        onPointerEnter={() => {
+          hoveredRef.current = true
+        }}
+        onPointerLeave={() => {
+          hoveredRef.current = false
+        }}
+      >
+        <DropdownMenuRadioItem
+          variant="segment"
+          value={value}
+          // Why: keep the menu open so the new density shows right away.
+          onSelect={(event) => event.preventDefault()}
+        >
+          {label}
+        </DropdownMenuRadioItem>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

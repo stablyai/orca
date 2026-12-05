@@ -1,33 +1,47 @@
 import React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { UsageNoteInfo } from './UsageNoteInfo'
 import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
+
+const LABEL_CLASS = 'min-w-0 flex-1 truncate text-2xs text-muted-foreground'
 
 const isTruncated = (label: HTMLElement): boolean => label.scrollWidth > label.clientWidth
 
 /**
- * One-line row status; when it is cut off, the full text shows on hover and on keyboard highlight.
- * Rows with an info note skip it: the note names the same host, and two tooltips would stack.
+ * One-line row status. With an info note, the label shares the note's tooltip (hovering either
+ * opens it). Without one, a cut-off label shows its full text on hover and on keyboard highlight.
  */
 export function UsageStatusLabel({
   label,
-  hasNote
+  note
 }: {
   label: string
-  hasNote: boolean
+  note?: string | null
 }): React.JSX.Element {
+  if (note) {
+    return (
+      <UsageNoteInfo note={note}>
+        <span className={LABEL_CLASS}>{label}</span>
+      </UsageNoteInfo>
+    )
+  }
+  return <TruncatedLabel label={label} />
+}
+
+function TruncatedLabel({ label }: { label: string }): React.JSX.Element {
   const labelRef = React.useRef<HTMLSpanElement>(null)
   const [hoverOpen, setHoverOpen] = React.useState(false)
-  const keyboard = useMenuRowKeyboardHighlight(labelRef, hasNote ? revealNever : isTruncated)
+  const keyboard = useMenuRowKeyboardHighlight(labelRef, isTruncated, label)
   const open = hoverOpen || keyboard.highlighted
   return (
     <Tooltip
       open={open}
       onOpenChange={(next) =>
-        setHoverOpen(next && !hasNote && labelRef.current !== null && isTruncated(labelRef.current))
+        setHoverOpen(next && labelRef.current !== null && isTruncated(labelRef.current))
       }
     >
       <TooltipTrigger asChild>
-        <span ref={labelRef} className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+        <span ref={labelRef} className={LABEL_CLASS}>
           {label}
         </span>
       </TooltipTrigger>
@@ -54,5 +68,3 @@ export function UsageStatusLabel({
     </Tooltip>
   )
 }
-
-const revealNever = (): boolean => false

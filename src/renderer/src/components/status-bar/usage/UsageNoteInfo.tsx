@@ -3,8 +3,17 @@ import { Info } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
 
-/** Decorative info icon; the owning menu item carries the note through aria-describedby. */
-export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
+/**
+ * Decorative info icon; the owning menu item carries the note through aria-describedby.
+ * `children` (the row's status label) share the trigger, so hovering either opens the one note.
+ */
+export function UsageNoteInfo({
+  note,
+  children
+}: {
+  note: string
+  children?: React.ReactNode
+}): React.JSX.Element {
   const iconRef = React.useRef<HTMLSpanElement>(null)
   const [hoverOpen, setHoverOpen] = React.useState(false)
   const [pinned, setPinned] = React.useState(false)
@@ -88,21 +97,24 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
   return (
     <Tooltip open={pinned || hoverOpen || keyboardOpen} onOpenChange={setHoverOpen}>
       <TooltipTrigger asChild>
-        <span
-          ref={iconRef}
-          aria-hidden
-          data-usage-note-info
-          // Why: a release here with no press on the row makes the menu item synthesize a click.
-          onPointerUp={(event) => event.stopPropagation()}
-          // Why: the row is a menu item; pinning must not select it or close the menu.
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            setPinned((value) => !value)
-          }}
-          className="-m-[6px] flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-        >
-          <Info size={13} />
+        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+          {children}
+          <span
+            ref={iconRef}
+            aria-hidden
+            data-usage-note-info
+            // Why: a release here with no press on the row makes the menu item synthesize a click.
+            onPointerUp={(event) => event.stopPropagation()}
+            // Why: the row is a menu item; pinning must not select it or close the menu.
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              setPinned((value) => !value)
+            }}
+            className="-m-[6px] flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+          >
+            <Info size={13} />
+          </span>
         </span>
       </TooltipTrigger>
       <TooltipContent

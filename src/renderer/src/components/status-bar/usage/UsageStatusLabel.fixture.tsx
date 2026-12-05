@@ -1,3 +1,4 @@
+import React from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import {
   DropdownMenu,
@@ -33,15 +34,25 @@ function base(provider: ProviderRateLimits['provider']): ProviderRateLimits {
   return { provider, session: null, weekly: null, updatedAt: NOW, error: null, status: 'ok' }
 }
 
-function rosterFor(host: string, many: boolean, notConfigured = false): ProviderRateLimits[] {
-  const claude: ProviderRateLimits = {
-    ...base('claude'),
+// Why: hosts report Claude as unknown; other providers are "Not configured" there.
+function notSetUp(provider: ProviderRateLimits['provider'], host: string): ProviderRateLimits {
+  return {
+    ...base(provider),
     usageMetadata: {
-      ownerNotSetUp: notConfigured
-        ? { kind: 'not-configured', ownerLabel: host, signInSavedHereOnly: true }
-        : { kind: 'claude-unknown', ownerLabel: host }
+      ownerNotSetUp:
+        provider === 'claude'
+          ? { kind: 'claude-unknown', ownerLabel: host }
+          : { kind: 'not-configured', ownerLabel: host, signInSavedHereOnly: true }
     }
   }
+}
+
+function rosterFor(
+  host: string,
+  many: boolean,
+  provider: ProviderRateLimits['provider'] = 'claude'
+): ProviderRateLimits[] {
+  const claude = notSetUp(provider, host)
   if (!many) {
     return [claude]
   }
@@ -101,9 +112,9 @@ function statusLabelFixture(
   host: string,
   many: boolean,
   popoverWidth: 280 | 320,
-  notConfigured = false
+  provider: ProviderRateLimits['provider'] = 'claude'
 ) {
-  const providers = rosterFor(host, many, notConfigured)
+  const providers = rosterFor(host, many, provider)
   return defineFixture({
     width: popoverWidth + 24,
     store: { usagePercentageDisplay: 'used', statusBarUsageMode: 'compact' },
@@ -116,5 +127,28 @@ export const one320 = statusLabelFixture(LONG_HOST, false, 320)
 export const shortHost280 = statusLabelFixture('Remote Linux', false, 280)
 export const many280 = statusLabelFixture(LONG_HOST, true, 280)
 export const many320 = statusLabelFixture(LONG_HOST, true, 320)
-export const notConfigured280 = statusLabelFixture(LONG_HOST, false, 280, true)
-export const notConfigured320 = statusLabelFixture(LONG_HOST, false, 320, true)
+export const cursorNotConfigured280 = statusLabelFixture(LONG_HOST, false, 280, 'cursor')
+export const cursorNotConfigured320 = statusLabelFixture(LONG_HOST, false, 320, 'cursor')
+
+// Why: the status changes under a focused row: short at load, cut off at 1.5s, another cut-off
+// host at 3.5s (an Escape-dismissed reveal must stay closed), short again at 5.5s (drops the reveal).
+const STATUS_STEPS: [number, string][] = [
+  [1500, LONG_HOST],
+  [3500, 'zyxwvutsrqponmlkjihgfedcbazyxwvutsrqponm'],
+  [5500, 'Mac']
+]
+
+function StatusChangeHarness(): React.JSX.Element {
+  const [host, setHost] = React.useState('Mac')
+  React.useEffect(() => {
+    const timers = STATUS_STEPS.map(([delay, next]) => setTimeout(() => setHost(next), delay))
+    return () => timers.forEach(clearTimeout)
+  }, [])
+  return <Harness providers={[notSetUp('cursor', host)]} popoverWidth={280} />
+}
+
+export const cursorStatusChange280 = defineFixture({
+  width: 304,
+  store: { usagePercentageDisplay: 'used', statusBarUsageMode: 'compact' },
+  render: () => <StatusChangeHarness />
+})
