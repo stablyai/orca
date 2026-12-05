@@ -56,6 +56,32 @@
   font-size: var(--chat-inline-code-ratio, 0.8571428571em);
 }
 
+/* Click-to-copy (native-chat-inline-code-copy.ts); links and fences keep their own clicks. */
+@media (hover: hover) {
+  .native-chat-markdown
+    code:not(
+      pre code,
+      :is(a, button, summary, [role='link'], [role='button'], [data-native-chat-link-href]) code
+    ):hover {
+    cursor: copy;
+    border-color: color-mix(in srgb, currentColor 35%, transparent);
+  }
+}
+
+.native-chat-inline-code-copied {
+  position: fixed;
+  z-index: 90;
+  border-radius: var(--radius-md);
+  background: var(--foreground);
+  padding: 0.125rem 0.5rem;
+  color: var(--background);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .native-chat-markdown pre:not([data-native-chat-code-content]) {
   border: 1px solid var(--chat-code-border);
   border-radius: var(--radius);
