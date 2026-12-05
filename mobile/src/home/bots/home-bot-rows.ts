@@ -1,5 +1,6 @@
 // Every paired computer's bots, and its relayed servers', as one list: Home's Bots tab and Feed's section.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { BotGroup } from '../../../../src/shared/bots/bot-group'
 import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
 import type { PhoneBot } from '../../bots/host-bots-operations'
@@ -15,10 +16,11 @@ import {
   type HomeComputerEntry
 } from './home-computer-record'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
+import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeComputerBots } from './home-bots-query'
 import {
   agentsByHome,
+  relayedAgentsByHome,
   botRow,
   workersByHome,
   groupRow,
@@ -66,6 +68,7 @@ export type HomeBotRowsInput = {
   /** Paired computers whose kept answers have been read off the device (or found missing). */
   hydrated: ReadonlySet<string>
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
+  serverRowsByHost?: Readonly<Record<string, readonly Worktree[]>>
   now: number
   t: Translate
 }
@@ -183,15 +186,6 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     }
   }
   const entries = bestHomeRoutes(eligible)
-  const homesByHost = new Map<string, Map<string, HomeAgentEntry[]>>()
-  const homesOf = (pairedHostId: string) => {
-    let homes = homesByHost.get(pairedHostId)
-    if (!homes) {
-      homes = agentsByHome(input.worktreeInfo[pairedHostId])
-      homesByHost.set(pairedHostId, homes)
-    }
-    return homes
-  }
   const labels = new Map<string, string>()
   const rows: HomeBotRow[] = []
   const activityByHost = new Map<string, Record<string, number>>()
@@ -252,7 +246,9 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
       rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
     } else {
-      const homes = homesOf(pairedHostId)
+      const homes = own
+        ? agentsByHome(input.worktreeInfo[pairedHostId]?.agents)
+        : relayedAgentsByHome(entry.executionHost, input.serverRowsByHost?.[pairedHostId])
       const workersOf = own ? workersByHome(input.worktreeInfo[pairedHostId]) : null
       const access = input.botsByHost[pairedHostId]?.accessRequests[entry.key] ?? []
       // Only the paired computer's own agents answered its own-work read.

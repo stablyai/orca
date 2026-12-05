@@ -1,3 +1,5 @@
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
@@ -10,7 +12,10 @@ import {
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import {
+  MOBILE_RELAY_HOSTS_LIST_METHOD,
+  MOBILE_RELAY_HOST_WORKTREES_METHOD
+} from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { buildHostBotSections } from '../../bots/host-bot-sections'
@@ -22,6 +27,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
+import { ServerRowSnapshots } from '../../worktree/execution-hosts/server-workspaces'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { homeBotRows } from './home-bot-rows'
 import {
@@ -108,6 +114,82 @@ function makeFolderRow(worktreeId: string, hostId?: ExecutionHostId): Worktree {
 }
 
 describe('relayed bot groups across Home and Host lists', () => {
+  it('uses the relayed Linux Home chat for both preview and activity time', async () => {
+    const linux = 'runtime:linux-server' as const
+    const bot = {
+      ...makeBot('linux-bot', 'Linux Bot', 'linux-bot-home'),
+      chatSessionId: 'linux-home-chat'
+    }
+    const worktree = makeFolderRow(folderWorkspaceKey(bot.folderWorkspaceId))
+    const agent: RuntimeWorktreeAgentRow = {
+      paneKey: chatPaneKey(bot.chatSessionId),
+      parentPaneKey: null,
+      state: 'done',
+      agentType: 'codex',
+      prompt: '',
+      taskTitle: null,
+      displayName: null,
+      lastAssistantMessage: 'The report is ready.',
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: 100_000,
+      updatedAt: 100_000
+    }
+    const rows = [{ ...worktree, hostId: linux, agents: [agent] }]
+    const otherRow: Worktree = {
+      ...worktree,
+      hostId: 'runtime:other-server',
+      agents: [{ ...agent, lastAssistantMessage: 'Wrong host' }]
+    }
+    const client: ReturnType<typeof createFakeRpcClient> = {
+      ...createFakeRpcClient(),
+      sendRequest: async (method) => {
+        if (method !== MOBILE_RELAY_HOST_WORKTREES_METHOD) {
+          throw new Error(`Unexpected method: ${method}`)
+        }
+        return { id: 'linux-rows', ok: true, result: { worktrees: rows } }
+      }
+    }
+    const [received] = await new ServerRowSnapshots(false).read(client, [
+      { hostId: linux, label: 'Linux', health: 'available', relay: 'ready' }
+    ])
+    const result = homeBotRows({
+      hosts: [{ id: 'mac-1', name: 'Mac' }],
+      hostStates: { 'mac-1': 'connected' },
+      unreachableHosts: new Set(),
+      botsByHost: {
+        'mac-1': {
+          answers: [
+            {
+              key: hostBotsKey('mac-1', linux),
+              pairedHostId: 'mac-1',
+              executionHost: linux,
+              answer: botsAnswer([bot])
+            }
+          ],
+          groupsByKey: {},
+          accessRequests: {},
+          epoch: 'epoch-1',
+          readAt: 200_000
+        }
+      },
+      freshHosts: new Set(['mac-1']),
+      kept: {},
+      hydrated: new Set(['mac-1']),
+      worktreeInfo: {},
+      serverRowsByHost: { 'mac-1': [otherRow, ...(received ?? [])] },
+      now: 200_000,
+      t
+    })
+
+    expect(result.rows.find((row) => row.title === bot.name)).toMatchObject({
+      preview: 'The report is ready.',
+      age: '{{count}}m',
+      activityAt: 100_000
+    })
+  })
+
   it('lists relayed server bot groups alongside local groups on Home and deduplicates direct+relayed installs', () => {
     const localBot = makeBot('b-local', 'LocalBot', 'fw-b-local')
     const serverBot = makeBot('b-srv', 'ServerBot', 'fw-b-srv')
