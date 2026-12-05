@@ -28,7 +28,6 @@ import { WorkspaceCleanupPickFooter } from './dialog/workspace-cleanup-pick-foot
 import { useWorkspaceCleanupPickRows } from './dialog/use-workspace-cleanup-pick-rows'
 import { useWorkspaceCleanupSettleResortGate } from './candidate-list/use-workspace-cleanup-settle-resort-gate'
 import { listActiveWorkspaceCleanupFacetGroups } from './browse/workspace-cleanup-active-facets'
-import type { WorkspaceCleanupGroup } from '../../../../shared/workspace-cleanup/workspace-cleanup-groups'
 import { WorkspaceCleanupConfirmStopAgents } from './removal/agent-consent/workspace-cleanup-confirm-stop-agents'
 import { WorkspaceCleanupDialogHeader } from './dialog/workspace-cleanup-dialog-header'
 import {
@@ -49,7 +48,6 @@ import {
   type WorkspaceCleanupDialogLifecycle
 } from './dialog/use-workspace-cleanup-dialog-lifecycle'
 import { useWorkspaceCleanupFacetRows } from './browse/use-workspace-cleanup-facet-rows'
-import { useWorkspaceCleanupGitEvidence } from './candidate-evidence/use-workspace-cleanup-git-evidence'
 import { useWorkspaceCleanupBulkSelection } from './browse/use-workspace-cleanup-bulk-selection'
 import { useWorkspaceCleanupSpaceScan } from './browse/use-workspace-cleanup-space-scan'
 import { useWorkspaceCleanupIgnore } from './browse/use-workspace-cleanup-ignore'
@@ -59,6 +57,7 @@ import {
   toggleSetMember
 } from './browse/workspace-cleanup-selection-model'
 import { useWorkspaceCleanupFilterSelectionPrune } from './browse/use-workspace-cleanup-filter-selection-prune'
+import { useWorkspaceCleanupScrollPosition } from './dialog/use-workspace-cleanup-scroll-position'
 
 export default function WorkspaceCleanupDialog(): React.JSX.Element | null {
   const lifecycle = useWorkspaceCleanupDialogLifecycle()
@@ -74,6 +73,12 @@ function WorkspaceCleanupDialogContent({
   closeModal,
   selectedIds,
   setSelectedIds,
+  activeGroup,
+  setActiveGroup,
+  expandedRowIds,
+  setExpandedRowIds,
+  scrollPosition,
+  gitEvidence,
   removal,
   startWorkspaceCleanupScan
 }: WorkspaceCleanupDialogLifecycle): React.JSX.Element {
@@ -89,10 +94,8 @@ function WorkspaceCleanupDialogContent({
   )
   const browse = useWorkspaceCleanupBrowseState()
   const [facetPanelOpen, setFacetPanelOpen] = useState(false)
-  const [activeGroup, setActiveGroup] = useState<WorkspaceCleanupGroup>('nothing-local')
   const run = useWorkspaceCleanupRunStore((s) => s.run)
   const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
-  const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set())
   const [rowsScrollElement, setRowsScrollElement] = useState<HTMLDivElement | null>(null)
   const wasOpenRef = useRef(open)
 
@@ -122,13 +125,6 @@ function WorkspaceCleanupDialogContent({
   )
 
   const candidates = useMemo(() => scan?.candidates ?? [], [scan?.candidates])
-  // Fill deferred broad-scan Git reads while open so every browse row gets evidence.
-  const gitEvidenceNeeded = open
-  const gitEvidence = useWorkspaceCleanupGitEvidence({
-    enabled: gitEvidenceNeeded,
-    candidates,
-    scannedAt: scan?.scannedAt ?? null
-  })
   const evidencedCandidates = useMemo(
     () => applyWorkspaceCleanupGitEvidence(candidates, gitEvidence.evidenceByIdentity),
     [candidates, gitEvidence.evidenceByIdentity]
@@ -183,6 +179,13 @@ function WorkspaceCleanupDialogContent({
       ),
     [repos, scan?.errors]
   )
+  useWorkspaceCleanupScrollPosition(
+    open,
+    rowsScrollElement,
+    scrollPosition,
+    rowsByGroup[activeGroup].length > 0
+  )
+
   const initialLoading = loading && candidates.length === 0
   const facetMatchedIdentities = useWorkspaceCleanupFilterSelectionPrune({
     open,
@@ -221,7 +224,7 @@ function WorkspaceCleanupDialogContent({
 
   const toggleExpandedRow = useCallback(
     (identity: string) => setExpandedRowIds((current) => toggleSetMember(current, identity)),
-    []
+    [setExpandedRowIds]
   )
 
   const toggleSelectedRow = useCallback(

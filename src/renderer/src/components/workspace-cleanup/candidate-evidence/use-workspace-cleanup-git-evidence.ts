@@ -132,21 +132,26 @@ export function useWorkspaceCleanupGitEvidence({
     scannedAtRef.current = scannedAt
 
     const closing = wasEnabled && !enabled
-    if (closing || (enabled && (!wasEnabled || snapshotChanged))) {
+    if (closing || snapshotChanged || (enabled && !wasEnabled)) {
       generationRef.current += 1
       const activeScanId = activeScanIdRef.current
       if (activeScanId) {
         void cancelWorkspaceCleanupHostScan(activeScanId)
       }
+      for (const worktreeId of inFlightRef.current) {
+        attemptedRef.current.delete(worktreeId)
+      }
       queueRef.current = []
       queuedRef.current.clear()
       inFlightRef.current.clear()
-      // Closing keeps evidence so the exit animation does not flash "Git status unknown"; reopening resets it.
-      if (!closing) {
+      // A close cancels pending work, but reopening the same snapshot reuses completed evidence.
+      if (snapshotChanged) {
         attemptedRef.current.clear()
         evidenceRef.current.clear()
+        totalRef.current = 0
+      } else {
+        totalRef.current = attemptedRef.current.size
       }
-      totalRef.current = 0
       publishDirtyRef.current = true
       publish()
     }

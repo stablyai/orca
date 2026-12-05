@@ -24209,7 +24209,8 @@
           "stopIgnoring": "Перестать игнорировать",
           "stopIgnoringNamed": "Перестать игнорировать {{value0}}",
           "sortAscending": "по возрастанию",
-          "sortDescending": "по убыванию"
+          "sortDescending": "по убыванию",
+          "activityUnknownDetail": "Orca не записала активность этого рабочего пространства. Возможность очистки проверяется отдельно."
         },
         "scan": {
           "progress": "Сканирование рабочих пространств ({{value0}}/{{value1}})",
@@ -24237,7 +24238,8 @@
           "justNow": "Только что",
           "minutesAgo": "{{value0}} мин назад",
           "hoursAgo": "{{value0}} ч назад",
-          "daysAgo": "{{value0}} дн. назад"
+          "daysAgo": "{{value0}} дн. назад",
+          "unknown": "Нет данных об активности"
         },
         "host": {
           "label": "Компьютер: {{value0}}",
@@ -24289,7 +24291,8 @@
           "uncommittedFiles_few": "{{count}} незакоммиченных файла",
           "uncommittedFiles_many": "{{count}} незакоммиченных файлов",
           "uncommittedFiles_other": "{{count}} незакоммиченных файла",
-          "couldntCheck": "Не удалось проверить изменения"
+          "couldntCheck": "Не удалось проверить изменения",
+          "changesNotChecked": "Изменения ещё не проверены"
         },
         "group": {
           "empty": "Здесь нет рабочих пространств.",

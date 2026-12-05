@@ -1,3 +1,6 @@
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import { formatWorkspaceCleanupRelativeTime } from './workspace-cleanup-relative-time'
 import { getWorkspaceCleanupGroup } from '../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { REPO_COLORS } from '../../../../../shared/repository/appearance/repo-badge-color'
@@ -216,10 +219,11 @@ const STATES: Scenario[] = [
   {
     candidate: ws('mystery', 'orca', {
       executionHostId: undefined,
+      lastActivityAt: 0,
       blockers: ['git-status-error'],
       git: GIT_UNKNOWN
     }),
-    activity: 'Never'
+    activity: formatWorkspaceCleanupRelativeTime(0, NOW)
   }
 ]
 
@@ -353,4 +357,35 @@ export const ignoredFocused = defineFixture({
   interact: (frame) => {
     frame.querySelector<HTMLElement>('[aria-label^="Stop ignoring"]')?.focus()
   }
+})
+
+export const activityUnknown = defineFixture({
+  width: 900,
+  store: { settings: { ...getDefaultSettings('/sample'), uiLanguage: 'en' } },
+  interact: () => setRendererUiLanguage('en'),
+  render: () => (
+    <Rows
+      scenarios={[
+        {
+          candidate: ws('abandoned-experiment', 'orca', {
+            lastActivityAt: 0,
+            blockers: ['unknown-base'],
+            git: GIT_UNKNOWN
+          }),
+          activity: formatWorkspaceCleanupRelativeTime(0, NOW),
+          size: '8.4 GB',
+          expanded: true
+        },
+        {
+          candidate: ws('old-feature', 'orca', {
+            lastActivityAt: NOW - 46 * 24 * 60 * 60_000,
+            blockers: ['dirty-files'],
+            git: { ...GIT_CLEAN, clean: false, dirtyFileCount: 1 }
+          }),
+          activity: '46d ago',
+          size: '7.2 GB'
+        }
+      ]}
+    />
+  )
 })

@@ -12,7 +12,7 @@ export async function hydrateWorkspaceCleanupScanFromCache({
   /** True once live scan data exists or a broad scan runs — cache never clobbers it. */
   hasLiveScanState: () => boolean
   enrich: (candidates: readonly WorkspaceCleanupCandidate[]) => Promise<WorkspaceCleanupCandidate[]>
-  apply: (scan: WorkspaceCleanupScanResult) => void
+  apply: (scan: WorkspaceCleanupScanResult, expected?: WorkspaceCleanupScanResult) => void
 }): Promise<boolean> {
   if (hasLiveScanState()) {
     return false
@@ -27,11 +27,11 @@ export async function hydrateWorkspaceCleanupScanFromCache({
   if (cached === null || hasLiveScanState()) {
     return false
   }
-  const candidates = await enrich(cached.candidates)
-  // Why: enrichment awaits terminal probes; a scan may have started meanwhile.
-  if (hasLiveScanState()) {
-    return false
-  }
-  apply({ ...cached, candidates })
+  apply(cached)
+  // Terminal probes must not delay cached rows or overwrite a scan that starts meanwhile.
+  void enrich(cached.candidates).then(
+    (candidates) => apply({ ...cached, candidates }, cached),
+    (error: unknown) => console.warn('Workspace cleanup cache enrichment failed', error)
+  )
   return true
 }

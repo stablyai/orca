@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useAppStore } from '@/store'
 import {
   useWorkspaceCleanupRemoval,
@@ -10,6 +10,11 @@ import {
 } from '../removal/run/workspace-cleanup-run-store'
 import { WORKSPACE_CLEANUP_RUN_VIEW_MODAL_DATA } from '../removal/run/workspace-cleanup-run-view'
 import { useWorkspaceCleanupScanLifecycle } from '../scanning/use-workspace-cleanup-scan-lifecycle'
+import {
+  useWorkspaceCleanupGitEvidence,
+  type WorkspaceCleanupGitEvidenceState
+} from '../candidate-evidence/use-workspace-cleanup-git-evidence'
+import type { WorkspaceCleanupGroup } from '../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
 
 const WORKSPACE_CLEANUP_CLOSE_LINGER_MS = 300
 
@@ -21,6 +26,12 @@ export type WorkspaceCleanupDialogLifecycle = {
   /** Host-qualified row identities, not worktree ids (STA-4343). */
   selectedIds: Set<string>
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
+  activeGroup: WorkspaceCleanupGroup
+  setActiveGroup: Dispatch<SetStateAction<WorkspaceCleanupGroup>>
+  expandedRowIds: Set<string>
+  setExpandedRowIds: Dispatch<SetStateAction<Set<string>>>
+  scrollPosition: { current: number }
+  gitEvidence: WorkspaceCleanupGitEvidenceState
   removal: WorkspaceCleanupRemovalController
   startWorkspaceCleanupScan: (options?: { notifyWhenReady?: boolean }) => void
 }
@@ -32,6 +43,15 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
   const loading = useAppStore((s) => s.workspaceCleanupLoading)
   const open = activeModal === 'workspace-cleanup'
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [activeGroup, setActiveGroup] = useState<WorkspaceCleanupGroup>('nothing-local')
+  const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set())
+  const scrollPosition = useRef(0)
+  const scan = useAppStore((state) => state.workspaceCleanupScan)
+  const gitEvidence = useWorkspaceCleanupGitEvidence({
+    enabled: open,
+    candidates: scan?.candidates ?? [],
+    scannedAt: scan?.scannedAt ?? null
+  })
 
   const deselectRemovedIdentities = useCallback((removedIdentities: readonly string[]) => {
     if (removedIdentities.length === 0) {
@@ -64,10 +84,7 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
     ) {
       dismissRun()
     }
-    if (!removalInFlightRef.current) {
-      setSelectedIds(new Set())
-    }
-  }, [removalInFlightRef, resetForReopen])
+  }, [resetForReopen])
 
   const { startWorkspaceCleanupScan } = useWorkspaceCleanupScanLifecycle({
     open,
@@ -97,6 +114,12 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
     closeModal,
     selectedIds,
     setSelectedIds,
+    activeGroup,
+    setActiveGroup,
+    expandedRowIds,
+    setExpandedRowIds,
+    scrollPosition,
+    gitEvidence,
     removal,
     startWorkspaceCleanupScan
   }
