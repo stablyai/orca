@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
   detachProviderRelayForQuit,
   detachProviderRelayToDaemon,
@@ -12,23 +13,19 @@ import type { RelayedProviderChild } from '../../provider-relay/relayed-provider
 import {
   ACP_PROTOCOL_VERSION,
   InitializeResponseSchema,
-  PromptResponseSchema,
   type InitializeResponse,
   type PromptResponse
 } from '../generated/acp-protocol.generated'
 import { acpRelayOpenWork } from '../process/acp-relay-work-markers'
-import { settleAcpSessionCall } from '../protocol/acp-session-call'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
 import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpResponse } from '../transport/acp-response-settlement'
 import type { AcpSharedServerAckFloor } from './acp-shared-server-ack-floor'
-import type {
-  AcpSharedServerKeepStateStore,
-  KeptAcpSharedPrompt
-} from './acp-shared-server-keep-state'
+import { AcpSharedServerAdoptedPrompts } from './acp-shared-server-adopted-prompts'
+import type { AcpSharedServerKeepStateStore } from './acp-shared-server-keep-state'
 import {
   createKeptSharedLeaseSession,
-  type AcpKeptSessionLike,
-  type AdoptedPromptSlot
+  type AcpKeptSessionLike
 } from './acp-shared-server-kept-lease'
 import {
   AcpSharedServerUnclaimedBuffer,
@@ -37,13 +34,13 @@ import {
 } from './acp-shared-server-unclaimed-buffer'
 
 const HANDED_BACK_IDLE_STOP_MS = 60_000
+const MAX_ENDED_CHATS = 512
 
 export type AcpKeptLeaseHandle = AcpUnclaimedLeaseSink & {
   readonly sessionId?: string
   readonly handedOff: boolean
   markHandedOffForQuit: () => void
 }
-
 export type AcpKeptServerHost = {
   readonly leases: ReadonlySet<AcpKeptLeaseHandle>
   isExited: () => boolean
@@ -65,14 +62,15 @@ function parseInitialize(line: string | null): InitializeResponse | null {
 
 /** Relayed shared-server keep-alive, quit handoff, warm reattach, and multi-session replay state. */
 export class AcpSharedServerKeep {
-  readonly endedChats = new Set<string>()
+  readonly endedChats = new BoundedMap<string, true>({ maxEntries: MAX_ENDED_CHATS })
   readonly initializeResponse: InitializeResponse | null
   readonly requestFloor: number
   handedOff = false
   toDaemon = false
   private relayOutputReleased = false
   private readonly unclaimed: AcpSharedServerUnclaimedBuffer
-  private readonly adoptedPrompts = new Map<number, AdoptedPromptSlot>()
+  private readonly adopted: AcpSharedServerAdoptedPrompts
+  private readonly dirtyLeases = new Map<string, number>()
 
   constructor(
     private readonly host: AcpKeptServerHost,
@@ -85,10 +83,18 @@ export class AcpSharedServerKeep {
     parkedRequestTimeoutMs = PARKED_REQUEST_TIMEOUT_MS
   ) {
     this.unclaimed = new AcpSharedServerUnclaimedBuffer(ackFloor, parkedRequestTimeoutMs)
+    this.adopted = new AcpSharedServerAdoptedPrompts(
+      child,
+      state,
+      ackFloor,
+      this.unclaimed,
+      (id, settle) => host.adoptEarlierPrompt(id, settle),
+      (chatId) => this.markLeaseDirty(chatId)
+    )
     this.initializeResponse = reattached ? parseInitialize(child.initializeLine) : null
     this.requestFloor = reattached ? (child.attachResult?.maxClientRequestId ?? 0) : 0
     if (reattached) {
-      this.prepareReattachedSessions()
+      this.adopted.prepareReattachedSessions()
     } else {
       this.relayOutputReleased = true
     }
@@ -96,33 +102,36 @@ export class AcpSharedServerKeep {
 
   hasUnclaimedSessions = (): boolean => this.unclaimed.size > 0
   hasKeptSession = (chatId: string): boolean => this.state.session(chatId) !== undefined
-  isAuthenticated = (methodId: string): boolean =>
-    this.reattached && this.state.isAuthenticated(methodId)
+  isAuthenticated = (id: string): boolean => this.reattached && this.state.isAuthenticated(id)
 
   durable = async (force: boolean): Promise<boolean> => {
     if (!(await this.state.ensureDurable(force))) {
       return false
     }
-    const ids = [...this.host.leases].flatMap((l) => (l.sessionId ? [l.sessionId] : []))
-    if (ids.length > 0) {
-      const ok = (await Promise.all(ids.map((id) => providerRelayChatDurable(id, force)))).every(
-        Boolean
-      )
-      if (!ok) {
-        return false
-      }
+    const ids = new Set(this.dirtyLeases.keys())
+    if (force) {
+      this.host.leases.forEach((l) => l.sessionId && ids.add(l.sessionId))
+    }
+    const results = await Promise.all(
+      [...ids].map(async (id) => {
+        const gen = this.dirtyLeases.get(id)
+        const ok = await providerRelayChatDurable(id, force)
+        if (ok && gen !== undefined && this.dirtyLeases.get(id) === gen) {
+          this.dirtyLeases.delete(id)
+        }
+        return ok
+      })
+    )
+    if (!results.every(Boolean)) {
+      return false
     }
     this.state.pruneAckedPrompts(this.ackFloor.safeAckedSeq())
     return true
   }
 
   partEnded(chatId: string, workload: string): void {
-    this.endedChats.add(chatId)
-    const saved = this.state.session(chatId)
-    if (saved) {
-      this.unclaimed.drop(saved.providerSessionId)
-      this.state.removeSession(chatId)
-    }
+    this.endedChats.set(chatId, true)
+    this.clearChat(chatId, 'ACP kept session ended')
     void endProviderRelayPooledRunPart(chatId, workload)
   }
 
@@ -130,43 +139,59 @@ export class AcpSharedServerKeep {
     if (lease.handedOff || !this.host.leases.has(lease)) {
       return
     }
-    if (lease.sessionId && open) {
-      this.state.recordOpenWork(lease.sessionId, {
-        tasks: (open.task ?? []).flatMap((k) => k[0] ?? []),
-        subagents: (open.subagent ?? []).flatMap((k) => k[0] ?? [])
-      })
+    this.ackFloor.freezeForHandoff()
+    if (lease.sessionId) {
+      this.markLeaseDirty(lease.sessionId)
+      if (open) {
+        this.state.recordOpenWork(lease.sessionId, {
+          tasks: (open.task ?? []).flatMap((k) => k[0] ?? []),
+          subagents: (open.subagent ?? []).flatMap((k) => k[0] ?? [])
+        })
+      }
     }
     lease.markHandedOffForQuit()
     this.settleQuit()
   }
 
   settleQuit(): void {
-    if (!providerRelayQuitting() || this.handedOff || this.host.isExited()) {
+    if (!providerRelayQuitting() || this.handedOff || this.toDaemon || this.host.isExited()) {
       return
     }
     const leases = [...this.host.leases]
     if (leases.some((l) => !l.handedOff)) {
       return
     }
-    this.handedOff = true
-    trackProviderRelayQuitWork(
-      leases.length > 0 || this.unclaimed.size > 0 || this.reattached
-        ? this.state
-            .flush()
-            .then(() => detachProviderRelayForQuit(this.relayChatKey, this.mergedDetachOpenWork()))
-        : this.host.close()
-    )
+    if (leases.length > 0 || this.unclaimed.size > 0 || this.reattached) {
+      this.handedOff = true
+      this.ackFloor.freezeForHandoff()
+      trackProviderRelayQuitWork(
+        this.state
+          .flush()
+          .then(() => detachProviderRelayForQuit(this.relayChatKey, this.mergedDetachOpenWork()))
+      )
+      return
+    }
+    trackProviderRelayQuitWork(this.host.close())
   }
 
   async handToDaemon(): Promise<boolean> {
     this.toDaemon = true
     await this.state.flush()
+    const opts = { idleStopMs: HANDED_BACK_IDLE_STOP_MS, forgettable: [] }
     this.toDaemon = await detachProviderRelayToDaemon(
       this.relayChatKey,
-      () => this.mergedDetachOpenWork(),
-      { idleStopMs: HANDED_BACK_IDLE_STOP_MS, forgettable: [] }
+      this.mergedDetachOpenWork,
+      opts
     )
     return this.toDaemon
+  }
+
+  notePromptSettled(chatId: string | undefined, sessionId: string, requestId: number): void {
+    if (chatId) {
+      this.markLeaseDirty(chatId)
+      this.state.recordPromptSettled(chatId, requestId, this.ackFloor.currentSeq)
+    }
+    this.ackFloor.notePromptEnd(sessionId, requestId)
   }
 
   observeNotification(method: string, params: unknown): void {
@@ -174,57 +199,39 @@ export class AcpSharedServerKeep {
       return
     }
     this.ackFloor.noteSessionUpdate(params)
-    const providerSessionId = typeof params.sessionId === 'string' ? params.sessionId : null
-    const update = isRecord(params.update) ? params.update : null
-    if (providerSessionId && update) {
-      this.state.recordSessionUpdate(providerSessionId, update)
+    const id = typeof params.sessionId === 'string' ? params.sessionId : null
+    if (!id) {
+      return
+    }
+    const chatId = this.state.chatIdForProvider(id)
+    if (chatId) {
+      this.markLeaseDirty(chatId)
+    }
+    if (isRecord(params.update)) {
+      this.state.recordSessionUpdate(id, params.update)
     }
   }
 
-  bufferUnclaimedNotification = (providerSessionId: string, method: string, params: unknown) =>
-    this.unclaimed.bufferNotification(
-      providerSessionId,
-      method,
-      params,
-      this.child.stdout.relayRecords.seq?.() ?? null
-    )
+  private currentSeq = (): number | null => this.child.stdout.relayRecords.seq?.() ?? null
 
-  parkUnclaimedRequest = (
-    providerSessionId: string,
-    method: string,
-    params: unknown,
-    context: AcpRequestContext
-  ) =>
-    this.unclaimed.parkRequest(
-      providerSessionId,
-      method,
-      params,
-      context,
-      this.child.stdout.relayRecords.seq?.() ?? null
-    )
+  bufferUnclaimedNotification = (id: string, method: string, params: unknown) =>
+    this.unclaimed.bufferNotification(id, method, params, this.currentSeq())
+
+  parkUnclaimedRequest = (id: string, method: string, params: unknown, ctx: AcpRequestContext) =>
+    this.unclaimed.parkRequest(id, method, params, ctx, this.currentSeq())
 
   dropSession(chatId: string): void {
-    const saved = this.state.session(chatId)
-    if (!saved) {
-      return
-    }
-    this.unclaimed.drop(saved.providerSessionId)
-    this.state.removeSession(chatId)
-    if (!this.host.isExited() && !this.handedOff) {
-      void this.host.closeSession(saved.providerSessionId).catch(() => undefined)
+    const providerSessionId = this.clearChat(chatId, 'ACP unclaimed session dropped')
+    if (providerSessionId && !this.host.isExited() && !this.handedOff) {
+      void this.host.closeSession(providerSessionId).catch(() => undefined)
     }
   }
 
   disposeOnExit(error: Error): void {
     this.state.dispose()
     this.unclaimed.dropAll(error)
-    for (const slot of this.adoptedPrompts.values()) {
-      if (!slot.delivered) {
-        slot.delivered = true
-        slot.deferred.reject(error)
-      }
-    }
-    this.adoptedPrompts.clear()
+    this.dirtyLeases.clear()
+    this.adopted.disposeAll(error)
   }
 
   createLeaseKeptSession(chatId: string, lease: AcpKeptLeaseHandle): AcpKeptSessionLike | null {
@@ -232,20 +239,15 @@ export class AcpSharedServerKeep {
     if (!saved || !this.initializeResponse) {
       return null
     }
-    const promptSlots = [...this.adoptedPrompts.values()]
-      .filter((slot) => slot.providerSessionId === saved.providerSessionId)
-      .sort((a, b) => a.prompt.requestId - b.prompt.requestId)
     return createKeptSharedLeaseSession({
       child: this.child,
       initialize: this.initializeResponse,
       saved,
-      promptSlots,
+      promptSlots: this.adopted.forSession(saved.providerSessionId),
+      unclaimedTruncatedThrough: this.unclaimed.truncatedThrough(saved.providerSessionId),
       deliverNotification: (method, params) => lease.deliverNotification(method, params),
-      onPromptSettled: (requestId) => {
-        this.adoptedPrompts.delete(requestId)
-        this.state.recordPromptSettled(chatId, requestId, this.ackFloor.currentSeq)
-        this.ackFloor.notePromptEnd(saved.providerSessionId, requestId)
-      },
+      onPromptSettled: (requestId) =>
+        this.adopted.finish(chatId, saved.providerSessionId, requestId),
       onReleaseOutput: () => {
         this.unclaimed.claimAndDrain(saved.providerSessionId, lease)
         if (!this.relayOutputReleased) {
@@ -256,61 +258,20 @@ export class AcpSharedServerKeep {
     })
   }
 
-  private prepareReattachedSessions(): void {
-    const sessions = this.state.allSessions()
-    const attachFrom = this.child.attachedFrom
-    for (const saved of sessions) {
-      this.unclaimed.register(saved.providerSessionId, saved.chatId)
-      const savedActive = saved.prompts.filter(
-        (p) => p.settledAtSeq === undefined || p.settledAtSeq > attachFrom
-      )
-      const prompts =
-        savedActive.length > 0 || sessions.length !== 1
-          ? savedActive
-          : (this.child.attachResult?.outstanding ?? [])
-              .filter(
-                (req): req is { id: number; method: string; replayedWhole?: true } =>
-                  req.method === 'session/prompt' && typeof req.id === 'number'
-              )
-              .map((req) => ({
-                requestId: req.id,
-                clientMessageId: '',
-                sentAtSeq: req.replayedWhole ? attachFrom : 0
-              }))
-      prompts.forEach((prompt) => this.preAdoptPrompt(saved.providerSessionId, prompt))
+  private clearChat(chatId: string, reason: string): string | null {
+    this.dirtyLeases.delete(chatId)
+    const saved = this.state.session(chatId)
+    if (!saved) {
+      return null
     }
+    this.unclaimed.drop(saved.providerSessionId)
+    this.adopted.clearSession(saved.providerSessionId, new AcpConnectionClosedError(reason))
+    this.state.removeSession(chatId)
+    return saved.providerSessionId
   }
 
-  private preAdoptPrompt(providerSessionId: string, prompt: KeptAcpSharedPrompt): void {
-    const deferred = Promise.withResolvers<PromptResponse>()
-    deferred.promise.catch(() => {})
-    const slot: AdoptedPromptSlot = { prompt, providerSessionId, delivered: false, deferred }
-    this.adoptedPrompts.set(prompt.requestId, slot)
-    const floorSeq =
-      prompt.sentAtSeq > this.child.attachedFrom ? prompt.sentAtSeq : this.child.attachedFrom + 1
-    this.ackFloor.notePromptStart(providerSessionId, prompt.requestId, floorSeq)
-    const deliver = (outcome: NonNullable<AdoptedPromptSlot['outcome']>): void => {
-      if (slot.delivered) {
-        return
-      }
-      slot.delivered = true
-      if (outcome.ok) {
-        slot.deferred.resolve(outcome.value)
-      } else {
-        slot.deferred.reject(outcome.error)
-      }
-    }
-    const onWire = (outcome: NonNullable<AdoptedPromptSlot['outcome']>): void => {
-      slot.outcome = outcome
-      if (!this.unclaimed.enqueuePromptSettled(providerSessionId, () => deliver(outcome))) {
-        deliver(outcome)
-      }
-    }
-    const settle = settleAcpSessionCall('session/prompt', PromptResponseSchema, undefined)
-    void this.host.adoptEarlierPrompt(prompt.requestId, settle).then(
-      (value) => onWire({ ok: true, value }),
-      (error: unknown) => onWire({ ok: false, error })
-    )
+  private markLeaseDirty = (id: string): void => {
+    this.dirtyLeases.set(id, (this.dirtyLeases.get(id) ?? 0) + 1)
   }
 
   private mergedDetachOpenWork = (): ProviderRelayOpenWork =>

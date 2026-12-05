@@ -131,22 +131,41 @@ describe('AcpSharedServerUnclaimedBuffer', () => {
     await missedElicitCheck
   })
 
-  it('evicts only notifications when overflowing, preserving parked requests and prompt settlements', async () => {
+  it('delivers 3,000 small notifications without loss, enforces byte caps, and records truncation when overflowing', async () => {
     const floor = new AcpSharedServerAckFloor()
-    const buf = new AcpSharedServerUnclaimedBuffer(floor, 5_000)
-    buf.register('ps-1', 'c1')
+    const full = new AcpSharedServerUnclaimedBuffer(floor, 5_000)
+    full.register('ps-3k', 'c-3k')
+    for (let i = 0; i < 3_000; i += 1) {
+      full.bufferNotification('ps-3k', 'session/update', { i }, i + 1)
+    }
+    expect(full.truncatedThrough('ps-3k')).toBe(0)
+    let count = 0
+    full.claimAndDrain('ps-3k', {
+      deliverNotification: () => {
+        count += 1
+      },
+      handleRequest: () => undefined
+    })
+    expect(count).toBe(3_000)
 
-    const parked = buf.parkRequest('ps-1', 'session/request_permission', {}, reqCtx(1), 1)
+    // Small byte budget forces eviction while preserving parked requests & prompt settlements and marking truncation.
+    const capped = new AcpSharedServerUnclaimedBuffer(floor, 5_000, 1_024, 2_048)
+    capped.register('ps-1', 'c1')
+    capped.register('ps-2', 'c2')
+    const parked = capped.parkRequest('ps-1', 'session/request_permission', {}, reqCtx(1), 1)
     let settled = false
-    buf.enqueuePromptSettled('ps-1', () => {
+    capped.enqueuePromptSettled('ps-1', () => {
       settled = true
     })
-    for (let i = 0; i < 2_100; i++) {
-      buf.bufferNotification('ps-1', 'session/update', { i }, i + 2)
+    for (let i = 0; i < 40; i += 1) {
+      capped.bufferNotification('ps-1', 'session/update', { text: 'x'.repeat(80), i }, i + 2)
+      capped.bufferNotification('ps-2', 'session/update', { text: 'y'.repeat(80), i }, i + 50)
     }
+    expect(capped.bufferedBytes).toBeLessThanOrEqual(2_048)
+    expect(capped.truncatedThrough('ps-1')).toBeGreaterThan(0)
 
     let handled = false
-    buf.claimAndDrain('ps-1', {
+    capped.claimAndDrain('ps-1', {
       deliverNotification: () => {},
       handleRequest: () => {
         handled = true
@@ -156,6 +175,33 @@ describe('AcpSharedServerUnclaimedBuffer', () => {
     expect(await parked).toEqual({ outcome: { outcome: 'selected', optionId: 'ok' } })
     expect(handled).toBe(true)
     expect(settled).toBe(true)
+
+    // Deeply nested payloads (> depth 8) cannot bypass the byte cap, and oversized frames never evict queued frames.
+    const deep = new AcpSharedServerUnclaimedBuffer(floor, 5_000, 1_024, 2_048)
+    deep.register('ps-deep', 'c-deep')
+    deep.bufferNotification('ps-deep', 'session/update', { keep: 'first' }, 1)
+    let nested: Record<string, unknown> = { blob: 'z'.repeat(4_096) }
+    for (let d = 0; d < 14; d += 1) {
+      nested = { child: nested }
+    }
+    deep.bufferNotification('ps-deep', 'session/update', nested, 2)
+    expect(deep.bufferedBytes).toBeLessThanOrEqual(1_024)
+    expect(deep.truncatedThrough('ps-deep')).toBe(2)
+    const deliveredDeep: unknown[] = []
+    deep.claimAndDrain('ps-deep', {
+      deliverNotification: (_m, params) => deliveredDeep.push(params),
+      handleRequest: () => undefined
+    })
+    expect(deliveredDeep).toEqual([{ keep: 'first' }])
+
+    // 30,000 notifications overflowing a small byte cap run in O(1) amortized per eviction.
+    const flood = new AcpSharedServerUnclaimedBuffer(floor, 5_000, 4_096, 8_192)
+    flood.register('ps-flood', 'c-flood')
+    for (let i = 0; i < 30_000; i += 1) {
+      flood.bufferNotification('ps-flood', 'session/update', { i, text: 'a'.repeat(64) }, i + 1)
+    }
+    expect(flood.bufferedBytes).toBeLessThanOrEqual(4_096)
+    expect(flood.truncatedThrough('ps-flood')).toBeGreaterThan(29_000)
   })
 })
 
@@ -233,10 +279,7 @@ describe('AcpSharedServerKeep', () => {
     const prompts = kept.earlierPrompts!()
     expect(prompts.map((p) => p.clientMessageId)).toEqual(['m1', 'm2'])
 
-    const p1 = prompts[0].answered().then((r) => {
-      events.push(`p1:${r.stopReason}`)
-      return r
-    })
+    const p1 = prompts[0].answered((r) => events.push(`p1-sync:${r.stopReason}`))
     const p2 = prompts[1].answered()
 
     await Promise.resolve()
@@ -244,11 +287,68 @@ describe('AcpSharedServerKeep', () => {
 
     kept.releaseOutput()
     expect(releaseOutput).toHaveBeenCalledTimes(1)
+    // Prompt settlement callback ran synchronously inside claimAndDrain in wire order.
+    expect(events).toEqual(['notif:1', 'p1-sync:end_turn'])
     expect(await p1).toEqual({ stopReason: 'end_turn' })
-    expect(events).toEqual(['notif:1', 'p1:end_turn'])
 
     keep.disposeOnExit(new Error('helper died'))
     await expect(p2).rejects.toThrow('helper died')
+  })
+
+  it('clears adopted prompts and ackFloor turns on dropSession and bounds endedChats', async () => {
+    const dir = await makeTempDir()
+    const store = new AcpSharedServerKeepStateStore(dir, { specKey: 'spec-1' })
+    store.recordSessionStart({
+      chatId: 'chat-drop',
+      workload: 'wl-1',
+      providerSessionId: 'ps-drop',
+      startMethod: 'session/new',
+      startResponse: { sessionId: 'ps-drop' }
+    })
+    store.recordPromptStart('chat-drop', { requestId: 9, clientMessageId: 'm-drop', sentAtSeq: 12 })
+
+    const leases = new Set<AcpKeptLeaseHandle>()
+    const host: AcpKeptServerHost = {
+      leases,
+      isExited: () => false,
+      close: async () => true,
+      adoptEarlierPrompt: () => new Promise<PromptResponse>(() => {}),
+      closeSession: async () => {}
+    }
+    const rawChild = {
+      relayId: 'relay-drop',
+      attachedFrom: 10,
+      initializeLine: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        result: { protocolVersion: ACP_PROTOCOL_VERSION }
+      }),
+      attachResult: { maxClientRequestId: 9, outstanding: [] },
+      exited: null,
+      stdout: { relayRecords: { seq: () => 15 } },
+      releaseOutput: () => {},
+      replayAcked: () => false
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial RelayedProviderChild test double
+    const child = rawChild as unknown as RelayedProviderChild
+    const floor = new AcpSharedServerAckFloor()
+    const keep = new AcpSharedServerKeep(
+      host,
+      'acp-shared:antigravity:a2',
+      'relay-drop',
+      child,
+      store,
+      floor,
+      true
+    )
+    expect(floor.floor()).toBe(12)
+    keep.dropSession('chat-drop')
+    expect(floor.floor()).toBeNull()
+
+    for (let i = 0; i < 600; i += 1) {
+      keep.partEnded(`ended-${i}`, `wl-${i}`)
+    }
+    expect(keep.endedChats.size).toBeLessThanOrEqual(512)
   })
 
   it('withAcpRelayExitProof preserves the kept-temp folder and clears activeFolders on handoff', async () => {

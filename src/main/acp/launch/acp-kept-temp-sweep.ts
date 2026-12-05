@@ -80,8 +80,12 @@ export async function proveKeptAcpAttemptExited(
     closeWaitMs?: number
     listClients?: () => Promise<DaemonClient[]>
     onDiscovered?: (relayId: string, pid: number) => Promise<void> | void
+    shouldAbort?: () => boolean
   } = {}
 ): Promise<boolean> {
+  if (options.shouldAbort?.()) {
+    return false
+  }
   const { daemon, relayId, spawnDeadlineAtMs } = owner
   const closeWaitMs = options.closeWaitMs ?? PROBE_WAIT_MS
   const all = await withTimeout(
@@ -89,20 +93,30 @@ export async function proveKeptAcpAttemptExited(
     PROBE_WAIT_MS,
     []
   )
+  if (options.shouldAbort?.()) {
+    return false
+  }
   const client = all.find((candidate) => matches(candidate, daemon))
   if (!client) {
     return false
   }
   if (relayId) {
-    if (options.requestClose && (await closeRelayOnStart(client, daemon, relayId, closeWaitMs))) {
+    if (
+      options.requestClose &&
+      !options.shouldAbort?.() &&
+      (await closeRelayOnStart(client, daemon, relayId, closeWaitMs))
+    ) {
       return true
+    }
+    if (options.shouldAbort?.()) {
+      return false
     }
     const info = await withTimeout(
       listAcpSpawnFences(client, PROBE_WAIT_MS, [relayId]).catch(() => null),
       PROBE_WAIT_MS,
       null
     )
-    if (!validFenceReply(info, client, daemon)) {
+    if (options.shouldAbort?.() || !validFenceReply(info, client, daemon)) {
       return false
     }
     const relay = info.relays.find((entry) => entry.relayId === relayId)
@@ -119,7 +133,11 @@ export async function proveKeptAcpAttemptExited(
     PROBE_WAIT_MS,
     null
   )
-  if (!validFenceReply(info, client, daemon) || info.listsChats !== true) {
+  if (
+    options.shouldAbort?.() ||
+    !validFenceReply(info, client, daemon) ||
+    info.listsChats !== true
+  ) {
     return false
   }
   const outstanding = info.relays.filter(
@@ -139,6 +157,9 @@ export async function proveKeptAcpAttemptExited(
   }
   if (relay.pid !== null) {
     await Promise.resolve(options.onDiscovered?.(relay.relayId, relay.pid)).catch(() => undefined)
+  }
+  if (options.shouldAbort?.()) {
+    return false
   }
   return closeRelayOnStart(client, daemon, relay.relayId, closeWaitMs)
 }

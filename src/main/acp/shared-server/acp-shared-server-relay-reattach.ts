@@ -4,26 +4,14 @@ import type {
 } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 import {
-  launchRelayedProviderProcess,
-  type KeptProviderRelay
-} from '../../provider-relay/app-provider-relays'
-import { KeptProviderRelayUnreachableError } from '../../provider-relay/provider-relay-kept-rebind'
-import { claimProviderRelayLaunch } from '../../provider-relay/provider-relay-shared-agents'
-import { isJsonRpcAnswerAbove } from '../../provider-relay/relayed-json-rpc-lines'
-import {
   RELAYED_CHILD_HANDED_OFF,
   type RelayedProviderChild
 } from '../../provider-relay/relayed-provider-child'
-import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import type { AcpKeptTempFolder } from '../launch/acp-kept-temp-folders'
 import { proveKeptAcpAttemptExited } from '../launch/acp-kept-temp-sweep'
 import { AcpRelayItemContinuation } from '../process/acp-relay-item-continuation'
 import { acpRelayWorkMarkers } from '../process/acp-relay-work-markers'
-import { AcpSharedServerAckFloor } from './acp-shared-server-ack-floor'
-import type {
-  AcpSharedServerRelayBinding,
-  AcpSharedServerRelayPlacement
-} from './acp-shared-server-relay'
+import type { AcpSharedServerAckFloor } from './acp-shared-server-ack-floor'
 import type { AcpSharedServerProcess } from './acp-shared-server-types'
 
 export const SHARED_ACP_RELAY_KEEP = { answers: [], lines: [], outstanding: ['session/prompt'] }
@@ -52,6 +40,9 @@ export function withAcpRelayExitProof(
     void folder.removeIfProvenExited(false)
   })
   const acceptExit = (): true => {
+    if (child.handedOff) {
+      return true
+    }
     if (!observed) {
       observed = managed.exitStatus ?? {
         code: null,
@@ -68,10 +59,13 @@ export function withAcpRelayExitProof(
     return true
   }
   const proveExit = (requestClose: boolean) =>
-    proveKeptAcpAttemptExited(folder.currentOwner(), {
-      requestClose,
-      ...(requestClose ? { closeWaitMs: 15_000 } : {})
-    }).then((proven) => (proven ? acceptExit() : false))
+    child.handedOff
+      ? Promise.resolve(true)
+      : proveKeptAcpAttemptExited(folder.currentOwner(), {
+          requestClose,
+          ...(requestClose ? { closeWaitMs: 15_000 } : {}),
+          shouldAbort: () => child.handedOff
+        }).then((proven) => (child.handedOff ? true : proven ? acceptExit() : false))
   managed.onExit(() => {
     if (observed || child.handedOff) {
       return
@@ -79,7 +73,10 @@ export function withAcpRelayExitProof(
     releaseClaim()
     void proveExit(false)
       .catch(() => false)
-      .then((proven) => !proven && !observed && folder.holdUntilSwept(() => void acceptExit()))
+      .then(
+        (proven) =>
+          !proven && !observed && !child.handedOff && folder.holdUntilSwept(() => void acceptExit())
+      )
   })
   return {
     ...managed,
@@ -99,83 +96,16 @@ export function withAcpRelayExitProof(
         return closeResult
       }
       const proven = observed !== null || (await proveExit(true).catch(() => false))
+      if (child.handedOff) {
+        closeResult = { root: 'exited', tree: 'exited' }
+        return closeResult
+      }
       if (!proven && !observed) {
         releaseClaim()
         folder.holdUntilSwept(() => void acceptExit())
       }
       closeResult = proven ? { root: 'exited', tree: 'exited' } : { root: 'live', tree: null }
       return closeResult
-    }
-  }
-}
-
-export async function reattachRelayedSharedServerProcess(input: {
-  relay: KeptProviderRelay
-  folder: AcpKeptTempFolder
-  agent: string
-  daemon: AcpSharedServerRelayPlacement['daemon']
-}): Promise<{
-  managed: AcpSharedServerProcess
-  placement: AcpSharedServerRelayPlacement
-  relay: AcpSharedServerRelayBinding
-}> {
-  const { relay, folder, agent, daemon } = input
-  const chatKey = relay.info.chatKey
-  const ackFloor = new AcpSharedServerAckFloor()
-  let durableCheck: (force: boolean) => Promise<boolean> = async () => true
-  let floor = Number.POSITIVE_INFINITY
-  const releaseClaim = claimProviderRelayLaunch(chatKey)
-  let attached
-  try {
-    attached = await launchRelayedProviderProcess(
-      { command: '', args: [], cwd: '', env: {} },
-      {
-        chatKey,
-        attach: relay,
-        markers: sharedAcpRelayMarkers(agent, ackFloor),
-        keep: SHARED_ACP_RELAY_KEEP,
-        servesManyFolders: true,
-        durable: (force) => durableCheck(force),
-        passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor)
-      }
-    )
-  } catch (error) {
-    releaseClaim()
-    throw error
-  }
-  if (!attached) {
-    releaseClaim()
-    throw new KeptProviderRelayUnreachableError(chatKey)
-  }
-  floor = attached.child.attachResult?.maxClientRequestId ?? 0
-  const startedAtMs =
-    folder.currentOwner().agentProcess?.startedAtMs ??
-    (await readProcessStartTimeMs(attached.child.pid).catch(() => null))
-  const managed = withAcpRelayExitProof(
-    attached.managed,
-    attached.child,
-    folder,
-    attached.child.noteOwnerExited,
-    releaseClaim
-  )
-  return {
-    managed,
-    placement: {
-      kind: 'relayed',
-      relayId: relay.info.relayId,
-      daemon,
-      ...(startedAtMs !== null ? { agentStartTimeMs: startedAtMs } : {})
-    },
-    relay: {
-      chatKey,
-      relayId: relay.info.relayId,
-      child: attached.child,
-      folder,
-      ackFloor,
-      reattached: true,
-      bindDurable: (fn) => {
-        durableCheck = fn
-      }
     }
   }
 }
