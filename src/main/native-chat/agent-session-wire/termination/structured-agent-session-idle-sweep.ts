@@ -128,8 +128,12 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
+  private generalWindow(): number | null {
+    return this.deps.idleMs ? this.deps.idleMs() : STRUCTURED_AGENT_SESSION_IDLE_MS
+  }
+
   private idleWindow(sessionId: string): number | null {
-    const all = this.deps.idleMs ? this.deps.idleMs() : STRUCTURED_AGENT_SESSION_IDLE_MS
+    const all = this.generalWindow()
     const background =
       this.deps.inBackground?.(sessionId) && !this.deps.viewed?.(sessionId)
         ? (this.deps.backgroundIdleMs?.(sessionId) ?? null)
@@ -137,8 +141,10 @@ export class StructuredAgentSessionIdleSweep {
     return background === null ? all : Math.min(all ?? background, background)
   }
 
+  // The general window gates an early release: Never there keeps a finished run's agent until the
+  // sweep applies the background window.
   private releaseWindow(sessionId: string): 0 | null {
-    return this.idleWindow(sessionId) === null || this.deps.viewed?.(sessionId) ? null : 0
+    return this.generalWindow() === null || this.deps.viewed?.(sessionId) ? null : 0
   }
 
   /** Ask outside serialization so a slow provider never delays user actions; recheck before stopping. */
