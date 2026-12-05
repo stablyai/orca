@@ -18,6 +18,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useLeftNavigationPluginPanels } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
+import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
 
 export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
@@ -77,10 +78,13 @@ const SidebarNav = React.memo(function SidebarNav() {
   const showArtifactsButton = useAppStore((s) => shouldShowArtifactsButton(s.settings))
   const showSkillsButton = useAppStore((s) => shouldShowSkillsButton(s.settings))
   const automationsActive = activeView === 'automations'
+  // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
+  const appRailVisible = useAppStore(selectAppRailVisible)
   const mobileActive = activeView === 'mobile'
   const artifactsActive = activeView === 'artifacts'
   const skillsActive = activeView === 'skills'
-  const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(showMobileButton)
+  // The badge's paired-device lookup runs only while the list shows the Mobile row.
+  const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(showMobileButton && !appRailVisible)
   const hideAutomationsButton = React.useCallback(() => {
     void updateSettings({ showAutomationsButton: false })
   }, [updateSettings])
@@ -133,8 +137,8 @@ const SidebarNav = React.memo(function SidebarNav() {
         </span>
       </button>
       <SetupGuideSidebarEntry />
-      <SidebarTaskNavButton />
-      {showArtifactsButton ? (
+      {appRailVisible ? null : <SidebarTaskNavButton />}
+      {showArtifactsButton && !appRailVisible ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <button
@@ -163,7 +167,7 @@ const SidebarNav = React.memo(function SidebarNav() {
           <HideSidebarMenu onHide={hideArtifactsButton} />
         </ContextMenu>
       ) : null}
-      {showSkillsButton ? (
+      {showSkillsButton && !appRailVisible ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <button
@@ -230,7 +234,7 @@ const SidebarNav = React.memo(function SidebarNav() {
           </div>
         </div>
       ) : null}
-      {showAutomationsButton ? (
+      {showAutomationsButton && !appRailVisible ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <button
@@ -264,7 +268,7 @@ const SidebarNav = React.memo(function SidebarNav() {
           <AgentDashboardSidebarEntry />
         </React.Suspense>
       ) : null}
-      {showMobileButton ? (
+      {showMobileButton && !appRailVisible ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div

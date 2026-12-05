@@ -112,7 +112,7 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
 /** Cached plugin entries lose authority immediately when the system setting is disabled. */
-function isLiveEntry(
+export function isLiveEntry(
   entry: WorktreeNavHistoryEntry,
   state: WorkspaceCatalog & Partial<Pick<AppState, 'settings'>>
 ): boolean {
