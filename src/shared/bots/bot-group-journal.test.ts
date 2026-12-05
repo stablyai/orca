@@ -5,7 +5,9 @@ import type {
   AgentJournalSubmission
 } from '../agent-session/journal/agent-session-journal-types'
 import { botGroupCompletedText } from './bot-group'
+import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
 import {
+  botGroupLatestOperation,
   botGroupTurnOperation,
   createBotGroupJournalIndexer,
   indexBotGroupJournal
@@ -72,4 +74,19 @@ it('keeps the reply under the operation that opened the turn when another wake s
   expect(botGroupCompletedText(savedItems('open'))).toBe('One room reply')
   expect(botGroupCompletedText(savedItems('steer'))).toBeNull()
   expect(botGroupTurnOperation(snapshot, turnItemId)).toBe('open')
+})
+
+it('reads a turn the agent woke itself in back to the newest turn a message opened', () => {
+  const chain = botGroupTurnChain(['room', null, null])
+  expect(botGroupTurnOperation(chain, 'turn-2')).toBeNull()
+  expect(botGroupLatestOperation(chain, 'turn-2')).toBe('room')
+  expect(botGroupLatestOperation(chain, 'turn-0')).toBe('room')
+  expect(botGroupLatestOperation(chain, 'missing')).toBeNull()
+})
+
+it('stops at the newest opener even when an older one is the room request', () => {
+  // The direct send is no room operation, so the member's ownership check refuses it.
+  expect(botGroupLatestOperation(botGroupTurnChain(['room', 'direct', null]), 'turn-2')).toBe(
+    'direct'
+  )
 })
