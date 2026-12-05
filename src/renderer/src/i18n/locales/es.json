@@ -24151,6 +24151,7 @@
       "markdownOpenFailed": "No se pudo abrir el archivo markdown.",
       "fileDuplicateFailed": "No se pudo duplicar '{{name}}'.",
       "fileCreateFailed": "No se pudo crear '{{name}}'.",
+      "undoCreateKeptContent": "Se conservó el elemento '{{name}}' al deshacer porque se añadió contenido después de crearlo.",
       "fileMoveFailed": "No se pudo mover '{{name}}'.",
       "fileRenameFailed": "No se pudo cambiar el nombre de '{{name}}'.",
       "worktreeCreateFailed": "No se pudo crear el worktree.",

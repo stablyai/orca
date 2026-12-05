@@ -23619,6 +23619,7 @@
       "markdownOpenFailed": "打开 Markdown 文件失败",
       "fileDuplicateFailed": "复制“{{name}}”失败",
       "fileCreateFailed": "创建“{{name}}”失败",
+      "undoCreateKeptContent": "“{{name}}”创建后添加了内容，因此撤销时已将其保留",
       "fileMoveFailed": "移动“{{name}}”失败",
       "fileRenameFailed": "重命名“{{name}}”失败",
       "worktreeCreateFailed": "创建工作树失败",

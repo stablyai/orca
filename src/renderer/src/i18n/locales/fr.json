@@ -24566,6 +24566,7 @@
       "markdownOpenFailed": "Impossible d'ouvrir le fichier Markdown.",
       "fileDuplicateFailed": "Impossible de dupliquer « {{name}} ».",
       "fileCreateFailed": "Impossible de créer « {{name}} ».",
+      "undoCreateKeptContent": "L’annulation a conservé « {{name}} », car du contenu a été ajouté après sa création.",
       "fileMoveFailed": "Impossible de déplacer « {{name}} ».",
       "fileRenameFailed": "Impossible de renommer « {{name}} ».",
       "worktreeCreateFailed": "Impossible de créer l’arbre de travail.",
