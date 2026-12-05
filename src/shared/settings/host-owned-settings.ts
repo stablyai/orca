@@ -9,6 +9,7 @@ import {
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import { CLAUDE_ACCOUNT_SWITCH_RUNNING_SESSIONS } from '../agent-accounts/claude/claude-account-switch-settings'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -58,9 +59,8 @@ export function automaticAccountSwitchAfter(
     finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
   )
 }
-function finiteTimestamp(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
-}
+const finiteTimestamp = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0
 /** A person decided what the host runs: quota stops that ended by `now` no longer move it. */
 export function dismissAutomaticAccountSwitchCuts(
   settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>,
@@ -73,9 +73,7 @@ export function dismissAutomaticAccountSwitchCuts(
       finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider]),
       providers.includes(provider) ? now : 0
     )
-    if (floor > 0) {
-      floors[provider] = floor
-    }
+    floors[provider] = floor
   }
   return { automaticAccountSwitchFloors: floors }
 }
@@ -116,9 +114,8 @@ export function nextAutomaticAccountSwitchState(
   now: number,
   extraCooldowns?: Readonly<Record<string, number>>
 ): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'> {
-  const existing = settings.accountCooldowns?.[provider]
   const nextCooldowns: Record<string, number> = {}
-  for (const [key, until] of Object.entries(existing ?? {})) {
+  for (const [key, until] of Object.entries(settings.accountCooldowns?.[provider] ?? {})) {
     if (Number.isFinite(until) && until > now) {
       nextCooldowns[key] = until
     }
@@ -169,6 +166,8 @@ const HostOwnedSettingsSchema = z.object({
   // Launches the host starts itself (CLI, orchestration workers); desktop launches send their own.
   agentDefaultSurface: z.enum(['chat', 'terminal']),
   terminalScopeHistoryByWorktree: z.boolean(),
+  // Decides what a host does with its own running Claude terminals when its account switches.
+  claudeAccountSwitchRunningSessions: z.enum(CLAUDE_ACCOUNT_SWITCH_RUNNING_SESSIONS),
   // Unbounded catalog check omitted so custom/plugin and newer-host theme IDs survive mixed versions.
   terminalThemeDark: z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
   terminalThemeLight: z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
@@ -211,6 +210,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatShellEnvironmentVariables: [],
   agentDefaultSurface: 'terminal',
   terminalScopeHistoryByWorktree: true,
+  claudeAccountSwitchRunningSessions: 'ask',
   terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,
   terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
   terminalUseSeparateLightTheme: true,
