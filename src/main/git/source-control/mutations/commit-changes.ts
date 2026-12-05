@@ -3,14 +3,18 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { detectConflictOperation } from './git-conflict-operation'
+import { detectConflictOperation, readOperationInProgress } from './git-conflict-operation'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 
-export function commitChanges(
+export async function commitChanges(
   worktreePath: string,
   message: string,
   options: GitRuntimeOptions = {}
 ): Promise<{ success: boolean; error?: string }> {
+  // A commit concludes a paused merge, cherry-pick or revert, but under git am it moves HEAD mid-run.
+  if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
+    return { success: false, error: 'Finish or abort the git am in progress before committing.' }
+  }
   return runCommit(worktreePath, ['commit', '-m', message], options)
 }
 

@@ -50,7 +50,7 @@ import {
   clearMobileDeviceKeyBearerFallback,
   prepareMobileDeviceKeyAuthSession
 } from '../transport/encryption/mobile-device-key-auth-session'
-import { MobileE2EEAuthenticationError } from '../transport/encryption/mobile-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError as MobileE2EEAuthenticationError } from '../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 
 const TRANSCRIPT_HASH_B64 = Buffer.alloc(32, 0x42).toString('base64')
 const OTHER_TRANSCRIPT_HASH_B64 = Buffer.alloc(32, 0x99).toString('base64')

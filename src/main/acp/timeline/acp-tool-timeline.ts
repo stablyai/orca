@@ -16,7 +16,10 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
-import { AcpToolBackgroundHandoff } from './acp-tool-background-handoff'
+import {
+  AcpToolBackgroundHandoff,
+  type AcpToolBackgroundOptions
+} from './acp-tool-background-handoff'
 import { acpToolImagePaths } from './acp-tool-images'
 
 const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
@@ -78,7 +81,7 @@ export class AcpToolTimeline {
   background(
     turn: string,
     join: ProviderTimelineJoin,
-    options?: { executeOnly?: boolean; excludeCallId?: string; liveInTurn?: boolean; at?: number }
+    options?: AcpToolBackgroundOptions
   ): { events: ProviderTimelineEvent[]; tasks: AcpBackgroundTaskUpdate[] } {
     const events: ProviderTimelineEvent[] = []
     const tasks: AcpBackgroundTaskUpdate[] = []
@@ -94,9 +97,11 @@ export class AcpToolTimeline {
       const input = this.whole.get(callId)?.input ?? snapshot.body.input
       this.tools.delete(callId)
       this.whole.delete(callId)
+      const liveInTurn =
+        options?.liveInTurn === true && (!options.liveExecuteOnly || snapshot.execute === true)
       const handoff = this.backgrounded.handoff(callId, snapshot.body, input, join, {
-        turn,
-        liveInTurn: options?.liveInTurn,
+        turn: options?.ownerTurn ?? turn,
+        liveInTurn,
         startedAt: snapshot.startedAt ?? options?.at
       })
       events.push(handoff.event)
@@ -106,9 +111,8 @@ export class AcpToolTimeline {
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
-  restateBackgrounded(task: { taskId: string; parentToolUseId?: string }): void {
+  restateBackgrounded = (task: { taskId: string; parentToolUseId?: string }): void =>
     this.backgrounded.restate(task)
-  }
 
   /** The call with its whole input; a running journal copy holds only a preview. */
   wholeCall(toolCallId: string, body: AgentJournalToolCallItem): AgentJournalToolCallItem {
@@ -117,28 +121,25 @@ export class AcpToolTimeline {
   }
 
   /** Orca inferred this task from a call that continued past its foreground wait. */
-  backgrounds(toolCallId: string): boolean {
-    return this.backgrounded.has(toolCallId)
-  }
+  backgrounds = (toolCallId: string): boolean => this.backgrounded.has(toolCallId)
 
   /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */
-  hidesBackgroundTaskFromChildWork(taskId: string): boolean {
-    return this.backgrounded.hidesFromChildWork(taskId)
-  }
+  hidesBackgroundTaskFromChildWork = (taskId: string): boolean =>
+    this.backgrounded.hidesFromChildWork(taskId)
 
   /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */
-  settleInTurnBackgrounded(
+  settleInTurnBackgrounded = (
     turn: string,
     state: 'idle' | 'unverifiable',
     at: number
-  ): AcpBackgroundTaskUpdate[] {
-    return this.backgrounded.settleInTurn(turn, state, at)
-  }
+  ): AcpBackgroundTaskUpdate[] => this.backgrounded.settleInTurn(turn, state, at)
+
+  /** Keep live-dock ownership for in-turn tasks when a turn yields directly to a concurrent steer. */
+  transferInTurnBackgrounded = (fromTurn: string, toTurn: string): void =>
+    this.backgrounded.transferInTurn(fromTurn, toTurn)
 
   /** Remove live-dock visibility for in-turn tasks still running when a normal turn ends. */
-  demoteInTurnBackgrounded(turn: string): string[] {
-    return this.backgrounded.demoteInTurn(turn)
-  }
+  demoteInTurnBackgrounded = (turn: string): string[] => this.backgrounded.demoteInTurn(turn)
 
   /** The call belongs to a turn that already ended. */
   ended(toolCallId: string): boolean {

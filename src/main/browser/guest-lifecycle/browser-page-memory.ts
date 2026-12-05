@@ -1,6 +1,5 @@
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 import { BrowserError } from '../browser-error'
-import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
 import { readBrowserGuestDiscardProtection } from './manager/registration/browser-guest-discard-protection'
@@ -10,11 +9,13 @@ import {
   pages,
   retiredGuests,
   renewHeldThrottle,
-  type History,
   type Claim
 } from './browser-page-memory-state'
 import { forgetBrowserPageAttach, guestLoads } from './browser-page-attach'
-import { browserGuestShowsFormPost, canFreeBrowserGuest } from './browser-guest-freeing'
+export {
+  canReserveBrowserPageDiscard,
+  reserveBrowserPageDiscard
+} from './browser-page-discard-reservation'
 export {
   prepareBrowserPageAttach,
   admitBrowserPageAttach,
@@ -172,66 +173,6 @@ export function isRetiredBrowserGuest(pageId: string, guestId: number): boolean 
   return pages.get(pageId)?.retired.has(guestId) === true
 }
 
-/** Whether a discard reservation would be granted right now, without taking one. */
-export function canReserveBrowserPageDiscard(pageId: string, guest: Electron.WebContents): boolean {
-  const page = pages.get(pageId)
-  return !(
-    !page ||
-    page.guest !== guest ||
-    page.claim.held ||
-    page.claim.operations ||
-    page.restoring ||
-    page.retired.size ||
-    !canFreeBrowserGuest(guest)
-  )
-}
-
-export function reserveBrowserPageDiscard(pageId: string, guest: Electron.WebContents): boolean {
-  const page = pages.get(pageId)
-  if (!page || !canReserveBrowserPageDiscard(pageId, guest)) {
-    return false
-  }
-  let history: History
-  try {
-    if (browserGuestShowsFormPost(guest)) {
-      return false
-    }
-    // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
-    const entries = redactBrowserHistorySnapshot(
-      guest.navigationHistory
-        .getAllEntries()
-        .map((entry) => ({ url: entry.url, title: entry.title, pageState: entry.pageState }))
-    )
-    const index = guest.navigationHistory.getActiveIndex()
-    if (
-      !entries.length ||
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index >= entries.length ||
-      entries.some((entry) => !entry.url)
-    ) {
-      return false
-    }
-    history = { entries, index }
-  } catch {
-    return false
-  }
-  page.history = history
-  page.retired.set(guest.id, { guest, rendererId: page.rendererId })
-  retiredGuests.set(guest.id, { pageId, guest, rendererId: page.rendererId })
-  page.guest = null
-  getBrowserPageIdleDiscard().retired(pageId, guest.id)
-  delete page.invalidation
-  const releaseThrottle = page.releaseThrottle
-  page.releaseThrottle = null
-  try {
-    releaseThrottle?.()
-  } catch {
-    console.warn('[BrowserManager] Retired guest throttle release failed')
-  }
-  return true
-}
-
 export async function acknowledgeBrowserPageRemoval(
   pageId: string,
   guest: Electron.WebContents,
@@ -268,6 +209,8 @@ export function closeBrowserMemoryPage(pageId: string): void {
   if (!page) {
     return
   }
+  page.discardAbort?.abort()
+  page.discardAbort = null
   page.releaseThrottle?.()
   forgetBrowserPageAttach(page)
   page.history = null

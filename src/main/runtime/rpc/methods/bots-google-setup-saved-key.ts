@@ -1,3 +1,4 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.googleSetup.importHostKey`: the owner's Import file for an agent on this host, from another
 // computer. The key its Orca browser saved here is imported here, or listed for the owner to pick;
 // older clients never call it.
@@ -7,17 +8,20 @@ import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { answerGoogleSetupCard, whose, withBlocker } from './bots-google-setup'
+import { requireSetupCaller } from './bots-setup-home'
 
 export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
   defineMethod({
     name: 'bots.googleSetup.importHostKey',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: GoogleSetupImportHostKey,
     handler: async ({ botId, file }, context) => {
       if (isAgentRpcCaller(context.caller)) {
         throw new InvalidArgumentError('Only your owner imports the key, in Orca.')
       }
       whose({ botId }, context)
+      await requireSetupCaller(context, 'google', botId)
       const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
       const imported = bot
         ? await importGoogleSetupKeySavedHere(

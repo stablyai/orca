@@ -3,7 +3,11 @@ import type { AgentLaunchModeReceipt } from '../../../../../../../../shared/agen
 import { executionRuntimePlatform } from '../../../../../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { agentPromptRidesLaunchCommand } from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { getRepoSshConnectionId } from '../../../../../../../../shared/execution-host/execution-host'
-import { buildWindowsDispatchBriefPointer } from '../../../../../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import type { AgentLaunchProfileSettings } from '../../../../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import {
+  buildWindowsDispatchBriefPointerWithHint,
+  resolveWindowsBriefPointerSandboxHint
+} from '../../../../../../orchestration/workers/launch/windows-brief-pointer-sandbox-hint'
 import {
   isWslShellName,
   resolveLocalWindowsTerminalRuntimeOptions
@@ -65,32 +69,36 @@ export async function resolveWindowsWorkerStartupPrompt(args: {
   ) {
     return undefined
   }
-  const isNativeWindows = await isNativeWindowsTerminalLaunchTarget({
+  const targetSettings = await resolveNativeWindowsTerminalLaunchSettings({
     runtime: args.runtime,
     agent: args.agent,
     resolvedWorktree: args.resolvedWorktree,
     creationTarget: args.creationTarget,
     hostPlatform
   })
-  if (!isNativeWindows) {
+  if (!targetSettings) {
     return undefined
   }
   const cli = args.devMode ? 'orca-dev' : localOrchestrationCliCommand()
-  return buildWindowsDispatchBriefPointer(args.dispatchId, cli)
+  const sandboxHint = resolveWindowsBriefPointerSandboxHint({
+    agent: args.agent,
+    settings: targetSettings
+  })
+  return buildWindowsDispatchBriefPointerWithHint(args.dispatchId, cli, sandboxHint)
 }
 
-async function isNativeWindowsTerminalLaunchTarget(args: {
+async function resolveNativeWindowsTerminalLaunchSettings(args: {
   runtime: Pick<OrcaRuntimeService, 'requireStore' | 'showManagedWorktree' | 'showRepo'>
   agent: TuiAgent
   resolvedWorktree: { id: string; repoId: string } | undefined
   creationTarget: WorkerWorktreeCreationTarget | undefined
   hostPlatform: NodeJS.Platform
-}): Promise<boolean> {
+}): Promise<AgentLaunchProfileSettings | null> {
   let store: ReturnType<OrcaRuntimeService['requireStore']>
   try {
     store = args.runtime.requireStore()
   } catch {
-    return false
+    return null
   }
   const settings = store.getSettings()
   if (args.creationTarget) {
@@ -98,24 +106,24 @@ async function isNativeWindowsTerminalLaunchTarget(args: {
       const repo = await args.runtime.showRepo(args.creationTarget.repoSelector)
       const scope = newWorktreeLaunchScope(repo, settings)
       if (scope.connectionId) {
-        return false
+        return null
       }
       const projectRuntime = agentLaunchProjectRuntime(store, scope, args.agent)
       if (executionRuntimePlatform(projectRuntime, scope.path, args.hostPlatform) !== 'win32') {
-        return false
+        return null
       }
       const pty = resolveLocalWindowsTerminalRuntimeOptions({
         requestedShellOverride: undefined,
         settings,
         projectRuntime
       })
-      return !isWslShellName(pty.shellOverride)
+      return isWslShellName(pty.shellOverride) ? null : settings
     } catch {
-      return false
+      return null
     }
   }
   if (!args.resolvedWorktree) {
-    return false
+    return null
   }
   const parsedFolderKey = parseWorkspaceKey(args.resolvedWorktree.id)
   const folderWorkspace =
@@ -133,7 +141,7 @@ async function isNativeWindowsTerminalLaunchTarget(args: {
   const connectionId =
     folderWorkspace?.connectionId ?? (repo ? getRepoSshConnectionId(repo) : null) ?? null
   if (!worktreePath || connectionId) {
-    return false
+    return null
   }
   const scope = {
     id: args.resolvedWorktree.id,
@@ -144,12 +152,12 @@ async function isNativeWindowsTerminalLaunchTarget(args: {
   }
   const projectRuntime = agentLaunchProjectRuntime(store, scope, args.agent)
   if (executionRuntimePlatform(projectRuntime, worktreePath, args.hostPlatform) !== 'win32') {
-    return false
+    return null
   }
   const pty = resolveLocalWindowsTerminalRuntimeOptions({
     requestedShellOverride: undefined,
     settings,
     projectRuntime
   })
-  return !isWslShellName(pty.shellOverride)
+  return isWslShellName(pty.shellOverride) ? null : settings
 }

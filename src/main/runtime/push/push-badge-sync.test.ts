@@ -101,6 +101,7 @@ describe('PushBadgeSync', () => {
       rowsByPane.set(`tab-${i}:leaf`, [
         {
           paneKey: `tab-${i}:leaf`,
+          worktreeId: `wt-${i}`,
           state: 'working',
           prompt: '',
           connectionId: null,
@@ -149,7 +150,7 @@ describe('PushBadgeSync', () => {
         },
         botItems: { needsYouCounts },
         agentTransitions: {
-          subscribe: (listener) => {
+          subscribeHostLists: (listener) => {
             onTransition = listener
             return () => {}
           }
@@ -173,6 +174,7 @@ describe('PushBadgeSync', () => {
       rowsByPane.set(paneKey, [
         {
           paneKey,
+          worktreeId: `wt-${i}`,
           state: 'waiting',
           prompt: 'Approve?',
           connectionId: null,
@@ -194,6 +196,7 @@ describe('PushBadgeSync', () => {
       rowsByPane.set(paneKey, [
         {
           paneKey,
+          worktreeId: `wt-${i}`,
           state: 'working',
           prompt: '',
           connectionId: null,
@@ -411,7 +414,7 @@ describe('PushBadgeSync', () => {
       runtime: {
         getAgentStatusRowsForPane,
         agentTransitions: {
-          subscribe: (listener) => {
+          subscribeHostLists: (listener) => {
             onTransition = listener
             return () => {}
           }

@@ -126,7 +126,8 @@ function boundFreeTextInput(input: AgentJournalFreeTextInput): AgentJournalFreeT
     ...(input.initialValue === undefined
       ? {}
       : { initialValue: boundPromptText(input.initialValue) }),
-    ...(input.placeholder === undefined ? {} : { placeholder: boundPromptText(input.placeholder) })
+    ...(input.placeholder === undefined ? {} : { placeholder: boundPromptText(input.placeholder) }),
+    ...(input.typedValue ? { typedValue: true as const } : {})
   }
 }
 

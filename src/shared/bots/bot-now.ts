@@ -6,6 +6,8 @@ import type { BotActivity, BotSessionActivityRow } from './bot-activity-model'
 import type { BotAutomationRow } from './bot-automation-rows'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import type { PairedServerAskCard } from '../rpc-contract/paired-server-asks-params'
+import type { ExecutionHostId } from '../execution-host/execution-host'
+import { scopeBotActivityForStatus, type BotOthersWorkScope } from './bot-others-work'
 
 /** Something only the owner can move. Up next is the bot's suggestions, never one of these. */
 export type BotNeed<Connector = never, Request = never> =
@@ -24,7 +26,10 @@ export type BotNeed<Connector = never, Request = never> =
   | { kind: 'paired-ask'; key: string; card: PairedServerAskCard }
 
 export type BotNow<Connector = never, Request = never> = {
+  /** Every need, whoever's work it is: what the Activity list shows. */
   needs: BotNeed<Connector, Request>[]
+  /** Its reader's own needs (`botNowForReader`), which `needsYou` counts. */
+  ownNeeds: BotNeed<Connector, Request>[]
   /**
    * Automations whose newest run stopped for a sign-in, listed with the connector needs that likely
    * stopped them and not counted on their own: signing in is one action. Runs don't name the
@@ -127,7 +132,24 @@ export function botNow<Connector = never, Request = never>({
   }
   const stoppedForSignIn =
     connectors.length > 0 ? activity.automations.filter((row) => row.needsSignIn === true) : []
-  return { needs, stoppedForSignIn, needsYou: needs.length, working }
+  return { needs, ownNeeds: needs, stoppedForSignIn, needsYou: needs.length, working }
+}
+
+/** `botNow` as its reader counts it: every need listed, but only their own work counted (needs you,
+ *  working), other people's chats, workers and runs left out (`BotOthersWorkScope`). */
+export function botNowForReader<Connector = never, Request = never>(
+  input: BotNowInput<Connector, Request>,
+  scope: BotOthersWorkScope,
+  agentHostId: ExecutionHostId
+): BotNow<Connector, Request> {
+  const all = botNow(input)
+  const activity = scopeBotActivityForStatus(input.activity, scope, agentHostId)
+  const waitingChats = input.waitingChats?.filter((chat) => !scope.hasChat(chat.sessionId))
+  if (activity === input.activity && waitingChats?.length === input.waitingChats?.length) {
+    return all
+  }
+  const own = botNow({ ...input, activity, waitingChats })
+  return { ...all, ownNeeds: own.needs, needsYou: own.needsYou, working: own.working }
 }
 
 /**
