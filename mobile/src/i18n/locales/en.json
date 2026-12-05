@@ -2599,7 +2599,8 @@
       "updateHost": "Update Orca on the connected computer to share document links.",
       "failed": "Could not share this artifact. Try again.",
       "completeOnly": "Open the complete document before sharing an artifact.",
-      "tooLarge": "This document is too large to publish from the phone. Share the file instead."
+      "tooLarge": "This document is too large to publish from the phone. Share the file instead.",
+      "configureHost": "Configure Orca Cloud on the connected computer, then try again."
     }
   },
   "session": {

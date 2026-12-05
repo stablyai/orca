@@ -1,3 +1,4 @@
+import { normalizeExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { Share } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileSessionController } from '../../session/use-mobile-session-controller'
@@ -36,7 +37,9 @@ export function useMobileSessionDocumentSharing(
   const unsaved = markdown?.isDirty === true || file?.isDirty === true
   const artifact = useMobileDocumentArtifactShare({
     scope,
-    ownerKey: JSON.stringify([controller.hostId, executionHost, controller.worktreeId]),
+    worktreeId: controller.worktreeId,
+    executionHostId: normalizeExecutionHostId(controller.worktreeHostId),
+    isCurrent: () => controller.activeSessionTabIdRef.current === file?.id,
     path: file?.filePath || file?.relativePath || '',
     name: file?.title || '',
     content,
@@ -57,7 +60,11 @@ export function useMobileSessionDocumentSharing(
         ? t('files.filePreviewActions.saveFirst', 'Save your changes first')
         : undefined,
       closeBeforePress: true,
-      onPress: () => share.share({ name: file.title, relativePath }, () => {})
+      onPress: () => {
+        if (controller.activeSessionTabIdRef.current === file.id) {
+          share.share({ name: file.title, relativePath }, () => {})
+        }
+      }
     })
   }
   if (file && artifact.action) {

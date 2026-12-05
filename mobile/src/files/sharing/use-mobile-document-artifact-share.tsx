@@ -1,12 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { Share2 } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
-import {
-  getRuntimePathBasename,
-  isRuntimePathAbsolute
-} from '../../../../src/shared/file-access/cross-platform-path'
-import { fileArtifactSourceKey } from '../../../../src/shared/artifacts/file-artifact-source-key'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { createMobileDocumentArtifactRequest } from './mobile-document-artifact-request'
 import type { ArtifactWriteRequest } from '../../../../src/shared/artifacts/artifacts'
 import { isMarkdownPath } from '../explorer/file-tree'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
@@ -21,7 +19,9 @@ const MobileDocumentArtifactSheet = lazy(() =>
 
 type Source = {
   scope: string
-  ownerKey: string
+  worktreeId: string
+  executionHostId?: ExecutionHostId | null
+  isCurrent?: () => boolean
   path: string
   name: string
   content: string | null
@@ -33,9 +33,26 @@ export function useMobileDocumentArtifactShare(source: Source) {
   const t = useMobileTranslation()
   const executionHostId = useWorkspaceExecutionHost()
   const [held, setHeld] = useState<{ scope: string; request: ArtifactWriteRequest } | null>(null)
-  const close = useCallback(() => setHeld(null), [])
-  useFocusEffect(useCallback(() => close, [close]))
+  const latest = useRef(source)
+  latest.current = source
+  const active = useRef(true)
+  const generation = useRef(0)
+  const renderedGeneration = generation.current
+  const close = useCallback(() => {
+    generation.current++
+    setHeld(null)
+  }, [])
+  useFocusEffect(
+    useCallback(() => {
+      active.current = true
+      return () => {
+        active.current = false
+        close()
+      }
+    }, [close])
+  )
   useEffect(() => close, [close, source.scope])
+  useEffect(() => onPageAppInactive(close), [close])
   const kind = classifyMobileArtifact(source.path)
   const contentType = isMarkdownPath(source.path)
     ? 'text/markdown'
@@ -60,24 +77,48 @@ export function useMobileDocumentArtifactShare(source: Source) {
           : undefined,
         closeBeforePress: true,
         onPress: () => {
-          if (!contentType || source.content === null || source.truncated) {
+          if (
+            !source.client ||
+            source.content === null ||
+            source.truncated ||
+            !active.current ||
+            generation.current !== renderedGeneration ||
+            latest.current.scope !== source.scope ||
+            source.isCurrent?.() === false
+          ) {
             return
           }
-          const sourceKey = fileArtifactSourceKey(
-            { executionHostId: executionHostId ?? 'local', runtimeEnvironmentId: null },
-            source.path
-          )
-          setHeld({
-            scope: source.scope,
-            request: {
-              sourceKey: isRuntimePathAbsolute(source.path)
-                ? sourceKey
-                : JSON.stringify([source.ownerKey, sourceKey]),
-              content: source.content,
-              contentType,
-              fileName: getRuntimePathBasename(source.path) || source.name
+          const attempt = generation.current
+          void createMobileDocumentArtifactRequest(source.client, {
+            worktreeId: source.worktreeId,
+            path: source.path,
+            name: source.name,
+            executionHostId: executionHostId ?? source.executionHostId,
+            content: source.content,
+            contentType
+          }).then(
+            (request) => {
+              if (
+                active.current &&
+                generation.current === attempt &&
+                latest.current.scope === source.scope &&
+                source.isCurrent?.() !== false
+              ) {
+                setHeld({ scope: source.scope, request })
+              }
+            },
+            () => {
+              if (
+                active.current &&
+                generation.current === attempt &&
+                latest.current.scope === source.scope
+              ) {
+                source.showToast(
+                  t('files.documentSharing.failed', 'Could not share this artifact. Try again.')
+                )
+              }
             }
-          })
+          )
         }
       }
     : null

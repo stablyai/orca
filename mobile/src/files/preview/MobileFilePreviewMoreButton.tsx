@@ -56,11 +56,8 @@ export function MobileFilePreviewMoreButton({ source, preview, draft, ...props }
       props.params.worktreeId,
       props.path
     ]),
-    ownerKey: JSON.stringify([
-      props.params.hostId,
-      props.params.executionHost,
-      props.params.worktreeId
-    ]),
+    worktreeId: props.params.worktreeId,
+    executionHostId: props.params.executionHost,
     path: props.params.absolutePath || props.path,
     name: props.name,
     content: draft ?? loaded?.content ?? null,

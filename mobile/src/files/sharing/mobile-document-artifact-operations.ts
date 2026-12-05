@@ -29,15 +29,25 @@ const publish = bindDeferredRpcOperation(
     read: rpcResultVariant('published-artifact', cloudOperation(z.looseObject({ item: Link })))
   })
 )
-export class MobileArtifactAccountError extends Error {}
+export class MobileArtifactAccountError extends Error {
+  constructor(
+    readonly status: 'unconfigured' | 'reconnect-required',
+    message?: string
+  ) {
+    super(message)
+  }
+}
 function cloudValue<T>(
   result:
     | { status: 'ok'; value: T }
     | { status: 'unconfigured'; message?: string }
     | { status: 'reconnect-required' }
 ): T {
-  if (result.status !== 'ok') {
-    throw new MobileArtifactAccountError()
+  if (result.status === 'unconfigured') {
+    throw new MobileArtifactAccountError(result.status, result.message)
+  }
+  if (result.status === 'reconnect-required') {
+    throw new MobileArtifactAccountError(result.status)
   }
   return result.value
 }
