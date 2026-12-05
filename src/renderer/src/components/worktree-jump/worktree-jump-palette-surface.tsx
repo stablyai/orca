@@ -38,7 +38,7 @@ export function WorktreeJumpPaletteSurface({
 }): React.JSX.Element {
   const t = useTranslate()
   const filterMenuRef = useRef<PaletteFilterMenuHandle>(null)
-  const noteKeyboardMove = usePaletteKeyboardSelectionReveal(
+  const keyboardSelectionReveal = usePaletteKeyboardSelectionReveal(
     controller.listRef,
     controller.commandSelectedItemId
   )
@@ -88,7 +88,7 @@ export function WorktreeJumpPaletteSurface({
         onValueChange: controller.handleCommandSelectionChange,
         className:
           'jump-palette-command bg-transparent [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5',
-        onKeyDown: noteKeyboardMove,
+        onKeyDown: keyboardSelectionReveal.onKeyDown,
         onKeyDownCapture: (event: React.KeyboardEvent) => {
           // Ctrl/Cmd chords include cmdk's Ctrl+N/J/P/K list navigation.
           if (!resultsReady && (RESULT_KEYS.has(event.key) || event.ctrlKey || event.metaKey)) {
@@ -208,6 +208,7 @@ export function WorktreeJumpPaletteSurface({
         variant="palette"
         animateHeight
         aria-busy={showLoadingSkeleton || undefined}
+        onPointerMoveCapture={keyboardSelectionReveal.onPointerMove}
         onPointerDownCapture={() => {
           controller.selectionMovedByUserRef.current = true
         }}

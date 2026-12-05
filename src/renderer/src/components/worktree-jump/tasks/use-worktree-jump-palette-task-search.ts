@@ -124,9 +124,11 @@ export function useWorktreeJumpPaletteTaskSearch({
       }
     }
     // Pending before the debounce follows the last search's sources; republish only when that flips,
-    // so typing costs no extra render.
+    // so typing costs no extra render. A re-run of the same key replaces its settled results.
     setSnapshot((previous) =>
-      previous?.session === session && previous.hasSources === requests.length > 0
+      previous?.session === session &&
+      previous.key !== requestKey &&
+      previous.hasSources === requests.length > 0
         ? previous
         : snapshotNow()
     )

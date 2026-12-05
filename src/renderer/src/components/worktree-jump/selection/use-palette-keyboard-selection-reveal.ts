@@ -12,7 +12,10 @@ const VIM_MOVE_KEYS = new Set(['n', 'j', 'p', 'k'])
 export function usePaletteKeyboardSelectionReveal(
   listRef: RefObject<HTMLElement | null>,
   selectedItemId: string
-): (event: React.KeyboardEvent) => void {
+): {
+  onKeyDown: (event: React.KeyboardEvent) => void
+  onPointerMove: () => void
+} {
   const keyboardMoveRef = useRef(false)
   useLayoutEffect(() => {
     const list = listRef.current
@@ -27,11 +30,17 @@ export function usePaletteKeyboardSelectionReveal(
       selected?.scrollIntoView({ block: 'nearest' })
     }
   }, [listRef, selectedItemId])
-  // Bubble phase on the cmdk root: keys the emoji picker or Filter menu claimed never get here.
-  return (event) => {
-    keyboardMoveRef.current =
-      !event.defaultPrevented &&
-      !event.nativeEvent.isComposing &&
-      (MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key)))
+  return {
+    // Bubble phase on the cmdk root: keys the emoji picker or Filter menu claimed never get here.
+    onKeyDown: (event) => {
+      keyboardMoveRef.current =
+        !event.defaultPrevented &&
+        !event.nativeEvent.isComposing &&
+        (MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key)))
+    },
+    // A key that moved nothing must not make the next hover selection scroll the list.
+    onPointerMove: () => {
+      keyboardMoveRef.current = false
+    }
   }
 }
