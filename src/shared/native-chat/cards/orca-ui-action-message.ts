@@ -2,8 +2,7 @@
 // renderer-to-agent `action` in a ```orca-ui-action fence for the agent to parse. Chat bubbles show
 // only the line; copy and previews drop the fence.
 
-import { ORCA_UI_ACTION_FENCE_LANGUAGE } from './orca-ui-fence'
-import { ORCA_UI_PROTOCOL_VERSION } from './orca-ui-catalog'
+import { ORCA_UI_ACTION_FENCE_LANGUAGE, ORCA_UI_PROTOCOL_VERSION } from './orca-ui-fence'
 import { isOrcaUiObject } from './orca-ui-data-model'
 import { resolveOrcaUiString, resolveOrcaUiValue, type OrcaUiScope } from './orca-ui-resolve'
 
@@ -26,23 +25,24 @@ export function orcaUiActionMessage(action: OrcaUiAction, label: string): string
   return `${line}\n\n\`\`\`${ORCA_UI_ACTION_FENCE_LANGUAGE}\n${JSON.stringify(envelope)}\n\`\`\``
 }
 
-const ENVELOPE = new RegExp(
-  `\\n*\`{3}${ORCA_UI_ACTION_FENCE_LANGUAGE}[ \\t]*\\r?\\n([^\\n]*)\\r?\\n\`{3}[ \\t]*$`
-)
+const OPENER = `\`\`\`${ORCA_UI_ACTION_FENCE_LANGUAGE}\n`
 
-/** A sent click split into the line the bubble shows and its action; null for any other message. */
+/** A sent click split into the line the bubble shows and its action; null for any other message.
+ *  Callers pass only the person's own messages, so nobody else's text can hide part of itself. */
 export function parseOrcaUiActionMessage(
   text: string
 ): { line: string; action: OrcaUiAction } | null {
-  if (!text.includes(ORCA_UI_ACTION_FENCE_LANGUAGE)) {
+  const start = text.lastIndexOf(OPENER)
+  if (start === -1) {
     return null
   }
-  const match = ENVELOPE.exec(text)
-  if (!match) {
+  const body = text.slice(start + OPENER.length).replace(/\r/g, '')
+  const end = body.indexOf('\n```')
+  if (end === -1 || body.slice(end + 4).trim() !== '' || body.slice(0, end).includes('\n')) {
     return null
   }
   try {
-    const envelope = JSON.parse(match[1]) as { version?: unknown; action?: OrcaUiAction }
+    const envelope = JSON.parse(body.slice(0, end)) as { version?: unknown; action?: OrcaUiAction }
     const action = envelope.action
     if (
       envelope.version !== ORCA_UI_PROTOCOL_VERSION ||
@@ -53,7 +53,7 @@ export function parseOrcaUiActionMessage(
     ) {
       return null
     }
-    return { line: text.slice(0, match.index).trim(), action }
+    return { line: text.slice(0, start).trim(), action }
   } catch {
     return null
   }

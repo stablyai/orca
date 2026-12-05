@@ -118,7 +118,8 @@ export function NativeChatUserMessageRow({
   }
   // The quote a reply carries is for the agent; the user sees it as one compact line.
   // A card click's message shows its line; the action after it is for the agent.
-  const ownWords = parseOrcaUiActionMessage(markdown)?.line ?? markdown
+  const ownWords =
+    (from || message.asker ? null : parseOrcaUiActionMessage(markdown)?.line) ?? markdown
   const replyQuote = from ? null : nativeChatReplyQuoteOf(ownWords)
   const shownMarkdown = replyQuote?.rest ?? ownWords
   return (

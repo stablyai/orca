@@ -1,7 +1,7 @@
 // A ```orca-ui block (or a ::orca-ui card file) drawn as native cards in place of its JSON. Each
 // surface it touches shows the chat's latest state for it; problems show as a compact error card.
 
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { TriangleAlert } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -119,7 +119,9 @@ function NativeChatCardSurfaceView({
         const written = orcaUiSetAt(data, segments, value)
         const next = isOrcaUiObject(written) ? written : {}
         if (cards) {
-          cards.edit(surface.surfaceId, surface.revision, next, [orcaUiPointer(segments)])
+          cards.edit(surface.surfaceId, surface.revision, {
+            [orcaUiPointer(segments)]: value ?? null
+          })
         } else {
           setOwn({ revision: surface.revision, data: next })
         }
@@ -305,6 +307,8 @@ export function NativeChatCardBlock({
 export function NativeChatCardFileBlock({ file }: { file: string }): React.JSX.Element {
   const t = useTranslate()
   const cards = useNativeChatCards()
+  const cardsRef = useRef(cards)
+  cardsRef.current = cards
   const owner = useNativeChatVisualOwner()
   const identity = useMemo(
     () => (owner ? { target: owner.target, sessionId: owner.sessionId, file } : null),
@@ -313,25 +317,26 @@ export function NativeChatCardFileBlock({ file }: { file: string }): React.JSX.E
   const [read, setRead] = useState<{ key: string; html: string | null } | null>(null)
   const key = identity ? nativeChatVisualKey(identity) : ''
   const cached = identity ? peekCachedNativeChatVisual(identity)?.html : undefined
+  // Read once per file while shown, through the visuals' bounded cache. What came back stays with
+  // this card even after the cache drops it, so a page of file cards never reads in a loop.
   useEffect(() => {
-    if (!identity || cached !== undefined) {
+    if (!identity || peekCachedNativeChatVisual(identity)) {
       return
     }
     let live = true
-    // Read when shown, through the visuals' bounded cache; a failure is kept on this mount only.
     void readNativeChatVisual(identity).then((outcome) => {
       if (live) {
         setRead({ key, html: outcome.ok ? outcome.document.html : null })
         if (outcome.ok) {
-          cards?.fileArrived()
+          cardsRef.current?.fileArrived()
         }
       }
     })
     return () => {
       live = false
     }
-  }, [cached, cards, identity, key])
-  const contents = cached ?? (read?.key === key ? read.html : undefined)
+  }, [identity, key])
+  const contents = (read?.key === key ? read.html : undefined) ?? cached
   if (contents === undefined && identity) {
     return (
       <div

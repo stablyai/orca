@@ -37,12 +37,23 @@ export function MobileMarkdownOrcaUiFence({
 export function mobileMarkdownFenceOf(
   node: Code,
   key: number,
-  growing: boolean,
+  {
+    growing,
+    renderImage,
+    renderVisual
+  }: {
+    growing: boolean
+    renderImage?: Parameters<typeof renderMobileMarkdownCarouselCode>[3]
+    /** Set only for an agent's reply in a chat: the one place a card block draws as a card. */
+    renderVisual?: unknown
+  },
   closed: boolean,
-  renderImage: Parameters<typeof renderMobileMarkdownCarouselCode>[3],
   code: ReactNode
 ): ReactNode {
-  if (isOrcaUiFenceLanguage(node.lang) || node.lang === ORCA_UI_FILE_FENCE_LANGUAGE) {
+  if (
+    renderVisual !== undefined &&
+    (isOrcaUiFenceLanguage(node.lang) || node.lang === ORCA_UI_FILE_FENCE_LANGUAGE)
+  ) {
     return (
       <MobileMarkdownOrcaUiFence
         key={key}

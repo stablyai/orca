@@ -23,7 +23,8 @@ export function NativeChatCodeBlock(props: {
   plain?: boolean
   deferHighlight?: boolean
 }): React.JSX.Element {
-  return !props.plain && isOrcaUiFenceLanguage(props.language) ? (
+  const { cards } = useContext(NativeChatMarkdownCodeBlockContext)
+  return cards && !props.plain && isOrcaUiFenceLanguage(props.language) ? (
     <NativeChatCardFence code={extractCodeText(props.children)} fenceClosed={props.fenceClosed} />
   ) : (
     <NativeChatCodeFence {...props} />

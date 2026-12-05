@@ -31,6 +31,7 @@ import {
 import { NativeChatCardChart } from './NativeChatCardChart'
 
 const MAX_DEPTH = 24
+const NO_ANCESTORS: ReadonlySet<string> = new Set()
 // These put their accessible name on their own control (see orcaUiAccessibleLabel).
 const NAMED_CONTROLS = new Set([
   'Button',
@@ -66,11 +67,13 @@ function Children({
   component,
   scope,
   depth,
+  ancestors,
   className
 }: {
   component: OrcaUiComponent
   scope: OrcaUiScope
   depth: number
+  ancestors: ReadonlySet<string>
   className: string
 }): React.JSX.Element {
   const row =
@@ -91,7 +94,13 @@ function Children({
       )}
     >
       {orcaUiChildren(component.children, scope).map((child) => (
-        <NativeChatCardNode key={child.key} id={child.id} scope={child.scope} depth={depth + 1} />
+        <NativeChatCardNode
+          key={child.key}
+          id={child.id}
+          scope={child.scope}
+          depth={depth + 1}
+          ancestors={ancestors}
+        />
       ))}
     </div>
   )
@@ -100,11 +109,13 @@ function Children({
 function CardTabs({
   component,
   scope,
-  depth
+  depth,
+  ancestors
 }: {
   component: OrcaUiComponent
   scope: OrcaUiScope
   depth: number
+  ancestors: ReadonlySet<string>
 }): React.JSX.Element {
   const tabs = (Array.isArray(component.tabs) ? component.tabs : []).flatMap((tab, index) =>
     typeof tab === 'object' &&
@@ -130,7 +141,12 @@ function CardTabs({
       </TabsList>
       {tabs.map((tab) => (
         <TabsContent key={tab.key} value={tab.key} className="pt-2">
-          <NativeChatCardNode id={tab.child} scope={scope} depth={depth + 1} />
+          <NativeChatCardNode
+            id={tab.child}
+            scope={scope}
+            depth={depth + 1}
+            ancestors={ancestors}
+          />
         </TabsContent>
       ))}
     </Tabs>
@@ -140,11 +156,13 @@ function CardTabs({
 function Content({
   component,
   scope,
-  depth
+  depth,
+  ancestors
 }: {
   component: OrcaUiComponent
   scope: OrcaUiScope
   depth: number
+  ancestors: ReadonlySet<string>
 }): React.JSX.Element | null {
   const props = { component, scope }
   switch (component.component) {
@@ -156,6 +174,7 @@ function Content({
           component={component}
           scope={scope}
           depth={depth}
+          ancestors={ancestors}
           className={
             component.component === 'List' && component.direction === 'horizontal'
               ? 'flex-nowrap overflow-x-auto scrollbar-sleek'
@@ -172,12 +191,17 @@ function Content({
           )}
         >
           {typeof component.child === 'string' ? (
-            <NativeChatCardNode id={component.child} scope={scope} depth={depth + 1} />
+            <NativeChatCardNode
+              id={component.child}
+              scope={scope}
+              depth={depth + 1}
+              ancestors={ancestors}
+            />
           ) : null}
         </div>
       )
     case 'Tabs':
-      return <CardTabs component={component} scope={scope} depth={depth} />
+      return <CardTabs component={component} scope={scope} depth={depth} ancestors={ancestors} />
     case 'Divider':
       return (
         <Separator
@@ -220,18 +244,21 @@ function Content({
 export function NativeChatCardNode({
   id,
   scope,
-  depth = 0
+  depth = 0,
+  ancestors = NO_ANCESTORS
 }: {
   id: string
   scope: OrcaUiScope
   depth?: number
+  /** The ids above this one: a component that contains itself stops there, not at the depth cap. */
+  ancestors?: ReadonlySet<string>
 }): React.JSX.Element | null {
   const render = useNativeChatCardRender()
   const component = render.components.get(id)
   if (!component) {
     return render.streaming ? <Placeholder /> : null
   }
-  if (depth > MAX_DEPTH) {
+  if (depth > MAX_DEPTH || ancestors.has(id)) {
     return null
   }
   const accessibility = component['@accessibility'] as
@@ -239,7 +266,14 @@ export function NativeChatCardNode({
     | undefined
   const weight =
     typeof component.weight === 'number' && component.weight > 0 ? component.weight : null
-  const content = <Content component={component} scope={scope} depth={depth} />
+  const content = (
+    <Content
+      component={component}
+      scope={scope}
+      depth={depth}
+      ancestors={new Set(ancestors).add(id)}
+    />
+  )
   const hidden =
     accessibility?.hidden !== undefined && resolveOrcaUiBoolean(accessibility.hidden, scope)
   // Containers and labelled components get a wrapper carrying their accessible name; others draw bare.

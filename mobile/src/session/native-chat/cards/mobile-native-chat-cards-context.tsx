@@ -10,11 +10,12 @@ import {
   type OrcaUiChatParseCache,
   type OrcaUiChatReply
 } from '../../../../../src/shared/native-chat/cards/orca-ui-chat-surfaces'
-import type {
-  OrcaUiSavedState,
-  OrcaUiSurfaces
+import {
+  orcaUiMergeEdits,
+  type OrcaUiSavedState,
+  type OrcaUiSurfaces
 } from '../../../../../src/shared/native-chat/cards/orca-ui-surface'
-import type { OrcaUiObject } from '../../../../../src/shared/native-chat/cards/orca-ui-data-model'
+import type { OrcaUiJson } from '../../../../../src/shared/native-chat/cards/orca-ui-data-model'
 import {
   cachedMobileNativeChatVisual,
   type MobileNativeChatVisualSource
@@ -30,7 +31,7 @@ import {
 
 export type MobileNativeChatCards = {
   surfaces: OrcaUiSurfaces
-  edit: (surfaceId: string, base: number, dataModel: OrcaUiObject, changed: string[]) => void
+  edit: (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => void
   fileArrived: () => void
 }
 
@@ -77,11 +78,9 @@ export function MobileNativeChatMedia({
   const replies = useCardReplies(messages)
   const hasCards = replies.length > 0
   const sessionKey = source ? source.sessionId : null
-  // Edits made here, tagged with their chat so a view reused for another chat never shows them.
-  const [local, setLocal] = useState<{
-    source: MobileNativeChatVisualSource | null
-    states: ReadonlyMap<string, OrcaUiSavedState>
-  }>({ source, states: new Map() })
+  // Edits made here, keyed by the reply that made the card: a view reused for another chat (whose
+  // cards are other replies) never shows them.
+  const [local, setLocal] = useState<ReadonlyMap<string, OrcaUiSavedState>>(new Map())
   const [fileRevision, setFileRevision] = useState(0)
   const cache = useRef<{ key: string | null; parsed: OrcaUiChatParseCache }>({
     key: sessionKey,
@@ -105,11 +104,19 @@ export function MobileNativeChatMedia({
     [files, hasCards, replies]
   )
   const saved = useMobileNativeChatCardSavedStates(hasCards ? source : null, surfaces, madeIn)
-  const localStates = local.source === source ? local.states : null
-  const merged = useMemo(
-    () => (localStates?.size ? new Map([...saved.states, ...localStates]) : saved.states),
-    [localStates, saved.states]
-  )
+  const merged = useMemo(() => {
+    if (local.size === 0) {
+      return saved.states
+    }
+    const next = new Map(saved.states)
+    for (const [surfaceId, replyId] of madeIn) {
+      const edits = local.get(`${replyId}\u0000${surfaceId}`)
+      if (edits) {
+        next.set(surfaceId, orcaUiMergeEdits(next.get(surfaceId), edits.base, edits.patches))
+      }
+    }
+    return next
+  }, [local, madeIn, saved.states])
   const withEdits = useMemo(
     () =>
       merged.size === 0
@@ -119,17 +126,14 @@ export function MobileNativeChatMedia({
   )
   const { write } = saved
   const edit = useCallback(
-    (surfaceId: string, base: number, dataModel: OrcaUiObject, changed: string[]) => {
-      setLocal((current) => ({
-        source,
-        states: new Map(current.source === source ? current.states : []).set(surfaceId, {
-          base,
-          dataModel
-        })
-      }))
-      write(surfaceId, base, dataModel, changed)
+    (surfaceId: string, base: number, patch: Record<string, OrcaUiJson>) => {
+      const key = `${madeIn.get(surfaceId) ?? ''}\u0000${surfaceId}`
+      setLocal((current) =>
+        new Map(current).set(key, orcaUiMergeEdits(current.get(key), base, patch))
+      )
+      write(surfaceId, base, patch)
     },
-    [source, write]
+    [madeIn, write]
   )
   const fileArrived = useCallback(() => setFileRevision((revision) => revision + 1), [])
   const cards = useMemo(

@@ -15,6 +15,7 @@ import {
   isOrcaUiObject,
   orcaUiGetAt,
   orcaUiPointerSegments,
+  orcaUiResolvePath,
   orcaUiSetAt,
   type OrcaUiJson,
   type OrcaUiObject
@@ -33,8 +34,42 @@ export type OrcaUiSurface = {
   deleted: boolean
 }
 
-/** The person's edits to a surface's data, made when the agent's messages had reached `base`. */
-export type OrcaUiSavedState = { base: number; dataModel: OrcaUiObject }
+/** The person's edits to a surface: each value by the pointer it was written at, made when the
+ *  agent's messages had reached `base`. Saved as edits, not a copy of the data, so two devices editing
+ *  different fields both keep theirs and a large agent data model never rides along. */
+export type OrcaUiSavedState = { base: number; patches: Readonly<Record<string, OrcaUiJson>> }
+
+/** Most edited fields one surface keeps. */
+export const ORCA_UI_MAX_PATCHES = 64
+
+/** Later edits win: on the same agent messages they merge field by field; newer messages replace. */
+export function orcaUiMergeEdits(
+  current: OrcaUiSavedState | undefined,
+  base: number,
+  patches: Readonly<Record<string, OrcaUiJson>>
+): OrcaUiSavedState {
+  if (current && current.base > base) {
+    return current
+  }
+  return current && current.base === base
+    ? { base, patches: { ...current.patches, ...patches } }
+    : { base, patches }
+}
+
+/** The surface's data with the person's edits written over it. */
+export function orcaUiWithPatches(
+  dataModel: OrcaUiObject,
+  patches: Readonly<Record<string, OrcaUiJson>>
+): OrcaUiObject {
+  let next: OrcaUiJson | undefined = dataModel
+  for (const [pointer, value] of Object.entries(patches).slice(0, ORCA_UI_MAX_PATCHES)) {
+    const segments = orcaUiPointerSegments(pointer)
+    if (segments && segments.length > 0) {
+      next = orcaUiSetAt(next, segments, value)
+    }
+  }
+  return isOrcaUiObject(next) ? next : dataModel
+}
 
 export type OrcaUiSurfaces = Map<string, OrcaUiSurface>
 
@@ -153,7 +188,7 @@ function restore(
 ): OrcaUiSurface {
   const state = saved.get(surface.surfaceId)
   return state && state.base === surface.revision
-    ? { ...surface, dataModel: state.dataModel }
+    ? { ...surface, dataModel: orcaUiWithPatches(surface.dataModel, state.patches) }
     : surface
 }
 
@@ -173,42 +208,41 @@ export const ORCA_UI_MAX_EXPANDED_COMPONENTS = 1500
  */
 export function orcaUiExpandedSize(surface: OrcaUiSurface): number {
   const limit = ORCA_UI_MAX_EXPANDED_COMPONENTS + 1
-  const sizes = new Map<string, number>()
-  const visiting = new Set<string>()
-  const size = (id: string): number => {
-    const known = sizes.get(id)
-    if (known !== undefined) {
-      return known
-    }
+  const ancestors = new Set<string>()
+  let total = 0
+  // Walks the tree the renderers draw (templates read their own item's scope), stopping at the
+  // limit. A component that contains itself would draw without end, so it counts as over.
+  const visit = (id: string, base: readonly string[]): void => {
     const component = surface.components.get(id)
-    if (!component || visiting.has(id)) {
-      return 0
+    if (!component || total >= limit) {
+      return
     }
-    visiting.add(id)
-    let total = 1
+    if (ancestors.has(id)) {
+      total = limit
+      return
+    }
+    total += 1
+    ancestors.add(id)
     const children = component.children
-    if (isOrcaUiObject(children) && typeof children.componentId === 'string') {
-      const segments =
-        typeof children.path === 'string' ? orcaUiPointerSegments(children.path) : null
+    const template =
+      isOrcaUiObject(children) && typeof children.componentId === 'string' ? children : null
+    if (template && typeof template.path === 'string') {
+      const segments = orcaUiResolvePath(base, template.path)
       const items = segments ? orcaUiGetAt(surface.dataModel, segments) : undefined
-      // A relative template path is read per item at draw time: count the most a list may draw.
-      const count = Array.isArray(items) ? Math.min(items.length, 200) : 200
-      total += count * size(children.componentId)
+      const count = Array.isArray(items) ? Math.min(items.length, 200) : 0
+      for (let index = 0; index < count && total < limit; index += 1) {
+        visit(template.componentId as string, [...(segments ?? []), String(index)])
+      }
     }
     for (const child of orcaUiChildIds(component)) {
-      if (total > limit) {
-        break
-      }
-      if (!(isOrcaUiObject(children) && child === children.componentId)) {
-        total += size(child)
+      if (child !== template?.componentId) {
+        visit(child, base)
       }
     }
-    visiting.delete(id)
-    const capped = Math.min(total, limit)
-    sizes.set(id, capped)
-    return capped
+    ancestors.delete(id)
   }
-  return size('root')
+  visit('root', [])
+  return Math.min(total, limit)
 }
 
 /** What a finished surface can't draw: a missing root or child, a cycle, a component Orca lacks. */

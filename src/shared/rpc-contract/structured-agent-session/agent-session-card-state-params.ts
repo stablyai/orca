@@ -19,11 +19,11 @@ export const WriteCardStateParams = lazyZodSchema(() =>
       itemId: z.string().min(1).max(512),
       /** How many of the agent's messages built the surface when this edit was made. */
       base: z.number().int().min(1).max(100_000),
-      dataModel: z
-        .record(z.string(), z.unknown())
-        .refine((value) => JSON.stringify(value).length <= 16 * 1024, 'Card state is over 16 KB'),
-      /** JSON Pointers this edit wrote; merged field by field into another device's edits. */
-      changed: z.array(z.string().max(512)).max(64)
+      /** The values this edit wrote, by JSON Pointer; the host merges them into what it has. */
+      patches: z
+        .record(z.string().max(512), z.unknown())
+        .refine((value) => Object.keys(value).length <= 64, 'Too many edited fields')
+        .refine((value) => JSON.stringify(value).length <= 16 * 1024, 'Card edits are over 16 KB')
     })
     .strict()
 )
@@ -31,7 +31,7 @@ export const WriteCardStateParams = lazyZodSchema(() =>
 export type AgentSessionCardState = {
   surfaceId: string
   base: number
-  dataModel: Record<string, unknown>
+  patches: Record<string, unknown>
 }
 
 export type AgentSessionReadCardStatesResult =

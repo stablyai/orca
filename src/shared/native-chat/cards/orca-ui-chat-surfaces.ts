@@ -4,7 +4,7 @@
 import { ORCA_UI_FILE_MAX_LENGTH, parseOrcaUiBlock } from './orca-ui-block'
 import { orcaUiMessageSurfaceId, type OrcaUiMessage } from './orca-ui-catalog'
 import { orcaUiBlocksOf } from './orca-ui-fence'
-import type { OrcaUiObject } from './orca-ui-data-model'
+import type { OrcaUiJson } from './orca-ui-data-model'
 import type { NativeChatMessage } from '../native-chat-types'
 import { applyOrcaUiMessages, type OrcaUiSavedState, type OrcaUiSurfaces } from './orca-ui-surface'
 
@@ -119,7 +119,12 @@ export function orcaUiBlockSurfaceIds(messages: readonly OrcaUiMessage[]): strin
 
 /** The person's saved edits, keyed by surface, as the host returns them. */
 export function orcaUiSavedStates(
-  rows: readonly { surfaceId: string; base: number; dataModel: OrcaUiObject }[]
+  rows: readonly { surfaceId: string; base: number; patches: Record<string, unknown> }[]
 ): Map<string, OrcaUiSavedState> {
-  return new Map(rows.map((row) => [row.surfaceId, { base: row.base, dataModel: row.dataModel }]))
+  return new Map(
+    rows.map((row) => [
+      row.surfaceId,
+      { base: row.base, patches: row.patches as Record<string, OrcaUiJson> }
+    ])
+  )
 }

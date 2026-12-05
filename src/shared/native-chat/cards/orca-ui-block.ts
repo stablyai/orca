@@ -115,6 +115,27 @@ function isComponentLike(value: unknown): value is OrcaUiComponent {
   )
 }
 
+// A streamed card's finished components are checked again on every delta: remember the verdicts.
+const componentVerdicts = new Map<string, boolean>()
+
+function isValidComponent(component: OrcaUiComponent): boolean {
+  const key = JSON.stringify(component)
+  let valid = componentVerdicts.get(key)
+  if (valid === undefined) {
+    valid =
+      'message' in
+      validateOrcaUiMessage(
+        { version: '1.0', updateComponents: { surfaceId: 'x', components: [component] } },
+        0
+      )
+    if (componentVerdicts.size >= 512) {
+      componentVerdicts.clear()
+    }
+    componentVerdicts.set(key, valid)
+  }
+  return valid
+}
+
 /** The complete, valid parts of a message the stream cut off, so a card grows as it streams. */
 function salvage(raw: unknown, done: (value: object) => boolean): OrcaUiMessage | null {
   if (typeof raw !== 'object' || raw === null) {
@@ -126,14 +147,7 @@ function salvage(raw: unknown, done: (value: object) => boolean): OrcaUiMessage 
     return null
   }
   const components = (Array.isArray(body.components) ? body.components : []).filter(
-    (entry: unknown, index: number) =>
-      isComponentLike(entry) &&
-      done(entry) &&
-      'message' in
-        validateOrcaUiMessage(
-          { version: '1.0', updateComponents: { surfaceId: 'x', components: [entry] } },
-          index
-        )
+    (entry: unknown) => isComponentLike(entry) && done(entry) && isValidComponent(entry)
   ) as OrcaUiComponent[]
   if (record.createSurface) {
     const dataModel = body.dataModel
@@ -155,9 +169,20 @@ function salvage(raw: unknown, done: (value: object) => boolean): OrcaUiMessage 
 }
 
 // The same text is parsed by the chat's fold and by the block drawing it, and again on every redraw
-// while a reply streams: recent results are kept by their text.
+// while a reply streams: recent results are kept by a hash of their text, which isn't retained.
 const recent = new Map<string, OrcaUiBlock>()
 const RECENT_LIMIT = 32
+
+function textKey(text: string): string {
+  let a = 0x811c9dc5
+  let b = 0x01000193
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    a = Math.imul(a ^ code, 0x01000193)
+    b = Math.imul(b ^ code, 0x5bd1e995) + index
+  }
+  return `${text.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`
+}
 
 /** Reads a block. Streaming shows only what's complete and never reports problems yet. */
 export function parseOrcaUiBlock(
@@ -165,12 +190,14 @@ export function parseOrcaUiBlock(
   final: boolean,
   maxLength = ORCA_UI_BLOCK_MAX_LENGTH
 ): OrcaUiBlock {
-  const key = `${final ? 1 : 0}${maxLength}:${source}`
+  // Renderers may hand over the fence with a trailing newline the fold's own scan drops.
+  const text = source.trimEnd()
+  const key = `${final ? 1 : 0}${maxLength}:${textKey(text)}`
   const hit = recent.get(key)
   if (hit) {
     return hit
   }
-  const block = parseUncached(source, final, maxLength)
+  const block = parseUncached(text, final, maxLength)
   if (recent.size >= RECENT_LIMIT) {
     recent.delete(recent.keys().next().value as string)
   }

@@ -48,24 +48,29 @@ export function orcaUiTurnIssues(
       applyOrcaUiMessages(surfaces, parseOrcaUiBlock(source, true, maxLength).messages)
     }
   }
-  const found: OrcaUiBlockIssues[] = []
+  const found = new Map<number, OrcaUiIssue[]>()
+  const add = (block: number, issues: readonly OrcaUiIssue[]): void => {
+    if (issues.length > 0) {
+      found.set(block, [...(found.get(block) ?? []), ...issues])
+    }
+  }
+  // Each surface's last block in the turn: a card may take several blocks to finish, so whether
+  // it can draw is judged once the turn is over, against the block that left it that way.
+  const lastBlock = new Map<string, number>()
   let block = 0
   for (const text of turnReplies) {
     for (const { source, maxLength, file } of blockSources(text, readFile)) {
       block += 1
       if (file !== undefined && source === '') {
-        found.push({
-          block,
-          issues: [
-            {
-              code: 'VALIDATION_FAILED',
-              surfaceId: '',
-              path: '/',
-              message: `${file} can't be read from ORCA_CHAT_SCRATCH_DIR (missing, not a file, or over 512 KB)`,
-              messageIndex: null
-            }
-          ]
-        })
+        add(block, [
+          {
+            code: 'VALIDATION_FAILED',
+            surfaceId: '',
+            path: '/',
+            message: `${file} can't be read from ORCA_CHAT_SCRATCH_DIR (missing, not a file, or over 512 KB)`,
+            messageIndex: null
+          }
+        ])
         continue
       }
       const parsed = parseOrcaUiBlock(source, true, maxLength)
@@ -75,22 +80,32 @@ export function orcaUiTurnIssues(
           !issue.path.endsWith('/surfaceId') ||
           surfaces.has(issue.surfaceId)
       )
-      const touched = new Set(parsed.messages.map(orcaUiMessageSurfaceId))
-      const integrity = [...touched].flatMap((surfaceId) => {
-        const surface = surfaces.get(surfaceId)
-        return surface ? orcaUiSurfaceIssues(surface) : []
-      })
-      const issues = [...parsed.issues, ...applied, ...integrity].filter(
-        (issue, index, all) =>
-          all.findIndex((other) => other.path === issue.path && other.message === issue.message) ===
-          index
-      )
-      if (issues.length > 0) {
-        found.push({ block, issues })
+      add(block, [...parsed.issues, ...applied])
+      for (const message of parsed.messages) {
+        lastBlock.set(orcaUiMessageSurfaceId(message), block)
       }
     }
   }
-  return found
+  for (const [surfaceId, at] of lastBlock) {
+    const surface = surfaces.get(surfaceId)
+    add(at, surface ? orcaUiSurfaceIssues(surface) : [])
+  }
+  return [...found]
+    .sort(([a], [b]) => a - b)
+    .map(([at, issues]) => {
+      const seen = new Set<string>()
+      return {
+        block: at,
+        issues: issues.filter((issue) => {
+          const key = `${issue.surfaceId}\u0000${issue.path}\u0000${issue.message}`
+          if (seen.has(key)) {
+            return false
+          }
+          seen.add(key)
+          return true
+        })
+      }
+    })
 }
 
 /** The one note sent back for a turn's broken cards. */

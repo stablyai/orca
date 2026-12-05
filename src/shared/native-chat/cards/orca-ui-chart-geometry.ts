@@ -206,10 +206,14 @@ export function orcaUiChartInput(component: OrcaUiComponent, scope: OrcaUiScope)
       }
     ]
   })
+  // Every drawer (the shapes and the screen-reader table) works from these capped lists.
   return {
     chartType,
-    labels: resolveOrcaUiStringList(component.labels, scope),
-    series,
+    labels: resolveOrcaUiStringList(component.labels, scope).slice(0, ORCA_UI_CHART_MAX_POINTS),
+    series: series.slice(0, 5).map((entry) => ({
+      ...entry,
+      values: entry.values.slice(0, ORCA_UI_CHART_MAX_POINTS)
+    })),
     stacked: component.stacked === true
   }
 }

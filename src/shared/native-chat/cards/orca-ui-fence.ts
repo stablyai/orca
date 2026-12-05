@@ -3,6 +3,8 @@
 
 import { parseNativeChatCardDirectiveLine } from '../visuals/native-chat-visual-directive'
 
+/** The A2UI version this chat speaks (a2ui.org/specification/v1_0). */
+export const ORCA_UI_PROTOCOL_VERSION = '1.0'
 export const ORCA_UI_FENCE_LANGUAGE = 'orca-ui'
 export const ORCA_UI_ACTION_FENCE_LANGUAGE = 'orca-ui-action'
 /** Cards per message, like visuals: bounds parse and render work in one reply. */
@@ -55,7 +57,7 @@ function walkFences(
       if (closes(fence, line)) {
         onFence(fence, true, index)
         fence = null
-      } else {
+      } else if (fence.language === ORCA_UI_FENCE_LANGUAGE) {
         fence.lines.push(dedent(line, fence.indent))
       }
       return
@@ -87,18 +89,24 @@ export function orcaUiBlocksOf(text: string): OrcaUiTextBlock[] {
   walkFences(
     text,
     (fence, closed) => {
-      if (fence.language === ORCA_UI_FENCE_LANGUAGE) {
+      if (
+        fence.language === ORCA_UI_FENCE_LANGUAGE &&
+        blocks.length < ORCA_UI_MAX_BLOCKS_PER_MESSAGE
+      ) {
         blocks.push({ kind: 'inline', source: fence.lines.join('\n'), closed })
       }
     },
     (line) => {
-      const directive = parseNativeChatCardDirectiveLine(line)
+      const directive =
+        blocks.length < ORCA_UI_MAX_BLOCKS_PER_MESSAGE && line.includes('::orca-ui{')
+          ? parseNativeChatCardDirectiveLine(line)
+          : null
       if (directive) {
         blocks.push({ kind: 'file', file: directive.file })
       }
     }
   )
-  return blocks.slice(0, ORCA_UI_MAX_BLOCKS_PER_MESSAGE)
+  return blocks
 }
 
 /** The text with ```orca-ui and ```orca-ui-action fences removed, for previews, copy and replies. */

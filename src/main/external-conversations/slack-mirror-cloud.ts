@@ -1,4 +1,5 @@
 // The Slack mirror's calls to Orca Cloud, and what of a person's message they carry.
+import { parseOrcaUiActionMessage } from '../../shared/native-chat/cards/orca-ui-action-message'
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import * as z from 'zod'
@@ -45,7 +46,9 @@ export function slackMirrorContent(body: AgentJournalMessageItem): {
     if (block.type === 'image-ref' && block.path) {
       paths.push(block.path)
     } else if (block.type === 'text' && block.text) {
-      const parts = nativeChatTextAttachmentParts(block.text, true)
+      // A card click's action is for the agent: the thread gets only its line.
+      const text = parseOrcaUiActionMessage(block.text)?.line ?? block.text
+      const parts = nativeChatTextAttachmentParts(text, true)
       words.push(
         parts
           .map((part) => {

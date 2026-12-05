@@ -1,7 +1,7 @@
 // A ```orca-ui block (or a card file) drawn as native React Native cards in the phone chat. Each
 // surface it touches shows the chat's latest state for it; problems show as a compact error card.
 
-import { Component, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Component, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { TriangleAlert } from 'lucide-react-native'
 import {
@@ -147,7 +147,9 @@ function SurfaceView({
         const written = orcaUiSetAt(data, segments, value)
         const next = isOrcaUiObject(written) ? written : {}
         if (cards) {
-          cards.edit(surface.surfaceId, surface.revision, next, [orcaUiPointer(segments)])
+          cards.edit(surface.surfaceId, surface.revision, {
+            [orcaUiPointer(segments)]: value ?? null
+          })
         } else {
           setOwn({ revision: surface.revision, data: next })
         }
@@ -287,28 +289,31 @@ export function MobileNativeChatCardBlock({
 export function MobileNativeChatCardFileBlock({ file }: { file: string }): React.JSX.Element {
   const t = useMobileTranslation()
   const cards = useMobileNativeChatCards()
+  const cardsRef = useRef(cards)
+  cardsRef.current = cards
   const visualSource = useContext(MobileNativeChatCardFileSourceContext)
   const cached = visualSource ? cachedMobileNativeChatVisual(visualSource, file)?.html : undefined
   const [read, setRead] = useState<{ file: string; html: string | null } | null>(null)
+  // Read once per file while shown; what came back stays with this card after the cache drops it.
   useEffect(() => {
-    if (!visualSource || cached !== undefined) {
+    if (!visualSource || cachedMobileNativeChatVisual(visualSource, file)) {
       return
     }
     let live = true
-    // Read when shown, through the visuals' bounded cache; a failure is kept on this mount only.
     void readMobileNativeChatVisual(visualSource, file).then((result) => {
       if (live) {
         setRead({ file, html: result.kind === 'ready' ? result.html : null })
         if (result.kind === 'ready') {
-          cards?.fileArrived()
+          cardsRef.current?.fileArrived()
         }
       }
     })
     return () => {
       live = false
     }
-  }, [cached, cards, file, visualSource])
-  const contents = cached ?? (read?.file === file ? read.html : visualSource ? undefined : null)
+  }, [file, visualSource])
+  const contents =
+    (read?.file === file ? read.html : undefined) ?? cached ?? (visualSource ? undefined : null)
   if (contents === undefined) {
     return <Loading />
   }

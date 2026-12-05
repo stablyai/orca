@@ -51,13 +51,18 @@ export function protectMobileMarkdownVisualLines(raw: string): MobileMarkdownVis
   const code = mobileMarkdownCodeLines(normalized)
   const directives: NativeChatVisualDirective[] = []
   const cards: NativeChatDirectiveBotCard[] = []
+  let cardFiles = 0
   const next = normalized.split('\n').map((line, index) => {
     if (code.has(index)) {
       return line
     }
     // A card file line becomes a fence naming the file, which the markdown draws as the card.
-    const cardFile = parseNativeChatCardDirectiveLine(line)?.file
+    const cardFile =
+      cardFiles < NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
+        ? parseNativeChatCardDirectiveLine(line)?.file
+        : undefined
     if (cardFile) {
+      cardFiles += 1
       return `\n\`\`\`${ORCA_UI_FILE_FENCE_LANGUAGE}\n${cardFile}\n\`\`\`\n`
     }
     const card = nativeChatBotDirectiveCardOf(line)

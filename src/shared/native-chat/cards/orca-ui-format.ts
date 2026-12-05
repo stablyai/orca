@@ -76,7 +76,11 @@ export function orcaUiRegexTest(pattern: string, value: string): boolean | null 
     return null
   }
   try {
-    return new RegExp(pattern, 'u').test([...value].slice(0, MAX_REGEX_INPUT).join(''))
+    return new RegExp(pattern, 'u').test(
+      Array.from(value.slice(0, MAX_REGEX_INPUT * 2))
+        .slice(0, MAX_REGEX_INPUT)
+        .join('')
+    )
   } catch {
     return null
   }

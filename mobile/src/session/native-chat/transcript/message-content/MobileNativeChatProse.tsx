@@ -33,11 +33,12 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
  *  text the message keeps for copy. */
 export function userProseText(
-  message: Pick<NativeChatMessage, 'drawnMarkdown'>,
+  message: Pick<NativeChatMessage, 'drawnMarkdown' | 'asker'>,
   text: string
 ): { text: string; slackMentions?: true } {
+  // A card click's line shows; its action is for the agent. Only the person's own messages.
   return message.drawnMarkdown === undefined
-    ? { text: parseOrcaUiActionMessage(text)?.line ?? text }
+    ? { text: (message.asker ? null : parseOrcaUiActionMessage(text)?.line) ?? text }
     : { text: message.drawnMarkdown, slackMentions: true }
 }
 

@@ -244,8 +244,7 @@ export function applyJournalSqlMaintenance(
     case 'connector-replies-retry-hold':
       return holdJournalConnectorRepliesForRetry(db, operation.rows) > 0
     case 'card-state-write':
-      writeJournalCardState(db, operation.write)
-      return true
+      return writeJournalCardState(db, operation.write)
     case 'import-page':
       return insertJournalDomainImportPage(db, operation.target, operation.page)
     case 'import-finish':

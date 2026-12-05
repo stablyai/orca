@@ -2,8 +2,10 @@
 // components, as zod schemas that mirror the spec's JSON Schema strictness.
 
 import * as z from 'zod'
+import { ORCA_UI_PROTOCOL_VERSION } from './orca-ui-fence'
 import { ORCA_UI_CATALOG_ID, OrcaUiMetadata, orcaUiComponentSchema } from './orca-ui-components'
 
+export { ORCA_UI_PROTOCOL_VERSION } from './orca-ui-fence'
 export {
   A2UI_BASIC_CATALOG_ID,
   ORCA_UI_CATALOG_ID,
@@ -11,8 +13,6 @@ export {
   isOrcaUiCatalogId,
   orcaUiChildIds
 } from './orca-ui-components'
-
-export const ORCA_UI_PROTOCOL_VERSION = '1.0'
 
 const Component = z
   .looseObject({ id: z.string(), component: z.string() })

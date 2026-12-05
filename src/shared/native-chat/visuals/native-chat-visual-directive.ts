@@ -233,8 +233,11 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
     .join('\n')
 }
 
-// Native card blocks and the action a card click sends: dropped whole from plain text.
-const CARD_FENCE_INFO = /^ {0,3}(?:`{3,}|~{3,})[ \t]*orca-ui(?:-action)?[ \t]*$/
+// Native card blocks and the action a card click sends: dropped whole from plain text. Read as the
+// card renderer reads them (any indent, the info string's first word), so what draws as a card
+// never leaks into a preview as JSON.
+const CARD_FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})[ \t]*orca-ui(?:-action)?(?:[ \t][^`]*)?$/
+const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/
 
 /** Remove visual, webhook and card directives and card fences for plain-text previews/copy/notifications. Preserve other fenced code and surrounding indentation/spacing. */
 export function withoutNativeChatVisualDirectiveLines(text: string): string {
@@ -243,7 +246,7 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
     return text
   }
   let fence: string | null = null
-  let cardFence = false
+  let cardFence: string | null = null
   let skipBlank = false
   const kept: string[] = []
   for (const line of text.split('\n')) {
@@ -255,15 +258,22 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       continue
     }
     skipBlank = false
-    const inCard: boolean = cardFence || (fence === null && CARD_FENCE_INFO.test(bare))
-    const step = fenceStep(fence, bare)
-    fence = step.fence
-    cardFence = inCard && fence !== null
-    if (inCard) {
-      // The whole card fence goes, with the blank line after it, like a directive line.
-      skipBlank = fence === null
+    if (cardFence) {
+      const closer = FENCE_LINE.exec(bare)?.[1]
+      if (closer && closer[0] === cardFence[0] && closer.length >= cardFence.length) {
+        cardFence = null
+        // The blank line after the block goes with it, like a directive line's.
+        skipBlank = true
+      }
       continue
     }
+    const opener = fence === null ? CARD_FENCE_OPEN.exec(bare)?.[1] : undefined
+    if (opener) {
+      cardFence = opener
+      continue
+    }
+    const step = fenceStep(fence, bare)
+    fence = step.fence
     if (step.code) {
       kept.push(line)
       continue

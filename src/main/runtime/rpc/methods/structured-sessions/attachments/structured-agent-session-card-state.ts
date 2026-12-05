@@ -19,7 +19,7 @@ export const STRUCTURED_AGENT_SESSION_CARD_STATE_METHODS = [
       const rows = await host.deps.store.cardStates().read(params.sessionId, params.surfaceIds)
       return {
         ok: true,
-        states: rows.map(({ surfaceId, base, dataModel }) => ({ surfaceId, base, dataModel }))
+        states: rows.map(({ surfaceId, base, patches }) => ({ surfaceId, base, patches }))
       }
     }
   }),

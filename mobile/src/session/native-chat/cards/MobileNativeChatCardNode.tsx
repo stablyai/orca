@@ -33,6 +33,7 @@ import {
 import { MobileNativeChatCardChart } from './MobileNativeChatCardChart'
 
 const MAX_DEPTH = 24
+const NO_ANCESTORS: ReadonlySet<string> = new Set()
 
 const JUSTIFY: Record<string, ViewStyle['justifyContent']> = {
   start: 'flex-start',
@@ -50,9 +51,15 @@ const ALIGN: Record<string, ViewStyle['alignItems']> = {
   stretch: 'stretch'
 }
 
-type Props = { component: OrcaUiComponent; scope: OrcaUiScope; depth: number }
+type Props = {
+  component: OrcaUiComponent
+  scope: OrcaUiScope
+  depth: number
+  /** The ids above: a component that contains itself stops there, not at the depth cap. */
+  ancestors: ReadonlySet<string>
+}
 
-function Children({ component, scope, depth }: Props): React.JSX.Element {
+function Children({ component, scope, depth, ancestors }: Props): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
   const horizontal =
     component.component === 'Row' ||
@@ -64,7 +71,13 @@ function Children({ component, scope, depth }: Props): React.JSX.Element {
     ...(typeof component.align === 'string' ? { alignItems: ALIGN[component.align] } : {})
   }
   const children = orcaUiChildren(component.children, scope).map((child) => (
-    <MobileNativeChatCardNode key={child.key} id={child.id} scope={child.scope} depth={depth + 1} />
+    <MobileNativeChatCardNode
+      key={child.key}
+      id={child.id}
+      scope={child.scope}
+      depth={depth + 1}
+      ancestors={ancestors}
+    />
   ))
   if (component.component === 'List' && horizontal) {
     return (
@@ -80,7 +93,7 @@ function Children({ component, scope, depth }: Props): React.JSX.Element {
   return <View style={[horizontal ? styles.row : styles.column, layout]}>{children}</View>
 }
 
-function Tabs({ component, scope, depth }: Props): React.JSX.Element {
+function Tabs({ component, scope, depth, ancestors }: Props): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
   const [active, setActive] = useState(0)
   const tabs = (Array.isArray(component.tabs) ? component.tabs : []).flatMap((tab) =>
@@ -104,14 +117,21 @@ function Tabs({ component, scope, depth }: Props): React.JSX.Element {
           </Pressable>
         ))}
       </View>
-      {shown ? <MobileNativeChatCardNode id={shown.child} scope={scope} depth={depth + 1} /> : null}
+      {shown ? (
+        <MobileNativeChatCardNode
+          id={shown.child}
+          scope={scope}
+          depth={depth + 1}
+          ancestors={ancestors}
+        />
+      ) : null}
     </View>
   )
 }
 
 function Content(props: Props): React.JSX.Element | null {
   const styles = useThemedStyles(cardStyles)
-  const { component, scope, depth } = props
+  const { component, scope, depth, ancestors } = props
   const leaf = { component, scope }
   switch (component.component) {
     case 'Row':
@@ -122,7 +142,12 @@ function Content(props: Props): React.JSX.Element | null {
       return (
         <View style={depth === 0 ? styles.card : styles.nestedCard}>
           {typeof component.child === 'string' ? (
-            <MobileNativeChatCardNode id={component.child} scope={scope} depth={depth + 1} />
+            <MobileNativeChatCardNode
+              id={component.child}
+              scope={scope}
+              depth={depth + 1}
+              ancestors={ancestors}
+            />
           ) : null}
         </View>
       )
@@ -166,11 +191,13 @@ function Content(props: Props): React.JSX.Element | null {
 export function MobileNativeChatCardNode({
   id,
   scope,
-  depth = 0
+  depth = 0,
+  ancestors = NO_ANCESTORS
 }: {
   id: string
   scope: OrcaUiScope
   depth?: number
+  ancestors?: ReadonlySet<string>
 }): React.JSX.Element | null {
   const styles = useThemedStyles(cardStyles)
   const render = useMobileNativeChatCardRender()
@@ -178,7 +205,7 @@ export function MobileNativeChatCardNode({
   if (!component) {
     return render.streaming ? <View style={styles.placeholder} /> : null
   }
-  if (depth > MAX_DEPTH) {
+  if (depth > MAX_DEPTH || ancestors.has(id)) {
     return null
   }
   const accessibility = isOrcaUiObject(component['@accessibility'])
@@ -186,7 +213,14 @@ export function MobileNativeChatCardNode({
     : null
   const weight =
     typeof component.weight === 'number' && component.weight > 0 ? component.weight : null
-  const content = <Content component={component} scope={scope} depth={depth} />
+  const content = (
+    <Content
+      component={component}
+      scope={scope}
+      depth={depth}
+      ancestors={new Set(ancestors).add(id)}
+    />
+  )
   if (!accessibility && weight === null) {
     return content
   }

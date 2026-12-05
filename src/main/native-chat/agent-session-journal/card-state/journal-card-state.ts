@@ -1,15 +1,8 @@
 import type Database from '../../../sqlite/sync-database'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
-import {
-  orcaUiGetAt,
-  orcaUiPointerSegments,
-  orcaUiSetAt,
-  type OrcaUiJson,
-  type OrcaUiObject
-} from '../../../../shared/native-chat/cards/orca-ui-data-model'
 
-// A chat's card edits (design: native ```orca-ui cards): one row per surface, the data model the
-// person left it at and the agent message count it was made on. Created without a user_version
+// A chat's card edits (design: native ```orca-ui cards): one row per surface, the values the person
+// wrote by pointer and the agent message count they were made on. Created without a user_version
 // change, so an older build never reads it; its trigger drops a surface with the reply that made it,
 // and a write lands only while that reply exists, so no row outlives its chat.
 const JOURNAL_CARD_STATE_SCHEMA = `
@@ -28,24 +21,19 @@ BEGIN
   DELETE FROM journal_card_state WHERE session_id=OLD.session_id AND item_id=OLD.item_id;
 END;`
 
-/** Bounds one surface's saved state (the params refuse more), so a read of a page stays small. */
+/** Bounds one surface's saved edits after merging, so a read of a page stays small. */
 export const JOURNAL_CARD_STATE_MAX_JSON_BYTES = 16 * 1024
+const MAX_PATCHES = 64
 
 export type JournalCardStateRow = {
   surfaceId: string
   itemId: string
   base: number
-  dataModel: Record<string, unknown>
+  /** Values by JSON Pointer. */
+  patches: Record<string, unknown>
 }
 
-/** `changed`: the pointers this edit wrote. When the stored state was made on the same agent
- *  messages, only those are taken from `dataModel`, so two devices editing different fields of one
- *  card both keep their edits. */
-export type JournalCardStateWrite = JournalCardStateRow & {
-  sessionId: string
-  changed: readonly string[]
-  now: number
-}
+export type JournalCardStateWrite = JournalCardStateRow & { sessionId: string; now: number }
 
 export function ensureJournalCardStateTable(db: Database.Database): void {
   db.exec(JOURNAL_CARD_STATE_SCHEMA)
@@ -66,14 +54,14 @@ export function readJournalCardStates(
     )
     .all(sessionId, ...surfaceIds)
     .flatMap((row) => {
-      const dataModel = parseObject(String(row.data_json))
-      return dataModel
+      const patches = parseObject(String(row.data_json))
+      return patches
         ? [
             {
               surfaceId: String(row.surface_id),
               itemId: String(row.item_id),
               base: Number(row.base),
-              dataModel
+              patches
             }
           ]
         : []
@@ -91,31 +79,46 @@ function parseObject(json: string): Record<string, unknown> | null {
   }
 }
 
-/** Saves one surface's edits, merged into what another device saved on the same agent messages.
- *  Only while the reply that made the surface is still in the chat: a late write never outlives it. */
-export function writeJournalCardState(db: Database.Database, write: JournalCardStateWrite): void {
+/**
+ * Saves one surface's edits, merged into what another device saved on the same agent messages, so two
+ * devices editing different fields both keep theirs. An edit made on older agent messages than the
+ * stored one is stale and dropped. Writes land only while the reply that made the surface is in the
+ * chat, so no row outlives it. False when the merged edits would pass the size cap.
+ */
+export function writeJournalCardState(
+  db: Database.Database,
+  write: JournalCardStateWrite
+): boolean {
   const stored = db
     .prepare('SELECT base,data_json FROM journal_card_state WHERE session_id=? AND surface_id=?')
     .get(write.sessionId, write.surfaceId)
-  let dataModel: OrcaUiJson | undefined = write.dataModel as OrcaUiObject
-  const previous =
-    stored && Number(stored.base) === write.base ? parseObject(String(stored.data_json)) : null
-  if (previous) {
-    dataModel = previous as OrcaUiObject
-    for (const pointer of write.changed) {
-      const segments = orcaUiPointerSegments(pointer)
-      if (segments) {
-        dataModel = orcaUiSetAt(
-          dataModel,
-          segments,
-          orcaUiGetAt(write.dataModel as OrcaUiObject, segments) as OrcaUiJson | undefined
-        )
-      }
-    }
+  const storedBase = stored ? Number(stored.base) : 0
+  if (storedBase > write.base) {
+    return false
   }
+  const previous =
+    stored && storedBase === write.base ? parseObject(String(stored.data_json)) : null
+  const patches = { ...previous }
+  for (const [pointer, value] of Object.entries(write.patches)) {
+    Object.defineProperty(patches, pointer, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    })
+  }
+  const json = JSON.stringify(patches)
+  if (
+    Object.keys(patches).length > MAX_PATCHES ||
+    json.length > JOURNAL_CARD_STATE_MAX_JSON_BYTES
+  ) {
+    return false
+  }
+  // The item probe names the chat's current epoch, so it is one primary-key lookup.
   db.prepare(
     `INSERT INTO journal_card_state(session_id,surface_id,item_id,base,data_json,updated_at)
-      SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM journal_items WHERE session_id=? AND item_id=?)
+      SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM journal_items WHERE session_id=? AND
+        epoch=(SELECT epoch FROM journal_chat_state WHERE session_id=?) AND item_id=?)
       ON CONFLICT(session_id,surface_id) DO UPDATE SET item_id=excluded.item_id,
         base=excluded.base,data_json=excluded.data_json,updated_at=excluded.updated_at`
   ).run(
@@ -123,11 +126,13 @@ export function writeJournalCardState(db: Database.Database, write: JournalCardS
     write.surfaceId,
     write.itemId,
     write.base,
-    JSON.stringify(dataModel ?? {}),
+    json,
     write.now,
+    write.sessionId,
     write.sessionId,
     write.itemId
   )
+  return true
 }
 
 // Writes share one lane of their own on the writer worker; reads use the reader pool.
@@ -151,9 +156,9 @@ export class JournalSqlCardStates {
     if (this.db.readOnly) {
       return false
     }
-    await this.db.serialize(LANE, (writer) =>
+    const saved = await this.db.serialize(LANE, (writer) =>
       writer.maintain({ kind: 'card-state-write', write: { ...write, now: Date.now() } })
     )
-    return true
+    return saved === true
   }
 }

@@ -97,7 +97,7 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
       streaming={ctx.growing && !closed}
     />
   )
-  return mobileMarkdownFenceOf(node, key, ctx.growing, closed, ctx.renderImage, code) ?? code
+  return mobileMarkdownFenceOf(node, key, ctx, closed, code) ?? code
 }
 
 function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: number): ReactNode {

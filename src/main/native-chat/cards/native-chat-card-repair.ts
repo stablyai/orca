@@ -7,11 +7,7 @@ import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/ag
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { createStructuredAgentSessionOperationId } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  isOrcaUiRepairNote,
-  orcaUiRepairNote,
-  orcaUiTurnIssues
-} from '../../../shared/native-chat/cards/orca-ui-repair-note'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-host'
 import { endedChatTurnRow } from '../../external-conversations/external-conversation-turn-opener'
 import { orcaUiBlocksOf } from '../../../shared/native-chat/cards/orca-ui-fence'
@@ -33,34 +29,34 @@ function messageText(item: AgentJournalRenderItem, role: 'user' | 'assistant'): 
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
-/** The turn's replies when they hold cards, else null: the cheap check before any file read. */
-function nativeChatCardReplies(items: readonly AgentJournalRenderItem[]): string[] | null {
-  const replies = items.flatMap((item) => messageText(item, 'assistant') ?? [])
-  return replies.some((text) => text.includes('orca-ui')) ? replies : null
+/** The ended turn's opener and its replies, or null when no reply holds a card. The window can
+ *  hold the turn before it too, so only rows after this turn's own opener count. */
+function endedTurnCards(
+  items: readonly AgentJournalRenderItem[],
+  turnRow: AgentJournalRenderItem
+): { opener: AgentJournalRenderItem | null; replies: string[] } | null {
+  const openerId = readAgentJournalTurn(turnRow.body)?.userItemId
+  const before = items.filter((item) => item.sequence <= turnRow.sequence)
+  const opener =
+    (openerId ? items.find((item) => item.itemId === openerId) : undefined) ??
+    before.findLast((item) => messageText(item, 'user') !== null) ??
+    null
+  const replies = items
+    .filter((item) => !opener || item.sequence > opener.sequence)
+    .flatMap((item) => messageText(item, 'assistant') ?? [])
+  return replies.some((text) => text.includes('orca-ui')) ? { opener, replies } : null
 }
 
-/** The note for a turn's broken cards, or null when there's nothing to say or it mustn't be said. */
-function nativeChatCardRepairNoteFor(
-  items: readonly AgentJournalRenderItem[],
-  files: ReadonlyMap<string, string | null>
-): string | null {
-  const replies = nativeChatCardReplies(items)
-  if (!replies) {
-    return null
-  }
-  const opener = items.find((item) => messageText(item, 'user') !== null)
-  const openerBody = opener?.body
-  if (
-    opener &&
-    openerBody?.kind === 'message' &&
-    (openerBody.origin === 'connector' || isOrcaUiRepairNote(messageText(opener, 'user') ?? ''))
-  ) {
-    return null
-  }
-  // Updates naming a surface this turn didn't make are taken as aimed at earlier cards: reading the
-  // whole chat on every turn end would cost too much, and the chat itself shows a card it can't find.
-  const found = orcaUiTurnIssues(null, replies, (file) => files.get(file) ?? null)
-  return found.length > 0 ? orcaUiRepairNote(found) : null
+/** Whether the turn answered someone a note mustn't reach: a connector's message, or a repair note. */
+function openerIsExcluded(
+  opener: AgentJournalRenderItem | null,
+  isRepairNote: (text: string) => boolean
+): boolean {
+  const body = opener?.body
+  return (
+    body?.kind === 'message' &&
+    (body.origin === 'connector' || isRepairNote(messageText(opener!, 'user') ?? ''))
+  )
 }
 
 /** Sends a note only into an idle chat whose newest turn is still the one it's about. */
@@ -150,16 +146,22 @@ export function installNativeChatCardRepair(host: RepairHost): () => void {
           await host.journalReads(sessionId)
         ).operationWindow({ latestTurns: 1, turnShape: true, anchorsOnly: true, indexedOnly: true })
         const row = endedChatTurnRow(snapshot.items, turnId)
-        const replies = row ? nativeChatCardReplies(snapshot.items) : null
-        if (!row || !replies) {
+        const turn = row ? endedTurnCards(snapshot.items, row) : null
+        if (!row || !turn) {
           return
         }
-        const note = nativeChatCardRepairNoteFor(
-          snapshot.items,
-          await readCardFiles(host, sessionId, replies)
-        )
-        if (note) {
-          await sendNote(host, sessionId, row.itemId, note)
+        // Card validation loads only once a turn has a card, never at host start.
+        const { isOrcaUiRepairNote, orcaUiRepairNote, orcaUiTurnIssues } =
+          await import('../../../shared/native-chat/cards/orca-ui-repair-note')
+        if (openerIsExcluded(turn.opener, isOrcaUiRepairNote)) {
+          return
+        }
+        const files = await readCardFiles(host, sessionId, turn.replies)
+        // Updates naming a surface this turn didn't make are taken as aimed at earlier cards: reading
+        // the whole chat on every turn end would cost too much, and the chat shows a card it can't find.
+        const found = orcaUiTurnIssues(null, turn.replies, (file) => files.get(file) ?? null)
+        if (found.length > 0) {
+          await sendNote(host, sessionId, row.itemId, orcaUiRepairNote(found))
         }
       })().catch(() => undefined)
     }
