@@ -192,4 +192,79 @@ describe('BackendPortRpc', () => {
       vi.useRealTimers()
     }
   })
+
+  it('coalesces unacked event frames, deduplicates stale seqs, shares concurrent subscribes, and cleans up on close', async () => {
+    const [clientPort, serverPort] = createLinkedPorts()
+    const clientSent: unknown[] = []
+    const origPost = clientPort.postMessage.bind(clientPort)
+    clientPort.postMessage = (msg: unknown) => {
+      clientSent.push(msg)
+      origPost(msg)
+    }
+
+    const calls: string[] = []
+    const server = new BackendPortRpc(serverPort, 'inc-1', async (method, params) => {
+      calls.push(`${method}:${JSON.stringify(params)}`)
+      return null
+    })
+    const client = new BackendPortRpc(clientPort, 'desktop', async () => null, undefined, 'inc-1')
+
+    const seenA: { data: unknown; seq: number }[] = []
+    const seenB: { data: unknown; seq: number }[] = []
+    const [unsubA, unsubB] = await Promise.all([
+      client.subscribe('catalog', 'changed', (data, seq) => seenA.push({ data, seq })),
+      client.subscribe('catalog', 'changed', (data, seq) => seenB.push({ data, seq }))
+    ])
+    expect(calls).toEqual(['catalog.subscribe:{"event":"changed"}'])
+
+    const acksBeforeEvents = clientSent.filter(
+      (msg) => typeof msg === 'object' && msg !== null && 'ack' in msg
+    ).length
+
+    // Three synchronous emissions in one microtask coalesce to one latest-state frame.
+    server.emitEvent('catalog', 'changed', { rev: 1 })
+    server.emitEvent('catalog', 'changed', { rev: 2 })
+    server.emitEvent('catalog', 'changed', { rev: 3 })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+    expect(seenA).toEqual([{ data: { rev: 3 }, seq: 1 }])
+    expect(seenB).toEqual([{ data: { rev: 3 }, seq: 1 }])
+    // Events are never acked.
+    const acksAfterEvents = clientSent.filter(
+      (msg) => typeof msg === 'object' && msg !== null && 'ack' in msg
+    ).length
+    expect(acksAfterEvents).toBe(acksBeforeEvents)
+
+    // Stale or duplicate seq frames are ignored; a higher seq delivers.
+    serverPort.postMessage({ event: 'changed', channel: 'catalog', seq: 1, data: { rev: 0 } })
+    serverPort.postMessage({ event: 'changed', channel: 'catalog', seq: 2, data: { rev: 4 } })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(seenA).toEqual([
+      { data: { rev: 3 }, seq: 1 },
+      { data: { rev: 4 }, seq: 2 }
+    ])
+
+    // Unsubscribing one listener keeps the subscription active; unsubscribing the last sends unsubscribe.
+    unsubA()
+    expect(calls).toHaveLength(1)
+    unsubB()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(calls).toEqual([
+      'catalog.subscribe:{"event":"changed"}',
+      'catalog.unsubscribe:{"event":"changed"}'
+    ])
+
+    // Late event arriving after unsubscribe is dropped without closing the port.
+    server.emitEvent('catalog', 'changed', { rev: 5 })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await expect(client.call('catalog.ping')).resolves.toBeNull()
+
+    // Close rejects pending calls with backend_unavailable and drops queued coalesced events.
+    server.emitEvent('catalog', 'changed', { rev: 6 })
+    client.close()
+    await expect(client.call('catalog.ping')).rejects.toMatchObject({
+      code: 'backend_unavailable'
+    })
+    server.close()
+  })
 })
