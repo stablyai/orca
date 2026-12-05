@@ -6,10 +6,8 @@ import {
   type ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
-import {
-  connectorThreadNote,
-  type ConnectorMessageTiming
-} from '../../shared/connector-asker-prompt'
+import type { ConnectorMessageTiming } from '../../shared/connector-asker-prompt'
+import { connectorThreadNote } from '../../shared/connector-slack-thread-prompt'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { placeLaunchTarget } from './connector-places'
@@ -79,17 +77,16 @@ export type ThreadDelivery = Extract<
 const requestText = (delivery: RequestDelivery) =>
   delivery.kind === 'start' ? delivery.prompt : delivery.text
 
-function sentTiming(
-  delivery: RequestDelivery,
+function messageFacts(
+  { askedAt, expiresAt, mentioned, bareMention }: RequestDelivery,
   msLeft: (expiresAt: number) => number
-): { sent?: ConnectorMessageTiming } {
-  if (delivery.askedAt === undefined) {
-    return {}
+): { sent?: ConnectorMessageTiming; mentioned?: true } {
+  const addressed = mentioned || bareMention ? { mentioned: true as const } : {}
+  if (askedAt === undefined) {
+    return addressed
   }
-  const cloudNow = delivery.expiresAt - msLeft(delivery.expiresAt)
-  return {
-    sent: { askedAt: delivery.askedAt, waitedMs: Math.max(0, cloudNow - delivery.askedAt) }
-  }
+  const cloudNow = expiresAt - msLeft(expiresAt)
+  return { ...addressed, sent: { askedAt, waitedMs: Math.max(0, cloudNow - askedAt) } }
 }
 
 export function dispatchDelivery(
@@ -111,7 +108,7 @@ export function dispatchDelivery(
   const laterTexts = later.map((next) => ({
     text: next.text,
     ...(next.asker ? { asker: next.asker } : {}),
-    ...sentTiming(next, msLeft)
+    ...messageFacts(next, msLeft)
   }))
   const together = laterTexts.length > 0 ? { later: laterTexts } : {}
   const reply = outboxAccount
@@ -237,7 +234,7 @@ export function dispatchDelivery(
         prompt,
         ...(asker ? { asker } : {}),
         ...deliveryNote(delivery, inTurn, thread),
-        ...sentTiming(delivery, msLeft),
+        ...messageFacts(delivery, msLeft),
         ...together,
         ...reply
       }
@@ -258,7 +255,7 @@ export function dispatchDelivery(
         ...(asker ? { asker } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
         ...deliveryNote(delivery, inTurn),
-        ...sentTiming(delivery, msLeft),
+        ...messageFacts(delivery, msLeft),
         ...together,
         ...reply
       }

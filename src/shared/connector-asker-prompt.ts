@@ -15,6 +15,7 @@ import {
 import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
+import { slackAddressLine, slackThreadOf } from './connector-slack-thread-prompt'
 
 const PLACE_KINDS: Record<ConnectorAsker['place']['kind'], string> = {
   direct_message: 'direct message',
@@ -107,14 +108,6 @@ export function connectorAskerHeader(source: ConnectorSource, asker: ConnectorAs
   return `[Orca: ${CONNECTOR_SOURCE_NAMES[source]} · ${placeText(source, asker.place)} · from ${personText(source, asker)}${role}${via}]`
 }
 
-// A Slack message's ref as its thread's ref and the message's own ts; only source ids pass.
-function slackThreadOf(asker: ConnectorAsker): { thread: string; reply: boolean } | null {
-  const ref = /^(slack:[A-Z0-9]+:[A-Z0-9]+:(\d+\.\d+))(?::(\d+\.\d+))?$/.exec(
-    asker.messageRef ?? ''
-  )
-  return ref ? { thread: ref[1], reply: ref[3] !== undefined && ref[3] !== ref[2] } : null
-}
-
 // How the bot reads the whole thread where more was posted than its context carries.
 function threadReadCommand(source: ConnectorSource, asker: ConnectorAsker): string | null {
   if (source === 'slack') {
@@ -193,38 +186,15 @@ function earlierOwnParts(earlier: ConnectorEarlierOwn): string[] {
   ]
 }
 
-// A thread read costs the cloud a pass over the whole thread, so a started bot reads a few big
-// pages at most rather than paging back to the first post.
-const THREAD_READ_LIMIT = 100
-const THREAD_READS = 3
-
-/** Orca's note on a chat's first message when it was a reply partway through a Slack thread: where
- *  the thread is, and a bounded way to read it. What the cloud read of the thread can be partial or
- *  empty, and without this the bot can't tell it is in one. Where the `more` line already names the
- *  read, the note only bounds it. Null for a top-level post, a DM, or any other source. */
-export function connectorThreadNote(source: ConnectorSource, asker: ConnectorAsker): string | null {
-  const thread = source === 'slack' ? slackThreadOf(asker) : null
-  if (!thread?.reply) {
-    return null
-  }
-  const read = `\`orca slack read ${thread.thread} --limit ${THREAD_READ_LIMIT}\``
-  const bound = `It shows the newest ${THREAD_READ_LIMIT} messages, oldest first. Go further back, with the --before ref it ends with, only if the request needs older posts, and stop at ${THREAD_READS} reads in all; then say which part of the thread you didn't read.`
-  if (asker.context.some((item) => item.kind === 'more')) {
-    return `For the rest of the thread, add --limit ${THREAD_READ_LIMIT} to the read named above. ${bound}`
-  }
-  const given = asker.context.some(
-    (item) => item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
-  )
-  return given
-    ? `They wrote this in a thread. What's above is what Orca read of it, and it can leave posts out. If you need more of it, use ${read}. ${bound}`
-    : `They wrote this in a thread, and nothing of the thread before it reached you. Read it before you act, with ${read}. ${bound}`
-}
-
 /** When a message was sent and how long it waited to reach this machine (asleep or offline). */
 export type ConnectorMessageTiming = { askedAt: number; waitedMs: number }
 
 /** A later message from the same person, queued behind the first while the machine was away. */
-export type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
+export type ConnectorLaterMessage = {
+  asker?: ConnectorAsker
+  sent?: ConnectorMessageTiming
+  mentioned?: true
+}
 
 // Shorter waits than this read as live, and say nothing of when.
 export const CONNECTOR_LATE_MS = 60_000
@@ -274,25 +244,29 @@ export function connectorAskerPrompt(
   asker: ConnectorAsker,
   note?: string,
   // When it was sent, and the same person's later messages that waited with it: one turn reads all.
-  timing: { sent?: ConnectorMessageTiming; later?: readonly ConnectorLaterMessage[] } = {}
+  timing: ConnectorLaterMessage & { later?: readonly ConnectorLaterMessage[] } = {}
 ): string {
   const later = timing.later ?? []
   const together = later.length > 0
-  const message = (from: ConnectorAsker, sent: ConnectorMessageTiming | undefined) =>
-    [connectorSentLine(sent, together), MESSAGE_LABEL, fenceQuotedText(from.text)].filter(
-      (part): part is string => part !== null
-    )
+  const message = (from: ConnectorAsker, { sent, mentioned }: ConnectorLaterMessage) =>
+    [
+      connectorSentLine(sent, together),
+      source === 'slack' ? slackAddressLine(from, mentioned) : null,
+      MESSAGE_LABEL,
+      fenceQuotedText(from.text)
+    ].filter((part): part is string => part !== null)
   const prompt = [
     connectorAskerHeader(source, asker),
     NOTE,
     ...asker.context.map((item) => contextPart(source, asker, item)),
     ...(asker.earlierOwn ? earlierOwnParts(asker.earlierOwn) : []),
-    ...message(asker, timing.sent),
-    ...later.flatMap(({ asker: from, sent }) =>
-      from
-        ? [...from.context.map((item) => contextPart(source, from, item)), ...message(from, sent)]
+    ...message(asker, timing),
+    ...later.flatMap((entry) => {
+      const from = entry.asker
+      return from
+        ? [...from.context.map((item) => contextPart(source, from, item)), ...message(from, entry)]
         : []
-    )
+    })
   ].join('\n')
   const notes = [asker.note, note].filter(Boolean).join('\n\n')
   return notes ? `${prompt}\n\n${notes}` : prompt

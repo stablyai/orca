@@ -50,7 +50,7 @@ describe('ConnectorPollClient', () => {
     }
     const start = { ...base, kind: 'start', agent: 'claude', placeId, prompt: 'hi' }
     poll([
-      { ...start, deliveryId: 'd1', asker },
+      { ...start, deliveryId: 'd1', asker, mentioned: true },
       { ...base, deliveryId: 'd2', kind: 'send', text: 'more', asker },
       // From a newer cloud: a role this Orca can't name.
       { ...base, deliveryId: 'd3', kind: 'send', text: 'again', asker: { ...asker, role: 'admin' } }
@@ -62,6 +62,7 @@ describe('ConnectorPollClient', () => {
       prompt: 'hi',
       target: { kind: 'bot', botId: 'b1' },
       asker,
+      mentioned: true,
       later: [{ text: 'more', asker }]
     })
     expect(calls.carried.mock.calls.map((call) => call.slice(1, 3))).toEqual([['d2', 'more']])

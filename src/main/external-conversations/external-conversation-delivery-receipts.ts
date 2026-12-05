@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { ConnectorDeliveryResult } from '../../shared/connectors/connector-cloud-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   CONNECTOR_SOURCES,
@@ -123,18 +124,22 @@ export class DeliveryReceipts {
 
   /** A send whose words another delivery's turn carried: it settles as that delivery did, and its
    *  receipt records it, so a resend replays it rather than running it again. */
-  async carried<Result extends { outcome: string }>(
+  async carried(
     key: ConversationKey,
     deliveryId: string,
     text: string,
-    done: Promise<Result>
-  ): Promise<Result> {
+    done: Promise<ConnectorDeliveryResult>
+  ): Promise<ConnectorDeliveryResult> {
     await this.run(key, deliveryId, 'connector.send', [text], async () => {
       const result = await done
-      // Only an accepted turn leaves a receipt; any other outcome is the carrying delivery's to say.
-      return result.outcome === 'accepted'
-        ? { outcome: 'accepted' }
-        : refused('conversation_cancelled')
+      if (result.outcome === 'accepted') {
+        return { outcome: 'accepted' }
+      }
+      // An ambiguous write may already include this message. Keep its receipt to prevent replay.
+      if (result.outcome === 'unknown') {
+        return RecordedDelivery.safeParse(result).data ?? LOST
+      }
+      return refused('conversation_cancelled')
     })
     return await done
   }

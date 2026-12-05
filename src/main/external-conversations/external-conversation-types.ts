@@ -119,6 +119,8 @@ export type ConnectorMessage = {
   memorySource?: string
   /** When it was sent and how long it waited for this machine, from a cloud that says. */
   sent?: ConnectorMessageTiming
+  /** The connector confirmed this Slack message explicitly mentioned the receiving bot. */
+  mentioned?: true
   /** The same person's later messages that waited with it, read in the same turn. */
   later?: ConnectorLaterText[]
   /** Admitted through the account's reply outbox, with the later deliveries it carries. */
@@ -132,12 +134,13 @@ export type ConnectorLaterText = {
   text: string
   asker?: ConnectorAsker
   sent?: ConnectorMessageTiming
+  mentioned?: true
 }
 
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply'
+  'asker' | 'note' | 'sent' | 'mentioned' | 'later' | 'reply'
 > & {
   agent: string
   target: ExternalConversationBot

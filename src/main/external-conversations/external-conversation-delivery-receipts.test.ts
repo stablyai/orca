@@ -146,6 +146,33 @@ describe('DeliveryReceipts.recorded', () => {
   })
 })
 
+it('an ambiguous batch admission keeps each carried delivery from executing again after restart', async () => {
+  const { path, db } = fileDb()
+  const receipts = new DeliveryReceipts(() => db)
+  const done = receipts.run(KEY, 'head', 'connector.send', ['first'], async () => ({
+    outcome: 'unknown',
+    reason: 'writer_failed'
+  }))
+  await receipts.carried(KEY, 'follow-up', 'second', done)
+  db.close()
+
+  const reopened = new OrchestrationDb(path)
+  try {
+    const restarted = new DeliveryReceipts(() => reopened)
+    const execute = async (): Promise<Delivery> => {
+      throw new Error('the potentially admitted follow-up must not run again')
+    }
+    await expect(
+      restarted.run(KEY, 'follow-up', 'connector.send', ['second'], execute)
+    ).resolves.toEqual({
+      outcome: 'unknown',
+      reason: 'writer_failed'
+    })
+  } finally {
+    reopened.close()
+  }
+})
+
 describe('DeliveryReceipts.heldByMute', () => {
   it('replays only the same send the mute held, and refuses another payload under its id', async () => {
     const { db } = fileDb()

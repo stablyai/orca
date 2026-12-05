@@ -10,6 +10,12 @@ import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { ChatDeliveries, type LinkableChat } from './external-conversation-chat-delivery'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
+import {
+  dispatchBatch,
+  connectorDeliveryUnits
+} from '../connector-cloud/connector-delivery-batches'
+import { fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
+import { connectorMessageShownText } from '../../shared/connector-asker-prompt'
 
 // The real chat host and journal: a connector message whose start failed, then the conversation's next.
 const KEY = { source: 'slack' as const, externalId: 'T1:C1:1.2:UBOT' }
@@ -81,6 +87,72 @@ async function lastSent(): Promise<{ id: string; body: AgentJournalMessageItem }
   }
   return { id, body }
 }
+
+it.each([false, true])(
+  'keeps the routing decision attached to each Slack follow-up (mention first: %s)',
+  async (mentionFirst) => {
+    rig = await createQueuedMessageTestRig({ starting: true })
+    const deliveries = new ChatDeliveries(vi.fn())
+    const chat = chatHost(rig.host)
+    const seam = fakeSeam().seam
+    seam.send = (_host, key, deliveryId, message) =>
+      deliveries.deliver(chat, key, CHAT, {
+        ...message,
+        deliveryId,
+        signal: seam.signal
+      })
+    const send = (seq: number, text: string, mentioned?: true) => ({
+      kind: 'send',
+      conversation: KEY,
+      deliveryId: `d${seq}`,
+      seq,
+      expiresAt: AFTER_EVERY_SEND,
+      text,
+      mentioned,
+      asker: {
+        userId: 'U1',
+        role: 'owner',
+        place: { kind: 'private_channel', id: 'C1' },
+        text,
+        context: [],
+        messageRef: `slack:T1:C1:1.2:1.${seq + 2}`
+      }
+    })
+    const direct = 'Did the build pass?'
+    const other = '<@UOTHER> Can you check staging?'
+    const messages = mentionFirst
+      ? [send(1, direct, true), send(2, other)]
+      : [send(1, other), send(2, direct, true)]
+    const [unit] = connectorDeliveryUnits(messages, () => false)
+    if (!unit || !('batch' in unit)) {
+      throw new Error('expected one Slack batch')
+    }
+    const dispatched = dispatchBatch(
+      seam,
+      { chat, bots: { refusal: () => null, open: async () => CHAT, workLinks: async () => [] } },
+      { runTrigger: async () => false },
+      unit.batch,
+      () => 30_000
+    )
+    expect(await Promise.all(dispatched.map(({ done }) => done))).toEqual([
+      { outcome: 'accepted' },
+      { outcome: 'accepted' }
+    ])
+    const [block] = (await lastSent()).body.blocks
+    if (block?.type !== 'text') {
+      throw new Error('expected the Slack prompt')
+    }
+    expect(block.text).toContain(
+      '[Orca: they explicitly @mentioned you in this Slack message; answer this message unless you already answered it]\n[Orca: their message]\n<<<\nDid the build pass?\n>>>'
+    )
+    expect(block.text).toContain(
+      '[Orca: if this Slack message is addressed only to another bot, ignore it]\n[Orca: their message]\n<<<\n<@UOTHER> Can you check staging?\n>>>'
+    )
+    expect(connectorMessageShownText(block.text)).toBe(
+      messages.map(({ text }) => text).join('\n\n')
+    )
+  }
+)
 
 it('carries the failed message into the next one through send admission, once', async () => {
   rig = await createQueuedMessageTestRig({ starting: true })

@@ -497,7 +497,7 @@ describe('the reply names the turn that answered it', () => {
     ])
   })
 
-  it('a /replies post after a restart names the same turn, or the fill time when none was known', async () => {
+  it('reuses the /replies key and turn after a timeout and restart', async () => {
     const before = start()
     for (const [id, turnStartedAt] of [
       ['d1', TURN_AT],
@@ -515,30 +515,42 @@ describe('the reply names the turn that answered it', () => {
         ...(turnStartedAt === undefined ? {} : { turnStartedAt })
       })
     }
+    const posted: ConnectorReplyBody[] = []
+    async function drain(journal: ConnectorReplyCutJournal, timesOut: boolean) {
+      const outbox = new ConnectorReplyOutbox('account-a', () => journal, {
+        owed: () => {},
+        wake: () => {},
+        route: () => ({
+          outbox: false,
+          client: {
+            hostName: () => 'laptop',
+            push: () => {},
+            post: async (body) => {
+              posted.push(body)
+              return timesOut
+                ? { ok: false, status: null, error: null, retryAfterMs: null }
+                : { ok: true, value: {} }
+            }
+          }
+        })
+      })
+      try {
+        await outbox.drain()
+      } finally {
+        outbox.retire()
+      }
+    }
+    await drain(before.journal, true)
+    const firstAttempts = posted.splice(0)
     before.db.close()
     const after = start()
-    const posted: ConnectorReplyBody[] = []
-    const outbox = new ConnectorReplyOutbox('account-a', () => after.journal, {
-      owed: () => {},
-      wake: () => {},
-      route: () => ({
-        outbox: false,
-        client: {
-          hostName: () => 'laptop',
-          push: () => {},
-          post: async (body) => {
-            posted.push(body)
-            return { ok: true, value: {} }
-          }
-        }
-      })
-    })
-    await outbox.drain()
-    outbox.retire()
+    await drain(after.journal, false)
     expect(posted.map(({ answerDeliveryId, turnId }) => [answerDeliveryId, turnId])).toEqual([
       ['d1', TURN_AT],
       ['d2', NOW]
     ])
+    expect(posted).toEqual(firstAttempts)
+    expect(await after.journal.readOwed('account-a', null, 10)).toEqual([])
   })
 
   it('a turn recovery filled at boot names none, so the cloud keeps its own reading', async () => {
