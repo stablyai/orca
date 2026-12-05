@@ -53,3 +53,20 @@ it.each([
     expect(result).toBe(expected)
   }
 )
+
+it.each([
+  { root: '/repo', input: 'src/./lib/../a\\b.ts', expected: 'src/a\\b.ts' },
+  { root: '/repo', input: '/repo/src/lib/../a\\b.ts', expected: 'src/a\\b.ts' },
+  { root: '/repo/.', input: '/repo/README.md', expected: 'README.md' },
+  { root: 'D:\\repo', input: 'src\\lib\\..\\README.md', expected: 'src/README.md' },
+  { root: 'D:\\repo', input: 'D:\\repo\\src\\lib\\..\\README.md', expected: 'src/README.md' },
+  { root: '/repo', input: './src/lib/../README.md', expected: 'src/README.md' },
+  {
+    root: '//wsl.localhost/Ubuntu/home/me/repo',
+    input: '/home/me/repo/src/../README.md',
+    expected: 'README.md'
+  }
+])('resolves $input against the selected remote root $root', async ({ root, input, expected }) => {
+  const ctx = createContext(true, '//wsl.localhost/Ubuntu/home/me/elsewhere', root)
+  expect(await resolveFilePath(ctx, 'id:wt-1', input)).toBe(expected)
+})
