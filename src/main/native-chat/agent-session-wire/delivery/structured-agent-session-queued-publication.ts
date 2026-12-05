@@ -281,14 +281,13 @@ export async function readQueuePublication(
         : null
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const record = input.record
-    const batchBlock =
-      !record || record.pendingProviderSwitch
-        ? 'unavailable'
-        : isBotGroupMemberSession(record.sessionId)
-          ? 'separate'
-          : journal.queuedMessages.editLeases.hasActiveLease()
-            ? 'editing'
-            : undefined
+    const batchBlock = !record
+      ? 'unavailable'
+      : isBotGroupMemberSession(record.sessionId)
+        ? 'separate'
+        : journal.queuedMessages.editLeases.hasActiveLease()
+          ? 'editing'
+          : undefined
     const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
     const previous = publications.get(journal)
     if (
