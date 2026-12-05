@@ -301,7 +301,8 @@ export function AppRail({
   return (
     <nav
       aria-label={navigationLabel}
-      className="flex min-h-0 w-10 flex-1 shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
+      // The rail sits on the shell frame (AppWorkspaceShell [data-shell-card]); no fill or edge of its own.
+      className="flex min-h-0 w-10 flex-1 shrink-0 flex-col"
       style={style}
     >
       {/* Why pb-1: the account button lines up with the list footer icons and its focus ring stays unclipped. */}

@@ -196,7 +196,19 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
-  const roundContentLeftCorners = layout.showSidebar && layout.sidebarOpen
+  // With the rail on, the frame draws one card around list, panes and right sidebar (main.css
+  // [data-shell-card]); the content column then paints nothing of its own.
+  const shellCard = layout.appRailVisible
+  const roundContentLeftCorners = !shellCard && layout.showSidebar && layout.sidebarOpen
+  // Which card corners the content column owns: it clips its pages to them so no square page edge pokes past the
+  // card's arc. Top corners only when a titlebar sits above (workspace tab strips live on the frame row instead).
+  const contentCardCorners = shellCard
+    ? [
+        layout.showSidebar && layout.sidebarOpen ? '' : 'l',
+        layout.showRightSidebarControls && layout.rightSidebarOpen ? '' : 'r',
+        layout.leftTitlebarChromeLayout.shouldMount ? '' : 't'
+      ].join('')
+    : undefined
   const leftSidebarBackdropColor = layout.leftSidebarStyle?.['--worktree-sidebar']
   const workspaceShellRowStyle: LeftSidebarStyleVariables | undefined =
     roundContentLeftCorners && leftSidebarBackdropColor
@@ -215,7 +227,15 @@ export function AppWorkspaceShell(props: {
         'The app is still running. Retry the shell or use the menu to report the crash details.'
       )}
     >
-      <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+      <div
+        className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
+        data-shell-card={shellCard ? '' : undefined}
+        style={
+          shellCard
+            ? ({ '--app-rail-width': `${APP_RAIL_WIDTH}px` } as React.CSSProperties)
+            : undefined
+        }
+      >
         {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
           {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
@@ -262,6 +282,7 @@ export function AppWorkspaceShell(props: {
                 roundContentLeftCorners ? ' workspace-shell-content-rounded-left' : ''
               }`}
               data-workspace-shell-content=""
+              data-shell-card-corners={contentCardCorners}
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
               {layout.stackedSidebarOpen ? (

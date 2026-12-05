@@ -124,6 +124,7 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-worktree-sidebar: var(--worktree-sidebar);
+  --color-shell-frame: var(--shell-frame);
   --color-worktree-sidebar-foreground: var(--worktree-sidebar-foreground);
   --color-worktree-sidebar-accent: var(--worktree-sidebar-accent);
   --color-worktree-sidebar-accent-foreground: var(--worktree-sidebar-accent-foreground);
@@ -278,6 +279,13 @@
   --divider-grab-reach: 7px;
   --divider-hover-delay: 200ms;
   --app-header-height: 36px;
+  /* The app-rail shell: header row, rail, right gutter and status bar sit on the frame; list, panes and the
+     right sidebar sit in one rounded card. Mixed from the sidebar so light reads darker and dark reads lighter. */
+  --shell-frame: color-mix(in oklab, var(--foreground) 8%, var(--worktree-sidebar));
+  --shell-card-border: color-mix(in oklab, var(--foreground) 9%, var(--shell-frame));
+  /* Matches the pane card radius so a pane in a card corner follows the same arc. */
+  --shell-card-radius: var(--radius-md);
+  --shell-card-inset: 6px;
   --app-font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-sans: var(--app-font-family);
   --font-mono:
@@ -1677,6 +1685,96 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
+/* App-rail shell (AppWorkspaceShell [data-shell-card]): the frame paints behind everything and ::before paints the
+   card's fill below the header row, so list, panes and right sidebar read as one card without each surface drawing
+   its own corners. Only the list draws an edge; panes and the right sidebar separate from the frame by fill alone. */
+.app-shell-frame[data-shell-card] {
+  position: relative;
+  isolation: isolate;
+  padding-right: var(--shell-card-inset);
+  background-color: var(--shell-frame);
+}
+
+.app-shell-frame[data-shell-card]::before {
+  content: '';
+  position: absolute;
+  top: var(--app-header-height);
+  left: var(--app-rail-width, 40px);
+  right: var(--shell-card-inset);
+  bottom: 0;
+  border-radius: var(--shell-card-radius);
+  pointer-events: none;
+}
+
+.app-shell-frame[data-shell-card]::before {
+  z-index: -1;
+  background-color: var(--app-canvas);
+}
+
+/* The pane canvas is the card's fill, so the top tab strips sit on the frame and panes keep their cards. */
+[data-shell-card] .tab-group-canvas {
+  background-color: transparent;
+}
+
+/* The content column clips its pages to the card corners it touches (AppWorkspaceShell contentCardCorners). */
+[data-shell-card-corners*='l'] {
+  border-bottom-left-radius: var(--shell-card-radius);
+}
+
+[data-shell-card-corners*='r'] {
+  border-bottom-right-radius: var(--shell-card-radius);
+}
+
+[data-shell-card-corners*='l'][data-shell-card-corners*='t'] {
+  border-top-left-radius: var(--shell-card-radius);
+}
+
+[data-shell-card-corners*='r'][data-shell-card-corners*='t'] {
+  border-top-right-radius: var(--shell-card-radius);
+}
+
+/* Header-row chrome sits on the frame. */
+[data-shell-card] :is(.titlebar, .titlebar-left, .titlebar-left-floating) {
+  background: transparent;
+  border-bottom: none;
+}
+
+[data-shell-card] .titlebar-left-floating {
+  border-right: none;
+}
+
+/* The list's left corners follow the card's; its right edge joins the panes with no seam. */
+[data-shell-card] [data-sidebar-content-shell] {
+  border: 1px solid var(--shell-card-border);
+  border-right: none;
+  border-top-left-radius: var(--shell-card-radius);
+  border-bottom-left-radius: var(--shell-card-radius);
+}
+
+[data-shell-card] .workspace-sidebar-seam {
+  border-left: none;
+}
+
+/* The right sidebar's header strip sits on the frame; its panel fills the card's right end with no border. */
+[data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) {
+  background-color: transparent;
+}
+
+[data-shell-card] [data-right-sidebar-panel-card] {
+  margin-left: 0;
+  border-color: transparent;
+  border-radius: 0 var(--shell-card-radius) var(--shell-card-radius) 0;
+}
+
+[data-shell-card] [data-right-sidebar-panel-card][data-activity-bar-position='side'] {
+  border-radius: 0;
+}
+
+:root:is([data-window-material], [data-theme-background])
+  .app-shell-frame[data-shell-card]::before {
+  background-color: transparent;
+}
+
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
 :root:not([data-reduce-effects])
   body:is([data-modal-overlay-open], [data-onboarding-overlay-open])
@@ -1913,6 +2011,31 @@ html.native-shell .app-layout {
 .panel-drag-handle.is-horizontal[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle.is-horizontal[data-gutter-hover] > .panel-drag-handle-band::before {
   height: 2px;
+}
+
+/* Sidebar edges resize without a highlight; only the cursor changes. */
+.panel-drag-handle.is-edge-left > .panel-drag-handle-band,
+.panel-drag-handle.is-edge-left:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .panel-drag-handle-band {
+  background-color: transparent;
+}
+
+.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before,
+.panel-drag-handle.is-edge-left:is(
+    :hover,
+    :focus-visible,
+    .is-dragging,
+    [data-seam-hover],
+    [data-gutter-hover]
+  )
+  > .panel-drag-handle-band::before {
+  opacity: 0;
 }
 
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
