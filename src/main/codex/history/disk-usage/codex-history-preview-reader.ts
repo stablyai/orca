@@ -51,15 +51,19 @@ async function sleepUnlessCancelled(
   if (ms <= 0) {
     await new Promise<void>((resolve) => setImmediate(resolve))
   } else {
-    // Atomics.waitAsync does not ref libuv's event loop; keep a timer alive until it settles.
-    const keepAlive = setTimeout(() => undefined, ms)
-    try {
-      const wait = Atomics.waitAsync(cancelled, 0, 0, ms)
-      if (wait.async) {
-        await wait.value
+    const wait = Atomics.waitAsync(cancelled, 0, 0, ms)
+    if (wait.async) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          wait.value,
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, ms)
+          })
+        ])
+      } finally {
+        clearTimeout(timer)
       }
-    } finally {
-      clearTimeout(keepAlive)
     }
   }
   if (Atomics.load(cancelled, 0)) {
