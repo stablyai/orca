@@ -179,7 +179,7 @@ type ImageLoadHandlers = {
   onError: () => void
 }
 
-/** The editor pane's viewer: fit, click to zoom to actual size, and Alt-drag to pan. */
+/** The editor pane's viewer: fit, click to zoom to actual size, and drag or Alt-drag to pan when zoomed. */
 function FilledImage({
   previewSrc,
   filename,
