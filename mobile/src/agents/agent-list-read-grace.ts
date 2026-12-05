@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-
-const GRACE_PERIOD_MS = 5 * 60 * 1000 // 5 minutes
+import { AGENT_LIST_READ_GRACE_MS } from './agent-list-model'
 
 /**
  * Tracks sessions that were unread and have been opened, keeping them visible in the Unread filter
@@ -28,7 +27,7 @@ export function useAgentListReadGrace() {
         return rest
       })
       timersRef.current.delete(rowKey)
-    }, GRACE_PERIOD_MS)
+    }, AGENT_LIST_READ_GRACE_MS)
 
     timersRef.current.set(rowKey, timer)
   }, [])

@@ -15,6 +15,8 @@ import {
   type HostAgents
 } from './agent-list-rows'
 
+export const AGENT_LIST_READ_GRACE_MS = 5 * 60_000
+
 export const AGENT_LIST_GROUP_BY_CHOICES = [
   'status',
   'workspace',
@@ -103,41 +105,18 @@ export function buildAgentList(
   const nameDesktop = input.hosts.length > 1 && options.hostFilter === null
   const query = options.query.trim().toLowerCase()
 
-  // Unread is the desktop's verdict alone. Rows it gave none stay: hiding them would claim they
-  // were read. A coordinator stays for its unread worker.
-  // Working and Unread filters combine with OR: a row shows if it matches either (or both).
-  const GRACE_PERIOD_MS = 5 * 60 * 1000 // 5 minutes
-  // A row opened while unread keeps its place in the Unread filter until the timer expires.
-  const inGrace = (key: string): boolean => {
-    const readAt = input.readGrace?.[key]
-    return readAt !== undefined && input.now - readAt < GRACE_PERIOD_MS
-  }
-  const isWorking = (row: AgentListRow): boolean => agentStatusGroup(row.dotState) === 'working'
-  const isUnread = (row: AgentListRow): boolean =>
-    inGrace(row.key) ||
-    row.unread === true ||
-    (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
-    row.workers.some((worker) => worker.unread === true || inGrace(worker.key))
-  // A filter keeps a matching worker reachable even when its coordinator doesn't match: the
-  // coordinator stays as the worker's group, and the worker surfaces on its own once. Only a
-  // filtered list surfaces workers; unfiltered, they stay nested under their coordinator.
-  const filtered = view.unreadOnly || view.workingOnly
-  const keepsMatchingWorker = (row: AgentListRow): boolean =>
-    filtered && row.workers.some((worker) => shown(worker))
+  const filtered = view.workingOnly || view.unreadOnly
   const shown = (row: AgentListRow): boolean => {
-    // No filters selected: show all.
-    if (!view.unreadOnly && !view.workingOnly) {
+    if (!filtered || (view.workingOnly && agentStatusGroup(row.dotState) === 'working')) {
       return true
     }
-    // OR logic: show if matches either active filter.
-    if (
-      (view.workingOnly && isWorking(row)) ||
-      (view.unreadOnly && isUnread(row)) ||
-      keepsMatchingWorker(row)
-    ) {
-      return true
-    }
-    return false
+    const readAt = input.readGrace?.[row.key]
+    return (
+      view.unreadOnly &&
+      (row.unread === true ||
+        (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
+        (readAt !== undefined && input.now - readAt < AGENT_LIST_READ_GRACE_MS))
+    )
   }
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
@@ -159,24 +138,15 @@ export function buildAgentList(
         .map(asTopLevel)
         .filter(shown)
     }
-    if (flat) {
-      return everyRow(host.roots).map(asTopLevel).filter(shown)
+    // A matching worker stays visible even when its coordinator is collapsed or filtered out.
+    if (flat || filtered) {
+      return everyRow(host.roots).filter(shown).map(asTopLevel)
     }
-    // A worker that needs the user can't hide inside a folded coordinator; a filtered-out
-    // coordinator keeps its matching workers visible the same way. Unfiltered, workers stay
-    // nested under their coordinator, as before.
-    const surfaced = host.roots
-      .flatMap((root) =>
-        root.workers.filter((worker) => rowNeedsYou(worker) || (filtered && shown(worker)))
-      )
-      .map(asTopLevel)
-    // A surfaced worker leaves its coordinator's nested copy behind, so it stays reachable once.
-    const surfacedKeys = new Set(surfaced.map((row) => row.key))
-    const roots = host.roots.filter(filtered ? shown : () => true).map((root) => {
-      const workers = root.workers.filter((worker) => !surfacedKeys.has(worker.key))
-      // A coordinator kept only as its worker's group holds no workers of its own.
-      return filtered && workers.length === 0 ? { ...root, workers: [] } : { ...root, workers }
-    })
+    const surfaced = host.roots.flatMap((root) => root.workers.filter(rowNeedsYou).map(asTopLevel))
+    const roots = host.roots.map((root) => ({
+      ...root,
+      workers: root.workers.filter((worker) => !rowNeedsYou(worker))
+    }))
     return [...roots, ...surfaced]
   }
 
