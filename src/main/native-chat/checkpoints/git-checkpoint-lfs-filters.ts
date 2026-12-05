@@ -4,7 +4,8 @@ const LFS_COMMAND_PATTERN = /\bgit[\s-]+lfs\b/i
 const DEFAULT_CHUNK_MAX_BYTES = 16 * 1024
 
 export function isGitAttributesPath(relPath: string): boolean {
-  return relPath === '.gitattributes' || relPath.endsWith('/.gitattributes')
+  const lower = relPath.toLowerCase()
+  return lower === '.gitattributes' || lower.endsWith('/.gitattributes')
 }
 
 /** Extract configured filter names for `lfs` or any custom filter whose clean/process command invokes Git LFS. */
