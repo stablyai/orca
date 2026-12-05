@@ -40,6 +40,7 @@ import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from '.
 import { readdGuard } from './bot-memory-readd-guard'
 
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
+import { createBotTurnEndBarrier } from './bot-turn-end-barrier'
 
 export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-note'
 
@@ -77,6 +78,7 @@ export function createBotTurnContext(
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
+  const turnEndBarrier = createBotTurnEndBarrier()
   const update = (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>): void => {
     const entry = given.get(sessionId)
     if (entry) {
@@ -128,7 +130,7 @@ export function createBotTurnContext(
       return entry ? botLaunchedInstructions(entry.orcaRules) : null
     },
     launchUpdate: async (sessionId, held) => {
-      const stored = given.get(sessionId)
+      const stored = await turnEndBarrier.wait(sessionId).then(() => given.get(sessionId))
       if (!stored) {
         return null
       }
@@ -138,7 +140,7 @@ export function createBotTurnContext(
         readBotHomeFiles(fs, stored.folder),
         readTopics(stored.folder),
         unansweredQuestionNote(sessionId, stored.botId).catch(() => null),
-        firstRun.recall?.(stored.botId)
+        firstRun.recall?.(stored.botId, sessionId)
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(files.memory),
@@ -146,7 +148,7 @@ export function createBotTurnContext(
         topicsAtStart: botMemoryTopicsKey(topics),
         ...(entry.topics ? {} : { topics })
       })
-      const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files)
+      const { rules, soul: soulNow } = await soulTurnFor(firstRun, entry, sessionId, files)
       const skillsNow = skillsUpdate(entry)
       const text = [rules, soulNow?.text, skillsNow?.text, unanswered?.text].filter(Boolean)
       const recorded = {
@@ -158,7 +160,7 @@ export function createBotTurnContext(
       return withOrcaRules(sessionId, entry, held, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
-      const stored = given.get(sessionId)
+      const stored = await turnEndBarrier.wait(sessionId).then(() => given.get(sessionId))
       if (!stored) {
         return null
       }
@@ -170,9 +172,9 @@ export function createBotTurnContext(
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
         unansweredQuestionNote(sessionId, stored.botId, clientMessageId).catch(() => null),
-        firstRun.recall?.(stored.botId)
+        firstRun.recall?.(stored.botId, sessionId)
       ])
-      const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files)
+      const { rules, soul: soulNow } = await soulTurnFor(firstRun, entry, sessionId, files)
       const memory = fingerprint(files.memory)
       update(sessionId, {
         memoryAtStart: memory,
@@ -218,11 +220,8 @@ export function createBotTurnContext(
     handedOver: (sessionId) =>
       update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
     // The bot's own SOUL.md or MEMORY.md edit is what its next turn already knows; any other change
-    // stays unrecorded so the next turn sends it. A MEMORY.md change made during the turn is the
-    // bot's own, however it wrote it, unless Orca saw another writer: a record change (another
-    // chat's turn end, Settings, Forget, Undo, tidy-up) or a turn of another chat running beside it.
-    // One made before the turn started is never its own. SOUL.md, which has no record, counts only
-    // the turn's edit rows.
+    // stays unrecorded. MEMORY.md changes count as its own only when no other writer ran beside it
+    // or changed its record; SOUL.md changes count only when this turn's rows show the edit.
     turnEnded: (sessionId, turnId, readItems, writeNote) => {
       const entry = given.get(sessionId)
       if (!entry) {
@@ -230,7 +229,7 @@ export function createBotTurnContext(
       }
       const { memoryAtStart, topicsAtStart, receiptAtStart } = entry
       update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null })
-      void record
+      const ending = record
         .after(
           entry.botId,
           async (recorded) => {
@@ -241,7 +240,7 @@ export function createBotTurnContext(
             const turn = since === null ? items : items.filter((item) => item.sequence > since)
             // That turn's own opener: rows written since, such as a next turn's, are not this end's.
             if (ownerOpened(journal, turnId)) {
-              firstRun.ownerTurnEnded(entry.botId, sessionId)
+              await firstRun.ownerTurnEnded(entry.botId, sessionId)
             }
             // The other conversations, read only when this end can take a fact into the shared
             // baseline: their outside turns may have written it.
@@ -332,6 +331,7 @@ export function createBotTurnContext(
           sessionId
         )
         .catch(() => {})
+      turnEndBarrier.track(sessionId, ending)
     }
   }
 }

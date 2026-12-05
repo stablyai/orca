@@ -130,7 +130,7 @@ export function botStructuredSessionWiring(deps: {
       rules: (botId, sessionId) => firstRunGate.rules(botId, sessionId),
       endedOutside: (botId, sessionId) => firstRunGate.ended(botId, sessionId),
       ownerTurnEnded: (botId, sessionId) => firstRunGate.ended(botId, sessionId),
-      recall: (botId) => firstRunGate.recall?.(botId) ?? Promise.resolve()
+      recall: (botId, sessionId) => firstRunGate.recall?.(botId, sessionId) ?? Promise.resolve()
     },
     deps.chats,
     (sessionId, message) => deps.work.turnNote(sessionId, message),

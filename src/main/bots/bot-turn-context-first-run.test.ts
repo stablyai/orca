@@ -22,7 +22,8 @@ const said = (text: string): AgentJournalMessageItem => ({
 function harness(
   now: string | null,
   delivered: { soul: string | null; delivered: boolean },
-  state: 'readable' | 'gone' | 'unreadable' = 'readable'
+  state: 'readable' | 'gone' | 'unreadable' = 'readable',
+  endOutside?: (botId: string, sessionId: string) => Promise<void>
 ) {
   const files = new Map<string, string>([[join(FOLDER, 'MEMORY.md'), '']])
   if (state === 'readable') {
@@ -39,10 +40,11 @@ function harness(
   const endedOutside: string[] = []
   const firstRun: BotFirstRun = {
     rules: (botId, sessionId) => (botId === 'bot-1' && sessionId === 'chat' ? RULES : null),
-    endedOutside: (botId, sessionId) => {
+    endedOutside: async (botId, sessionId) => {
       endedOutside.push(`${botId}\0${sessionId}`)
+      await endOutside?.(botId, sessionId)
     },
-    ownerTurnEnded: () => {}
+    ownerTurnEnded: async () => {}
   }
   const context = createBotTurnContext(
     fs,
@@ -67,6 +69,38 @@ function harness(
 }
 
 describe('first run against an outside SOUL.md edit', () => {
+  it('waits for the durable end before returning the turn plan', async () => {
+    let releaseEnd: (() => void) | undefined
+    let signalEndStarted: (() => void) | undefined
+    const endStarted = new Promise<void>((resolve) => {
+      signalEndStarted = resolve
+    })
+    let ended = false
+    const run = harness(
+      '82 lines of customized sections',
+      { soul: 'Be brief.', delivered: true },
+      'readable',
+      async () => {
+        signalEndStarted?.()
+        await new Promise<void>((resolve) => {
+          releaseEnd = resolve
+        })
+        ended = true
+      }
+    )
+    let planned = false
+    const plan = run.plan().then((result) => {
+      planned = true
+      return result
+    })
+    await endStarted
+    expect(planned).toBe(false)
+    releaseEnd?.()
+    await plan
+    expect(ended).toBe(true)
+    expect(planned).toBe(true)
+  })
+
   it('ends first run instead of sending its rules, and still tells the agent of the file', async () => {
     const run = harness('82 lines of customized sections', { soul: 'Be brief.', delivered: true })
     const plan = await run.plan()

@@ -21,12 +21,12 @@ export type BotFirstRun = {
   rules: (botId: string, sessionId: string) => string | null
   /** A SOUL.md the agent can't know was changed outside the first-run chat: setup came another way,
    *  so first run ends before its rules could make the bot replace that file. */
-  endedOutside: (botId: string, sessionId: string) => void
+  endedOutside: (botId: string, sessionId: string) => Promise<void>
   /** A turn there ended that the owner started. */
-  ownerTurnEnded: (botId: string, sessionId: string) => void
+  ownerTurnEnded: (botId: string, sessionId: string) => Promise<void>
   /** Loads a first-run end a restart forgot, from the bot home's note, ahead of the turn's rules;
    *  present only where a host keeps notes. */
-  recall?: (botId: string) => Promise<void>
+  recall?: (botId: string, sessionId: string) => Promise<void>
 }
 
 export type Held = string | null | undefined

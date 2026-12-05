@@ -30,9 +30,12 @@ export function readBotFirstRunEndNote(
 
 /** Leaves the end note in the bot home; rejects when the write could not be made. */
 export async function leaveBotFirstRunEndNote(
-  fs: Pick<BotHomeFilesystem, 'writeText'>,
+  fs: Pick<BotHomeFilesystem, 'replaceBytes'>,
   folder: string,
   botId: string
 ): Promise<void> {
-  await fs.writeText(botFirstRunEndNotePath(folder), `${JSON.stringify({ botId }, null, 2)}\n`)
+  await fs.replaceBytes(
+    botFirstRunEndNotePath(folder),
+    Buffer.from(`${JSON.stringify({ botId }, null, 2)}\n`)
+  )
 }

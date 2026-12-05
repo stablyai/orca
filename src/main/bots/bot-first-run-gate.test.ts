@@ -26,18 +26,15 @@ describe("a bot's first run gate", () => {
         throw new Error('the store is down')
       }
     })
-    gate.ended('bot-1', 'chat')
-    await Promise.resolve()
+    await expect(gate.ended('bot-1', 'chat')).rejects.toThrow('the store is down')
     expect(warning).toHaveBeenCalledTimes(1)
     expect(writes).toEqual(['bot-1'])
     expect(gate.rules('bot-1', 'chat')).toBeNull()
-    await Promise.resolve()
-    expect(warning).toHaveBeenCalledTimes(2)
-    expect(writes).toEqual(['bot-1', 'bot-1'])
+    expect(writes).toEqual(['bot-1'])
     warning.mockRestore()
   })
 
-  it('does not end first run when a different session ends', () => {
+  it('does not end first run when a different session ends', async () => {
     const writes: string[] = []
     const gate = createBotFirstRunGate({
       rules: RULES,
@@ -46,12 +43,12 @@ describe("a bot's first run gate", () => {
         writes.push(botId)
       }
     })
-    gate.ended('bot-1', 'thread')
+    await gate.ended('bot-1', 'thread')
     expect(gate.rules('bot-1', 'chat')).toBe(RULES)
     expect(writes).toEqual([])
   })
 
-  it('writes the end once when the store takes it', () => {
+  it('writes the end once when the store takes it', async () => {
     let firstRun = true
     const writes: string[] = []
     const gate = createBotFirstRunGate({
@@ -62,9 +59,47 @@ describe("a bot's first run gate", () => {
         firstRun = false
       }
     })
-    gate.ended('bot-1', 'chat')
+    await gate.ended('bot-1', 'chat')
     expect(gate.rules('bot-1', 'chat')).toBeNull()
     expect(writes).toEqual(['bot-1'])
+  })
+
+  it('waits for the durable note before allowing a turn to proceed', async () => {
+    let releaseNote: (() => void) | undefined
+    const notes = new Set<string>()
+    const gate = createBotFirstRunGate({
+      rules: RULES,
+      inFirstRun: () => true,
+      endFirstRun: async () => {
+        throw new Error('the store is down')
+      },
+      endNote: {
+        read: async (botId) => (notes.has(botId) ? botId : null),
+        leave: async (botId) => {
+          await new Promise<void>((resolve) => {
+            releaseNote = resolve
+          })
+          notes.add(botId)
+        }
+      }
+    })
+    let settled = false
+    const ending = gate.ended('bot-1', 'chat').then(() => {
+      settled = true
+    })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    expect(gate.rules('bot-1', 'chat')).toBeNull()
+    let recalled = false
+    const nextTurn = gate.recall?.('bot-1', 'chat').then(() => {
+      recalled = true
+    })
+    await Promise.resolve()
+    expect(recalled).toBe(false)
+    releaseNote?.()
+    await Promise.all([ending, nextTurn])
+    expect(recalled).toBe(true)
+    expect([...notes]).toEqual(['bot-1'])
   })
 
   it('recalls an end a restart lost from the bot home, and writes it again', async () => {
@@ -84,8 +119,7 @@ describe("a bot's first run gate", () => {
       },
       endNote
     })
-    before.ended('bot-1', 'chat')
-    await Promise.resolve()
+    await before.ended('bot-1', 'chat')
     expect([...notes]).toEqual(['bot-1'])
     expect(warning).toHaveBeenCalledTimes(1)
     // The restart: the store still says first run, but the home's note ends it before the rules.
@@ -100,7 +134,7 @@ describe("a bot's first run gate", () => {
       },
       endNote
     })
-    await after.recall?.('bot-1')
+    await after.recall?.('bot-1', 'chat')
     expect(after.rules('bot-1', 'chat')).toBeNull()
     expect(writes).toEqual(['bot-1'])
     warning.mockRestore()
@@ -116,7 +150,7 @@ describe("a bot's first run gate", () => {
         leave: async () => {}
       }
     })
-    await gate.recall?.('bot-1')
+    await gate.recall?.('bot-1', 'chat')
     expect(gate.rules('bot-1', 'chat')).toBe(RULES)
   })
 
@@ -141,15 +175,12 @@ describe("a bot's first run gate", () => {
         }
       }
     })
-    gate.ended('bot-1', 'chat')
-    await Promise.resolve()
-    await Promise.resolve()
+    await expect(gate.ended('bot-1', 'chat')).rejects.toThrow('the store is down')
     expect(notes.size).toBe(0)
     expect(warning).toHaveBeenCalledTimes(2)
-    // A later turn tries both writes again.
+    // A later turn tries both writes again before it can use the rules.
+    await gate.recall?.('bot-1', 'chat')
     expect(gate.rules('bot-1', 'chat')).toBeNull()
-    await Promise.resolve()
-    await Promise.resolve()
     expect([...notes]).toEqual(['bot-1'])
     expect(warning).toHaveBeenCalledTimes(3)
     warning.mockRestore()
