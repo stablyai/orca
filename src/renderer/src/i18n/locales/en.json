@@ -24590,6 +24590,19 @@
           "removeLabel": "Remove OpenAI-compatible provider",
           "setUp": "Set up"
         },
+        "soniox": {
+          "title": "Soniox transcription",
+          "description": "Audio is streamed to Soniox only when Soniox Real-time is selected.",
+          "keyName": "Your Soniox transcription key",
+          "keyPlaceholder": "Soniox API key",
+          "rowConfigured": "API key configured for Soniox real-time speech-to-text.",
+          "rowMissing": "Add a Soniox API key before selecting Soniox Real-time.",
+          "removeLabel": "Disconnect Soniox API key",
+          "keySaved": "Soniox API key saved",
+          "saveFailed": "Failed to save Soniox API key",
+          "keyCleared": "Soniox API key cleared",
+          "clearFailed": "Failed to clear Soniox API key"
+        },
         "input": {
           "title": "Input",
           "shortcut": "Shortcut",
@@ -24618,6 +24631,7 @@
         "models": {
           "retired": "No longer offered. Delete it to free up space.",
           "sendsToOpenAi": "Sends your audio to OpenAI.",
+          "sendsToSoniox": "Streams your audio to Soniox. Words appear as you speak.",
           "sendsToCompatible": "Sends your audio to the service you set up.",
           "delete": "Delete",
           "inUse": "In use",

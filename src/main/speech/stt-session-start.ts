@@ -4,6 +4,8 @@ import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
+import { readSonioxSpeechApiKey } from './soniox-api-key-store'
+import { SonioxRealtimeSession } from './soniox-realtime-session'
 import type { SttEventSink } from './stt-service'
 import {
   MAX_STT_SESSIONS,
@@ -92,10 +94,31 @@ export async function startSttDictation(
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)
-      session.cloud = new OpenAiTranscriptionSession(
-        () => resolveCloudTranscriptionTarget(modelId),
-        engineDictationLanguage(manifest, language)
-      )
+      const dictationLanguage = engineDictationLanguage(manifest, language)
+      if (manifest.provider === 'soniox') {
+        const soniox = new SonioxRealtimeSession({
+          readApiKey: readSonioxSpeechApiKey,
+          language: dictationLanguage,
+          terms: vocabulary,
+          sink: (event) => session.sink(event),
+          onFailure: (error) => {
+            if (state.sessions.get(session.owner) !== session || session.phase !== 'active') {
+              return
+            }
+            releaseSttSession(state, session)
+            session.sink({ type: 'error', error })
+            session.sink({ type: 'stopped' })
+          },
+          isCanceled: () => state.sessions.get(session.owner) !== session
+        })
+        session.cloud = soniox
+        await soniox.start()
+      } else {
+        session.cloud = new OpenAiTranscriptionSession(
+          () => resolveCloudTranscriptionTarget(modelId),
+          dictationLanguage
+        )
+      }
     }
     throwIfCanceled(state, session)
     session.phase = 'active'

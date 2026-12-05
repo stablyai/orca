@@ -10,6 +10,7 @@ import {
   hasOpenAiCompatibleSpeechProvider,
   readOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
+import { canReadSonioxSpeechApiKey, hasSonioxSpeechApiKey } from './soniox-api-key-store'
 import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
 
 export const OPENAI_TRANSCRIPTION_URL = 'https://api.openai.com/v1/audio/transcriptions'
@@ -28,18 +29,26 @@ export type CloudTranscriptionTarget = {
 }
 
 export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): Promise<boolean> {
-  return provider === 'openai-compatible'
-    ? await hasOpenAiCompatibleSpeechProvider()
-    : await hasOpenAiSpeechApiKey()
+  if (provider === 'openai-compatible') {
+    return await hasOpenAiCompatibleSpeechProvider()
+  }
+  if (provider === 'soniox') {
+    return await hasSonioxSpeechApiKey()
+  }
+  return await hasOpenAiSpeechApiKey()
 }
 
 /** Headless hosts can't raise keychain prompts, so their readiness verifies decryption. */
 export async function canReadCloudSpeechCredentials(
   provider: SpeechModelProvider
 ): Promise<boolean> {
-  return provider === 'openai-compatible'
-    ? await canReadOpenAiCompatibleSpeechProvider()
-    : await canReadOpenAiSpeechApiKey()
+  if (provider === 'openai-compatible') {
+    return await canReadOpenAiCompatibleSpeechProvider()
+  }
+  if (provider === 'soniox') {
+    return await canReadSonioxSpeechApiKey()
+  }
+  return await canReadOpenAiSpeechApiKey()
 }
 
 /** Reads the key (and the compatible provider's URL) only when audio is ready to upload. */

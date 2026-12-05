@@ -208,6 +208,17 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     streaming: false
   },
   {
+    id: 'soniox-realtime',
+    label: 'Soniox Real-time',
+    type: 'soniox',
+    provider: 'soniox',
+    language: 'multilingual',
+    dictationLanguages: DICTATION_LANGUAGES,
+    languages: DICTATION_LANGUAGES,
+    sampleRate: 16000,
+    streaming: true
+  },
+  {
     id: 'openai-compatible',
     label: 'OpenAI-compatible',
     type: 'openai',
