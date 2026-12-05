@@ -6,10 +6,8 @@ import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-re
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { translate } from '../../../i18n/mobile-i18n'
-import {
-  createNativeChatVisualShownPages,
-  type NativeChatVisualImageCall
-} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-image-loading'
+import type { NativeChatVisualImageCall } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-image-loading'
+import { createNativeChatVisualShownPages } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shown-pages'
 
 export type MobileNativeChatVisualSource = {
   client: RpcClient
@@ -25,10 +23,15 @@ export function useMobileNativeChatVisualSource(
 }
 
 export type MobileNativeChatVisualRead =
-  | { kind: 'ready'; html: string; revision: string }
+  | { kind: 'ready'; html: string; revision: string; hasLocalImages: boolean }
   // Definitive refusal, including unsupported hosts; discard stale cached content.
   | { kind: 'refused' }
   // No file verdict from this failure; retry may succeed.
+  | { kind: 'unreachable' }
+
+type RawMobileNativeChatVisualRead =
+  | { kind: 'ready'; html: string; revision: string }
+  | { kind: 'refused' }
   | { kind: 'unreachable' }
 
 const Revision = z.string().regex(/^[0-9a-f]{16,64}$/)
@@ -86,11 +89,11 @@ const MAX_CACHE_CHARS = 4 * 1024 * 1024
 const MAX_SHOWN_CHARS = 24 * 1024 * 1024
 
 type CachedVisual = { html: string; revision: string }
-type ReadyVisual = Extract<MobileNativeChatVisualRead, { kind: 'ready' }>
+type ReadyRawVisual = Extract<RawMobileNativeChatVisualRead, { kind: 'ready' }>
 
 // Raw pages as the host sent them, for revalidation; `shown` adds the image reads each last showed.
 const cache = new Map<string, CachedVisual>()
-const shown = createNativeChatVisualShownPages<ReadyVisual>(MAX_SHOWN_CHARS, () => ({
+const shown = createNativeChatVisualShownPages<ReadyRawVisual>(MAX_SHOWN_CHARS, () => ({
   not_found: translate('chat.nativeChatVisual.imageNotFound', 'Image not found'),
   not_an_image: translate('chat.nativeChatVisual.imageNotAnImage', 'Not an image file'),
   too_large: translate('chat.nativeChatVisual.imageTooLarge', 'Image too large'),
@@ -134,7 +137,7 @@ function remember(key: string, entry: CachedVisual): void {
 export function cachedMobileNativeChatVisual(
   source: MobileNativeChatVisualSource,
   file: string
-): CachedVisual | null {
+): { html: string; revision: string; hasLocalImages: boolean } | null {
   return shown.peek(cacheKey(source, file))
 }
 
@@ -163,7 +166,7 @@ function imageCall(source: MobileNativeChatVisualSource): NativeChatVisualImageC
 async function inlineImages(
   source: MobileNativeChatVisualSource,
   key: string,
-  read: MobileNativeChatVisualRead
+  read: RawMobileNativeChatVisualRead
 ): Promise<MobileNativeChatVisualRead> {
   if (read.kind !== 'ready') {
     if (read.kind === 'refused') {
@@ -179,7 +182,7 @@ async function readOnce(
   source: MobileNativeChatVisualSource,
   file: string,
   key: string
-): Promise<MobileNativeChatVisualRead> {
+): Promise<RawMobileNativeChatVisualRead> {
   const known = cache.get(key)
   let response
   try {

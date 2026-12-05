@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BotAgentReadSchema } from '../bot-types'
+import { BOT_AGENTS } from '../bot-types'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
@@ -38,7 +38,7 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     avatar: z.string().nullable(),
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
-    agent: BotAgentReadSchema,
+    agent: z.enum(BOT_AGENTS),
     sessionId: z.string(),
     mailbox: z.literal(true).optional(),
     /** Read from the worker relation, never stored on the message. */

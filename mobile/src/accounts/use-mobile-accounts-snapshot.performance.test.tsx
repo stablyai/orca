@@ -82,7 +82,6 @@ async function mountAccounts(count: number, settingsEventsSupported: boolean) {
     settingsRequests()[0]!.resolve(
       rpcSuccess('order', {
         settings: {
-          experimentalAccountSwitching: true,
           providerAccountOrder: { claude: accounts.map(({ id }) => id) }
         }
       })

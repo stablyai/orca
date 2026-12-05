@@ -6098,6 +6098,10 @@
           "grokBillingUsageMissing": "Grok 账单响应未包含额度用量",
           "grokUsageUnauthorizedHttp": "Grok 用量请求未授权 (HTTP {{status}})",
           "grokUsageFailedHttp": "Grok 用量请求失败 (HTTP {{status}})",
+          "geminiOauthDisabled": "设置中已禁用 Gemini CLI OAuth",
+          "geminiCredentialsNotFound": "未找到 Gemini CLI 凭据",
+          "geminiProjectIdNotFound": "未找到 Gemini 项目 ID",
+          "tokenRefreshFailed": "Token 刷新失败",
           "codexNotSignedIn": "Codex 未登录",
           "codexHomeUnavailable": "Codex 主目录不可用",
           "wslCodexHomeUnavailable": "WSL Codex 主目录不可用({{distro}})",
@@ -6116,6 +6120,9 @@
           "ptyUsageTimeout": "PTY 超时 — /usage 面板未渲染",
           "cliExitedBeforeUsage": "CLI 在 /usage 渲染前退出",
           "cliExitedBeforeStatus": "CLI 在状态可用前退出",
+          "quotaFetchFailed": "配额获取失败 ({{status}})",
+          "geminiProjectIdLoadFailed": "加载 Gemini 项目 ID 失败 (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "API 响应中未找到 Gemini 项目 ID",
           "minimaxUsageFetchFailed": "MiniMax 用量获取失败 ({{status}})",
           "minimaxReturnedError": "MiniMax 返回错误",
           "minimaxInvalidUsageResponse": "MiniMax 用量响应无效",
@@ -7028,7 +7035,6 @@
         "replyTo": "回复 {{name}}…",
         "replyingTo": "回复：",
         "showLess": "收起",
-        "fileOnComputer": "请在电脑上打开 {{name}}",
         "hideReplyingTo": "隐藏"
       },
       "link": {

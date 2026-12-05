@@ -7565,7 +7565,6 @@
         "replyTo": "{{name}}에게 답장…",
         "replyingTo": "답장 대상:",
         "showLess": "접기",
-        "fileOnComputer": "컴퓨터에서 {{name}}을(를) 여세요.",
         "hideReplyingTo": "숨기기"
       },
       "link": {

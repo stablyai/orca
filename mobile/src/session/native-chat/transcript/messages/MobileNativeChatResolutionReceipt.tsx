@@ -117,7 +117,7 @@ function ApprovalRecord({
   // The first line, marked as cut when the command goes on.
   const preview = lines[0] ? `${lines[0].trim()}${lines.length > 1 ? '…' : ''}` : null
   const sentence = parts.map((part) => part.text).join('')
-  return (
+  const row = (
     <MobileNativeChatEventRow
       icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
       label={preview ? `${sentence} · ${preview}` : sentence}
@@ -149,6 +149,19 @@ function ApprovalRecord({
       )}
       {preview ? ` · ${preview}` : null}
     </MobileNativeChatEventRow>
+  )
+  return body.resolution.feedback ? (
+    <View>
+      {row}
+      <Text
+        selectable
+        style={[styles.receipt, styles.answer, scaledType(typography.metaSize, fontScale)]}
+      >
+        {body.resolution.feedback}
+      </Text>
+    </View>
+  ) : (
+    row
   )
 }
 
