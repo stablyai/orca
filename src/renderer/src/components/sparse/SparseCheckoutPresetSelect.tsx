@@ -161,7 +161,7 @@ export default function SparseCheckoutPresetSelect({
       cancelNameInputFocusFrame()
       nameInputFocusFrameRef.current = requestAnimationFrame(() => {
         nameInputFocusFrameRef.current = null
-        focusSparseNameIfOwned(nameInputRef.current, triggerRef.current)
+        focusSparseNameIfOwned(nameInputRef.current, triggerRef.current, contentRef.current)
       })
     },
     [cancelNameInputFocusFrame, disabled, presetsLoaded]

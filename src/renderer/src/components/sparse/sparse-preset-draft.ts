@@ -117,14 +117,21 @@ export function focusSparseSearchIfOwned(
 
 export function focusSparseNameIfOwned(
   input: HTMLInputElement | null,
-  trigger: HTMLElement | null
+  trigger: HTMLElement | null,
+  popoverContent?: HTMLElement | null
 ): void {
   if (!input) {
     return
   }
   const active = document.activeElement
   const editor = input.closest('[data-sparse-preset-editor]')
-  if (!active || active === document.body || active === trigger || editor?.contains(active)) {
+  if (
+    !active ||
+    active === document.body ||
+    active === trigger ||
+    popoverContent?.contains(active) ||
+    editor?.contains(active)
+  ) {
     input.focus()
     input.select()
     editor?.scrollIntoView({ block: 'start' })
