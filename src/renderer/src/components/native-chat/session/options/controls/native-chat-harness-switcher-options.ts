@@ -1,4 +1,3 @@
-import type { AgentPickerEdit } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
@@ -7,7 +6,11 @@ import type {
   AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
-import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionValue
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceShortLabel,
   type NativeChatSessionOptionSay
@@ -17,58 +20,78 @@ export function switchOptionsFromChoices(
   choices: AgentDedicatedChoices
 ): Record<string, string> | undefined {
   const result: Record<string, string> = {}
-  if (typeof choices.model === 'string' && choices.model.length > 0) {
-    result.model = choices.model
-  }
-  if (choices.options) {
-    for (const [key, value] of Object.entries(choices.options)) {
-      if (typeof value === 'string' && value.length > 0) {
-        result[key] = value
-      }
+  for (const [key, value] of Object.entries({ model: choices.model, ...choices.options })) {
+    if (typeof value === 'string' && value.length > 0) {
+      result[key] = value
     }
   }
   return Object.keys(result).length > 0 ? result : undefined
 }
 
-export function pendingDraftForEntry(
+export function switchModelLabel(
   entry: AgentPickerEntry,
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
-): AgentPickerDraft | undefined {
-  if (!pendingSwitch) {
+  choices: AgentDedicatedChoices
+): string | undefined {
+  if (typeof choices.model !== 'string' || !entry.catalog || !('models' in entry.catalog)) {
     return undefined
   }
-  const options: Record<string, string> = {}
-  if (pendingSwitch.effort) {
-    options.effort = pendingSwitch.effort
-  }
-  if (pendingSwitch.fastMode) {
-    options.fastMode = pendingSwitch.fastMode
-  }
-  if (pendingSwitch.serviceTier) {
-    options.serviceTier = pendingSwitch.serviceTier
-  }
-  return {
-    agent: entry.agent,
-    surface: 'chat',
-    choices: {
-      ...(pendingSwitch.model ? { model: pendingSwitch.model } : {}),
-      ...(Object.keys(options).length > 0 ? { options } : {})
-    }
-  }
+  return entry.catalog.models.find((item) => item.id === choices.model)?.label
 }
 
-export function isInlineHarnessOptionRow(descriptor: SessionOptionDescriptor): boolean {
-  return (
-    (descriptor.category === 'thought_level' && descriptor.kind.type === 'select') ||
-    descriptor.id === 'fastMode' ||
-    descriptor.id === 'serviceTier'
-  )
+// What a pick carries; other live rows (permission, mode) keep their own controls.
+const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
+
+const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
+  row.kind.type === 'boolean'
+    ? String(row.kind.currentValue)
+    : (row.fallbackModel ?? row.kind.currentValue)
+
+/** The dropdown's value: the pick of another agent, else the running session's own setup. */
+export function harnessSwitcherValue(
+  picked: StructuredAgentSessionTargetSelection | undefined,
+  activeAgent: string,
+  live: readonly SessionOptionDescriptor[]
+): AgentPickerDraft | undefined {
+  const { model, ...options } = picked
+    ? (picked.options ?? {})
+    : Object.fromEntries(
+        live.flatMap((row) => {
+          const value = descriptorValue(row)
+          return value && PICKED_IDS.has(row.id) && row.valueSource !== 'unknown'
+            ? [[row.id, value]]
+            : []
+        })
+      )
+  const agent = picked?.agent ?? activeAgent
+  if (!isTuiAgent(agent)) {
+    return undefined
+  }
+  return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
+}
+
+/** A pick of the running agent applied live, model first so its levels apply to it. Levels its
+ *  session has no row for are dropped, as main's live picker drops them. */
+export function liveHarnessPick(
+  picked: Record<string, string> | undefined,
+  live: readonly SessionOptionDescriptor[]
+): [SessionOptionDescriptor, SessionOptionValue][] {
+  return Object.entries(picked ?? {})
+    .filter(([id]) => PICKED_IDS.has(id))
+    .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
+    .flatMap(([id, value]) => {
+      const row = live.find((candidate) => candidate.id === id)
+      if (!row?.settable || row.action || descriptorValue(row) === value) {
+        return []
+      }
+      return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
+    })
 }
 
 export function buildHarnessSwitcherChatEntries(
   entries: AgentPickerEntry[],
   activeAgent: string,
-  selectedAgent: string
+  selectedAgent: string,
+  liveEffort?: string
 ): AgentPickerEntry[] {
   const filtered = entries.filter(
     (entry) =>
@@ -76,31 +99,35 @@ export function buildHarnessSwitcherChatEntries(
       entry.agent === activeAgent ||
       entry.agent === selectedAgent
   )
-  if (isTuiAgent(activeAgent) && !filtered.some((entry) => entry.agent === activeAgent)) {
-    return [
-      {
-        agent: activeAgent,
-        label: structuredAgentLabel(activeAgent),
-        rows: [],
-        surfaces: ['chat'],
-        defaultSurface: 'chat',
-        terminal: {},
-        structured: {},
-        catalog: { origin: 'unknown' },
-        catalogRead: 'settled'
-      },
-      ...filtered
-    ]
-  }
-  return filtered
-}
-
-/**
- * Whether a draft edit in another agent's pane is committed, and whether that closes the picker.
- * Effort is a slider stepped by arrow keys, so no edit here closes it; a model pick or Use does.
- */
-export function harnessDraftEditCommit(edit: AgentPickerEdit['kind']): { close: boolean } | null {
-  return edit === 'choice' || edit === 'speed' ? { close: false } : null
+  const listed =
+    isTuiAgent(activeAgent) && !filtered.some((entry) => entry.agent === activeAgent)
+      ? [
+          {
+            agent: activeAgent,
+            label: structuredAgentLabel(activeAgent),
+            rows: [],
+            surfaces: ['chat'],
+            defaultSurface: 'chat',
+            terminal: {},
+            structured: {},
+            catalog: { origin: 'unknown' },
+            catalogRead: 'settled'
+          } satisfies AgentPickerEntry,
+          ...filtered
+        ]
+      : filtered
+  // A Default level can't be set on a running session, so its level stands in as the default.
+  return listed.map((entry) =>
+    entry.agent === activeAgent && liveEffort
+      ? {
+          ...entry,
+          structured: {
+            ...entry.structured,
+            options: { ...entry.structured.options, effort: liveEffort }
+          }
+        }
+      : entry
+  )
 }
 
 /** The pill's options label; a pick of another agent shows through pendingSwitch, localized. */
@@ -119,14 +146,4 @@ export function harnessSwitchOptionsLabel(
         'effort'
       )
     : ''
-}
-
-export function switchModelLabel(
-  entry: AgentPickerEntry,
-  choices: AgentDedicatedChoices
-): string | undefined {
-  if (typeof choices.model !== 'string' || !entry.catalog || !('models' in entry.catalog)) {
-    return undefined
-  }
-  return entry.catalog.models.find((item) => item.id === choices.model)?.label
 }

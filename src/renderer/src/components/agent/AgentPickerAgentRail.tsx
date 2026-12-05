@@ -68,7 +68,8 @@ const focusAfterRail = (rail: Element) => {
 const RAIL_ROW_HEIGHT = 30
 const RAIL_PADDING = 8
 const RAIL_DIVIDER_HEIGHT = 9
-const LIST_CAP_HEIGHT = '17rem'
+const LIST_CAP_PX = 272
+const LIST_CAP_HEIGHT = `${LIST_CAP_PX / 16}rem`
 export const AGENT_PICKER_FOOTER_ROW_HEIGHT = 41
 
 /**
@@ -76,11 +77,32 @@ export const AGENT_PICKER_FOOTER_ROW_HEIGHT = 41
  * the whole rail, or the list cap if taller, plus room for the rows under it.
  */
 export function agentPickerBodyHeight(agents: number, blankTerminal: boolean, footerPx: number) {
-  const rail =
+  const rail = agentPickerRailHeight(agents, blankTerminal)
+  return `calc(max(${LIST_CAP_HEIGHT}, ${rail}px) + ${footerPx}px)`
+}
+
+function agentPickerRailHeight(agents: number, blankTerminal: boolean) {
+  return (
     (agents + (blankTerminal ? 1 : 0)) * RAIL_ROW_HEIGHT +
     RAIL_PADDING +
     (blankTerminal ? RAIL_DIVIDER_HEIGHT : 0)
-  return `calc(max(${LIST_CAP_HEIGHT}, ${rail}px) + ${footerPx}px)`
+  )
+}
+
+// The model group's top padding (CommandGroup p-1) above its first row.
+const MODEL_LIST_INSET_PX = 4
+
+/** A list height that ends on a whole model row, at least the list cap and the whole rail. */
+export function agentPickerWholeRowListHeight(
+  agents: number,
+  blankTerminal: boolean,
+  rowPx: number
+) {
+  const rows = Math.max(
+    Math.floor(LIST_CAP_PX / rowPx),
+    Math.ceil(agentPickerRailHeight(agents, blankTerminal) / rowPx)
+  )
+  return MODEL_LIST_INSET_PX + rows * rowPx
 }
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
@@ -142,18 +164,24 @@ export function AgentPickerAgentRail({
   paneRef,
   searchRef,
   searching,
+  listPx,
   ...rail
 }: AgentPickerAgentRailProps & {
   paneRef: (node: HTMLElement | null) => void
   searchRef?: (node: HTMLElement | null) => void
   searching?: boolean
+  /** The model list's exact height; the body then hugs it instead of holding one height. */
+  listPx?: number
 }) {
   return (
     // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
     <div className="flex min-h-28 flex-1 flex-col">
       {searchRef ? <div ref={searchRef} className="shrink-0 px-2 pt-2 pb-1.5" /> : null}
-      <div className="flex min-h-0 flex-1 px-2 pb-1.5">
-        <div className={cn('relative w-12 shrink-0', searching && 'hidden')}>
+      <div
+        className="flex min-h-0 flex-1 px-2 pb-1.5"
+        style={listPx ? { height: `calc(${listPx}px + 0.375rem)`, flex: 'none' } : undefined}
+      >
+        <div className="relative w-12 shrink-0">
           <AgentPickerAgentList {...rail} />
         </div>
         <div
