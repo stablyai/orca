@@ -13,6 +13,7 @@ import type {
   WorkspaceSpaceScanWorkerRequest,
   WorkspaceSpaceScanWorkerResponse
 } from './workspace-space-scan-worker-protocol'
+import type { ReclaimableWorkspaceTarget } from './workspace-reclaimable-bytes'
 
 const WORKER_FILENAME = 'workspace-space-scan-worker-entry.js'
 const WORKER_TIMEOUT_MS = 5 * 60_000
@@ -26,16 +27,16 @@ function createWorker(): HostedWorkerThread {
   return spawnHeavyWorker(path, { name: 'orca-workspace-space-scan' })
 }
 
-let queue: WorkerThreadRequestQueue<
+type ScanQueue = WorkerThreadRequestQueue<
   WorkspaceSpaceScanWorkerRequest,
   WorkspaceSpaceScanWorkerResponse
-> | null = null
+>
 
-function getQueue(): WorkerThreadRequestQueue<
-  WorkspaceSpaceScanWorkerRequest,
-  WorkspaceSpaceScanWorkerResponse
-> {
-  queue ??= new WorkerThreadRequestQueue({
+let scanQueue: ScanQueue | undefined
+let reclaimableQueue: ScanQueue | undefined
+
+function createQueue(): ScanQueue {
+  return new WorkerThreadRequestQueue({
     factory: createWorker,
     idleTeardownMs: IDLE_TEARDOWN_MS,
     maxConsecutiveDeaths: 3,
@@ -47,7 +48,6 @@ function getQueue(): WorkerThreadRequestQueue<
     describeCrashLoop: (error) => `Workspace space worker crashed repeatedly: ${error}`,
     onUnavailable: (error) => console.warn('[workspace-space] Scan worker unavailable:', error)
   })
-  return queue
 }
 
 export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
@@ -57,7 +57,7 @@ export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
   duOutput: string | null,
   signal?: AbortSignal
 ): Promise<WorkspaceSpaceWorktree> {
-  const response = await getQueue().dispatch(
+  const response = await (scanQueue ??= createQueue()).dispatch(
     (id) => ({ id, repo, worktree, scannedAt, duOutput }),
     WORKER_TIMEOUT_MS,
     signal
@@ -65,5 +65,24 @@ export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
   if (!response.ok) {
     throw new Error(response.error)
   }
+  if (!('row' in response)) {
+    throw new Error('Workspace space scan worker returned the wrong result')
+  }
   return response.row
+}
+
+export async function measureReclaimableBytesViaWorker(
+  targets: readonly ReclaimableWorkspaceTarget[],
+  { budgetMs, signal }: { budgetMs: number; signal?: AbortSignal }
+): Promise<(number | null)[] | undefined> {
+  try {
+    const response = await (reclaimableQueue ??= createQueue()).dispatch(
+      (id) => ({ id, kind: 'reclaimable', targets, budgetMs }),
+      budgetMs,
+      signal
+    )
+    return response.ok && 'sizes' in response ? response.sizes : undefined
+  } catch {
+    return undefined
+  }
 }
