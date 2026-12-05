@@ -1,30 +1,12 @@
 import { spawn, type SpawnOptions } from 'node:child_process'
-import { spawnProcess } from '@orca/process-host'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
-import {
-  SERVE_UPDATE_HANDOFF_PATH_ENV,
-  getServeUpdateHandoffPath
-} from '../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
-import {
-  pinLaunchUserDataPath,
-  pinServeUserDataPath,
-  resolveLaunchUserDataPath
-} from './profile/launch-user-data-path'
-import { foregroundServeIsolatedProfileSwitches } from '../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
-import { headlessServeOzonePlatformSwitches } from '../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
+import { pinLaunchUserDataPath, resolveLaunchUserDataPath } from './profile/launch-user-data-path'
 import { getMacAppBundlePath } from './serve/updates/mac-app-update-bundle'
 import { getPlatformUserDataPath } from './profile/metadata'
 import { isSameUserDataPath } from '../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
-import {
-  readServeUpdateHandoffSync,
-  resumeInterruptedServeUpdate,
-  superviseForegroundServe
-} from './serve/updates/serve-update-supervisor'
 import { RuntimeClientError } from './connection/types'
 import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
 import {
   getExecutableAppArgs,
-  resolveAppChildCwd,
   resolveAppRoot,
   resolveForegroundOrcaExecutable,
   stripElectronRunAsNode
@@ -36,17 +18,8 @@ import {
 import { findBundledWebClientRoot } from '../../shared/web-client/bundled-web-client-root'
 import { resolveLocalServeRuntime, serveWithOrcad } from './serve/startup/serve-orcad-launch'
 import { findAppSpeechRecognizerDir } from './app-launch/serve-speech-recognizer'
-import {
-  serveOptionArgs,
-  type ServeOrcaAppArgs
-} from '../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import { waitForRecipeJson } from './serve/startup/serve-recipe-json'
-import {
-  preflightElectronServe,
-  recordElectronServeStartupAbort,
-  refuseIfProfileServed
-} from './serve/startup/serve-electron-preflight'
-import { MacServeStartupAbortError } from './serve/startup/serve-signal-exit-diagnostic'
+import type { ServeOrcaAppArgs } from '../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
+import { refuseIfProfileServed } from './serve/startup/serve-electron-preflight'
 import { superviseServeService } from './serve/supervision/serve-supervised-service'
 import { reexecThisServeUnderInitReaper } from './serve/startup/serve-pid1-init-reaper'
 import {
@@ -54,20 +27,10 @@ import {
   supervisedAppImageUpdate
 } from './serve/updates/serve-appimage-update'
 import { relocateThisServeSupervisor } from './serve/supervision/serve-supervisor-relocation'
-import {
-  noteServeSupervisorStart,
-  restartThisServeSupervisorIfReplaced
-} from './serve/updates/serve-replaced-app-restart'
-import { isSupervisedSpawnHeld } from './serve/supervision/serve-supervised-stop'
+import { noteServeSupervisorStart } from './serve/updates/serve-replaced-app-restart'
 import { appImageEphemeralRootOf } from '../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { openServeBundlePark } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
-import {
-  redactingSpawn,
-  shouldRedactSupervisedStdout,
-  type ServeSpawnChild
-} from './serve/startup/serve-pairing-redaction'
-
-const STARTUP_ABORT_MS = 30_000
+import { serveWithElectron } from './serve/startup/serve-electron-launch'
 
 export function launchOrcaApp(): void {
   const overrideCommand = process.env.ORCA_OPEN_COMMAND
@@ -228,101 +191,6 @@ function servedAppImageForBrowser(executable: string): string | undefined {
     return undefined
   }
   return resolveAppImageBuildWatch(executable)?.appImagePath
-}
-
-function serveWithElectron(
-  executable: string,
-  args: ServeOrcaAppArgs,
-  userDataPath: string
-): Promise<number> {
-  const preflight = preflightElectronServe(args, userDataPath)
-  if (preflight === null) {
-    return spawnElectronServe(executable, args, userDataPath)
-  }
-  return Promise.resolve(preflight).then(
-    (refusal) => refusal ?? spawnElectronServe(executable, args, userDataPath)
-  )
-}
-
-function spawnElectronServe(
-  executable: string,
-  args: ServeOrcaAppArgs,
-  userDataPath: string
-): Promise<number> {
-  const pinned = pinServeUserDataPath(
-    getExecutableAppArgs(executable),
-    stripElectronRunAsNode(process.env),
-    userDataPath
-  )
-  const childArgs = pinned.args
-  childArgs.push('--serve', ...serveOptionArgs(args, '--serve-'))
-  // Isolated profiles need keychain bypass to avoid blocking readiness on authorization (#25453).
-  childArgs.push(...foregroundServeIsolatedProfileSwitches())
-  childArgs.push(...headlessServeOzonePlatformSwitches(process.platform))
-  const handoffPath =
-    args.recipeJson !== true && getMacAppBundlePath(executable)
-      ? getServeUpdateHandoffPath(userDataPath)
-      : null
-  const childEnv = pinned.env
-  if (handoffPath) {
-    childEnv[SERVE_UPDATE_HANDOFF_PATH_ENV] = handoffPath
-  }
-  const spec: ProcessSpec = {
-    program: executable,
-    args: childArgs,
-    detached: args.recipeJson === true,
-    cwd: resolveAppChildCwd(userDataPath),
-    stdio:
-      args.recipeJson === true
-        ? ['ignore', 'pipe', 'inherit']
-        : handoffPath
-          ? ['inherit', 'inherit', 'inherit', 'ipc']
-          : 'inherit',
-    env: childEnv
-  }
-  const spawnServer: ServeSpawnChild = shouldRedactSupervisedStdout(args.supervise === true)
-    ? redactingSpawn(spawnProcess)
-    : spawnProcess
-  // Check before every spawn after stop/park gates; overrides are not replaced by app updates.
-  const spawnServeChild: ServeSpawnChild =
-    handoffPath && executable === process.execPath
-      ? (childSpec) => {
-          restartThisServeSupervisorIfReplaced(resolveAppRoot())
-          return spawnServer(childSpec)
-        }
-      : spawnServer
-  const interruptedHandoff = handoffPath ? readServeUpdateHandoffSync(handoffPath) : null
-  if (interruptedHandoff?.phase === 'install-requested') {
-    // Node mode avoids NSRunningApplication registration, retaining launchd ownership during ShipIt swaps.
-    return resumeInterruptedServeUpdate({
-      spec,
-      spawnChild: spawnServeChild,
-      handoffPath: handoffPath!,
-      handoff: interruptedHandoff
-    })
-  }
-  if (isSupervisedSpawnHeld()) {
-    return Promise.resolve(0)
-  }
-  const child = spawnServeChild(spec)
-  const spawnedAt = Date.now()
-
-  if (args.recipeJson) {
-    return waitForRecipeJson(child)
-  }
-  return superviseForegroundServe({
-    spec,
-    spawnChild: spawnServeChild,
-    child,
-    handoffPath,
-    expectedHandoff: null
-  }).catch((error: unknown) => {
-    // Registration aborts happen before child JS runs; record only immediate startup failures.
-    if (error instanceof MacServeStartupAbortError && Date.now() - spawnedAt < STARTUP_ABORT_MS) {
-      recordElectronServeStartupAbort(userDataPath, error.message)
-    }
-    throw error
-  })
 }
 
 function getExecutableSpawnOptions(executable: string): Pick<SpawnOptions, 'shell'> {

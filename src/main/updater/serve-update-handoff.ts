@@ -26,13 +26,24 @@ function getConfiguredHandoffPath(): string | null {
     : null
 }
 
+function hasSupervisorIpc(): boolean {
+  return process.connected === true && typeof process.send === 'function'
+}
+
 export function hasServeUpdateSupervisor(): boolean {
-  return process.platform === 'darwin' && getConfiguredHandoffPath() !== null
+  return (
+    (process.platform === 'darwin' || (process.platform === 'win32' && hasSupervisorIpc())) &&
+    getConfiguredHandoffPath() !== null
+  )
 }
 
 export function requestServeUpdateHandoff(targetVersion: string): boolean {
   const handoffPath = getConfiguredHandoffPath()
-  if (!handoffPath || !targetVersion) {
+  if (
+    !handoffPath ||
+    !targetVersion ||
+    (process.platform === 'win32' && (!hasSupervisorIpc() || targetVersion === app.getVersion()))
+  ) {
     return false
   }
   return writeHandoffState(handoffPath, {
