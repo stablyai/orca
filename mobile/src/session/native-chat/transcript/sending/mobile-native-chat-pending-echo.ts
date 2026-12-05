@@ -52,13 +52,17 @@ export function appendMobileNativeChatPending(
   images?: string[]
 ): PendingByKey {
   const current = previous[key] ?? []
+  const carriedGluedClaims = [
+    ...new Set(current.flatMap((candidate) => candidate.claimedGluedRowIds ?? []))
+  ]
   const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(current, {
     id,
     text,
     sentAt: origin.sentAt,
     queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
     ...origin.boundary,
-    ...(images?.length ? { images } : {})
+    ...(images?.length ? { images } : {}),
+    ...(carriedGluedClaims.length > 0 ? { claimedGluedRowIds: carriedGluedClaims } : {})
   })
   return { ...previous, [key]: [...current, entry].slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
 }

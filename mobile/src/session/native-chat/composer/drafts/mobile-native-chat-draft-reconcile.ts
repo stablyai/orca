@@ -140,7 +140,6 @@ export function findLandedImagePreviewEchoes(
   let foldTargets: Map<string, string> | undefined
   const readFoldTargets = () => (foldTargets ??= imageSourceFoldTargets(messages))
   const claimedMessageIds = new Set<string>()
-  const claimedGluedRowIds = new Set(entries.flatMap((entry) => entry.claimedGluedRowIds ?? []))
   const landed: LandedImagePreviewEcho[] = []
 
   for (const entry of entries) {
@@ -148,14 +147,15 @@ export function findLandedImagePreviewEchoes(
       continue
     }
     const targetText = normalizeNativeChatUserText(entry.text)
+    // Only exclude glued rows recorded against this entry; a send retired by a row never carries that row's claim.
+    const entryClaimedGluedRows = entry.claimedGluedRowIds?.length
+      ? new Set(entry.claimedGluedRowIds)
+      : null
     const candidates = normalized.filter((message) => {
-      if (message.role !== 'user') {
+      if (message.role !== 'user' || entryClaimedGluedRows?.has(message.id)) {
         return false
       }
       if (targetText) {
-        if (claimedGluedRowIds.has(message.id)) {
-          return false
-        }
         const text = normalizedNativeChatUserMessageText(message)
         if (text === null) {
           return false
