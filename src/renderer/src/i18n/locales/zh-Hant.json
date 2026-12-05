@@ -30837,6 +30837,7 @@
     "caughtUpDetail": "等待你的代理程式、有待辦任務的機器人以及已完成的工作會顯示在這裡。執行中的代理程式會留在工作區卡片上。",
     "itemNeedsYou": "需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
-    "toDo": "待辦"
+    "toDo": "待辦",
+    "rowCount_other": "{{count}} 項"
   }
 }

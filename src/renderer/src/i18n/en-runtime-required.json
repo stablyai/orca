@@ -30,6 +30,10 @@
       }
     }
   },
+  "activityInbox": {
+    "rowCount_one": "{{count}} item",
+    "rowCount_other": "{{count}} items"
+  },
   "agentCliUpdate": {
     "antigravityProduct": "Antigravity CLI",
     "auggieProduct": "Auggie",

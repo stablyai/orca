@@ -32694,7 +32694,9 @@
     "search": "Search activity",
     "searchPlaceholder": "Filter activity…",
     "clearSearch": "Clear search",
-    "filterByStatusActive": "Filter: {{status}}"
+    "filterByStatusActive": "Filter: {{status}}",
+    "rowCount_one": "{{count}} item",
+    "rowCount_other": "{{count}} items"
   },
   "orchestration": {
     "progressNote": {
