@@ -63,6 +63,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     /** The agent that raised the prompt has ended, so nothing can take its answer. */
     'promptOwnerEnded',
     'optionRejected',
+    /** A pick to an agent with no approval modes, from a chat that asks before the agent acts. */
+    'pickDropsApprovals',
     // The provider
     'providerStarting',
     'goalsUnsupported',

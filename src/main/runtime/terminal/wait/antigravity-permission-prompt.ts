@@ -142,11 +142,19 @@ function parseOptionBlock(
   return { firstOptionIndex: entries[0].index, options }
 }
 
-/** Parses an active Antigravity permission prompt at the bottom of the screen, or null if absent. */
-export function parseAntigravityPermissionPrompt(
+type ParsedPermissionDialog = {
+  rawRows: string[]
+  rows: string[]
+  rowMeta: readonly RuntimeTerminalRowMetadata[] | undefined
+  questionIndex: number
+  title: string
+  options: ParsedOption[]
+}
+
+function parseAntigravityPermissionDialog(
   lines: readonly string[],
   tailRows?: readonly RuntimeTerminalRowMetadata[]
-): AntigravityPermissionPrompt | null {
+): ParsedPermissionDialog | null {
   const { raw: rawRows, trimmed: rows, rows: rowMeta } = nonBlankPromptRows(lines, tailRows)
   if (rows.length < 4) {
     return null
@@ -182,6 +190,19 @@ export function parseAntigravityPermissionPrompt(
   if (!PERMISSION_QUESTION_RE.test(title)) {
     return null
   }
+  return { rawRows, rows, rowMeta, questionIndex, title, options: parsed.options }
+}
+
+/** Parses an active Antigravity permission prompt at the bottom of the screen, or null if absent. */
+export function parseAntigravityPermissionPrompt(
+  lines: readonly string[],
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+): AntigravityPermissionPrompt | null {
+  const dialog = parseAntigravityPermissionDialog(lines, tailRows)
+  if (!dialog) {
+    return null
+  }
+  const { rawRows, rows, rowMeta, questionIndex, title, options } = dialog
   const { tool, detail, fullContext, reason, startUnsure } = extractAntigravityPromptContext(
     rows,
     rawRows,
@@ -192,8 +213,8 @@ export function parseAntigravityPermissionPrompt(
   const allow =
     startUnsure || ELEVATION_QUESTION_RE.test(title)
       ? null
-      : uniqueOption(parsed.options, ALLOW_ONCE_LABELS)
-  const deny = uniqueOption(parsed.options, REFUSE_ONCE_LABELS)
+      : uniqueOption(options, ALLOW_ONCE_LABELS)
+  const deny = uniqueOption(options, REFUSE_ONCE_LABELS)
   if (!allow && !deny) {
     return null
   }
@@ -203,7 +224,7 @@ export function parseAntigravityPermissionPrompt(
         title,
         fullContext,
         reason,
-        parsed.options.map((option) => [option.key, option.label])
+        options.map((option) => [option.key, option.label])
       ])
     )
     .digest('hex')
@@ -216,6 +237,11 @@ export function parseAntigravityPermissionPrompt(
     allow,
     deny
   }
+}
+
+/** True for any active agy permission confirmation dialog, including standing-only or elevation prompts. */
+export function hasAntigravityPermissionDialog(lines: readonly string[]): boolean {
+  return parseAntigravityPermissionDialog(lines) !== null
 }
 
 export function showsAntigravityPermissionPrompt(lines: readonly string[]): boolean {

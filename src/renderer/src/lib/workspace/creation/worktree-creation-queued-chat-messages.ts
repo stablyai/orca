@@ -12,6 +12,12 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store/index'
+import {
+  captureNativeChatComposerSubmission,
+  releaseNativeChatComposerSubmission,
+  type DraftSubmission
+} from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import type { PendingQueuedChatMessage, PendingWorktreeCreation } from './pending-worktree-creation'
 
 const SLOT_POLL_MS = 200
@@ -42,6 +48,8 @@ export type PendingCreationQueuedChatDelivery = {
     /** Whether the first message reached the chat; false keeps the rest from overtaking it. */
     firstMessage: Promise<boolean>
     isLive: () => boolean
+    /** Leave to write the chat's draft, taken while its tab is open; removing its workspace revokes it. */
+    draftClaim?: DraftSubmission
   }) => Promise<void>
 }
 
@@ -75,13 +83,24 @@ export function capturePendingCreationQueuedChatMessages(
     heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
     count: inputs.length,
     deliverToTab: (tabId, firstMessage) => {
+      if (tabId === null) {
+        // No chat opened: the pending creation keeps the messages and their files for Retry.
+        return
+      }
       const state = useAppStore.getState()
-      const tab = tabId === null ? null : state.getTab(tabId)
+      const tab = state.getTab(tabId)
       if (tab?.contentType !== 'agent-session' || inputs.length === 0) {
         delivery.release()
         return
       }
       const target = structuredAgentSessionTargetForTab(state, tab)
+      // The tab's own host, not the active route: the same workspace id can be open on two hosts.
+      const executionHostId =
+        tab.executionHostId ?? getStructuredAgentSessionLaunchOwner(tab.entityId)
+      const draftClaim = captureNativeChatComposerSubmission(
+        structuredAgentSessionDraftScopeKey(tab.entityId),
+        executionHostId ? { workspaceId: tab.worktreeId, executionHostId } : undefined
+      )
       void delivery
         .deliver({
           sessionId: tab.entityId,
@@ -90,15 +109,20 @@ export function capturePendingCreationQueuedChatMessages(
           firstMessage: !target
             ? Promise.resolve(false)
             : (firstMessage?.then(({ delivered }) => delivered) ?? Promise.resolve(true)),
-          isLive: () => useAppStore.getState().getTab(tab.id) !== null
+          isLive: () => useAppStore.getState().getTab(tab.id) !== null,
+          draftClaim
         })
         .catch((error: unknown) =>
           console.error('worktree create: queued messages were not delivered', error)
         )
     },
     release: () => inputs.forEach((input) => input.files.release()),
-    deliver: async ({ sessionId, target, firstMessage, isLive }) => {
+    deliver: async ({ sessionId, target, firstMessage, isLive, draftClaim }) => {
       const handBack = (rest: readonly QueuedInput[]): void => {
+        if (draftClaim && !draftClaim.draft) {
+          // Its workspace was removed meanwhile, drafts included: writing now would bring one back.
+          return
+        }
         for (const input of rest) {
           try {
             const body = structuredAgentSessionSendBody(input.text, input.attachments, input.skills)
@@ -108,7 +132,9 @@ export function capturePendingCreationQueuedChatMessages(
               body.blocks,
               input.attachments.map((attachment) => attachment.connectionId ?? null),
               undefined,
-              body.skills
+              body.skills,
+              undefined,
+              draftClaim?.draft?.owner
             )
           } catch (error) {
             console.error('worktree create: a queued message could not be returned', error)
@@ -121,6 +147,10 @@ export function capturePendingCreationQueuedChatMessages(
         }
         const first = await firstMessage.catch(() => false)
         if (!isLive()) {
+          // A started chat closed with unsent input keeps it in its draft; a cancelled launch drops all.
+          if (first) {
+            handBack(inputs)
+          }
           return
         }
         if (!first) {
@@ -141,6 +171,7 @@ export function capturePendingCreationQueuedChatMessages(
             }
           )
           if (sent === 'closed') {
+            handBack(inputs.slice(index))
             return
           }
           const outcome = sent === null ? null : await sent.outcome
@@ -156,6 +187,9 @@ export function capturePendingCreationQueuedChatMessages(
       } finally {
         // Whatever came back is the composer's now; a lease kept here would pin its files.
         delivery.release()
+        if (draftClaim) {
+          releaseNativeChatComposerSubmission(draftClaim.scopeKey, draftClaim)
+        }
       }
     }
   }
