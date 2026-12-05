@@ -26,8 +26,14 @@ export class WorktreeIdentityAdoption {
   }
 
   /** migrateWorktreeIdentity onto an id holding at most an empty scan stamp; returns false,
-   *  changing nothing, when the move would overwrite saved state or split another host's. */
-  adoptWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string): boolean {
+   *  changing nothing, when the move would overwrite saved state or split another host's.
+   *  `replaceDestinationMeta` lets the move replace the destination's metadata row only (never its
+   *  sessions or lineage); the caller has read that row and re-applies what it keeps. */
+  adoptWorktreeIdentity(
+    target: HostWorktreeTarget,
+    newWorktreeId: string,
+    options: { replaceDestinationMeta?: boolean } = {}
+  ): boolean {
     const { runtime, metadata } = this[worktreeIdentityAdoptionContext]
     const state = runtime.state
     const destination = hostWorktreeTarget({ id: newWorktreeId, hostId: target.hostId })
@@ -41,7 +47,8 @@ export class WorktreeIdentityAdoption {
       target.id === newWorktreeId ||
       !ownsRawIdBucket(state, target) ||
       !ownsRawIdBucket(state, destination) ||
-      destinationMeta.some((meta) => meta && !isIdentityStampWorktreeMeta(meta)) ||
+      (!options.replaceDestinationMeta &&
+        destinationMeta.some((meta) => meta && !isIdentityStampWorktreeMeta(meta))) ||
       hasWorktreeIdentityMigrationCollision(state, target.id, newWorktreeId) ||
       worktreeIdentityMigrationTouchesOtherHostSessions(
         state,
