@@ -101,20 +101,13 @@ export async function admitStructuredAgentSessionSend(
     })
     targetSelection = undefined
   }
-  // A steer belongs to the child already running this turn; retain the draft selection for the
-  // next normal send but never route the steer through a different agent.
-  if (
-    targetSelection &&
-    params.delivery !== 'queue-if-active' &&
-    (await ctx.currentWork?.())?.working() === true
-  ) {
-    targetSelection = undefined
-  }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
-  const approvalRefusal =
+  const switchesAgent = Boolean(
     targetSelection && record && targetSelection.agent !== record.provider
-      ? queuedPickApprovalRefusal(targetSelection.agent, record)
-      : undefined
+  )
+  const approvalRefusal = switchesAgent
+    ? queuedPickApprovalRefusal(targetSelection!.agent, record!)
+    : undefined
   if (approvalRefusal) {
     return {
       ok: false as const,
@@ -181,9 +174,12 @@ export async function admitStructuredAgentSessionSend(
         fromAgent: !fromPerson && params.body.from !== undefined,
         // Never steer a message meant for a newly selected harness into the old harness's running turn.
         deliveryMode:
-          pendingSwitch || targetSelection || params.delivery === 'queue-if-active'
+          pendingSwitch || switchesAgent || params.delivery === 'queue-if-active'
             ? 'queue'
             : 'steer',
+        ...(switchesAgent && record && context.deps.hasOpenDispatch?.(record)
+          ? { owesWork: true as const }
+          : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
