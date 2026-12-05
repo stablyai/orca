@@ -22,7 +22,7 @@ export type TerminalAccessoryLayout = {
   orderedBuiltInIds: string[]
   visibleBuiltInIds: string[]
   directionPadEnabled?: boolean
-  /** Agent keys at the front of the phone's key row; off unless the user turns it on. */
+  /** The running agent's keys on the key row and toolbar; on unless the user turns it off. */
   smartRail?: boolean
   /** The phone toolbar's items in order; absent means the default toolbar. */
   toolbarItemIds?: string[]
@@ -53,7 +53,7 @@ function defaultPreference(
       ? ids.filter((id) => !id.startsWith('arrow'))
       : [...ids],
     directionPadEnabled: true,
-    smartRail: false
+    smartRail: true
   }
 }
 
@@ -155,7 +155,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     return {
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
-      smartRail: candidate.smartRail === true,
+      smartRail: candidate.smartRail !== false,
       orderedBuiltInIds: ordered,
       visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
       ...toolbarField(candidate.toolbarItemIds)
@@ -179,7 +179,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     return {
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
-      smartRail: candidate.smartRail === true,
+      smartRail: candidate.smartRail !== false,
       orderedBuiltInIds: [...currentBuiltInIds],
       visibleBuiltInIds: currentBuiltInIds.filter((id) => visibleSet.has(id))
     }
@@ -201,7 +201,7 @@ export function createTerminalAccessoryLayoutPreference(
   return {
     version: 2,
     directionPadEnabled: layout.directionPadEnabled !== false,
-    smartRail: layout.smartRail === true,
+    smartRail: layout.smartRail !== false,
     orderedBuiltInIds: ordered,
     visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
     ...toolbarField(layout.toolbarItemIds)
