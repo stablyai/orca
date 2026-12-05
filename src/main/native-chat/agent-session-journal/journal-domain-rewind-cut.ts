@@ -13,13 +13,19 @@ import {
   type JournalRewindMembership
 } from './journal-domain-rewind-membership'
 
-export type JournalRewindSelection = { itemId: string; provider: string; nativeId: string }
+export type JournalRewindSelection = {
+  itemId: string
+  provider: string
+  nativeId: string
+  portable?: boolean
+}
 export type JournalRewindCut = {
   floor: number
   providerItemId: string
 } & (
   | { beforeTurnId: string; keptTurnId: string | null }
   | { beforeMessage: { sessionId: string; uuid: string } }
+  | { freshSession: true }
 )
 
 /** Provider indexes find the boundary; only its fixed-size plan crosses the reader channel. */
@@ -50,6 +56,7 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   const forkCut =
     (key?.provider === 'claude' || key?.provider === 'zcode') && target.provider === key.provider
   if (
+    !target.portable &&
     !forkCut &&
     (key?.provider !== 'codex' || target.provider !== 'codex' || key.threadId !== target.nativeId)
   ) {
@@ -59,7 +66,11 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     floor,
     boundary: rewindPosition(selected),
     nativeId: target.nativeId,
-    claude: forkCut
+    byTurnRecord: forkCut || target.portable === true
+  }
+  if (target.portable) {
+    const cut: JournalRewindCut = { floor, providerItemId, freshSession: true }
+    return { cut, membership }
   }
   if (forkCut && key) {
     const cut: JournalRewindCut = {
