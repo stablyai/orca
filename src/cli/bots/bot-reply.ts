@@ -11,15 +11,12 @@ import {
   CONNECTOR_REPLY_UNAVAILABLE
 } from '../../shared/rpc-contract/connectors/connector-params'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import {
-  getOptionalStringFlag,
-  getRepeatedStringFlag,
-  getRequiredStringFlag
-} from '../arguments/flags'
+import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readReplyNotes } from './bot-reply-notes'
 import { readReplyChoices } from './bot-reply-choices'
+import { readReplyCard } from './bot-reply-card'
 import { leaveThread } from './bot-reply-leave-thread'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -30,7 +27,6 @@ import {
   type LocalFile
 } from '../slack/slack-action-files'
 import { readMessageText } from '../slack/slack-action-args'
-import { readSlackCardFile } from '../slack/slack-card-file'
 import type { ActionResult } from '../slack/slack-action-format'
 import { replyWithHtmlPages } from './bot-reply-html-pages'
 import {
@@ -203,30 +199,6 @@ function refuseFlags(flags: HandlerContext['flags']): void {
   if (refusal) {
     throw new RuntimeClientError('invalid_argument', refusal)
   }
-}
-
-export async function readReplyCard(
-  flags: HandlerContext['flags'],
-  cwd: string,
-  stdin?: Parameters<typeof readSlackCardFile>[2]
-) {
-  if (!flags.has('card-file')) {
-    return undefined
-  }
-  const has = (flag: string) => getOptionalStringFlag(flags, flag) !== undefined
-  if (has('text') || flags.has('text-file') || has('file') || has('choice') || has('note')) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Send the card in a reply of its own; put any words in its text blocks.'
-    )
-  }
-  if (has('react')) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Send the card in a reply of its own; use --react separately.'
-    )
-  }
-  return readSlackCardFile(getRequiredStringFlag(flags, 'card-file'), cwd, stdin)
 }
 
 export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {

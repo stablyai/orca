@@ -1,12 +1,9 @@
 import type { ConnectorCloudFeature } from '../../../../shared/connectors/connector-cloud-contract'
 import {
-  CONNECTOR_CLOUD_POST_CARD_FEATURE,
   CONNECTOR_CLOUD_POST_SCHEDULE_FEATURE,
-  CONNECTOR_CLOUD_REPLY_CARD_FEATURE,
   CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE
 } from '../../../../shared/connector-cloud-features'
-import type { ConnectorActErrorCode } from '../../../../shared/connector-action-contract'
 import { ConnectorAct } from '../../../../shared/rpc-contract/connectors/connector-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import {
@@ -26,6 +23,7 @@ import { sessionCallerOf } from '../../orchestration/addressing/orchestration-ca
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { ConnectorActError, requireCardCapability } from './connector-act-error'
 import {
   hostNotSignedIn,
   orcaCloudNeedsSignIn,
@@ -33,15 +31,7 @@ import {
   type OrcaSignInServer
 } from '../../../../shared/bots/host-orca-sign-in'
 
-/** A refusal whose code the CLI reads and whose message a bot can act on. */
-export class ConnectorActError extends Error {
-  constructor(
-    readonly code: ConnectorActErrorCode,
-    message: string
-  ) {
-    super(message)
-  }
-}
+export { ConnectorActError } from './connector-act-error'
 
 /** `slack find --search` with no place searches the Slack workspace of the conversation the run
  *  answers (its id starts with the workspace); elsewhere the bot names one. */
@@ -65,21 +55,6 @@ function signedOutError(host: { server: OrcaSignInServer; botName: string }): Co
       ? `${hostNotSignedIn(host.server)}, so it can't reach Orca Cloud. ${steps} Then try again.`
       : `${hostNotSignedIn(host.server)}: sign in to Orca Cloud on this computer, then try again.`
   )
-}
-
-function requireCardCapability(proactive: boolean, features: ReadonlySet<string> | null): void {
-  const feature = proactive ? CONNECTOR_CLOUD_POST_CARD_FEATURE : CONNECTOR_CLOUD_REPLY_CARD_FEATURE
-  if (!features?.has(feature)) {
-    throw proactive
-      ? new ConnectorActError(
-          'cloud_lacks_post_card',
-          "This connector service doesn't support cards on `orca slack post` yet. Nothing was posted."
-        )
-      : new ConnectorActError(
-          'cloud_lacks_reply_card',
-          "Orca Cloud can't post cards yet; nothing was posted. Put it in --text instead."
-        )
-  }
 }
 
 /** A cloud failure in words; only an answer that never came is "didn't answer". */
