@@ -200,6 +200,13 @@ function adoptListedSpellings(
     if (store.adoptWorktreeIdentity(staleTarget, listedId, { replaceDestinationMeta: true })) {
       adopted = true
       moved?.set(staleId, listedId)
+      // Readers still holding the old id (terminal history, process inspection) find the row.
+      const prior = store.getWorktreeMetaForHost?.(listedId, getRepoExecutionHostId(repo))
+      if (store.setWorktreeMeta && !prior?.priorWorktreeIds?.includes(staleId)) {
+        store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), {
+          priorWorktreeIds: [...(prior?.priorWorktreeIds ?? []), staleId]
+        })
+      }
       continue
     }
     // Refused (the listed id has session residue): the newer old entry's values still win there.

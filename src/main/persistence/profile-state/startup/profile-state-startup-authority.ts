@@ -65,11 +65,14 @@ export async function createProfileStateStoreForStartup(
           console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
     }
   )
-  // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones (#57602).
-  if (process.platform === 'win32') {
-    const { rekeyWindowsSeparatorWorktreesAtStartup } =
-      await import('../../../workspaces/catalog/windows-separator-startup')
-    await rekeyWindowsSeparatorWorktreesAtStartup(result.store)
+  // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones
+  // (#57602). Only the authoritative desktop store writes, and a failure never blocks launch.
+  if (process.platform === 'win32' && options.storageAuthority === 'desktop') {
+    await import('../../../workspaces/catalog/windows-separator-startup')
+      .then(({ rekeyWindowsSeparatorWorktreesAtStartup }) =>
+        rekeyWindowsSeparatorWorktreesAtStartup(result.store)
+      )
+      .catch((error: unknown) => console.error('[worktrees] startup re-key failed:', error))
   }
   return result
 }

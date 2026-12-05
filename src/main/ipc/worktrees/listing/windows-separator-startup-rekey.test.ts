@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import {
   closeTestStores,
@@ -57,6 +58,9 @@ it('re-keys stored backslash ids with their tabs before the renderer hydrates', 
   expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
   expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toBeUndefined()
 
+  // Readers still holding the old id find the row.
+  expect(store.getWorktreeMeta(forwardId)?.priorWorktreeIds).toContain(backslashId)
+
   // The first listing finds everything already under the listed id.
   const repo = store.getRepo('repo-1')!
   const main = buildDetectedGitWorktrees(store, repo, [
@@ -94,4 +98,40 @@ it('never re-keys a folder project or its folder workspaces', async () => {
   expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('localproj')
   expect(store.getWorktreeMeta(workspaceId)?.displayName).toBe('second')
   expect(store.getWorktreeMeta(forwardId)).toBeUndefined()
+})
+
+// An upgraded folder can still hold a folder-workspace instance under its `C:\` main spelling.
+it('never re-keys an upgraded folder main checkout or its folder workspace ids', async () => {
+  const store = await upgradedStore({ folderUpgradeGitRootPath: 'C:/Users/dev/gitproj' })
+  const instanceId = `${backslashId}::workspace:00000000-0000-4000-8000-000000000002`
+  store.setWorktreeMeta(local(instanceId), { displayName: 'instance' })
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(store.getWorktreeMeta(instanceId)?.displayName).toBe('instance')
+  expect(
+    store.getWorktreeMeta(`${forwardId}::workspace:00000000-0000-4000-8000-000000000002`)
+  ).toBeUndefined()
+})
+
+it('never throws, so a failed re-key cannot stop launch', async () => {
+  const store = await upgradedStore()
+  const broken = new Proxy(store, {
+    get: (target, key, receiver) =>
+      key === 'getRepos'
+        ? () => {
+            throw new Error('corrupt repos')
+          }
+        : Reflect.get(target, key, receiver)
+  })
+  await expect(rekeyWindowsSeparatorWorktreesAtStartup(broken, async () => [])).resolves.toEqual(
+    new Map()
+  )
+})
+
+// Automation.workspaceId keeps the old `C:\` id; `id:` selectors fall back to the identity key.
+it('lets an automation pinned to the old id resolve the re-keyed worktree', () => {
+  expect(worktreeIdentityKey(backslashId)).toBe(worktreeIdentityKey(forwardId))
+  expect(worktreeIdentityKey(backslashId)).not.toBe(
+    worktreeIdentityKey('repo-1::D:/Users/dev/gitproj')
+  )
 })

@@ -20,7 +20,14 @@ export async function rekeyWindowsSeparatorWorktreesAtStartup(
     ...(await listWslHistoryRootsAsync())
   ]
 ): Promise<ReadonlyMap<string, string>> {
-  const moved = rekeyStoredWindowsSeparatorWorktreeIds(store)
+  let moved: Map<string, string>
+  try {
+    moved = rekeyStoredWindowsSeparatorWorktreeIds(store)
+  } catch (error) {
+    // Launch must never fail on this: listing-time adoption still re-keys later.
+    console.error('[worktrees] startup re-key failed:', error)
+    return new Map()
+  }
   if (moved.size === 0) {
     return moved
   }
