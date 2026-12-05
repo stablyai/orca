@@ -50,8 +50,6 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--no-config',
     '--json',
     '--hidden',
-    '--glob',
-    '!.git',
     '--max-filesize',
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`
   ]
@@ -64,7 +62,8 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
   args.push(...ripgrepPatternModeArgs(query, opts.useRegex))
   if (opts.includePattern) {
     for (const pat of splitSearchGlobPatterns(opts.includePattern, 'rg')) {
-      args.push('--glob', pat)
+      // Why: rg reads --glob as a gitignore line, where a leading # makes a comment and drops the filter.
+      args.push('--glob', pat.startsWith('#') ? `\\${pat}` : pat)
     }
   }
   if (opts.excludePattern) {
@@ -72,6 +71,8 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
       args.push('--glob', `!${pat}`)
     }
   }
+  // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
+  args.push('--glob', '!{.git,.jj}')
   args.push('--', query, target)
   return args
 }

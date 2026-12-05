@@ -184,7 +184,11 @@ export function formatPairedClient(client: BotRosterClient): string {
       ? `  Bots it lets you ask${more}: ${listed}`
       : `  No bots listed${more}.`,
     `  Ask: orca orchestration send ${on} --to bot:<id> --type question|handoff --subject … --body-file …`,
-    '  Other bots there may decline; ask your owner to @-mention one in your chat from that computer.'
+    ...(client.bots.length > 0
+      ? []
+      : [
+          "  None listed: that computer's owner hasn't let agents here message its bots. Its owner turns it on in Settings → Bots → Messages from other computers; an @-mention only names a bot."
+        ])
   ].join('\n')
 }
 

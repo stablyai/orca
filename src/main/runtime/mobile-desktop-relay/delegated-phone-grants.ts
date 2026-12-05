@@ -5,12 +5,14 @@ import {
   DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES,
   DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY,
   DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY,
+  DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY,
   type DelegatedPhone
 } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { pairedDesktopInstanceId } from '../../ipc/runtime-environments/connections/paired-desktop-instance-id'
+import { relayedPhoneKey, unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
 
 const SyncResultSchema = lazyZodSchema(() =>
   z.object({
@@ -34,6 +36,8 @@ export type DelegatedPhoneGrants =
       asked: ReadonlySet<string>
       // Host-revoked tokens remain refused until the next sync.
       refused: Set<string>
+      // Whether the host mints runtime children; an older one was sent phones only.
+      runtimeDevices: boolean
     }
 
 export async function syncDelegatedPhoneGrants(
@@ -51,9 +55,12 @@ export async function syncDelegatedPhoneGrants(
   if (!capabilities.includes(DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY)) {
     return { kind: 'update-needed', fence: host.fence }
   }
+  // An older host's strict params refuse `scope`: send it phones only, never a runtime child.
+  const runtimeDevices = capabilities.includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
+  const sent = runtimeDevices ? phones : phones.filter((phone) => phone.scope !== 'runtime')
   await beforeSync()
   const response = await hosts.call(host, DELEGATED_MOBILE_DEVICE_SYNC_METHOD, {
-    phones: phones.slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES),
+    phones: sent.slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES),
     // Names this installation, so the host drops only its phones on a row other desktops share.
     ...(capabilities.includes(DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY)
       ? { clientInstanceId: await pairedDesktopInstanceId(getAppEnvironment().getPath('userData')) }
@@ -79,6 +86,28 @@ export async function syncDelegatedPhoneGrants(
       ])
     ),
     asked: new Set(phones.map((phone) => phone.phoneKey)),
-    refused: new Set()
+    refused: new Set(),
+    runtimeDevices
   }
+}
+
+/** The grant a relayed phone or client opens its host socket with, or why it may not. */
+export function relayedGrantOf(
+  grants: DelegatedPhoneGrants,
+  phone: Pick<RelayedPhone, 'deviceId' | 'phoneKey' | 'delegatedScope'>
+): { grant: DelegatedPhoneGrant; refused: Set<string> } {
+  const runtimeClient = phone.delegatedScope === 'runtime'
+  if (grants.kind === 'update-needed' || (runtimeClient && !grants.runtimeDevices)) {
+    throw unavailable(
+      runtimeClient
+        ? 'The WSL host needs an Orca update to open its workspaces from another computer.'
+        : 'The server needs an Orca update to open its workspaces from a phone.'
+    )
+  }
+  const key = relayedPhoneKey(phone)
+  const grant = grants.grants.get(key)
+  if (!grant || grants.refused.has(key)) {
+    throw unavailable('The server does not accept this phone.')
+  }
+  return { grant, refused: grants.refused }
 }

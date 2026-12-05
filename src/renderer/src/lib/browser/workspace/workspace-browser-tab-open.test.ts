@@ -9,9 +9,12 @@ vi.mock('../../workspace/creation/surface-policy/client-creation-action-policy',
     'managed-browser': { state: 'enabled', provider: 'paired-runtime' }
   }))
 }))
+vi.mock('../../workspace/ownership/fixed-workspace-operation-route', async (load) => ({
+  ...(await load<object>()),
+  getFixedWorkspaceOperationRoute: () => null
+}))
 vi.mock('../../workspace/ownership/worktree-operation-route', async (load) => ({
   ...(await load<object>()),
-  getFloatingWorkspaceOperationRoute: () => null,
   resolveWorktreeOperationRoute: () => ({
     executionHostId: 'runtime:env-1',
     runtimeEnvironmentId: 'env-1'

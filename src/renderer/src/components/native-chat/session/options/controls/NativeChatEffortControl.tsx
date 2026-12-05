@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { translate } from '@/i18n/i18n'
 import { Toggle } from '@/components/ui/toggle'
 import {
   isReadOnlySessionOptionValue,
@@ -14,6 +15,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatEffortSlider } from './NativeChatEffortSlider'
+import { KNOWN_EFFORT_LEVELS } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
 import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import {
   effortLevelUnderUltracode,
@@ -22,6 +24,16 @@ import {
 } from './native-chat-effort-levels'
 
 const noEffortReason = (): string => say('noEffortLevels')
+const effortDefault = (): string => translate('agentPicker.effortDefault', 'Default')
+
+// Every level name the slider can show, so its label column has one width for every agent.
+const effortLabelSizers = (): string[] => [
+  effortDefault(),
+  ...KNOWN_EFFORT_LEVELS.map((value) =>
+    nativeChatSessionChoiceShortLabel({ value, label: value }, say, 'effort')
+  ),
+  '—'
+]
 
 /** The disabled full-length track for a model without levels, so every agent's row keeps one shape. */
 export function NativeChatNoEffortSlider({ className }: { className?: string }): React.JSX.Element {
@@ -32,6 +44,7 @@ export function NativeChatNoEffortSlider({ className }: { className?: string }):
       onValueChange={() => {}}
       ariaLabel={say('effort')}
       emptyReason={noEffortReason()}
+      labelSizers={effortLabelSizers()}
       className={className}
     />
   )
@@ -68,8 +81,8 @@ export function NativeChatEffortControl({
   gone: boolean
   busy: boolean
   reason: string | null
-  /** Inline renders each part in its own slot, so focus order follows the footer left to right. */
-  part?: 'slider' | 'ultracode'
+  /** Each part renders in its own slot, so focus order follows the footer left to right. */
+  part: 'slider' | 'ultracode'
   onSet: (value: string) => void
 }): React.JSX.Element | null {
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
@@ -92,6 +105,15 @@ export function NativeChatEffortControl({
   const unsetChoice = ultracodeOn
     ? undefined
     : choices.find((choice) => choice.value === current && !stops.includes(choice))
+  // A settled session that never reported its effort runs the agent's own default; say so rather
+  // than a dash. Not while its levels are still loading, nor once the option is gone.
+  const agentDefault =
+    descriptor.valueSource === 'unknown' &&
+    current === undefined &&
+    level === undefined &&
+    !gone &&
+    stops.length > 0 &&
+    descriptor.disabledReason !== 'models-loading'
   const slider = (
     <NativeChatSessionOptionWriteGroup busy={busy} className="flex min-w-0 flex-1">
       <NativeChatEffortSlider
@@ -108,13 +130,17 @@ export function NativeChatEffortControl({
         onValueChange={onSet}
         ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
         emptyReason={reason ?? noEffortReason()}
+        labelSizers={effortLabelSizers()}
         unsetLabel={
           unsetChoice
             ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id)
-            : stops.length && !gone
-              ? say('notSet')
-              : undefined
+            : agentDefault
+              ? undefined
+              : stops.length && !gone
+                ? say('notSet')
+                : undefined
         }
+        unsetText={agentDefault ? effortDefault() : undefined}
         disabled={off}
         dimmed={ultracodeOn}
         busy={busy}
@@ -142,13 +168,5 @@ export function NativeChatEffortControl({
       </Toggle>
     </NativeChatSessionOptionWriteGroup>
   ) : null
-  if (part) {
-    return part === 'slider' ? slider : ultracodeSlot
-  }
-  return (
-    <>
-      {slider}
-      {ultracodeSlot}
-    </>
-  )
+  return part === 'slider' ? slider : ultracodeSlot
 }

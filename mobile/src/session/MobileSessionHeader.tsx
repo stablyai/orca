@@ -35,13 +35,11 @@ import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persist
 /** One 52 pt bar: back, the open tab (the workspace under it), ⋯ (a bot's Items), and the tab count that opens the sidebar. */
 export function MobileSessionHeader({
   controller,
-  homeChatId,
   summaries,
   sidebar,
   connectionIssue
 }: {
   controller: MobileSessionController
-  homeChatId: string | null
   summaries: MobileSessionTabSummaryChannel
   sidebar: MobileSessionSidebar
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
@@ -98,7 +96,7 @@ export function MobileSessionHeader({
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
   // The clock only re-reads agent states; with no tabs there is nothing to age.
   const now = useNow(60_000, controller.visibleTabs.length > 0)
-  const tabs = useMobileSessionTabSummaries(controller, homeChatId, now)
+  const tabs = useMobileSessionTabSummaries(controller, routeBot?.bot ?? null, now)
   usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
   const swipe = useMobileSessionTabSwipe(tabs, activeSessionTabId, controller.switchSessionTab)

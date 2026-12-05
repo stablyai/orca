@@ -44,7 +44,8 @@ it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
 
       const [{ id: diffTabId }] = (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs
       const closeRes = await runtime.closeMobileSessionTab(`id:${wt}`, diffTabId, {
-        reason: 'user'
+        reason: 'user',
+        person: 'owner'
       })
       expect(closeRes).toMatchObject({ closed: true })
 

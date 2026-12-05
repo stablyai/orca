@@ -103,6 +103,7 @@ export type StaleWindowGraphLeavesContext = {
   getPtyIncarnationId: (ptyId: string) => string | null | undefined
   getHandleByPtyId: (ptyId: string) => string | undefined
   getHandleByLeafKey: (leafKey: string) => string | undefined
+  onProcesslessLeafDropped: (leafKey: string) => void
   unbindLeaf: (leafKey: string) => void
   carrySleptLeafHandle: (leafKey: string, nextLeaves: Map<string, RuntimeLeafRecord>) => boolean
   invalidateLeafHandle: (leafKey: string) => void
@@ -113,6 +114,9 @@ export function reconcileStaleWindowGraphLeaves(ctx: StaleWindowGraphLeavesConte
   for (const [oldLeafKey, oldLeaf] of ctx.previousLeaves) {
     if (ctx.nextLeaves.has(oldLeafKey)) {
       continue
+    }
+    if (oldLeaf.ptyId === null) {
+      ctx.onProcesslessLeafDropped(oldLeafKey)
     }
     if (oldLeaf.ptyId && !ctx.nextPtyIds.has(oldLeaf.ptyId)) {
       // A cold-parked PTY remains alive without a graph leaf; hold its
