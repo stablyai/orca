@@ -6,7 +6,7 @@ import { useContextualTour } from '@/components/contextual-tours/use-contextual-
 import { createFloatingTerminalPanelDragActions } from './geometry/floating-terminal-panel-drag-actions'
 import type { FloatingTerminalPanelProps } from './state/floating-terminal-panel-types'
 import { useFloatingTerminalCloseActions } from './workspace/use-floating-terminal-close-actions'
-import { floatingWorkspaceTabCreationCommands } from './workspace/floating-workspace-tab-creation'
+import { useFloatingTerminalCreateActions } from './workspace/use-floating-terminal-create-actions'
 import { useFloatingTerminalFocusLifecycle } from './focus/use-floating-terminal-focus-lifecycle'
 import { useFloatingTerminalGlobalShortcutListeners } from './shortcuts/use-floating-terminal-global-shortcut-listeners'
 import { useFloatingTerminalGuestBridge } from './workspace/use-floating-terminal-guest-bridge'
@@ -30,7 +30,7 @@ export function useFloatingTerminalPanelController({
   const storeState = useFloatingTerminalPanelStoreState()
   const shortcutDetails = useFloatingTerminalShortcutDetails()
   const localState = useFloatingTerminalPanelLocalState()
-  const items = useFloatingWorkspaceChromeModel(open)
+  const items = useFloatingWorkspaceChromeModel()
 
   // New profiles never see Floating Workspace in Settings, so an implicit open must not tour it.
   const tourEligible = useAppStore((state) => isFloatingWorkspaceInSettings(state.settings))
@@ -65,11 +65,14 @@ export function useFloatingTerminalPanelController({
     ...localState,
     open
   })
-  const createActions = useMemo(
-    () => floatingWorkspaceTabCreationCommands(items.groupId, localState.markdownCwd),
-    [items.groupId, localState.markdownCwd]
-  )
-  const closeActions = useFloatingTerminalCloseActions(items.groupTabs)
+  const createActions = useFloatingTerminalCreateActions({
+    ...storeState,
+    ...localState,
+    ...items
+  })
+  const closeActions = useFloatingTerminalCloseActions({
+    ...items
+  })
   const focusReclaim = useFloatingTerminalPanelFocusReclaim({
     ...storeState,
     ...localState,
