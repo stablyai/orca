@@ -29,6 +29,7 @@ export function botIdleItemsNote(
   known?: ReadonlySet<number>
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
+  const ownNumbers = new Set(own.map(({ number }) => number))
   const said = memo.get(sessionId) ?? new Map<number, string>()
   const fresh = own.filter((item) => said.get(item.number) !== saidKey(item))
   if (fresh.length === 0) {
@@ -43,12 +44,18 @@ export function botIdleItemsNote(
         .filter(([number, key]) => key.startsWith(WAITING_SAID) && !known.has(number))
         .slice(-WAITING_KEPT_MAX)
     : []
+  // An idle item not routed here this turn (its chat's record unreadable, say) keeps what was said.
+  const keptElsewhere = idle.flatMap(({ number }): [number, string][] => {
+    const key = said.get(number)
+    return key !== undefined && !ownNumbers.has(number) ? [[number, key]] : []
+  })
   const given = (): void => {
     memo.delete(sessionId)
     memo.set(
       sessionId,
       new Map([
         ...keptWaiting,
+        ...keptElsewhere,
         ...own.map((item): [number, string] => [item.number, saidKey(item)])
       ])
     )

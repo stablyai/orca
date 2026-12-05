@@ -289,6 +289,21 @@ describe('a Waiting item nothing linked will wake', () => {
     vi.useRealTimers()
   })
 
+  it('keeps what was said of an item its chat could not be routed to this turn', () => {
+    const memo = new Map<string, Map<number, string>>()
+    const seven = { number: 7, key: 'e1', chatId: 'a' }
+    const nine = { number: 9, key: 'e1', chatId: 'b' }
+    const say = (idle: (typeof seven)[], route: (chatId: string) => string | null) => {
+      const note = botIdleItemsNote(memo, 'chat', idle, route)
+      note?.given()
+      return note?.text ?? null
+    }
+    expect(say([seven], () => 'chat')).toContain('Item 7 ')
+    // Chat a's record can't be read (no route) while item 9 is newly idle.
+    expect(say([seven, nine], (id) => (id === 'a' ? null : 'chat'))).toContain('Item 9 ')
+    expect(say([seven, nine], () => 'chat')).toBeNull()
+  })
+
   it('gives no note while one chat cannot be routed, so what was said stays said', async () => {
     const idle = [
       { number: 7, key: 'e1', chatId: 'chat' },
