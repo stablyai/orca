@@ -110,16 +110,23 @@ describe('markdownLineContinuation', () => {
 
 describe('listItemIndent', () => {
   it('indents a list item by four spaces', () => {
-    expect(listItemIndent(['- one'], 0, 'in')).toEqual({ text: '    - one', delta: 4 })
+    expect(listItemIndent(['- one'], 0, 'in')).toEqual({ insert: '    ', remove: '' })
   })
 
   it('outdents by up to four leading spaces', () => {
-    expect(listItemIndent(['      - deep'], 0, 'out')).toEqual({ text: '  - deep', delta: -4 })
-    expect(listItemIndent(['  - two'], 0, 'out')).toEqual({ text: '- two', delta: -2 })
+    expect(listItemIndent(['      - deep'], 0, 'out')).toEqual({ insert: '', remove: '    ' })
+    expect(listItemIndent(['  - two'], 0, 'out')).toEqual({ insert: '', remove: '  ' })
   })
 
-  it('reports no change for an unindented item moved out', () => {
-    expect(listItemIndent(['- one'], 0, 'out')).toEqual({ text: '- one', delta: 0 })
+  it('outdents a tab-indented item by one tab', () => {
+    expect(listItemIndent(['- parent', '\t- child'], 1, 'out')).toEqual({
+      insert: '',
+      remove: '\t'
+    })
+  })
+
+  it('removes nothing for an unindented item moved out', () => {
+    expect(listItemIndent(['- one'], 0, 'out')).toEqual({ insert: '', remove: '' })
   })
 
   it('leaves lines that are not list items alone', () => {
@@ -151,5 +158,17 @@ describe('markdown source line classification', () => {
 
   it('leaves a bare header that already has a delimiter below it alone', () => {
     expect(markdownLineContinuation(['a | b', '-- | --'], 0)).toEqual({ kind: 'none' })
+  })
+
+  it('keeps table context across a body row that has no pipe', () => {
+    expect(markdownLineContinuation(['a | b', '-- | --', 'only first cell', 'x | y'], 3)).toEqual({
+      kind: 'insertLines',
+      lines: ['|   |   |'],
+      caretLine: 0
+    })
+  })
+
+  it('ends a table at a blank line', () => {
+    expect(markdownLineContinuation(['a | b', '-- | --', '', 'x'], 3)).toEqual({ kind: 'none' })
   })
 })

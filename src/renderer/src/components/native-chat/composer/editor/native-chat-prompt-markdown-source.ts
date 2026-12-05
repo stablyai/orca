@@ -112,23 +112,24 @@ function indentListItem(view: EditorView, direction: 'in' | 'out'): boolean {
   if (plan === null) {
     return false
   }
-  if (plan.delta === 0) {
+  if (plan.insert === '' && plan.remove === '') {
     return true
   }
   const start = $from.start()
   let tr = state.tr
-  if (plan.delta > 0) {
-    tr = tr.insert(start, state.schema.text(' '.repeat(plan.delta)))
-  } else {
-    // Only spaces in the line's first text run can go; a pill in front of them leaves the line as it is.
-    const removed = -plan.delta
+  if (plan.remove !== '') {
+    // Only the leading text of the line's first text run can go; a pill in front of it leaves the line as it is.
     const first = $from.parent.firstChild
-    if (first?.text === undefined || !first.text.startsWith(' '.repeat(removed))) {
+    if (first?.text === undefined || !first.text.startsWith(plan.remove)) {
       return true
     }
-    tr = tr.delete(start, start + removed)
+    tr = tr.delete(start, start + plan.remove.length)
   }
-  const caret = Math.max(start, $from.pos + plan.delta)
+  if (plan.insert !== '') {
+    tr = tr.insert(start, state.schema.text(plan.insert))
+  }
+  const delta = plan.insert.length - plan.remove.length
+  const caret = Math.max(start, $from.pos + delta)
   view.dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).scrollIntoView())
   return true
 }

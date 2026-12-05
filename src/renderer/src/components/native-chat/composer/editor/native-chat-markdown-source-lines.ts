@@ -68,8 +68,11 @@ function tableRowRole(
   const outer = TABLE_ROW_OUTER.test(line)
   const continues = previous?.kind === 'tableRow'
   const hasPipe = unescapedPipes(line) > 0
-  // Without outer pipes, a row joins a table only as a header above a delimiter or as a body row below one.
-  if (!outer && !(hasPipe && (continues || isSeparatorText(next ?? '')))) {
+  // GFM: a table runs until a blank line or another block, so any nonblank line under a row is a row.
+  // Without outer pipes, a line starts a table only as a header above a delimiter.
+  const joinsTable = continues && line.trim() !== ''
+  const startsTable = hasPipe && isSeparatorText(next ?? '')
+  if (!outer && !joinsTable && !startsTable) {
     return null
   }
   return {
@@ -178,22 +181,22 @@ export function markdownLineContinuation(
 export const LIST_INDENT_WIDTH = 4
 
 /**
- * Tab and Shift+Tab move a list item one level in or out. Returns the line's new text and how
- * many characters that adds (or removes, when negative); null when the line is not a list item.
+ * Tab and Shift+Tab move a list item one level in or out. `insert` goes at the line start and
+ * `remove` is the exact leading text that leaves it (one tab, or up to four spaces). Null when
+ * the line is not a list item.
  */
 export function listItemIndent(
   lines: readonly string[],
   index: number,
   direction: 'in' | 'out'
-): { text: string; delta: number } | null {
+): { insert: string; remove: string } | null {
   if (classifyMarkdownLines(lines)[index]?.kind !== 'listItem') {
     return null
   }
-  const line = lines[index]
   if (direction === 'in') {
-    return { text: ' '.repeat(LIST_INDENT_WIDTH) + line, delta: LIST_INDENT_WIDTH }
+    return { insert: ' '.repeat(LIST_INDENT_WIDTH), remove: '' }
   }
-  const leading = line.match(/^ */)?.[0].length ?? 0
-  const removed = Math.min(LIST_INDENT_WIDTH, leading)
-  return { text: line.slice(removed), delta: removed === 0 ? 0 : -removed }
+  const line = lines[index]
+  const remove = line.startsWith('\t') ? '\t' : (line.match(/^ {1,4}/)?.[0] ?? '')
+  return { insert: '', remove }
 }
