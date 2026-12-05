@@ -29,6 +29,7 @@ export function getBashStartupCommandPromptBlock(): string {
     unset ${POSIX_SHELL_STARTUP_COMMAND_ENV}
     __orca_remove_startup_command_prompt_hook
     unset -f __orca_remove_startup_command_prompt_hook
+    __orca_osc133_observe running
     builtin history -s "$__orca_command" 2>/dev/null || true
     builtin printf '%s\n' "$__orca_command"
     eval "$__orca_command"

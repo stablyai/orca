@@ -28,7 +28,7 @@ function runInteractiveBash(
   bash = 'bash'
 ): string {
   const rcfile = join(tempHome, 'rcfile')
-  writeFileSync(join(tempHome, '.bash_profile'), profile)
+  writeFileSync(join(tempHome, '.bash_profile'), `unset PROMPT_COMMAND; PS0=''\n${profile}`)
   writeFileSync(rcfile, rcfileContent)
   const result = spawnSync(
     bash,

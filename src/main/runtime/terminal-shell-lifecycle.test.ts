@@ -9,6 +9,7 @@ import type { TerminalProcessInspection as PtyProcessInspection } from '../../sh
 import { registerBoundPty } from './terminal/layout/bind-first-pane.test-fixture'
 import type { HostShellLifecycleObservation } from '../../shared/terminal-shell-lifecycle'
 import { terminalShellLifecycleObservation } from './terminal-shell-lifecycle-observation'
+import { DaemonConnectionLostError, SessionNotFoundError } from '../daemon/protocol/daemon-errors'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: () => null },
@@ -72,6 +73,43 @@ async function createPane(options: {
 }
 
 describe('terminal show shell lifecycle', () => {
+  it('keeps a disappeared daemon session unknown while retaining terminal identity', async () => {
+    const { runtime, handle } = await createPane({
+      processInspection: { foregroundProcess: null, hasChildProcesses: false },
+      inspect: async () => {
+        throw new SessionNotFoundError('pty-1')
+      }
+    })
+    expect(await runtime.showTerminal(handle, { includeShellLifecycle: true })).toMatchObject({
+      ptyId: 'pty-1',
+      incarnationId: 'inc-1',
+      shellLifecycle: { phase: 'unknown', reason: 'terminal_gone' }
+    })
+  })
+  it.each(['Not connected', 'Disconnected'])(
+    'keeps a lost daemon transport unknown (%s)',
+    async (message) => {
+      const { runtime, handle } = await createPane({
+        processInspection: { foregroundProcess: null, hasChildProcesses: false },
+        inspect: async () => {
+          throw new DaemonConnectionLostError(message)
+        }
+      })
+      expect(await runtime.showTerminal(handle, { includeShellLifecycle: true })).toMatchObject({
+        shellLifecycle: { phase: 'unknown', reason: 'transport_loss' }
+      })
+    }
+  )
+  it('preserves unexpected inspection errors instead of reporting a timeout', async () => {
+    const error = new TypeError('invalid inspection result')
+    const { runtime, handle } = await createPane({
+      processInspection: { foregroundProcess: null, hasChildProcesses: false },
+      inspect: async () => {
+        throw error
+      }
+    })
+    await expect(runtime.showTerminal(handle, { includeShellLifecycle: true })).rejects.toBe(error)
+  })
   it('includes transport time in freshness and publishes only the public metadata', () => {
     const result = terminalShellLifecycleObservation(
       {

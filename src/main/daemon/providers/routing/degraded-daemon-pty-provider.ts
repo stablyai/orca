@@ -198,16 +198,15 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.providerFor(id).acknowledgeDataEvent(id, charCount)
   }
 
-  async hasChildProcesses(id: string): Promise<boolean> {
-    return this.providerFor(id).hasChildProcesses(id)
-  }
+  hasChildProcesses = async (id: string) => this.providerFor(id).hasChildProcesses(id)
 
-  async getForegroundProcess(id: string): Promise<string | null> {
-    return this.providerFor(id).getForegroundProcess(id)
-  }
-  // Foreground proof follows only an established route; other inspections keep their shipped unfenced shape.
+  getForegroundProcess = async (id: string) => this.providerFor(id).getForegroundProcess(id)
+  // Lifecycle proof additionally fences the verified route across inspection.
   supportsForegroundObservation = (id: string) => this.ownerRecovery.observesForeground(id)
   inspectProcess(id: string, options?: Parameters<typeof inspectPtyProviderProcess>[2]) {
+    if (options?.includeShellLifecycle === true) {
+      return this.ownerRecovery.inspectShellLifecycle(id, options)
+    }
     const forwarded =
       options?.foregroundOnly === true || options?.runningWorkSinceMs !== undefined
         ? options

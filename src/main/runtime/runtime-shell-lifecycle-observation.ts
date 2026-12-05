@@ -24,15 +24,23 @@ export abstract class OrcaRuntimeWithShellLifecycleObservation extends OrcaRunti
     const started = performance.now()
     try {
       const result = await withTimeoutResult(
-        controller.inspectProcess(ptyId, {
-          expectedIncarnationId: incarnationId,
-          scanChildProcesses: true,
-          includeShellLifecycle: true
-        }),
+        controller
+          .inspectProcess(ptyId, {
+            expectedIncarnationId: incarnationId,
+            scanChildProcesses: true,
+            includeShellLifecycle: true
+          })
+          .then(
+            (value) => ({ value }),
+            (error: unknown) => ({ error })
+          ),
         1_000
       )
       if (!result.ok) {
         return unknown('timeout')
+      }
+      if ('error' in result.value) {
+        throw result.value.error
       }
       if (
         controller !== this.ptyController ||
@@ -46,7 +54,7 @@ export abstract class OrcaRuntimeWithShellLifecycleObservation extends OrcaRunti
       return terminalShellLifecycleObservation(
         summary,
         this.getRuntimeId(),
-        result.value,
+        result.value.value,
         'old-host',
         performance.now() - started
       )

@@ -92,6 +92,7 @@ export function classifyTerminalProcessInspectionFailure(
     message.includes('terminal_exited') ||
     message.includes('terminal_gone') ||
     message.includes('no_connected_pty') ||
+    message.startsWith('Session not found: ') ||
     /PTY\s+"[^"]+"\s+not found/i.test(message)
   ) {
     return 'terminal_gone'
@@ -114,6 +115,7 @@ export function classifyTerminalProcessInspectionFailure(
     return 'old_host'
   }
   if (
+    (error instanceof Error && error.name === 'DaemonConnectionLostError') ||
     code === 'CONNECTION_LOST' ||
     code === 'DISPOSED' ||
     code === 'socket_closed' ||
