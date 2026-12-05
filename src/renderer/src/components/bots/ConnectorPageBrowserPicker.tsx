@@ -57,7 +57,12 @@ export function ConnectorPageBrowserPicker({
   const [resolving, setResolving] = useState(false)
   const [menuHost, setMenuHost] = useState<string | null>(null)
   useLayoutEffect(() => {
-    launch.current?.controller.abort()
+    const invalidated = launch.current
+    if (invalidated) {
+      launch.current = null
+      invalidated.controller.abort()
+      setResolving(false)
+    }
   }, [bot.hostId, bot.id, url])
   useLayoutEffect(
     () => () => {
