@@ -34,6 +34,20 @@ function start(
 
 const CLAIM = { name: 'billing-audit', repoId: 'repo_a' }
 
+/** A start recorded before start options stored repoId, or one placed on a paired server. */
+function legacyStart(
+  { db, runId }: { db: OrchestrationDb; runId: string },
+  startOptions: Record<string, unknown>
+) {
+  return db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskSpec: 'earlier work',
+    taskRunId: runId,
+    startOptions: { name: CLAIM.name, worktree: 'new-top-level', ...startOptions }
+  })
+}
+
 describe('worker name claim', () => {
   it('refuses a second start for a name whose worker is still starting, naming that worker', () => {
     const ctx = newDb()
@@ -74,5 +88,37 @@ describe('worker name claim', () => {
       }
     })
     expect(results.filter((result) => result === 'worker_name_in_use')).toHaveLength(1)
+  })
+
+  it('counts an unfinished start recorded without repoId while its worktree is not created yet', () => {
+    const ctx = newDb()
+    const legacy = legacyStart(ctx, {})
+    expect(() => start(ctx, CLAIM)).toThrow(
+      expect.objectContaining({
+        code: 'worker_name_in_use',
+        data: expect.objectContaining({ dispatchId: legacy.dispatch.id })
+      })
+    )
+  })
+
+  it('reads the repo of a start recorded without repoId from its created worktree', () => {
+    const ctx = newDb()
+    const legacy = legacyStart(ctx, {})
+    ctx.db.recordWorkerStage({
+      dispatchId: legacy.dispatch.id,
+      stage: 'worktree_created',
+      worktreeId: 'repo_b::/work/billing-audit'
+    })
+    expect(() => start(ctx, CLAIM)).not.toThrow()
+    expect(() => start(ctx, { ...CLAIM, repoId: 'repo_b' })).toThrow(
+      expect.objectContaining({ code: 'worker_name_in_use' })
+    )
+  })
+
+  it('does not count a worker on a paired server or one that reused a worktree', () => {
+    const ctx = newDb()
+    legacyStart(ctx, { on: 'env_paired' })
+    legacyStart(ctx, { worktree: 'id:repo_a::/work/billing-audit' })
+    expect(() => start(ctx, CLAIM)).not.toThrow()
   })
 })
