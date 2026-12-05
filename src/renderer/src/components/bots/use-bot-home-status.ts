@@ -17,11 +17,15 @@ import type { WorktreeStatus } from '../../../../shared/worktree/row-display/wor
 import { rankBotFeedHomeStatus, useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
 
 /** The Home workspace's status; while another person's row is live there, the reader's own rows'. */
-export function useBotHomeStatus(bot: BotRef, homeWorkspaceId: string): WorktreeStatus {
-  const scope = useBotOthersWorkScope(bot)
-  const status = useWorktreeActivityStatus(homeWorkspaceId)
+export function useBotHomeStatus(
+  bot: BotRef,
+  homeWorkspaceId: string,
+  options?: { readonly skipHostReads?: boolean }
+): WorktreeStatus {
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownershipSnapshot)
+  const scope = useBotOthersWorkScope(options?.skipHostReads || !ownedHere ? null : bot)
+  const status = useWorktreeActivityStatus(homeWorkspaceId)
   const feedEntries = useBotHomeFeedAgentStatusEntries(bot, homeWorkspaceId, !ownedHere)
   const localEntries = useAppStore((state) =>
     selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)

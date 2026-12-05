@@ -27,6 +27,10 @@ import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
+import {
+  getWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -73,8 +77,11 @@ export function BotSidebarEntry({
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
+  const homeKey = folderWorkspaceKey(home.id)
+  const ownershipIndex = useWindowOwnershipIndex()
+  const windowMarkerKey = getWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
-  const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
+  const groupKey = getLineageGroupKey(homeKey)
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
@@ -116,20 +123,26 @@ export function BotSidebarEntry({
     return ordered.filter((worktree) => !sleeping.has(worktree.id))
   }, [ordered, sleepingIds])
   // The fold lists every worker; its counts are the viewer's own work alone.
-  const statusWorkspaces = useBotStatusWorkers(bot, workspaces)
+  const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
   const workspaceIds = useMemo(
     () => statusWorkspaces.map((worktree) => worktree.id),
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
-    setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })
-  }, [entryKey, workspaces.length, offline])
+    setBotSidebarChildren(entryKey, {
+      workspaces: workspaces.length > 0,
+      available: !offline && !windowMarkerKey
+    })
+  }, [entryKey, workspaces.length, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
   const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
   useEffect(() => {
+    if (windowMarkerKey) {
+      return
+    }
     // Only on a change it sees: mounting again unchanged keeps a fold the owner chose (Collapse all bots).
     const changed = observeBotActiveLine(groupKey, activeLineId, listedOnlyHere)
     if (
@@ -140,7 +153,7 @@ export function BotSidebarEntry({
     ) {
       toggleCollapsedGroup(groupKey)
     }
-  }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup])
+  }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
     <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
       <BotRow
@@ -148,12 +161,13 @@ export function BotSidebarEntry({
         home={home}
         isActive={isActive}
         onOpen={onOpen}
+        windowMarkerKey={windowMarkerKey}
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
-        // A down host's bot is its row alone, so it has nothing to fold.
+        // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
         fold={
-          offline
+          offline || windowMarkerKey
             ? null
             : {
                 folded,
@@ -163,8 +177,8 @@ export function BotSidebarEntry({
               }
         }
       />
-      {/* Folded, the bot reads nothing from its host. */}
-      {!botListsUnderRow({ folded, hostDown: offline }) ? null : (
+      {/* Folded or popped out to another window, the bot reads nothing from its host. */}
+      {windowMarkerKey || !botListsUnderRow({ folded, hostDown: offline }) ? null : (
         <div
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.

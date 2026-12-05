@@ -151,7 +151,9 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
       if (
         notice.toWindowKey !== thisKey ||
         notice.fromWindowKey === thisKey ||
-        (notice.reason !== 'window-closed' && notice.reason !== 'release')
+        (notice.reason !== 'window-closed' && notice.reason !== 'release') ||
+        // Owner policy: popped-out bots return silently to main with no moved-back toast or Reopen.
+        notice.closedItem?.kind === 'bot'
       ) {
         return
       }

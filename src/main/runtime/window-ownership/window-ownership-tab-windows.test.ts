@@ -57,6 +57,7 @@ function harness(
     ptyMoveFails?: boolean
     /** Commands after the three terminal tabs a, b and c. */
     more?: (model: WorkspaceLayoutModel) => Parameters<typeof build>[1]
+    extraRows?: readonly ReturnType<typeof wt>[]
     isBotHomeTab?: WindowOwnershipPorts['catalog']['isBotHomeTab']
   } = {}
 ) {
@@ -144,7 +145,7 @@ function harness(
     },
     layout: {
       publishOwnerChange: () => observe('publish'),
-      readWorkspace: (ws) => (ws === WS_ID ? model.workspaces[WS] : undefined),
+      readWorkspace: (ws) => model.workspaces[ws.slice(ws.indexOf('|') + 1)],
       hasLayoutPartition: () => true,
       // Main's write, as the real stream does it: reads still see the old layout while the ownership
       // commit runs inside the write, a failed commit vetoes it, and an unchanged layout skips it.
@@ -169,7 +170,7 @@ function harness(
     },
     persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} },
     catalog: {
-      getMembershipInput: () => ({ rows: [wt(WS, REPO)] }),
+      getMembershipInput: () => ({ rows: [wt(WS, REPO), ...(options.extraRows ?? [])] }),
       getRestoreCatalogSnapshot: () => ({
         registeredProjects: new Set([projectIdentityOf(HOST, REPO)]),
         existingFolderWorkspaces: new Set()
@@ -694,6 +695,37 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     h.service.groups.noteLayoutCommitted()
     unsub()
     expect(stateChanges).toBe(1)
+  })
+
+  it('lists tabs from popped-out bot windows without broadening Cmd+J overview to plain workspace windows', async () => {
+    const botHome = 'folder:bot-home-overview'
+    const h = harness({ extraRows: [wt(botHome, REPO)] })
+    // Popping out WS as a plain workspace window must not add its tabs to main's Cmd+J other-window overview.
+    const wsClaimed = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(wsClaimed.ok).toBe(true)
+    expect(h.service.groups.listOtherWindowTabs(MAIN_WINDOW_KEY)).toEqual([])
+    if (wsClaimed.ok) {
+      await h.service.release(wsClaimed.windowKey)
+    }
+
+    // Popping out a bot home as a bot window DOES expose its tabs to main's Cmd+J overview.
+    h.write({ type: 'createTerminalTab', workspace: botHome, tabId: 'bot-tab-1' })
+    const botClaimed = await h.service.claim(
+      { kind: 'bot', hostId: HOST, homeWorkspaceKey: botHome, botId: 'bot-overview' },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(botClaimed.ok).toBe(true)
+    const botWindowKey = botClaimed.ok ? botClaimed.windowKey : ''
+    expect(
+      h.service.groups
+        .listOtherWindowTabs(MAIN_WINDOW_KEY)
+        .map((entry) => ({ tabId: entry.tabId, windowKey: entry.windowKey }))
+    ).toEqual([{ tabId: 'bot-tab-1', windowKey: botWindowKey }])
   })
 
   it('publishes agentSessionIds in splitByWorkspace for reopened agent-chat-tab-v1-* tab ids', async () => {

@@ -1,3 +1,4 @@
+import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 import type {
   WindowOwnershipSnapshot,
   WindowWorkspaceRef
@@ -29,6 +30,10 @@ export type WindowOwnershipApi = {
     workspace: WindowWorkspaceRef,
     options?: { focus?: boolean; tabId?: string }
   ) => Promise<{ ok: boolean }>
+  openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
+  onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void
+  consumePendingBotOpen?: () => Promise<BotOpenRequest | null>
+  onMoveRemoteFolderToNewWindow?: (callback: (ref: WindowWorkspaceRef) => void) => () => void
   launchAgent: (request: OwnershipAgentLaunchRequest) => Promise<OwnershipAgentLaunchResult>
   onLaunchAgent: (callback: (request: OwnershipAgentLaunchRequest) => void) => () => void
   replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void
