@@ -55,36 +55,6 @@ export function TerminalPaneAppearanceSection({
           }
         />
       </SearchableSetting>
-      <SearchableSetting
-        title={t(
-          'auto.components.settings.TerminalAppearanceSection.835aad4f9d',
-          'Divider thickness'
-        )}
-        description={t(
-          'auto.components.settings.TerminalAppearanceSection.a14a427ae4',
-          'Thickness of the pane divider line.'
-        )}
-        keywords={['pane', 'divider', 'thickness']}
-      >
-        <NumberField
-          label={t(
-            'auto.components.settings.TerminalAppearanceSection.835aad4f9d',
-            'Divider thickness'
-          )}
-          description=""
-          value={paneStyleOptions.dividerThicknessPx}
-          defaultValue={1}
-          min={1}
-          max={32}
-          step={1}
-          suffix="px"
-          onChange={(value) =>
-            updateSettings({
-              terminalDividerThicknessPx: clampNumber(value, 1, 32)
-            })
-          }
-        />
-      </SearchableSetting>
     </SettingsGroupSubsection>
   )
 }

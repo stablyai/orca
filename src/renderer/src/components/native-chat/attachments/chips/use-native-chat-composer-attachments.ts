@@ -33,7 +33,10 @@ import {
   settlePendingImageReferences,
   takePendingImageWithReferences
 } from '../../composer/editor/native-chat-composer-image-references'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { useNativeChatPastedTextAdmission } from '../../composer/editor/native-chat-pasted-text-state'
 
 export function useNativeChatComposerAttachments({
@@ -175,7 +178,9 @@ export function useNativeChatComposerAttachments({
       if (
         imageReferences &&
         acceptsImages &&
-        (!pendingName || isAgentInlineImagePath(pendingName))
+        (!pendingName ||
+          isAgentInlineImagePath(pendingName) ||
+          isAgentConvertibleImagePath(pendingName))
       ) {
         insertImageReferences(destinationScope(), scopeEditor(), [id])
       }

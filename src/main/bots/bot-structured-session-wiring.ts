@@ -21,7 +21,7 @@ import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structu
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES, botSessionAgent } from './bot-preamble'
-import { linkBotOwnSkills } from './bot-own-skills'
+import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
@@ -80,6 +80,7 @@ export function botStructuredSessionWiring(deps: {
     | 'resolveSessionToolServers'
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
+    | 'resolveSessionOwnSkills'
     | 'prepareSessionLinkedSkills'
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
@@ -231,6 +232,15 @@ export function botStructuredSessionWiring(deps: {
           ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
           : new Map()
       }
+    },
+    resolveSessionOwnSkills: async (record) => {
+      const bot = botOfRecord(record)
+      return bot
+        ? botOwnSkillFolders(botHomeFolder(bot)).catch((error: unknown) => {
+            console.warn("[bots] the bot's own skills could not be read", bot.id, error)
+            return []
+          })
+        : []
     },
     prepareSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)

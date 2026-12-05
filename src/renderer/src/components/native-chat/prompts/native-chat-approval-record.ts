@@ -16,6 +16,8 @@ export type NativeChatApprovalRecordLine = {
   values: { tool: string; task?: string; answer?: string }
   detail: string | null
   reason?: { label: string; text: string }
+  /** The person's words sent with the answer, shown under the line. */
+  said?: string
   at: number | null
   opensWorker?: true
 }
@@ -41,7 +43,8 @@ export function ownApprovalRecordLine(
   const line = {
     tone: record.tone,
     detail: approvalRecordDetail(body.detail),
-    at: body.resolution.resolvedAt
+    at: body.resolution.resolvedAt,
+    ...(body.resolution.feedback ? { said: body.resolution.feedback } : {})
   }
   switch (record.sentence) {
     case 'cancelled':

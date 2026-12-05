@@ -11,7 +11,7 @@ import { createCombinedSearchRows, type CombinedSearchRowModel } from './combine
 import { CombinedSearchRowView } from './CombinedSearchRowView'
 import { TextSearchAnnouncer } from './CombinedSearchResults'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
-import { findNameMatches } from './name-match-results'
+import { findNameMatches, prepareNameMatchCandidates } from './name-match-results'
 import { useCombinedSearchNavigation } from './use-combined-search-navigation'
 
 const initial = useAppStore.getState()
@@ -45,7 +45,7 @@ function textResult(totalMatches: number, truncated = false): SearchResult {
 }
 
 const NAMES = findNameMatches({
-  relativePaths: ['src/cart.ts'],
+  candidates: prepareNameMatchCandidates(['src/cart.ts'], '/repo'),
   query: 'cart',
   worktreePath: '/repo',
   displayRootPath: '/repo',
