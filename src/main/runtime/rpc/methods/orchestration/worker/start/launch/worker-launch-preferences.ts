@@ -29,11 +29,7 @@ export function createWorkerLaunchReceipt(args: {
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {
-  const selection = {
-    agent: args.agent,
-    model: args.model ?? null,
-    effort: args.effort ?? null
-  }
+  const selection = { agent: args.agent, model: args.model ?? null, effort: args.effort ?? null }
   return { requested: selection, effective: { ...selection } }
 }
 
@@ -224,7 +220,8 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       agent: tuiAgent,
       createsWorktree,
       model,
-      effort
+      effort,
+      inheritedLaunchPreferences: params.inheritedLaunchPreferences
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {
