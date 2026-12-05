@@ -1,7 +1,7 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -40,10 +40,13 @@ import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
+import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 const noItems: never[] = []
 export const BotGroupTurn = memo(function BotGroupTurn({
   hostId,
   turn,
+  line,
+  detached,
   session,
   onStop,
   onReply,
@@ -57,6 +60,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   /** The group's host, which runs its members. */
   hostId: ExecutionHostId
   turn: Turn
+  line?: ReactNode
+  detached?: true
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -68,7 +73,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
   const [expanded, setExpanded] = useState(false)
@@ -90,6 +95,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () => turn.frozenItems ?? readTurn?.(turn.operationId, turn.workerDispatchIds) ?? noItems,
     [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
   )
+  const canHide = Boolean(line || detached)
+  const quiet = useMemo(() => canHide && isQuietBotGroupWake(turn, items), [canHide, turn, items])
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const submission = submissions.find(
@@ -131,7 +138,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       ),
     [projected.conversation, turn.operationId, answer]
   )
-  useBotGroupTranscriptRows(roomRows, turn.operationId, messages)
+  useBotGroupTranscriptRows(roomRows, turn.operationId, quiet ? noItems : messages)
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.
   const subagentKey = `bot-group-turn:${turn.operationId}`
   const openId = useNativeChatOpenSubagent(subagentKey)?.agentId ?? null
@@ -241,6 +248,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       : rejection
         ? t('bots.groups.notStarted', 'Not started')
         : undefined
+  if (quiet) {
+    return null
+  }
   return (
     <BotGroupTranscriptOwner
       context={files}
@@ -248,6 +258,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       tabId={tabId}
       isVisible={isVisible}
     >
+      {line}
       {/* File links open on the member's host; room links go to the room. */}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section

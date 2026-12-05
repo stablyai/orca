@@ -63,13 +63,19 @@ export function MobileBotGroupPost({
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
           </View>
         </>
-      ) : (
+      ) : message.fromItems && message.turns.length === 1 ? null : (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}
       {message.turns.map((turn) => (
         <MobileBotGroupTurn
           key={turn.operationId}
           turn={turn}
+          line={
+            message.fromItems && message.turns.length === 1 ? (
+              <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
+            ) : undefined
+          }
+          detached={message.detached}
           client={client}
           folderId={botFolderById.get(turn.botId)}
           session={sessions.get(turn.sessionId)}

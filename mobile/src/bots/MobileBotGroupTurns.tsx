@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileNativeChatVisualRenderer } from '../session/native-chat/visual/MobileNativeChatVisual'
@@ -43,6 +43,7 @@ import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/tr
 import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
+import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
 import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
@@ -141,6 +142,8 @@ export const MobileBotGroupReader = memo(function Reader({
 
 export function MobileBotGroupTurn({
   turn,
+  line,
+  detached,
   session,
   fontScale,
   onStop,
@@ -149,6 +152,8 @@ export function MobileBotGroupTurn({
   folderId
 }: {
   turn: BotGroupTurn
+  line?: ReactNode
+  detached?: true
   client: RpcClient
   folderId?: string
   session?: MobileBotGroupSession
@@ -167,6 +172,8 @@ export function MobileBotGroupTurn({
       (session ? session.groupTurnItems(turn.operationId, turn.workerDispatchIds) : []),
     [turn.frozenItems, session?.groupTurnItems, turn.operationId, turn.workerDispatchIds]
   )
+  const canHide = Boolean(line || detached)
+  const quiet = useMemo(() => canHide && isQuietBotGroupWake(turn, items), [canHide, turn, items])
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
   const queued = session?.queued.holds(turn.operationId)
@@ -245,6 +252,9 @@ export function MobileBotGroupTurn({
       ),
     [messages, fold, undrawn, turn.operationId, answer]
   )
+  if (quiet) {
+    return null
+  }
   return (
     // Group turns keep the action sheet for every link; the phone's link setting isn't read here.
     <MobileNativeChatRowOverlaysHost
@@ -255,6 +265,7 @@ export function MobileBotGroupTurn({
       <MobileNativeChatVisualContext.Provider value={visuals}>
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
+            {line}
             <View style={styles.turn}>
               <MobileNativeChatTurnStatus
                 pendingLabel={
