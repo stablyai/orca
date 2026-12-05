@@ -69,6 +69,7 @@ const logFileResolvers = {
   jcode: jsonLog,
   kiro: (filePath) =>
     kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null,
+  'mistral-vibe': jsonlLog,
   // Compressed .jsonl.zstd DSH logs cannot open as plain text in Monaco; match Codex's .jsonl-only policy.
   dsh: jsonlLog
 } satisfies Record<AiVaultAgent, LogFileResolver>

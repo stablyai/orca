@@ -103,6 +103,16 @@ export function accumulatorFoldResumeState(
   }
 }
 
+/** The row id of one vault session, built from its parts in one place. */
+export function aiVaultSessionRowId(
+  executionHostId: ExecutionHostId,
+  agent: AiVaultAgent,
+  sessionId: string,
+  filePath: string
+): string {
+  return `${executionHostId}:${agent}:${sessionId}:${filePath}`
+}
+
 export function finalizeSession(
   accumulator: SessionAccumulator,
   platform: NodeJS.Platform,
@@ -125,7 +135,7 @@ export function finalizeSession(
   const executionHostId = options.executionHostId ?? LOCAL_EXECUTION_HOST_ID
 
   return {
-    id: `${executionHostId}:${accumulator.agent}:${sessionId}:${accumulator.filePath}`,
+    id: aiVaultSessionRowId(executionHostId, accumulator.agent, sessionId, accumulator.filePath),
     executionHostId,
     ...(options.executionHostPlatform
       ? { executionHostPlatform: options.executionHostPlatform }
@@ -171,7 +181,11 @@ export function generatedSessionTitle(agent: AiVaultAgent, sessionId: string): s
 }
 
 export function updateTimeline(accumulator: SessionAccumulator, timestamp: unknown): string | null {
-  const parsed = timestampMs(timestamp)
+  return updateTimelineMs(accumulator, timestampMs(timestamp))
+}
+
+/** Same for a timestamp already in milliseconds — re-normalizing one would scale pre-2001 dates. */
+export function updateTimelineMs(accumulator: SessionAccumulator, parsed: number): string | null {
   if (!Number.isFinite(parsed)) {
     return null
   }

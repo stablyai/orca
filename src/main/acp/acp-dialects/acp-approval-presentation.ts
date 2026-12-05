@@ -1,0 +1,40 @@
+import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
+import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
+import { acpPermissionPresentationFromRequest } from '../requests/acp-timeline-requests'
+import type { AcpRequestPresentation } from './acp-dialect'
+
+const PRESENTATION_MAX_CHARS = 512
+
+export function approvalRequestPresentation(
+  method: string,
+  params: unknown,
+  extract: (request: RequestPermissionRequest) => string | undefined
+): AcpRequestPresentation | undefined {
+  if (method !== 'session/request_permission') {
+    return undefined
+  }
+  const request = readAcpPermissionRequest(params, () => {})
+  if (!request) {
+    return undefined
+  }
+  const description = extract(request)?.trim()
+  return description
+    ? acpPermissionPresentationFromRequest(request, description.slice(0, PRESENTATION_MAX_CHARS))
+    : undefined
+}
+
+// A /g pattern is safe here: lastIndex is reset per block, so results never depend on call order.
+export function approvalNameFromToolCall(
+  pattern: RegExp,
+  request: RequestPermissionRequest
+): string | undefined {
+  return request.toolCall.content
+    ?.map((block) => {
+      if (block.type !== 'content' || block.content.type !== 'text') {
+        return undefined
+      }
+      pattern.lastIndex = 0
+      return pattern.exec(block.content.text)?.[1]?.trim()
+    })
+    .find(Boolean)
+}

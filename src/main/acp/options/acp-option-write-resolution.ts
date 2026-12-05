@@ -55,7 +55,7 @@ export function resolveAcpOptionWrite(
         : null
   }
   if (key === 'effort') {
-    const option = acpEffortOption(configOptions)
+    const option = acpEffortOption(configOptions, dialect.effortConfigId)
     if (option) {
       const wireValue = dialect.wireEffortValue ? dialect.wireEffortValue.toWire(value) : value
       return { method: 'config', configId: option.id, value: wireValue }

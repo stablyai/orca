@@ -331,7 +331,8 @@ export class AcpStructuredOptions {
   private currentValues = (): Readonly<Record<string, string | undefined>> =>
     acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
 
-  private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
+  private effortOption = (): SelectOption | null =>
+    acpEffortOption(this.configOptions, this.dialect.effortConfigId)
 
   private idSelect(id: string | undefined): SelectOption | null {
     const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined

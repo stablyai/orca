@@ -81,7 +81,9 @@ export function isolatedScanRoots(root: string) {
     jcodeSessionsDir: join(root, 'jcode-sessions'),
     kiroSessionsDir: join(root, 'kiro-sessions'),
     kiroV3SessionsDir: join(root, 'kiro-v3-sessions'),
-    orcaJournalDbPath: join(root, 'agent-session-domain.db')
+    orcaJournalDbPath: join(root, 'agent-session-domain.db'),
+    // Avoid discovering the user's real Vibe sessions ($VIBE_HOME / ~/.vibe).
+    mistralVibeSessionsDir: join(root, 'vibe-sessions')
   }
 }
 

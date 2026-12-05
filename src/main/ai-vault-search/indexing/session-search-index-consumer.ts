@@ -46,6 +46,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   muse: true,
   jcode: true,
   kiro: false, // A .jsonl sidecar supplies messages.
+  'mistral-vibe': true,
   dsh: false // Compressed frames cannot resume from a plain byte offset.
 } satisfies Record<AiVaultAgent, boolean>
 

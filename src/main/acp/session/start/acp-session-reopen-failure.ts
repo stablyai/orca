@@ -125,11 +125,15 @@ export async function acpReopenTakeover(
   ) {
     throw error
   }
-  if (
-    error instanceof AcpRpcError &&
-    error.code === ACP_RESOURCE_NOT_FOUND &&
-    (await resume.mayBeUnsaved())
-  ) {
+  // A vault read failure behind mayBeUnsaved must not fail the whole start: fall through to the
+  // warn-and-replace fallback below, which still starts a new session.
+  let mayBeUnsaved = false
+  try {
+    mayBeUnsaved = await resume.mayBeUnsaved()
+  } catch {
+    mayBeUnsaved = false
+  }
+  if (error instanceof AcpRpcError && error.code === ACP_RESOURCE_NOT_FOUND && mayBeUnsaved) {
     return { supersedesKey: resume.key }
   }
   start.warn({ scope: 'acp-restore-failed', error })
