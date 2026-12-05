@@ -19875,7 +19875,7 @@
           "orphanEntryLabel": "Nicht zugewiesene ältere Automatisierungen"
         },
         "automationPageParts": {
-          "nextRunDue": "Steht an",
+          "nextRunDue": "Fällig",
           "never": "Nie",
           "now": "gerade eben",
           "runStatusPending": "In der Warteschlange",
