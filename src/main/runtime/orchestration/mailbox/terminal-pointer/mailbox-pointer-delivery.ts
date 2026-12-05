@@ -75,10 +75,14 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
     const { ptyId } = terminal
     // Gate live, settled input at this shared commit point; refusal parks for recheck instead of dropping mail.
-    if (
-      !isMailboxTerminalTakingInput(terminal) ||
-      !this.deps.isAgentSettledForDelivery(ptyId, new Map([[mailboxHandle, options.reservedTypes]]))
-    ) {
+    const settled =
+      isMailboxTerminalTakingInput(terminal) &&
+      this.deps.isAgentSettledForDelivery(ptyId, new Map([[mailboxHandle, options.reservedTypes]]))
+    // A Stop's hold only delays typing: its release redelivers this terminal, so nothing parks behind it.
+    if (settled === 'stopping') {
+      return
+    }
+    if (!settled) {
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return
     }
@@ -226,6 +230,11 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     if (current) {
       this.deliver(current, { mailboxHandle, reservedTypes, skipTerminalProbe: !reprobe })
     }
+  }
+
+  /** A pointer is staged, being typed, or waiting for its Enter in this terminal. */
+  hasFlight(ptyId: string): boolean {
+    return this.state.hasFlight(ptyId)
   }
 
   /** A pointer is being typed into this terminal now; a flight waiting for its agent to rest is not. */
