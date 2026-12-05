@@ -5,37 +5,38 @@ import { messageFixture, target } from './journal-sql-message.test-fixture'
 // Perf contract (PR #57377, STA-18626): journal-sql-reader startup, ordinary point reads, and
 // normal/multi-block Find reads must not load @pierre/words/no-math or hast-util-from-html or
 // decode inline WASM; an oversized (>4,000-char single block) Find loads and decodes them once.
+const loadCounts = vi.hoisted(() => ({ words: 0, fromHtml: 0 }))
+
+vi.mock('@pierre/words/no-math', async (importOriginal) => {
+  loadCounts.words += 1
+  return importOriginal()
+})
+
+vi.mock('hast-util-from-html', async (importOriginal) => {
+  loadCounts.fromHtml += 1
+  return importOriginal()
+})
+
 let fixture: ReturnType<typeof messageFixture> | null = null
 
 afterEach(() => {
   fixture?.db.close()
   fixture = null
   vi.restoreAllMocks()
-  vi.doUnmock('@pierre/words/no-math')
-  vi.doUnmock('hast-util-from-html')
   vi.resetModules()
 })
 
 describe('STA-18626 journal reader lazy linear-markdown loading contract', () => {
   it('loads neither @pierre/words/no-math nor hast-util-from-html until an oversized Find runs, then loads once', async () => {
     vi.resetModules()
-    let wordsLoads = 0
-    let fromHtmlLoads = 0
+    loadCounts.words = 0
+    loadCounts.fromHtml = 0
     const atobSpy = vi.spyOn(globalThis, 'atob')
-
-    vi.doMock('@pierre/words/no-math', async () => {
-      wordsLoads += 1
-      return vi.importActual('@pierre/words/no-math')
-    })
-    vi.doMock('hast-util-from-html', async () => {
-      fromHtmlLoads += 1
-      return vi.importActual('hast-util-from-html')
-    })
 
     const { readJournalSqlPoint } = await import('./journal-sql-point-read')
 
-    expect(wordsLoads).toBe(0)
-    expect(fromHtmlLoads).toBe(0)
+    expect(loadCounts.words).toBe(0)
+    expect(loadCounts.fromHtml).toBe(0)
     expect(atobSpy).toHaveBeenCalledTimes(0)
 
     fixture = messageFixture()
@@ -84,8 +85,8 @@ describe('STA-18626 journal reader lazy linear-markdown loading contract', () =>
       operation: { kind: 'find-rows', after: null }
     })
     expect(findRows.kind).toBe('find-rows')
-    expect(wordsLoads).toBe(0)
-    expect(fromHtmlLoads).toBe(0)
+    expect(loadCounts.words).toBe(0)
+    expect(loadCounts.fromHtml).toBe(0)
     expect(atobSpy).toHaveBeenCalledTimes(0)
 
     // 2. Normal and multi-block (<=4,000-char per block) Find reads stay off the linear parser.
@@ -99,8 +100,8 @@ describe('STA-18626 journal reader lazy linear-markdown loading contract', () =>
       expect('text' in normalFind.texts[0] ? normalFind.texts[0].text : '').toContain('needle')
       expect('text' in normalFind.texts[1] ? normalFind.texts[1].text : '').toContain('block 15')
     }
-    expect(wordsLoads).toBe(0)
-    expect(fromHtmlLoads).toBe(0)
+    expect(loadCounts.words).toBe(0)
+    expect(loadCounts.fromHtml).toBe(0)
     expect(atobSpy).toHaveBeenCalledTimes(0)
 
     // 3. First oversized Find loads both modules and decodes WASM exactly once.
@@ -114,8 +115,8 @@ describe('STA-18626 journal reader lazy linear-markdown loading contract', () =>
         'needleone'
       )
     }
-    expect(wordsLoads).toBe(1)
-    expect(fromHtmlLoads).toBe(1)
+    expect(loadCounts.words).toBe(1)
+    expect(loadCounts.fromHtml).toBe(1)
     expect(atobSpy).toHaveBeenCalledTimes(1)
 
     // 4. Subsequent oversized Find reuses the loaded modules and decoded WASM bytes.
@@ -129,8 +130,8 @@ describe('STA-18626 journal reader lazy linear-markdown loading contract', () =>
         'needletwo'
       )
     }
-    expect(wordsLoads).toBe(1)
-    expect(fromHtmlLoads).toBe(1)
+    expect(loadCounts.words).toBe(1)
+    expect(loadCounts.fromHtml).toBe(1)
     expect(atobSpy).toHaveBeenCalledTimes(1)
   })
 })
