@@ -296,6 +296,7 @@
             "when": "vars.inlineAgents",
             "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
           },
+          { "el": "PortRows", "when": "vars.ports && !vars.compact && !place.compactLine" },
           {
             "el": "ChildToggle",
             "when": "!vars.v2 && lineage.toggleable"

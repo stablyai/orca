@@ -8437,6 +8437,9 @@
           "livePorts_many": "{{count}} активных портов",
           "livePorts_other": "{{count}} активного порта"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "Открыть терминал, в котором запущен порт {{port}}"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "Создайте группу и переместите в нее этот проект.",
           "6664418e98": "Новая группа проектов",

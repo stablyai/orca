@@ -33,6 +33,8 @@ export type WorkspacePort =
       owner: WorkspacePortOwner
       /** Prefer this origin for open/copy when a workspace PTY printed a URL matching the listener’s port. Excludes path, query, fragment and userinfo. */
       advertisedUrl?: string
+      /** The workspace PTY that printed `advertisedUrl`, so the sidebar can open the terminal that runs this server. */
+      advertisedPtyId?: string
     })
   | (WorkspacePortBase & {
       kind: 'container'

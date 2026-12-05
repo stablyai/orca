@@ -8111,6 +8111,9 @@
           "livePorts_other": "{{count}} etkin port",
           "livePorts_one": "{{count}} etkin port"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "{{port}} portunu çalıştıran terminali aç"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "Bir grup oluşturun ve bu projeyi içine taşıyın.",
           "6664418e98": "Yeni Proje Grubu",

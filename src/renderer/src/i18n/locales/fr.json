@@ -7884,6 +7884,9 @@
           "livePorts_other": "{{count}} ports actifs",
           "livePorts_many": "{{count}} ports actifs"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "Ouvrir le terminal qui exécute le port {{port}}"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "Créez un groupe et déplacez-y ce projet.",
           "6664418e98": "Nouveau groupe de projets",

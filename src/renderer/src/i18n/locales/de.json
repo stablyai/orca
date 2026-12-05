@@ -8107,6 +8107,9 @@
           "livePorts_one": "{{count}} aktiver Port",
           "livePorts_other": "{{count}} aktive Ports"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "Terminal öffnen, in dem Port {{port}} läuft"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "Eine Gruppe erstellen und dieses Projekt dorthin verschieben.",
           "6664418e98": "Projektgruppe erstellen",

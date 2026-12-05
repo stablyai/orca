@@ -7238,6 +7238,9 @@
           "unknownProcess": "未知进程",
           "livePorts_other": "{{count}} 个活动端口"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "打开运行端口 {{port}} 的终端"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "创建一个组并将该项目移入其中",
           "6664418e98": "新项目组",
