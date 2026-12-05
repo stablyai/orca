@@ -27,7 +27,8 @@ export async function startGitCommonNarrowWatch(
   onWatchError?: (error: Error) => void,
   // Overflow proves lost events and must bypass the transient watcher-error cooldown.
   onOverflow?: () => void,
-  getRepos: () => ReadonlyMap<string, unknown> = () => target.repos
+  getRepos: () => ReadonlyMap<string, unknown> = () => target.repos,
+  consumerId: () => number | null = () => null
 ): Promise<WorktreeBaseSubscription & { syncRepos: () => void }> {
   const worktreesDir = join(target.path, 'worktrees')
   const watcherOptions = platform === 'win32' ? { backend: 'windows' as const } : {}
@@ -40,7 +41,7 @@ export async function startGitCommonNarrowWatch(
   let parkedWhileHidden = false
   let usingPollingFallback = false
   let nativeSubscriptionGeneration = 0
-  const coverage = createWorktreeCatalogWatchCoverage(target.path)
+  const coverage = createWorktreeCatalogWatchCoverage(target.path, consumerId)
   const unsubscribeCurrent = (): Promise<void> | undefined => {
     coverage.drop()
     const current = subscription

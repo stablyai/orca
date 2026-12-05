@@ -67,6 +67,7 @@ export type WorktreeBasePollerOptions = {
   pollIntervalMs?: number
   platform?: NodeJS.Platform
   visibility?: WorktreePollerWindowVisibility
+  consumerId?: () => number | null
   getGitStatusRefPaths?: () => readonly string[]
   onWatchError?: (error: Error) => void
   /** Called when the watcher child dropped an event batch (git-common narrow watch only). */
@@ -104,7 +105,8 @@ export async function startWorktreeBaseDirectoryPoller(
       options.getGitStatusRefPaths,
       options.onWatchError,
       options.onOverflow,
-      getRepos
+      getRepos,
+      options.consumerId
     )
   }
   return startBasePoller(target, getRepos, onEvents, pollIntervalMs, visibility, options)

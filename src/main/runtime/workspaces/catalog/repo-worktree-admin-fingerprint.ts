@@ -76,8 +76,8 @@ async function startFreshRepoWorktreeAdminFingerprintProbe(
       return { fingerprint: null }
     }
   }
-  const read = await startSharedRepoWorktreeAdminFingerprintProbe(repoId, repoPath, false)
-  // An ordinary probe may have started while the earlier one settled.
+  const read = await startSharedRepoWorktreeAdminFingerprintProbe(repoId, repoPath)
+  // Watch coverage cannot prove the rows are safe for a destructive pass.
   return read !== 'timeout' && read.fingerprint?.startsWith(WATCH_FINGERPRINT_PREFIX)
     ? { fingerprint: null }
     : read
@@ -87,14 +87,13 @@ async function startFreshRepoWorktreeAdminFingerprintProbe(
  * repeated probes could exhaust libuv on wedged mounts. Joiners share its budget instead of restarting it. */
 function startSharedRepoWorktreeAdminFingerprintProbe(
   repoId: string,
-  repoPath: string,
-  allowWatchCoverage = true
+  repoPath: string
 ): Promise<WorktreeAdminProbeResult> {
   const pending = inFlightAdminFingerprintProbes.get(repoId)
   if (pending) {
     return pending
   }
-  const probe = readRepoWorktreeAdminFingerprint(repoPath, allowWatchCoverage)
+  const probe = readRepoWorktreeAdminFingerprint(repoPath)
     .then((fingerprint) => ({ fingerprint }))
     .finally(() => {
       inFlightAdminFingerprintProbes.delete(repoId)
@@ -127,10 +126,7 @@ function warnWorktreeAdminFingerprintUnknownOnce(repoId: string, reason: string)
 
 /** Fingerprint local Git admin state without a subprocess; null requires a real scan.
  * Sparse patterns and opaque packed/reftable tips need periodic unconditional rescans beyond coarse file stamps. */
-export async function readRepoWorktreeAdminFingerprint(
-  repoPath: string,
-  allowWatchCoverage = true
-): Promise<string | null> {
+export async function readRepoWorktreeAdminFingerprint(repoPath: string): Promise<string | null> {
   try {
     const commonDir = await resolveGitCommonDirectory(repoPath)
     if (!commonDir) {
@@ -139,9 +135,8 @@ export async function readRepoWorktreeAdminFingerprint(
     const adminDir = path.join(commonDir, 'worktrees')
     const names = await readLinkedWorktreeNames(adminDir)
     const aboveCap = names.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES
-    const coverage =
-      aboveCap && allowWatchCoverage ? readWorktreeCatalogWatchCoverage(commonDir) : undefined
-    if (aboveCap && coverage === undefined) {
+    const coverage = aboveCap ? readWorktreeCatalogWatchCoverage(commonDir) : null
+    if (aboveCap && coverage === null) {
       return null
     }
     const [mainHead, mainExists, packedRefs, reftable] = await Promise.all([
@@ -157,7 +152,7 @@ export async function readRepoWorktreeAdminFingerprint(
       async (name) =>
         await withBackgroundWorktreeFsSlot(
           () =>
-            coverage === undefined
+            coverage === null
               ? readLinkedWorktreeStamp(commonDir, adminDir, name, reftable !== MISSING)
               : readLinkedCheckoutExistenceStamp(adminDir, name),
           { scopeKey: commonDir }
@@ -169,17 +164,17 @@ export async function readRepoWorktreeAdminFingerprint(
     hash.update(packedRefs).update(FIELD_SEPARATOR)
     hash.update(reftable).update(FIELD_SEPARATOR)
     hash.update(String(names.length))
-    if (coverage !== undefined) {
+    if (coverage !== null) {
       if (readWorktreeCatalogWatchCoverage(commonDir) !== coverage) {
         return null
       }
-      hash.update(FIELD_SEPARATOR).update(String(coverage))
+      hash.update(FIELD_SEPARATOR).update(coverage)
     }
     for (const stamp of linked) {
       hash.update(FIELD_SEPARATOR).update(stamp)
     }
     const fingerprint = hash.digest('base64')
-    return coverage === undefined ? fingerprint : `${WATCH_FINGERPRINT_PREFIX}${fingerprint}`
+    return coverage === null ? fingerprint : `${WATCH_FINGERPRINT_PREFIX}${fingerprint}`
   } catch {
     return null
   }

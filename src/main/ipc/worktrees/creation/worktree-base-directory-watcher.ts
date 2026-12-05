@@ -89,31 +89,36 @@ async function subscribeTarget(
   store: Store
 ): Promise<ActiveWatch> {
   let activeWatch: ActiveWatch | null = null
+  const getWatch = (): ActiveWatch | null => activeWatches.get(target.key) ?? activeWatch
   const gitStatusRefPaths = new Set<string>()
   applyActiveGitStatusRefBinding({ ...target, gitStatusRefPaths })
   // Use shallow polling/narrow streams instead of recursive workspace and Git-object FSEvents subscriptions.
   const subscription = await startWorktreeBaseDirectoryPoller(
     target,
-    () => (activeWatches.get(target.key) ?? activeWatch)?.repos ?? target.repos,
+    () => getWatch()?.repos ?? target.repos,
     (events) => {
-      const currentWatch = activeWatches.get(target.key) ?? activeWatch
+      const currentWatch = getWatch()
       if (currentWatch && !currentWatch.disposed) {
         handleLocalWatchEvents(currentWatch, null, events, () => activeWatches.values())
       }
     },
     {
-      visibility: createWorktreePollerWindowVisibility(
-        () => (activeWatches.get(target.key) ?? activeWatch)?.mainWindow ?? null
-      ),
+      visibility: createWorktreePollerWindowVisibility(() => getWatch()?.mainWindow ?? null),
+      consumerId: () => {
+        const watch = getWatch()
+        return watch && !watch.disposed && !watch.mainWindow.isDestroyed()
+          ? watch.mainWindow.id
+          : null
+      },
       getGitStatusRefPaths: () => [...gitStatusRefPaths],
       onWatchError: (error) => {
-        const currentWatch = activeWatches.get(target.key) ?? activeWatch
+        const currentWatch = getWatch()
         if (currentWatch && !currentWatch.disposed) {
           handleLocalWatchEvents(currentWatch, error, [], () => activeWatches.values())
         }
       },
       onOverflow: () => {
-        const currentWatch = activeWatches.get(target.key) ?? activeWatch
+        const currentWatch = getWatch()
         if (currentWatch) {
           handleWatchOverflow(currentWatch, () => activeWatches.values())
         }

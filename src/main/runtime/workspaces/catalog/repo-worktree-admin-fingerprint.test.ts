@@ -67,22 +67,36 @@ describe('repo worktree admin fingerprint', () => {
     const read = () => readRepoWorktreeAdminFingerprint(repoDir)
     expect(await read()).toBeNull()
 
-    let token = armWorktreeCatalogWatchCoverage(commonDir)
+    let windowId: number | null = 1
+    const consumerId = () => windowId
+    let token = armWorktreeCatalogWatchCoverage(commonDir, consumerId)
     try {
       const initial = await read()
       expect(initial).not.toBeNull()
       expect(await read()).toBe(initial)
       const verifier = createLocalAdminFingerprintVerifier({ id: repoDir, path: repoDir })
-      expect(await verifier.probe({ fresh: true })).toEqual({ fingerprint: null })
+      const [fresh, ordinary] = await Promise.all([
+        verifier.probe({ fresh: true }),
+        verifier.probe()
+      ])
+      expect(fresh).toEqual({ fingerprint: null })
+      expect(ordinary).toEqual({ fingerprint: initial })
+
+      windowId = null
+      expect(await read()).toBeNull()
+      windowId = 2
+      const withNewConsumer = await read()
+      expect(withNewConsumer).not.toBeNull()
+      expect(withNewConsumer).not.toBe(initial)
 
       dropWorktreeCatalogWatchCoverage(commonDir, token)
       expect(await read()).toBeNull()
       const previousToken = token
-      token = armWorktreeCatalogWatchCoverage(commonDir)
+      token = armWorktreeCatalogWatchCoverage(commonDir, consumerId)
       dropWorktreeCatalogWatchCoverage(commonDir, previousToken)
       const rearmed = await read()
       expect(rearmed).not.toBeNull()
-      expect(rearmed).not.toBe(initial)
+      expect(rearmed).not.toBe(withNewConsumer)
 
       mkdirSync(path.join(worktreesDir, 'new'))
       const withNewWorktree = await read()

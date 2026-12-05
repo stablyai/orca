@@ -31,7 +31,8 @@ export async function startGitCommonWatch(
   onWatchError?: (error: Error) => void,
   onOverflow?: () => void,
   // Membership is replaced on watcher sync; read it live.
-  getRepos: () => ReadonlyMap<string, unknown> = () => target.repos
+  getRepos: () => ReadonlyMap<string, unknown> = () => target.repos,
+  consumerId?: () => number | null
 ): Promise<WorktreeBaseSubscription> {
   if (supportsNarrowWatch(platform)) {
     const [narrowWatch, primaryWatch] = await Promise.all([
@@ -44,7 +45,8 @@ export async function startGitCommonWatch(
         onFullScan,
         onWatchError,
         onOverflow,
-        getRepos
+        getRepos,
+        consumerId
       ),
       startGitCommonPrimaryWatch(
         target.path,
