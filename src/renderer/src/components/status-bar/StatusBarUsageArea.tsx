@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { BarChart3, RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
@@ -10,7 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { AllHostsUsagePanel, type RenderHostUsageRow } from './usage/AllHostsUsagePanel'
-import type { UsageHostView } from './usage/UsagePopoverHeader'
+import { UsagePopoverHeader, type UsageHostView } from './usage/UsagePopoverHeader'
+import { UsagePopoverFooter } from './usage/UsagePopoverFooter'
 import { useAppStore } from '../../store'
 import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
 import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -149,15 +150,15 @@ export function StatusBarUsageArea({
       data-usage-area=""
       className={cn(
         'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
-        hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
+        hasVisibleUsageMeters || hasPairedHosts ? 'min-w-16' : 'min-w-0'
       )}
     >
       <div data-usage-row="" className="flex shrink-0 items-center gap-3">
-        {isEmptyUsageState ? (
+        {isEmptyUsageState && !hasPairedHosts ? (
           showEmptyUsageCta ? (
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
-        ) : hasVisibleUsageMeters ? (
+        ) : hasVisibleUsageMeters || hasPairedHosts ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
             <DropdownMenu
               open={usageMenuOpen}
@@ -180,6 +181,12 @@ export function StatusBarUsageArea({
                     <span id={alertDescriptionId} className="sr-only">
                       {alertDescription}
                     </span>
+                  ) : null}
+                  {!hasVisibleUsageMeters ? (
+                    <>
+                      <BarChart3 className="size-3.5" />
+                      {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                    </>
                   ) : null}
                   {showUnitLabel ? (
                     <UsageUnitLabel display={usagePercentageDisplay} compact={compactBar} />
@@ -232,6 +239,29 @@ export function StatusBarUsageArea({
                     onUsageDetails={handleUsageDetails}
                     onManageAccounts={handleManageAccounts}
                   />
+                ) : isEmptyUsageState ? (
+                  <>
+                    <UsagePopoverHeader
+                      hostView={hasPairedHosts ? hostView : undefined}
+                      onHostViewChange={setHostView}
+                      statusBarUsageMode={statusBarUsageMode}
+                      onStatusBarUsageModeChange={setStatusBarUsageMode}
+                      isRefreshing={isRefreshing || anyFetching}
+                      onRefresh={handleRefresh}
+                    />
+                    <div className="border-t border-border/70 px-3.5 py-2.5">
+                      <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
+                    </div>
+                    <UsagePopoverFooter
+                      actionsAvailable={
+                        remoteOwner === null ||
+                        remoteOwner.environmentId !== null ||
+                        remoteOwner.wslDistro !== undefined
+                      }
+                      onUsageDetails={handleUsageDetails}
+                      onManageAccounts={handleManageAccounts}
+                    />
+                  </>
                 ) : (
                   <UsageRosterPanel
                     hostView={hasPairedHosts ? hostView : undefined}

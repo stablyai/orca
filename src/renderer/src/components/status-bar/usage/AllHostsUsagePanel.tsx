@@ -27,16 +27,12 @@ import { UsagePopoverFooter } from './UsagePopoverFooter'
 import { isRuntimeHostContactRevoked } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { UsageRow } from './UsageRosterPanel'
 import { formatResetCreditExpiry, getWindowSections } from './provider-usage-panel'
-import {
-  getClaudeAccountRosterSyncKey,
-  getCodexAccountRosterSyncKey
-} from '../accounts/provider-account-sync-key'
 import { hostUsageClockTimes, hostUsageRows, type HostUsageRow } from './host-usage-rows'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { useAccountOwnerUsage, type OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { useResetCountdownClock } from './useResetCountdownClock'
-import { watchAllHostsLocalRoster } from './watch-all-hosts-local-roster'
+import { useAllHostsLocalRoster } from './use-all-hosts-local-roster'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const EMPTY_ROSTERS: ProviderAccountsSnapshot = {
@@ -309,21 +305,7 @@ export function AllHostsUsagePanel({
     )
   )
   const refreshLocal = useAppStore((s) => s.refreshRateLimits)
-  const [localState, setLocalState] = useState<{
-    generation: number
-    snapshot: ProviderAccountsSnapshot | null
-  } | null>(null)
-  const claudeSyncKey = useAppStore((s) => getClaudeAccountRosterSyncKey(s.settings))
-  const codexSyncKey = useAppStore((s) => getCodexAccountRosterSyncKey(s.settings))
-  const [rosterRevision, setRosterRevision] = useState(0)
-  const rosterKey = JSON.stringify([claudeSyncKey, codexSyncKey, rosterRevision])
-  const [rosterRequest, setRosterRequest] = useState({ key: rosterKey, generation: 0 })
-  if (rosterRequest.key !== rosterKey) {
-    setRosterRequest({ key: rosterKey, generation: rosterRequest.generation + 1 })
-  }
-  const localRosterPending =
-    rosterRequest.key !== rosterKey || localState?.generation !== rosterRequest.generation
-  const localAccounts = localRosterPending ? null : localState.snapshot
+  const { localAccounts, localRosterPending, refreshRoster } = useAllHostsLocalRoster()
   const [refreshing, setRefreshing] = useState(false)
   const mounted = useRef(false)
   useEffect(() => {
@@ -333,17 +315,8 @@ export function AllHostsUsagePanel({
     }
   }, [])
   const [refreshers] = useState(() => new Map<string, () => Promise<void>>())
-  // Why: remote rosters ride each host's stream; this one labels the local accounts while open.
-  useEffect(
-    () =>
-      watchAllHostsLocalRoster({
-        onSnapshot: (snapshot) => setLocalState({ generation: rosterRequest.generation, snapshot }),
-        onUnavailable: () => setLocalState({ generation: rosterRequest.generation, snapshot: null })
-      }).close,
-    [rosterRequest.generation]
-  )
   const refreshAll = () => {
-    setRosterRevision((revision) => revision + 1)
+    refreshRoster()
     setRefreshing(true)
     void Promise.allSettled([
       refreshLocal(),
