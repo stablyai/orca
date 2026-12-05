@@ -95,7 +95,7 @@ export function formatDroppedRetryLaunchWarning(
     dropped.effort ? `effort ${dropped.effort}` : undefined
   ].filter((part): part is string => Boolean(part))
   const detail = reason.replace(/\s+/g, ' ').trim()
-  return `not carrying over ${parts.join(' / ')} from the retried worker: ${detail}`
+  return `not carrying over ${parts.join(' / ')}: ${detail}`
 }
 
 export function joinWorkerStartWarnings(

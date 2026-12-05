@@ -132,6 +132,7 @@ describe('withBotLaunchDefaults', () => {
     expect(terminal.launch.preferences).toBeUndefined()
     expect(terminal.warning).toContain('does not support launch-time model selection')
     expect(terminal.warning).not.toContain('Chat mode')
+    expect(terminal.warning).not.toContain('retried worker')
   })
 
   it('keeps a terminal explicit model admissible for an agent without a launch catalog and still refuses a structured-only one', () => {
