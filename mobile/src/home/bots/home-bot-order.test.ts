@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as HomeBotOrderModule from './home-bot-order'
+import type { HomeBotOrderRow } from './home-bot-order'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage } = await import('../../test-support/in-memory-async-storage')
@@ -7,6 +8,15 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
 })
 
 const STORAGE_KEY = 'orca:home-bot-order:v1'
+
+function botRow(id: string, key: string, installationId?: string): HomeBotOrderRow {
+  return {
+    key,
+    kind: 'bot',
+    ...(installationId ? { installationId } : {}),
+    bot: { id }
+  }
+}
 
 beforeEach(async () => {
   const { default: storage } = await import('@react-native-async-storage/async-storage')
@@ -31,11 +41,11 @@ describe('home bot pin and reorder state', () => {
   it('locks pinned bots above unpinned bots and keeps manual order ahead of newly added bots', async () => {
     const { store } = await openStore()
     const rows = [
-      { key: 'host-a:bot-urgent' },
-      { key: 'host-a:bot-recent' },
-      { key: 'host-a:bot-pinned-1' },
-      { key: 'host-a:bot-new' },
-      { key: 'host-a:bot-pinned-2' }
+      botRow('urgent', 'host-a:bot-urgent'),
+      botRow('recent', 'host-a:bot-recent'),
+      botRow('pinned-1', 'host-a:bot-pinned-1'),
+      botRow('new', 'host-a:bot-new'),
+      botRow('pinned-2', 'host-a:bot-pinned-2')
     ]
 
     const { pinnedRows, unpinnedRows } = store.partitionHomeBotRows(rows, {
@@ -48,6 +58,38 @@ describe('home bot pin and reorder state', () => {
       'host-a:bot-recent',
       'host-a:bot-urgent',
       'host-a:bot-new'
+    ])
+  })
+
+  it('preserves pin and manual order when a computer switches between direct and relayed routes', async () => {
+    const { store } = await openStore()
+    const directRows = [
+      botRow('b1', 'host-1\nlocal\nbot:b1', 'inst-mac'),
+      botRow('b2', 'host-1\nlocal\nbot:b2', 'inst-mac'),
+      botRow('b3', 'host-1\nlocal\nbot:b3', 'inst-mac')
+    ]
+    const relayedRows = [
+      botRow('b1', 'install:inst-mac\nbot:b1', 'inst-mac'),
+      botRow('b2', 'install:inst-mac\nbot:b2', 'inst-mac'),
+      botRow('b3', 'install:inst-mac\nbot:b3', 'inst-mac')
+    ]
+
+    const order = {
+      pinnedKeys: [store.homeBotOrderKey(directRows[2]!)],
+      customOrderKeys: [
+        store.homeBotOrderKey(directRows[1]!),
+        store.homeBotOrderKey(directRows[0]!)
+      ]
+    }
+
+    const directView = store.partitionHomeBotRows(directRows, order)
+    const relayedView = store.partitionHomeBotRows(relayedRows, order)
+
+    expect(directView.pinnedRows.map((row) => row.key)).toEqual(['host-1\nlocal\nbot:b3'])
+    expect(relayedView.pinnedRows.map((row) => row.key)).toEqual(['install:inst-mac\nbot:b3'])
+    expect(relayedView.unpinnedRows.map((row) => row.key)).toEqual([
+      'install:inst-mac\nbot:b2',
+      'install:inst-mac\nbot:b1'
     ])
   })
 
@@ -72,11 +114,11 @@ describe('home bot pin and reorder state', () => {
   it('expands Feed past three rows when more than three bots are pinned', async () => {
     const { store } = await openStore()
     const rows = [
-      { key: 'bot-1' },
-      { key: 'bot-2' },
-      { key: 'bot-3' },
-      { key: 'bot-4' },
-      { key: 'bot-5' }
+      botRow('1', 'bot-1'),
+      botRow('2', 'bot-2'),
+      botRow('3', 'bot-3'),
+      botRow('4', 'bot-4'),
+      botRow('5', 'bot-5')
     ]
 
     const result = store.selectFeedHomeBotRows(
@@ -95,8 +137,8 @@ describe('home bot pin and reorder state', () => {
 
   it('persists pin and reorder changes across reloads and removes the key when cleared', async () => {
     const first = await openStore()
-    await first.store.toggleHomeBotPin('host-a:bot-2')
-    await first.store.toggleHomeBotPin('host-a:bot-1')
+    await first.store.setHomeBotPinned('host-a:bot-2', true)
+    await first.store.setHomeBotPinned('host-a:bot-1', true)
     await first.store.reorderPinnedHomeBots(['host-a:bot-1', 'host-a:bot-2'])
     await first.store.reorderUnpinnedHomeBots(['host-a:bot-4', 'host-a:bot-3'])
 
@@ -109,14 +151,14 @@ describe('home bot pin and reorder state', () => {
       customOrderKeys: ['host-a:bot-4', 'host-a:bot-3']
     })
 
-    await reloaded.store.toggleHomeBotPin('host-a:bot-1')
-    await reloaded.store.toggleHomeBotPin('host-a:bot-2')
+    await reloaded.store.setHomeBotPinned('host-a:bot-1', false)
+    await reloaded.store.setHomeBotPinned('host-a:bot-2', false)
     expect(
       reloaded.store.parseHomeBotOrder(await reloaded.storage.getItem(STORAGE_KEY)).pinnedKeys
     ).toEqual([])
   })
 
-  it('merges a cold-launch pin with saved storage instead of overwriting before hydration completes', async () => {
+  it('keeps an already-pinned bot pinned and merges new pins during a slow initial read', async () => {
     vi.resetModules()
     const { default: storage } = await import('@react-native-async-storage/async-storage')
     await storage.setItem(
@@ -140,10 +182,53 @@ describe('home bot pin and reorder state', () => {
     )
 
     const store = await import('./home-bot-order')
-    const pinWrite = store.toggleHomeBotPin('host-a:new-pin')
+    // Before hydration resolves, tapping "Pin" on a bot already saved as pinned must not unpin it.
+    const samePinWrite = store.setHomeBotPinned('host-a:saved-pin', true)
+    const newPinWrite = store.setHomeBotPinned('host-a:new-pin', true)
     getItemSpy.mockRestore()
     releaseRead?.()
-    await pinWrite
+    await Promise.all([samePinWrite, newPinWrite])
+
+    expect(store.parseHomeBotOrder(await storage.getItem(STORAGE_KEY))).toEqual({
+      pinnedKeys: ['host-a:saved-pin', 'host-a:new-pin'],
+      customOrderKeys: ['host-a:bot-b', 'host-a:bot-a']
+    })
+  })
+
+  it('refuses to overwrite saved preferences after an initial read failure and recovers on next read', async () => {
+    vi.resetModules()
+    const { default: storage } = await import('@react-native-async-storage/async-storage')
+    await storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        v: 1,
+        pinnedKeys: ['host-a:saved-pin'],
+        customOrderKeys: ['host-a:bot-b', 'host-a:bot-a']
+      })
+    )
+
+    const realGetItem = storage.getItem.bind(storage)
+    let failReads = true
+    const getItemSpy = vi.spyOn(storage, 'getItem').mockImplementation((key) => {
+      if (failReads) {
+        return Promise.reject(new Error('storage busy'))
+      }
+      return realGetItem(key)
+    })
+
+    const store = await import('./home-bot-order')
+    await Promise.resolve()
+    // Storage is still failing: pin must not wipe previously persisted pins or order.
+    await store.setHomeBotPinned('host-a:new-pin', true)
+    expect(store.parseHomeBotOrder(await realGetItem(STORAGE_KEY))).toEqual({
+      pinnedKeys: ['host-a:saved-pin'],
+      customOrderKeys: ['host-a:bot-b', 'host-a:bot-a']
+    })
+
+    // Once storage recovers, the next pin re-reads first and merges onto the saved preferences.
+    failReads = false
+    await store.setHomeBotPinned('host-a:new-pin', true)
+    getItemSpy.mockRestore()
 
     expect(store.parseHomeBotOrder(await storage.getItem(STORAGE_KEY))).toEqual({
       pinnedKeys: ['host-a:saved-pin', 'host-a:new-pin'],
