@@ -8,8 +8,26 @@ import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarOfficeRow, OfficeTile } from './SidebarOfficeRow'
 import { SidebarOfficeSplit } from './SidebarOfficeSplit'
+import type { SidebarSectionId } from '../../../../shared/sidebar-section-order'
 
 export const OFFICE_SECTION_GROUP_KEY = 'office-section'
+
+/**
+ * The sidebar's Office section in its saved place, or null where it does not show: in the agents
+ * view, or when Settings hides it.
+ */
+export function useSidebarOfficeSection(
+  agentsView: boolean,
+  sectionOrder: readonly SidebarSectionId[]
+): React.JSX.Element | null {
+  const shown = useAppStore((s) => s.settings?.showOfficeSection !== false)
+  return !agentsView && shown ? (
+    <SidebarOfficeSection
+      key="office"
+      projectsBelow={sectionOrder.indexOf('office') < sectionOrder.indexOf('projects')}
+    />
+  ) : null
+}
 
 /** Folded, the section keeps one tile per office in its header, each opening that office. */
 const FOLDED_PREVIEW_LIMIT = 6

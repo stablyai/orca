@@ -665,6 +665,38 @@
       "hoverReadFailed": "無法讀取游標所在的元素",
       "noHover": "游標未停在任何元素上",
       "copyFailed": "無法複製"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} 要求{{permission}}，已遭 Orca 拒絕。",
+        "deniedFromThisPage": "此頁面要求{{permission}}，已遭 Orca 拒絕。",
+        "media": "存取攝影機或麥克風",
+        "pointerLock": "指標鎖定",
+        "storageAccess": "嵌入此頁面時存取其自身的 Cookie 與儲存空間",
+        "topLevelStorageAccess": "代表嵌入網站存取 Cookie",
+        "geolocation": "取得你的位置資訊",
+        "notifications": "傳送通知",
+        "clipboardRead": "存取你的剪貼簿",
+        "idleDetection": "偵測你處於閒置狀態的權限",
+        "displayCapture": "擷取你的螢幕的權限",
+        "windowManagement": "螢幕資訊與多螢幕視窗配置權限",
+        "keyboardLock": "擷取鍵盤輸入的權限",
+        "openExternal": "在 Orca 外部開啟連結的權限",
+        "fileSystem": "存取你的檔案或資料夾",
+        "hid": "存取已連接的人機介面裝置 (HID)",
+        "usb": "存取 USB 裝置",
+        "serial": "存取序列裝置",
+        "midi": "存取你的 MIDI 裝置",
+        "midiSysex": "存取系統專屬 MIDI 訊息",
+        "mediaKeySystem": "存取受保護的媒體播放",
+        "speakerSelection": "選擇音訊輸出裝置的權限"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} 已在你的預設瀏覽器中開啟新視窗。",
+        "openedExternalFromSite": "某個網站已在你的預設瀏覽器中開啟新視窗。",
+        "blockedFromOrigin": "{{origin}} 嘗試開啟 Orca 在此不支援的彈出視窗。",
+        "blockedFromSite": "某個網站嘗試開啟 Orca 在此不支援的彈出視窗。"
+      }
     }
   },
   "editor": {
@@ -870,6 +902,7 @@
       "statusBar": {
         "claudeToggleDescription": "顯示目前工作區的 Claude token 用量與費用。",
         "codexToggleDescription": "顯示目前工作區的 Codex token 用量與費用。",
+        "geminiToggleDescription": "顯示目前工作區的 Gemini token 用量與費用。",
         "opencodeGoToggleDescription": "顯示目前工作區的 OpenCode Go token 用量與費用。",
         "kimiToggleDescription": "顯示目前工作區的 Kimi 訂閱用量。",
         "minimaxToggleDescription": "顯示目前工作區的 MiniMax 訂閱用量。",
@@ -2604,9 +2637,6 @@
           "c6cf133786": "該工作區不再可用。",
           "5366d13eec": "工作區已刪除，分支已保留",
           "2e17f825d4": "工作樹已刪除，分支已保留",
-          "78e08cd877": "Git 無法安全刪除分支\"{{value0}}\"，因此 Orca 將其保留以避免丟失本機提交。",
-          "3b57982bf6": "刪除工作區\"{{value1}}\"後，Git 無法安全刪除分支\"{{value0}}\"，因此 Orca 將其保留以避免丟失本機提交。",
-          "81f13f48d2": "刪除工作樹\"{{value1}}\"後，Git 無法安全刪除分支\"{{value0}}\"，因此 Orca 將其保留以避免丟失本機提交。",
           "runtimeScopeForbiddenTitle": "此連線具有受限（行動版）存取權限",
           "runtimeScopeForbiddenDescription": "行動版範圍的配對無法使用工作區。請透過設定 → 執行環境 → 分享此 Orca 伺服器中的瀏覽器存取連結重新連線。",
           "a17f4d2e93": "無法更新此工作區。",
@@ -2741,6 +2771,7 @@
           "8da11d876c": "Goose",
           "b32627f09b": "Aider",
           "691dd11789": "Antigravity",
+          "12e6baa4f7": "Gemini",
           "09973b4d84": "OMP",
           "302934c5d9": "Pi",
           "e7a4ca5103": "OpenCode",
@@ -6056,6 +6087,7 @@
             "24ac89df1a": "遠端主機",
             "5e59007df4": "Kimi 用量",
             "8c86cd77b0": "OpenCode Go 用量",
+            "c1df0d67ec": "Gemini 用量",
             "c0909c686e": "Codex 用量",
             "3885eb74d8": "Claude 用量",
             "c8857b40f7": "重新整理用量資料",
@@ -8897,6 +8929,12 @@
           "0335bd31d5": "貼上完整的 opencode.ai Cookie 標頭，包括 __Host-console_session，以進行速率限制擷取。",
           "ea631977b5": "設定 OpenCode Go 供應商設定。",
           "4ac10b4d08": "OpenCode Go",
+          "c2aee76420": "從本機 Gemini CLI 安裝中擷取 OAuth 憑證，用於在 {{value0}} 透過 Google 進行身分驗證。這將使用頒發給 Gemini CLI 應用程式的憑證，而非 Orca。若 Google 更新 CLI，可能會失效。請自行承擔風險。",
+          "96f3649526": "使用 Gemini CLI 憑證（實驗）",
+          "d676c41fc6": "從本機 Gemini CLI 安裝中擷取 OAuth 憑證以透過 Google 認證。這將使用頒發給 Gemini CLI 應用程式的憑證，而非 Orca。若 Google 更新 CLI，可能會失效。請自行承擔風險。",
+          "0c7f915b01": "使用 Gemini CLI 憑證",
+          "973741a871": "讓現有的 Gemini CLI 工作階段保持可用。Gemini 憑證不會讓您登入 Antigravity。",
+          "0c64dc2a64": "Gemini CLI（舊版）",
           "db209ee572": "移除",
           "8a0f870153": "重新驗證",
           "3d245ef7d9": "Codex 報告此登入已過時",
@@ -9926,7 +9964,8 @@
           "workerAutoReleaseKeywordClose": "關閉",
           "workerAutoReleaseKeywordRelease": "釋放",
           "coordinatorApprovalsTitle": "允許協調者核准工作代理程式的權限請求",
-          "coordinatorApprovalsDescription": "協調者代理程式可以允許工作代理程式的權限請求，並提供理由。你仍會看到「允許」和「拒絕」，以最先給出的答覆為準。適用於在這台電腦上執行的工作代理程式。",
+          "coordinatorApprovalsDescription": "協調者代理程式可以允許工作代理程式的權限請求，並提供理由。你仍會看到「允許」和「拒絕」，以最先給出的答覆為準。",
+          "coordinatorApprovalsDescriptionOnHost": "協調者代理程式可以允許工作代理程式的權限請求，並提供理由。你仍會看到「允許」和「拒絕」，以最先給出的答覆為準。適用於在 {{host}} 上執行的工作代理程式。",
           "coordinatorApprovalsKeywordApprove": "核准",
           "coordinatorApprovalsKeywordPermission": "權限",
           "8a94078d05": "代理程式編排"
@@ -10662,7 +10701,6 @@
           "30255b39dc": "任務提供者"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "窗格分隔線的厚度。",
           "db632cb50e": "不透明度套用於目前非作用中的窗格。",
           "04cdf85dec": "終端機游標的不透明度。",
           "2de6b5a699": "使用所選游標形狀的閃爍變體。",
@@ -10688,7 +10726,6 @@
           "4adb9364f4": "游標形狀",
           "4d8b35c479": "非作用中窗格不透明度",
           "55c3f22e7c": "游標不透明度",
-          "835aad4f9d": "分隔線厚度",
           "e4cccb139e": "字型連字",
           "0f6515bf50": "終端機窗格",
           "d9c0df9673": "行高",
@@ -10810,32 +10847,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "預覽 {{value0}} 主題",
-          "2c248fcc27": "預覽主題",
-          "f8931d407d": "在預覽中顯示窗格分隔線",
-          "50419052fe": "窗格分隔線"
+          "2c248fcc27": "預覽主題"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "控制淺色模式下窗格之間的分割分隔線。",
           "d56af60e6f": "選擇 Orca 處於淺色模式時使用的主題。",
-          "cbe56a0f79": "控制深色模式下窗格之間的分割分隔線。",
           "7add204bd5": "選擇深色模式下使用的終端機主題。",
           "target_aria": "終端機主題模式",
           "target_dark": "深色",
           "target_light": "淺色",
           "match_dark_mode": "與深色模式相同",
-          "match_dark_mode_description": "在淺色模式中沿用深色模式的終端機主題和分隔線顏色。",
           "light_preview_description": "顯示實際生效的淺色終端機外觀。",
           "dark_preview_description": "顯示實際生效的深色終端機外觀。",
           "deleted_imported_theme": "已刪除「{{value0}}」",
           "undo": "復原",
           "3ebb499929": "深色模式預覽",
-          "43afde3df7": "淺色模式分隔線顏色",
           "2a11e028ff": "淺色模式預覽",
           "a39d64fe4a": "終端機主題",
           "2318e07c68": "主題模式",
-          "3a05b51211": "深色分隔線顏色",
           "3d91303d0d": "淺色主題",
-          "44a006ab99": "深色主題"
+          "44a006ab99": "深色主題",
+          "match_dark_mode_theme_description": "在淺色模式中沿用深色模式的終端機主題。"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 洋紅色",
@@ -10985,6 +11016,13 @@
             "61f7d1fcbe": "cookies",
             "37020a02c2": "主控台",
             "25591bf95b": "貼上完整的 opencode.ai Cookie 標頭，包括 __Host-console_session，以擷取速率限制資訊。",
+            "b7c2cee442": "實驗性",
+            "7118d2f908": "憑證",
+            "933deaf732": "OAuth",
+            "8630464352": "CLI",
+            "e8e1ff3887": "gemini",
+            "bada4a3218": "從本機安裝的 Gemini CLI 中擷取 OAuth 憑證以透過 Google 進行身分驗證。",
+            "d819755b02": "使用 Gemini CLI 憑證",
             "35b461d817": "登入",
             "f2d666a886": "選用",
             "8b06729e0f": "使用中",
@@ -11311,6 +11349,7 @@
             "1b404ee6ad": "顯示 Orca Mobile 按鈕",
             "183e6b8ef9": "ZCode 用量",
             "d408ece868": "關閉時最小化到系統匣",
+            "585be839e9": "Gemini 用量",
             "20e7d30150": "OpenCode Go 用量",
             "ca64c95969": "Grok 用量",
             "7f5d534f81": "顯示自動化按鈕",
@@ -11328,7 +11367,9 @@
             "ba1f9d39a6": "Antigravity 用量",
             "antigravityUsageDescription": "在狀態列中顯示 Antigravity 訂閱用量。",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "2804a920ad": "gemini",
+            "9660c5b2f1": "在狀態列中顯示 Gemini 的 token 用量和成本。"
           }
         },
         "auto": {
@@ -12572,15 +12613,12 @@
             "rows": "列",
             "f7d56b6281": "保留的桌面終端機列數。",
             "411229c636": "淺色",
-            "781f49d942": "分隔線",
-            "77d9f9cd55": "控制淺色模式下窗格之間的分割分隔線。",
             "7718d70356": "預覽",
             "1dee533bd9": "選擇 Orca 處於淺色模式時使用的主題。",
             "da864e6cec": "淺色模式",
             "f268092ee3": "淺色模式可以使用自己的終端機主題。",
             "match_dark_mode_title": "與深色模式相同",
             "f785374072": "深色",
-            "9c32726f47": "控制深色模式下窗格之間的分割分隔線。",
             "13f6310dd3": "選擇深色模式下使用的終端機主題。",
             "f036794286": "作用中",
             "846a7a1204": "窗格",
@@ -12588,8 +12626,6 @@
             "b5116e7b12": "跟隨",
             "f5d1e3d472": "焦點",
             "17cc3ea102": "將滑鼠停留在終端機窗格上即可讓其取得焦點，無需按一下。對應 Ghostty 的 focus-follows-mouse 設定。選取與視窗切換仍可安全進行。",
-            "f637a7dee9": "厚度",
-            "e58d4040d0": "窗格分隔線的厚度。",
             "6c4c85ba43": "調暗",
             "18dd5026c6": "套用於目前非作用中窗格的不透明度。",
             "d4f7d1ce5c": "終端機游標的不透明度。",
@@ -12695,13 +12731,10 @@
             "6e795fc619": "非作用中窗格不透明度",
             "bf8746544c": "管理工作階段",
             "1b00063795": "關閉執行中的終端機前詢問",
-            "9ae234eae2": "分隔線粗細",
-            "88f3d1cec0": "深色分隔線顏色",
             "e4d3288a81": "淺色主題",
             "3fdccf0277": "垂直內距",
             "651c993c32": "字型家族",
-            "64f6b4fdf6": "焦點跟隨滑鼠",
-            "18a9f63aff": "淺色模式分隔線顏色"
+            "64f6b4fdf6": "焦點跟隨滑鼠"
           },
           "windows": {
             "search": {
@@ -16780,7 +16813,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS Option 鍵",
           "6c51398942": "滑鼠",
-          "8ca01945f2": "分隔線",
           "b3a99a2d29": "視窗",
           "86c0f1caa2": "內距",
           "06a24f4f2d": "顏色",
@@ -23134,7 +23166,9 @@
           "gitListFailed": "Git 無法列出工作樹",
           "multipleErrorsWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsCount_other": "無法檢查 {{count}} 個存放庫（{{names}}）。部分工作區可能未顯示。請重新整理後再試一次。",
-          "readyCount_other": "找到 {{count}} 個工作區。"
+          "readyCount_other": "找到 {{count}} 個工作區。",
+          "pairedServerDisconnected": "已配對的 Orca 伺服器已中斷連線。",
+          "pairedScanStreamClosed": "工作區清理掃描串流已關閉"
         },
         "relativeTime": {
           "never": "從未",
@@ -25070,6 +25104,8 @@
       "transcriptTooLarge": "有一個 {{label}} 對話過大，無法在工作階段歷史記錄中載入。請嘗試直接在 {{label}} 中繼續該對話。",
       "openCodeScannerUnavailable": "由於無法啟動背景掃描器，已跳過 OpenCode 歷史記錄；應用程式仍可正常回應。",
       "openCodeScanIncomplete": "OpenCode 歷史記錄掃描未完成：{{detail}}",
+      "orcaJournalScannerUnavailable": "由於無法啟動掃描器，已跳過 Orca 聊天記錄。",
+      "orcaJournalScanIncomplete": "Orca 聊天記錄掃描未完成：{{detail}}",
       "openCodeWslReaderPreparing": "正在準備 WSL SQLite 讀取器。設定完成後請重新整理 Vault。",
       "openCodeWslReaderNotPrepared": "WSL SQLite 讀取器尚未準備就緒。請重新整理 Vault 以重試。",
       "openCodeDatabaseBusy": "{{label}} 正在寫入 {{name}}，因此已跳過其歷史記錄。下次重新整理時會再次讀取。",
@@ -27631,7 +27667,7 @@
       "emptySubtitle": "有問題儘管問 {{name}}。它會在各個聊天之間記住重要的事。",
       "nothingToReport": "沒有需要回報的內容",
       "mentionPaused": "已暫停",
-      "mentionPlaceholder": "有問題儘管問，輸入 @ 提及機器人或檔案，輸入 / 使用指令",
+      "mentionPlaceholder": "有問題儘管問，@ 或 /",
       "mentionLabel": "已提及機器人：{{name}}",
       "mentionMissing": "這個機器人已不存在，此訊息不會送達它",
       "mentionStateTitle": "{{name}}：{{why}}",
@@ -30816,7 +30852,9 @@
     "caughtUp": "都已處理完畢",
     "caughtUpDetail": "等待你的代理程式、有待辦任務的機器人以及已完成的工作會顯示在這裡。執行中的代理程式會留在工作區卡片上。",
     "itemNeedsYou": "需要你",
+    "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
-    "toDo": "待辦"
+    "toDo": "待辦",
+    "rowCount_other": "{{count}} 項"
   }
 }

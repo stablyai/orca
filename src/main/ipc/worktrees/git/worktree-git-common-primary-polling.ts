@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   WorktreeBasePollEvent,
@@ -6,74 +5,11 @@ import type {
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
-
-type PrimaryMetadataSnapshot = {
-  signatures: Map<string, string>
-  statusRefPaths: Set<string>
-}
-
-async function snapshotPrimaryCheckoutMetadata(
-  commonDirPath: string,
-  getStatusRefPaths: () => readonly string[],
-  includePrimary: boolean
-): Promise<PrimaryMetadataSnapshot> {
-  const signatures = new Map<string, string>()
-  const statusRefPaths = new Set(getStatusRefPaths())
-  const paths = [
-    ...(includePrimary
-      ? PRIMARY_CHECKOUT_METADATA_FILES.map((name) => join(commonDirPath, name))
-      : []),
-    ...statusRefPaths
-  ]
-  await Promise.all(
-    paths.map(async (filePath) => {
-      try {
-        const value = await stat(filePath)
-        if (value.isFile()) {
-          signatures.set(filePath, `${value.mtimeMs}:${value.ctimeMs}:${value.ino}:${value.size}`)
-        }
-      } catch {
-        // Missing dynamic leaves remain selected so later creation is visible.
-      }
-    })
-  )
-  return { signatures, statusRefPaths }
-}
-
-function classifyMetadataSignatureDiff(
-  prevSignature: string | undefined,
-  nextSignature: string | undefined
-): WorktreeBasePollEvent['type'] | null {
-  if (prevSignature === undefined && nextSignature === undefined) {
-    return null
-  }
-  if (prevSignature === undefined) {
-    return 'create'
-  }
-  if (nextSignature === undefined) {
-    return 'delete'
-  }
-  return prevSignature === nextSignature ? null : 'update'
-}
-
-function diffPrimaryMetadata(
-  prev: PrimaryMetadataSnapshot,
-  next: PrimaryMetadataSnapshot
-): WorktreeBasePollEvent[] {
-  const events: WorktreeBasePollEvent[] = []
-  const paths = new Set([...prev.signatures.keys(), ...next.signatures.keys()])
-  for (const path of paths) {
-    const isStatusRef = prev.statusRefPaths.has(path) || next.statusRefPaths.has(path)
-    if (isStatusRef && (!prev.statusRefPaths.has(path) || !next.statusRefPaths.has(path))) {
-      continue
-    }
-    const type = classifyMetadataSignatureDiff(prev.signatures.get(path), next.signatures.get(path))
-    if (type) {
-      events.push({ type, path })
-    }
-  }
-  return events
-}
+import {
+  createWorktreeStatOwner,
+  readWorktreeStats,
+  WORKTREE_STAT_RETRY_MS
+} from '../stat-worker/worktree-stat-client'
 
 export async function startGitCommonPrimaryPolling(
   commonDirPath: string,
@@ -87,11 +23,28 @@ export async function startGitCommonPrimaryPolling(
 ): Promise<WorktreeBaseSubscription> {
   let disposed = false
   let ticking = false
-  let snapshot = await snapshotPrimaryCheckoutMetadata(
-    commonDirPath,
-    getStatusRefPaths,
-    includePrimary
-  )
+  let revision: number | undefined
+  const stop = new AbortController()
+  const { owner, forget } = createWorktreeStatOwner()
+  const read = async (bootstrap = false) => {
+    const result = await readWorktreeStats(
+      {
+        type: 'git-primary',
+        owner,
+        commonDirPath,
+        previous: revision,
+        statusRefPaths: getStatusRefPaths(),
+        includePrimary
+      },
+      stop.signal,
+      bootstrap
+    )
+    if (result.type !== 'git-primary') {
+      throw new Error('Unexpected Git primary stat reply')
+    }
+    return result
+  }
+  revision = (await read(true).catch(() => undefined))?.revision
   let timer: ReturnType<typeof setTimeout> | null = null
   let parkedWhileHidden = false
 
@@ -112,30 +65,34 @@ export async function startGitCommonPrimaryPolling(
     if (includePrimary) {
       onFullScan?.()
     }
+    let failed = false
     try {
-      const next = await snapshotPrimaryCheckoutMetadata(
-        commonDirPath,
-        getStatusRefPaths,
-        includePrimary
-      )
+      const next = await read()
       if (disposed) {
         return
       }
-      const events = diffPrimaryMetadata(snapshot, next)
-      snapshot = next
+      const events =
+        revision !== undefined && !next.reset
+          ? next.events
+          : [
+              ...(includePrimary
+                ? PRIMARY_CHECKOUT_METADATA_FILES.map((name) => join(commonDirPath, name))
+                : []),
+              ...getStatusRefPaths()
+            ].map((path) => ({ type: 'update' as const, path }))
+      revision = next.revision
       if (events.length > 0) {
         onEvents(events)
       }
     } catch {
-      // Transient fs error: keep the previous snapshot and retry next tick.
+      failed = true
     } finally {
       ticking = false
     }
     if (!disposed) {
-      const nextDelay = Math.max(
-        0,
-        Math.min(pollIntervalMs, pollIntervalMs - (Date.now() - startedAt))
-      )
+      const nextDelay = failed
+        ? Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+        : Math.max(0, Math.min(pollIntervalMs, pollIntervalMs - (Date.now() - startedAt)))
       timer = setTimeout(() => void tick(), nextDelay)
       timer.unref?.()
     }
@@ -148,12 +105,17 @@ export async function startGitCommonPrimaryPolling(
     parkedWhileHidden = false
     void tick()
   })
-  timer = setTimeout(() => void tick(), pollIntervalMs)
+  timer = setTimeout(
+    () => void tick(),
+    revision ? pollIntervalMs : Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
+  )
   timer.unref?.()
 
   return {
     unsubscribe: async () => {
       disposed = true
+      stop.abort()
+      forget()
       if (timer) {
         clearTimeout(timer)
       }

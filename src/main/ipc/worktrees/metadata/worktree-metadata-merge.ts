@@ -10,16 +10,19 @@ export function mergeWorktree(
   repoId: string,
   git: GitWorktreeInfo,
   meta: WorktreeMeta | undefined,
-  defaultDisplayName?: string
+  defaultDisplayName?: string,
+  precomputed?: { branchShort: string; automaticDisplayName: string }
 ): Worktree {
-  const branchShort = git.branch.replace(/^refs\/heads\//, '')
+  const branchShort = precomputed?.branchShort ?? git.branch.replace(/^refs\/heads\//, '')
   const creatorProvenance = normalizeWorkspaceCreatorProvenance(meta?.creatorProvenance)
   const worktreeId = `${repoId}::${git.path}`
-  const automaticDisplayName = automaticWorktreeDisplayName({
-    branch: git.branch,
-    projectName: defaultDisplayName,
-    path: git.path
-  })
+  const automaticDisplayName =
+    precomputed?.automaticDisplayName ??
+    automaticWorktreeDisplayName({
+      branch: git.branch,
+      projectName: defaultDisplayName,
+      path: git.path
+    })
   // CLI-created labels predate displayNameIsPinned but are still explicit names.
   const legacyCliDisplayNameIsPinned =
     meta?.displayNameIsPinned === undefined && meta?.cliProvenance?.kind === 'created-by-cli'

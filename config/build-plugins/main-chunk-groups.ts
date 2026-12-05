@@ -98,6 +98,7 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'warp-theme-parser-worker',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
+  'worktree-stat-worker-entry',
   'worker-thread-child-process-entry'
 ] as const
 

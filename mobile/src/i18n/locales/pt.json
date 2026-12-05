@@ -2477,7 +2477,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Voltar aos arquivos",
-      "chooseWorkspaceFile": "Selecione um arquivo neste espaço de trabalho.",
       "discard": "Descartar",
       "discardMessage": "As alterações não salvas serão perdidas.",
       "discardMessageSaving": "O salvamento em andamento pode não ser concluído. As edições não salvas serão perdidas.",
@@ -5609,7 +5608,8 @@
       "trustFailed": "Falha ao marcar o script de configuração como confiável."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Falha ao criar espaço de trabalho"
+      "createFailed": "Falha ao criar espaço de trabalho",
+      "hostBusy": "Este host está ocupado. Tente novamente em instantes."
     },
     "hostedMerge": {
       "confirmGitHubMerge": "Mesclar PR #{{number}}?",
@@ -6866,7 +6866,6 @@
         "replyTo": "Responder a {{name}}…",
         "replyingTo": "Respondendo a:",
         "showLess": "Mostrar menos",
-        "fileOnComputer": "Abra {{name}} no seu computador.",
         "hideReplyingTo": "Ocultar"
       },
       "link": {

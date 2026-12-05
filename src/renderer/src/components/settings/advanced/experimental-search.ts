@@ -215,14 +215,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      accountSwitching: {
-        title: translate('accounts.experiment.title', 'Account order and auto-switching'),
-        description: translate(
-          'accounts.experiment.description',
-          'Reorder saved accounts and opt in to automatic switching.'
-        ),
-        keywords: []
-      },
       rustTerminalHost: {
         title: translate(
           'auto.components.settings.experimental.search.rustTerminalHost.title',
@@ -274,13 +266,20 @@ export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boole
 export function getOptInOnlyExperimentVisibility(
   settings:
     | Partial<
-        Pick<GlobalSettings, 'experimentalAgentDashboardPopout' | 'experimentalTerminalAttention'>
+        Pick<
+          GlobalSettings,
+          | 'experimentalAgentDashboardPopout'
+          | 'experimentalAgentDashboardEverEnabled'
+          | 'experimentalTerminalAttention'
+        >
       >
     | null
     | undefined
 ): OptInOnlyExperimentVisibility {
   return {
-    agentDashboard: settings?.experimentalAgentDashboardPopout === true,
+    agentDashboard:
+      settings?.experimentalAgentDashboardPopout === true ||
+      settings?.experimentalAgentDashboardEverEnabled === true,
     terminalAttention: settings?.experimentalTerminalAttention === true
   }
 }

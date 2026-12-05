@@ -97,7 +97,8 @@ export function answerProviderRelayRequest(
         ...relays.list(
           namedRelays(payload.relayIds),
           payload.chatKeys,
-          payload.spawnFenceProof === true
+          payload.spawnFenceProof === true,
+          clientId
         ),
         ...instance,
         listsChats: true,

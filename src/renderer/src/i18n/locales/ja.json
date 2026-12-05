@@ -170,6 +170,7 @@
       "statusBar": {
         "claudeToggleDescription": "アクティブなワークスペースの Claude トークンとコストの使用状況を表示します。",
         "codexToggleDescription": "アクティブなワークスペースの Codex トークンとコストの使用状況を表示します。",
+        "geminiToggleDescription": "アクティブなワークスペースの Gemini トークンとコストの使用状況を表示します。",
         "opencodeGoToggleDescription": "アクティブなワークスペースの OpenCode Go トークンと使用コストを表示します。",
         "kimiToggleDescription": "アクティブなワークスペースの Kimi サブスクリプション使用状況を表示します。",
         "minimaxToggleDescription": "アクティブなワークスペースの MiniMax サブスクリプション使用状況を表示します。",
@@ -1888,9 +1889,6 @@
           "0216895fb5": "ブランチの削除に失敗しました",
           "5366d13eec": "ワークスペースを削除しました、ブランチは保持されました",
           "2e17f825d4": "ワークツリーを削除しました、ブランチは保持されました",
-          "78e08cd877": "Git はブランチ\"{{value0}}\"を安全に削除できなかったため、Orca はローカルコミットを失わないように保持しました。",
-          "3b57982bf6": "ワークスペース\"{{value1}}\"を削除した後、Git はブランチ\"{{value0}}\"を安全に削除できなかったため、Orca はローカルコミットを失わないように保持しました。",
-          "81f13f48d2": "ワークツリー\"{{value1}}\"を削除した後、Git はブランチ\"{{value0}}\"を安全に削除できなかったため、Orca はローカルコミットを失わないように保持しました。",
           "runtimeScopeForbiddenTitle": "この接続は制限付き（モバイル）アクセスです",
           "runtimeScopeForbiddenDescription": "モバイル向けペアリングではワークスペースを使用できません。[設定] → [リモート Orca サーバー] → [この Orca サーバーを共有する] から、ブラウザ用リンクで再接続してください。",
           "createdWithoutParentNesting": "「{{value0}}」の配下にネストせずに作成しました",
@@ -2040,6 +2038,7 @@
           "8da11d876c": "Goose",
           "b32627f09b": "Aider",
           "691dd11789": "Antigravity",
+          "12e6baa4f7": "Gemini",
           "09973b4d84": "OMP",
           "302934c5d9": "Pi",
           "e7a4ca5103": "OpenCode",
@@ -2678,6 +2677,11 @@
           "failedToLoadUsage": "使用量データの読み込みに失敗しました",
           "failedToParseCliOutput": "CLI 出力の解析に失敗しました",
           "fetchAborted": "レート制限の取得が中断されました",
+          "geminiCredentialsNotFound": "Gemini CLI の認証情報が見つかりません",
+          "geminiOauthDisabled": "Gemini CLI の OAuth は設定で無効になっています",
+          "geminiProjectIdLoadFailed": "Gemini のプロジェクト ID を読み込めませんでした（HTTP {{status}}）",
+          "geminiProjectIdMissingInResponse": "API レスポンスに Gemini のプロジェクト ID が見つかりません",
+          "geminiProjectIdNotFound": "Gemini のプロジェクト ID が見つかりません",
           "grokAuthInvalid": "Grok の認証ファイルが無効です",
           "grokAuthUnreadable": "Grok の認証ファイルを読み取れません",
           "grokBillingConfigMissing": "Grok の課金レスポンスに設定が含まれていませんでした",
@@ -2716,11 +2720,13 @@
           "opencodeNoWorkspaceIdShort": "ワークスペース ID が見つかりません",
           "ptyTimeout": "PTY がタイムアウトしました",
           "ptyUsageTimeout": "PTY がタイムアウトしました — /usage パネルが表示されませんでした",
+          "quotaFetchFailed": "クォータの取得に失敗しました（{{status}}）",
           "rpcFailed": "RPC に失敗しました",
           "rpcProcessExited": "RPC プロセスが予期せず終了しました",
           "rpcTimeout": "RPC がタイムアウトしました",
           "sessionCookieNotConfigured": "セッション Cookie が設定されていません",
           "signInWithChatgpt": "ChatGPT でサインイン",
+          "tokenRefreshFailed": "トークンの更新に失敗しました",
           "unknown": "不明なエラー",
           "usagePageFetchFailed": "使用量ページの取得に失敗しました（{{status}}）",
           "waitingForClaudeSession": "Claude セッションを待機中",
@@ -5347,6 +5353,7 @@
             "24ac89df1a": "リモートホスト",
             "5e59007df4": "Kimi 使用量",
             "8c86cd77b0": "OpenCode Go の使用量",
+            "c1df0d67ec": "Gemini 使用量",
             "c0909c686e": "Codex 使用量",
             "3885eb74d8": "Claude 使用量",
             "c8857b40f7": "使用状況データを更新する",
@@ -8161,6 +8168,12 @@
           "67e3c33670": "OpenCode Go セッション Cookie",
           "ea631977b5": "OpenCode Go プロバイダー設定を構成します。",
           "4ac10b4d08": "OpenCode Go",
+          "c2aee76420": "ローカルの Gemini CLI インストールから OAuth 認証情報を抽出し、{{value0}} の Google 認証に使用します。これは、Orca ではなく、Gemini CLI アプリに発行された認証情報を使用します。Google が CLI を更新すると壊れる可能性があります。ご自身の責任でご使用ください。",
+          "96f3649526": "Gemini CLI 認証情報を使用する (実験的機能)",
+          "d676c41fc6": "ローカルの Gemini CLI インストールから OAuth 認証情報を抽出して、Google で認証します。これは、Orca ではなく、Gemini CLI アプリに発行された認証情報を使用します。 Google が CLI を更新すると壊れる可能性があります。ご自身の責任でご使用ください。",
+          "0c7f915b01": "Gemini CLI 認証情報を使用する",
+          "973741a871": "既存の Gemini CLI セッションを利用可能な状態に保ちます。Gemini の認証情報では Antigravity にサインインできません。",
+          "0c64dc2a64": "Gemini CLI (レガシー)",
           "db209ee572": "削除",
           "8a0f870153": "再認証",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
@@ -9194,7 +9207,8 @@
           "workerAutoReleaseKeywordClose": "閉じる",
           "workerAutoReleaseKeywordRelease": "解放",
           "coordinatorApprovalsTitle": "コーディネーターがワーカーの許可プロンプトを承認できるようにする",
-          "coordinatorApprovalsDescription": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。このコンピュータで実行中のワーカーに適用されます。",
+          "coordinatorApprovalsDescription": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。",
+          "coordinatorApprovalsDescriptionOnHost": "コーディネーター Agent が、理由を添えてワーカーの許可プロンプトを許可できます。「許可」と「拒否」は引き続き表示され、最初の回答が優先されます。{{host}} で実行中のワーカーに適用されます。",
           "coordinatorApprovalsKeywordApprove": "承認",
           "coordinatorApprovalsKeywordPermission": "許可",
           "8a94078d05": "Agent オーケストレーション"
@@ -9924,7 +9938,6 @@
           "30255b39dc": "タスクプロバイダー"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "ペイン分割線の太さ。",
           "db632cb50e": "現在アクティブではないペインに不透明度が適用されます。",
           "04cdf85dec": "ターミナルカーソルの不透明度。",
           "2de6b5a699": "選択したカーソル形状の点滅バリアントを使用します。",
@@ -9950,7 +9963,6 @@
           "4adb9364f4": "カーソル形状",
           "4d8b35c479": "非アクティブなペインの不透明度",
           "55c3f22e7c": "カーソルの不透明度",
-          "835aad4f9d": "ディバイダーの厚さ",
           "e4cccb139e": "フォントの合字",
           "0f6515bf50": "ターミナルペイン",
           "d9c0df9673": "線の高さ",
@@ -10068,32 +10080,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "{{value0}} テーマのプレビュー",
-          "2c248fcc27": "プレビューテーマ",
-          "f8931d407d": "プレビューでペイン分割線を表示",
-          "50419052fe": "ペインディバイダ"
+          "2c248fcc27": "プレビューテーマ"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "ライトモードでのペイン間の分割線を制御します。",
           "d56af60e6f": "Orca がライトモードのときに使用されるテーマを選択します。",
-          "cbe56a0f79": "ダークモードでのペイン間の分割線を制御します。",
           "7add204bd5": "ダークモードで使用するターミナルテーマを選択します。",
           "target_aria": "ターミナルテーマモード",
           "target_dark": "ダーク",
           "target_light": "ライト",
           "match_dark_mode": "ダークモードに合わせる",
-          "match_dark_mode_description": "ライトモードでダークのターミナルテーマとディバイダー色を共有します。",
           "light_preview_description": "有効なライトターミナルの外観を表示します。",
           "dark_preview_description": "有効なダークターミナルの外観を表示します。",
           "deleted_imported_theme": "「{{value0}}」を削除しました",
           "undo": "元に戻す",
           "3ebb499929": "ダークモードのプレビュー",
-          "43afde3df7": "ライトディバイダーの色",
           "2a11e028ff": "ライトモードのプレビュー",
           "a39d64fe4a": "ターミナルテーマ",
           "2318e07c68": "テーマモード",
-          "3a05b51211": "ダークディバイダーカラー",
           "3d91303d0d": "ライトテーマ",
-          "44a006ab99": "ダークテーマ"
+          "44a006ab99": "ダークテーマ",
+          "match_dark_mode_theme_description": "ライトモードでダークのターミナルテーマを共有します。"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSIマゼンタ色",
@@ -10241,6 +10247,13 @@
             "38d22ff8d6": "自動検索が失敗した場合は、オプションのワークスペース ID をオーバーライドします。",
             "9c4e40cf6b": "セッション",
             "61f7d1fcbe": "Cookie",
+            "b7c2cee442": "実験的機能",
+            "7118d2f908": "認証情報",
+            "933deaf732": "認証",
+            "8630464352": "CLI",
+            "e8e1ff3887": "gemini",
+            "bada4a3218": "ローカルの Gemini CLI インストールから OAuth 認証情報を抽出して、Google で認証します。",
+            "d819755b02": "Gemini CLI 認証情報を使用する",
             "35b461d817": "サインイン",
             "f2d666a886": "オプション",
             "8b06729e0f": "アクティブ",
@@ -10569,6 +10582,7 @@
             "1b404ee6ad": "Orca Mobile ボタンを表示",
             "183e6b8ef9": "ZCode の使用量",
             "d408ece868": "閉じるときにトレイへ最小化",
+            "585be839e9": "Gemini 使用量",
             "20e7d30150": "OpenCode Go の使用量",
             "ca64c95969": "Grok の使用状況",
             "7f5d534f81": "オートメーションボタンを表示",
@@ -10586,7 +10600,9 @@
             "ba1f9d39a6": "Antigravity 使用量",
             "antigravityUsageDescription": "ステータスバーに Antigravity サブスクリプションの使用量を表示します。",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "2804a920ad": "gemini",
+            "9660c5b2f1": "Gemini トークンとコストの使用状況をステータスバーに表示します。"
           }
         },
         "auto": {
@@ -11834,15 +11850,12 @@
             "rows": "行",
             "f7d56b6281": "保持するデスクトップターミナル行数。",
             "411229c636": "ライト",
-            "781f49d942": "ディバイダー",
-            "77d9f9cd55": "ライトモードでのペイン間の分割線を制御します。",
             "7718d70356": "プレビュー",
             "1dee533bd9": "Orca がライトモードのときに使用されるテーマを選択します。",
             "da864e6cec": "ライトモード",
             "f268092ee3": "ライトモードでは独自のターミナルテーマを使用できます。",
             "match_dark_mode_title": "ダークモードに合わせる",
             "f785374072": "ダーク",
-            "9c32726f47": "ダークモードでのペイン間の分割線を制御します。",
             "13f6310dd3": "ダークモードで使用するターミナルテーマを選択します。",
             "f036794286": "アクティブ",
             "846a7a1204": "ペイン",
@@ -11850,8 +11863,6 @@
             "b5116e7b12": "続く",
             "f5d1e3d472": "集中",
             "17cc3ea102": "ターミナルペインにマウスを移動すると、クリックしなくてもターミナルペインがアクティブになります。 Ghostty のフォーカス追従マウス設定を反映します。選択とウィンドウの切り替えは安全に行われます。",
-            "f637a7dee9": "厚さ",
-            "e58d4040d0": "ペイン分割線の太さ。",
             "6c4c85ba43": "調光",
             "18dd5026c6": "現在アクティブではないペインに不透明度が適用されます。",
             "d4f7d1ce5c": "ターミナルカーソルの不透明度。",
@@ -11957,13 +11968,10 @@
             "6e795fc619": "非アクティブなペインの不透明度",
             "bf8746544c": "セッションの管理",
             "1b00063795": "実行中のターミナルを閉じる前に確認",
-            "9ae234eae2": "ディバイダーの厚さ",
-            "88f3d1cec0": "ダークディバイダーカラー",
             "e4d3288a81": "ライトテーマ",
             "3fdccf0277": "垂直パディング",
             "651c993c32": "フォントファミリー",
-            "64f6b4fdf6": "フォーカスはマウスに追従します",
-            "18a9f63aff": "ライトディバイダーの色"
+            "64f6b4fdf6": "フォーカスはマウスに追従します"
           },
           "windows": {
             "search": {
@@ -16060,7 +16068,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS の Option キー",
           "6c51398942": "マウス",
-          "8ca01945f2": "ディバイダー",
           "b3a99a2d29": "ウィンドウ",
           "86c0f1caa2": "パディング",
           "06a24f4f2d": "色",
@@ -22418,7 +22425,9 @@
           "gitListFailed": "Git はワークツリーをリストできませんでした",
           "multipleErrorsWithMore_other": "{{count}} 件のリポジトリ（{{names}}、ほか {{moreCount}} 件）を確認できませんでした。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
           "multipleErrorsCount_other": "{{count}} 件のリポジトリ（{{names}}）を確認できませんでした。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
-          "readyCount_other": "{{count}} 件のワークスペースが見つかりました。"
+          "readyCount_other": "{{count}} 件のワークスペースが見つかりました。",
+          "pairedServerDisconnected": "ペアリング済みの Orca サーバーとの接続が切断されています。",
+          "pairedScanStreamClosed": "ワークスペースのクリーンアップスキャンのストリームが閉じられました"
         },
         "relativeTime": {
           "never": "一度もない",
@@ -24054,6 +24063,38 @@
       "hoverReadFailed": "ホバー中の要素を読み取れませんでした",
       "noHover": "ホバー中の要素がありません",
       "copyFailed": "コピーできませんでした"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} が{{permission}}を要求しましたが、Orca が拒否しました。",
+        "deniedFromThisPage": "このページが{{permission}}を要求しましたが、Orca が拒否しました。",
+        "media": "カメラまたはマイクへのアクセス",
+        "pointerLock": "ポインターロック",
+        "storageAccess": "このページに埋め込まれている間の自身の Cookie とストレージへのアクセス",
+        "topLevelStorageAccess": "埋め込みサイトに代わる Cookie へのアクセス",
+        "geolocation": "位置情報",
+        "notifications": "通知",
+        "clipboardRead": "クリップボードへのアクセス",
+        "idleDetection": "アイドル状態の検出許可",
+        "displayCapture": "画面キャプチャの許可",
+        "windowManagement": "画面情報とマルチスクリーンでのウィンドウ配置",
+        "keyboardLock": "キーボード入力のキャプチャ許可",
+        "openExternal": "Orca の外部でリンクを開く許可",
+        "fileSystem": "ファイルまたはフォルダへのアクセス",
+        "hid": "接続されたヒューマンインターフェースデバイスへのアクセス",
+        "usb": "USB デバイスへのアクセス",
+        "serial": "シリアルデバイスへのアクセス",
+        "midi": "MIDI デバイスへのアクセス",
+        "midiSysex": "システム排他 MIDI メッセージへのアクセス",
+        "mediaKeySystem": "保護されたメディア再生へのアクセス",
+        "speakerSelection": "音声出力デバイスの選択許可"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} が既定のブラウザで新しいウィンドウを開きました。",
+        "openedExternalFromSite": "サイトが既定のブラウザで新しいウィンドウを開きました。",
+        "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
+        "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
+      }
     }
   },
   "runtimeRpc": {
@@ -25004,6 +25045,8 @@
       "transcriptTooLarge": "{{label}} の会話が大きすぎるため、セッション履歴に読み込めません。{{label}} で直接再開してみてください。",
       "openCodeScannerUnavailable": "バックグラウンドスキャナーを起動できなかったため、OpenCode の履歴をスキップしました。アプリの応答性は保たれています。",
       "openCodeScanIncomplete": "OpenCode の履歴スキャンが完了しませんでした: {{detail}}",
+      "orcaJournalScannerUnavailable": "スキャナーを起動できなかったため、Orca のチャット履歴をスキップしました。",
+      "orcaJournalScanIncomplete": "Orca のチャット履歴スキャンが完了しませんでした: {{detail}}",
       "openCodeWslReaderPreparing": "WSL 用 SQLite リーダーを準備しています。セットアップ完了後に Vault を更新してください。",
       "openCodeWslReaderNotPrepared": "WSL 用 SQLite リーダーの準備ができていません。Vault を更新して再試行してください。",
       "openCodeDatabaseBusy": "{{label}} が現在 {{name}} に書き込み中のため、履歴をスキップしました。次回の更新時に再度読み取ります。",
@@ -27774,7 +27817,7 @@
       "emptySubtitle": "{{name}} に何でも聞いてください。大切なことはチャットをまたいで覚えています。",
       "nothingToReport": "報告することはありません",
       "mentionPaused": "一時停止中",
-      "mentionPlaceholder": "何でも質問できます。@ でボットやファイルをメンション、/ でコマンド",
+      "mentionPlaceholder": "何でも聞いてください、@ または /",
       "mentionLabel": "メンションされたボット: {{name}}",
       "mentionMissing": "このボットは存在しないため、このメッセージは届きません",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -30811,7 +30854,9 @@
     "caughtUp": "すべて確認済みです",
     "caughtUpDetail": "返信待ちの Agent、対応が必要なボットのタスク、完了した作業がここに表示されます。実行中の Agent はワークスペースカードに表示されます。",
     "itemNeedsYou": "要対応",
+    "itemNoLongerNeedsYou": "対応不要になりました",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
-    "toDo": "要対応"
+    "toDo": "要対応",
+    "rowCount_other": "{{count}} 件"
   }
 }

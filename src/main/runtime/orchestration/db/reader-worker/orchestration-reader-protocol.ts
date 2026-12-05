@@ -1,6 +1,5 @@
 // Electron-free: shared by the orchestration reader thread and its client.
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
-import type { LiveWorkerWorktree } from '../worker-dispatch/live-workers-by-worktree'
 import type {
   WorkerTerminalListPageReadArgs,
   WorkerTerminalListPageReadResult,
@@ -23,10 +22,6 @@ export type OrchestrationReads = {
     args: { runId: string }
     value: WorkerTerminalListRow[][]
   }
-  liveWorkerWorktrees: {
-    args: undefined
-    value: LiveWorkerWorktree[]
-  }
   workerCreatedWorktrees: {
     args: { worktreeIds?: readonly string[] }
     value: Map<string, WorkerCreatedWorktree>
@@ -42,7 +37,7 @@ export type OrchestrationReadName = keyof OrchestrationReads
 export type OrchestrationReaderRequest = {
   [K in OrchestrationReadName]: {
     id: number
-    /** An existing orchestration database file. */
+    /** The orchestration database file; main opens and migrates it first. */
     path: string
     read: K
     args: OrchestrationReads[K]['args']

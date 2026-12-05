@@ -174,8 +174,8 @@ export type AcpTurnEnding = {
   nextTurn?: string
 }
 
-/** Why Orca cancelled a prompt: a Stop, or to take a newer message (an agent without steering). */
-export type AcpPromptCancel = 'stop' | 'steer'
+/** Why Orca cancelled a prompt: a Stop, to take a newer message, or a session close. */
+export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }

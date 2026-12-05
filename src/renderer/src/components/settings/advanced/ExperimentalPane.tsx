@@ -57,16 +57,8 @@ export function ExperimentalPane({
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const accountSwitchingEntry = getExperimentalSearchEntry().accountSwitching
   const rustTerminalHostEntry = getExperimentalSearchEntry().rustTerminalHost
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const accountSwitching = useHostSetting({
-    owner: hostScope.target,
-    settingKey: 'experimentalAccountSwitching',
-    localSettings: settings,
-    updateLocalSettings: updateSettingsOrThrow,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
-  })
   const rustTerminalHost = useHostSetting({
     owner: hostScope.target,
     settingKey: 'experimentalRustTerminalHost',
@@ -101,21 +93,6 @@ export function ExperimentalPane({
   return (
     <div className="space-y-8">
       <SettingsGroup>
-        {matchesSettingsSearch(searchQuery, [accountSwitchingEntry]) ? (
-          <SearchableSetting {...accountSwitchingEntry} className="py-3">
-            <SettingsSwitchRow
-              label={accountSwitchingEntry.title}
-              description={accountSwitchingEntry.description}
-              checked={accountSwitching.setting.state === 'ready' && accountSwitching.setting.value}
-              disabled={!hostScope.available || accountSwitching.setting.state !== 'ready'}
-              onChange={() => {
-                if (accountSwitching.setting.state === 'ready') {
-                  void accountSwitching.update(!accountSwitching.setting.value)
-                }
-              }}
-            />
-          </SearchableSetting>
-        ) : null}
         {matchesSettingsSearch(searchQuery, [rustTerminalHostEntry]) ? (
           <SearchableSetting
             {...rustTerminalHostEntry}
