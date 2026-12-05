@@ -43,6 +43,7 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
+      path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],
@@ -89,10 +90,17 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
+      path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
+    // Keys built at runtime whose every call passes the source's own English, which
+    // bot-template-text.test.ts holds equal to en.json; shipping them again only adds boot bytes.
+    sourceDefaultedKeys: [
+      /^bots\.templates\.(?!category\.)[^.]+\./,
+      /^bots\.templateSkills\.lines\./
+    ],
     syncCatalogCommand: 'pnpm run sync:mobile-localization',
     syncRuntimeCatalogCommand: 'pnpm run sync:mobile-localization'
   }

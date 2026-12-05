@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { readWindowsPtyRootCreationTime } from '../../windows/windows-process-table'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -101,7 +100,10 @@ export async function spawnLocalPty(
     })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
-    const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
+    const [spawn] = await Promise.all([
+      loadLocalPtyRuntimeSpawn({ useRustPtyHost: args.useRustPtyHost }),
+      prepareMacosTccLoginShell()
+    ])
     return reserveLocalPtySpawn(id, async () => {
       const checkCanceled = (): void => {
         throwIfCanceled()
@@ -158,8 +160,6 @@ export async function spawnLocalPty(
       }
 
       const proc = spawnResult.process
-      const rootStartedAtMs =
-        process.platform === 'win32' ? readWindowsPtyRootCreationTime(proc.pid) : null
       noteTerminalRuntimeReleaseUser(finalEnv, [plan.shellPath, ...plan.shellArgs], proc.pid)
       const spawnedShellIsWsl =
         process.platform === 'win32' &&
@@ -180,11 +180,7 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
-      return {
-        ...session,
-        releaseUsersRecorded: true,
-        ...(rootStartedAtMs === null ? {} : { rootStartedAtMs })
-      }
+      return { ...session, releaseUsersRecorded: true }
     })
   })
 }

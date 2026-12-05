@@ -198,9 +198,6 @@ export async function completePaneAdoption(
       worktreeId: args.worktreeId,
       sessionId: result.id,
       paneKey,
-      ...(!args.connectionId && result.incarnationId
-        ? { rootStartedAtMs: result.rootStartedAtMs, incarnationId: result.incarnationId }
-        : {}),
       pid: result.pid ?? null
     })
     const pending = pendingByPaneKey.get(paneKey)

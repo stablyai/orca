@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/telemetry/telemetry-settings-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
+  NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
@@ -16,7 +17,8 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
-  NEW_PROFILE_WORKTREE_CARD_NOTICES
+  NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  ONE_SHOT_MIGRATION_MARKERS
 } from './new-profile-cohort-seeds'
 
 type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
@@ -62,6 +64,13 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
+    if (!fileExistedOnLoad) {
+      state = {
+        ...state,
+        settings: { ...state.settings, ...ONE_SHOT_MIGRATION_MARKERS.settings },
+        ui: { ...state.ui, ...ONE_SHOT_MIGRATION_MARKERS.ui }
+      }
+    }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
       this.runtime.loadNeedsSave = true
       // Why every profile: settings.json is global, so even a fresh profile must not restyle Claude Code unasked.
@@ -86,8 +95,8 @@ export class LoadedCohortMigrationOperations {
     }
     // Persist this decision before later settings changes can alter the apparent audience.
     this.runtime.loadNeedsSave = true
-    if (!isRecord(savedProfile)) {
-      return { version: 1, membership: 'excluded', basis: 'new-profile' }
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
     }
     if (saved !== undefined) {
       // Never rederive a damaged audience record from current settings.

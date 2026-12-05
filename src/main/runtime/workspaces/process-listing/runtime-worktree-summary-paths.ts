@@ -99,13 +99,26 @@ function pickHostCopy<T extends { summary: RuntimeWorktreePsSummary }>(
 
 export function createRuntimeWorktreePsSummaryLookup(
   summaries: ReadonlyMap<string, RuntimeWorktreePsSummary>,
-  pathIndex: RuntimeWorktreeSummaryPathIndex
+  pathIndexInput: RuntimeWorktreeSummaryPathIndex | (() => RuntimeWorktreeSummaryPathIndex)
 ): RuntimeWorktreePsSummaryLookup {
   const byId = new Map<string, { summary: RuntimeWorktreePsSummary }[]>()
   for (const summary of summaries.values()) {
-    byId.set(summary.worktreeId, [...(byId.get(summary.worktreeId) ?? []), { summary }])
+    const bucket = byId.get(summary.worktreeId)
+    if (bucket) {
+      bucket.push({ summary })
+    } else {
+      byId.set(summary.worktreeId, [{ summary }])
+    }
   }
   const missing = new Set<string>()
+  let resolvedPathIndex: RuntimeWorktreeSummaryPathIndex | null =
+    typeof pathIndexInput === 'function' ? null : pathIndexInput
+  const getPathIndex = (): RuntimeWorktreeSummaryPathIndex => {
+    if (resolvedPathIndex === null) {
+      resolvedPathIndex = typeof pathIndexInput === 'function' ? pathIndexInput() : pathIndexInput
+    }
+    return resolvedPathIndex
+  }
   return (worktreeId, hostId) => {
     const exact = pickHostCopy(byId.get(worktreeId), hostId)
     if (exact !== undefined) {
@@ -119,6 +132,7 @@ export function createRuntimeWorktreePsSummaryLookup(
     if (!parsed) {
       return null
     }
+    const pathIndex = getPathIndex()
     const platform = pathIndex.platformByRepoId.get(parsed.repoId) ?? process.platform
     const indexed = findRuntimeWorktreeSummaryByPath(
       pathIndex,

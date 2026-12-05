@@ -10,7 +10,11 @@ import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launc
 import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 
 /** Couple barrier emissions and snapshot ownership so neither can lag the output plane. */
-export function createSessionOutputPipeline(opts: SessionOptions, isAlive: () => boolean) {
+export function createSessionOutputPipeline(
+  opts: SessionOptions,
+  isAlive: () => boolean,
+  canSuspend?: () => boolean
+) {
   const { subprocess } = opts
   let barrier: TerminalShellRecoveryBarrier | null = null
   const output = new SessionOutputPlane({
@@ -21,7 +25,9 @@ export function createSessionOutputPipeline(opts: SessionOptions, isAlive: () =>
     historySeedChunks: opts.historySeedChunks,
     historySeedAfterContent: opts.historySeedAfterContent,
     windowsPty: windowsPtyForOwnerBackend(opts.ownerBackend, release()),
-    getTerminalOwner: () => barrier?.getOwner()
+    getTerminalOwner: () => barrier?.getOwner(),
+    canSuspend,
+    ...(opts.handoverOutput ? { handoverState: opts.handoverOutput } : {})
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
@@ -35,6 +41,9 @@ export function createSessionOutputPipeline(opts: SessionOptions, isAlive: () =>
     ...(opts.ownerBackend ? { ownerBackend: opts.ownerBackend } : {}),
     readForegroundGroup: subprocess.readForegroundGroup,
     write: (data) => subprocess.write(data),
+    ...(subprocess.fencedWrite
+      ? { fencedWrite: (fgPgid: number, data: string) => subprocess.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: (emission) => recoveryBarrier.accept(emission)
   })
   return { output, recoveryBarrier, startupIngress }
@@ -50,7 +59,8 @@ export function createSessionShellReady(
   const barrier = new SessionShellReadyBarrier({
     sessionId: opts.sessionId,
     subprocess: opts.subprocess,
-    responderParser: output.responderParser,
+    // Read responderParser only when startup DA1 interception is needed so it never pins idle emulators.
+    responderParser: opts.shellReadySupported ? output.responderParser : undefined,
     shellReadySupported: opts.shellReadySupported,
     ...(opts.reportReadinessEvent ? { reportReadinessEvent: opts.reportReadinessEvent } : {}),
     shellReadyTimeoutMs: opts.shellReadyTimeoutMs,

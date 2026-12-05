@@ -33,6 +33,7 @@ import {
 import { LandingAgentResults, LandingDefaultAgentItem } from './split-pane-landing-agents'
 import { LandingFileResults } from './split-pane-landing-files'
 import { LandingItemShortcut, landingQueryMatches } from './split-pane-landing-item'
+import { PaneCard } from '../panel/PaneCard'
 
 /** Fills an empty split pane so the user picks what opens there; each action creates into this group. */
 export function SplitPaneLanding({
@@ -199,145 +200,147 @@ export function SplitPaneLanding({
   }
 
   return (
-    <div
-      className="absolute inset-0 overflow-auto scrollbar-sleek bg-background"
-      onKeyDown={(event) => {
-        // cmdk changes selection after the Command key handler, before this event bubbles here.
-        if (
-          movesLandingHighlight(event) &&
-          event.target instanceof Element &&
-          event.target.closest('[data-slot="command"]')
-        ) {
-          recordHighlightMove()
+    <PaneCard
+      className="absolute inset-0"
+      surfaceClassName="bg-background"
+      cardProps={{
+        onKeyDown: (event) => {
+          // cmdk changes selection after the Command key handler, before this event bubbles here.
+          if (
+            movesLandingHighlight(event) &&
+            event.target instanceof Element &&
+            event.target.closest('[data-slot="command"]')
+          ) {
+            recordHighlightMove()
+          }
         }
       }}
     >
-      <div className="flex min-h-full w-full flex-col items-center justify-center px-4 py-10">
-        <div ref={measureCard} className="split-pane-landing @container w-full max-w-[380px]">
-          <Command
-            density="card"
-            label={searchLabel}
-            shouldFilter={false}
-            loop
-            value={selected}
-            onValueChange={changeSelected}
-            onKeyDown={onKeyDown}
-            className="h-auto overflow-hidden"
-          >
-            <CommandInput
-              ref={inputRef}
-              autoFocus={autoFocus}
-              value={query}
-              onValueChange={changeQuery}
-              placeholder={
-                narrowCard
-                  ? t('components.tabGroup.splitPaneLanding.searchShort', 'Search')
-                  : searchLabel
-              }
-              trailing={
-                onClosePane ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost-muted"
-                        size="icon-xs"
-                        className="-mr-2"
-                        aria-label={closePaneLabel}
-                        onClick={onClosePane}
-                        // Why: cmdk and the landing key handler sit above this button; keep Enter/Space and launcher nav keys off the list while letting Tab and Escape pass through.
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            if (isImeCompositionKeyDown(event)) {
-                              event.stopPropagation()
-                              return
-                            }
-                            event.preventDefault()
-                            event.stopPropagation()
-                            if (!event.repeat) {
-                              onClosePane()
-                            }
-                            return
-                          }
-                          if (
-                            movesLandingHighlight(event) ||
-                            event.key === 'ArrowRight' ||
-                            event.key === 'ArrowLeft'
-                          ) {
-                            event.stopPropagation()
-                          }
-                        }}
-                      >
-                        <X className="size-3" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      {closePaneLabel}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : undefined
-              }
-            />
-            <CommandList
-              ref={listRef}
-              onPointerMoveCapture={() => {
-                selectionDuringGestureRef.current = selected
-              }}
-              onPointerMove={recordHighlightMove}
+      <div className="order-2 min-h-0 flex-1 overflow-auto scrollbar-sleek">
+        <div
+          className={
+            onClosePane
+              ? 'flex min-h-full w-full flex-col items-center justify-center px-4 pt-4 pb-10'
+              : 'flex min-h-full w-full flex-col items-center justify-center px-4 py-10'
+          }
+        >
+          <div ref={measureCard} className="split-pane-landing @container w-full max-w-[380px]">
+            <Command
+              density="card"
+              label={searchLabel}
+              shouldFilter={false}
+              loop
+              value={selected}
+              onValueChange={changeSelected}
+              onKeyDown={onKeyDown}
+              className="h-auto overflow-hidden"
             >
-              <CommandEmpty>
-                {t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')}
-              </CommandEmpty>
-              {searching ? (
-                <LandingAgentResults
-                  worktreeId={worktreeId}
-                  groupId={groupId}
-                  query={query}
-                  onResultsChange={highlightFirstRow}
-                />
-              ) : null}
-              {!searching || actions.length > 0 ? (
-                <CommandGroup
-                  heading={
-                    searching ? t('components.tabGroup.splitPaneLanding.new', 'New') : undefined
-                  }
-                >
-                  {searching ? null : (
-                    <LandingDefaultAgentItem
-                      worktreeId={worktreeId}
-                      groupId={groupId}
-                      pickerOpen={agentPickerOpen}
-                      onPickerOpenChange={setAgentPickerOpen}
-                      onPickerClosed={() => inputRef.current?.focus()}
-                    />
-                  )}
-                  {actions.map((action) => (
-                    <CommandItem
-                      key={action.id}
-                      value={action.id}
-                      selection="palette"
-                      onSelect={action.onSelect}
-                    >
-                      <action.icon className="text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate">{action.label}</span>
-                      <LandingItemShortcut label={action.shortcut} />
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              ) : null}
-              {worktreePath ? (
-                <LandingFileResults
-                  worktreeId={worktreeId}
-                  worktreePath={worktreePath}
-                  query={query}
-                  onResultsChange={highlightFirstRow}
-                />
-              ) : null}
-            </CommandList>
-          </Command>
+              <CommandInput
+                ref={inputRef}
+                autoFocus={autoFocus}
+                value={query}
+                onValueChange={changeQuery}
+                placeholder={
+                  narrowCard
+                    ? t('components.tabGroup.splitPaneLanding.searchShort', 'Search')
+                    : searchLabel
+                }
+              />
+              <CommandList
+                ref={listRef}
+                onPointerMoveCapture={() => {
+                  selectionDuringGestureRef.current = selected
+                }}
+                onPointerMove={recordHighlightMove}
+              >
+                <CommandEmpty>
+                  {t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')}
+                </CommandEmpty>
+                {searching ? (
+                  <LandingAgentResults
+                    worktreeId={worktreeId}
+                    groupId={groupId}
+                    query={query}
+                    onResultsChange={highlightFirstRow}
+                  />
+                ) : null}
+                {!searching || actions.length > 0 ? (
+                  <CommandGroup
+                    heading={
+                      searching ? t('components.tabGroup.splitPaneLanding.new', 'New') : undefined
+                    }
+                  >
+                    {searching ? null : (
+                      <LandingDefaultAgentItem
+                        worktreeId={worktreeId}
+                        groupId={groupId}
+                        pickerOpen={agentPickerOpen}
+                        onPickerOpenChange={setAgentPickerOpen}
+                        onPickerClosed={() => inputRef.current?.focus()}
+                      />
+                    )}
+                    {actions.map((action) => (
+                      <CommandItem
+                        key={action.id}
+                        value={action.id}
+                        selection="palette"
+                        onSelect={action.onSelect}
+                      >
+                        <action.icon className="text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate">{action.label}</span>
+                        <LandingItemShortcut label={action.shortcut} />
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ) : null}
+                {worktreePath ? (
+                  <LandingFileResults
+                    worktreeId={worktreeId}
+                    worktreePath={worktreePath}
+                    query={query}
+                    onResultsChange={highlightFirstRow}
+                  />
+                ) : null}
+              </CommandList>
+            </Command>
+          </div>
         </div>
       </div>
-    </div>
+      {onClosePane ? (
+        <div className="order-1 flex h-6 shrink-0 items-center justify-end pr-0.5">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost-muted-inset"
+                size="icon-xs"
+                aria-label={closePaneLabel}
+                onClick={onClosePane}
+                // Why: guard IME composition and key repeats so Enter/Space closes once.
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    if (isImeCompositionKeyDown(event)) {
+                      event.stopPropagation()
+                      return
+                    }
+                    event.preventDefault()
+                    event.stopPropagation()
+                    if (!event.repeat) {
+                      onClosePane()
+                    }
+                  }
+                }}
+              >
+                <X className="size-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="end" sideOffset={4}>
+              {closePaneLabel}
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      ) : null}
+    </PaneCard>
   )
 }
 
