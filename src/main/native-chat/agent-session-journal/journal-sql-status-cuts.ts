@@ -1,5 +1,10 @@
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
+  readAgentSessionFailureFact,
+  type AgentSessionFailureKind
+} from '../../../shared/agent-session/failures/agent-session-failure'
+import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -153,6 +158,54 @@ export function readJournalSqlUsageLimitCutBounded(
   return latest.kind === 'found'
     ? usageLimitCutForTurn(state, latest, floor, budget)
     : { bounded: latest.kind === 'bounded', cut: null }
+}
+
+/** Failure kinds that block further unattended agent mail until a person or reset continues the chat. */
+export const MAIL_HOLDING_FAILURE_KINDS = [
+  'usageLimitReached',
+  'providerRejected',
+  'notSignedIn',
+  'modelUnavailable',
+  'modelNotSelected',
+  'contextFull'
+] as const satisfies readonly AgentSessionFailureKind[]
+
+const MAIL_HOLDING_FAILURE_KIND_SET: ReadonlySet<string> = new Set(MAIL_HOLDING_FAILURE_KINDS)
+const MAIL_HOLDING_FAILURE_KIND_SQL = MAIL_HOLDING_FAILURE_KINDS.map((kind) => `'${kind}'`).join(
+  ','
+)
+
+/** Category of a failure kind that holds unattended agent mail. */
+export type QueueFailureMailHold = 'usageLimit' | 'permanent'
+
+/** Whether a turn's own status rows report a failure kind that holds unattended agent mail. */
+export function readJournalSqlTurnHoldsMail(
+  state: JournalSqlStatusContext,
+  turnItemId: string,
+  floor = 0
+): QueueFailureMailHold | null {
+  const { scope } = state
+  const row = scope.db
+    .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_stop_turn
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+      AND json_extract(payload_json,'$.body.failure.kind') IN (${MAIL_HOLDING_FAILURE_KIND_SQL})
+      ${floor ? 'AND sequence>?' : ''}
+    ORDER BY CASE WHEN json_extract(payload_json,'$.body.failure.kind')='usageLimitReached' THEN 0 ELSE 1 END,
+      sequence,sequence_index,ordinal LIMIT 1`)
+    .get(...scope.prefix, turnItemId, ...(floor ? [floor] : []))
+  if (typeof row?.item_id !== 'string') {
+    return null
+  }
+  scope.examined(row)
+  const displayed = state.displayed(row.item_id)
+  if (!displayed || !isRootAgentJournalItem(displayed) || displayed.body.kind !== 'status') {
+    return null
+  }
+  const fact = readAgentSessionFailureFact(displayed.body.failure)
+  if (!fact || !MAIL_HOLDING_FAILURE_KIND_SET.has(fact.kind)) {
+    return null
+  }
+  return fact.kind === 'usageLimitReached' ? 'usageLimit' : 'permanent'
 }
 
 /** Follow only the automatic opener joins; unrelated requests end the chain. */

@@ -87,15 +87,19 @@ export async function readStructuredMailAdmitFacts(
   }
 }
 
-/** Send admission queues agent mail behind a usage-limited last turn; say whether Orca will lift it. */
+/** Send admission queues agent mail behind a mail-holding failed last turn; say whether Orca will lift it. */
 async function readFailedTurnHold(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string
 ): Promise<NonNullable<Extract<ChatMailAdmitFacts, { attached: true }>['failedTurn']> | null> {
   try {
     const { journal } = await host.conversation(sessionId)
-    if (!(await journal.queuedMessages.pauses()).some(failureHoldsMail)) {
+    const hold = (await journal.queuedMessages.pauses()).find(failureHoldsMail)
+    if (!hold) {
       return null
+    }
+    if (hold.mailHold !== 'usageLimit') {
+      return {}
     }
     const cut = await journal.reads.usageLimitCut()
     if (!cut) {
