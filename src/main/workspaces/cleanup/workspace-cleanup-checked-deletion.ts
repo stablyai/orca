@@ -30,14 +30,7 @@ export function describeRemovalError(error: unknown): string {
 
 export type RemovalOutcome = Pick<
   WorkspaceCleanupRunRow,
-  | 'outcome'
-  | 'reason'
-  | 'keepCause'
-  | 'waiting'
-  | 'keptOnRecheck'
-  | 'branchKept'
-  | 'sizeBytes'
-  | 'error'
+  'outcome' | 'reason' | 'keepCause' | 'waiting' | 'keptOnRecheck' | 'branchKept' | 'error'
 >
 
 class WorkspaceCleanupHold extends Error {
@@ -57,18 +50,16 @@ export async function deleteCheckedWorkspace(args: {
   store: RuntimeStore
   workspace: WorkspaceCleanupWorkspace
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
-  sizeBytes?: number
   readAutomationIndex: () => BotAutomationIndex
   signal?: AbortSignal
 }): Promise<RemovalOutcome> {
-  const { runtime, store, workspace, recheck, sizeBytes, readAutomationIndex, signal } = args
+  const { runtime, store, workspace, recheck, readAutomationIndex, signal } = args
   const { worktreeId, repoId, path, executionHostId } = workspace.ref
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
-    const measuredSize = sizeBytes === undefined ? {} : { sizeBytes }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
@@ -141,12 +132,7 @@ export async function deleteCheckedWorkspace(args: {
     )
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId, resolvedTarget })
-      return {
-        outcome: 'archived',
-        reason: recheck.reason,
-        branchKept: archived.branch,
-        ...measuredSize
-      }
+      return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await runtime.removeManagedWorktree(selector, {
@@ -161,7 +147,6 @@ export async function deleteCheckedWorkspace(args: {
     return {
       outcome: 'removed',
       reason: recheck.reason,
-      ...measuredSize,
       ...(result.preservedBranch ? { branchKept: result.preservedBranch.branchName } : {})
     }
   }

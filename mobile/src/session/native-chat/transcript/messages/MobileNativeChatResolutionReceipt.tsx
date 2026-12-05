@@ -178,8 +178,14 @@ function QuestionRecord({
       />
     )
   }
+  const fileNames = (answer: NativeChatReceiptAnswer) =>
+    (answer.attachments ?? []).map((path) => path.split(/[\\/]/).pop() ?? path).join(', ')
   const answerText = (answer: NativeChatReceiptAnswer) =>
-    answer.answer === '' ? copy.emptyAnswer : (answer.answer ?? copy.unavailable)
+    answer.answer === ''
+      ? answer.attachments
+        ? fileNames(answer)
+        : copy.emptyAnswer
+      : (answer.answer ?? copy.unavailable)
   const parts = cancelled
     ? [{ text: copy.questionCancelled, name: null }]
     : answers.length === 1
@@ -225,6 +231,13 @@ function QuestionRecord({
                 <Text selectable={INLINE_TEXT_SELECTION} style={[styles.answer, type]}>
                   {answerText(answer)}
                 </Text>
+                {answer.attachments && answer.answer !== '' ? (
+                  <Text selectable={INLINE_TEXT_SELECTION} style={[styles.answer, type]}>
+                    {t('chat.receipt.attachedFiles', 'Attached: {{names}}', {
+                      names: fileNames(answer)
+                    })}
+                  </Text>
+                ) : null}
               </View>
             )
           })

@@ -499,6 +499,10 @@
       "defaultTitle": "Visualisierung",
       "openFullscreen": "{{title}} im Vollbild öffnen",
       "retryHint": "Versucht, die Visualisierung erneut zu laden",
+      "imageNotFound": "Bild nicht gefunden",
+      "imageNotAnImage": "Keine Bilddatei",
+      "imageTooLarge": "Bild zu groß",
+      "imageUnavailable": "Bild nicht verfügbar",
       "unavailable": "Visualisierung nicht verfügbar"
     },
     "notice": {
@@ -4076,7 +4080,6 @@
       "deleteWord": "Wort löschen",
       "deleteLine": "Bis Zeilenanfang löschen",
       "shortcuts": "Tastenkürzel",
-      "functionKeys": "Funktionstasten",
       "add": "Hinzufügen"
     },
     "terminalPaneView": {
