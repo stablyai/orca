@@ -14,7 +14,7 @@ import {
 } from './google/setup-cards/google-setup-run-store'
 import { botErrorMessage } from './bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
-import { openSlackSetup } from './slack/slack-setup-request'
+import { useOwnedSlackSetup } from './slack/slack-setup-request'
 import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 
@@ -41,6 +41,7 @@ export function useConnectorSetup(bot: Bot): {
   dialogs: React.JSX.Element
 } {
   const [setupOpen, setSetupOpen] = useState<'linear' | 'google' | 'google-accounts' | null>(null)
+  const openSlackSetup = useOwnedSlackSetup(bot)
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
       return
@@ -86,7 +87,7 @@ export function useConnectorSetup(bot: Bot): {
       return
     }
     if (connector === 'slack') {
-      openSlackSetup(bot)
+      openSlackSetup()
       return
     }
     setSetupOpen(connector)

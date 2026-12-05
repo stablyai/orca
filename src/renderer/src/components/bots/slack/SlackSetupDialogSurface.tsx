@@ -19,6 +19,7 @@ export type SlackSetupDialogProps = {
   teamId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  onLocalBrowserOpen?: (opening: Promise<boolean>) => void
 }
 
 export type SlackSetupFlowProps = {
@@ -37,7 +38,8 @@ export function SlackSetupDialogSurface({
   bot,
   teamId,
   open,
-  onOpenChange
+  onOpenChange,
+  onLocalBrowserOpen
 }: SlackSetupDialogProps & { Flow: ComponentType<SlackSetupFlowProps> }): React.JSX.Element {
   const t = useTranslate()
   const [tokenPage, setTokenPage] = useState<{ local?: BrowserOpenResult } | null>(null)
@@ -89,6 +91,7 @@ export function SlackSetupDialogSurface({
   const tokenBrowser = {
     bot: { hostId, id },
     draft: tokenDraft,
+    onLocalBrowserOpen,
     clearSavedDraft: () => {
       if (tokenDraft) {
         setTokenDraft('')

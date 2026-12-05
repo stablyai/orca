@@ -55,6 +55,7 @@ export function SlackConfigTokenForm({
     bot: BotRef
     draft?: string
     clearSavedDraft: () => void
+    onLocalBrowserOpen?: (opening: Promise<boolean>) => void
     stepAside: (token: string, localPage?: BrowserOpenResult) => void
   }
 }): React.JSX.Element {
@@ -118,6 +119,9 @@ export function SlackConfigTokenForm({
       onBeforeOpen={(destination, opening) => {
         reads.current++
         awaitingCopy.current = destination === 'regular' ? opening : null
+        if (destination === 'local' && !browser.bot.hostId.startsWith('runtime:')) {
+          browser.onLocalBrowserOpen?.(opening)
+        }
       }}
       onOpened={(destination, localPage) => {
         if (destination !== 'regular') {

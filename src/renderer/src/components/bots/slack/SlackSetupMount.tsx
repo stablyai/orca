@@ -1,34 +1,65 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useBots } from '@/lib/bot-catalog'
-import { isSameBot } from '@/lib/bot-hosts'
-import { closeSlackSetup, useSlackSetupRequest } from './slack-setup-request'
+import {
+  isWorkspaceSelected,
+  type WorkspaceSelection
+} from '@/lib/workspace/ownership/active-workspace-host'
+import { useAppStore } from '@/store'
+import {
+  closeSlackSetup,
+  transferSlackSetupToBrowserWorkspace,
+  useSlackSetupRequest
+} from './slack-setup-request'
 
 const BotSlackSetupDialog = lazyWithRetry(() =>
   import('./BotSlackSetupDialog').then((module) => ({ default: module.BotSlackSetupDialog }))
 )
 
+function SlackSetupWorkspaceGuard({
+  requestKey,
+  workspace
+}: {
+  requestKey: number
+  workspace: WorkspaceSelection
+}): null {
+  const stillHere = useAppStore(
+    (state) => state.activeView === 'terminal' && isWorkspaceSelected(state, workspace)
+  )
+  useEffect(() => {
+    if (!stillHere) {
+      closeSlackSetup(requestKey)
+    }
+  }, [requestKey, stillHere])
+  return null
+}
+
 /** Setup survives the switch from Settings or the bot page to the browser tab. */
 export function SlackSetupMount(): React.JSX.Element | null {
   const request = useSlackSetupRequest()
-  const bots = useBots(request !== null)
   if (!request) {
     return null
   }
-  const bot = bots.find((entry) => isSameBot(entry, request.bot)) ?? request.bot
   return (
-    <Suspense fallback={null}>
-      <BotSlackSetupDialog
-        key={request.key}
-        bot={bot}
-        teamId={request.teamId}
-        open
-        onOpenChange={(open) => {
-          if (!open) {
-            closeSlackSetup(request.key)
+    <>
+      <Suspense fallback={null}>
+        <BotSlackSetupDialog
+          key={request.key}
+          bot={request.bot}
+          teamId={request.teamId}
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              closeSlackSetup(request.key)
+            }
+          }}
+          onLocalBrowserOpen={(opening) =>
+            transferSlackSetupToBrowserWorkspace(request.key, opening)
           }
-        }}
-      />
-    </Suspense>
+        />
+      </Suspense>
+      {request.workspace && (
+        <SlackSetupWorkspaceGuard requestKey={request.key} workspace={request.workspace} />
+      )}
+    </>
   )
 }
