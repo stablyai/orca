@@ -1,6 +1,11 @@
 import type { Worker } from 'node:worker_threads'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { CodexHistoryDiskUsage } from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
+import {
+  CODEX_HISTORY_NOTICE_BYTES,
+  type CodexHistoryDiskUsage
+} from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import {
@@ -9,6 +14,15 @@ import {
 } from '../../../worker-threads/worker-thread-entry-path'
 import { listHostCodexRolloutHomeSources } from '../cleanup/codex-host-rollout-homes'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  createFolderSiblingNames,
+  goneFolderKey,
+  goneFolderOf,
+  isStillGone,
+  readListedFolders,
+  readWorkspaceParents
+} from '../../../workspaces/cleanup/chat-history/deleted-workspace-folders'
+import { listWorkspaceCleanupOwnedRepos } from '../../../workspaces/cleanup/workspace-cleanup-host-evidence'
 import type {
   CodexHistoryDiskUsageWorkerRequest,
   CodexHistoryDiskUsageWorkerResponse
@@ -82,21 +96,47 @@ function untilAbandoned<T>(
   if (signal.aborted) {
     return Promise.resolve({ ok: false })
   }
-  const abandoned = new Promise<CappedResult<T>>((resolve) =>
-    signal.addEventListener('abort', () => resolve({ ok: false }), { once: true })
-  )
-  return Promise.race([wait, abandoned])
+  let onAbort!: () => void
+  const abandoned = new Promise<CappedResult<T>>((resolve) => {
+    onAbort = () => resolve({ ok: false })
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  return Promise.race([wait, abandoned]).finally(() => signal.removeEventListener('abort', onAbort))
 }
 
 // Neither can be cancelled, and a hung mount can stall both; shared runs keep abandoned reads from piling up.
 const listHomeSources =
   sharedCappedTask<Awaited<ReturnType<typeof listHostCodexRolloutHomeSources>>>(PREPARATION_WAIT_MS)
 const previousWorkerExited = sharedCappedTask<void>(RETIREMENT_WAIT_MS)
+// Serialize walks across readers so aborting one never fails a queued sibling while its worker retires.
+let walkTail: Promise<void> = Promise.resolve()
+
+async function withWalkSlot<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+  const prev = walkTail
+  let done!: () => void
+  const own = new Promise<void>((resolve) => {
+    done = resolve
+  })
+  walkTail = prev.then(() => own)
+  try {
+    const ready = await untilAbandoned(
+      prev.then(() => ({ ok: true as const, value: undefined })),
+      signal
+    )
+    if (!ready.ok || signal.aborted) {
+      throw signal.reason ?? new Error('Codex history walk aborted')
+    }
+    return await run()
+  } finally {
+    done()
+  }
+}
 
 async function measure(
   settings: Pick<GlobalSettings, 'codexSessionSourceHome'>,
-  signal: AbortSignal
-): Promise<CodexHistoryDiskUsage> {
+  signal: AbortSignal,
+  includeCwdTally = false
+): Promise<{ usage: CodexHistoryDiskUsage; bytesByCwd?: [string, number][] }> {
   const listed = await untilAbandoned(
     listHomeSources(() => listHostCodexRolloutHomeSources(settings)),
     signal
@@ -104,7 +144,7 @@ async function measure(
   if (!listed.ok) {
     throw new Error('Codex homes could not be listed')
   }
-  const { homes, accounts } = listed.value
+  const { homes, sweepHomes, protectedRoots, accounts } = listed.value
   // A walk stopped by a release or deletion ends its worker; wait for it so this one can start.
   const exited = await untilAbandoned(
     previousWorkerExited(() => getQueue().retired()),
@@ -113,13 +153,17 @@ async function measure(
   if (!exited.ok) {
     throw new Error('the previous Codex history walk has not stopped')
   }
+  const cwdTally = includeCwdTally
+    ? { sweepHomes, protectedRoots, graceCutoffMs: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS }
+    : undefined
   const response = await getQueue().dispatch(
     (id) => ({
       id,
       homes,
       accounts,
       systemCodexHomePath: getSystemCodexHomePath(),
-      budget: { maxEntries: MAX_ENTRIES, timeMs: WALK_BUDGET_MS }
+      budget: { maxEntries: MAX_ENTRIES, timeMs: WALK_BUDGET_MS },
+      ...(cwdTally ? { cwdTally } : {})
     }),
     WORKER_TIMEOUT_MS,
     // Aborting the running walk ends its worker, so a superseded walk stops visiting files.
@@ -128,14 +172,73 @@ async function measure(
   if (!response.ok) {
     throw new Error(response.error)
   }
-  return response.usage
+  return { usage: response.usage, bytesByCwd: response.bytesByCwd }
+}
+
+/**
+ * Sums bytes per header cwd for sweep-eligible rollouts in the existing disk-usage worker, then
+ * runs the sweep's gone-folder check once per distinct cwd.
+ */
+export async function measureDeletedWorkspaceCodexHistory(
+  store: RuntimeStore,
+  signal: AbortSignal,
+  minimumTotalBytes: number = CODEX_HISTORY_NOTICE_BYTES
+): Promise<CodexHistoryDiskUsage> {
+  const empty = (complete: boolean): CodexHistoryDiskUsage => ({
+    bytes: 0,
+    rollouts: 0,
+    complete,
+    freeableBytes: 0
+  })
+  const settings = store.getSettings()
+  if (
+    settings.deleteAgentTranscriptsWithWorkspace === true ||
+    listWorkspaceCleanupOwnedRepos(store).size === 0
+  ) {
+    return empty(true)
+  }
+  const listed = await readListedFolders(store, signal)
+  if (!listed.complete) {
+    return empty(false)
+  }
+  const parents = await readWorkspaceParents(store, listed, signal)
+  if (parents.ids.size === 0) {
+    return empty(true)
+  }
+  const { usage, bytesByCwd } = await withWalkSlot(signal, () => measure(settings, signal, true))
+  if (usage.bytes < minimumTotalBytes || !bytesByCwd?.length) {
+    return { ...usage, freeableBytes: 0 }
+  }
+  const siblings = createFolderSiblingNames()
+  const checkedGone = new Map<string, boolean>()
+  let freeableBytes = 0
+  for (const [cwd, bytes] of bytesByCwd) {
+    signal.throwIfAborted()
+    const folder = await goneFolderOf(cwd)
+    if (!folder || !parents.ids.has(folder.ancestorId)) {
+      continue
+    }
+    const key = goneFolderKey(folder)
+    if (listed.claims.has(key)) {
+      continue
+    }
+    const gone = checkedGone.get(key) ?? (await isStillGone(folder, siblings))
+    checkedGone.set(key, gone)
+    if (gone) {
+      freeableBytes += bytes
+    }
+  }
+  return { ...usage, freeableBytes }
 }
 
 const reader = createCodexHistoryDiskUsageReader(REUSE_MS)
+// One-shot estimate: share any in-flight walk across windows, but do not cache stale results.
+const deletedWorkspacesReader = createCodexHistoryDiskUsageReader(0)
 
 /** Orca deleted rollouts: the next read walks again. */
 export function forgetCodexHistoryDiskUsage(): void {
   reader.forget()
+  deletedWorkspacesReader.forget()
 }
 
 /** Read-only and off the main thread; callers asking during a walk share it. */
@@ -143,10 +246,25 @@ export function getCodexHistoryDiskUsage(
   settings: Pick<GlobalSettings, 'codexSessionSourceHome'>,
   consumerId?: string
 ): Promise<CodexHistoryDiskUsage> {
-  return reader.read((signal) => measure(settings, signal), consumerId)
+  return reader.read(
+    async (signal) => (await withWalkSlot(signal, () => measure(settings, signal))).usage,
+    consumerId
+  )
 }
 
-/** A settings view stopped waiting; the walk stops once no view waits for it. */
+/** Read-only estimate of Codex history from deleted workspaces; callers share one off-main walk. */
+export function getDeletedWorkspaceCodexHistoryDiskUsage(
+  store: RuntimeStore,
+  consumerId?: string
+): Promise<CodexHistoryDiskUsage> {
+  return deletedWorkspacesReader.read(
+    (signal) => measureDeletedWorkspaceCodexHistory(store, signal),
+    consumerId
+  )
+}
+
+/** A view stopped waiting; the walk stops once no view waits for it. */
 export function releaseCodexHistoryDiskUsage(consumerId: string): void {
   reader.release(consumerId)
+  deletedWorkspacesReader.release(consumerId)
 }

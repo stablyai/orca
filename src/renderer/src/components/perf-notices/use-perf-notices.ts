@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   isPresenceConfirmed,
   subscribeAutoAckPresenceSignals
@@ -12,6 +15,11 @@ import {
 } from '../../../../shared/perf-notices/perf-notice-settings'
 import { canShowPerfNotice } from './perf-notice-ledger'
 import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import {
+  CODEX_HISTORY_NOTICE_BYTES,
+  type CodexHistoryDiskUsage
+} from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
 import { HIDDEN_TAB_MIN } from './perf-notice-rules'
 import { memorySaverHours, showPerfNotice, type PerfNotice } from './perf-notice-toast'
 
@@ -26,21 +34,67 @@ function mayShow(id: PerfNoticeId, now: number): boolean {
   return !isPerfNoticeOff(useAppStore.getState().settings, id) && canShowPerfNotice(id, now)
 }
 
-/** The hidden-tabs notice offers Memory Saver, so it no longer applies once Memory Saver is on. */
+/** A notice that offers a setting no longer applies once that setting is on or already shown. */
 function stillApplies(notice: PerfNotice): boolean {
+  const { settings, codexHistoryCleanupNoticeSeen } = useAppStore.getState()
+  if (notice.id === 'hidden-browser-tabs') {
+    return settings?.browserGuestWorktreeRetentionBudget === false
+  }
   return (
-    notice.id !== 'hidden-browser-tabs' ||
-    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget === false
+    notice.id !== 'codex-history' ||
+    (!codexHistoryCleanupNoticeSeen && settings?.deleteAgentTranscriptsWithWorkspace !== true)
   )
 }
 
 /** Why the loop must hold off; rechecked after every await before anything shows. */
 type Gate = () => boolean
 
+type NoticeTracking = {
+  hiddenTabsCheckedAt: number
+  codexHistoryChecked: boolean
+  codexHistoryConsumerId: string | null
+}
+
+async function readCodexHistoryNotice(
+  blocked: Gate,
+  tracking: NoticeTracking
+): Promise<PerfNotice | null> {
+  const consumerId = createNonSecureContextUuid()
+  tracking.codexHistoryConsumerId = consumerId
+  try {
+    const usage = await callRuntimeRpc<CodexHistoryDiskUsage>(
+      runtimeTargetForOwnerEnvironment(null),
+      'workspaceCleanup.codexHistoryDiskUsage',
+      { consumerId, scope: 'deletedWorkspaces' },
+      { timeoutMs: 2 * MINUTE }
+    )
+    const freeableBytes = usage.freeableBytes ?? 0
+    if (tracking.codexHistoryConsumerId !== consumerId) {
+      return null
+    }
+    if (usage.bytes < CODEX_HISTORY_NOTICE_BYTES || freeableBytes <= 0) {
+      tracking.codexHistoryChecked = true
+      return null
+    }
+    if (blocked()) {
+      return null
+    }
+    tracking.codexHistoryChecked = true
+    return { id: 'codex-history', freeableBytes, complete: usage.complete }
+  } catch {
+    tracking.codexHistoryChecked ||= tracking.codexHistoryConsumerId === consumerId
+    return null
+  } finally {
+    if (tracking.codexHistoryConsumerId === consumerId) {
+      tracking.codexHistoryConsumerId = null
+    }
+  }
+}
+
 async function nextNotice(
   now: number,
   blocked: Gate,
-  tracking: { hiddenTabsCheckedAt: number }
+  tracking: NoticeTracking
 ): Promise<PerfNotice | null> {
   // Why: a notice that can't show (off, snoozed, capped) never pays for its reading.
   if (mayShow('disk-almost-full', now)) {
@@ -53,22 +107,41 @@ async function nextNotice(
     }
   }
   if (
-    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget !== false ||
-    now - tracking.hiddenTabsCheckedAt < HIDDEN_TABS_RECHECK_MS ||
-    !mayShow('hidden-browser-tabs', now)
+    useAppStore.getState().settings?.browserGuestWorktreeRetentionBudget === false &&
+    now - tracking.hiddenTabsCheckedAt >= HIDDEN_TABS_RECHECK_MS &&
+    mayShow('hidden-browser-tabs', now)
   ) {
-    return null
+    tracking.hiddenTabsCheckedAt = now
+    const hours = memorySaverHours()
+    const count = await window.api.memory.countHiddenBrowserPages(hours * HOUR)
+    if (blocked()) {
+      return null
+    }
+    if (count >= HIDDEN_TAB_MIN) {
+      return { id: 'hidden-browser-tabs', count, hours }
+    }
   }
-  tracking.hiddenTabsCheckedAt = now
-  const hours = memorySaverHours()
-  const count = await window.api.memory.countHiddenBrowserPages(hours * HOUR)
-  return blocked() || count < HIDDEN_TAB_MIN ? null : { id: 'hidden-browser-tabs', count, hours }
+  // Why: Windows lists each history folder whole (opendir there can crash, #50875), so nothing walks unasked.
+  if (
+    !isWindowsDesktopClient() &&
+    !tracking.codexHistoryChecked &&
+    !useAppStore.getState().codexHistoryCleanupNoticeSeen &&
+    useAppStore.getState().settings?.deleteAgentTranscriptsWithWorkspace !== true &&
+    mayShow('codex-history', now)
+  ) {
+    return readCodexHistoryNotice(blocked, tracking)
+  }
+  return null
 }
 
 /** One read at a time, only while this window is focused and the user is present (shared presence
  *  tracker); input or focus restarts it after the user comes back. */
 function startPerfNoticeLoop(): () => void {
-  const tracking = { hiddenTabsCheckedAt: 0 }
+  const tracking: NoticeTracking = {
+    hiddenTabsCheckedAt: 0,
+    codexHistoryChecked: false,
+    codexHistoryConsumerId: null
+  }
   let timer: ReturnType<typeof setTimeout> | null = null
   let reading = false
   let disposed = false
@@ -81,6 +154,16 @@ function startPerfNoticeLoop(): () => void {
   const isIdle = (): boolean => disposed || !document.hasFocus() || !isPresenceConfirmed()
   const blocked: Gate = () => isIdle() || isQuietTime()
   const clear = (): void => {
+    // Why: a window that stops watching leaves the walk, which stops once no reader waits.
+    if (tracking.codexHistoryConsumerId !== null) {
+      const consumerId = tracking.codexHistoryConsumerId
+      tracking.codexHistoryConsumerId = null
+      void callRuntimeRpc(
+        runtimeTargetForOwnerEnvironment(null),
+        'workspaceCleanup.releaseCodexHistoryDiskUsage',
+        { consumerId }
+      ).catch(() => undefined)
+    }
     if (timer !== null) {
       clearTimeout(timer)
       timer = null
@@ -107,6 +190,10 @@ function startPerfNoticeLoop(): () => void {
       const shownAt = Date.now()
       // Why: during the read, another window may have shown a toast, or the user changed a setting.
       if (notice && !blocked() && mayShow(notice.id, shownAt) && stillApplies(notice)) {
+        if (notice.id === 'codex-history') {
+          // Mark before showing so a reload or second window never repeats this one-shot toast.
+          useAppStore.getState().markCodexHistoryCleanupNoticeSeen()
+        }
         showPerfNotice(notice, shownAt)
       }
     } catch {
