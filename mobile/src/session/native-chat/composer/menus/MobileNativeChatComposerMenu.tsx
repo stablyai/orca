@@ -139,8 +139,13 @@ function MenuRow({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: row.kind === 'skill' && Boolean(row.unavailableReason) }}
       accessibilityLabel={
-        row.kind === 'skill' && row.location ? `${row.token}, ${row.location}` : label
+        row.kind === 'skill' && row.unavailableReason
+          ? `${row.token}, ${row.unavailableReason}`
+          : row.kind === 'skill' && row.location
+            ? `${row.token}, ${row.location}`
+            : label
       }
       style={({ pressed }) => [
         styles.row,
