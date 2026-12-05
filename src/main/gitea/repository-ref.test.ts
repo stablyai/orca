@@ -35,6 +35,11 @@ it('still reroutes SSH and scp-like remotes, whose scheme, port, and subpath are
   expect(giteaApiBaseUrlForRepo(otherHostRef!)).toBe('https://other.example/api/v1')
 })
 
+it('treats a Windows drive-path remote as a local path, not an scp-like host', () => {
+  expect(parseGiteaRepoRef('C:/Users/me/repos/team/app.git')).toBeNull()
+  expect(parseGiteaRepoRef('gitea.example:team/app.git')?.host).toBe('gitea.example')
+})
+
 it.each(['ssh://git@altssh.bitbucket.org:443/ws/repo.git', 'git@altssh.bitbucket.org:ws/repo.git'])(
   'leaves Bitbucket SSH-over-443 remote %s to Bitbucket instead of claiming it as Gitea',
   (altsshRemote) => {
