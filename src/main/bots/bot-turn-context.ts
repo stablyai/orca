@@ -137,7 +137,8 @@ export function createBotTurnContext(
         relinked(sessionId, stored),
         readBotHomeFiles(fs, stored.folder),
         readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId).catch(() => null)
+        unansweredQuestionNote(sessionId, stored.botId).catch(() => null),
+        firstRun.recall?.(stored.botId)
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(files.memory),
@@ -168,7 +169,8 @@ export function createBotTurnContext(
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
-        unansweredQuestionNote(sessionId, stored.botId, clientMessageId).catch(() => null)
+        unansweredQuestionNote(sessionId, stored.botId, clientMessageId).catch(() => null),
+        firstRun.recall?.(stored.botId)
       ])
       const { rules, soul: soulNow } = soulTurnFor(firstRun, entry, sessionId, files)
       const memory = fingerprint(files.memory)

@@ -22,6 +22,7 @@ import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES } from './bot-preamble'
 import { createBotFirstRunGate } from './bot-first-run-gate'
+import { leaveBotFirstRunEndNote, readBotFirstRunEndNote } from './bot-first-run-end-note'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
@@ -107,14 +108,29 @@ export function botStructuredSessionWiring(deps: {
   const firstRunGate = createBotFirstRunGate({
     rules: BOT_FIRST_RUN_RULES,
     inFirstRun,
-    endFirstRun: (botId) => deps.bots.endFirstRun(botId)
+    endFirstRun: (botId) => deps.bots.endFirstRun(botId),
+    endNote: {
+      read: (botId) => {
+        const bot = botById(botId)
+        return bot
+          ? readBotFirstRunEndNote(localBotHomeFilesystem, botHomeFolder(bot))
+          : Promise.resolve(null)
+      },
+      leave: (botId) => {
+        const bot = botById(botId)
+        return bot
+          ? leaveBotFirstRunEndNote(localBotHomeFilesystem, botHomeFolder(bot), botId)
+          : Promise.resolve()
+      }
+    }
   })
   const turnContext = createBotTurnContext(
     localBotHomeFilesystem,
     {
       rules: (botId, sessionId) => firstRunGate.rules(botId, sessionId),
       endedOutside: (botId, sessionId) => firstRunGate.ended(botId, sessionId),
-      ownerTurnEnded: (botId, sessionId) => firstRunGate.ended(botId, sessionId)
+      ownerTurnEnded: (botId, sessionId) => firstRunGate.ended(botId, sessionId),
+      recall: (botId) => firstRunGate.recall?.(botId) ?? Promise.resolve()
     },
     deps.chats,
     (sessionId, message) => deps.work.turnNote(sessionId, message),

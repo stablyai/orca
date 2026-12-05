@@ -24,6 +24,9 @@ export type BotFirstRun = {
   endedOutside: (botId: string, sessionId: string) => void
   /** A turn there ended that the owner started. */
   ownerTurnEnded: (botId: string, sessionId: string) => void
+  /** Loads a first-run end a restart forgot, from the bot home's note, ahead of the turn's rules;
+   *  present only where a host keeps notes. */
+  recall?: (botId: string) => Promise<void>
 }
 
 export type Held = string | null | undefined
