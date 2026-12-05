@@ -98,11 +98,10 @@ export async function restoreGitCheckpoint(
       wslDistro,
       longPaths,
       lfsFilters,
-      commitOid,
-      hasTracked,
-      sparseCheckout,
       indexPath: liveAttrsIndex
     })
+    // Snapshot live user-index `.gitattributes` (overlaid with pre-restore disk files) before any disk mutation.
+    await liveAttrsTracker.seedFromLiveIndex()
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
       const indexGitArgs = [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters)]
@@ -172,6 +171,8 @@ export async function restoreGitCheckpoint(
         longPaths,
         scratchEnv,
         lfsFilters,
+        liveAttrsEnv: liveAttrsTracker.getEnv(),
+        syncLiveAttributes: liveAttrsTracker.syncPathsFromTop,
         gitInfoExcludePath
       })
       await preflightCleanAndSeedLiveLfs({
