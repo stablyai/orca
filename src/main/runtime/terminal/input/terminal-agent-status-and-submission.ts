@@ -1,3 +1,4 @@
+import { serializeAgentPromptQueue } from './agent-prompt-queue'
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithPluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -17,26 +18,20 @@ import type { AgentStatus } from '../../../../shared/agent-status/title/agent-ti
 export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends OrcaRuntimeWithPluginHookedTerminalInput {
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
 
+  /** One prompt per terminal at a time, up to its own write; an abandoned waiter never writes (#57417). */
   protected async serializeAgentPromptSubmission<T>(
     ptyId: string,
     generation: number,
-    submit: () => Promise<T>
+    submit: () => Promise<T>,
+    wait?: { signal?: AbortSignal }
   ): Promise<T> {
-    const queueKey = `${ptyId}\u0000${generation}`
-    const previous = this.agentPromptSubmissionTailByPtyId.get(queueKey) ?? Promise.resolve()
-    const submission = previous.catch(() => undefined).then(submit)
-    const tail = submission.then(
-      () => undefined,
-      () => undefined
+    return serializeAgentPromptQueue(
+      this.agentPromptSubmissionTailByPtyId,
+      ptyId,
+      generation,
+      submit,
+      wait
     )
-    this.agentPromptSubmissionTailByPtyId.set(queueKey, tail)
-    try {
-      return await submission
-    } finally {
-      if (this.agentPromptSubmissionTailByPtyId.get(queueKey) === tail) {
-        this.agentPromptSubmissionTailByPtyId.delete(queueKey)
-      }
-    }
   }
 
   async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {

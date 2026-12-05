@@ -1,9 +1,5 @@
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type {
-  RuntimeTerminalPromptDelivery,
-  RuntimeTerminalPromptSubmit
-} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 
 export const AGENT_PROMPT_HOOK_EFFECT_TIMEOUT_MS = AGENT_PROMPT_EFFECT_TIMEOUT_MS
 const AGENT_PROMPT_EFFECT_POLL_MS = 50
@@ -51,46 +47,6 @@ export function resolveAgentPromptEffectTimeoutMs(agent: TerminalAgent | null | 
   return agent && HOOK_OBSERVED_TURN_START_AGENTS.has(agent)
     ? AGENT_PROMPT_HOOK_EFFECT_TIMEOUT_MS
     : AGENT_PROMPT_EFFECT_TIMEOUT_MS
-}
-
-export function isTerminalSendSettlementAgent(
-  agent: TerminalAgent | null | undefined
-): agent is 'antigravity' | 'claude' | 'codex' {
-  return agent === 'antigravity' || agent === 'claude' || agent === 'codex'
-}
-
-export function buildAcceptedAgentPromptDelivery(args: {
-  requestId: string
-  foregroundAgent: TerminalAgent | null | undefined
-  launchAgent: TerminalAgent | null | undefined
-  processIncarnation: string
-  generation: number
-  baseline: AgentPromptActivity
-  submit: RuntimeTerminalPromptSubmit
-}): {
-  settlementAgent: 'antigravity' | 'claude' | 'codex' | null
-  inputAccepted: RuntimeTerminalPromptDelivery
-} {
-  const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent)
-    ? args.foregroundAgent
-    : isTerminalSendSettlementAgent(args.launchAgent)
-      ? args.launchAgent
-      : null
-  return {
-    settlementAgent,
-    inputAccepted: {
-      requestId: args.requestId,
-      stages: ['input_accepted'],
-      provider: settlementAgent ?? 'unsupported',
-      observation: settlementAgent ? 'supported' : 'unsupported',
-      processIncarnation: args.processIncarnation,
-      generation: args.generation,
-      baselineWorkingSequence: args.baseline.workingSequence,
-      baselineExplicitWorkingStartedAt: args.baseline.explicitWorkingStartedAt,
-      baselinePermissionSequence: args.baseline.permissionSequence,
-      submit: args.submit
-    }
-  }
 }
 
 export function isAgentPromptStalledError(error: unknown): boolean {
