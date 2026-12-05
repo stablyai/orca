@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router'
 import { ListRow } from '../components/list/ListGroup'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import {
   setMobileAppearancePreference,
   useMobileAppearancePreference,
@@ -10,6 +11,10 @@ import {
   setUsagePercentageDisplay,
   useUsagePercentageDisplay
 } from '../accounts/usage/usage-percentage-display-preference'
+import {
+  setFileExplorerCompactFolders,
+  useFileExplorerCompactFolders
+} from '../files/explorer/file-explorer-compact-folders-preference'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
@@ -37,6 +42,8 @@ export default function AppearanceSettingsScreen() {
   const router = useRouter()
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
+  const compactFolders = useFileExplorerCompactFolders()
+  const compactFoldersLabel = t('settings.appearance.files.compactFolders', 'Compact folders')
 
   return (
     <SettingsScreen
@@ -80,6 +87,26 @@ export default function AppearanceSettingsScreen() {
             onPress={() => setUsagePercentageDisplay(value)}
           />
         ))}
+      </SettingsSection>
+
+      <SettingsSection
+        title={t('settings.appearance.files.heading', 'Files')}
+        footer={t(
+          'settings.appearance.files.compactFoldersDescription',
+          'Show folders that each contain only one folder as a single row, like com/example/app.'
+        )}
+      >
+        <ListRow
+          key="compactFolders"
+          title={compactFoldersLabel}
+          accessory={
+            <MobileSwitch
+              accessibilityLabel={compactFoldersLabel}
+              value={compactFolders}
+              onValueChange={setFileExplorerCompactFolders}
+            />
+          }
+        />
       </SettingsSection>
 
       <UiLanguageSettingsSection />

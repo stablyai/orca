@@ -33,6 +33,11 @@
         "remaining": "Remaining",
         "heading": "Usage percentages",
         "description": "Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone."
+      },
+      "files": {
+        "compactFolders": "Compact folders",
+        "heading": "Files",
+        "compactFoldersDescription": "Show folders that each contain only one folder as a single row, like com/example/app."
       }
     },
     "aboutScreen": {

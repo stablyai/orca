@@ -31,11 +31,17 @@ export function withUploadRows(
     .map((upload) => node(upload, 0))
   for (const row of rows) {
     merged.push(row)
-    if (row.kind === 'directory' && expanded.has(row.relativePath)) {
-      for (const upload of uploads) {
-        if (upload.parent === row.relativePath) {
-          merged.push(node(upload, row.depth + 1))
-        }
+    if (row.kind !== 'directory') {
+      continue
+    }
+    // A folded chain opens through its head; uploads under any folder in it share that row's contents.
+    const chain = row.folderChain ?? [row.relativePath]
+    if (!expanded.has(chain[0])) {
+      continue
+    }
+    for (const upload of uploads) {
+      if (upload.parent === row.relativePath || row.folderChain?.includes(upload.parent)) {
+        merged.push(node(upload, row.depth + 1))
       }
     }
   }
