@@ -206,6 +206,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    pinnedAt,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
@@ -259,6 +260,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linear = rest.linearWorkspaces[0] ?? null
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
+  }
+  if (pinnedAt === null) {
+    delete next.pinnedAt
+  } else if (pinnedAt !== undefined) {
+    next.pinnedAt = pinnedAt
   }
   if (permissionMode === null) {
     delete next.permissionMode

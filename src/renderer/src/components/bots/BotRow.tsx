@@ -29,7 +29,7 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
-import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
+import { BotRowMenuFooter, BotRowMenuItems, botRowPin } from './BotRowContextMenu'
 import { BotSidebarRow } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
@@ -173,6 +173,8 @@ export function BotRow({
             onOpenHome={() => openBotHomePanelFromSidebar(bot, onOpen)}
           />
         )}
+        // A teammate's agent is never pinned here: its record is its owner's.
+        pin={shared ? undefined : botRowPin(bot)}
         menuItems={
           shared ? null : (
             <BotRowMenuItems

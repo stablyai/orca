@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, Pin } from 'lucide-react-native'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import { BoldMatches } from './MobileBotPreviewMatches'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
@@ -107,6 +107,7 @@ export function MobileBotHomeRow({
         />
       }
       title={item.displayName}
+      titleMark={bot.pinned ? <MobileBotPinnedMark /> : null}
       unread={item.unread}
       preview={preview}
       previewBold={down ? undefined : bot.searchPurpose?.ranges}
@@ -208,6 +209,7 @@ export function MobileBotGroupRow({
         </>
       }
       title={item.displayName}
+      titleMark={facts.group.pinnedAt !== undefined ? <MobileBotPinnedMark /> : null}
       unread={item.unread}
       preview={down ? '' : line.text}
       accessibilityContext={[facts.host?.label, facts.host?.word].filter(Boolean).join(', ')}
@@ -235,6 +237,15 @@ export function MobileBotGroupRow({
           : undefined
       }
     />
+  )
+}
+
+/** By a pinned row's name, as the desktop's pin mark. */
+function MobileBotPinnedMark() {
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  return (
+    <Pin size={12} color={colors.textMuted} accessibilityLabel={t('bots.row.pinned', 'Pinned')} />
   )
 }
 

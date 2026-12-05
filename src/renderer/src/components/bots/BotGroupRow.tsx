@@ -94,6 +94,15 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
+      // Kept beside the record, as its place is.
+      pin={{
+        pinned: group.pinnedAt !== undefined,
+        onToggle: () =>
+          void callBotRpc(group, 'bots.groups.reorder', {
+            groupId: group.id,
+            pinnedAt: group.pinnedAt === undefined ? Date.now() : null
+          }).catch((error: unknown) => toast.error(botErrorMessage(error)))
+      }}
       age={botRowLineAge(line, now, intlLocale)}
       line={<BotRowLineView line={line} unread={home.isUnread} now={now} />}
       hoverDetails={() => (

@@ -49,15 +49,30 @@ export function botCreateMenuActions(input: {
   ]
 }
 
+/** Pin or Unpin a bot's or group's row: pinned rows lead the Bots list whatever its sort. */
+export function botPinMenuAction(input: {
+  t: Translate
+  pinned: boolean
+  onPress: () => void
+}): ActionSheetAction {
+  return {
+    label: input.pinned ? input.t('bots.row.unpin', 'Unpin') : input.t('bots.row.pin', 'Pin'),
+    closeBeforePress: true,
+    onPress: input.onPress
+  }
+}
+
 /** A group row's long-press menu, as the desktop's row menu; in the room, New thread leads it as on
  *  the desktop's + menu. */
 export function botGroupMenuActions(input: {
   t: Translate
   newThread?: { renderIcon: () => ReactNode; disabled: boolean; onPress: () => void }
+  /** The list row's menu only: the room has no list to lead. */
+  pin?: { pinned: boolean; onPress: () => void } | null
   onManageMembers: () => void
   onDelete: (() => void) | null
 }): ActionSheetAction[] {
-  const { t, newThread, onDelete } = input
+  const { t, newThread, pin, onDelete } = input
   return [
     ...(newThread
       ? [
@@ -68,6 +83,7 @@ export function botGroupMenuActions(input: {
           }
         ]
       : []),
+    ...(pin ? [botPinMenuAction({ t, ...pin })] : []),
     {
       label: t('bots.groups.manageMembersMenu', 'Manage members…'),
       closeBeforePress: true,

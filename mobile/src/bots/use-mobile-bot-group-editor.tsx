@@ -18,6 +18,7 @@ import {
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { botCreateMenuActions, botGroupMenuActions } from './bot-group-menu-actions'
+import { groupReorder } from './bot-group-operations'
 import { botGroupRouteHref } from './bot-group-room-host'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -95,6 +96,27 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     })
   }
   const changed = controller.newBot.created
+  // Kept beside the record on its host, as its place is.
+  const togglePin = (target: { group: BotGroup; hostId: ExecutionHostId }) => {
+    const scoped = scopedClient(target.hostId)
+    if (!scoped) {
+      return
+    }
+    void groupReorder
+      .request(
+        scoped,
+        {
+          groupId: target.group.id,
+          pinnedAt: target.group.pinnedAt === undefined ? Date.now() : null
+        },
+        { failWhenDisconnected: true }
+      )
+      .then(groupReorder.interpret)
+      .then(changed)
+      .catch((error: unknown) =>
+        setDeleteFailure(error instanceof Error ? error.message : String(error))
+      )
+  }
   const currentActions = actions?.pairedHostId === hostId ? actions : null
   const currentDeleting = deleting?.pairedHostId === hostId ? deleting : null
   const currentEditing = editing?.pairedHostId === hostId ? editing : null
@@ -137,6 +159,13 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
         onClose={() => setActions(null)}
         actions={botGroupMenuActions({
           t,
+          pin:
+            currentActions && scopedClient(currentActions.hostId)
+              ? {
+                  pinned: currentActions.group.pinnedAt !== undefined,
+                  onPress: () => togglePin(currentActions)
+                }
+              : null,
           onManageMembers: () => {
             if (currentActions) {
               edit(currentActions.group, currentActions.hostId)

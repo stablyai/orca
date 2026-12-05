@@ -53,8 +53,12 @@ export const BotGroupUpdate = lazyZodSchema(() =>
   })
 )
 
+/** Its place in the Bots list, its pin (null unpins), or both; older hosts take only a place. */
 export const BotGroupReorder = lazyZodSchema(() =>
-  GroupId.extend({ sidebarOrder: z.number().int().nonnegative() })
+  GroupId.extend({
+    sidebarOrder: z.number().int().nonnegative().optional(),
+    pinnedAt: z.number().int().nonnegative().nullable().optional()
+  })
 )
 
 export const BotGroupSend = lazyZodSchema(() =>
