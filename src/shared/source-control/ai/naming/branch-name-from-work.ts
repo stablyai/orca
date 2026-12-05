@@ -4,6 +4,7 @@ import { MARINE_CREATURES } from '../../../worktree/naming/marine-creatures'
 export const MAX_BRANCH_NAME_WORDS = 4
 
 const CREATURE_NAMES_LOWER = new Set(MARINE_CREATURES.map((name) => name.toLowerCase()))
+const WINDOWS_DEVICE_COMPONENT = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/
 
 function normalizeName(name: string): string {
   return name.trim().toLowerCase()
@@ -36,6 +37,28 @@ export function sanitizeBranchSlug(raw: string, maxWords = MAX_BRANCH_NAME_WORDS
   return words.slice(0, maxWords).join('-')
 }
 
+export function generatedBranchPath(raw: string, slug: string): string | undefined {
+  const type = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.exec(
+    raw.trim().toLowerCase()
+  )?.[1]
+  if (!type || !slug.startsWith(`${type}-`)) {
+    return undefined
+  }
+  const leaf = slug.slice(type.length + 1)
+  return portableBranchPathWithoutPrefix(`${type}/${leaf}`)
+}
+
+export function portableBranchPathWithoutPrefix(
+  path: string,
+  prefix?: string | null
+): string | undefined {
+  const stripped = stripConfiguredBranchPrefix(path, prefix)
+  const components = stripped.split('/')
+  return components.length > 1 && components.every((part) => !WINDOWS_DEVICE_COMPONENT.test(part))
+    ? stripped
+    : undefined
+}
+
 /** Strip only a matching configured prefix from generated slugs to avoid doubled prefixes/display names. Prefix-only output becomes empty so callers skip rename; genuine leading content survives. */
 export function stripConfiguredBranchPrefix(
   slug: string,
@@ -55,7 +78,9 @@ export function stripConfiguredBranchPrefix(
   if (slug === prefixSlug) {
     return ''
   }
-  return slug.startsWith(`${prefixSlug}-`) ? slug.slice(prefixSlug.length + 1) : slug
+  return slug.startsWith(`${prefixSlug}-`) || slug.startsWith(`${prefixSlug}/`)
+    ? slug.slice(prefixSlug.length + 1)
+    : slug
 }
 
 /** Humanize the branch slug for sidebar naming so workspace labels stay aligned with renamed branches. */
