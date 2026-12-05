@@ -23251,8 +23251,11 @@
         "heading": "GitHub depoları",
         "use": "Yalnızca bunları kullan",
         "chosen": "Seçildi",
-        "body": "{{bot}} yalnızca bu depoları kullanmak istiyor. Diğer depolarındaki bahsetmeler, olaylar ve otomasyonlar artık ona ulaşmayacak.",
-        "olderHost": "Depolarını seçmek için {{bot}} botunun çalıştığı bilgisayardaki Orca’yı güncelleyin."
+        "body": "{{bot}} yalnızca bu depoları dinlemek istiyor. Diğer depolarındaki bahsetmeler, olaylar ve otomasyonlar artık ona ulaşmayacak.",
+        "olderHost": "Depolarını seçmek için {{bot}} botunun çalıştığı bilgisayardaki Orca’yı güncelleyin.",
+        "add": "Bunları ekle",
+        "added": "Eklendi",
+        "bodyAdd": "{{bot}} bu depoları da dinlemek istiyor. Mevcut depoları kalır: {{current}}."
       }
     },
     "tab": {
@@ -30793,15 +30796,16 @@
         "change": "Değiştir",
         "all": "Orca uygulamasının kuruluşlarında erişebildiği tüm depolar.",
         "only": "Yalnızca {{repos}}",
-        "title": "{{bot}} botunun kullandığı depolar",
-        "description": "Başka depolardaki bahsetmeler, olaylar ve otomasyonlar {{bot}} botuna ulaşmaz. Bu, içinde olduğu her GitHub kuruluşunda geçerlidir.",
+        "title": "{{bot}} botunun dinlediği depolar",
+        "description": "Başka depolardaki bahsetmeler, olaylar ve otomasyonlar, içinde olduğu hiçbir GitHub kuruluşunda {{bot}} botuna ulaşmaz. gh üzerinden sizin adınıza her yerde işlem yapmaya devam edebilir. Depolar adla eşleştirilir: yeniden adlandırma veya aktarımdan sonra yeni adıyla tekrar seçin.",
         "allOption": "Tüm depolar",
         "onlyOption": "Yalnızca bu depolar",
         "wholeOrgs": "Orca uygulaması {{orgs}} kuruluşunun tüm depolarına erişir; onları adıyla ekleyin.",
         "addLabel": "Depo",
         "addPlaceholder": "owner/name",
         "add": "Ekle",
-        "save": "Kaydet"
+        "save": "Kaydet",
+        "badName": "Her depoyu owner/name biçiminde, virgülle ayırarak yazın."
       }
     },
     "accessRequest": {

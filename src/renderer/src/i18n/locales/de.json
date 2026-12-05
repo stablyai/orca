@@ -23242,8 +23242,11 @@
         "heading": "GitHub-Repositorys",
         "use": "Nur diese nutzen",
         "chosen": "Gewählt",
-        "body": "{{bot}} möchte nur diese Repositorys nutzen. Erwähnungen, Ereignisse und Automationen in seinen anderen Repositorys erreichen ihn dann nicht mehr.",
-        "olderHost": "Aktualisiere Orca auf dem Computer, auf dem {{bot}} läuft, um seine Repositorys zu wählen."
+        "body": "{{bot}} möchte nur auf diese Repositorys hören. Erwähnungen, Ereignisse und Automationen in seinen anderen Repositorys erreichen ihn dann nicht mehr.",
+        "olderHost": "Aktualisiere Orca auf dem Computer, auf dem {{bot}} läuft, um seine Repositorys zu wählen.",
+        "add": "Diese hinzufügen",
+        "added": "Hinzugefügt",
+        "bodyAdd": "{{bot}} möchte zusätzlich auf diese Repositorys hören. Die bisherigen bleiben: {{current}}."
       }
     },
     "tab": {
@@ -28269,15 +28272,16 @@
         "change": "Ändern",
         "all": "Alle Repositorys, die die Orca-App in ihren Organisationen erreicht.",
         "only": "Nur {{repos}}",
-        "title": "Repositorys, die {{bot}} nutzt",
-        "description": "Erwähnungen, Ereignisse und Automationen in anderen Repositorys erreichen {{bot}} nicht. Das gilt in jeder GitHub-Organisation, in der er ist.",
+        "title": "Repositorys, auf die {{bot}} hört",
+        "description": "Erwähnungen, Ereignisse und Automationen in anderen Repositorys erreichen {{bot}} nicht, in jeder GitHub-Organisation, in der er ist. Über gh kann er weiterhin überall als du handeln. Repositorys werden per Name abgeglichen: Nach einer Umbenennung oder Übertragung wähle es mit dem neuen Namen erneut.",
         "allOption": "Alle Repositorys",
         "onlyOption": "Nur diese Repositorys",
         "wholeOrgs": "Die Orca-App hat alle Repositorys von {{orgs}}; füge sie per Name hinzu.",
         "addLabel": "Repository",
         "addPlaceholder": "owner/name",
         "add": "Hinzufügen",
-        "save": "Speichern"
+        "save": "Speichern",
+        "badName": "Gib jedes Repository als owner/name an, durch Kommas getrennt."
       }
     },
     "upcoming": {

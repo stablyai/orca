@@ -147,7 +147,7 @@ function gitHubReposDetail(bot: Pick<Bot, 'github'>): { detail?: string } {
   return {
     detail:
       repos.length > 0
-        ? `Only these repositories: ${repos.map((repo) => repo.fullName).join(', ')}. Mentions, events and automations anywhere else don't reach you; \`--offer github --repos owner/name,…\` asks your owner for others.`
+        ? `Only these repositories: ${repos.map((repo) => repo.fullName).join(', ')}. Mentions, events and automations anywhere else don't reach you (you can still act there as your owner through gh); \`--offer github --repos owner/name,…\` asks your owner to add others to these.`
         : 'No repositories: your owner chose none, so nothing on GitHub reaches you.'
   }
 }

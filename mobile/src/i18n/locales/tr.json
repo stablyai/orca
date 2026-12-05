@@ -6688,7 +6688,7 @@
         "line": "{{host}} üzerinde gh oturumu kapalı. Orada gh auth login komutunu çalıştırın.",
         "copy": "{{text}} komutunu kopyala"
       },
-      "reposLimited": "{{bot}} yalnızca {{repos}} kullanır. Bunu bilgisayarınızdaki Orca’da GitHub bağlayıcısından değiştirin."
+      "reposLimited": "{{bot}} yalnızca {{repos}} depolarını dinler. Bunu bilgisayarınızdaki Orca’da GitHub bağlayıcısından değiştirin."
     },
     "connect": {
       "finishOnHost": "{{host}} üzerinde Orca’yı açıp {{service}} bağlantısını tamamlayın.",

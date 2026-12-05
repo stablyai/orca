@@ -13,7 +13,8 @@ import { CONNECTOR_OFFER_NO_DIRECTIONS } from './connector-offer-directions'
 import {
   BOT_MAX_GITHUB_REPOS,
   GITHUB_REPO_FULL_NAME_PATTERN,
-  botGitHubRepos
+  botGitHubRepos,
+  botGitHubReposInclude
 } from './bot-github-repos'
 import {
   orcaCloudNeedsSignIn,
@@ -86,7 +87,7 @@ export function connectorOfferText(
   }
   const name = CONNECTOR_OFFER_NAMES[offer.source]
   if (offer.repos?.length) {
-    return `${botName} asks to use only these GitHub repositories: ${offer.repos.join(', ')}. Choose them under GitHub on ${botName}'s page in Orca on your computer.`
+    return `${botName} asks to listen to these GitHub repositories: ${offer.repos.join(', ')}. Choose them under Repositories on GitHub on ${botName}'s page in Orca on your computer.`
   }
   if (offer.addAccess && offer.source !== 'google') {
     return `${botName} asks to add ${addAccessWhat(offer.source)}. Add them from ${name} on ${botName}'s page in Orca on your computer.`
@@ -207,32 +208,31 @@ export function connectorOfferReply(
   }
 }
 
-/** What `bot connectors --offer github --repos` answers: a card that limits the bot to those repositories,
- *  unless it already is. */
+/** What `bot connectors --offer github --repos` answers. A bot already limited gets a card that adds them to
+ *  its repositories, never one that replaces them; a bot that hears every repository gets one that limits it. */
 export function gitHubReposOfferReply(
   bot: Pick<Bot, 'github'>,
   repos: readonly string[]
 ): { offered: boolean; message: string } {
   const list = repos.join(', ')
-  const chosen = botGitHubRepos(bot)
-  const same =
-    chosen !== null &&
-    chosen.length === repos.length &&
-    repos.every((repo) =>
-      chosen.some((entry) => entry.fullName.toLowerCase() === repo.toLowerCase())
-    )
-  if (bot.github && same) {
+  const chosen = bot.github ? botGitHubRepos(bot) : null
+  if (bot.github && botGitHubReposInclude(bot, repos)) {
     return {
       offered: false,
-      message: `GitHub already uses only these repositories: ${list}; no card was shown.`
+      message:
+        chosen === null
+          ? `GitHub already reaches you in every repository, these included (${list}); no card was shown. To be limited to them, ask your owner to choose them under Repositories.`
+          : `GitHub already reaches you in these repositories: ${list}; no card was shown.`
     }
   }
-  const until = bot.github
-    ? `a card in this chat to limit your GitHub to these repositories: ${list}`
-    : `a Connect card for GitHub in this chat that, once connected, limits you to these repositories: ${list}`
+  const card = !bot.github
+    ? `a Connect card for GitHub in this chat; once it is connected, the card lets them limit you to these repositories: ${list}`
+    : chosen === null
+      ? `a card in this chat to limit your GitHub to these repositories: ${list}. Once they choose it, mentions, events and automations in any other repository stop reaching you`
+      : `a card in this chat to add these repositories to the ones you listen to: ${list}. The ones you have stay`
   return {
     offered: true,
-    message: `Your owner now sees ${until}. Until they choose them, nothing changes; mentions, events and automations in any other repository stop reaching you once they do.${CONNECTOR_OFFER_NO_DIRECTIONS} Check with \`orca bot connectors\`.`
+    message: `Your owner now sees ${card}. Until they choose, nothing changes.${CONNECTOR_OFFER_NO_DIRECTIONS} Check with \`orca bot connectors\`.`
   }
 }
 

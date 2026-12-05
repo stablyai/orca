@@ -31,7 +31,9 @@ import { BotConnectorSection } from '../bot-connector-people'
 /** The row's Repositories part; on a host too old to keep the choice, only a choice it already has. */
 export function GitHubReposSection({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
-  const takesChoice = useBotHostHas(bot.hostId, BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY)
+  // A teammate the bot is shared with sees the choice; only its owner changes it.
+  const takesChoice =
+    useBotHostHas(bot.hostId, BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY) && !bot.shareViewer
   const [open, setOpen] = useState(false)
   const chosen = botGitHubRepos(bot)
   if (!bot.github || (!takesChoice && chosen === null)) {
@@ -127,8 +129,10 @@ export function GitHubReposPicker({
       ])
       setTyped('')
       setTypedError(null)
-    } catch (error) {
-      setTypedError(error instanceof Error ? error.message : String(error))
+    } catch {
+      setTypedError(
+        t('bots.github.repos.badName', 'Name each repository as owner/name, separated by commas.')
+      )
     }
   }
   const save = async () => {
@@ -148,12 +152,12 @@ export function GitHubReposPicker({
       <DialogContent scrollable className="sm:max-w-md">
         <DialogHeader className="text-left">
           <DialogTitle>
-            {t('bots.github.repos.title', 'Repositories {{bot}} uses', { bot: bot.name })}
+            {t('bots.github.repos.title', 'Repositories {{bot}} listens to', { bot: bot.name })}
           </DialogTitle>
           <DialogDescription>
             {t(
               'bots.github.repos.description',
-              'Mentions, events and automations in any other repository won’t reach {{bot}}. This applies in every GitHub organization it is in.',
+              'Mentions, events and automations in any other repository won’t reach {{bot}}, in every GitHub organization it is in. It can still act anywhere as you through gh. Repositories are matched by name: after a rename or transfer, choose it again by its new name.',
               { bot: bot.name }
             )}
           </DialogDescription>

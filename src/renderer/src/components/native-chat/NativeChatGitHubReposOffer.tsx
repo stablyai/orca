@@ -1,5 +1,5 @@
-// `orca bot connectors --offer github --repos`: the bot asks to use only some repositories; one click
-// chooses them, after GitHub is connected. It reads Chosen once the bot uses exactly those.
+// `orca bot connectors --offer github --repos`: the bot asks to listen to some repositories. A bot that
+// hears every repository is limited to them; one already limited gets them added, never replaced.
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { setBotGitHubRepos } from '@/lib/bot-github-repos-write'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import { botGitHubRepos } from '../../../../shared/bots/bot-github-repos'
+import { botGitHubRepos, botGitHubReposInclude } from '../../../../shared/bots/bot-github-repos'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
@@ -39,10 +39,10 @@ export function NativeChatGitHubReposOffer({
 }): React.JSX.Element {
   const setup = useConnectorSetup(bot)
   const [saving, setSaving] = useState(false)
-  const choose = async () => {
+  const choose = async (add: boolean) => {
     setSaving(true)
     try {
-      await setBotGitHubRepos(bot, repos)
+      await setBotGitHubRepos(bot, repos, add ? { add: true } : {})
     } catch (error) {
       toast.error(botErrorMessage(error))
     } finally {
@@ -56,7 +56,7 @@ export function NativeChatGitHubReposOffer({
       takesChoice={useBotHostHas(bot.hostId, BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY)}
       saving={saving}
       onConnect={() => setup.start('github')}
-      onChoose={() => void choose()}
+      onChoose={(add) => void choose(add)}
       dialogs={setup.dialogs}
     />
   )
@@ -77,11 +77,14 @@ export function GitHubReposOfferCard({
   takesChoice: boolean
   saving: boolean
   onConnect: () => void
-  onChoose: () => void
+  onChoose: (add: boolean) => void
   dialogs?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const chosen = usesExactly(bot, repos)
+  const current = bot.github ? botGitHubRepos(bot) : null
+  const exact = usesExactly(bot, repos)
+  const added = current !== null && !exact && botGitHubReposInclude(bot, repos)
+  const chosen = exact || added
   const footer = chosen ? null : !bot.github ? (
     <NativeChatCardActions>
       <Button type="button" size="sm" onClick={onConnect}>
@@ -92,8 +95,10 @@ export function GitHubReposOfferCard({
     </NativeChatCardActions>
   ) : takesChoice ? (
     <NativeChatCardActions>
-      <Button type="button" size="sm" disabled={saving} onClick={onChoose}>
-        {t('components.native-chat.githubRepos.use', 'Use only these')}
+      <Button type="button" size="sm" disabled={saving} onClick={() => onChoose(current !== null)}>
+        {current !== null
+          ? t('components.native-chat.githubRepos.add', 'Add these')
+          : t('components.native-chat.githubRepos.use', 'Use only these')}
       </Button>
     </NativeChatCardActions>
   ) : null
@@ -108,7 +113,9 @@ export function GitHubReposOfferCard({
       status={
         chosen ? (
           <NativeChatCardStatus tone="success">
-            {t('components.native-chat.githubRepos.chosen', 'Chosen')}
+            {added
+              ? t('components.native-chat.githubRepos.added', 'Added')
+              : t('components.native-chat.githubRepos.chosen', 'Chosen')}
           </NativeChatCardStatus>
         ) : null
       }
@@ -116,11 +123,17 @@ export function GitHubReposOfferCard({
       footer={footer}
     >
       <p className="mt-0.5">
-        {t(
-          'components.native-chat.githubRepos.body',
-          '{{bot}} asks to use only these repositories. Mentions, events and automations in its other repositories will stop reaching it.',
-          { bot: bot.name }
-        )}
+        {current !== null
+          ? t(
+              'components.native-chat.githubRepos.bodyAdd',
+              '{{bot}} asks to also listen to these repositories. It keeps the ones it has: {{current}}.',
+              { bot: bot.name, current: current.map((repo) => repo.fullName).join(', ') }
+            )
+          : t(
+              'components.native-chat.githubRepos.body',
+              '{{bot}} asks to listen only to these repositories. Mentions, events and automations in its other repositories will stop reaching it.',
+              { bot: bot.name }
+            )}
       </p>
       {bot.github && !takesChoice && !chosen ? (
         <p className="mt-0.5 text-xs text-muted-foreground">

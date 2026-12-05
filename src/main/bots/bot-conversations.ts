@@ -12,13 +12,7 @@ import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { connectorOpenerActsFor } from './bot-stamped-askers'
-import { botTakesGitHubRepo, mergedGitHubRepo } from '../../shared/bots/bot-github-repos'
-import type { ConversationOpener } from '../external-conversations/external-conversation-types'
-
-/** The repository a GitHub thread is in: its issue or pull request (owner/repo#n), as the asker or its key names it. */
-function gitHubThreadRepo({ key, asker }: ConversationOpener) {
-  return mergedGitHubRepo([asker?.place.id, asker?.messageRef, key.externalId])
-}
+import { botTakesGitHubRepo, gitHubThreadRepo } from '../../shared/bots/bot-github-repos'
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>
@@ -39,7 +33,8 @@ export function botConversations(deps: {
       if (bot.paused) {
         return 'bot_paused'
       }
-      return where?.key.source === 'github' && !botTakesGitHubRepo(bot, gitHubThreadRepo(where))
+      return where?.key.source === 'github' &&
+        !botTakesGitHubRepo(bot, gitHubThreadRepo(where.key.externalId, where.asker))
         ? 'github_repo_not_chosen'
         : null
     },

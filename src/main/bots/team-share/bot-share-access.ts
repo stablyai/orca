@@ -142,10 +142,14 @@ function botShareConnectorFields(
     ...(bot.slackApps ? { slackApps: bot.slackApps.map(slackLink) } : {}),
     linear: bot.linear ? linearLink(bot.linear) : null,
     ...(bot.linearWorkspaces ? { linearWorkspaces: bot.linearWorkspaces.map(linearLink) } : {}),
+    // The chosen repositories show to a teammate as they are; only the owner changes them.
     github: bot.github
-      ? bot.github.removedInstallationIds
-        ? { removedInstallationIds: [...bot.github.removedInstallationIds] }
-        : {}
+      ? {
+          ...(bot.github.removedInstallationIds
+            ? { removedInstallationIds: [...bot.github.removedInstallationIds] }
+            : {}),
+          ...(bot.github.repos ? { repos: bot.github.repos.map((repo) => ({ ...repo })) } : {})
+        }
       : null,
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})

@@ -11,7 +11,8 @@ import {
 import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
 import { gitHubReposForBot } from '../../../bots/bot-github-repo-choice'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { ownerOnly } from './bots-caller-gates'
+import { GITHUB_CHOICE_OWNER_ONLY, ownerDevicesOnly } from './bots-caller-gates'
+import { botGitHubRepos, withGitHubRepos } from '../../../../shared/bots/bot-github-repos'
 import { withHostCloudClient } from './bots-slack'
 
 export const BOT_GITHUB_METHODS = [
@@ -66,9 +67,9 @@ export const BOT_GITHUB_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: BotGitHubSetRepos,
-    // Widening it gives the bot more of GitHub, so only its owner's Orca or phone sets it.
-    handler: async ({ botId, repos }, context) => {
-      ownerOnly(context, 'Only your owner chooses which GitHub repositories you use, in Orca.')
+    // Widening it gives the bot more of GitHub, so only its owner's own Orca or phone sets it.
+    handler: async ({ botId, repos, add }, context) => {
+      ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
       const { runtime } = context
       const bot = runtime.bots.list().find((entry) => entry.id === botId)
       if (!bot?.github) {
@@ -76,17 +77,26 @@ export const BOT_GITHUB_METHODS = [
           'Connect GitHub to this bot before choosing its repositories.'
         )
       }
-      const githubRepos =
+      const chosen =
         repos === null
           ? null
           : await gitHubReposForBot(
               botId,
               repos,
-              runtime.getConnectorCloud()?.refResolver() ?? null
+              runtime.getConnectorCloud()?.refResolver() ?? null,
+              botGitHubRepos(bot) ?? []
             ).catch((error: unknown) => {
               throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
             })
-      return { bot: await runtime.bots.update(botId, { githubRepos }) }
+      // Added to the choice as saved when the write runs, so a concurrent change is kept.
+      const updated = await runtime.bots.update(botId, (saved) => {
+        const was = saved.github ? botGitHubRepos(saved) : null
+        if (!add || chosen === null) {
+          return { githubRepos: chosen }
+        }
+        return was === null ? null : { githubRepos: withGitHubRepos(was, chosen) }
+      })
+      return { bot: updated }
     }
   })
 ]

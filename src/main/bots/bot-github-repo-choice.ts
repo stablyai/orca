@@ -11,18 +11,21 @@ import {
 } from '../connector-cloud/connector-ref-resolution'
 
 /**
- * Each name with GitHub's id where the cloud names it, so a rename keeps matching. One the cloud says the
- * bot can't reach is refused; without the cloud (signed out, an older cloud, no answer) the name alone is kept.
+ * Each name with GitHub's id where the cloud names it. One the cloud says the bot can't reach is refused,
+ * unless it is already chosen (renamed or moved since): that one, like any the cloud can't look up now
+ * (signed out, an older cloud, no answer), keeps what was saved for it, or its name alone.
  */
 export async function gitHubReposForBot(
   botId: string,
   names: readonly string[],
-  resolve: ConnectorRefResolver | null
+  resolve: ConnectorRefResolver | null,
+  saved: readonly BotGitHubRepo[] = []
 ): Promise<BotGitHubRepo[]> {
   return await Promise.all(
     parseGitHubRepoNames(names).map(async (fullName): Promise<BotGitHubRepo> => {
+      const kept = saved.find((repo) => repo.fullName.toLowerCase() === fullName.toLowerCase())
       if (!resolve) {
-        return { fullName }
+        return kept ?? { fullName }
       }
       try {
         const found = await resolve(botId, 'github', 'place', fullName)
@@ -33,10 +36,10 @@ export async function gitHubReposForBot(
           ...(repoId ? { repoId } : {})
         }
       } catch (error) {
-        if (error instanceof ConnectorRefNotFoundError) {
+        if (error instanceof ConnectorRefNotFoundError && !kept) {
           throw error
         }
-        return { fullName }
+        return kept ?? { fullName }
       }
     })
   )

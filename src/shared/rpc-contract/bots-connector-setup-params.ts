@@ -60,12 +60,18 @@ export const BotGitHubDefaultBot = lazyZodSchema(() =>
   z.object({ botId: Id.nullable(), userId: GitHubUserId })
 )
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
-/** The repositories a bot uses on GitHub, as owner/name; null for every one. */
+/** The repositories that reach a bot on GitHub, as owner/name; null for every one. `add`: these join
+ *  the bot's chosen ones, and a bot that takes every repository keeps doing so. */
 export const BotGitHubSetRepos = lazyZodSchema(() =>
-  z.object({
-    botId: Id,
-    repos: z.array(z.string().trim().min(1).max(300)).min(1).max(BOT_MAX_GITHUB_REPOS).nullable()
-  })
+  z
+    .object({
+      botId: Id,
+      repos: z.array(z.string().trim().min(1).max(300)).min(1).max(BOT_MAX_GITHUB_REPOS).nullable(),
+      add: z.literal(true).optional()
+    })
+    .refine((params) => !params.add || params.repos !== null, {
+      message: 'Name repositories to add.'
+    })
 )
 
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))

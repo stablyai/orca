@@ -362,7 +362,7 @@ export function MobileBotGitHubPage(props: {
         <SettingsNote>
           {t(
             'bots.github.reposLimited',
-            '{{bot}} uses only {{repos}}. Change this on its GitHub connector in Orca on your computer.',
+            '{{bot}} listens only to {{repos}}. Change this on its GitHub connector in Orca on your computer.',
             { bot: bot.name, repos: bot.github.repos.map((repo) => repo.fullName).join(', ') }
           )}
         </SettingsNote>

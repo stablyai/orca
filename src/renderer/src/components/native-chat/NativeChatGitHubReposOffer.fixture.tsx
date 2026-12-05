@@ -37,4 +37,8 @@ export const chosen = defineFixture({
   width: 520,
   render: () => card({ github: { repos: repos.map((fullName) => ({ fullName })) } })
 })
+export const addsToLimited = defineFixture({
+  width: 520,
+  render: () => card({ github: { repos: [{ fullName: 'acme/api' }] } })
+})
 export const notConnected = defineFixture({ width: 520, render: () => card({ github: null }) })

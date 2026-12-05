@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BotSchema } from './bot-record-schemas'
-import { botTakesGitHubRepo, mergedGitHubRepo } from './bot-github-repos'
+import { botTakesGitHubRepo, gitHubThreadRepo, mergedGitHubRepo } from './bot-github-repos'
+import { gitHubReposOfferReply } from './bot-connector-offer'
 import { applyBotUpdates } from '../rpc-contract/bots-params'
 import { makeTestBot } from './bot.test-fixture'
 
@@ -40,5 +41,24 @@ describe('a bot limited to some GitHub repositories', () => {
     expect(() =>
       applyBotUpdates(makeTestBot(), { githubRepos: [{ fullName: 'acme/web' }] })
     ).toThrow()
+  })
+
+  it("places a thread by the asker's issue, else by any conversation id shape the cloud may use, else refuses it", () => {
+    const takes = (externalId: string, asker?: Parameters<typeof gitHubThreadRepo>[1]) =>
+      botTakesGitHubRepo(limited, gitHubThreadRepo(externalId, asker))
+    expect(takes('acme/web#5')).toBe(true)
+    expect(takes('acme/web#5:12345')).toBe(true)
+    expect(takes('github:42:777:5')).toBe(true)
+    expect(takes('acme/api#5:12345')).toBe(false)
+    expect(takes('opaque-thread-id')).toBe(false)
+    expect(takes('opaque-thread-id', { place: { id: 'acme/web#5' } })).toBe(true)
+    expect(takes('acme/web#5', { place: { id: 'acme/api#5' } })).toBe(false)
+  })
+
+  it("asks its owner to add an offer's repositories to its own, never to replace them", () => {
+    expect(gitHubReposOfferReply(limited, ['acme/api']).message).toContain(
+      'add these repositories to the ones you listen to'
+    )
+    expect(gitHubReposOfferReply(limited, ['ACME/web']).offered).toBe(false)
   })
 })
