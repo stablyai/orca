@@ -10,6 +10,7 @@ import type { BrowserOpenResult } from './browser/navigation/browser-link-destin
 import { captureBrowserLinkReveal } from './browser/navigation/browser-link-reveal'
 import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-link-routing'
 import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspace-tab-activation'
+import { resolveSshWorkspaceBrowserRouteEligibility } from './browser/workspace/ssh-workspace-browser-route-eligibility'
 import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
@@ -41,16 +42,23 @@ async function openInBotWorkspace(
   if (!host) {
     return null
   }
+  const state = useAppStore.getState()
   const workspaceId = listed ? folderWorkspaceKey(listed.folderWorkspaceId) : null
-  const route = workspaceId
-    ? resolveWorktreeOperationRoute(useAppStore.getState(), workspaceId)
-    : null
+  const route = workspaceId ? resolveWorktreeOperationRoute(state, workspaceId) : null
   if (!workspaceId || !route) {
     return host.kind === 'runtime' ? openPairedBotPageOnThisComputer(url, signal) : null
   }
   const environmentId = host.kind === 'runtime' ? host.environmentId : null
   if (route.executionHostId !== host.id || route.runtimeEnvironmentId !== environmentId) {
     return null
+  }
+  // An SSH deployment with routing on has no desktop-egress browser route in its workspace.
+  if (
+    host.kind === 'runtime' &&
+    resolveSshWorkspaceBrowserRouteEligibility(host.id, state.settings, state.runtimeEnvironments)
+      ?.eligible
+  ) {
+    return openPairedBotPageOnThisComputer(url, signal)
   }
   const opened = await openWorkspaceBrowserTabForLink({
     workspaceId,
@@ -69,18 +77,17 @@ async function openInBotWorkspace(
   if (opened.status !== 'opened') {
     return null
   }
-  const state = useAppStore.getState()
+  const current = useAppStore.getState()
   const { worktreeId, groupId, unifiedTabId } = opened.result
-  const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === groupId)
-  return state.activeView === 'terminal' &&
-    state.activeWorktreeId === worktreeId &&
-    state.activeGroupIdByWorktree[worktreeId] === groupId &&
+  const group = current.groupsByWorktree[worktreeId]?.find((entry) => entry.id === groupId)
+  return current.activeView === 'terminal' &&
+    current.activeWorktreeId === worktreeId &&
+    current.activeGroupIdByWorktree[worktreeId] === groupId &&
     group?.activeTabId === unifiedTabId
     ? opened.result
     : null
 }
 
-// Paired desktops can have no local workspace. Keep their temporary local browser path here.
 async function openPairedBotPageOnThisComputer(
   url: string,
   signal: AbortSignal
