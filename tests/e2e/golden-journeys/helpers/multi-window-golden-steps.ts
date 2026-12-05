@@ -82,6 +82,7 @@ export async function claimNewWindow(
   item:
     | { kind: 'project'; hostId: 'local'; repoId: string }
     | { kind: 'workspace'; hostId: 'local'; workspaceKey: string }
+    | { kind: 'bot'; hostId: 'local'; homeWorkspaceKey: string; botId: string }
     | { kind: 'tab'; hostId: 'local'; workspaceKey: string; tabId: string }
 ): Promise<string> {
   const result = await page.evaluate(async (claimItem) => {

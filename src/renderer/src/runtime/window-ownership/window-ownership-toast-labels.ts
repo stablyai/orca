@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import type {
+  ClaimRefusalCode,
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice
 } from '../../../../shared/window-ownership/window-ownership-contracts'
@@ -137,4 +138,23 @@ export function moveFailedMessage(notice: OwnershipMoveFailedNotice): string {
     )
   }
   return translate('window.ownership.moveFailedTitle', 'Could not move workspace to window')
+}
+
+export function formatBotClaimRefusal(
+  code: ClaimRefusalCode,
+  t: (key: string, defaultValue: string) => string = translate
+): string {
+  switch (code) {
+    case 'busy':
+      return t('bots.windowMenu.busy', 'Bot is already moving between windows.')
+    case 'item_not_found':
+      return t('bots.windowMenu.notFound', 'Bot is no longer available.')
+    case 'workspace_archived':
+    case 'group_unsupported':
+    case 'folder_project_unsupported':
+    case 'invalid_target':
+    case 'target_failed':
+    case 'commit_failed':
+      return t('bots.windowMenu.failed', 'Could not open bot in a new window.')
+  }
 }

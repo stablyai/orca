@@ -697,10 +697,14 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(stateChanges).toBe(1)
   })
 
-  it('lists tabs from popped-out bot windows without broadening Cmd+J overview to plain workspace windows', async () => {
+  it('lists tabs from popped-out bot windows without broadening Cmd+J overview to plain workspace or project windows', async () => {
     const botHome = 'folder:bot-home-overview'
-    const h = harness({ extraRows: [wt(botHome, REPO)] })
-    // Popping out WS as a plain workspace window must not add its tabs to main's Cmd+J other-window overview.
+    const projectRepo = 'repo-project-overview'
+    const projectWs = `${projectRepo}::/work/proj-ws`
+    const h = harness({ extraRows: [wt(botHome, REPO), wt(projectWs, projectRepo)] })
+    h.write({ type: 'createTerminalTab', workspace: projectWs, tabId: 'proj-tab-1' })
+
+    // Popping out WS as a plain workspace window alone must not add its tabs to main's Cmd+J overview.
     const wsClaimed = await h.service.claim(
       { kind: 'workspace', hostId: HOST, workspaceKey: WS },
       'new-window',
@@ -708,11 +712,16 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     )
     expect(wsClaimed.ok).toBe(true)
     expect(h.service.groups.listOtherWindowTabs(MAIN_WINDOW_KEY)).toEqual([])
-    if (wsClaimed.ok) {
-      await h.service.release(wsClaimed.windowKey)
-    }
 
-    // Popping out a bot home as a bot window DOES expose its tabs to main's Cmd+J overview.
+    // Keep the workspace window AND add a project window open at the same time as the bot window:
+    // main's overview must still expose ONLY the bot window's tabs (kills M11b widening to all owners).
+    const projectClaimed = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: projectRepo },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectClaimed.ok).toBe(true)
+
     h.write({ type: 'createTerminalTab', workspace: botHome, tabId: 'bot-tab-1' })
     const botClaimed = await h.service.claim(
       { kind: 'bot', hostId: HOST, homeWorkspaceKey: botHome, botId: 'bot-overview' },
