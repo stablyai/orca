@@ -41,6 +41,7 @@ function run(index: number): AutomationRun {
 async function lateCompletionWork(retained: number) {
   const work = { mutations: 0, syncFlushes: 0, flushes: 0, announcements: 0 }
   const operations: AutomationRunOperations = {
+    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
     state: {
       automations: [],
@@ -171,6 +172,7 @@ it('saves and announces nothing for results that arrive after a cancel, at 10,00
 it('awaits durable flush on retry and concurrent cancel until persisted, then skips later unchanged results', async () => {
   // 1. Failed flush on cancel -> retry must flush and persist dispatch_failed; later result still skips.
   const retryOps: AutomationRunOperations = {
+    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
     state: { automations: [], automationRuns: [run(0)] } as unknown as PersistedState,
     flush: () => {},
@@ -212,6 +214,7 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   )
 
   const startingOps: AutomationRunOperations = {
+    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
     state: {
       automations: [],
@@ -266,6 +269,7 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
 
   // 2. Concurrent cancel while first flush is still in flight must wait for the flush barrier.
   const concurrentOps: AutomationRunOperations = {
+    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
     state: { automations: [], automationRuns: [run(0)] } as unknown as PersistedState,
     flush: () => {},
