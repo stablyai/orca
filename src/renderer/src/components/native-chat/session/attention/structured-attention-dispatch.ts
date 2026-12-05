@@ -62,6 +62,7 @@ import { readBotOwnChats } from '@/lib/bot-own-work'
 import { ownBotHost } from '@/lib/bot-hosts'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { isAgentNeedsInputAlert } from '../../../../../../shared/notifications/mobile-push-alert'
 
 export function dispatchStructuredTurnCompletionAttention(
   tab: StructuredTab,
@@ -141,7 +142,10 @@ function dispatchStructuredAttention(
             }),
           readOrchestration
         ),
-      chatListOnlyNews: () => isTablessBotChatNews(bots, tab, edge)
+      chatListOnlyNews: () => isTablessBotChatNews(bots, tab, edge),
+      needsInput: isAgentNeedsInputAlert('agent-task-complete', news.agentState),
+      unreadOnlyWhenNeedsInput:
+        state.settings?.notifications?.unreadOnlyWhenAgentNeedsInput === true
     },
     createStructuredAttentionSurface(state)
   )
