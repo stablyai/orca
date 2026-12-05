@@ -248,6 +248,33 @@ describe('LspService', () => {
     await service.disposeAll()
   })
 
+  it('makes a concurrent request wait for a broken teardown before starting a replacement', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ content: 'int a;' }))
+    const crashed = mocks.instances[0]
+    crashed.changeDocument.mockImplementationOnce(async () => {
+      crashed.disposed = true
+      throw new Error('server exited')
+    })
+    const teardown = deferred<'unverified'>()
+    crashed.dispose.mockImplementationOnce(() => teardown.promise)
+
+    const change = service.changeDocument(documentArgs({ content: 'int b;' })).catch((e) => e)
+    await vi.advanceTimersByTimeAsync(0)
+    const concurrent = service.hover(requestArgs()).catch((e) => e)
+    await vi.advanceTimersByTimeAsync(0)
+    teardown.resolve('unverified')
+
+    await expect(concurrent).resolves.toMatchObject({
+      message: expect.stringContaining('may still be running')
+    })
+    await expect(change).resolves.toMatchObject({
+      message: expect.stringContaining('may still be running')
+    })
+    expect(mocks.instances).toHaveLength(1)
+    await service.disposeAll()
+  })
+
   it('does not reopen a document whose last view closed while its server restarted', async () => {
     const service = new LspService()
     await service.openDocument(documentArgs({ content: 'int a;' }))

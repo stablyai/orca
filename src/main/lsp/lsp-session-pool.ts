@@ -92,14 +92,7 @@ export class LspSessionPool {
         return
       }
       this.sessions.delete(entry.key)
-      const disposing = this.retire(entry)
-        .then(() => undefined)
-        .finally(() => {
-          if (this.disposingSessions.get(entry.key) === disposing) {
-            this.disposingSessions.delete(entry.key)
-          }
-        })
-      this.disposingSessions.set(entry.key, disposing)
+      void this.retireTracked(entry)
     }, IDLE_SESSION_TTL_MS)
     entry.idleTimer.unref?.()
   }
@@ -124,11 +117,13 @@ export class LspSessionPool {
   async disposeBroken(entry: ManagedSession): Promise<void> {
     this.cancelIdleDispose(entry)
     // A late failure from a retired session must not evict the replacement stored under its key.
-    if (this.sessions.get(entry.key) === entry) {
-      this.sessions.delete(entry.key)
-      this.clearTrackedDiagnostics(entry.key, entry.connectionId)
+    if (this.sessions.get(entry.key) !== entry) {
+      await this.retire(entry)
+      return
     }
-    await this.retire(entry)
+    this.sessions.delete(entry.key)
+    this.clearTrackedDiagnostics(entry.key, entry.connectionId)
+    await this.retireTracked(entry)
   }
 
   getStats(): LspServiceStats {
@@ -201,7 +196,7 @@ export class LspSessionPool {
       }
     } catch (error) {
       this.sessions.delete(key)
-      await this.retire(entry)
+      await this.retireTracked(entry)
       throw error
     }
     return entry
@@ -261,6 +256,19 @@ export class LspSessionPool {
     } finally {
       this.initializingSessions.delete(entry.session)
     }
+  }
+
+  /** Registered before anything yields, so a replacement under the same key waits for the verdict. */
+  private retireTracked(entry: ManagedSession): Promise<void> {
+    const disposing = this.retire(entry)
+      .then(() => undefined)
+      .finally(() => {
+        if (this.disposingSessions.get(entry.key) === disposing) {
+          this.disposingSessions.delete(entry.key)
+        }
+      })
+    this.disposingSessions.set(entry.key, disposing)
+    return disposing
   }
 
   /** An unverified teardown blocks this server for the worktree until a retry, so no replacement
