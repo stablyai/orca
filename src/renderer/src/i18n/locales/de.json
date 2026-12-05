@@ -22239,6 +22239,9 @@
       "visualShareImagesLeftOut": "Einige Bilder passen nicht in die geteilte Kopie und werden als Platzhalter angezeigt: {{names}}",
       "visualLoading": "Visualisierung wird geladen",
       "visualOpenInNewTab": "In neuem Tab öffnen",
+      "promptSuggestion": {
+        "accept": "Vorschlag übernehmen"
+      },
       "queuedMessages": {
         "steer": "Steuern",
         "send": "Senden",

@@ -22967,6 +22967,9 @@
       "visualShareImagesLeftOut": "Некоторые изображения не войдут в общую копию и будут показаны заглушками: {{names}}",
       "visualLoading": "Загрузка визуализации",
       "visualOpenInNewTab": "Открыть в новой вкладке",
+      "promptSuggestion": {
+        "accept": "Использовать вариант"
+      },
       "queuedMessages": {
         "steer": "Сейчас",
         "send": "Отправить",
