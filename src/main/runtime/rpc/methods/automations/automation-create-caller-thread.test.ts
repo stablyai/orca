@@ -91,6 +91,18 @@ describe('automation.create: the caller thread a wait posts beside', () => {
     expect(result).not.toHaveProperty('callerSlackThread')
   })
 
+  it('reads once and gives no hint for a --runs-in chat wait, which answers in the thread', async () => {
+    const inChat = { botId: 'bot-1', runsIn: 'chat', resultsTo: { channel: 'C9' } }
+    const result = await create(inChat)
+    expect(state.chatReads).toBe(1)
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bot: expect.objectContaining({ chat: expect.objectContaining({ toConversation: true }) })
+      })
+    )
+    expect(result).not.toHaveProperty('callerSlackThread')
+  })
+
   it('saves while the read is pending, and saves without a hint when it fails', async () => {
     let answer: (chat: Chat) => void = () => {}
     state.chat = () => new Promise((resolve) => (answer = resolve))
