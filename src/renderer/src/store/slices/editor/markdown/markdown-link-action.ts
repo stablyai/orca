@@ -10,14 +10,8 @@ import {
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
-import {
-  resolveRemoteMarkdownFileLink,
-  showRemoteMarkdownFileResolutionError
-} from '@/components/editor/markdown/link-routing/markdown-remote-file-link'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { getOpenedEditFileIdAfterOpen } from '../file-ids/editor-file-ids'
@@ -105,16 +99,9 @@ export function createMarkdownLinkAction(
           operationProvenance?: EditorFileOperationProvenance
         },
         line: number | undefined,
-        column: number | undefined,
-        activateHostId?: ExecutionHostId
+        column: number | undefined
       ): void => {
         const language = detectLanguage(file.filePath)
-        if (activateHostId && file.worktreeId !== ctx.worktreeId) {
-          activateAndRevealWorkspace(file.worktreeId, {
-            providesInitialSurface: true,
-            executionHostId: activateHostId
-          })
-        }
         get().openFile(
           {
             filePath: file.filePath,
@@ -148,6 +135,17 @@ export function createMarkdownLinkAction(
 
       if (target.kind === 'file' && target.relativePath === undefined) {
         if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
+          // Why dynamic import: store slices must not statically import store-consuming modules (breaks store init cycle).
+          const [
+            { resolveRemoteMarkdownFileLink, showRemoteMarkdownFileResolutionError },
+            { activateAndRevealWorkspace }
+          ] = await Promise.all([
+            import('@/components/editor/markdown/link-routing/markdown-remote-file-link'),
+            import('@/lib/workspace/activation/worktree-activation')
+          ])
+          if (!isCurrent()) {
+            return
+          }
           const resolution = await resolveRemoteMarkdownFileLink({
             sourceOwner,
             sourceWorktreeId: ctx.worktreeId,
@@ -164,6 +162,12 @@ export function createMarkdownLinkAction(
             return
           }
           if (resolution.kind === 'workspace-file') {
+            if (resolution.worktreeId !== ctx.worktreeId) {
+              activateAndRevealWorkspace(resolution.worktreeId, {
+                providesInitialSurface: true,
+                executionHostId: resolution.executionHostId
+              })
+            }
             openEditTarget(
               {
                 filePath: resolution.absolutePath,
@@ -174,8 +178,7 @@ export function createMarkdownLinkAction(
                 operationProvenance: resolution.operationProvenance
               },
               target.line,
-              target.column,
-              resolution.executionHostId
+              target.column
             )
             return
           }
