@@ -85,6 +85,8 @@ export function GitHubReposOfferCard({
   const exact = usesExactly(bot, repos)
   const added = current !== null && !exact && botGitHubReposInclude(bot, repos)
   const chosen = exact || added
+  // A teammate the bot is shared with sees the card; only its owner chooses.
+  const owner = !bot.shareViewer
   const footer = chosen ? null : !bot.github ? (
     <NativeChatCardActions>
       <Button type="button" size="sm" onClick={onConnect}>
@@ -93,7 +95,7 @@ export function GitHubReposOfferCard({
         })}
       </Button>
     </NativeChatCardActions>
-  ) : takesChoice ? (
+  ) : takesChoice && owner ? (
     <NativeChatCardActions>
       <Button type="button" size="sm" disabled={saving} onClick={() => onChoose(current !== null)}>
         {current !== null
@@ -135,7 +137,7 @@ export function GitHubReposOfferCard({
               { bot: bot.name }
             )}
       </p>
-      {bot.github && !takesChoice && !chosen ? (
+      {bot.github && owner && !takesChoice && !chosen ? (
         <p className="mt-0.5 text-xs text-muted-foreground">
           {t(
             'components.native-chat.githubRepos.olderHost',

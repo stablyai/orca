@@ -17,14 +17,19 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (members !== undefined || added !== undefined || permissionMode !== undefined) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  // Taking GitHub off and on again drops the bot's chosen repositories, and so widens them.
-  if (
-    params.updates.github !== undefined &&
-    context.runtime.bots.list().find((entry) => entry.id === params.botId)?.github?.repos
-  ) {
-    ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
-  }
-  const bot = await context.runtime.bots.update(params.botId, params.updates)
+  // Taking GitHub off and on again drops the bot's chosen repositories, and so widens them. Checked on
+  // the bot as saved, in the host's update queue, so it can't race the owner choosing them.
+  const bot = await context.runtime.bots.update(
+    params.botId,
+    params.updates.github === undefined
+      ? params.updates
+      : (saved) => {
+          if (saved.github?.repos) {
+            ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
+          }
+          return params.updates
+        }
+  )
   if (params.updates.skillProjects !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     await relinkBotSkills(bot, context.runtime.listRepos())
