@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
+import { ORCHESTRATION_PAIRED_SERVER_ASK_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { BotWhoCanAskPage } from './BotWhoCanAskPage'
 import type * as PairedServersWhoCanAsk from './BotPairedServersWhoCanAsk'
 
@@ -13,7 +17,16 @@ vi.mock('../../settings/bots/BotConnectorsSection', () => ({
 }))
 vi.mock('./BotPairedServersWhoCanAsk', async (importOriginal) => ({
   ...(await importOriginal<typeof PairedServersWhoCanAsk>()),
-  BotPairedServersWhoCanAsk: () => <h3>Paired servers</h3>
+  // Holds the bot it mounted with, as the real section holds that bot's servers.
+  BotPairedServersWhoCanAsk: ({ bot }: { bot: Bot }) => {
+    const [mountedFor] = useState(bot.id)
+    return (
+      <>
+        <h3>Paired servers</h3>
+        <p>Mounted for {mountedFor}</p>
+      </>
+    )
+  }
 }))
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page reads only the bot's host.
@@ -35,5 +48,24 @@ describe('Who can ask, paired servers', () => {
     render(<BotWhoCanAskPage bot={bot} />)
     expect(screen.getByText('Paired servers')).toBeTruthy()
     expect(screen.getByText('No connectors')).toBeTruthy()
+  })
+
+  it('starts the section over for another bot', () => {
+    feature.on = true
+    const { rerender } = render(<BotWhoCanAskPage bot={bot} />)
+    rerender(<BotWhoCanAskPage bot={{ ...bot, id: 'ops' }} />)
+    expect(screen.getByText('Mounted for ops')).toBeTruthy()
+  })
+
+  it("shows the section once a paired host's status arrives", () => {
+    render(<BotWhoCanAskPage bot={{ ...bot, hostId: 'runtime:server' }} />)
+    expect(screen.queryByText('Paired servers')).toBeNull()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only capabilities are read.
+    const entry = {
+      checkedAt: 1,
+      status: { capabilities: [ORCHESTRATION_PAIRED_SERVER_ASK_SERVERS_RUNTIME_CAPABILITY] }
+    } as unknown as RuntimeEnvironmentStatus
+    act(() => useAppStore.setState({ runtimeStatusByEnvironmentId: new Map([['server', entry]]) }))
+    expect(screen.getByText('Paired servers')).toBeTruthy()
   })
 })

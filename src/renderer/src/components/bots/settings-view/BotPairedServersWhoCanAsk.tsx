@@ -16,16 +16,15 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { ORCHESTRATION_PAIRED_SERVER_ASK_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { botMentionServer } from '../bot-mention-server'
 import { pairedServerAsksOn } from '../paired-server-asks-on'
 import { useBotHostLabels } from '../use-bot-host-label'
 
@@ -95,27 +94,12 @@ function useAskingServers(bot: Bot, pickerOpen: boolean): AskingServer[] {
 /** Whether the bot's host takes asks from its paired servers: this computer, or a paired host
  *  that lists them for a window here. */
 export function usePairedServersWhoCanAskShown(bot: Bot): boolean {
-  const environmentId = botMentionServer(bot.hostId)
-  const [remote, setRemote] = useState<{ environmentId: string; shown: boolean } | null>(null)
-  useEffect(() => {
-    if (!environmentId) {
-      return
-    }
-    let live = true
-    runtimeEnvironmentSupportsCapability(
-      environmentId,
-      ORCHESTRATION_PAIRED_SERVER_ASK_SERVERS_RUNTIME_CAPABILITY
-    )
-      .catch(() => false)
-      .then((shown) => (live ? setRemote({ environmentId, shown }) : undefined))
-    return () => {
-      live = false
-    }
-  }, [environmentId])
-  if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
-    return pairedServerAsksOn()
-  }
-  return remote?.environmentId === environmentId && remote.shown
+  // Follows the host's status, so a reconnect shows the section without remounting the page.
+  const hostListsServers = useBotHostHas(
+    bot.hostId,
+    ORCHESTRATION_PAIRED_SERVER_ASK_SERVERS_RUNTIME_CAPABILITY
+  )
+  return bot.hostId === LOCAL_EXECUTION_HOST_ID ? pairedServerAsksOn() : hostListsServers
 }
 
 export function BotPairedServersWhoCanAsk({ bot }: { bot: Bot }): React.JSX.Element {

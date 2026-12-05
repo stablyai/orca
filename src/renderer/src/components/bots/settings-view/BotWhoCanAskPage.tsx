@@ -82,7 +82,8 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
   )
   // Paired servers ask agents on the bot's host once it takes their asks: listed even with no connector.
   const pairedServers = usePairedServersWhoCanAskShown(bot) ? (
-    <BotPairedServersWhoCanAsk bot={bot} />
+    // Keyed so one bot's servers never show, or get changed, under another.
+    <BotPairedServersWhoCanAsk key={`${bot.hostId}:${bot.id}`} bot={bot} />
   ) : null
   if (entries.length === 0) {
     return (
