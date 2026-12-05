@@ -28,6 +28,7 @@ import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { botSessionAgent } from '../../../../bots/bot-preamble'
 import { botBackgroundCompletionStartsTurn } from '../../../../bots/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { requireStructuredHost } from '../../../../bots/bot-chat-session'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -140,14 +141,14 @@ export const CONNECTOR_METHODS = [
       }
       const seam = runtime.getExternalConversationSeam()
       const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
-      const delivered = seam?.deliveredTurn(sessionId) ?? false
       // The note explains a later turn of its own, so an agent not known to start one gets none.
       const provider =
         getStructuredAgentSessionHost()?.deps?.store.getConversation(sessionId)?.provider
       if (!botBackgroundCompletionStartsTurn(botSessionAgent(bot.agent, provider))) {
         return { place: null }
       }
-      const placed = await wakeReplyPlace(bot.id, target, delivered, () =>
+      const answered = () => runningTurnAnswered(runtime, sessionId).catch(() => [])
+      const placed = await wakeReplyPlace(bot.id, target, answered, () =>
         readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
       )
       return placed ?? { place: null }
@@ -157,3 +158,15 @@ export const CONNECTOR_METHODS = [
   CONNECTOR_REACT_METHOD,
   CONNECTOR_LEAVE_THREAD_METHOD
 ]
+
+/** The messages the chat's running turn answered, by its own record (journalTurnAnsweredMessages):
+ *  its opener and the sends steered into it, read by index; none when no turn runs. */
+async function runningTurnAnswered(runtime: OrcaRuntimeService, sessionId: string) {
+  const host = await requireStructuredHost(runtime)
+  const turn = host.publishedWork(sessionId)?.activeTurn
+  if (!turn) {
+    return []
+  }
+  const reads = await host.journalReads(sessionId)
+  return (await reads.turnAttribution(turn.turnId, Number.MAX_SAFE_INTEGER)).messages ?? []
+}
