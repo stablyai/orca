@@ -81,6 +81,7 @@ export function antigravityMetadataWorkspaces(
       unique(paths, id, path)
     }
   }
+  const selectWorkspace = createAntigravityWorkspaceSelector(homePaths)
   const workspaceUriPathById = new Map<string, string | null>()
   for (const [id, value] of entries(parse(contents.metadata)?.conversations)) {
     const summary = record(record(value)?.summary)
@@ -91,7 +92,7 @@ export function antigravityMetadataWorkspaces(
     }
     // `agy acp` chats keep no history.jsonl and share the CLI's default project, so only this
     // names their folder.
-    const uriPath = antigravityWorkspacePath(summary?.WorkspaceURIs, homePaths)
+    const uriPath = selectWorkspace(summary?.WorkspaceURIs)
     if (uriPath !== undefined) {
       unique(workspaceUriPathById, id, uriPath)
     }
@@ -118,29 +119,87 @@ function workspaceUriPath(uri: unknown): string | undefined {
   }
 }
 
-/** A launcher that ran from its own scratch dir records that dir beside the folders it was given. */
-const SCRATCH_DIR_RE = /[\\/](?:tmp|temp)(?=[\\/]|$)/i
+/** Cross-platform OS temp roots (normalized via normalizeRuntimePathForComparison) that bridge launchers use. */
+const SYSTEM_TEMP_ROOT_RE =
+  /^(?:(?:\/private)?\/(?:tmp|var\/tmp|var\/folders\/[^/]+\/[^/]+\/T)|\/\/wsl\/[^/]+\/(?:var\/)?tmp|[a-z]:\/(?:windows\/temp|users\/[^/]+\/appdata\/local\/temp|tmp|temp))(?:\/|$)/
 
-/** The home folder a scanned Antigravity install recorded its URIs from: a WSL share's guest path, not the UNC one. */
+export type AntigravityWorkspaceSelector = (uris: unknown) => string | undefined
+
+/** The home folder(s) a scanned Antigravity install records URIs from (WSL retains both guest and UNC forms). */
 export function antigravityHomePathsForScanRoot(dbPath: string): string[] {
   const home = /^(.*?)[\\/]\.gemini[\\/]/i.exec(dbPath)?.[1]
   if (!home) {
     return []
   }
   const guest = /^[\\/]{2}(?:wsl\.localhost|wsl\$)[\\/][^\\/]+[\\/](.+)$/i.exec(home)?.[1]
-  return [guest ? `/${guest.replace(/\\/g, '/')}` : home]
+  return guest ? [`/${guest.replace(/\\/g, '/')}`, home] : [home]
 }
 
-function isScratchOrHomePath(path: string, homePaths: readonly string[]): boolean {
-  const normalized = normalizeRuntimePathForComparison(path)
-  if (normalized === normalizeRuntimePathForComparison(homedir())) {
-    return true
-  }
-  if (homePaths.some((home) => normalizeRuntimePathForComparison(home) === normalized)) {
-    return true
-  }
+function normalizedHostTempRoots(): readonly string[] {
   const scratch = normalizeRuntimePathForComparison(tmpdir())
-  return SCRATCH_DIR_RE.test(path) || normalized === scratch || normalized.startsWith(`${scratch}/`)
+  if (!scratch || scratch === '/' || /^[a-z]:\/$/.test(scratch)) {
+    return []
+  }
+  if (scratch.startsWith('/private/var/')) {
+    return [scratch, scratch.slice('/private'.length)]
+  }
+  if (scratch.startsWith('/var/')) {
+    return [scratch, `/private${scratch}`]
+  }
+  return [scratch]
+}
+
+/** Reuse normalized home/temp roots across rows; single-URI inputs skip classification entirely. */
+export function createAntigravityWorkspaceSelector(
+  homePaths: readonly string[] = []
+): AntigravityWorkspaceSelector {
+  let normalizedHomes: ReadonlySet<string> | null = null
+  let hostTempRoots: readonly string[] | null = null
+
+  const isScratchOrHome = (path: string): boolean => {
+    if (normalizedHomes === null) {
+      const homes = new Set<string>([normalizeRuntimePathForComparison(homedir())])
+      for (const home of homePaths) {
+        homes.add(normalizeRuntimePathForComparison(home))
+      }
+      normalizedHomes = homes
+      hostTempRoots = normalizedHostTempRoots()
+    }
+    const normalized = normalizeRuntimePathForComparison(path)
+    if (normalizedHomes.has(normalized) || SYSTEM_TEMP_ROOT_RE.test(normalized)) {
+      return true
+    }
+    return hostTempRoots!.some(
+      (scratch) => normalized === scratch || normalized.startsWith(`${scratch}/`)
+    )
+  }
+
+  return (uris) => {
+    if (!Array.isArray(uris) || uris.length === 0) {
+      return undefined
+    }
+    if (uris.length === 1) {
+      return workspaceUriPath(uris[0])
+    }
+    const limit = Math.min(uris.length, MAX_WORKSPACE_URI_ENTRIES)
+    let firstPath: string | undefined
+    for (let index = 0; index < limit; index++) {
+      const path = workspaceUriPath(uris[index])
+      if (path === undefined) {
+        continue
+      }
+      if (firstPath === undefined) {
+        firstPath = path
+        if (index === limit - 1) {
+          return firstPath
+        }
+      }
+      if (!isScratchOrHome(path)) {
+        return path
+      }
+    }
+    return firstPath
+  }
 }
 
 /** `agy` records the launcher's cwd first and adds extras (a scratch bridge dir, the home folder) beside it. */
@@ -148,14 +207,7 @@ export function antigravityWorkspacePath(
   uris: unknown,
   homePaths: readonly string[] = []
 ): string | undefined {
-  if (!Array.isArray(uris)) {
-    return undefined
-  }
-  const paths = uris
-    .slice(0, MAX_WORKSPACE_URI_ENTRIES)
-    .map(workspaceUriPath)
-    .filter((path) => path !== undefined)
-  return paths.find((path) => !isScratchOrHomePath(path, homePaths)) ?? paths[0]
+  return createAntigravityWorkspaceSelector(homePaths)(uris)
 }
 
 export function antigravityMetadataTitles(metadata: string | null): Map<string, string> {

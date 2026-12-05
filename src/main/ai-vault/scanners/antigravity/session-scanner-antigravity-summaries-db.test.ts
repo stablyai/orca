@@ -159,12 +159,29 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
         workspace_uris: JSON.stringify([uri(project), uri(second)])
       },
       {
-        conversation_id: 'temp-folder-last-segment',
-        workspace_uris: JSON.stringify([uri(join(homedir(), 'temp')), uri(project)])
+        conversation_id: 'system-temp-root',
+        workspace_uris: JSON.stringify(['file:///tmp/agy-bridge', uri(project)])
       },
       {
-        conversation_id: 'template-is-not-temp',
-        workspace_uris: JSON.stringify([uri(join(homedir(), 'template')), uri(project)])
+        conversation_id: 'macos-private-var-temp',
+        workspace_uris: JSON.stringify([
+          'file:///private/var/folders/ab/cd1234/T/agy-bridge',
+          uri(project)
+        ])
+      },
+      {
+        conversation_id: 'windows-local-temp',
+        workspace_uris: JSON.stringify([
+          'file:///C:/Users/ada/AppData/Local/Temp/magpie-bridge',
+          'file:///C:/Users/ada/repo'
+        ])
+      },
+      {
+        conversation_id: 'project-with-temp-segment',
+        workspace_uris: JSON.stringify([
+          uri(join(homedir(), 'work', 'temp', 'service')),
+          uri(second)
+        ])
       }
     ])
 
@@ -172,15 +189,21 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
       'bridge-first',
       'home-first',
       'two-projects',
-      'temp-folder-last-segment',
-      'template-is-not-temp'
+      'system-temp-root',
+      'macos-private-var-temp',
+      'windows-local-temp',
+      'project-with-temp-segment'
     ])
 
     expect(resolved?.get('bridge-first')).toBe(project)
     expect(resolved?.get('home-first')).toBe(project)
     expect(resolved?.get('two-projects')).toBe(project)
-    expect(resolved?.get('temp-folder-last-segment')).toBe(project)
-    expect(resolved?.get('template-is-not-temp')).toBe(join(homedir(), 'template'))
+    expect(resolved?.get('system-temp-root')).toBe(project)
+    expect(resolved?.get('macos-private-var-temp')).toBe(project)
+    expect(resolved?.get('windows-local-temp')).toBe('C:\\Users\\ada\\repo')
+    expect(resolved?.get('project-with-temp-segment')).toBe(
+      join(homedir(), 'work', 'temp', 'service')
+    )
   })
 
   it('prefers history.jsonl, skips DB when resolved, and preserves sessions on fallback failures', async () => {
@@ -356,17 +379,16 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
     ).toBe('\\\\wsl.localhost\\Ubuntu\\home\\dev\\.gemini\\antigravity\\conversation_summaries.db')
   })
 
-  it('treats the scanned install\u2019s own home as home, including a WSL share\u2019s guest home', () => {
-    expect(
-      antigravityHomePathsForScanRoot(
-        '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.gemini\\antigravity-cli\\conversation_summaries.db'
-      )
-    ).toEqual(['/home/ada'])
+  it('treats the scanned install\u2019s own home as home, including WSL guest and UNC homes', () => {
+    const wslHomes = antigravityHomePathsForScanRoot(
+      '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.gemini\\antigravity-cli\\conversation_summaries.db'
+    )
+    expect(wslHomes).toEqual(['/home/ada', '\\\\wsl.localhost\\Ubuntu\\home\\ada'])
     expect(
       antigravityHomePathsForScanRoot(
         '\\\\wsl$\\Debian\\home\\ada\\.gemini\\antigravity\\conversation_summaries.db'
       )
-    ).toEqual(['/home/ada'])
+    ).toEqual(['/home/ada', '\\\\wsl$\\Debian\\home\\ada'])
     expect(
       antigravityHomePathsForScanRoot(
         'C:\\Users\\ada\\.gemini\\antigravity-cli\\conversation_summaries.db'
@@ -377,12 +399,18 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
     ).toEqual(['/home/ada'])
     expect(antigravityHomePathsForScanRoot('/tmp/elsewhere.db')).toEqual([])
 
+    expect(antigravityWorkspacePath(['file:///home/ada', 'file:///home/ada/repo'], wslHomes)).toBe(
+      '/home/ada/repo'
+    )
+    expect(antigravityWorkspacePath(['file:///home/ada/repo', 'file:///home/ada'], wslHomes)).toBe(
+      '/home/ada/repo'
+    )
     expect(
-      antigravityWorkspacePath(['file:///home/ada', 'file:///home/ada/repo'], ['/home/ada'])
-    ).toBe('/home/ada/repo')
-    expect(
-      antigravityWorkspacePath(['file:///home/ada/repo', 'file:///home/ada'], ['/home/ada'])
-    ).toBe('/home/ada/repo')
+      antigravityWorkspacePath(
+        ['file://wsl.localhost/Ubuntu/home/ada', 'file://wsl.localhost/Ubuntu/home/ada/repo'],
+        wslHomes
+      )
+    ).toBe('\\\\wsl.localhost\\Ubuntu\\home\\ada\\repo')
 
     // The metadata cache resolves the same rows, so it takes the same homes.
     const metadata = JSON.stringify({
