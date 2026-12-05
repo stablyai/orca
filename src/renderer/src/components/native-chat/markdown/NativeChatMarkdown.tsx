@@ -37,6 +37,7 @@ import {
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
+import { createNativeChatShortcutStoryIdExtension } from './native-chat-shortcut-story-ids'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
@@ -116,12 +117,14 @@ function withFileDestinations(
   const items = createNativeChatItemLinkExtension(
     mentions?.components.span ?? visualExtension?.components.span
   )
+  const storyIds = createNativeChatShortcutStoryIdExtension(items.components.span)
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
       remarkNativeChatFileDestinations,
       ...(mentions?.remarkPlugins ?? []),
-      ...items.remarkPlugins
+      ...items.remarkPlugins,
+      ...storyIds.remarkPlugins
     ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
@@ -132,10 +135,16 @@ function withFileDestinations(
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
-        ...(items.sanitizeAttributes.span ?? [])
+        ...(items.sanitizeAttributes.span ?? []),
+        ...(storyIds.sanitizeAttributes.span ?? [])
       ]
     },
-    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
+    components: {
+      ...visualExtension?.components,
+      ...mentions?.components,
+      ...items.components,
+      ...storyIds.components
+    }
   }
 }
 

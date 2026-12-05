@@ -4,11 +4,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { NativeChatGitHubPeekBody, resolveGitHubPeekLink } from './NativeChatGitHubLinkPeek'
 import { NativeChatWebPeekBody } from './NativeChatWebLinkPeek'
+import { NativeChatShortcutPeekBody } from './NativeChatShortcutLinkPeek'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
 import { previewableWebUrl } from './native-chat-web-link-preview'
 import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
 import { LinkPeekRetryContext, type LinkPeekRetryState } from './link-peek-retry-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
+import { parseShortcutStoryUrl } from '../../../../../../shared/shortcut/shortcut-story-reference'
 
 /** Hover or focus a link to preview it: PRs and issues on its repo's GitHub host, or what a web page says about itself. */
 export function NativeChatLinkPeek({
@@ -41,6 +43,11 @@ export function NativeChatLinkPeek({
   const { githubRepo, githubRoutingAuthorityKey, webPreviews } =
     useContext(NativeChatLinkPeekContext)
   const body = useMemo(() => {
+    // A story link is previewed with the Shortcut token, never fetched as a web page.
+    const shortcut = parseShortcutStoryUrl(href)
+    if (shortcut) {
+      return <NativeChatShortcutPeekBody key={`shortcut:${href}`} reference={shortcut} />
+    }
     const webUrl = webPreviews ? previewableWebUrl(href) : null
     const webBody = webUrl ? (
       <NativeChatWebPeekBody
@@ -94,7 +101,7 @@ export function NativeChatLinkPeek({
   )
 }
 
-function LinkPeekCard({
+export function LinkPeekCard({
   body,
   side,
   retryKey,

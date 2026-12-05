@@ -37,7 +37,7 @@ import {
   commentMarkdownRehypePlugins,
   unknownHtmlAsTextRemarkPlugins
 } from '../../../../shared/markdown/chat-markdown-pipeline'
-import { CommentMarkdownWords } from './CommentMarkdownWords'
+import { fadingSpan } from './comment-markdown-fading-span'
 import {
   MemoizedMarkdown,
   useMarkdownBlocks,
@@ -182,8 +182,8 @@ const CommentMarkdown = React.memo(
       [baseComponents, extension]
     )
     const fadingComponents = React.useMemo(
-      () => ({ ...components, span: CommentMarkdownWords }),
-      [components]
+      () => ({ ...components, span: fadingSpan(extension?.components?.span) }),
+      [components, extension]
     )
     const trackCodeFences = renderCodeBlock !== undefined && variant === 'document'
     const activeRehypePlugins = React.useMemo<MarkdownPlugins>(

@@ -23994,6 +23994,30 @@
         "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
         "loadingProgress": "{{loaded}} of {{total}}",
         "loading": "Loading attachment…"
+      },
+      "shortcutPeek": {
+        "unavailable": "Preview unavailable.",
+        "connectPrompt": "Connect Shortcut in Settings to see this story here.",
+        "connect": "Connect Shortcut",
+        "notFound": "This story was not found.",
+        "otherWorkspace": "This story is in a different Shortcut workspace than the saved token.",
+        "authFailed": "Shortcut rejected the saved token. Update it in Settings.",
+        "typeFeature": "Feature",
+        "typeBug": "Bug",
+        "typeChore": "Chore",
+        "prOpen": "open",
+        "prMerged": "merged",
+        "prClosed": "closed",
+        "blocked": "Blocked",
+        "archived": "{{state}} (archived)",
+        "owners": "Owners",
+        "epic": "Epic",
+        "estimate": "Estimate",
+        "tasks": "Tasks",
+        "tasksDone": "{{done}} of {{total}} done",
+        "pullRequests": "PRs",
+        "comment": "Comment",
+        "open": "Open in Shortcut"
       }
     },
     "tab": {
@@ -25098,6 +25122,14 @@
         "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",
         "serverLoadFailed": "Couldn't load terminal themes from {{host}}.",
         "retry": "Try again"
+      },
+      "integrations": {
+        "search": {
+          "shortcutTitle": "Shortcut integration",
+          "shortcutDescription": "Connect Shortcut with an API token to preview story links and ids in chat.",
+          "shortcutKeyword": "shortcut",
+          "shortcutStoryKeyword": "story"
+        }
       }
     },
     "agentChildRow": {
@@ -25452,6 +25484,25 @@
         "sendNotesToAgent_other": "Send {{count}} notes to an agent",
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
+      }
+    },
+    "integrations": {
+      "shortcut": {
+        "invalidToken": "Shortcut did not accept this token.",
+        "connectFailed": "Could not reach Shortcut.",
+        "disconnectFailed": "Could not remove the saved Shortcut token.",
+        "description": "Hover a Shortcut story link or SC-123 in chat to see its status. Read-only.",
+        "connected": "Connected",
+        "statusFailed": "Status unavailable",
+        "notConnected": "Not connected",
+        "statusFailedDetail": "Could not check whether a token is saved.",
+        "retry": "Retry",
+        "saved": "An API token is saved.",
+        "disconnect": "Disconnect Shortcut",
+        "tokenPlaceholder": "API token",
+        "tokenLabel": "Shortcut API token",
+        "connect": "Connect",
+        "getToken": "Get a token"
       }
     }
   },
