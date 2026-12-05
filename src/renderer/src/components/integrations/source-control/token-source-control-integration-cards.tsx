@@ -195,18 +195,18 @@ export function GiteaIntegrationCard(): React.JSX.Element {
             )
       }
       checking={status === 'checking'}
+      // Connecting saves the server on this client's own runtime, so the focused workspace's
+      // preflight (which may be an unreachable remote) never hides it.
       actions={
-        status === 'checking' || status === 'unavailable' ? null : (
-          <Button
-            variant={configured ? 'outline' : 'default'}
-            size="sm"
-            onClick={() => setConnectOpen(true)}
-          >
-            {hasSavedServers
-              ? t('auto.components.settings.gitea.integration.card.bdcb1e773f', 'Add server')
-              : t('auto.components.settings.gitea.integration.card.9ce5f12a0d', 'Connect Gitea')}
-          </Button>
-        )
+        <Button
+          variant={configured ? 'outline' : 'default'}
+          size="sm"
+          onClick={() => setConnectOpen(true)}
+        >
+          {hasSavedServers
+            ? t('auto.components.settings.gitea.integration.card.bdcb1e773f', 'Add server')
+            : t('auto.components.settings.gitea.integration.card.9ce5f12a0d', 'Connect Gitea')}
+        </Button>
       }
       statusTone={configured ? 'connected' : 'attention'}
       statusLabel={tokenProviderStatusLabel(
