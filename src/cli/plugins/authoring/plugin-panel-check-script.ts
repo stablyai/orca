@@ -55,7 +55,7 @@ for (const { panel, entry, url, fixture } of panels) {
     const result = { panel, entry, elements: 0, issues: [...fixtureIssues], warnings: [] }
     if (scenario) result.scenario = scenario
     stray = []
-    const { persisted, theme, events, ...hostOptions } = options ?? {}
+    const { persisted, theme, events, workspaceId, ...hostOptions } = options ?? {}
     const host = mockHost(hostOptions)
     let worker = null
     if (main) {
@@ -66,7 +66,7 @@ for (const { panel, entry, url, fixture } of panels) {
       }
     }
     try {
-      const mounted = await mount(await import(url), { host, panelId: panel, persisted, theme })
+      const mounted = await mount(await import(url), { host, panelId: panel, persisted, theme, workspaceId })
       for (const { event, payload } of events ?? []) {
         await mounted.emit(event, payload)
       }

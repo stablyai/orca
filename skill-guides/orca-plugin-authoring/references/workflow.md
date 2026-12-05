@@ -179,9 +179,11 @@ export default defineCheck({
 ```
 
 - A scenario takes `mockHost()` options (`results`, `requests`, `storage`, `settings`, `secrets`,
-  `capabilities`), plus `persisted` and `theme` as `mount()` takes them, and `events` delivered in
+  `capabilities`), plus `persisted`, `theme` and `workspaceId` as `mount()` takes them, and `events` delivered in
   order after the first draw. `requests` stubs a name; any other goes to the worker.
 - Add one per state worth seeing: empty, busy, an error answer (`hostError(code)` in `results`).
+  A `scope: "workspace"` panel renders as if no workspace were open unless a scenario gives
+  `workspaceId` (for example `identity:wt1`).
 - Orca itself never loads `*.check.ts`; it may import `orca/testing`.
 
 ### Panels with orca/testing

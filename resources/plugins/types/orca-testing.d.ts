@@ -309,11 +309,14 @@ declare module 'orca/testing' {
     options?: MountWorkerOptions
   ): Promise<TestWorker>
 
-  /** One render `orca plugin check` makes: the host it runs on, persisted values, and Orca events
+  /** One render `orca plugin check` makes: the host it runs on, persisted values, the workspace a
+   *  workspace-scoped panel is told, and Orca events
    *  delivered after it first draws. */
   export type CheckScenario = MockHostOptions & {
     persisted?: MountOptions['persisted']
     theme?: 'light' | 'dark'
+    /** As `mount`'s `workspaceId`: what a `scope: "workspace"` panel reads as `ctx.panel.workspaceId`. */
+    workspaceId?: MountOptions['workspaceId']
     events?: readonly {
       [E in keyof OrcaEvents]: { event: E; payload: OrcaEvents[E] }
     }[keyof OrcaEvents][]
