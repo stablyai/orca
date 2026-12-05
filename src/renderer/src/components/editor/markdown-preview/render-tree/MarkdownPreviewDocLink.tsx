@@ -31,7 +31,6 @@ export function MarkdownPreviewDocLink({
   const t = useTranslate()
   const markdownDocumentIndex = useContext(MarkdownPreviewDocumentIndexContext)
   const resolution = resolveMarkdownDocLink(docLinkTarget, markdownDocumentIndex)
-  const resolvedDocument = resolution.status === 'resolved' ? resolution.document : null
   const title =
     resolution.status === 'ambiguous'
       ? t('auto.components.editor.MarkdownPreview.docLinkAmbiguous', 'Document link is ambiguous')
@@ -39,9 +38,10 @@ export function MarkdownPreviewDocLink({
 
   const handleDocLinkClick = (event: React.MouseEvent<HTMLAnchorElement>): void => {
     event.preventDefault()
-    if (resolvedDocument) {
-      void onOpenDocument(resolvedDocument, {
-        anchor: getMarkdownDocLinkAnchor(docLinkTarget)
+    // Why: a resolved target can be a literal `#` filename, so the anchor is the resolver's heading.
+    if (resolution.status === 'resolved') {
+      void onOpenDocument(resolution.document, {
+        anchor: getMarkdownDocLinkAnchor(resolution.heading)
       })
     }
   }
@@ -51,9 +51,9 @@ export function MarkdownPreviewDocLink({
       {...props}
       href={href}
       className={`${className ?? ''} ${
-        resolvedDocument ? 'markdown-doc-link' : 'markdown-doc-link-broken'
+        resolution.status === 'resolved' ? 'markdown-doc-link' : 'markdown-doc-link-broken'
       }`.trim()}
-      title={resolvedDocument ? undefined : title}
+      title={resolution.status === 'resolved' ? undefined : title}
       onClick={handleDocLinkClick}
     >
       {children}

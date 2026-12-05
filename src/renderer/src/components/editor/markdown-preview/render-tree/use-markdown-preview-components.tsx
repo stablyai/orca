@@ -190,7 +190,6 @@ export function useMarkdownPreviewComponents({
   foundation: Pick<
     MarkdownPreviewFoundation,
     | 'activateMarkdownLink'
-    | 'isDark'
     | 'isMac'
     | 'imageRuntimeContext'
     | 'sourceRoutingWorktreeId'

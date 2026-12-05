@@ -79,7 +79,6 @@ type ComponentsFoundation = Parameters<typeof useMarkdownPreviewComponents>[0]['
 function createFoundation(): ComponentsFoundation {
   return {
     activateMarkdownLink: vi.fn(),
-    isDark: false,
     isMac: false,
     imageRuntimeContext: undefined,
     sourceRoutingWorktreeId: 'wt-1',
