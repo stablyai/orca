@@ -86,10 +86,10 @@ export async function beginSubmissionHandover(
     let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
     if (
       needsHandoff &&
-      rec?.providerSwitchedAt &&
+      rec?.providerSwitchedAtFence !== undefined &&
       (await hasProviderHandoffBeenConsumed(
         ctx.journal,
-        rec.providerSwitchedAt.sequence,
+        rec.providerSwitchedAtFence,
         clientMessageId,
         ctx.fence
       ))
