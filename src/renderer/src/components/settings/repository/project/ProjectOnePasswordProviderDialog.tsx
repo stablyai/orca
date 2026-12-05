@@ -89,7 +89,7 @@ export function ProjectOnePasswordProviderDialog({
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">
-              <OnePasswordBrandIcon className="size-4 text-foreground/80" />
+              <OnePasswordBrandIcon className="size-4.5 text-foreground/85" />
               {initialConfig?.enabled
                 ? t('settings.project.connectors.opTitle', '1Password')
                 : t('settings.project.connectors.connectOpTitle', 'Connect 1Password')}

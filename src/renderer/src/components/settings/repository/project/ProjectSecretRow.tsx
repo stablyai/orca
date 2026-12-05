@@ -93,9 +93,9 @@ export function ProjectSecretRow({
         title={refText || undefined}
       >
         {isAws ? (
-          <AwsBrandIcon className="size-3.5 opacity-80" />
+          <AwsBrandIcon className="h-3.5 w-5 opacity-85" />
         ) : (
-          <OnePasswordBrandIcon className="size-3.5 opacity-80" />
+          <OnePasswordBrandIcon className="size-4 opacity-85" />
         )}
         <span className="truncate">
           {prefix}

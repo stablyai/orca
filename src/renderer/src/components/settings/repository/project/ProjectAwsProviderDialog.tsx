@@ -120,7 +120,7 @@ export function ProjectAwsProviderDialog({
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">
-              <AwsBrandIcon className="size-4 text-foreground/80" />
+              <AwsBrandIcon className="h-4 w-6 text-foreground/85" />
               {initialConfig?.enabled
                 ? t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')
                 : t('settings.project.connectors.connectAwsTitle', 'Connect AWS Secrets Manager')}
