@@ -36,8 +36,11 @@ function useToggleCardProperty(): (property: WorktreeCardProperty, checked: bool
   const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
   return useCallback(
     (property, checked) => {
+      // Why: the project line only draws alongside the display name, so turn it on too.
+      const added: WorktreeCardProperty[] =
+        property === 'project' && checked ? ['project', 'display-name'] : [property]
       const next = checked
-        ? [...worktreeCardProperties, property]
+        ? [...worktreeCardProperties, ...added]
         : worktreeCardProperties.filter((candidate) => candidate !== property)
       getAppStoreState().setWorktreeCardProperties(next)
     },

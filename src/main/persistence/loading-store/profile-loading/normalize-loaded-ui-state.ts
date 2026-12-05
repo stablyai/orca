@@ -104,10 +104,11 @@ export function normalizeLoadedUiState(
       return undefined
     }
     if (hasDefaultedCompactPreset) {
-      // Only legacy presets need rewriting; returning a current one would save on every load.
-      return isCurrentCompactWorktreeCardProperties(rawCardProps)
-        ? undefined
-        : getWorktreeCardModeProperties('Compact')
+      // Profiles saved before the icon property keep Compact's title icon once; later unchecks survive.
+      if (isCurrentCompactWorktreeCardProperties(rawCardProps) || projectCardPropDefaulted) {
+        return undefined
+      }
+      return getWorktreeCardModeProperties('Compact')
     }
     const candidate = needsInlineAgentsMigration
       ? [...rawCardProps, 'inline-agents' as const]
@@ -136,13 +137,15 @@ export function normalizeLoadedUiState(
       hostCardPropDefaulted || jiraCandidate.includes('host')
         ? jiraCandidate
         : [...jiraCandidate, 'host' as const]
+    // Compact cards get the icon (and name) but not the extra project line.
+    const identityBackfill = loadedCompactWorktreeCards
+      ? (['display-name', 'icon'] as const)
+      : (['project', 'display-name', 'icon'] as const)
     const projectCandidate = projectCardPropDefaulted
       ? hostCandidate
       : [
           ...hostCandidate,
-          ...(['project', 'display-name', 'icon'] as const).filter(
-            (property) => !hostCandidate.includes(property)
-          )
+          ...identityBackfill.filter((property) => !hostCandidate.includes(property))
         ]
     const normalized = normalizeWorktreeCardProperties(projectCandidate)
     const changed =

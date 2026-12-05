@@ -10,7 +10,7 @@
     "folder": "ws.kind == 'folder'",
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
     "inlineRepo": "repo != null && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
-    "lineRepo": "place.compactLine && repo != null && !vars.folder",
+    "lineRepo": "place.compactLine && repo != null && !vars.folder && options.show.icon",
     "projectRow": "options.show.project && repo != null && !place.hideRepoBadge && !place.compactLine",
     "showDisplayName": "options.show.displayName || !vars.projectRow",
     "titleIcon": "(vars.pinnedRepo || vars.inlineRepo) && options.show.icon",
@@ -82,13 +82,13 @@
                 { "el": "LineAgentMore", "when": "place.compactLine" },
                 {
                   "el": "Title",
-                  "when": "vars.showDisplayName",
+                  "when": "vars.showDisplayName || ws.isRenaming",
                   "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
                 },
                 {
-                  "el": "Text",
-                  "when": "!vars.showDisplayName",
-                  "props": { "text": "=repo.name", "size": "title", "truncate": true }
+                  "el": "RepoTitle",
+                  "when": "!vars.showDisplayName && !ws.isRenaming",
+                  "props": { "dimWhenRead": "=vars.v1" }
                 },
                 {
                   "el": "RenameError",

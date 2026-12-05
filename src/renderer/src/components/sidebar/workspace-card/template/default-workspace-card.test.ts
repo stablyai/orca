@@ -126,4 +126,30 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  // Hiding the display name leaves the repo name in the title row; renaming must still mount its editor.
+  it('swaps the repo-name fallback for the rename editor while renaming', () => {
+    const facts = {
+      ws: { kind: 'git', title: 'taniwha', name: 'taniwha', branch: 'b', identity: 'b' },
+      repo: { id: 'r', name: 'orca', ssh: false },
+      options: {
+        style: 'classic',
+        show: { ...allShown, project: true, displayName: false },
+        detailsRow: true
+      },
+      links: { count: 0 },
+      ports: { count: 0 },
+      place: {},
+      host: { kind: 'local' }
+    }
+    const read = flatten(compiled.render(facts, null).content)
+    expect(read.some(({ node }) => node.el === 'RepoTitle')).toBe(true)
+    expect(read.some(({ node }) => node.el === 'Title')).toBe(false)
+
+    const editing = flatten(
+      compiled.render({ ...facts, ws: { ...facts.ws, isRenaming: true } }, null).content
+    )
+    expect(editing.some(({ node }) => node.el === 'Title')).toBe(true)
+    expect(editing.some(({ node }) => node.el === 'RepoTitle')).toBe(false)
+  })
 })
