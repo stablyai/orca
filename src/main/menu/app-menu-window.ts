@@ -155,6 +155,43 @@ export function syncAppWindowMenuFocusState(params: {
   }
 }
 
+/** Whether "Move Workspace to New Window" can pop out the focused window's active workspace. */
+export function canMoveWorkspaceToNewWindowFromFocused(params: {
+  readonly ownership:
+    | {
+        activeWorkspaceOf(windowKey: string): WindowWorkspaceRef | null
+        claimsSnapshot(): {
+          readonly claims: readonly {
+            readonly windowKey: string
+            readonly claims: readonly WindowClaim[]
+          }[]
+        }
+      }
+    | undefined
+  readonly focusedWindowKey: string | null
+  readonly focusedWindowKind: string | null
+}): boolean {
+  const { ownership, focusedWindowKey, focusedWindowKind } = params
+  if (!ownership || !focusedWindowKey || focusedWindowKind === 'workspace') {
+    return false
+  }
+  if (focusedWindowKind !== 'bot') {
+    return true
+  }
+  const active = ownership.activeWorkspaceOf(focusedWindowKey)
+  if (!active) {
+    return false
+  }
+  const primary = ownership
+    .claimsSnapshot()
+    .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims[0]
+  return !(
+    primary?.kind === 'bot' &&
+    primary.hostId === active.hostId &&
+    primary.homeWorkspaceKey === active.workspaceKey
+  )
+}
+
 /** Execute "Move Workspace to New Window" and surface refusal feedback instead of silently doing nothing. */
 export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
   readonly ownership:

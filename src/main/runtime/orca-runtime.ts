@@ -231,14 +231,12 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   )
 
   /** Subscribe from first use; returns the release function. */
-  subscribeStructuredAgentAvailability(read: AvailabilityReader): () => void {
-    return this.structuredAgentAvailability.subscribe(read)
-  }
+  subscribeStructuredAgentAvailability = (read: AvailabilityReader): (() => void) =>
+    this.structuredAgentAvailability.subscribe(read)
 
   /** Whether a layout-owning window can show a tab before process creation. */
-  canPublishAgentLaunchTab(): boolean {
-    return Boolean(this.notifier?.publishAgentLaunchTab && this.hasAuthoritativeWindow())
-  }
+  canPublishAgentLaunchTab = (): boolean =>
+    Boolean(this.notifier?.publishAgentLaunchTab && this.hasAuthoritativeWindow())
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
   publishAgentLaunchTab(
@@ -253,7 +251,11 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it. */
   focusLaunchedChatInHostWindow(worktreeId: string, sessionId: string): void {
     const tabId = structuredAgentSessionHostTabId(sessionId)
-    this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, { userInitiated: true })
+    const notifier = this.windowNotifierFor(worktreeId)
+    notifier?.focusEditorTab?.(tabId, worktreeId, { userInitiated: true })
+    if (notifier) {
+      this.windowOwnership.focusSecondaryTabOwner(this.resolveWorkspaceIdentity(worktreeId), tabId)
+    }
   }
 
   /** Retain final verdicts, clear settled ones, and remove withdrawn panes without removing split siblings. */

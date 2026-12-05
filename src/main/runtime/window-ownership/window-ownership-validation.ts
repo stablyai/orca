@@ -8,10 +8,10 @@ import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   isFloatingTerminalWindowClaim,
-  isStage1WindowClaim,
   isTabWindowClaims,
   parseWindowClaim,
   workspaceIdentityOf,
+  type BotWindowClaim,
   type Stage1WindowClaim,
   type WindowClaim,
   type WindowOwnershipView,
@@ -62,6 +62,8 @@ export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
         existingFolderWorkspaces: new Set()
       }),
       hasProject: () => false,
+      hasBot: () => false,
+      isBotHome: () => false,
       findWorkspaceRow: () => ({ exists: false, isArchived: false }),
       getMainActiveWorkspace: () => null,
       getMainActiveRepoId: () => null
@@ -93,14 +95,22 @@ export function normalizeMembershipInput(input: ProjectMembershipInput): {
   return { membershipInput: { ...input, rows }, rows }
 }
 
+export type ClaimableWindowClaim = Stage1WindowClaim | BotWindowClaim
+
 export function initialViewForClaim(
-  claim: Stage1WindowClaim,
+  claim: ClaimableWindowClaim,
   diff: WorkspaceOwnerDiff,
   targetWindowKey: string
 ): WindowOwnershipView {
   if (claim.kind === 'workspace') {
     return {
       activeWorkspace: { hostId: claim.hostId, workspaceKey: claim.workspaceKey },
+      activeRepoId: null
+    }
+  }
+  if (claim.kind === 'bot') {
+    return {
+      activeWorkspace: { hostId: claim.hostId, workspaceKey: claim.homeWorkspaceKey },
       activeRepoId: null
     }
   }
@@ -119,11 +129,13 @@ export function initialViewForClaim(
 
 export function workspacesInDiff(
   diff: WorkspaceOwnerDiff,
-  claim: Stage1WindowClaim
+  claim: ClaimableWindowClaim
 ): WorkspaceIdentity[] {
   const set = new Set<WorkspaceIdentity>(diff.changes.map((c) => c.workspace))
   if (claim.kind === 'workspace') {
     set.add(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+  } else if (claim.kind === 'bot') {
+    set.add(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
   }
   return [...set]
 }
@@ -133,7 +145,7 @@ export function validateWindowClaimRequest(
   ports: WindowOwnershipPorts,
   item: WindowClaim,
   target: ClaimTarget
-): { ok: true; claim: Stage1WindowClaim } | { ok: false; code: ClaimRefusalCode } {
+): { ok: true; claim: ClaimableWindowClaim } | { ok: false; code: ClaimRefusalCode } {
   if (item.kind === 'group') {
     return { ok: false, code: 'group_unsupported' }
   }
@@ -141,7 +153,7 @@ export function validateWindowClaimRequest(
     return { ok: false, code: 'folder_project_unsupported' }
   }
   const normalized = parseWindowClaim(item)
-  if (!normalized || !isStage1WindowClaim(normalized)) {
+  if (!normalized || normalized.kind === 'group') {
     return { ok: false, code: 'item_not_found' }
   }
   const isFloatingClaim = isFloatingTerminalWindowClaim(normalized)
@@ -181,6 +193,48 @@ export function validateWindowClaimRequest(
       ? { ok: true, claim: normalized }
       : { ok: false, code: 'item_not_found' }
   }
+  if (normalized.kind === 'bot') {
+    const homeId = workspaceIdentityOf(normalized.hostId, normalized.homeWorkspaceKey)
+    for (const claims of claimsByWindow.values()) {
+      if (
+        claims.some(
+          (claim) =>
+            claim.kind === 'workspace' &&
+            workspaceIdentityOf(claim.hostId, claim.workspaceKey) === homeId
+        )
+      ) {
+        return { ok: false, code: 'invalid_target' }
+      }
+    }
+    if (
+      ports.catalog.hasBot &&
+      !ports.catalog.hasBot(normalized.hostId, normalized.homeWorkspaceKey, normalized.botId)
+    ) {
+      return { ok: false, code: 'item_not_found' }
+    }
+    const row = ports.catalog.findWorkspaceRow(normalized.hostId, normalized.homeWorkspaceKey)
+    if (row.exists && row.isArchived) {
+      return { ok: false, code: 'workspace_archived' }
+    }
+    if (normalized.hostId === LOCAL_EXECUTION_HOST_ID && !row.exists) {
+      return { ok: false, code: 'item_not_found' }
+    }
+    return { ok: true, claim: normalized }
+  }
+  const wsId = workspaceIdentityOf(normalized.hostId, normalized.workspaceKey)
+  for (const claims of claimsByWindow.values()) {
+    if (
+      claims.some(
+        (claim) =>
+          claim.kind === 'bot' && workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey) === wsId
+      )
+    ) {
+      return { ok: false, code: 'invalid_target' }
+    }
+  }
+  if (ports.catalog.isBotHome?.(normalized.hostId, normalized.workspaceKey)) {
+    return { ok: false, code: 'invalid_target' }
+  }
   const row = ports.catalog.findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
   if (!row.exists) {
     return { ok: false, code: 'item_not_found' }
@@ -188,7 +242,7 @@ export function validateWindowClaimRequest(
   if (row.isArchived) {
     return { ok: false, code: 'workspace_archived' }
   }
-  const claimWithInstance: Stage1WindowClaim =
+  const claimWithInstance: ClaimableWindowClaim =
     normalized.instanceId === undefined && row.instanceId !== undefined
       ? { ...normalized, instanceId: row.instanceId }
       : normalized

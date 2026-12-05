@@ -19,7 +19,13 @@ function buildWindowClaimSchema() {
     workspaceKey: z.string().min(1),
     groupId: z.string().min(1)
   })
-  return z.discriminatedUnion('kind', [ProjectClaim, WorkspaceClaim, GroupClaim])
+  const BotClaim = z.object({
+    kind: z.literal('bot'),
+    hostId: z.string().min(1),
+    homeWorkspaceKey: z.string().min(1),
+    botId: z.string().min(1)
+  })
+  return z.discriminatedUnion('kind', [ProjectClaim, WorkspaceClaim, GroupClaim, BotClaim])
 }
 
 // `window.claim` also takes one tab: it pops out into a tab window, or moves into a window of its workspace.

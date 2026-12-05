@@ -157,7 +157,7 @@ export type WindowOwnershipListResult = {
 }
 
 export type WindowMoveDestination = {
-  readonly kind: 'main' | 'project' | 'workspace'
+  readonly kind: 'main' | 'project' | 'bot' | 'workspace'
   readonly windowKey: string
   readonly label: string
   readonly action: 'release'

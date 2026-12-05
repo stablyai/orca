@@ -1,10 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { RuntimeClientEvent } from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
+  type WindowClaims,
   type WorkspaceIdentity
 } from '../../shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import {
+  installBotWindowTitleNeedsYouSync,
+  type BotWindowTitleNeedsYouRuntime
+} from './bot-window-title-needs-you'
 import {
   WindowTitleStatusCoordinator,
   classifyAgentPayloadTitleStatus,
@@ -140,5 +147,107 @@ describe('WindowTitleStatusCoordinator (W25)', () => {
     coordinator.invalidateBaseTitles()
     expect(getAllBaseTitlesCalls).toBe(2)
     expect(titles.get(WIN_B)).toBe('acme-renamed — Orca')
+  })
+})
+
+describe('bot window Needs-you title sync (REVIEW-57707)', () => {
+  it('never puts a bot Needs-you glyph on main when no bot window is open, and scopes it to the bot window across pop-out and move-back', () => {
+    const BOT_HOME = folderWorkspaceKey('bot-home-1')
+    const BOT_HOME_ID = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, BOT_HOME)
+    const WIN_BOT = 'win-bot'
+    let botWindowOpen = false
+    let botsEnabled = true
+    const titles = new Map<string, string>()
+    const clientListeners = new Set<(event: RuntimeClientEvent) => void>()
+    const needsYouCounts = vi.fn(async () => ({ counts: { 'bot-1': 2 }, at: 1 }))
+
+    const coordinator = new WindowTitleStatusCoordinator({
+      ownerOf: (ws) => (botWindowOpen && ws === BOT_HOME_ID ? WIN_BOT : MAIN_WINDOW_KEY),
+      listFullWindowKeys: () => (botWindowOpen ? [MAIN_WINDOW_KEY, WIN_BOT] : [MAIN_WINDOW_KEY]),
+      getBaseTitle: (key) => (key === MAIN_WINDOW_KEY ? 'Orca' : 'Layout owner — Orca'),
+      setWindowTitle: (key, title) => titles.set(key, title)
+    })
+
+    const currentClaims = (): WindowClaims[] =>
+      botWindowOpen
+        ? [
+            {
+              windowKey: WIN_BOT,
+              claims: [
+                {
+                  kind: 'bot',
+                  hostId: LOCAL_EXECUTION_HOST_ID,
+                  homeWorkspaceKey: BOT_HOME,
+                  botId: 'bot-1'
+                }
+              ]
+            }
+          ]
+        : []
+
+    const fakeRuntime: BotWindowTitleNeedsYouRuntime = {
+      bots: {
+        enabled: () => botsEnabled,
+        list: () => [{ id: 'bot-1', folderWorkspaceId: 'bot-home-1' }]
+      },
+      botItems: { needsYouCounts },
+      onBotsWritten: () => () => {},
+      onClientEvent: (listener: (event: RuntimeClientEvent) => void) => {
+        clientListeners.add(listener)
+        return () => clientListeners.delete(listener)
+      },
+      windowOwnership: {
+        claimsSnapshot: () => ({
+          version: 1,
+          claims: currentClaims(),
+          ownerByWorkspace: {},
+          ownerByGroup: {}
+        }),
+        ownerOf: (ws: WorkspaceIdentity) =>
+          botWindowOpen && ws === BOT_HOME_ID ? WIN_BOT : MAIN_WINDOW_KEY,
+        hasSecondaryClaims: () => botWindowOpen
+      }
+    }
+
+    const sync = installBotWindowTitleNeedsYouSync(fakeRuntime, coordinator)
+    coordinator.invalidateBaseTitles()
+    expect(titles.get(MAIN_WINDOW_KEY)).toBe('Orca')
+    expect(needsYouCounts).not.toHaveBeenCalled()
+
+    // Single-window mode: a botsChanged Needs-you count must NOT put a lasting dot on main.
+    for (const listener of clientListeners) {
+      listener({
+        type: 'botsChanged',
+        kinds: ['items'],
+        needsYou: { counts: { 'bot-1': 2 }, at: 10 }
+      })
+    }
+    expect(titles.get(MAIN_WINDOW_KEY)).toBe('Orca')
+
+    // Popping out the bot window applies the cached count to the bot window only.
+    botWindowOpen = true
+    sync.syncOnOwnershipChanged()
+    coordinator.invalidateBaseTitles()
+    expect(titles.get(MAIN_WINDOW_KEY)).toBe('Orca')
+    expect(titles.get(WIN_BOT)).toBe('● Layout owner — Orca')
+
+    // Closing the bot window clears the glyph before main syncs so main stays plain 'Orca'.
+    botWindowOpen = false
+    sync.syncOnOwnershipChanged()
+    coordinator.invalidateBaseTitles()
+    expect(titles.get(MAIN_WINDOW_KEY)).toBe('Orca')
+
+    // Turning bots off while a bot window is open clears its glyph immediately.
+    botWindowOpen = true
+    sync.syncOnOwnershipChanged()
+    coordinator.invalidateBaseTitles()
+    expect(titles.get(WIN_BOT)).toBe('● Layout owner — Orca')
+    botsEnabled = false
+    for (const listener of clientListeners) {
+      listener({ type: 'settingsChanged', keys: ['botsEnabled'] })
+    }
+    expect(titles.get(WIN_BOT)).toBe('Layout owner — Orca')
+
+    sync.dispose()
   })
 })

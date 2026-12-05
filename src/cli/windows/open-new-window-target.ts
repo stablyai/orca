@@ -1,11 +1,16 @@
 import path from 'node:path'
+import type { Bot } from '../../shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
-import type { Stage1WindowClaim } from '../../shared/window-ownership/window-claims'
-import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import type { BotWindowClaim, Stage1WindowClaim } from '../../shared/window-ownership/window-claims'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../shared/workspace/identity/workspace-scope'
 import type {
   RuntimeRepoList,
   RuntimeWorktreeListResult,
@@ -13,7 +18,7 @@ import type {
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
-import type { RuntimeClient } from '../runtime/client'
+import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeWorktreeSelectorForCaller } from '../workspace-selection/workspace-selector'
 import {
@@ -57,29 +62,98 @@ async function tryResolveWorktreeShow(
   }
 }
 
+function matchBots(bots: readonly Bot[], selector: string): Bot[] {
+  const trimmed = selector.trim()
+  if (trimmed.startsWith('id:')) {
+    const id = trimmed.slice('id:'.length)
+    return bots.filter((bot) => bot.id === id)
+  }
+  const stripped = trimmed.startsWith('name:') ? trimmed.slice('name:'.length) : trimmed
+  if (!trimmed.startsWith('name:')) {
+    const byId = bots.filter((bot) => bot.id === stripped)
+    if (byId.length > 0) {
+      return byId
+    }
+  }
+  const normalized = normalizeTypedName(stripped)
+  return bots.filter((bot) => normalizeTypedName(bot.name) === normalized)
+}
+
 export async function resolveOpenNewWindowClaim(params: {
   readonly flags: Map<string, string | boolean>
   readonly client: RuntimeClient
   readonly cwd: string
-}): Promise<{ readonly claim: Stage1WindowClaim; readonly label: string }> {
+}): Promise<{ readonly claim: Stage1WindowClaim | BotWindowClaim; readonly label: string }> {
   const { flags, client, cwd } = params
   const explicitProject = getOptionalStringFlag(flags, 'project')
   const explicitWorktree = getOptionalStringFlag(flags, 'worktree')
+  const explicitBot = getOptionalStringFlag(flags, 'bot')
   const positionalTarget = getOptionalStringFlag(flags, 'target')
   const hostTarget = await resolveHostFlagTarget(flags, client)
   const hostFilter: ExecutionHostId | null = hostTarget?.id ?? null
 
-  if (explicitProject && explicitWorktree) {
+  const explicitTargetCount = [explicitProject, explicitWorktree, explicitBot].filter(
+    Boolean
+  ).length
+  if (explicitTargetCount > 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Pass either --project or --worktree, not both.'
+      'Pass only one of --project, --worktree, or --bot.'
     )
   }
-  if (positionalTarget && (explicitProject || explicitWorktree)) {
+  if (positionalTarget && explicitTargetCount > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Pass a positional <project|workspace> or --project/--worktree, not both.'
+      'Pass a positional <project|workspace> or one of --project/--worktree/--bot, not both.'
     )
+  }
+
+  if (explicitBot) {
+    if (hostTarget?.kind === 'ssh') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Bots run on this machine or a paired Orca server, not SSH targets.'
+      )
+    }
+    if (client.isRemote && !hostTarget) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass --host <host> when using --new-window --bot with a remote environment; desktop windows open on this machine.'
+      )
+    }
+    const claimHostId: ExecutionHostId =
+      hostTarget?.kind === 'runtime' ? hostTarget.id : LOCAL_EXECUTION_HOST_ID
+    const botsClient =
+      hostTarget?.kind === 'runtime'
+        ? new RuntimeClient(client.userDataPath, undefined, null, hostTarget.environmentId)
+        : client
+    const { bots, botsEnabled } = (
+      await botsClient.call<{ bots: Bot[]; botsEnabled?: boolean }>('bots.list')
+    ).result
+    if (botsEnabled === false) {
+      throw new RuntimeClientError('invalid_argument', 'Bots are turned off in Settings.')
+    }
+    const matched = matchBots(bots, explicitBot)
+    if (matched.length === 0) {
+      throw new RuntimeClientError('selector_not_found', `Bot not found: ${explicitBot}`)
+    }
+    if (matched.length > 1) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Ambiguous bot "${explicitBot}": matched ${matched.length} bots. Pass the bot id.`,
+        { matches: matched.map((bot) => ({ id: bot.id, name: bot.name })) }
+      )
+    }
+    const bot = matched[0]
+    return {
+      claim: {
+        kind: 'bot',
+        hostId: claimHostId,
+        homeWorkspaceKey: folderWorkspaceKey(bot.folderWorkspaceId),
+        botId: bot.id
+      },
+      label: bot.name
+    }
   }
 
   if (explicitProject) {
@@ -113,7 +187,7 @@ export async function resolveOpenNewWindowClaim(params: {
   if (!positionalTarget) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Pass a project or workspace to open in a new window. Usage: orca open --new-window <project|workspace>'
+      'Pass a project, workspace, or --bot to open in a new window. Usage: orca open --new-window [<project|workspace> | --bot <bot>]'
     )
   }
 

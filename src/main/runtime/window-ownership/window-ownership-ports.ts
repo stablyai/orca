@@ -31,7 +31,7 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
 export type OpenOwnedWindowRequest = {
-  readonly kind: 'project' | 'workspace' | 'tab'
+  readonly kind: 'project' | 'bot' | 'workspace' | 'tab'
   readonly windowKey: string
   readonly primaryClaim: WindowClaim
   readonly bounds?: WindowBoundsRect | null
@@ -115,6 +115,8 @@ export type WindowOwnershipCatalogPort = {
   getMembershipInput(): ProjectMembershipInput
   getRestoreCatalogSnapshot(): RestoreCatalogSnapshot
   hasProject(hostId: ExecutionHostId, repoId: string): boolean
+  hasBot?(hostId: ExecutionHostId, homeWorkspaceKey: string, botId: string): boolean
+  isBotHome?(hostId: ExecutionHostId, workspaceKey: string): boolean
   findWorkspaceRow(
     hostId: ExecutionHostId,
     workspaceKey: string

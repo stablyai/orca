@@ -111,14 +111,19 @@ export class WindowOwnershipState {
     return this.applied.size > 0 || this.appliedGroups.size > 0
   }
 
-  hasMembershipClaims(): boolean {
+  private hasClaimKind(match: (claim: WindowClaim) => boolean): boolean {
     for (const claims of this.claimsByWindow.values()) {
-      if (claims.some((claim) => claim.kind === 'project' || claim.kind === 'bot')) {
+      if (claims.some(match)) {
         return true
       }
     }
     return false
   }
+
+  hasProjectClaims = (): boolean => this.hasClaimKind((claim) => claim.kind === 'project')
+  hasBotClaims = (): boolean => this.hasClaimKind((claim) => claim.kind === 'bot')
+  hasMembershipClaims = (): boolean =>
+    this.hasClaimKind((claim) => claim.kind === 'project' || claim.kind === 'bot')
 
   isTransferring(ws: WorkspaceIdentity): boolean {
     return this.transferLocks.isLocked(ws)

@@ -3,6 +3,7 @@ import {
   resolveWorkspaceMembershipRoots
 } from '../../../shared/window-ownership/project-membership-roots'
 import {
+  dropAllBotClaims,
   dropClaimsForItemGone,
   pruneStaleClaimsForRows,
   releaseWindowClaims,
@@ -197,6 +198,24 @@ export async function runItemGoneMutation(params: {
     state,
     ports,
     mutate: (current) => dropClaimsForItemGone(current, item),
+    reason: 'item-gone',
+    quiesceTimeoutMs
+  })
+}
+
+export async function runDropAllBotClaimsMutation(params: {
+  readonly state: WindowOwnershipState
+  readonly ports: WindowOwnershipPorts
+  readonly quiesceTimeoutMs: number
+}): Promise<void> {
+  const { state, ports, quiesceTimeoutMs } = params
+  if (!state.hasBotClaims()) {
+    return
+  }
+  await executeClaimMutationReconcile({
+    state,
+    ports,
+    mutate: (current) => dropAllBotClaims(current),
     reason: 'item-gone',
     quiesceTimeoutMs
   })

@@ -17,6 +17,10 @@ import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/wor
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-stream'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
+import {
+  prunePendingWorktreesForItemGone,
+  watchBotsDisabledForOwnership
+} from './runtime-window-ownership-bot-catalog'
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -72,7 +76,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           await this.listResolvedWorktrees()
         },
         getPendingCreatedWorktrees: () => this.pendingCreatedWorktrees,
-        getOwnInstallationId: () => this.ownStoreInstallationId
+        getOwnInstallationId: () => this.ownStoreInstallationId,
+        areBotsEnabled: () => this.bots.enabled(),
+        getPairedBotRosters: () => this.pairedBotRosters.lastRead()
       })
     })
     for (const pty of this.ptysById.values()) {
@@ -144,16 +150,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         this.windowOwnership.scheduleMembershipReconcile()
       )
       const unsubGone = onOwnershipItemGone((event) => {
-        if (event.kind === 'workspace') {
-          this.pendingCreatedWorktrees.delete(workspaceIdentityOf(event.hostId, event.workspaceKey))
-        } else if (event.kind === 'project') {
-          for (const [identity, wt] of this.pendingCreatedWorktrees) {
-            if (wt.hostId === event.hostId && wt.repoId === event.repoId) {
-              this.pendingCreatedWorktrees.delete(identity)
-            }
-          }
-        }
+        prunePendingWorktreesForItemGone(this.pendingCreatedWorktrees, event)
         this.windowOwnership.itemGone(event)
+      })
+      const unsubBotsOff = watchBotsDisabledForOwnership({
+        onClientEvent: (listener, options) => this.onClientEvent(listener, options),
+        isBotsEnabled: () => this.bots.enabled(),
+        onBotsDisabled: () => {
+          void this.windowOwnership.dropAllBotClaims()
+        }
       })
       // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(() =>
@@ -163,6 +168,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         unsubRows?.()
         unsubPaired?.()
         unsubGone()
+        unsubBotsOff()
         unsubLayout()
       }
     })

@@ -8,6 +8,7 @@ import {
 } from '../../menu/register-app-menu'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import {
+  canMoveWorkspaceToNewWindowFromFocused,
   executeMoveWorkspaceToNewWindowFromMenu,
   syncAppWindowMenuFocusState,
   type AppWindowMenuItemState,
@@ -45,9 +46,12 @@ let windowMenuRegistryWired = false
 const focusListenersByWebContentsId = new Map<number, () => void>()
 
 function canMoveFocusedWorkspaceToNewWindow(): boolean {
-  const ownership = state.core.runtime?.windowOwnership
   const focusedFull = focusedFullWindow()
-  return ownership !== undefined && focusedFull !== null && focusedFull.kind !== 'workspace'
+  return canMoveWorkspaceToNewWindowFromFocused({
+    ownership: state.core.runtime?.windowOwnership,
+    focusedWindowKey: focusedFull?.windowKey ?? null,
+    focusedWindowKind: focusedFull?.kind ?? null
+  })
 }
 
 function canMoveFocusedTabToNewWindow(): boolean {
