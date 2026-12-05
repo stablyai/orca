@@ -308,9 +308,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     )
   }
 
-  stoppedAcquisition = (
-    sessionId: string
-  ): StructuredAgentSessionAcquisitionReceipt | undefined => {
+  stoppedAcquisition = (sessionId: string) => {
     const route = this.routes.get(sessionId)
     return route?.state === 'stopped' || route?.state === 'kill-delivered'
       ? route.acquisition
