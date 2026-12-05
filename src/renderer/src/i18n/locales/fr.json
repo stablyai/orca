@@ -27707,7 +27707,8 @@
     "sameAsTextDefault": "Identique au modèle par défaut · {{value0}}",
     "effortDefault": "Par défaut",
     "chatChoicesNote": "Les choix de modèle ou d’effort de {{agent}} sans option CLI s’appliquent aux chats.",
-    "composedChoicesNote": "Les choix d’effort et de vitesse de {{agent}} sont inclus dans l’argument du modèle."
+    "composedChoicesNote": "Les choix d’effort et de vitesse de {{agent}} sont inclus dans l’argument du modèle.",
+    "useAgentDefaults": "Utiliser les réglages par défaut de {{agent}}"
   },
   "wslMove": {
     "entry": {

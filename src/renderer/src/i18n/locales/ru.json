@@ -31838,7 +31838,8 @@
     "sameAsTextDefault": "Как по умолчанию · {{value0}}",
     "effortDefault": "По умолчанию",
     "chatChoicesNote": "Выбор модели или уровня усилий {{agent}} без флага CLI применяется к чатам.",
-    "composedChoicesNote": "Выбранные уровень усилий и скорость {{agent}} включаются в аргумент модели."
+    "composedChoicesNote": "Выбранные уровень усилий и скорость {{agent}} включаются в аргумент модели.",
+    "useAgentDefaults": "Использовать настройки {{agent}} по умолчанию"
   },
   "checks": {
     "gitlabAllowedFailure": "Допускается сбой",

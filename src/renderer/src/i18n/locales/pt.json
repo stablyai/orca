@@ -27674,7 +27674,8 @@
     "noChat": "Sem chat para {{agent}}",
     "noTerminal": "Sem terminal para {{agent}}",
     "openAsChat": "Abrir como chat",
-    "openAsTerminal": "Abrir como terminal"
+    "openAsTerminal": "Abrir como terminal",
+    "useAgentDefaults": "Usar os padrões do {{agent}}"
   },
   "wslMove": {
     "entry": {

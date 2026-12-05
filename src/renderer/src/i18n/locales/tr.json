@@ -31245,7 +31245,8 @@
     "noChat": "{{agent}} için sohbet yok",
     "noTerminal": "{{agent}} için terminal yok",
     "openAsChat": "Sohbet olarak aç",
-    "openAsTerminal": "Terminal olarak aç"
+    "openAsTerminal": "Terminal olarak aç",
+    "useAgentDefaults": "{{agent}} varsayılanlarını kullan"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",

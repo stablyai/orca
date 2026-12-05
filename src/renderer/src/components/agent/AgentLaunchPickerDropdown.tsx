@@ -14,6 +14,7 @@ import {
 } from './AgentPickerAgentRail'
 import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
 import { useAgentPickerSetup } from './agent-launch-picker-drafts'
+import { agentPickerLacksModelRows } from './agent-launch-picker-model-rows'
 import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import {
@@ -52,7 +53,8 @@ type AgentLaunchPickerDropdownProps = {
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
   selectAgentOnTab?: boolean
-  /** With selectAgentOnTab: an agent tab only shows that agent's models; a model pick switches. */
+  /** With selectAgentOnTab: another agent's tab only shows its models (or, with none, a defaults
+   *  row), so the form gets the agent with a model pick. */
   browseAgentTabs?: boolean
   initialQuery?: string
   searchInputRef?: Ref<HTMLInputElement>
@@ -206,6 +208,7 @@ function AgentLaunchPickerPane({
   draftScope,
   disabled,
   selectAgentOnTab,
+  browseAgentTabs,
   initialQuery,
   searchInputRef,
   choices,
@@ -226,6 +229,7 @@ function AgentLaunchPickerPane({
   frame: (search: ReactNode) => ReactNode
   searchSlot: HTMLElement | null
 }) {
+  const t = useTranslate()
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
   const setup = useAgentPickerSetup({
@@ -314,6 +318,20 @@ function AgentLaunchPickerPane({
     return frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
+  // Browsing an agent with no model to pick, its defaults are the pick.
+  const defaultsChoice: AgentPickerChoice | undefined =
+    browseAgentTabs && !current && agentPickerLacksModelRows(entry)
+      ? {
+          id: 'agent-defaults',
+          label: t('agentPicker.useAgentDefaults', 'Use {{agent}} defaults', {
+            agent: entry.label
+          }),
+          onSelect: () => {
+            onPick(entry.agent)
+            onClose()
+          }
+        }
+      : undefined
   return (
     <AgentLaunchSetupPanel
       entry={entry}
@@ -332,7 +350,7 @@ function AgentLaunchPickerPane({
         current: agent ? { agent, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
-        choices,
+        choices: defaultsChoice ? [defaultsChoice, ...(choices ?? [])] : choices,
         searchChoices: [...(leadingChoices ?? []), ...(blankTerminal ? [blankTerminal] : [])]
       }}
       onDraftChange={(draft, edit) => {

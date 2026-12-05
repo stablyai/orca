@@ -111,7 +111,8 @@ export const AgentLaunchPicker = memo(
     setupDisabled?: boolean
     /** Apply agent tabs directly and omit the launch surface footer. */
     selectAgentOnTab?: boolean
-    /** With selectAgentOnTab: an agent tab only shows that agent's models; a model pick switches. */
+    /** With selectAgentOnTab: another agent's tab only shows its models (or, with none, a defaults
+     *  row), so the form gets the agent with a model pick. */
     browseAgentTabs?: boolean
     portalContainer?: HTMLElement | null
     emptyLabel?: string
