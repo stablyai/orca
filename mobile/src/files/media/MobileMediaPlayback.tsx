@@ -39,6 +39,8 @@ export function MobileMediaPlayback({ uri, mimeType, title }: MobileMediaPlaybac
   const props = {
     src: uri,
     controls: true,
+    // The shell drops WebView downloads, so Chromium's Download menu item would do nothing.
+    controlsList: 'nodownload',
     preload: 'metadata',
     'aria-label': title,
     ref: (element: HTMLMediaElement | null): void => {
