@@ -139,16 +139,15 @@ export async function beginSubmissionHandover(
     throw error
   }
   let baselineCaptured = false
-  const captureBaselineOnce = async (): Promise<void> => {
-    if (baselineCaptured || isSignalAborted(attempt?.signal) || !ownsChild()) {
+  const ensurePreDispatchBaseline = async (allowSnapshot: boolean): Promise<void> => {
+    if (isSignalAborted(attempt?.signal) || !ownsChild()) {
       return
     }
-    baselineCaptured = true
-    await ctx.captureTurnBaseline?.(
-      clientMessageId,
-      attempt?.signal,
-      body.origin === 'automation-run'
-    )
+    const shouldSnapshot = allowSnapshot && !baselineCaptured && body.origin !== 'automation-run'
+    await ctx.captureTurnBaseline?.(clientMessageId, attempt?.signal, !shouldSnapshot)
+    if (shouldSnapshot && !isSignalAborted(attempt?.signal)) {
+      baselineCaptured = true
+    }
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
@@ -160,7 +159,9 @@ export async function beginSubmissionHandover(
     })
     await loadProviderHandoff()
     await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
-    await captureBaselineOnce()
+    if (!baselineCaptured) {
+      await ensurePreDispatchBaseline(true)
+    }
     return outgoing()
   }
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
@@ -188,8 +189,14 @@ export async function beginSubmissionHandover(
               )
               if (attempt?.signal.aborted !== true && ownsChild()) {
                 await rideAlong.prepareCatchUp(attempt?.signal)
-                if (turnScope.kind === 'thread') {
-                  await captureBaselineOnce()
+                await ensurePreDispatchBaseline(turnScope.kind === 'thread')
+                if (
+                  !isSignalAborted(attempt?.signal) &&
+                  ownsChild() &&
+                  ctx.continueInput &&
+                  (await ctx.accountRefreshDue?.(attempt?.signal))
+                ) {
+                  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'account')
                 }
               }
               unwritten = attempt?.signal.aborted === true

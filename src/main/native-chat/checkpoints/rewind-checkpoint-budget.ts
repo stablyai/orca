@@ -93,89 +93,13 @@ export function combineCheckpointSignals(
   }
 }
 
-export class WorkspaceLockMap {
-  private readonly locks = new Map<string, Promise<unknown>>()
-  private readonly activeRestores = new Map<string, number>()
-
-  hasActiveRestore(): boolean {
-    return this.activeRestores.size > 0
-  }
-
-  async waitForActiveRestore(
-    cwd: string,
-    wslDistro: string | null,
-    signal?: AbortSignal
-  ): Promise<void> {
-    if (this.activeRestores.size === 0 || signal?.aborted) {
-      return
-    }
-    if (!this.activeRestores.has(workspaceLockKey(cwd, wslDistro))) {
-      return
-    }
-    await this.run(cwd, wslDistro, async () => {}, signal).catch(() => {})
-  }
-
-  async runRestore<T>(cwd: string, wslDistro: string | null, task: () => Promise<T>): Promise<T> {
-    const key = workspaceLockKey(cwd, wslDistro)
-    this.activeRestores.set(key, (this.activeRestores.get(key) ?? 0) + 1)
-    try {
-      return await this.run(cwd, wslDistro, task)
-    } finally {
-      const remaining = (this.activeRestores.get(key) ?? 1) - 1
-      if (remaining <= 0) {
-        this.activeRestores.delete(key)
-      } else {
-        this.activeRestores.set(key, remaining)
-      }
-    }
-  }
-
-  run<T>(
-    cwd: string,
-    wslDistro: string | null,
-    task: () => Promise<T>,
-    waitSignal?: AbortSignal
-  ): Promise<T> {
-    const key = workspaceLockKey(cwd, wslDistro)
-    const previous = this.locks.get(key) ?? Promise.resolve()
-    const runTask = () => {
-      if (waitSignal?.aborted) {
-        return Promise.reject(waitSignal.reason ?? new Error('aborted'))
-      }
-      return task()
-    }
-    const current = previous.then(runTask, runTask)
-    const settled = current
-      .catch(() => {})
-      .finally(() => {
-        if (this.locks.get(key) === settled) {
-          this.locks.delete(key)
-        }
-      })
-    this.locks.set(key, settled)
-    if (!waitSignal) {
-      return current
-    }
-    return new Promise<T>((resolve, reject) => {
-      const onAbort = () => reject(waitSignal.reason ?? new Error('aborted'))
-      if (waitSignal.aborted) {
-        onAbort()
-        return
-      }
-      waitSignal.addEventListener('abort', onAbort, { once: true })
-      current.then(
-        (value) => {
-          waitSignal.removeEventListener('abort', onAbort)
-          resolve(value)
-        },
-        (error) => {
-          waitSignal.removeEventListener('abort', onAbort)
-          reject(error)
-        }
-      )
-    })
-  }
-}
+export {
+  normalizeWorkspaceWslDistro,
+  resolveWorkspaceScope,
+  WorkspaceLockMap,
+  workspaceScopesOverlap,
+  type WorkspaceScope
+} from './rewind-checkpoint-workspace-fence'
 
 export class CheckpointTimeoutTracker {
   private readonly streaks = new Map<string, { count: number; lastAt: number }>()

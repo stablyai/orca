@@ -18,6 +18,7 @@ import { moveChatsToSelectedAccount } from '../structured-agent-session-saved-ac
 import { readAgentAccountSwitchFrame } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
@@ -686,4 +687,123 @@ it('re-checks the selected account at handover when a switch lands after prepare
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
   expect(delivered![0].fence).toBe(chat.child()!.fence)
   expect(delivered![0].fence).not.toBe(oldChild.fence)
+})
+
+it('re-checks the selected account after pre-dispatch checkpoint capture when a switch lands during capture', async () => {
+  const chat = await idleClaudeChat()
+  const oldChild = chat.child()!
+  const starts = chat.rig.starts.mock.calls.length
+  const dispatchesBefore = chat.rig.dispatch.mock.calls.length
+
+  const captureEntered = Promise.withResolvers<void>()
+  const releaseCapture = Promise.withResolvers<void>()
+  let holdOnce = true
+  chat.rig.host.deps.resolveWorkspacePath = async () => {
+    if (holdOnce) {
+      holdOnce = false
+      captureEntered.resolve()
+      await releaseCapture.promise
+    }
+    return ''
+  }
+
+  const sent = chat.rig.send('Switch during checkpoint capture')
+  await captureEntered.promise
+  chat.select('/homes/b')
+  const move = chat.moveChats()
+  releaseCapture.resolve()
+
+  expect(await sent.result).toMatchObject({ ok: true })
+  await move
+  await eventually(() =>
+    expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(1)
+  )
+
+  const [delivered] = chat.rig.dispatch.mock.calls.slice(dispatchesBefore)
+  expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()).not.toBe(oldChild)
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+  expect(delivered![0].fence).toBe(chat.child()!.fence)
+  expect(delivered![0].fence).not.toBe(oldChild.fence)
+})
+
+it('re-checks the selected account at final admission right before enqueue when a switch lands after capture', async () => {
+  const chat = await idleClaudeChat()
+  const oldChild = chat.child()!
+  const starts = chat.rig.starts.mock.calls.length
+  const dispatchesBefore = chat.rig.dispatch.mock.calls.length
+  const admittedFences: number[] = []
+  let switchedBeforeAdmission = false
+
+  chat.rig.dispatch.mockImplementation(async (input) => {
+    if (!switchedBeforeAdmission) {
+      switchedBeforeAdmission = true
+      chat.select('/homes/b')
+      await chat.moveChats()
+    }
+    const admission = await input.admitFreshInput?.(
+      () => ({ kind: 'sent', response: Promise.resolve() }),
+      input.signal,
+      'steer'
+    )
+    if (admission && admission.kind !== 'sent') {
+      throw new StructuredAgentSessionInputNotAdmitted(
+        undefined,
+        admission.kind === 'acquire' ? admission.reason : 'permission'
+      )
+    }
+    admittedFences.push(input.fence)
+    return {
+      state: 'accepted' as const,
+      providerIdentity: { provider: 'claude', sessionId: THREAD, uuid: input.clientMessageId }
+    }
+  })
+
+  const sent = chat.rig.send('Switch right before enqueue')
+  expect(await sent.result).toMatchObject({ ok: true })
+  await eventually(() => expect(admittedFences).toHaveLength(1))
+
+  expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()).not.toBe(oldChild)
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+  expect(admittedFences[0]).toBe(chat.child()!.fence)
+  expect(admittedFences[0]).not.toBe(oldChild.fence)
+  expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(2)
+})
+
+it('does not evict an agent that owes work when an account switch lands during pre-dispatch wait', async () => {
+  const chat = await idleClaudeChat()
+  chat.childWork([settledTask()])
+  const runningChild = chat.child()!
+  const starts = chat.rig.starts.mock.calls.length
+  const dispatchesBefore = chat.rig.dispatch.mock.calls.length
+
+  const captureEntered = Promise.withResolvers<void>()
+  const releaseCapture = Promise.withResolvers<void>()
+  let holdOnce = true
+  chat.rig.host.deps.resolveWorkspacePath = async () => {
+    if (holdOnce) {
+      holdOnce = false
+      captureEntered.resolve()
+      await releaseCapture.promise
+    }
+    return ''
+  }
+
+  const sent = chat.rig.send('Follow-up while child owes wake-up')
+  await captureEntered.promise
+  chat.select('/homes/b')
+  const move = chat.moveChats()
+  releaseCapture.resolve()
+
+  expect(await sent.result).toMatchObject({ ok: true })
+  await move
+  await eventually(() =>
+    expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(1)
+  )
+
+  const [delivered] = chat.rig.dispatch.mock.calls.slice(dispatchesBefore)
+  expect(chat.rig.starts.mock.calls.length).toBe(starts)
+  expect(chat.child()).toBe(runningChild)
+  expect(delivered![0].fence).toBe(runningChild.fence)
 })
