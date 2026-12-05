@@ -8492,6 +8492,12 @@
           "runtimeHostDisconnectedNamed": "{{hostName}} disconnected",
           "runtimeHostProject": "Project on Orca server",
           "runtimeHostProjectNamed": "Project on {{hostName}}",
+          "runtimeHostNotConnected": "Not connected yet. Open this workspace to connect.",
+          "runtimeHostNotConnectedNamed": "{{hostName}} not connected yet. Open this workspace to connect.",
+          "runtimeHostConnecting": "Connecting…",
+          "runtimeHostConnectingNamed": "Connecting to {{hostName}}…",
+          "runtimeHostDistroStopped": "Distro stopped. Start it to connect.",
+          "runtimeHostDistroStoppedNamed": "{{hostName}}’s distro is stopped. Start it to connect.",
           "ef18787206": "Queued for deletion",
           "notificationsMuted": "Notifications muted"
         },
@@ -9293,6 +9299,7 @@
           "serverFilesMissing": "This build of Orca can’t run WSL hosts (server files missing).",
           "serverFilesMissingShort": "This build can’t run WSL hosts",
           "removalPending": "Removal didn’t finish",
+          "notConnected": "Not connected",
           "paused": "WSL hosts are paused in this build. Your saved hosts and their projects keep working; adding hosts and moving projects onto them is paused.",
           "pausedShort": "Adding WSL distros is paused in this build."
         },
@@ -15026,6 +15033,9 @@
           "turnOn": "Open Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
+          "connectOnLaunch": "Connect on launch",
+          "connectOnLaunchHelp": "When on, Orca connects this host at launch if its distro is already running. Orca never starts a stopped distro for this.",
+          "connectOnLaunchSaveFailed": "Could not save Connect on launch.",
           "restartAsWslHost": {
             "button": "Restart as WSL host",
             "title": "Restart as WSL host?",
