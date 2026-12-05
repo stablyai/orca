@@ -60,8 +60,77 @@ export const header = (message: Message, name: string): string | undefined =>
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 
-function decode(data: string | undefined): string {
-  return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
+function withoutMimeComments(value: string): string {
+  let result = ''
+  let depth = 0
+  let quoted = false
+  let escaped = false
+  for (const char of value) {
+    if (escaped) {
+      if (depth === 0) {
+        result += char
+      }
+      escaped = false
+      continue
+    }
+    if (char === '\\' && (quoted || depth > 0)) {
+      if (depth === 0) {
+        result += char
+      }
+      escaped = true
+      continue
+    }
+    if (depth > 0) {
+      if (char === '(') {
+        depth++
+      } else if (char === ')') {
+        depth--
+      }
+      continue
+    }
+    if (char === '"') {
+      quoted = !quoted
+    }
+    if (char === '(' && !quoted) {
+      depth = 1
+      result += ' '
+    } else {
+      result += char
+    }
+  }
+  return result
+}
+
+function decode(part: Part, data: string | undefined): string {
+  if (!data) {
+    return ''
+  }
+  const bytes = Buffer.from(data, 'base64url')
+  const contentType = part.headers?.find((entry) => entry.name.toLowerCase() === 'content-type')
+  // Consume complete parameters so semicolons in another quoted value cannot declare a charset.
+  const parameters = /(?:^|;)\s*([^=;\s]+)\s*=\s*(?:"((?:\\[\s\S]|[^"\\])*)"|([^;\s]+))/g
+  for (const [, name, quoted, token] of withoutMimeComments(contentType?.value ?? '').matchAll(
+    parameters
+  )) {
+    if (name?.toLowerCase() !== 'charset') {
+      continue
+    }
+    const label = quoted === undefined ? token : quoted.replace(/\\([\s\S])/g, '$1')
+    try {
+      // MIME UTF-16 uses its BOM, or big-endian without one (RFC 2781 section 4.3).
+      const encoding =
+        label?.trim().toLowerCase() === 'utf-16'
+          ? bytes[0] === 0xff && bytes[1] === 0xfe
+            ? 'utf-16le'
+            : 'utf-16be'
+          : label
+      return new TextDecoder(encoding).decode(bytes)
+    } catch {
+      // Unknown labels must not prevent reading the rest of a thread.
+      break
+    }
+  }
+  return bytes.toString('utf-8')
 }
 
 /** The text parts used by the body reader: plain parts, or HTML when there are no plain parts. */
@@ -87,7 +156,8 @@ export function bodyParts(part: Part | undefined): Part[] {
 
 /** One body part's text from its base64url `data`, with HTML turned into text. */
 export function partText(part: Part, data: string | undefined): string {
-  return part.mimeType === 'text/html' ? htmlToText(decode(data)) : decode(data)
+  const text = decode(part, data)
+  return part.mimeType === 'text/html' ? htmlToText(text) : text
 }
 
 export function attachmentsOf(message: Message): GmailAttachment[] {
