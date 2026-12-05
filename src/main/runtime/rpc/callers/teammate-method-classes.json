@@ -681,6 +681,7 @@
     "accounts.hostSignInStart",
     "accounts.hostSignInSubmitCode",
     "accounts.hostSignInWait",
+    "accounts.inspectClaudeRemoval",
     "accounts.list",
     "accounts.listData",
     "accounts.minimaxClearApiKey",

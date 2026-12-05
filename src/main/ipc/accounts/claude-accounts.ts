@@ -17,6 +17,14 @@ export function registerClaudeAccountIpcHandlers(
   moveUnheldSessions: MoveUnheldClaudeSessions,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  const activeInspections = new Map<number, AbortController>()
+  const abortInspectionForSender = (senderId: number): void => {
+    const existing = activeInspections.get(senderId)
+    if (existing) {
+      existing.abort()
+      activeInspections.delete(senderId)
+    }
+  }
   ipc.handle('claudeAccounts:list', () => claudeAccounts.listAccounts())
   ipc.handle(
     'claudeAccounts:add',
@@ -30,8 +38,30 @@ export function registerClaudeAccountIpcHandlers(
       claudeAccounts.reauthenticateAccount(args.accountId, args.copyLink)
   )
   ipc.handle('claudeAccounts:waitForSignInLink', () => claudeAccounts.waitForSignInLink())
-  ipc.handle('claudeAccounts:remove', (_event, args: { accountId: string }) =>
-    claudeAccounts.removeAccount(args.accountId)
+  ipc.handle('claudeAccounts:inspectRemoval', async (event, args: { accountId: string }) => {
+    const sender = event.sender
+    const senderId = sender.id
+    abortInspectionForSender(senderId)
+    const controller = new AbortController()
+    activeInspections.set(senderId, controller)
+    const onDestroyed = () => controller.abort()
+    sender.once('destroyed', onDestroyed)
+    try {
+      return await claudeAccounts.inspectAccountRemoval(args.accountId, controller.signal)
+    } finally {
+      sender.removeListener('destroyed', onDestroyed)
+      if (activeInspections.get(senderId) === controller) {
+        activeInspections.delete(senderId)
+      }
+    }
+  })
+  ipc.handle('claudeAccounts:cancelInspectRemoval', (event) => {
+    abortInspectionForSender(event.sender.id)
+  })
+  ipc.handle(
+    'claudeAccounts:remove',
+    (_event, args: { accountId: string; deleteHistory?: boolean }) =>
+      claudeAccounts.removeAccount(args.accountId, { deleteHistory: args.deleteHistory })
   )
   ipc.handle(
     'claudeAccounts:rename',

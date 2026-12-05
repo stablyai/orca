@@ -23,6 +23,15 @@ import {
   readClaudeFolderLoginAsync,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
+import type {
+  ClaudeAccountRemovalInspection,
+  ClaudeAccountRemovalOptions
+} from '../../../../shared/agent-accounts/managed-account-types'
+import {
+  parseWslClaudeRemovalInspection,
+  WSL_INSPECT_CLAUDE_REMOVAL_SCRIPT,
+  WSL_REMOVE_CLAUDE_ACCOUNT_SCRIPT
+} from './claude-profile-wsl-removal'
 import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
@@ -192,12 +201,51 @@ export class ClaudeWslProfileRouter {
     return profile.home
   }
 
-  /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history. */
-  async removeAccount(distro: string, accountId: string): Promise<void> {
+  private async accountPaths(distro: string, accountId: string) {
     await this.setups.get(accountId)?.catch(() => {})
     const { home } = await this.resolve(distro)
-    const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
-    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    const profileHome = wslClaudeProfile(home, distro, accountId).profile.home
+    const folder = posix.dirname(profileHome)
+    return {
+      profileHome,
+      args: [folder, profileHome, posix.join(home, '.claude'), posix.dirname(folder)]
+    }
+  }
+
+  async inspectAccountRemoval(
+    distro: string,
+    accountId: string,
+    signal?: AbortSignal
+  ): Promise<ClaudeAccountRemovalInspection> {
+    const { profileHome, args } = await this.accountPaths(distro, accountId)
+    if (signal?.aborted) {
+      return {
+        status: 'unavailable',
+        reason: 'Measurement was cancelled.',
+        profileHomePath: profileHome
+      }
+    }
+    const stdout = await runGuest(distro, {
+      script: WSL_INSPECT_CLAUDE_REMOVAL_SCRIPT,
+      args,
+      loginPath: 'none',
+      signal
+    })
+    return parseWslClaudeRemovalInspection(stdout, profileHome)
+  }
+
+  /** Wait for setup so it cannot recreate the folder; keep mode preserves owned history. */
+  async removeAccount(
+    distro: string,
+    accountId: string,
+    options?: ClaudeAccountRemovalOptions
+  ): Promise<void> {
+    const { args } = await this.accountPaths(distro, accountId)
+    await runGuest(distro, {
+      script: WSL_REMOVE_CLAUDE_ACCOUNT_SCRIPT,
+      args: [...args, options?.deleteHistory ? 'delete' : 'keep'],
+      loginPath: 'none'
+    })
   }
 
   /** Falling back would run the wrong account. */

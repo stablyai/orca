@@ -16,7 +16,12 @@ export const claudeAccountsApi = {
     ipcRenderer.invoke('claudeAccounts:reauthenticate', args),
   waitForSignInLink: (): Promise<string | null> =>
     ipcRenderer.invoke('claudeAccounts:waitForSignInLink'),
-  remove: (args: { accountId: string }) => ipcRenderer.invoke('claudeAccounts:remove', args),
+  inspectRemoval: (args: { accountId: string }) =>
+    ipcRenderer.invoke('claudeAccounts:inspectRemoval', args),
+  cancelInspectRemoval: (): Promise<void> =>
+    ipcRenderer.invoke('claudeAccounts:cancelInspectRemoval'),
+  remove: (args: { accountId: string; deleteHistory?: boolean }) =>
+    ipcRenderer.invoke('claudeAccounts:remove', args),
   rename: (args: { accountId: string; displayName: string | null }) =>
     ipcRenderer.invoke('claudeAccounts:rename', args),
   select: (args: {

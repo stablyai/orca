@@ -38,13 +38,12 @@ import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
 import {
   isDirectory,
   listClaudeProfileHomes,
-  listClaudeProfileHomesAsync
+  listClaudeProfileHistoryHomesAsync
 } from '../claude-profile-homes'
 import {
   claudeStateFile,
-  readClaudeFolderLogin,
-  removeClaudeAccountFolder,
   isSameClaudeLogin,
+  readClaudeFolderLogin,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
@@ -209,10 +208,10 @@ export class ClaudeProfileRouter {
     return profile.home
   }
 
-  /** Wait for setup before deleting so it cannot recreate the folder. */
-  async removeAccount(accountId: string): Promise<void> {
+  /** Wait for shell env and setup before reading or deleting so CLAUDE_CONFIG_DIR is resolved and setup cannot recreate the folder. */
+  async waitForSetup(accountId: string): Promise<void> {
+    await this.envReady.catch(() => {})
     await this.setups.get(accountId)?.catch(() => {})
-    await removeClaudeAccountFolder(this.args.dataRoot, accountId)
   }
 
   /** A legacy snapshot records copy-based account switching. */
@@ -345,13 +344,13 @@ export class ClaudeProfileRouter {
     return claudeProfileSelectionHomes(this, this.args.getSettings(), this.envReady, launchEnv)
   }
 
-  /** Every account folder on this host, selected or not. */
+  /** Every account folder on this host, including kept history from removed accounts. */
   accountHomes(): string[] {
-    return listClaudeProfileHomes(this.args.dataRoot)
+    return listClaudeProfileHomes(this.args.dataRoot, { includeRetained: true })
   }
 
   /** Async listing of every account folder on this host, for non-blocking fallback probes. */
   async accountHomesAsync(): Promise<string[]> {
-    return listClaudeProfileHomesAsync(this.args.dataRoot)
+    return listClaudeProfileHistoryHomesAsync(this.args.dataRoot)
   }
 }

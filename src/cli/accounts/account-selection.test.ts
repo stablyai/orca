@@ -192,4 +192,112 @@ describe('account selection CLI output', () => {
     expect(console.error).toHaveBeenCalledExactlyOnceWith('Antigravity selection failed.')
     expect(process.exitCode).toBe(1)
   })
+
+  it('keeps Claude conversations by default and prints the kept path and size', async () => {
+    const account = { id: 'c1', email: 'c1@example.test' }
+    const callSpy = vi
+      .spyOn(RuntimeClient.prototype, 'call')
+      .mockImplementation(async (method, params) => {
+        if (method === 'accounts.list') {
+          return reply('list', { claude: { accounts: [account], activeAccountId: 'c1' } })
+        }
+        if (method === 'accounts.inspectClaudeRemoval') {
+          return reply('inspect', {
+            status: 'measured',
+            ownHistoryBytes: 2048,
+            ownHistoryFileCount: 2,
+            profileHomePath: '/data/claude-profiles/c1/home'
+          })
+        }
+        if (method === 'accounts.removeClaude') {
+          expect(params).toEqual({ accountId: 'c1', deleteHistory: false })
+          return reply('rm', { accounts: [], activeAccountId: null })
+        }
+        throw new Error(`Unexpected RPC method: ${method}`)
+      })
+
+    await main(['account', 'rm', '--agent', 'claude', '--account', 'c1'], tmpdir())
+
+    expect(callSpy).toHaveBeenCalledWith('accounts.removeClaude', {
+      accountId: 'c1',
+      deleteHistory: false
+    })
+    expect(console.log).toHaveBeenCalledExactlyOnceWith(
+      'No managed Claude accounts.\n  system  System default (active)\nKept account conversations (2.00 KB) in /data/claude-profiles/c1/home.'
+    )
+    expect(process.exitCode).toBeUndefined()
+  })
+
+  it('requires --yes for non-interactive --delete-history and deletes when confirmed', async () => {
+    const account = { id: 'c1', email: 'c1@example.test' }
+    const callSpy = vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method) => {
+      if (method === 'accounts.list') {
+        return reply('list', { claude: { accounts: [account], activeAccountId: null } })
+      }
+      if (method === 'accounts.inspectClaudeRemoval') {
+        return reply('inspect', {
+          status: 'measured',
+          ownHistoryBytes: 4096,
+          ownHistoryFileCount: 3,
+          profileHomePath: '/data/claude-profiles/c1/home'
+        })
+      }
+      if (method === 'accounts.removeClaude') {
+        return reply('rm', { accounts: [], activeAccountId: null })
+      }
+      throw new Error(`Unexpected RPC method: ${method}`)
+    })
+
+    await main(
+      ['account', 'rm', '--agent', 'claude', '--account', 'c1', '--delete-history', '--json'],
+      tmpdir()
+    )
+    expect(callSpy).not.toHaveBeenCalledWith('accounts.removeClaude', expect.anything())
+    expect(process.exitCode).toBe(1)
+
+    process.exitCode = undefined
+    vi.mocked(console.log).mockClear()
+    await main(
+      ['account', 'rm', '--agent', 'claude', '--account', 'c1', '--delete-history', '--yes'],
+      tmpdir()
+    )
+    expect(callSpy).toHaveBeenCalledWith('accounts.removeClaude', {
+      accountId: 'c1',
+      deleteHistory: true
+    })
+    expect(console.log).toHaveBeenCalledExactlyOnceWith(
+      'No managed Claude accounts.\n  system  System default (active)\nDeleted 4.00 KB of account conversations.'
+    )
+    expect(process.exitCode).toBeUndefined()
+  })
+
+  it('rejects --delete-history for non-Claude agents and refuses old hosts without inspect RPC', async () => {
+    await main(
+      ['account', 'rm', '--agent', 'codex', '--account', 'x', '--delete-history'],
+      tmpdir()
+    )
+    expect(console.error).toHaveBeenCalledWith(
+      '--delete-history is only supported for --agent claude.'
+    )
+    expect(process.exitCode).toBe(1)
+
+    process.exitCode = undefined
+    vi.mocked(console.error).mockClear()
+    stubRpc({
+      'accounts.list': reply('list', {
+        claude: { accounts: [{ id: 'c1', email: 'c1@example.test' }], activeAccountId: null }
+      }),
+      'accounts.inspectClaudeRemoval': new RuntimeRpcFailureError({
+        id: 'inspect',
+        ok: false,
+        error: { code: 'method_not_found', message: 'Unknown method' },
+        _meta: { runtimeId: 'old-host' }
+      })
+    })
+    await main(['account', 'rm', '--agent', 'claude', '--account', 'c1'], tmpdir())
+    expect(console.error).toHaveBeenCalledWith(
+      'Update Orca on this host to remove Claude accounts without deleting their conversations.'
+    )
+    expect(process.exitCode).toBe(1)
+  })
 })

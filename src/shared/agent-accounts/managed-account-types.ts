@@ -176,3 +176,20 @@ export type ClaudeManagedAccountRuntimeSelection = {
   host: string | null
   wsl: Record<string, string | null>
 }
+
+export type ClaudeAccountRemovalOptions = {
+  deleteHistory?: boolean
+}
+
+export type ClaudeAccountRemovalInspection =
+  | {
+      status: 'measured'
+      ownHistoryBytes: number
+      ownHistoryFileCount: number
+      profileHomePath: string
+    }
+  | {
+      status: 'unavailable'
+      reason: string
+      profileHomePath?: string
+    }

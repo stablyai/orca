@@ -19,6 +19,7 @@ import {
   type ExplicitUsageRefreshProvider,
   ListAccountsParams,
   RemoveAccountParams,
+  RemoveClaudeAccountParams,
   SelectAccountParams,
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
@@ -211,10 +212,18 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
   }),
   defineMethod({
-    name: 'accounts.removeClaude',
+    name: 'accounts.inspectClaudeRemoval',
     ...notShared('accounts-admin'),
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
+    handler: async (params, { runtime, signal }) =>
+      runtime.inspectClaudeAccountRemoval(params.accountId, signal)
+  }),
+  defineMethod({
+    name: 'accounts.removeClaude',
+    ...notShared('accounts-admin'),
+    params: RemoveClaudeAccountParams,
+    handler: async (params, { runtime }) =>
+      runtime.removeClaudeAccount(params.accountId, { deleteHistory: params.deleteHistory })
   }),
   defineMethod({
     name: 'accounts.removeCodex',

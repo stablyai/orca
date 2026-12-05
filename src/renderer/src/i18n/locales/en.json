@@ -1446,7 +1446,14 @@
     "followSymlinkedDirectoriesDescription": "Search linked folders in Quick Open and expand local linked folders in File Explorer.",
     "accounts": {
       "codexRemoveHome": "Orca deletes this account's Codex folder on {{host}}, including its sign-in and MCP logins. This cannot be undone. If it is selected, the next Codex you start uses System default.",
-      "claudeRemoveProfile": "Orca deletes this account's own Claude folder and the sign-in saved in it on {{host}}. Your System default login and chat history shared with it stay. If it is selected, the next Claude you start uses System default."
+      "claudeRemoveUnsupportedHost": "Update Orca on {{host}} to remove Claude accounts without deleting their conversations.",
+      "claudeRemoveKeepHistory": "Orca deletes this account's saved sign-in on {{host}} and keeps its conversations on disk. Shared chat history stays untouched. If it is selected, the next Claude you start uses System default.",
+      "claudeRemoveNoSeparateHistory": "This account has no separate conversations on disk. Shared chat history stays untouched.",
+      "claudeRemoveDeleteHistoryMeasuring": "Also delete this account's own conversations (measuring…)",
+      "claudeRemoveDeleteHistoryWithSize": "Also permanently delete this account's own conversations ({{size}})",
+      "claudeRemoveDeleteHistoryUnavailable": "Also delete this account's own conversations (size unavailable)",
+      "claudeRemoveSharedHistoryNote": "Shared chat history in System default stays untouched.",
+      "claudeRemoveAndDeleteButton": "Remove and delete {{size}}"
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "Git operation running elsewhere",
