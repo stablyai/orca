@@ -36,16 +36,20 @@ type KeptHost = {
   poolConfig: AcpSharedServerPoolConfig
   serverHooks: Pick<AcpSharedServerConfig, 'onFreed' | 'onRetired' | 'onStopping'>
 }
+type DeleteOnly = { users: number; settling: boolean; settled: PromiseWithResolvers<void> }
+type StopKeptInput = {
+  sessionId: string
+  run: PooledRelayRun
+  providerSessionId?: string
+  dataDirectory: string
+}
 export type ResolvedKeptOpen =
   | { kind: 'kept'; server: AcpSharedServer; keptSession: AcpKeptSession; workload: string }
   | { kind: 'stale' }
 
 export class AcpKeptServers {
   private readonly servers: PooledRelayServers<AcpSharedServer, ReattachTarget>
-  private readonly deleteOnly = new Map<
-    AcpSharedServer,
-    { users: number; settled: PromiseWithResolvers<void> }
-  >()
+  private readonly deleteOnly = new Map<AcpSharedServer, DeleteOnly>()
 
   constructor(private readonly host: KeptHost) {
     this.servers = new PooledRelayServers({
@@ -59,11 +63,8 @@ export class AcpKeptServers {
   holds = (sessionId: string, relayId: string): boolean => this.servers.holds(sessionId, relayId)
   allServers = (): Iterable<AcpSharedServer> => this.servers.allServers()
 
-  settleQuitAll = (servers: Iterable<AcpSharedServer>): void => {
-    for (const server of servers) {
-      server.keep?.settleQuit()
-    }
-  }
+  settleQuitAll = (servers: Iterable<AcpSharedServer>): void =>
+    void [...servers].forEach((server) => server.keep?.settleQuit())
 
   async closeAllServers(
     all: Set<AcpSharedServer>,
@@ -156,7 +157,7 @@ export class AcpKeptServers {
     const gone = input.kept === 'only' || takeAcpKeptVersionSkip(sessionId)
     const run = pooledRelayRunOf(sessionId)
     let server: AcpSharedServer | null = null
-    for (let attempt = 0; run && attempt < 2; attempt += 1) {
+    while (run) {
       server = await this.servers.serverFor(sessionId, run, { spec, input })
       const temp = server ? this.deleteOnly.get(server) : undefined
       if (!temp) {
@@ -208,34 +209,32 @@ export class AcpKeptServers {
   }
 
   /** Closes an unopened kept chat's session on its shared server before chat deletion commits. */
-  async stopKeptChat(input: {
-    sessionId: string
-    run: PooledRelayRun
-    providerSessionId?: string
-    dataDirectory: string
-  }): Promise<boolean> {
-    const emptyLaunch = { command: '', args: [], cwd: '' }
+  async stopKeptChat(input: StopKeptInput): Promise<boolean> {
+    const { dataDirectory } = input
+    const empty = { command: '', args: [], cwd: '' }
     const target: ReattachTarget = {
-      spec: { key: input.run.relayId, launch: emptyLaunch },
-      input: {
-        agent: 'antigravity',
-        dataDirectory: input.dataDirectory,
-        launch: emptyLaunch,
-        options: {}
-      },
+      spec: { key: input.run.relayId, launch: empty },
+      input: { agent: 'antigravity', dataDirectory, launch: empty, options: {} },
       registerInPool: false
     }
-    let server: AcpSharedServer | null
-    try {
-      server = await this.servers.serverFor(input.sessionId, input.run, target)
-    } catch {
-      return false
+    let server: AcpSharedServer | null = null
+    let temp: DeleteOnly | undefined
+    while (true) {
+      try {
+        server = await this.servers.serverFor(input.sessionId, input.run, target)
+      } catch {
+        return false
+      }
+      if (!server) {
+        return (forgetListedProviderRelayChat(input.sessionId), true)
+      }
+      temp = this.deleteOnly.get(server)
+      if (!temp?.settling) {
+        break
+      }
+      await temp.settled.promise
+      await this.servers.awaitHandBack(input.run.relayId)
     }
-    if (!server) {
-      forgetListedProviderRelayChat(input.sessionId)
-      return true
-    }
-    const temp = this.deleteOnly.get(server)
     if (temp) {
       temp.users += 1
     }
@@ -251,21 +250,26 @@ export class AcpKeptServers {
       }
       return disposed
     } finally {
-      if (temp) {
-        temp.users -= 1
-        if (temp.users === 0) {
-          this.deleteOnly.delete(server)
-          if (!server.hasActiveLeases) {
-            if (server.keep?.keepsUnopenedWork()) {
-              await this.retireRelayed(server)
-            } else {
-              this.servers.forget(server)
-              this.host.stopServer(server)
-            }
-          }
-          temp.settled.resolve()
+      if (temp && --temp.users === 0) {
+        await this.finishDeleteOnly(server, temp)
+      }
+    }
+  }
+
+  private async finishDeleteOnly(server: AcpSharedServer, temp: DeleteOnly): Promise<void> {
+    temp.settling = true
+    try {
+      if (!server.hasActiveLeases) {
+        if (server.keep?.keepsUnopenedWork()) {
+          await this.retireRelayed(server)
+        } else {
+          this.servers.forget(server)
+          this.host.stopServer(server)
         }
       }
+    } finally {
+      this.deleteOnly.delete(server)
+      temp.settled.resolve()
     }
   }
 
@@ -294,7 +298,7 @@ export class AcpKeptServers {
   ): Promise<AcpSharedServer> {
     const server = await reattachKeptSharedServer(target, relay, run, this.host)
     if (target.registerInPool === false) {
-      const entry = { users: 0, settled: Promise.withResolvers<void>() }
+      const entry: DeleteOnly = { users: 0, settling: false, settled: Promise.withResolvers() }
       this.deleteOnly.set(server, entry)
       void server.ready.catch(() => {
         if (this.deleteOnly.get(server) === entry && entry.users === 0) {
