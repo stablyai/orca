@@ -26,7 +26,6 @@ import {
 import { PICKER_ROW_OVERSCAN } from '@/components/sidebar/workspace-actions/parenting/worktree-parent-picker-placement'
 import {
   COMBOBOX_POPOVER_SURFACE,
-  PICKER_ROW_SUBTITLE_CLASS,
   PICKER_ROW_TITLE_CLASS
 } from '../type-ahead/type-ahead-combobox-styles'
 import {
@@ -391,9 +390,8 @@ function ParentWorktreeCandidateList({
                 {candidate ? (
                   <div className="min-w-0 flex-1">
                     <div className={PICKER_ROW_TITLE_CLASS}>{candidate.displayName}</div>
-                    <div
-                      className={cn(PICKER_ROW_SUBTITLE_CLASS, 'flex min-w-0 items-center gap-1.5')}
-                    >
+                    {/* Why h-3.5 without clipping: the 16px machine badge centers over the 14px line instead of growing the 40px row. */}
+                    <div className="mt-0.5 flex h-3.5 min-w-0 items-center gap-1.5 text-[11px] leading-[14px] text-muted-foreground">
                       {candidate.hostId && isCrossStoreCandidate(candidate) ? (
                         <ParentMachineBadge hostId={candidate.hostId} />
                       ) : null}
