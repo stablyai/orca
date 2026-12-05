@@ -49,6 +49,9 @@ describe('markdown line edits', () => {
     expect(enter('- item|')).toBeNull()
     expect(enter('- ```js|')).toBe('- ```js\n  |')
     expect(enter('- ```js\n  x|')).toBe('- ```js\n  x\n  |')
+    // An unindented fence ends the list item, and its block, then opens a new block.
+    expect(enter('- ```js\n  x\n```\nmore code|')).toBe('- ```js\n  x\n```\nmore code\n|')
+    expect(enter('- ```js\n  x\nsend me|')).toBeNull()
     // Four columns in, a fence line is code, so the block is still open.
     expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
   })
@@ -66,6 +69,10 @@ describe('markdown line edits', () => {
     expect(lineBreak('8. h|\n9. i\n   - sub')).toBe('8. h\n9. |\n10. i\n    - sub')
     expect(lineBreak('8. h|\n9. ```\n   x\n   ```\n10. tail')).toBe(
       '8. h\n9. |\n10. ```\n    x\n    ```\n11. tail'
+    )
+    expect(lineBreak('8. h|\n9. ```\n   x\n10. tail')).toBe('8. h\n9. |\n10. ```\n    x\n11. tail')
+    expect(lineBreak('8. h|\n9. ```\n   x\n\noutside')).toBe(
+      '8. h\n9. |\n10. ```\n    x\n\noutside'
     )
     expect(lineBreak('1. a|\n2. b\n   ```\n   3. code\n   ```\n3. c')).toBe(
       '1. a\n2. |\n3. b\n   ```\n   3. code\n   ```\n4. c'

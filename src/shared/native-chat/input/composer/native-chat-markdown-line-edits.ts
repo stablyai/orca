@@ -1,12 +1,10 @@
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
 import {
-  closesFence,
-  type Fence,
+  fencedLines,
+  type FencedBlock,
   leadingSpace,
   lineAt,
   mapOffset,
-  openingFence,
-  type Line,
   type MarkdownTextChange
 } from './native-chat-markdown-lines'
 
@@ -22,27 +20,19 @@ export type MarkdownTextEdit = {
 
 const INDENT = '  '
 
-type CodeBlock = { fence: Fence; open: Line }
-
 /** The fenced code block holding the line at `offset`, read from the top; null on its closing fence. */
-function codeBlockAt(text: string, offset: number): CodeBlock | null {
+function codeBlockAt(text: string, offset: number): FencedBlock | null {
   const target = lineAt(text, offset).start
-  let block: CodeBlock | null = null
-  for (let line = lineAt(text, 0); ; line = lineAt(text, line.end + 1)) {
-    const fence: Fence | null = block ? null : openingFence(line.text)
-    if (fence) {
-      block = { fence, open: line }
-    } else if (block && closesFence(line.text, block.fence)) {
-      block = null
-    }
+  for (const { line, block, closes } of fencedLines(text)) {
     if (line.start === target) {
-      return block
+      return closes ? null : block
     }
   }
+  return null
 }
 
 /** A new line that keeps the indent, or two blank lines ending an unclosed block close its fence. */
-function codeLineBreak(text: string, start: number, end: number, block: CodeBlock) {
+function codeLineBreak(text: string, start: number, end: number, block: FencedBlock) {
   const line = lineAt(text, start)
   const above = line.start > block.open.start ? lineAt(text, line.start - 1) : null
   // Code in a list item lines up under the fence, past the item's marker.
@@ -58,7 +48,13 @@ function codeLineBreak(text: string, start: number, end: number, block: CodeBloc
   return [{ from: start, to: end, text: `\n${indent}` }]
 }
 
-function indentCode(text: string, start: number, end: number, block: CodeBlock, outdent: boolean) {
+function indentCode(
+  text: string,
+  start: number,
+  end: number,
+  block: FencedBlock,
+  outdent: boolean
+) {
   // A selection ending at a line's start leaves that line alone, as in a code editor.
   const stop = end > start && lineAt(text, end).start === end ? end - 1 : end
   const first = lineAt(text, start)

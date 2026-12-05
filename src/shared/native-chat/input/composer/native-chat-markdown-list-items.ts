@@ -1,48 +1,14 @@
 import {
-  closesFence,
-  fencedLineStarts,
-  type Fence,
   columns,
+  fencedLines,
+  fencedLineStarts,
   leadingSpace,
   lineAt,
-  openingFence,
+  parseListItem,
   type Line,
+  type ListItem,
   type MarkdownTextChange
 } from './native-chat-markdown-lines'
-
-type ListItem = {
-  indent: string
-  width: number
-  bullet: string
-  ordered: { number: number; digits: number; delimiter: string } | null
-  task: boolean
-  /** Where the item's text starts: after its marker, spacing and checkbox. */
-  contentStart: number
-  /** The column a nested item's marker moves to. */
-  contentColumn: number
-}
-
-function parseListItem(line: string): ListItem | null {
-  const match = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)/.exec(line)
-  if (!match) {
-    return null
-  }
-  const [head, indent, bullet, digits, delimiter, space] = match
-  const task = /^\[[ xX]\](?:[ \t]+|$)/.exec(line.slice(head.length))
-  const width = columns(indent)
-  const markerEnd = width + (bullet ? 1 : digits.length + 1)
-  const padding = columns(space, markerEnd)
-  return {
-    indent,
-    width,
-    bullet: bullet ?? '',
-    ordered: digits ? { number: Number(digits), digits: digits.length, delimiter } : null,
-    task: Boolean(task),
-    contentStart: head.length + (task ? task[0].length : 0),
-    // Wider padding than four columns starts indented code, so the content sits one past the marker.
-    contentColumn: markerEnd + (padding >= 1 && padding <= 4 ? padding : 1)
-  }
-}
 
 function nextMarker(item: ListItem): string {
   const { ordered } = item
@@ -82,15 +48,14 @@ function parentItem(text: string, line: Line, width: number): ListItem | null {
 }
 
 /** The lines after `line` under a marker at `width` columns, down to the first non-blank line at or
- *  left of `width`. Blank lines are skipped; fenced code bodies count as deeper than anything. */
+ *  left of `width`. Blank lines are skipped; fenced code bodies count as deeper than anything, so an
+ *  item whose text opens a fence owns the code below it while the item lasts. */
 function* linesUnder(text: string, line: Line, width: number): Generator<[Line, number]> {
-  // An item whose text opens a fence owns the code below it, up to its close.
-  let fence: Fence | null = openingFence(line.text)
-  for (let start = line.end + 1; start <= text.length;) {
-    const below = lineAt(text, start)
-    start = below.end + 1
-    if (fence) {
-      fence = closesFence(below.text, fence) ? null : fence
+  for (const { line: below, block } of fencedLines(text, line.start)) {
+    if (below.start === line.start) {
+      continue
+    }
+    if (block && block.open.start !== below.start) {
       yield [below, Infinity]
       continue
     }
@@ -101,7 +66,6 @@ function* linesUnder(text: string, line: Line, width: number): Generator<[Line, 
     if (indent <= width) {
       return
     }
-    fence = openingFence(below.text)
     yield [below, indent]
   }
 }
@@ -148,7 +112,9 @@ function shiftChildren(
   if (delta === 0) {
     return []
   }
-  return [...linesUnder(text, line, width)].map(([below]) => {
+  // An empty line in nested code has no indent to move.
+  const moved = [...linesUnder(text, line, width)].filter(([below]) => below.text !== '')
+  return moved.map(([below]) => {
     const space = leadingSpace(below.text)
     // Spaces from here on, so a tab can't swallow or hide part of the step.
     const kept = Math.max(columns(space) + delta, 0)
