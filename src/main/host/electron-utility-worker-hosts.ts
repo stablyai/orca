@@ -7,6 +7,7 @@ import {
   BACKGROUND_WORKER_RETRY_CHANNEL
 } from '../../shared/background-worker/background-worker-pause-channels'
 import { UtilityWorkerHost } from '../utility-worker-host/utility-worker-host'
+import type { HostedWorkerThread } from '../utility-worker-host/utility-worker-host-protocol'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -28,6 +29,7 @@ import {
   resetWorktreeStatFallback
 } from '../ipc/worktrees/stat-worker/worktree-stat-client'
 import {
+  retireWorktreeCatalogWorker,
   setWorktreeCatalogWorkerSpawner,
   shutdownWorktreeCatalogWorkerTransport
 } from '../workspaces/catalog/worker/worktree-catalog-host-transport'
@@ -96,6 +98,7 @@ export function installElectronJournalReaderHost(): void {
  * thread until the shared host resumes.
  */
 export function installElectronHeavyWorkerHost(): void {
+  let catalogFallback: HostedWorkerThread | undefined
   const host = new UtilityWorkerHost(
     HEAVY_WORKER_HOST_NAME,
     hostEntry,
@@ -114,6 +117,10 @@ export function installElectronHeavyWorkerHost(): void {
       onPause: () => broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL),
       onResume: () => {
         resetWorktreeStatFallback()
+        if (catalogFallback) {
+          retireWorktreeCatalogWorker(catalogFallback)
+          catalogFallback = undefined
+        }
         broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
       }
     }
@@ -146,7 +153,14 @@ export function installElectronHeavyWorkerHost(): void {
     )
     // A paused heavy host still keeps catalog classification off main on an in-process worker thread.
     if (host.pauseMessage !== null) {
-      return spawnWorkerThread(filename, { name: 'orca-worktree-catalog' })
+      const fallback = spawnWorkerThread(filename, { name: 'orca-worktree-catalog' })
+      catalogFallback = fallback
+      fallback.once('exit', () => {
+        if (catalogFallback === fallback) {
+          catalogFallback = undefined
+        }
+      })
+      return fallback
     }
     return host.spawn({
       filename,

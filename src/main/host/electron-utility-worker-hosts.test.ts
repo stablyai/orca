@@ -344,13 +344,7 @@ describe('installElectronHeavyWorkerHost worktree catalog folding', () => {
     expect(mocks.inProcessWorkers).toHaveLength(1)
     expect(mocks.inProcessWorkers[0]!.name).toBe('orca-worktree-catalog')
 
-    // After user retry and retirement of the in-process worker, catalog returns to the heavy host.
-    retryHeavyWorkers()
-    expect(heavyWorkersPauseMessage()).toBeNull()
-    await mocks.inProcessWorkers[0]!.terminate()
-    expect(hasLiveWorktreeCatalogWorker()).toBe(false)
-
-    const hostedAgain = requestDetectedGitWorktreesFromWorker({
+    const request = {
       repo: {
         id: sampleRepo.id,
         path: sampleRepo.path,
@@ -361,9 +355,22 @@ describe('installElectronHeavyWorkerHost worktree catalog folding', () => {
       settings: store.getSettings(),
       gitWorktrees: makeWorktrees(1),
       metaFlagsById: {}
-    })
+    }
+    const fallbackInFlight = requestDetectedGitWorktreesFromWorker(request)
+
+    // Retry routes new work to the host while the fallback finishes its last request.
+    retryHeavyWorkers()
+    expect(heavyWorkersPauseMessage()).toBeNull()
+    expect(hasLiveWorktreeCatalogWorker()).toBe(false)
+
+    const hostedAgain = requestDetectedGitWorktreesFromWorker(request)
     expect(mocks.inProcessWorkers).toHaveLength(1)
-    expect(child0.posted.filter((msg) => msg.type === 'spawn')).toHaveLength(5)
+    expect(child0.posted.filter((msg) => msg.type === 'spawn').at(-1)).toMatchObject({
+      name: 'orca-worktree-catalog',
+      relayBudgetBytes: 32 * 2 ** 20
+    })
+    expect((await fallbackInFlight).rows).toHaveLength(1)
+    expect(mocks.inProcessWorkers[0]!.terminated).toBe(1)
 
     // App will-quit disables catalog transport permanently, even after a late retry.
     mocks.appEmitter.emit('will-quit')
