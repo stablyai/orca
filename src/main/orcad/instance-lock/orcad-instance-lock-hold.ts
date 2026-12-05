@@ -1,6 +1,7 @@
 // Holding the lock means re-proving it on every heartbeat, not only at acquisition.
 import { dirname, relative, isAbsolute } from 'node:path'
-import { statSync, unlinkSync, utimesSync } from 'node:fs'
+import { statSync, unlinkSync } from 'node:fs'
+import { refreshOrcadLockTimestamp } from './orcad-lock-timestamp'
 import { startOrcadLockHeartbeat } from './orcad-lock-clone-machine'
 import { readBoundedLockFile } from './orcad-instance-lock-reclaim'
 import {
@@ -81,13 +82,7 @@ function beatOrcadInstanceLock(
     )
     return 'lost'
   }
-  try {
-    const now = new Date()
-    utimesSync(lockPath, now, now)
-  } catch (error) {
-    // A stalled heartbeat lets a machine sharing this machine-id take the lock.
-    console.warn('[orcad] could not refresh the instance lock heartbeat:', error)
-  }
+  refreshOrcadLockTimestamp(lockPath, record)
   return 'held'
 }
 
