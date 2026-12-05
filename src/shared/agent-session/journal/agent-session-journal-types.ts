@@ -1,6 +1,6 @@
 import type { AgentJournalBotMessageFields } from './agent-journal-bot-message-fields'
 import type { AgentJournalTypedBy } from './agent-journal-typed-by'
-import type { AgentSessionForkedFromMark } from '../conversation-naming/agent-session-fork-name'
+import type { AgentJournalStatusItemFields } from './agent-journal-status-item-fields'
 import type {
   AgentJournalApprovalMatchedAskRule,
   AgentJournalApprovalSubject
@@ -8,7 +8,6 @@ import type {
 import type { AgentJournalCursor, AgentJournalItemIdentity } from './agent-session-journal-identity'
 import type { AgentJournalTurnScope } from './agent-session-journal-turn-scope'
 import type { AgentJournalTurnLifecycle } from './agent-journal-turn-lifecycle'
-import type { AgentSessionProviderContextBoundary } from '../conversation-context/agent-session-provider-context'
 // Persist/republish plain JSON only. Append-only rows are upcast on read, never rewritten;
 // unreadable versions/kinds must refuse writes rather than be skipped or compacted away.
 
@@ -76,8 +75,8 @@ export type AgentJournalMessageItem = {
   sentAs?: AgentJournalMessageSendMode
   /** Present on a conversation command the user sent, such as `/compact`. The text is what the
    *  user typed; this names the command and its instructions so no reader parses it. Open like
-   *  `sentAs`. */
-  command?: { name: string; instructions?: string }
+   *  `sentAs`. `idle`: Orca sent it itself to compact an idle chat. */
+  command?: { name: string; instructions?: string; idle?: true }
   /** The skills the user picked from the menu for this message, by the file the agent selects
    *  each by. The text still carries each `$name`; agents that select by name ignore this. */
   skills?: AgentJournalSkillRef[]
@@ -133,6 +132,8 @@ export type AgentJournalResolution = {
   selectedOptionId: string | null
   /** Question answers. Absent on approvals and on rows written before hosts recorded it. */
   answers?: AgentSessionQuestionAnswer[]
+  /** The person's words sent with a decline, which reached the agent as its reason. */
+  feedback?: string
   /** Opaque client identity of the resolver, for "answered on <device>". */
   resolvedBy: string | null
   /** Read-time device description; never written back into the journal. */
@@ -168,6 +169,8 @@ export type AgentJournalFreeTextInput = {
   multiline?: boolean
   initialValue?: string
   placeholder?: string
+  /** The agent checks the text against a type (a number, a date), so no file lines may join it. */
+  typedValue?: true
 }
 
 export type AgentJournalQuestion = {
@@ -205,6 +208,8 @@ export type AgentJournalApprovalItem = {
   matchedAskRule?: AgentJournalApprovalMatchedAskRule
   subject?: AgentJournalApprovalSubject
   personOnly?: true
+  /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
+  declineFeedback?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution
@@ -255,32 +260,6 @@ export type AgentJournalThreadGoal = {
 export type AgentJournalThreadGoalState =
   | { state: 'set'; goal: AgentJournalThreadGoal }
   | { state: 'cleared' }
-
-type AgentJournalStatusItemFields = {
-  kind: 'status'
-  /** Optional display hints; unknown values retain the ordinary text fallback. */
-  presentation?: string
-  contextClear?: AgentSessionProviderContextBoundary
-  tone?: string
-  /** Legacy carrier of a turn record: written by hosts before v3, and published
-   *  to clients that predate the `turn` item. New code reads turns through
-   *  `readAgentJournalTurn`, never this field. */
-  turnLifecycle?: AgentJournalTurnLifecycle
-  /** Additive fallback for provider traffic this host cannot model yet. Older
-   *  clients still render `text`; newer clients expose the bounded frame. */
-  providerFrame?: {
-    provider: string
-    kind: string
-    payload: AgentJournalBoundedPayload
-  }
-  /** Present on thread-goal transitions; absent on rows from older hosts. */
-  threadGoal?: AgentJournalThreadGoalState
-  /** On the row about a reply Orca's own stop cut off: why Orca stopped. Its cause is open (a newer
-   *  host may name one this build does not know), so read it with `readAgentSessionOrcaStop`. */
-  orcaStop?: { cause: string }
-  /** On the derived "Forked from" row: the chat this one was forked from. */
-  forkedFrom?: AgentSessionForkedFromMark
-}
 
 /** A status row that reports no failure; its text is its writer's own. */
 export type AgentJournalPlainStatusItem = AgentJournalStatusItemFields & {

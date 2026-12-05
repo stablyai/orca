@@ -11,6 +11,11 @@ import {
   buildHostToLocalTabIdMap,
   updateHostSessionTabIdMappings
 } from '../placement/layout-groups'
+import {
+  buildMergedBrowserUnifiedTabMap,
+  resolveMergedActiveBrowserWorkspaceId,
+  resolveMergedVisibleUnifiedTabId
+} from '../tab-projection/mirrored-browser-tab-dedupe'
 
 export function prepareWebSessionTabsSnapshotUnified(
   base: ReturnType<typeof prepareWebSessionTabsSnapshotBrowser>
@@ -27,6 +32,8 @@ export function prepareWebSessionTabsSnapshotUnified(
     mirroredTerminalTabEntries,
     nextTerminalTabs,
     mirroredBrowserTabs,
+    mergedBrowserWorkspaceToMirrored,
+    currentUnifiedTabs,
     mirroredEditorTabs,
     mirroredAgentTabs,
     readyBrowserTabs,
@@ -145,11 +152,15 @@ export function prepareWebSessionTabsSnapshotUnified(
     // Another runtime's terminals can outlive this frame's own (#31983).
     nextTerminalTabs?.[0]?.id ??
     null
-  const currentActiveBrowserStillExists =
-    state.activeBrowserTabIdByWorktree[worktreeId] &&
-    (nextBrowserTabs ?? []).some((tab) => tab.id === state.activeBrowserTabIdByWorktree[worktreeId])
-      ? state.activeBrowserTabIdByWorktree[worktreeId]
-      : null
+  const mergedBrowserUnifiedTabIds = buildMergedBrowserUnifiedTabMap(
+    currentUnifiedTabs,
+    mergedBrowserWorkspaceToMirrored
+  )
+  const currentActiveBrowserStillExists = resolveMergedActiveBrowserWorkspaceId(
+    state.activeBrowserTabIdByWorktree[worktreeId],
+    mergedBrowserWorkspaceToMirrored,
+    nextBrowserTabs
+  )
   const intentBrowserWorkspaceId =
     honorSnapshotActiveFocus && navigationIntentTab?.type === 'browser'
       ? (intentMirroredBrowser?.workspace.id ?? null)
@@ -176,10 +187,11 @@ export function prepareWebSessionTabsSnapshotUnified(
       ? (activeMirroredEditorFileId ?? mirroredEditorTabs[0]?.file.id)
       : mirroredEditorTabs[0]?.file.id) ??
     null
-  const currentVisibleUnifiedTabId = resolveWebSessionVisibleTabId(
-    state,
-    worktreeId,
-    nextUnifiedTabs ?? []
+  const currentVisibleUnifiedTabId = resolveMergedVisibleUnifiedTabId(
+    resolveWebSessionVisibleTabId(state, worktreeId, nextUnifiedTabs ?? []),
+    () => resolveWebSessionVisibleTabId(state, worktreeId),
+    mergedBrowserUnifiedTabIds,
+    validUnifiedTabIds
   )
   const currentVisibleStructuredTabId =
     currentVisibleUnifiedTabId &&
@@ -285,6 +297,7 @@ export function prepareWebSessionTabsSnapshotUnified(
     intentUnifiedTabId,
     nextActiveUnifiedTabId,
     mirroredUnifiedIds,
+    mergedBrowserUnifiedTabIds,
     hostToLocalTabId
   }
 }

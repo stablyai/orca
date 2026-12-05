@@ -1,7 +1,7 @@
 // What a look-around run may do: read. Enforced where tools are called and where Orca's own
 // commands are answered, never by asking the model. Anything not listed is refused.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { CLI_BOOLEAN_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_BOOLEAN_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import {
   BOT_CLI_PREFIX,
   chainParts,
@@ -70,8 +70,10 @@ const READ_COMMANDS: Record<string, readonly (readonly string[])[]> = {
 
 /** Arguments that make an otherwise-read command write, run something, or send something. */
 const REFUSED_ARGUMENTS: Record<string, (word: string) => boolean> = {
-  // Joining a channel, saving a downloaded file, and showing a Connect card.
-  orca: (word) => /^--(join|download|out|offer)/.test(word),
+  // Joining a channel, saving a downloaded file, showing a Connect card, and reaching another Orca.
+  orca: (word) =>
+    /^--(join|download|out|offer)/.test(word) ||
+    CLI_GLOBAL_VALUE_FLAGS.some((flag) => word === `--${flag}` || word.startsWith(`--${flag}=`)),
   // Bundled short flags (`-iXPOST`, `-if`) count: any single-dash word naming X, f or F.
   gh: (word) => /^--(method|input|field|raw-field)/.test(word) || /^-[^-]*[XfF]/.test(word),
   // Output files, external programs, and pathspec magic.
@@ -308,6 +310,7 @@ const READ_ORCHESTRATION_METHODS: ReadonlySet<string> = new Set([
   'orchestration.workerList',
   'orchestration.workerShow',
   'orchestration.dispatchShow',
+  'orchestration.brief',
   'orchestration.gateList',
   'orchestration.callerShow',
   'orchestration.sessionAddress',

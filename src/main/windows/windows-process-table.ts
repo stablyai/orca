@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import type { WindowsJobObjectApi } from './windows-job-object'
+import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import {
   createProcessTableSnapshotReader,
   readProcessSnapshot
@@ -51,7 +51,7 @@ type WindowsProcessTreeModule = Partial<WindowsJobObjectApi> & {
   getAllProcesses: (callback: (processes: NativeProcessSnapshot) => void, flags?: number) => void
 }
 
-const requireFromMain = createRequire(__filename)
+const requireFromMain = installSiblingRequire(__filename)
 
 /** `resolve` is optional so a test can inject a bare function for the require alone. */
 type NativeRequire = ((specifier: string) => unknown) & {

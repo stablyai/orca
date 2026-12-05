@@ -130,6 +130,13 @@ async function readMergeEvidence(
           )
         }
       : undefined
+  const closedReview =
+    review?.state === 'closed'
+      ? {
+          number: review.number,
+          provider: 'github' as const
+        }
+      : undefined
   // Only worth proving when HEAD has not already landed another way.
   const coordinatorOid =
     coordinatorBranch && !headInDefaultBranch && mergedReview?.containsHead !== true
@@ -144,12 +151,13 @@ async function readMergeEvidence(
     headInDefaultBranch,
     aheadOfDefault,
     ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
-    ...(mergedReview ? { mergedReview } : {})
+    ...(mergedReview ? { mergedReview } : {}),
+    ...(closedReview ? { closedReview } : {})
   }
 }
 
 /** First resolvable of worktree base, project base, repo default; a pinned OID is not a branch the work could land in. */
-async function resolveWorkspaceCleanupBaseOid(
+export async function resolveWorkspaceCleanupBaseOid(
   worktree: Worktree,
   repo: Repo,
   repoRefs: WorkspaceCleanupRepoRefs

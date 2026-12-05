@@ -67,7 +67,7 @@ export const openSidePopover = defineFixture({
     <div className="flex h-[620px] bg-background text-foreground">
       <div className="w-[264px] shrink-0 border-r border-border bg-worktree-sidebar p-2">
         <div className="px-1.5 pb-2 text-xs font-semibold text-muted-foreground">Activity</div>
-        <ul>
+        <div role="list">
           <ActivityInboxBotItemPopoverFrame
             bot={fixtureCos}
             itemTitle={item.title}
@@ -77,6 +77,7 @@ export const openSidePopover = defineFixture({
             renderAnchor={(controlsId, anchorRef) => (
               <ActivityInboxRow
                 ref={anchorRef}
+                rowKey="item:fixture"
                 avatar={<BotAvatar bot={fixtureCos} className="size-4 rounded-full" />}
                 title={fixtureCos.name}
                 timestamp={NOW - 120_000}
@@ -108,7 +109,7 @@ export const openSidePopover = defineFixture({
               />
             )}
           </ActivityInboxBotItemPopoverFrame>
-        </ul>
+        </div>
       </div>
       <div className="flex flex-1 flex-col p-4 text-xs text-muted-foreground">
         Current workspace stays untouched while you answer the bot item.

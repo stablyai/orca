@@ -16,6 +16,7 @@ import {
 } from './terminal-file-link-target'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
+import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { worktreeCreationOwnershipGeneration } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
@@ -58,7 +59,12 @@ export function openFilePathLinkAtBufferPosition(
     homePath: deps.terminalHomePath,
     homeOnHost: true
   }
-  const readings = findTerminalFileLinksAtBufferPosition(buffer, position, terminalColumns)
+  const readings = findTerminalFileLinksAtBufferPosition(
+    buffer,
+    position,
+    terminalColumns,
+    isWindowsFileLinkHost(deps.startupCwd, deps.worktreePath)
+  )
   // Why: a URL's own fragments parse as paths, but a ',' or ';' path glued on (CSV) stays a file, as before.
   if (
     !readings.links.some((link) => /[,;]/.test(link.logicalLine.text[link.startIndex - 1] ?? '')) &&

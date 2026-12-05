@@ -13,6 +13,7 @@ type AboutDisclosureRowProps = {
   toggleRef?: React.Ref<HTMLButtonElement>
   /** The row's one trailing control; it stays outside the toggle so it never folds the row. */
   control?: React.ReactNode
+  nestedClassName?: string
   children: React.ReactNode
 }
 
@@ -24,6 +25,7 @@ export function AboutDisclosureRow({
   onOpenChange,
   toggleRef,
   control,
+  nestedClassName,
   children
 }: AboutDisclosureRowProps): React.JSX.Element {
   const summaryId = useId()
@@ -37,23 +39,22 @@ export function AboutDisclosureRow({
             aria-expanded={open}
             aria-describedby={summary ? summaryId : undefined}
             onClick={() => onOpenChange(!open)}
-            // Hugs the chevron and label, with an inset ring, so its focus ring never reaches the summary.
-            className="col-start-1 row-start-1 -mx-1 -my-0.5 flex min-w-0 items-center gap-3 justify-self-start rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            // Hugs the label and chevron, with an inset ring, so its focus ring never reaches the summary.
+            className="col-start-1 row-start-1 -mx-1 -my-0.5 flex min-w-0 items-center gap-1.5 justify-self-start rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
           >
-            <span aria-hidden className="grid w-7 shrink-0 place-items-center">
-              <ChevronRight
-                className={cn(
-                  'size-3.5 text-muted-foreground transition-transform motion-reduce:transition-none',
-                  open && 'rotate-90'
-                )}
-              />
-            </span>
             <span className="min-w-0 truncate text-sm font-medium">{label}</span>
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                open && 'rotate-90'
+              )}
+            />
           </button>
           {summary ? (
             <span
               id={summaryId}
-              className="col-start-1 row-start-2 ms-10 truncate text-settings-detail text-muted-foreground @max-xs/about-row:col-end-3"
+              className="col-start-1 row-start-2 truncate text-settings-detail text-muted-foreground @max-xs/about-row:col-end-3"
             >
               {summary}
             </span>
@@ -70,7 +71,9 @@ export function AboutDisclosureRow({
           ) : null}
         </div>
       </div>
-      {open ? <SettingsGroupNestedRows>{children}</SettingsGroupNestedRows> : null}
+      {open ? (
+        <SettingsGroupNestedRows className={nestedClassName}>{children}</SettingsGroupNestedRows>
+      ) : null}
     </>
   )
 }

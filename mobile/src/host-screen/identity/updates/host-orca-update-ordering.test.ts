@@ -13,8 +13,14 @@ import {
 type FakeHost = {
   appVersion: string
   runtimeId: string
-  status: { state: string; version?: string }
+  status: {
+    state: string
+    version?: string
+    failurePhase?: 'download' | 'install'
+    message?: string
+  }
   ssh: string[]
+  lastInstallParams?: unknown
   /** Keeps one method's reply back until released; `reached` once it was asked. */
   hold: { method: string; release: Promise<void>; reached: boolean } | null
 }
@@ -44,7 +50,10 @@ function computer(hostId: string) {
     return { appVersion, runtimeId, support, status }
   }
   const client = {
-    sendRequest: async (method: string) => {
+    sendRequest: async (method: string, params?: unknown) => {
+      if (method === 'updater.install') {
+        host.lastInstallParams = params
+      }
       // The host answers as it stands when asked, however late the reply arrives.
       const result = answer(method)
       const hold = host.hold
@@ -90,6 +99,7 @@ describe('Orca update store: the newest answer wins', () => {
     await readHostOrcaUpdate(rpc, 'h-close')
     await downloadHostOrcaUpdate(connections, 'h-close', 'Mac')
     await restartHostOrcaUpdate(connections, 'h-close')
+    expect(host.lastInstallParams).toEqual({ expectedVersion: '2.0.0' })
     // Another client moves the computer on while the "Updated" sheet is still open.
     Object.assign(host, { appVersion: '3.0.0', runtimeId: 'r3', status: { state: 'idle' } })
     await readHostOrcaUpdate(rpc, 'h-close')
@@ -111,5 +121,22 @@ describe('Orca update store: the newest answer wins', () => {
     release()
     await restart
     expect(sshShown('h-impact')).toEqual(['a', 'b'])
+  })
+
+  it('preserves post-rollback failurePhase and version so mobile surfaces restart rollback errors', async () => {
+    const { host, rpc } = computer('h-rollback')
+    host.status = {
+      state: 'error',
+      message: 'Rolled back after failed candidate health check',
+      failurePhase: 'install',
+      version: '2.0.0'
+    }
+    await readHostOrcaUpdate(rpc, 'h-rollback')
+    expect(readHostOrcaUpdateState('h-rollback').snapshot?.status).toEqual({
+      state: 'error',
+      message: 'Rolled back after failed candidate health check',
+      failurePhase: 'install',
+      version: '2.0.0'
+    })
   })
 })

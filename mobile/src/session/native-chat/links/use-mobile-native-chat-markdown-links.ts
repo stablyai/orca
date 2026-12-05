@@ -5,11 +5,15 @@ import {
   relativePathInsideRoot
 } from '../../../../../src/shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../../../../src/shared/file-access/wsl-paths'
+import { parseRoutableExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import {
   githubReferenceRepo,
   type GitHubRepoReference
 } from '../../../../../src/shared/github/markdown/github-reference-links'
-import { githubRepoIdentityKey } from '../../../../../src/shared/github/repositories/repository-identity-key'
+import {
+  githubRepoIdentityKey,
+  repoUpstreamIdentityKey
+} from '../../../../../src/shared/github/repositories/repository-identity-key'
 import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence,
@@ -33,6 +37,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import { fetchGithubRepoSlug } from '../../../source-control/review/github-operations/github-pr-rpc'
+import { githubPrRepoSlugSchema } from '../../../source-control/review/github-operations/github-pr-read-reply-schema'
 import { nativeChatRepoListRead } from '../../agent-launch/mobile-runtime-repo-operations'
 import { worktreeCatalogRead } from '../../../worktree/catalog/worktree-catalog-operations'
 
@@ -175,10 +180,33 @@ const repoLinkFieldsSchema = z.looseObject({
   issueSourcePreference: z.enum(['upstream', 'origin', 'auto']).optional()
 })
 
+const chatIssueSourceRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'github.chat-issue-source',
+    method: 'github.repoIssueSource',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('chat-issue-source', githubPrRepoSlugSchema)
+  })
+)
+
 async function loadGitHubReferenceRepo(
   client: RpcClient,
-  worktreeId: string
+  worktreeId: string,
+  worktreeHostId: string | null
 ): Promise<GitHubRepoReference | null> {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const repoHostId = parseRoutableExecutionHostId(worktreeHostId)?.id
+  const reply = await chatIssueSourceRead.request(client, {
+    repo: `id:${repoId}`,
+    ...(repoHostId ? { repoHostId } : {})
+  })
+  if (reply.ok || !isMobileMethodUnavailableError(reply.error.code, reply.error.message)) {
+    const source = chatIssueSourceRead.interpret(reply)
+    return githubReferenceRepo(source ? githubRepoIdentityKey(source) : null)
+  }
+
+  // Older hosts use the fork alias from the registered project row.
   const [slug, repos] = await Promise.all([
     fetchGithubRepoSlug(client, worktreeId),
     nativeChatRepoListRead.request(client).then((reply) => nativeChatRepoListRead.interpret(reply))
@@ -186,9 +214,16 @@ async function loadGitHubReferenceRepo(
   if (!slug.ok || !slug.result || !repos.accepted) {
     return null
   }
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
   const repo = repoLinkFieldsSchema.safeParse(repos.value.find((row) => row.id === repoId))
-  return repo.success ? githubReferenceRepo(repo.data, githubRepoIdentityKey(slug.result)) : null
+  if (!repo.success) {
+    return null
+  }
+  const originKey = githubRepoIdentityKey(slug.result)
+  const upstreamKey =
+    repo.data.issueSourcePreference === 'origin'
+      ? null
+      : repoUpstreamIdentityKey(repo.data, originKey)
+  return githubReferenceRepo(upstreamKey ?? originKey)
 }
 
 /** One per chat: file-path existence and the repo bare `#123` refs point to. */
@@ -231,10 +266,18 @@ export function useMobileNativeChatMarkdownLinks({
   // Why: answers missed while the host was unreachable stay plain until something asks again.
   useRecheckNativeChatFileLinksWhenSettled(fileLinks, !connected)
 
-  const [github, setGithub] = useState<{ worktreeId: string; repo: GitHubRepoReference } | null>(
-    null
-  )
-  const githubRepo = github?.worktreeId === worktreeId ? github.repo : null
+  const [github, setGithub] = useState<{
+    client: RpcClient
+    worktreeId: string
+    worktreeHostId: string | null
+    repo: GitHubRepoReference
+  } | null>(null)
+  const githubRepo =
+    github?.client === client &&
+    github.worktreeId === worktreeId &&
+    github.worktreeHostId === worktreeHostId
+      ? github.repo
+      : null
   // Folder workspaces have no repo; their bare `#123` stays text, as on desktop.
   const asksGithub =
     enabled && connected && githubRepo === null && !worktreeId.startsWith('folder:')
@@ -243,17 +286,17 @@ export function useMobileNativeChatMarkdownLinks({
       return
     }
     let active = true
-    void loadGitHubReferenceRepo(client, worktreeId)
+    void loadGitHubReferenceRepo(client, worktreeId, worktreeHostId)
       .catch(() => null)
       .then((repo) => {
         if (active && repo) {
-          setGithub({ worktreeId, repo })
+          setGithub({ client, worktreeId, worktreeHostId, repo })
         }
       })
     return () => {
       active = false
     }
-  }, [client, asksGithub, worktreeId])
+  }, [client, asksGithub, worktreeId, worktreeHostId])
 
   return useMemo(() => ({ fileLinks, githubRepo }), [fileLinks, githubRepo])
 }

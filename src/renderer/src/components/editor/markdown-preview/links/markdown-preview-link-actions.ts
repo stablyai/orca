@@ -19,7 +19,6 @@ import {
   fileUrlToAbsolutePath,
   resolveMarkdownPreviewHref
 } from '../../markdown/link-routing/markdown-preview-links'
-import { parseMarkdownPreviewLineTarget } from './markdown-preview-editor-reveal'
 import {
   findMarkdownPreviewOpenedEditFileId,
   findMarkdownPreviewTargetWorktree
@@ -154,7 +153,7 @@ export async function handleMarkdownPreviewLinkClick({
   const lineTarget =
     classifiedFileTarget?.line !== undefined
       ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : parseMarkdownPreviewLineTarget(target.hash)
+      : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {

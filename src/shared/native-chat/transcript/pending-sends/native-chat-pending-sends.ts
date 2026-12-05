@@ -310,3 +310,15 @@ export function isPendingMessageId(id: string): boolean {
 export function isLaunchPromptMessageId(id: string): boolean {
   return id.startsWith('launch-pending:')
 }
+
+/** Shown before the transcript has it (a pending send or a launch prompt): its id goes away once
+ *  the transcript's own row arrives, whether or not a delivery notice is showing. */
+export function isNativeChatTemporaryUserMessage(
+  message: Pick<NativeChatMessage, 'id' | 'pendingSend'>
+): boolean {
+  return (
+    message.pendingSend !== undefined ||
+    isPendingMessageId(message.id) ||
+    isLaunchPromptMessageId(message.id)
+  )
+}

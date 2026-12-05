@@ -22,6 +22,7 @@ import {
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
+import { showsAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
 import { showsClaudeDialog } from '../../../terminal/wait/claude-open-dialog-hold'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import {
@@ -155,7 +156,7 @@ export class TerminalWorkerTurnStops {
       : (reason === 'finished' && (latest.lastAssistantMessage || stop.row.lastAssistantMessage)) ||
         (await this.readStopScreen(
           stopped.handle,
-          reason === 'needs-input' && stop.row.agentType === 'claude'
+          reason === 'needs-input' ? stop.row.agentType : undefined
         ))
     const before = this.stillStopped(stop)
     // One report per approval; the screen shows Claude's own reason for asking.
@@ -202,13 +203,22 @@ export class TerminalWorkerTurnStops {
     }
   }
 
-  /** A prompt's dialog can paint after its hook posts, as a background subagent's did. */
-  private async readStopScreen(handle: string, awaitDialog: boolean): Promise<string | undefined> {
+  /** A prompt's dialog can paint after its hook or OSC 7501 signal posts. */
+  private async readStopScreen(
+    handle: string,
+    awaitDialogFor?: string
+  ): Promise<string | undefined> {
     const read = () =>
       this.deps.readScreen(handle).then((view) => redactWorkerTerminalView(view).tail)
-    const dialog = awaitDialog
+    const showsDialog =
+      awaitDialogFor === 'claude'
+        ? showsClaudeDialog
+        : awaitDialogFor === 'antigravity'
+          ? showsAntigravityPermissionPrompt
+          : null
+    const dialog = showsDialog
       ? await firstWithin(this.deps.setTimer, () =>
-          read().then((tail) => (showsClaudeDialog(tail) ? tail : null))
+          read().then((tail) => (showsDialog(tail) ? tail : null))
         )
       : null
     return (dialog ?? (await read().catch(() => undefined)))?.join('\n')

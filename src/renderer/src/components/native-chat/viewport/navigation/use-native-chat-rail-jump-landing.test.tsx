@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
@@ -37,25 +37,38 @@ function transcript(): { root: HTMLDivElement; outer: Map<number, HTMLElement> }
   return { root, outer }
 }
 
-function land(slots: NativeChatTranscriptSlot[], messageId: string, root: HTMLDivElement) {
-  const scrollMessageToTop = vi.fn<(element: HTMLElement) => void>()
+function land(
+  slots: NativeChatTranscriptSlot[],
+  messageId: string,
+  root: HTMLDivElement,
+  align?: (element: HTMLElement, edge?: 'start', inset?: number) => void
+) {
+  const scrollMessageToTop = vi.fn(align)
   const onActivate = vi.fn<(id: string) => void>()
   const release = vi.fn<(request: null) => void>()
-  renderHook(() =>
-    useNativeChatRailJumpLanding({
-      railJump: { messageId, requestId: 1 },
-      slots,
-      scrollRef: { current: root },
-      scrollMessageToTop,
-      onActivate,
-      release
-    })
+  const controller = new AbortController()
+  const railJump = { messageId, requestId: 1, signal: controller.signal }
+  const scrollRef = { current: root }
+  const { rerender } = renderHook(
+    (rows) =>
+      useNativeChatRailJumpLanding({
+        railJump,
+        slots: rows,
+        scrollRef,
+        isVisible: true,
+        scrollMessageToTop,
+        onActivate,
+        release
+      }),
+    { initialProps: slots }
   )
-  return { scrollMessageToTop, onActivate, release }
+  return { scrollMessageToTop, onActivate, release, rerender, controller }
 }
 
 afterEach(() => {
+  cleanup()
   document.body.replaceChildren()
+  vi.useRealTimers()
 })
 
 describe('useNativeChatRailJumpLanding', () => {
@@ -78,11 +91,109 @@ describe('useNativeChatRailJumpLanding', () => {
     expect(scrollMessageToTop.mock.calls[0]?.[0]).toBe(outer.get(4))
   })
 
+  it('keeps the folded target pinned through remeasurement, then focuses it once', async () => {
+    const { root, outer } = transcript()
+    const slots = slotsOf(['lead'])
+    const lead = slots[0]
+    if (lead?.kind !== 'message') {
+      throw new Error('Expected a message slot')
+    }
+    const target = { ...lead.message, id: 'target' }
+    slots[0] = { ...lead, updates: [lead.message, target] }
+    Object.defineProperties(root, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 240 }
+    })
+    let memberTop = 70
+    const { scrollMessageToTop, onActivate, release } = land(
+      slots,
+      target.id,
+      root,
+      (_element, _edge, inset) => {
+        root.scrollTop = memberTop + (inset ?? 0)
+        memberTop = 190
+      }
+    )
+    expect(release).not.toHaveBeenCalled()
+
+    const member = document.createElement('div')
+    member.dataset.nativeChatBotFoldMember = target.id
+    member.tabIndex = -1
+    member.getBoundingClientRect = () => new DOMRect(0, memberTop - root.scrollTop, 300, 28)
+    outer.get(0)!.append(member)
+    await waitFor(() => expect(document.activeElement).toBe(member))
+    expect(root.scrollTop).toBe(186)
+    expect(scrollMessageToTop).toHaveBeenCalledTimes(2)
+    expect(scrollMessageToTop).toHaveBeenLastCalledWith(member, 'start', -4)
+    expect(onActivate).toHaveBeenCalledExactlyOnceWith(target.id)
+    expect(release).toHaveBeenCalledExactlyOnceWith(null)
+  })
+
   it('releases a request whose message left the transcript without scrolling or lighting it', () => {
     const { root } = transcript()
     const { scrollMessageToTop, onActivate, release } = land(slotsOf(['a', 'b']), 'gone', root)
     expect(scrollMessageToTop).not.toHaveBeenCalled()
     expect(onActivate).not.toHaveBeenCalled()
     expect(release).toHaveBeenCalledWith(null)
+  })
+
+  it.each([false, true])('bounds landing across streamed commits (cancel: %s)', (cancel) => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    const { root, outer } = transcript()
+    const slots = slotsOf(['lead', 'reply'])
+    const lead = slots[0]
+    const reply = slots[1]
+    if (lead?.kind !== 'message' || reply?.kind !== 'message') {
+      throw new Error('Expected message slots')
+    }
+    const target = { ...lead.message, id: 'target' }
+    slots[0] = { ...lead, updates: [lead.message, target] }
+    Object.defineProperties(root, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 240 }
+    })
+    const member = document.createElement('div')
+    member.dataset.nativeChatBotFoldMember = target.id
+    member.tabIndex = -1
+    member.getBoundingClientRect = () => new DOMRect(0, 90 - root.scrollTop, 300, 28)
+    outer.get(0)!.append(member)
+    const { onActivate, release, scrollMessageToTop, rerender, controller } = land(
+      slots,
+      target.id,
+      root,
+      (_row, _edge, inset) => {
+        root.scrollTop = 90 + (inset ?? 0)
+      }
+    )
+    for (let commit = 0; commit < 6; commit++) {
+      act(() => {
+        vi.advanceTimersToNextFrame()
+        vi.advanceTimersToNextFrame()
+      })
+      if (commit === 0 && cancel) {
+        controller.abort()
+      }
+      rerender([
+        slots[0]!,
+        {
+          ...reply,
+          message: {
+            ...reply.message,
+            blocks: [{ type: 'text', text: 'Word '.repeat(commit + 1) }]
+          }
+        }
+      ])
+    }
+    expect(scrollMessageToTop).toHaveBeenCalledExactlyOnceWith(member, 'start', -4)
+    expect(root.scrollTop).toBe(86)
+    if (cancel) {
+      expect(document.activeElement).not.toBe(member)
+      expect(onActivate).not.toHaveBeenCalled()
+      expect(release).not.toHaveBeenCalled()
+    } else {
+      expect(document.activeElement).toBe(member)
+      expect(onActivate).toHaveBeenCalledExactlyOnceWith(target.id)
+      expect(release).toHaveBeenCalledExactlyOnceWith(null)
+    }
   })
 })

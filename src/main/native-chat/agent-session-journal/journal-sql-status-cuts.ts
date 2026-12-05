@@ -5,10 +5,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import {
-  nativeChatUsageLimitOfRow,
-  usageLimitStopWithdrawal
-} from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { usageLimitStopWithdrawal } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
@@ -16,13 +13,24 @@ import {
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
+import type { JournalStatusItem } from './journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  consumeJournalCutRow,
+  hasPendingJournalSubmission,
+  isJournalCutBudgetExhausted,
+  readJournalSqlTurnUsageLimit,
+  readJournalSqlTurnUsageLimitBetween,
+  scanJournalRequestBoundary,
+  type JournalCutRowBudget
+} from './journal-sql-usage-limit-lookup'
+
+export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
 
 /** A refused send its queued card took back is not a request; only user rows need the lookup. */
 function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
@@ -34,53 +42,96 @@ function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem[
 }
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
-function latestCutTurn(state: JournalSqlStatusContext, floor: number) {
-  if (
-    state
-      .statusInputs()
-      .some(
-        (input) =>
-          input.dispatchState === 'pending' && (!floor || (input.acceptedSequence ?? 0) > floor)
-      )
-  ) {
-    return null
+function latestCutTurn(
+  state: JournalSqlStatusContext,
+  floor: number,
+  budget?: JournalCutRowBudget
+):
+  | {
+      kind: 'found'
+      item: JournalStatusItem['item']
+      position: JournalStatusItem['position']
+      lifecycle: NonNullable<ReturnType<typeof readAgentJournalTurn>>
+      verdict: ReturnType<typeof agentTurnVerdict>
+    }
+  | { kind: 'none' }
+  | { kind: 'bounded' } {
+  if (isJournalCutBudgetExhausted(budget)) {
+    return { kind: 'bounded' }
   }
-  const turns = state.select({ kind: 'turns', root: true, floor })[Symbol.iterator]()
-  const users = state.select({ kind: 'users', floor })[Symbol.iterator]()
-  let turn = turns.next().value
-  let user = users.next().value
+  if (hasPendingJournalSubmission(state, floor)) {
+    return { kind: 'none' }
+  }
   const commands = commandTurnsByBody((id) => {
     const item = state.displayed(id)
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
-  while (turn || user) {
-    const useTurn =
-      turn && (!user || compareJournalStatusPositions(turn.position, user.position) >= 0)
-    const candidate: JournalStatusItem = useTurn ? turn! : user!
-    const item = candidate.item
-    if (!isStructuredAgentSessionNonRequestRow(item, commands) && !returnedToCard(state, item)) {
-      if (item.body.kind === 'message' && item.body.role === 'user') {
-        return null
-      }
-      const lifecycle = readAgentJournalTurn(item.body)
-      if (lifecycle) {
-        return {
-          item,
-          lifecycle,
-          verdict: agentTurnVerdict({
-            state: lifecycle.state,
-            outcome: readAgentJournalTurnOutcome(lifecycle)
-          })
-        }
-      }
-    }
-    if (useTurn) {
-      turn = turns.next().value
-    } else {
-      user = users.next().value
+  const maxRows = budget?.remaining
+  const hit = scanJournalRequestBoundary(
+    state
+      .select({ kind: 'turns', root: true, floor, ...(maxRows !== undefined ? { maxRows } : {}) })
+      [Symbol.iterator](),
+    state
+      .select({ kind: 'users', floor, ...(maxRows !== undefined ? { maxRows } : {}) })
+      [Symbol.iterator](),
+    budget,
+    ({ item }) =>
+      isStructuredAgentSessionNonRequestRow(item, commands) ||
+      returnedToCard(state, item) ||
+      (!(item.body.kind === 'message' && item.body.role === 'user') &&
+        !readAgentJournalTurn(item.body))
+  )
+  if (hit.kind !== 'found') {
+    return hit
+  }
+  const { item, position } = hit.candidate
+  if (item.body.kind === 'message' && item.body.role === 'user') {
+    return { kind: 'none' }
+  }
+  const lifecycle = readAgentJournalTurn(item.body)!
+  return {
+    kind: 'found',
+    item,
+    position,
+    lifecycle,
+    verdict: agentTurnVerdict({
+      state: lifecycle.state,
+      outcome: readAgentJournalTurnOutcome(lifecycle)
+    })
+  }
+}
+
+function usageLimitCutForTurn(
+  state: JournalSqlStatusContext,
+  latest: Extract<ReturnType<typeof latestCutTurn>, { kind: 'found' }>,
+  floor: number,
+  budget?: JournalCutRowBudget
+): { bounded: boolean; cut: HostUsageLimitCut | null } {
+  if (latest.verdict !== 'failure') {
+    return { bounded: false, cut: null }
+  }
+  if (!consumeJournalCutRow(budget)) {
+    return { bounded: true, cut: null }
+  }
+  const limit = readJournalSqlTurnUsageLimit(state, latest.item.itemId, floor)
+  if (!limit) {
+    return { bounded: false, cut: null }
+  }
+  const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, budget)
+  if (chainResult.bounded) {
+    return { bounded: true, cut: null }
+  }
+  const fence = state.itemFence(latest.item.itemId)
+  return {
+    bounded: false,
+    cut: {
+      turnItemId: latest.item.itemId,
+      chain: chainResult.chain,
+      ...(fence === undefined ? {} : { fence }),
+      ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
+      turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
     }
   }
-  return null
 }
 
 export function readJournalSqlUsageLimitCut(
@@ -88,48 +139,31 @@ export function readJournalSqlUsageLimitCut(
   floor = 0
 ): HostUsageLimitCut | null {
   const latest = latestCutTurn(state, floor)
-  if (!latest || latest.verdict !== 'failure') {
-    return null
-  }
-  const limit = readJournalSqlTurnUsageLimit(state, latest.item.itemId, floor)
-  if (!limit) {
-    return null
-  }
-  const fence = state.itemFence(latest.item.itemId)
-  return {
-    turnItemId: latest.item.itemId,
-    chain: readUsageLimitChain(state, latest.item.itemId),
-    ...(fence === undefined ? {} : { fence }),
-    ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-    turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
-  }
+  return latest.kind === 'found' ? usageLimitCutForTurn(state, latest, floor).cut : null
 }
 
-/** The usage limit a turn's own status rows report, whatever else is pending in the chat. */
-export function readJournalSqlTurnUsageLimit(
+/** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */
+export function readJournalSqlUsageLimitCutBounded(
   state: JournalSqlStatusContext,
-  turnItemId: string,
+  maxRows: number,
   floor = 0
-): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
-  const { scope } = state
-  const row = scope.db
-    .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_stop_turn
-    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
-      AND json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
-      ${floor ? 'AND sequence>?' : ''}
-    ORDER BY sequence,sequence_index,ordinal LIMIT 1`)
-    .get(...scope.prefix, turnItemId, ...(floor ? [floor] : []))
-  if (typeof row?.item_id !== 'string') {
-    return null
-  }
-  scope.examined(row)
-  const displayed = state.displayed(row.item_id)
-  return displayed && nativeChatUsageLimitOfRow(displayed)
+): { bounded: boolean; cut: HostUsageLimitCut | null } {
+  const budget: JournalCutRowBudget = { remaining: Math.max(0, Math.trunc(maxRows)) }
+  const latest = latestCutTurn(state, floor, budget)
+  return latest.kind === 'found'
+    ? usageLimitCutForTurn(state, latest, floor, budget)
+    : { bounded: latest.kind === 'bounded', cut: null }
 }
 
 /** Follow only the automatic opener joins; unrelated requests end the chain. */
-function readUsageLimitChain(state: JournalSqlStatusContext, turnItemId: string): number {
+function readUsageLimitChain(
+  state: JournalSqlStatusContext,
+  turnItemId: string,
+  initialPosition: JournalStatusItem['position'],
+  budget?: JournalCutRowBudget
+): { bounded: boolean; chain: number } {
   let current = state.displayed(turnItemId)
+  let currentPosition = initialPosition
   let chain = 0
   let inputBound = Infinity
   const commands = commandTurnsByBody((id) => state.displayed(id)?.body ?? null)
@@ -154,67 +188,45 @@ function readUsageLimitChain(state: JournalSqlStatusContext, turnItemId: string)
       break
     }
     const openerKeys = new Set([userItemId, agentJournalSubmissionKey(input.clientMessageId)])
-    let currentPosition: JournalStatusItem['position'] | undefined
-    for (const candidate of state.select({
-      kind: 'turns',
-      root: true,
-      before: current.sequence + 1
-    })) {
-      if (candidate.item.itemId === current.itemId) {
-        currentPosition = candidate.position
-        break
-      }
-    }
-    if (!currentPosition) {
-      break
-    }
-    const turns = state
-      .select({ kind: 'turns', root: true, before: current.sequence + 1 })
-      [Symbol.iterator]()
-    const users = state.select({ kind: 'users' })[Symbol.iterator]()
-    let turn = turns.next().value
-    let user = users.next().value
-    let previous: JournalStatusItem | undefined
-    while (turn || user) {
-      const useTurn =
-        turn && (!user || compareJournalStatusPositions(turn.position, user.position) >= 0)
-      const candidate: JournalStatusItem = useTurn ? turn! : user!
-      if (useTurn) {
-        turn = turns.next().value
-      } else {
-        user = users.next().value
-      }
-      if (
-        compareJournalStatusPositions(candidate.position, currentPosition) >= 0 ||
+    const maxRows = budget?.remaining
+    const prevScan = scanJournalRequestBoundary(
+      state
+        .select({
+          kind: 'turns',
+          root: true,
+          beforePosition: currentPosition,
+          ...(maxRows !== undefined ? { maxRows } : {})
+        })
+        [Symbol.iterator](),
+      state
+        .select({
+          kind: 'users',
+          before: currentPosition,
+          ...(maxRows !== undefined ? { maxRows } : {})
+        })
+        [Symbol.iterator](),
+      budget,
+      (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
         isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
         returnedToCard(state, candidate.item)
-      ) {
-        continue
-      }
-      if (readAgentJournalTurn(candidate.item.body)) {
-        previous = candidate
-      }
+    )
+    if (prevScan.kind === 'bounded') {
+      return { bounded: true, chain }
+    }
+    if (prevScan.kind !== 'found' || !readAgentJournalTurn(prevScan.candidate.item.body)) {
       break
     }
-    if (!previous) {
-      break
+    const previous = prevScan.candidate
+    if (!consumeJournalCutRow(budget)) {
+      return { bounded: true, chain }
     }
-    let limit: ReturnType<typeof nativeChatUsageLimitOfRow> = null
-    for (const candidate of state.select({
-      kind: 'scoped-statuses',
-      turnItemId: previous.item.itemId
-    })) {
-      if (
-        compareJournalStatusPositions(candidate.position, previous.position) > 0 &&
-        compareJournalStatusPositions(candidate.position, currentPosition) < 0
-      ) {
-        limit = nativeChatUsageLimitOfRow(candidate.item)
-        if (limit) {
-          break
-        }
-      }
-    }
+    const limit = readJournalSqlTurnUsageLimitBetween(
+      state,
+      previous.item.itemId,
+      previous.position,
+      currentPosition
+    )
     if (!limit) {
       break
     }
@@ -232,9 +244,10 @@ function readUsageLimitChain(state: JournalSqlStatusContext, turnItemId: string)
     }
     chain++
     current = previous.item
+    currentPosition = previous.position
     inputBound = ordinal
   }
-  return chain
+  return { bounded: false, chain }
 }
 
 export function readJournalSqlUsageLimitStopWithdrawal(
@@ -248,7 +261,7 @@ export function readJournalSqlOrcaStopCut(
   floor = 0
 ): NativeChatOrcaStopCut | null {
   const latest = latestCutTurn(state, floor)
-  if (!latest || latest.verdict !== 'interruption') {
+  if (latest.kind !== 'found' || latest.verdict !== 'interruption') {
     return null
   }
   for (const { item } of state.select({

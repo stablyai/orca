@@ -64,7 +64,7 @@ function openTerminalHttpLink(url: string, options: RoutedHttpLinkOptions): void
   const creationAtClick = worktreeCreationOwnershipGeneration()
   openRoutedHttpLink(url, {
     ...options,
-    canContinue: () => worktreeCreationOwnershipGeneration() === creationAtClick
+    canContinueInOrca: () => worktreeCreationOwnershipGeneration() === creationAtClick
   })
 }
 

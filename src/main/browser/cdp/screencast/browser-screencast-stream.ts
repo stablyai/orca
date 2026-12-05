@@ -25,7 +25,10 @@ import {
   getBrowserJavaScriptDialog,
   onBrowserJavaScriptDialogOpened
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { createBrowserScreencastEmulatedViewport } from './browser-screencast-emulated-viewport'
+import {
+  createBrowserScreencastEmulatedViewport,
+  createBrowserScreencastReemulateScheduler
+} from './browser-screencast-emulated-viewport'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
@@ -84,10 +87,11 @@ export async function startBrowserScreencast(
     },
     reemulate: () => reemulate()
   })
-  let pendingCapture = Promise.resolve()
-  const runExclusiveCapture = (capture: () => Promise<void>): Promise<void> => {
-    pendingCapture = pendingCapture.catch(() => {}).then(capture)
-    return pendingCapture
+  let pendingCapture: Promise<unknown> = Promise.resolve()
+  const runExclusiveCapture = <T>(capture: () => Promise<T>): Promise<T> => {
+    const next = pendingCapture.catch(() => {}).then(capture)
+    pendingCapture = next
+    return next
   }
   const enqueue = (work: () => Promise<void>): Promise<void> => {
     pendingUpdate = pendingUpdate.catch(() => {}).then(work)
@@ -103,10 +107,11 @@ export async function startBrowserScreencast(
       webContents,
       dbg,
       cdpSessionId,
-      options: { ...options, ...budget, ...viewers },
+      options: { ...options, ...budget, ...viewport.getAppliedViewport(), ...viewers },
       isStreamClosed: isClosed,
       isStreamStopping: isStopping,
       streamStopSignal: stopRequested.signal,
+      getResizeAbortSignal: () => reemulateScheduler.getResizeAbortSignal(),
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
@@ -169,26 +174,15 @@ export async function startBrowserScreencast(
     return lane!.handle
   }
 
-  const reemulate = (): Promise<void> =>
-    enqueue(async () => {
-      if (closed || stopping) {
-        return
-      }
-      // Viewer-initiated viewport updates always re-assert metrics in case another writer changed them.
-      deviceMetrics.invalidate()
-      // Skip stopping lanes so a departing viewport owner cannot swallow the metrics update.
-      const [first, ...rest] = Array.from(lanes).filter((lane) => !lane.isStopped())
-      if (!first) {
-        // Behind any departing lane's capture: one finishing late would re-apply the old metrics.
-        await runExclusiveCapture(viewport.applyDeviceMetricsOverride)
-        return
-      }
-      const firstFrame = first.reemulate()
-      for (const lane of rest) {
-        void lane.reemulate().catch(() => {})
-      }
-      await firstFrame
-    })
+  const reemulateScheduler = createBrowserScreencastReemulateScheduler({
+    enqueue,
+    isInactive: () => closed || stopping,
+    invalidateDeviceMetrics: deviceMetrics.invalidate,
+    applyDeviceMetrics: (applyOpts) =>
+      runExclusiveCapture(() => viewport.applyDeviceMetricsOverride(applyOpts)),
+    getActiveLanes: () => Array.from(lanes).filter((lane) => !lane.isStopped())
+  })
+  const reemulate = reemulateScheduler.reemulate
 
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
@@ -199,7 +193,7 @@ export async function startBrowserScreencast(
     isClosed,
     isStopping,
     scheduleNavigationFrameCapture: () => {
-      deviceMetrics.invalidate()
+      deviceMetrics.invalidateForNavigation()
       for (const lane of lanes) {
         lane.scheduleNavigationFrameCapture()
       }
@@ -261,7 +255,12 @@ export async function startBrowserScreencast(
   dbg.on('detach', handleDetach as never)
 
   try {
-    await deviceMetrics.enablePageAndApply()
+    await deviceMetrics.enablePageAndApply(() =>
+      viewport.applyInitialDeviceMetrics(() => closed || stopping)
+    )
+    if (closed || stopping) {
+      throw new BrowserError('browser_error', 'Browser stream ended.')
+    }
     await firstLane.start()
     // Hidden embedders may stop compositing without producing a frame.
     const noFrameTimer = setTimeout(() => {
@@ -283,11 +282,13 @@ export async function startBrowserScreencast(
 
   return {
     updateViewport: (requested: BrowserScreencastViewport) => {
-      if (!closed && !stopping) {
-        viewport.request(requested)
+      if (closed || stopping) {
+        return Promise.resolve()
       }
+      viewport.request(requested)
       return reemulate()
     },
+    isViewportApplied: viewport.isApplied,
     emitCleanFrame: (cleanMark) => {
       if (!closed && !stopping) {
         for (const lane of lanes) {
@@ -310,7 +311,8 @@ export async function startBrowserScreencast(
         // Dismiss before releasing this CDP session; a replacement may block while the dialog is open.
         answerBrowserJavaScriptDialog(webContents.id, { accept: false, promptText: '' })
         if (deviceMetrics.isOverridden()) {
-          await deviceMetrics.clear().catch(() => {})
+          // Wait for any in-flight capture (e.g. navigation/secondary-lane) before clearing offscreen metrics.
+          await runExclusiveCapture(() => deviceMetrics.clear()).catch(() => {})
         }
       }).finally(finish)
     },

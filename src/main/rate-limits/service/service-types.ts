@@ -66,10 +66,20 @@ export type ZcodePlanResolvedConfig = {
   error: string | null
 }
 
-export type AntigravityUsageEnabledResolver = () => boolean
+export type DeepSeekRateLimitConfig = {
+  apiKey: string
+  source: 'saved' | 'env' | null
+}
+
+export type DeepSeekResolvedConfig = {
+  config: DeepSeekRateLimitConfig
+  error: string | null
+}
+
+export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
-export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi' | 'antigravity'>
+export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
 export type ProviderUsagePolicyContext = {
   hasPairedViewer: boolean
@@ -119,14 +129,17 @@ export const DEFERRED_STARTUP_ACTIVE_REFRESH_MS = 1000
 export type InternalRateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
+  gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
   antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
+  copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  deepseek: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

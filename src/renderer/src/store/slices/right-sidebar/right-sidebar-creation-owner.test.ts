@@ -33,11 +33,10 @@ function priorMemory() {
 
 describe('Files and Search picks while a workspace is created', () => {
   it.each([
-    ['Files', () => useAppStore.getState().showRightSidebarFiles(), 'files'],
-    ['Search', () => useAppStore.getState().showRightSidebarSearch({ query: 'typed' }), 'search'],
-    ['Search view', () => useAppStore.getState().setRightSidebarExplorerView('search'), 'search']
-  ] as const)('%s changes only the global panel, never the prior workspace', (_, pick, view) => {
-    useAppStore.setState({ rightSidebarExplorerView: view === 'files' ? 'search' : 'files' })
+    ['Files', () => useAppStore.getState().showRightSidebarFiles()],
+    ['Search', () => useAppStore.getState().showRightSidebarSearch({ query: 'typed' })]
+  ] as const)('%s changes only the global panel, never the prior workspace', (_, pick) => {
+    useAppStore.setState({ rightSidebarExplorerView: 'search' })
     startCreation()
     const before = priorMemory()
     const routeRequestId = useAppStore.getState().rightSidebarRouteRequestId
@@ -45,7 +44,7 @@ describe('Files and Search picks while a workspace is created', () => {
     pick()
 
     const s = useAppStore.getState()
-    expect(s.rightSidebarExplorerView).toBe(view)
+    expect(s.rightSidebarExplorerView).toBe('files')
     expect(s.rightSidebarRouteRequestId).toBe(routeRequestId + 1)
     // Same references: nothing copied or rewritten, and no null or empty key.
     expect(s.rightSidebarExplorerViewByWorktree).toBe(before.views)
@@ -73,7 +72,7 @@ describe('Files and Search picks while a workspace is created', () => {
     let s = useAppStore.getState()
     expect(s.activeWorktreeId).toBe(PRIOR)
     // The deliberate pick stays shown; the saved maps are untouched until the next activation or pick.
-    expect(s.rightSidebarExplorerView).toBe('search')
+    expect(s.rightSidebarExplorerView).toBe('files')
     expect(s.rightSidebarExplorerViewByWorktree).toBe(before.views)
     expect(s.fileSearchStateByWorktree).toBe(before.search)
     // Reactivating the workspace puts back its saved view, not the pending pick.
@@ -82,16 +81,19 @@ describe('Files and Search picks while a workspace is created', () => {
     ).toBe('files')
 
     // A deliberate pick after cancel belongs to the workspace again.
-    useAppStore.getState().setRightSidebarExplorerView('search')
+    useAppStore.getState().showRightSidebarSearch({ query: 'after cancel' })
     s = useAppStore.getState()
-    expect(s.rightSidebarExplorerViewByWorktree[PRIOR]).toBe('search')
+    expect(s.fileSearchStateByWorktree[PRIOR]).toMatchObject({
+      active: true,
+      query: 'after cancel'
+    })
   })
 
   it('still remembers each workspace pick outside creation', () => {
     useAppStore.getState().showRightSidebarSearch({ query: 'typed' })
     const s = useAppStore.getState()
-    expect(s.rightSidebarExplorerViewByWorktree[PRIOR]).toBe('search')
-    expect(s.fileSearchStateByWorktree[PRIOR]?.query).toBe('typed')
+    expect(s.rightSidebarExplorerViewByWorktree[PRIOR]).toBe('files')
+    expect(s.fileSearchStateByWorktree[PRIOR]).toMatchObject({ active: true, query: 'typed' })
   })
 
   it('drops a direct reveal while the closed sidebar belongs to a selected creation error', () => {

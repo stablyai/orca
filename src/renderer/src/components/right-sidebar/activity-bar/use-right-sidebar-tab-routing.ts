@@ -7,6 +7,7 @@ import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
+import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
 export type RightSidebarTabRouting = {
   effectiveTab: ActiveRightSidebarTab
@@ -43,7 +44,7 @@ export function useRightSidebarTabRouting({
   const setRightSidebarEffectiveTab = useAppStore((s) => s.setRightSidebarEffectiveTab)
 
   // Preserve stored routes when hidden; folder effective-tab memory keeps parent overviews, while authoritative installed-panel keys discard uninstalled plugin routes.
-  const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, undefined, {
+  const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, {
     installedPluginTabKeys:
       pluginSystemEnabled && pluginFetchStatus === 'ready' ? installedPluginTabKeys : undefined
   }).rightSidebarTab
@@ -77,6 +78,10 @@ export function useRightSidebarTabRouting({
   useEffect(() => () => setRightSidebarEffectiveTab(null), [setRightSidebarEffectiveTab])
 
   const selectActivityTab = (tab: ActiveRightSidebarTab, fromKeyboard: boolean): void => {
+    // The user picked another panel: a remembered shared-agent click no longer holds this one.
+    if (tab !== effectiveTab) {
+      endSharedBotPendingOpen()
+    }
     if (tab === 'explorer') {
       showRightSidebarFiles()
       return

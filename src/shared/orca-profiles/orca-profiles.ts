@@ -2,6 +2,7 @@ import './constants'
 import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
+import type { OrcaManagedAuthGateState } from './orca-managed-policy'
 
 export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
@@ -49,6 +50,7 @@ export type OrcaProfileAuthStatus = {
   cloud?: OrcaProfileCloudSummary
   organizations?: OrcaCloudOrgSummary[]
   capabilities?: OrcaCloudCapabilities
+  managedGate?: OrcaManagedAuthGateState
   credentialError?: string
   setupMessage?: string
 }

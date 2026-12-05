@@ -7,6 +7,7 @@ import type { StructuredPointerTarget } from './structured-mailbox-pointer-deliv
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
 import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { EscalationRetryConditions } from '../notifications/mail-pointer-repoint-scheduler'
 /** What the structured mailbox lane needs from a chat host: ordinary sends, and reads of what became of them. */
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
@@ -94,6 +95,12 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** Resolve dispatch or direct-worker mail to its session; null delegates to the PTY lane. */
   resolveStructuredTarget: (mailboxHandle: string) => StructuredPointerTarget | null
   redeliver?: (mailboxHandle: string) => void
+  escalationAdmission?: (
+    messageId: string,
+    mailbox: string,
+    admitted: boolean,
+    conditions?: EscalationRetryConditions
+  ) => void
   /** Whether nothing can own the mailbox again; read from the database unless a test supplies it. */
   mailboxEnded?: (mailboxHandle: string) => boolean
   /** Why no chat resolves a mailbox; read from the database unless a test supplies it. */

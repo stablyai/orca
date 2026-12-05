@@ -172,12 +172,12 @@ export type RoutedHttpLinkOptions = {
   modifierHeld?: boolean
   forceDestination?: HttpLinkDestination
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
-  canContinue?: () => boolean
+  canContinueInOrca?: () => boolean
 }
 
 export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): void {
   const isCurrentRequest = beginLinkOpenRequest()
-  const { canContinue } = deps
+  const { canContinueInOrca: canContinue } = deps
   const linkIntent = captureHttpLinkIntent(
     deps.worktreeId,
     deps.sourceTabId,

@@ -18,12 +18,16 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
 ])[] = [
   ['claude', 'claude'],
   ['codex', 'codex'],
+  ['gemini', 'gemini'],
   ['opencode-go', 'opencodeGo'],
   ['minimax', 'minimax'],
   ['grok', 'grok'],
+  ['antigravity', 'antigravity'],
   ['cursor', 'cursor'],
+  ['copilot', 'copilot'],
   ['zcode', 'zcode'],
-  ['muse', 'muse']
+  ['muse', 'muse'],
+  ['deepseek', 'deepseek']
 ]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
@@ -90,7 +94,7 @@ export class ProviderUsageGate {
   }
 
   isActiveForPolling(provider: ActiveRateLimitProvider, hasPairedViewer: boolean): boolean {
-    if (provider === 'kimi' || provider === 'antigravity') {
+    if (provider === 'kimi') {
       return true
     }
     const policy = this.getPolicy(provider, hasPairedViewer)
@@ -172,12 +176,16 @@ export class ProviderUsageGate {
     return {
       claude: this.signal('claude'),
       codex: this.signal('codex'),
+      gemini: this.signal('gemini'),
       'opencode-go': this.signal('opencode-go'),
       minimax: this.signal('minimax'),
       grok: this.signal('grok'),
+      antigravity: this.signal('antigravity'),
       cursor: this.signal('cursor'),
+      copilot: this.signal('copilot'),
       zcode: this.signal('zcode'),
-      muse: this.signal('muse')
+      muse: this.signal('muse'),
+      deepseek: this.signal('deepseek')
     }
   }
 
@@ -201,12 +209,23 @@ export class ProviderUsageGate {
     nextState: InternalRateLimitState
     stateChanged: boolean
     reEnabled: boolean
+    sharedReEnabled: boolean
+    antigravityReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
     const nextState: InternalRateLimitState = { ...state }
     let stateChanged = false
-    let reEnabled = false
+    let sharedReEnabled = false
+    let antigravityReEnabled = false
     let configuredOnlyChanged = false
+
+    const markReEnabled = (provider: GatedUsageProvider): void => {
+      if (provider === 'antigravity') {
+        antigravityReEnabled = true
+      } else {
+        sharedReEnabled = true
+      }
+    }
 
     for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
       const policy = this.getPolicy(provider, hasPairedViewer)
@@ -224,6 +243,9 @@ export class ProviderUsageGate {
         }
         continue
       }
+      if (provider === 'antigravity' && previousPolicy === 'disabled') {
+        antigravityReEnabled = true
+      }
       if (policy === 'configured-only' && previousPolicy === 'enabled') {
         this.abort(provider)
         configuredOnlyChanged = true
@@ -234,7 +256,9 @@ export class ProviderUsageGate {
       }
       if (policy === 'enabled' && (provider === 'opencode-go' || provider === 'zcode')) {
         this.clearConfiguredOnlySkipped(provider)
-        reEnabled ||= previousPolicy === 'configured-only'
+        if (previousPolicy === 'configured-only') {
+          markReEnabled(provider)
+        }
       }
       if (
         policy === 'configured-only' &&
@@ -246,10 +270,17 @@ export class ProviderUsageGate {
       if (state[slot] === disabledSnapshot) {
         nextState[slot] = this.takeSuspendedReading(provider)
         stateChanged = true
-        reEnabled = true
+        markReEnabled(provider)
       }
     }
 
-    return { nextState, stateChanged, reEnabled, configuredOnlyChanged }
+    return {
+      nextState,
+      stateChanged,
+      reEnabled: sharedReEnabled || antigravityReEnabled,
+      sharedReEnabled,
+      antigravityReEnabled,
+      configuredOnlyChanged
+    }
   }
 }

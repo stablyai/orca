@@ -45,7 +45,6 @@ export function MobileSessionSidebarPlaces({
     isFloatingWorkspaceRoute,
     itemsOnPhone,
     routeBot,
-    botPanel,
     openBotPanel,
     showChecksAction,
     activePanel,
@@ -79,13 +78,14 @@ export function MobileSessionSidebarPlaces({
     ...(botItems
       ? [
           {
-            key: 'items',
-            label: t('session.header.items', 'Items'),
-            icon: ListChecks,
+            ...panel('items', t('session.header.items', 'Items'), ListChecks),
             badge: routeBot.needsYou,
-            current: botPanel !== null,
-            opensPage: true,
-            onPress: go(() => openBotPanel({ tab: 'items' }))
+            // Its list, read afresh; a docked one closes again as Files does.
+            onPress: go(() =>
+              sidebar.docked && activePanel === 'items'
+                ? handlePanelTap('items')
+                : openBotPanel({ tab: 'items' })
+            )
           }
         ]
       : !isFloatingWorkspaceRoute

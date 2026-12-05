@@ -136,10 +136,17 @@ export function reconcileNativeChatStagedDraft(
   pruneFiles(files)
 }
 
-export function holdNativeChatStagedInput(scope: string, input: NativeChatStagedInput): void {
+/** `keepEarlier` adds a held message behind the ones already held, instead of replacing them. */
+export function holdNativeChatStagedInput(
+  scope: string,
+  input: NativeChatStagedInput,
+  options: { keepEarlier?: true } = {}
+): void {
   const files = staged.get(scope)
   if (files) {
-    files.heldInputs.clear()
+    if (!options.keepEarlier) {
+      files.heldInputs.clear()
+    }
     files.heldInputs.add(new Set(inputPaths(files, input)))
     pruneFiles(files)
   }
@@ -173,10 +180,11 @@ export function releaseNativeChatStagedFiles(scope: string): void {
 export function captureNativeChatStagedInput(scope: string, input?: NativeChatStagedInput) {
   const files = staged.get(scope)
   const paths = files ? (input ? inputPaths(files, input) : [...files.paths]) : []
-  const lease =
-    [...(files?.heldInputs ?? [])].find(
-      (held) => paths.length === held.size && paths.every((path) => held.has(path))
-    ) ?? new Set(paths)
+  const matching = [...(files?.heldInputs ?? [])].filter(
+    (held) => paths.length === held.size && paths.every((path) => held.has(path))
+  )
+  // Two held messages naming the same files each take their own set; a retry re-adopts its leased one.
+  const lease = matching.find((held) => !files?.leases.has(held)) ?? matching[0] ?? new Set(paths)
   files?.leases.add(lease)
   return {
     release: (input?: NativeChatStagedInput): void => {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { copyFile, lstat, open, readFile, realpath, rename, rm, stat } from 'node:fs/promises'
+import { copyFile, lstat, open, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import { parseHooksJsonText } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 
@@ -59,7 +60,7 @@ async function mutateGrokHookConfigIfUnchanged(
   const writePath = await resolveWriteTarget(targetPath)
   const heldPath = `${writePath}.${process.pid}.${randomUUID()}.held`
   try {
-    await rename(writePath, heldPath)
+    await renameFileWithWindowsRetryAsync(writePath, heldPath)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return false

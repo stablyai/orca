@@ -241,6 +241,7 @@ export function buildActivityEvents(
   return commitCache({
     output: {
       events: capped.events,
+      readOverflow: capped.readOverflow,
       liveAgentByPaneKey,
       paneEntryByPaneKey: collector.paneEntryByPaneKey
     },

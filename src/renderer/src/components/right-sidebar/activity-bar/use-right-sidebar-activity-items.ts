@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
 import {
   builtInTabNames,
@@ -36,6 +37,7 @@ import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
 import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/use-bot-group-members'
+import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -65,12 +67,13 @@ export function useRightSidebarActivityItems({
     activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
   )
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
-  const activeWorkspaceScope = parseWorkspaceKey(activeWorktreeId ?? '')
+  const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
+  const activeWorkspaceScope = parseWorkspaceKey(physicalActiveWorktreeId ?? '')
   const isFolderWorkspace = activeWorkspaceScope?.type === 'folder'
   const isFolder = isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) : false)
-  const bot = useBotForWorkspace(isFolderWorkspace ? activeWorktreeId : null)
+  const bot = useBotForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isBot = bot !== null
-  const group = useBotGroupForWorkspace(isFolderWorkspace ? activeWorktreeId : null)
+  const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
   const now = useBotNow(bot)
@@ -81,6 +84,7 @@ export function useRightSidebarActivityItems({
   const groupNeedsYou = usePublishedBotsNeedsYou(groupMembers)
   const needsYou = isGroupHome ? groupNeedsYou : botNeedsYou
   const showsHomeTab = isBot || isGroupHome
+  const showsPeopleTab = useCanViewTeammates(bot)
   // The same read as Activity's count, so connector reads aren't repeated for the tab.
   const connectorsNeedingOwner = needs.filter((need) => need.kind === 'connector').length
   // Owner-scoped so creation drops the prior chat's feed entirely, not only its polling.
@@ -122,7 +126,8 @@ export function useRightSidebarActivityItems({
       isBot,
       showsHomeTab,
       needsYou,
-      connectorsNeedingOwner
+      connectorsNeedingOwner,
+      showsPeopleTab
     })
     return [
       ...builtInItems,
@@ -149,6 +154,7 @@ export function useRightSidebarActivityItems({
     showsHomeTab,
     needsYou,
     connectorsNeedingOwner,
+    showsPeopleTab,
     languageRevision,
     t
   ])
@@ -179,7 +185,7 @@ export function useRightSidebarActivityItems({
     ]
   )
 
-  const activeFolderWorkspaceKey = isFolderWorkspace ? (activeWorktreeId ?? null) : null
+  const activeFolderWorkspaceKey = isFolderWorkspace ? physicalActiveWorktreeId : null
 
   return {
     visibleItems,

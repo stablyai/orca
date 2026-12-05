@@ -1,9 +1,11 @@
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export type MobileFilePreviewParamValue = string | string[] | undefined
 
 export type MobileFilePreviewRouteParams = {
   hostId: string
+  executionHost?: ExecutionHostId
   worktreeId: string
   relativePath?: string
   source?: 'worktree' | 'terminalArtifact' | 'chatAttachment'

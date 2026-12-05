@@ -563,7 +563,7 @@ describe('right sidebar outside bots', () => {
     const s = useAppStore.getState()
     expect(view(container)).toMatchObject({ placeholder: false, panelTab: 'explorer' })
     expect(s.activeWorktreeId).toBe(NORMAL)
-    expect(s.rightSidebarExplorerView).toBe('search')
+    expect(s.rightSidebarExplorerView).toBe('files')
     expect(s.rightSidebarExplorerViewByWorktree[NORMAL]).toBe(saved ? 'search' : undefined)
     expect(s.pendingExplorerReveal).toBeNull()
     expect(searchInput().value).toBe(savedQuery)

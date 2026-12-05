@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/bot-request-pending-view'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -226,6 +227,9 @@ describe('agent mail between paired Orca servers', () => {
     return notes
   }
 
+  /** The sender's receipt from the last botAsksAcross. */
+  let lastReceipt: unknown = null
+
   async function botAsksAcross(opener: unknown, to = 'bot:Docs') {
     receivingBotHome(false, { opener })
     const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
@@ -240,7 +244,7 @@ describe('agent mail between paired Orca servers', () => {
         paneKey: null
       }
     }
-    await send.handler(
+    lastReceipt = await send.handler(
       { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type: 'question' },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
       context as unknown as RpcContext
@@ -311,6 +315,11 @@ describe('agent mail between paired Orca servers', () => {
     await vi.waitFor(() =>
       expect(mailFor(a, CHAT_ON_A)).toMatchObject([{ body: 'Looks good.', to_handle: CHAT_ON_A }])
     )
+  })
+
+  it("receipts a question to another computer's bot as delivered, not read", async () => {
+    await botAsksAcross(DANA_OPENER)
+    expect(JSON.stringify(lastReceipt)).toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
   })
 
   it.each(['bot:Docs', CHAT_ON_B, CHAT_ON_B.slice('orca_session_id:'.length)])(

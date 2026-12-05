@@ -19,7 +19,7 @@ function fakeAddon(path, { walkCompletion }) {
   header.writeUInt32LE(0x40, 0x3c)
   header.write('PE\0\0', 0x40, 'latin1')
   header.writeUInt16LE(0x8664, 0x44)
-  const exports = ['spawnOutsideJob', 'createKillOnCloseJob']
+  const exports = ['spawnOutsideJob', 'createKillOnCloseJob', 'releaseJob', 'spawnSuspendedInJob']
   if (walkCompletion) {
     exports.push('windows process walk stopped before the end of the list')
   }

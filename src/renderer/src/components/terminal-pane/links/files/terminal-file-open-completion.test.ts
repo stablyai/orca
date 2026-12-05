@@ -389,22 +389,23 @@ describe('terminal web links across visible worktree creation', () => {
       vi.stubGlobal('api', { ssh: { ensurePortForward }, shell: { openForwardedUrl } })
       useAppStore.setState({ sshTargetLabels: new Map([[targetId, 'Synthetic SSH']]) })
       const existing = scenario === 'existing' || scenario === 'ports'
+      const fromPorts = scenario === 'ports'
       if (existing) {
         useAppStore.getState().setPortForwards(targetId, [forward])
       }
 
       const forwardedUrl = 'http://localhost:43173/preview'
-      const opening = scenario === 'ports'
+      const opening = fromPorts
         ? openForwardedUrlInSystemBrowser(forwardedUrl, forward, 'ssh')
         : clickWebLink('http://localhost:4173/preview', {
             sourceOwner: { kind: 'ssh', connectionId: targetId },
             sourceTabId: TERMINAL_TAB,
             forceDestination: 'system'
           })
-      if (!existing) {
-        await ensureStarted.promise
-      } else {
+      if (fromPorts) {
         await launchStarted.promise
+      } else {
+        await ensureStarted.promise
       }
       startCreation()
       const shown = linkUiState()
@@ -414,11 +415,12 @@ describe('terminal web links across visible worktree creation', () => {
       }
       if (scenario === 'ensure failed') {
         ensured.reject(new Error('Synthetic ensure failure'))
-      } else if (!existing) {
-        ensured.resolve({ entry: forward, created: true })
+      } else if (!fromPorts) {
+        ensured.resolve({ entry: forward, created: !existing })
       }
       if (scenario !== 'ensure failed') {
-        await launchStarted.promise
+        await setImmediate()
+        expect(openForwardedUrl).toHaveBeenCalledTimes(1)
         expect(linkUiState()).toEqual(shown)
       }
       if (scenario === 'new cancelled') {
@@ -436,10 +438,12 @@ describe('terminal web links across visible worktree creation', () => {
       await setImmediate()
 
       expect(linkUiState()).toEqual(before)
-      expect(ensurePortForward).toHaveBeenCalledTimes(existing ? 0 : 1)
+      expect(ensurePortForward).toHaveBeenCalledTimes(fromPorts ? 0 : 1)
       expect(openForwardedUrl).toHaveBeenCalledTimes(scenario === 'ensure failed' ? 0 : 1)
       if (scenario !== 'ensure failed') {
-        expect(openForwardedUrl).toHaveBeenCalledWith(expect.objectContaining({ url: forwardedUrl, forwardId: forward.id }))
+        expect(openForwardedUrl).toHaveBeenCalledWith(
+          expect.objectContaining({ url: forwardedUrl, forwardId: forward.id })
+        )
         expect(useAppStore.getState().portForwardsByConnection[targetId]).toEqual([forward])
       }
       const failed = scenario === 'launch failed' || scenario === 'ensure failed'

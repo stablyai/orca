@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { workerDockScope } from './WorkerDockPill'
 
@@ -107,6 +108,9 @@ export function useWorkerDockHoverIntent({
     }
     const active = document.activeElement
     const dialog = dockDialog.current
+    if (active && element.contains(active) && isEditableTarget(active)) {
+      return
+    }
     if (
       opener.current === 'key' &&
       (element.contains(active) || (dialog?.isConnected && dialog.contains(active)))
@@ -132,20 +136,30 @@ export function useWorkerDockHoverIntent({
       dockDialog.current = null
       return
     }
-    // Opened by the pointer while focus stays elsewhere: Escape closes it first, before the message
-    // box takes Escape (to stop a turn), unless a dialog or menu is open to take it.
+    // Opened or pinned by the pointer while focus stays elsewhere: Escape closes it first, before the
+    // message box takes Escape (to stop a turn), unless a dialog or menu is open to take it. A pinned
+    // one takes it only from focus in its own pane; a hovered one is under the pointer.
     const key = (event: KeyboardEvent) => {
+      const element = root.current
       if (
-        event.key === 'Escape' &&
-        opener.current === 'hover' &&
-        root.current &&
-        !root.current.contains(document.activeElement) &&
-        !heldOpen(root.current)
+        event.key !== 'Escape' ||
+        (opener.current !== 'hover' && opener.current !== 'press') ||
+        !element ||
+        element.contains(document.activeElement) ||
+        heldOpen(element)
       ) {
-        event.preventDefault()
-        event.stopPropagation()
-        dismiss()
+        return
       }
+      if (
+        opener.current === 'press' &&
+        document.activeElement?.closest('[data-native-chat-root]') !==
+          element.closest('[data-native-chat-root]')
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      dismiss()
     }
     // A keyboard-opened panel follows focus: into the dock, into a dialog opened from it, or away
     // (a dialog closing moves focus too).
@@ -245,10 +259,16 @@ export function useWorkerDockHoverIntent({
     enter,
     leave,
     /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
-     *  focus stays in the dock. */
-    press(by: 'pointer' | 'key') {
+     *  focus stays in the dock. A pointer's press on a hover-opened panel pins it instead; returns
+     *  whether the panel should toggle. */
+    press(by: 'pointer' | 'key'): boolean {
       cancel()
+      if (expanded && by === 'pointer' && opener.current === 'hover') {
+        opener.current = 'press'
+        return false
+      }
       opener.current = expanded ? null : by === 'key' ? 'key' : 'press'
+      return true
     }
   }
 }

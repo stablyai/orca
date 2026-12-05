@@ -1,13 +1,14 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe } from '../git-read-cache-invalidation'
 import { buildDiffResult } from '../diffs/diff-result'
 import {
   blobConversion,
   readGitBlobAtOidPath,
-  type GitBlobReadResult
+  type GitBlobReadResult,
+  type GitDiffReadOptions
 } from '../diffs/git-blob-read'
 
 export async function getCommitDiff(
@@ -18,7 +19,7 @@ export async function getCommitDiff(
     filePath: string
     oldPath?: string
   },
-  options: GitRuntimeOptions = {}
+  options: GitDiffReadOptions = {}
 ): Promise<GitDiffResult> {
   return gitDiffReadDedupe.run(
     stableInFlightKey([
@@ -28,6 +29,7 @@ export async function getCommitDiff(
       args.parentOid ?? null,
       args.filePath,
       args.oldPath ?? null,
+      gitDiffEncodingKey(options),
       ...gitRuntimeOptionsKey(options)
     ]),
     () => loadCommitDiff(worktreePath, args, options)
@@ -42,7 +44,7 @@ async function loadCommitDiff(
     filePath: string
     oldPath?: string
   },
-  options: GitRuntimeOptions
+  options: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   try {
     const leftPath = args.oldPath ?? args.filePath
