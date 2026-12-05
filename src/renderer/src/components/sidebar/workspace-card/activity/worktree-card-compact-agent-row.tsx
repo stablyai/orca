@@ -9,6 +9,7 @@ import {
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { TabColorDot } from '@/components/tab-bar/TabColorDot'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { cn } from '@/lib/class-names'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
@@ -289,6 +290,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
               <AgentTypeIcon agentType={agent.agentType} size={13} />
             </span>
           )}
+          {agent.rowSource !== 'subagent' && <TabColorDot color={agent.tab.color} />}
           {modelChip ? (
             <span className="flex min-w-0 flex-1 items-center gap-1">
               {line}

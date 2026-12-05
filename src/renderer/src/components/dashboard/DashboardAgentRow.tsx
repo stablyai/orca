@@ -13,6 +13,7 @@ import {
   type AgentDotState
 } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { TabColorDot } from '@/components/tab-bar/TabColorDot'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DashboardAgentRowMessage } from './rows/DashboardAgentRowMessage'
@@ -350,6 +351,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             <AgentTypeIcon agentType={agent.agentType} size={14} />
           </span>
         )}
+        {agent.rowSource !== 'subagent' && <TabColorDot color={agent.tab.color} />}
         {showModel && model ? (
           // Why: title and chip split only what the fixed controls leave, so neither can push out the Send button.
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
