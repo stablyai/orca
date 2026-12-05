@@ -1,3 +1,4 @@
+import { useIntlLocale } from '@/i18n/use-translate'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import React, { useCallback, useState } from 'react'
 import { Activity, CircleX } from 'lucide-react'
@@ -12,7 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatShortTimeAgo } from '../../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -83,6 +84,7 @@ function SlotTargetMenuItem({
   target: SlotTarget
   now: number
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const workspaceName = useAppStore(
     (state) =>
       state.getKnownWorktreeById(target.worktreeId, target.executionHostId)?.displayName ?? ''
@@ -96,7 +98,7 @@ function SlotTargetMenuItem({
         {target.agentType ? <AgentTypeIcon agentType={target.agentType} size={12} /> : <span />}
         <span className="truncate">{targetText(target)}</span>
         <span className="text-3xs text-muted-foreground tabular-nums">
-          {target.at === null ? '' : formatShortTimeAgo(target.at, now)}
+          {target.at === null ? '' : formatUiShortTimeAgo(target.at, intlLocale, now)}
         </span>
         {workspaceName ? (
           <span className="col-start-3 col-end-5 truncate text-2xs text-muted-foreground">

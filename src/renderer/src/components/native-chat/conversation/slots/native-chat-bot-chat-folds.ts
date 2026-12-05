@@ -215,7 +215,20 @@ export function nativeChatBotChatFolds(
     result.push(slot)
   }
   flush()
-  return result
+  // A merged lead can keep its own slot for its turn's bar; the virtual list needs one key per row.
+  const claimed = new Set(
+    result.flatMap((slot) => (slot.kind === 'message' ? [slot.message.id] : []))
+  )
+  return result.map((slot) => {
+    if (slot.kind !== 'message' || !slot.botUpdateKey || slot.botUpdateKey === slot.message.id) {
+      return slot
+    }
+    if (claimed.has(slot.botUpdateKey)) {
+      return { ...slot, botUpdateKey: slot.message.id }
+    }
+    claimed.add(slot.botUpdateKey)
+    return slot
+  })
 }
 
 /** Keep the already-drawn key when an older page joins a fold or an event merge replaces its lead. */
@@ -239,9 +252,7 @@ export function retainBotUpdateKeys(
     }
   }
   const canonical = new Set(
-    slots.flatMap((slot) =>
-      slot.kind === 'message' && slot.botUpdateKey ? [slot.botUpdateKey] : []
-    )
+    slots.flatMap((slot) => (slot.kind === 'message' ? [slot.botUpdateKey ?? slot.message.id] : []))
   )
   const used = new Set<string>()
   for (const [index, slot] of slots.entries()) {
