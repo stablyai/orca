@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { stripRetiredGlobalSettings } from './terminal-settings-migrations'
 
 it("drops only an Antigravity Command whose program is Orca's deleted agy copy", () => {
@@ -30,7 +29,7 @@ it("drops only an Antigravity Command whose program is Orca's deleted agy copy",
 
 it('drops the retired first-bot card skip flag and keeps Enable bots as saved', () => {
   for (const botsEnabled of [true, false]) {
-    const stored = { botsEnabled, botsOnboardingCardHidden: true } as Partial<GlobalSettings>
+    const stored = { botsEnabled, botsOnboardingCardHidden: true }
     expect(stripRetiredGlobalSettings(stored)).toEqual({ botsEnabled })
   }
 })
