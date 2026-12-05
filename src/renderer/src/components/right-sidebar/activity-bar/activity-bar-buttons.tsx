@@ -156,7 +156,7 @@ export function TopActivityOverflowMenu({
           {hiddenItemStatus && (
             <div
               className={cn(
-                'absolute top-[8px] right-[4px] size-[7px] rounded-full ring-1 ring-sidebar',
+                'absolute top-[8px] right-[4px] size-[7px] rounded-full ring-1 ring-[var(--activity-bar-surface,var(--app-canvas))]',
                 ACTIVITY_BAR_STATUS_DOT_COLOR[hiddenItemStatus]
               )}
             />
@@ -239,18 +239,19 @@ export function ActivityBarButton({
         RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME,
         isPill
           ? cn(
-              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!',
               showLabel ? 'min-w-0 shrink gap-1.5 px-2' : 'w-7 shrink-0',
               active
-                ? 'bg-foreground/10 text-foreground'
-                : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
+                ? 'bg-pill-active-bg text-tab-active-foreground forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+                : 'bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
             )
           : cn(
-              'shrink-0 [&>svg]:transition-opacity',
+              // The hit area keeps the strip's full size; the selected pill inside it matches a selected tab.
+              'group shrink-0 focus-visible:outline-none',
               isTop ? 'h-[36px] w-9' : 'w-10 h-10',
               active
-                ? 'text-foreground'
-                : 'text-muted-foreground [&>svg]:opacity-60 hover:[&>svg]:opacity-100 forced-colors:[&>svg]:opacity-100'
+                ? 'text-tab-active-foreground'
+                : 'text-tab-inactive-foreground hover:text-tab-active-foreground'
             )
       )}
       // Enter and Space fire click with detail 0.
@@ -268,14 +269,27 @@ export function ActivityBarButton({
           <span className="min-w-0 truncate">{item.title}</span>
           {item.count ? <ActivityCount count={item.count} /> : null}
         </>
+      ) : isPill ? (
+        <Icon size={14} />
       ) : (
-        <Icon size={isPill ? 14 : isTop ? 16 : 18} />
+        <span
+          className={cn(
+            'flex size-7 items-center justify-center rounded-md border border-transparent transition-colors group-focus-visible:ring-1 group-focus-visible:ring-ring forced-colors:group-focus-visible:outline-solid! forced-colors:group-focus-visible:outline-2! forced-colors:group-focus-visible:outline-offset-1! forced-colors:group-focus-visible:outline-[Highlight]!',
+            active
+              ? 'bg-pill-active-bg forced-colors:border-[Highlight] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+              : 'bg-pill-bg group-hover:bg-pill-hover-bg'
+          )}
+        >
+          <Icon size={isTop ? 16 : 18} />
+        </span>
       )}
 
       {effectiveStatus && effectiveStatus !== 'neutral' && (
         <div
           className={cn(
-            'absolute rounded-full size-[7px] ring-1 ring-sidebar',
+            'absolute rounded-full size-[7px] ring-1',
+            // Ring the surface under the dot: the selected pill, else the strip.
+            active ? 'ring-pill-active-bg' : 'ring-[var(--activity-bar-surface,var(--app-canvas))]',
             isPill
               ? 'top-0.5 right-0.5'
               : isTop
@@ -298,13 +312,6 @@ export function ActivityBarButton({
           {item.count}
         </span>
       ) : null}
-
-      {active && isTop && !isPill && (
-        <div className="absolute bottom-0 left-[25%] right-[25%] h-[2px] bg-activity-bar-indicator rounded-t" />
-      )}
-      {active && !isTop && (
-        <div className="absolute right-0 top-[25%] bottom-[25%] w-[2px] bg-activity-bar-indicator rounded-l" />
-      )}
     </button>
   )
 

@@ -1,3 +1,7 @@
+import {
+  agentSessionProviderHandleChainHead,
+  agentSessionProviderHandlesEqual
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudeEnvDeps } from '../../../claude/structured/launch/claude-structured-child-env'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
@@ -110,7 +114,19 @@ export function createStructuredClaudeRuntimeAdapter(
         }
       : {}),
     persistHandle: async ({ sessionId, providerSessionId, leafUuid, fence }) => {
-      const currentFence = store.getRecord(sessionId)?.lease.runtimeFence ?? fence
+      const record = store.getRecord(sessionId)
+      const currentFence = record?.lease.runtimeFence ?? fence
+      const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
+      if (
+        head &&
+        agentSessionProviderHandlesEqual(
+          head.handle,
+          claudeProviderHandle(providerSessionId, leafUuid)
+        ) &&
+        (head.mintedAtFence === currentFence || record?.lease.provenHandleLinkId === head.linkId)
+      ) {
+        return
+      }
       const observedAt = Date.now()
       await store.updateRecord(sessionId, {
         kind: 'provider-handle',

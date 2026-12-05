@@ -2,7 +2,9 @@ import type { WebContents, WebFrameMain } from 'electron'
 import { NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX } from '../../../shared/native-chat/visuals/native-chat-visual-shell'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../shared/plugins/frames/plugin-frame-bridge'
 
-type NavigationFrame = Pick<WebFrameMain, 'frameTreeNodeId' | 'isDestroyed' | 'name'>
+type NavigationFrame = Pick<WebFrameMain, 'frameTreeNodeId' | 'isDestroyed' | 'name'> & {
+  parent?: NavigationFrame | null
+}
 
 /** Host-marked srcdoc classes contain navigation only; registration grants no plugin identity or action authority. */
 const HOST_FRAME_KINDS = [
@@ -38,6 +40,10 @@ export class HostFrameNavigationRegistry {
   private frames = new WeakMap<NavigationFrame, RegisteredFrame>()
 
   register(frame: NavigationFrame): void {
+    // Never grant a child inside an already-registered visual/plugin frame its own initial-srcdoc allowance.
+    if (this.hasRegisteredAncestor(frame.parent ?? null)) {
+      return
+    }
     const kind = hostFrameKindForName(frame.name)
     if (kind) {
       this.frames.set(frame, { kind, initialSrcdocPending: true })
@@ -45,11 +51,31 @@ export class HostFrameNavigationRegistry {
     }
   }
 
+  private hasRegisteredAncestor(frame: NavigationFrame | null): boolean {
+    let current = frame
+    // Bounded walk; fail closed past depth 32 or on a thrown frame access.
+    for (let depth = 0; current && depth < 32; depth += 1) {
+      try {
+        if (!current.isDestroyed() && this.frames.has(current)) {
+          return true
+        }
+        current = current.parent ?? null
+      } catch {
+        return true
+      }
+    }
+    return current !== null
+  }
+
   shouldBlock(
     frame: NavigationFrame | null,
     initiator: NavigationFrame | null,
     destinationUrl: string
   ): boolean {
+    // Check ancestors first so a nested frame spoofing the visual/plugin name prefix can never claim an initial-srcdoc pass.
+    if (frame && this.hasRegisteredAncestor(frame.parent ?? null)) {
+      return true
+    }
     const registeredTarget = frame ? this.frames.get(frame) : undefined
     if (registeredTarget && frame && !frame.isDestroyed()) {
       // Registration precedes srcdoc commit; allow its initial document only, then contain all navigation.
@@ -59,7 +85,7 @@ export class HostFrameNavigationRegistry {
       }
       return true
     }
-    return Boolean(initiator && this.frames.has(initiator) && !initiator.isDestroyed())
+    return this.hasRegisteredAncestor(initiator)
   }
 
   clear(): void {

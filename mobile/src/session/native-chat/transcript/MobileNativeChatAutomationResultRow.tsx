@@ -6,6 +6,7 @@ import {
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
 import { sayAutomationRunEnglish as say } from '../../../../../src/shared/automations/automation-run-row-words'
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'
+import { useNativeChatProseText } from '../preferences/native-chat-text-settings'
 import { spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { scaledType } from './messages/mobile-native-chat-message-styles'
@@ -23,6 +24,7 @@ export function MobileNativeChatAutomationResultRow({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const prose = useNativeChatProseText(fontScale)
   const finished = note.outcome === 'finished'
   const mark: AutomationRowMark = note.trigger === 'schedule' ? 'schedule' : 'event'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
@@ -39,12 +41,7 @@ export function MobileNativeChatAutomationResultRow({
       disclosureKey={`automation-result:${note.runId}`}
       fontScale={fontScale}
     >
-      <MobileNativeChatMarkdown
-        content={note.result}
-        rangeSelectable
-        ramp="chat"
-        textScale={fontScale}
-      />
+      <MobileNativeChatMarkdown content={note.result} rangeSelectable {...prose} />
       <Text style={[styles.caption, scaledType(typography.metaSize, fontScale, 4)]}>
         {(note.readWith !== undefined ? COPY.read : cleared ? COPY.cleared : COPY.notRead).replace(
           '{{name}}',

@@ -57,6 +57,23 @@ export function isPerforceCopyRowForRepo(
   )
 }
 
+/** Ids of the stored Perforce copy rows of folder project `repo`. */
+export function listPerforceCopyRowIds(
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+  allMeta: Record<string, { hostId?: ExecutionHostId }>
+): string[] {
+  const ids: string[] = []
+  for (const worktreeId in allMeta) {
+    if (
+      Object.hasOwn(allMeta, worktreeId) &&
+      isPerforceCopyRowForRepo(repo, worktreeId, allMeta[worktreeId])
+    ) {
+      ids.push(worktreeId)
+    }
+  }
+  return ids
+}
+
 export function getPerforceCopyWorktreeId(
   repo: Pick<Repo, 'id'>,
   copyWorktreePath: string

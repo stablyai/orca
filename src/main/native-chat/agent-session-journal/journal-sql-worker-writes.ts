@@ -1,6 +1,7 @@
 import { JournalSqlBatchError, type JournalSqlBatch } from './journal-sql-batch'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlResponse } from './journal-sql-protocol'
+import { JournalSqlWriteVolumeDatabase } from './database/journal-sql-write-volume-database'
 import {
   applyJournalSqlWriteRequest,
   journalSqlLeavesForksAlone,
@@ -42,9 +43,16 @@ export async function runJournalSqlWorkerWrites(
       }
       return { responses, rolledBack: false, fault }
     }
+    const apply = (request: JournalSqlWriteRequest) => applyJournalSqlWriteRequest(context, request)
+    const database = context.database
     const result = await writer.run(
       list,
-      (request) => applyJournalSqlWriteRequest(context, request),
+      database instanceof JournalSqlWriteVolumeDatabase
+        ? async (request) => {
+            const { value, volume } = await database.measureWrite(() => apply(request))
+            return volume ? { ...value, writeVolume: volume } : value
+          }
+        : apply,
       journalSqlWriteDurability(list),
       options.urgent
     )

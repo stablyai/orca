@@ -14,7 +14,7 @@ import {
 } from './windows-process-tree-unpatched-addon'
 import { projectIdentityRows, toIdentityRow } from './windows-process-identity-rows'
 
-/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times through limited query handles; Memory stays off. See docs/reference/windows-process-enumeration.md. */
+/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. See docs/reference/windows-process-enumeration.md. */
 
 /** PID/parent/name identity, with native creation time when available. */
 export type WindowsProcessIdentityRow = {
@@ -160,7 +160,7 @@ type ProcessRowProjection<Row> = {
   cimFallback?: () => Promise<Row[]>
 }
 
-/** Request creation time via limited query handles when supported; identity omits command lines and never reads process memory. */
+/** Request creation time from the snapshot when supported; identity omits command lines and never reads process memory. */
 const IDENTITY_PROJECTION: ProcessRowProjection<WindowsProcessIdentityRow> = {
   flags: (native) => native.ProcessDataFlag.None | (native.ProcessDataFlag.CreationTime ?? 0),
   fromNative: toIdentityRow

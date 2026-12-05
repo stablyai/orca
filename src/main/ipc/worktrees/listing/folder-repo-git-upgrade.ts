@@ -1,5 +1,3 @@
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -19,6 +17,7 @@ import {
   type WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
 import { WORKTREE_BASE_BACKSTOP_TICKS } from '../creation/worktree-base-directory-marker-poller'
+import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 
 // Empty catalogs idle until mutations wake fast polling.
 const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BACKSTOP_TICKS
@@ -34,6 +33,7 @@ type UpgradeWatch = {
   timer: ReturnType<typeof setTimeout> | null
   parkedWhileHidden: boolean
   disposed: boolean
+  stop: AbortController
 }
 
 let activeWatch: UpgradeWatch | null = null
@@ -60,16 +60,6 @@ function hasExtraFolderWorkspaces(store: Store, repo: Repo): boolean {
   )
 }
 
-/** Identity of the `.git` entry, or null when there is none. */
-async function readGitMarkerSignature(repoPath: string): Promise<string | null> {
-  try {
-    const marker = await stat(join(repoPath, '.git'))
-    return `${marker.mtimeMs}:${marker.ctimeMs}:${marker.ino}`
-  } catch {
-    return null
-  }
-}
-
 /** Hide external worktrees only when stored and Git root spellings match, or symlinked projects could lose their only workspace. */
 async function resolveUpgrade(
   repoPath: string
@@ -87,10 +77,11 @@ async function resolveUpgrade(
 
 type UpgradeResult = 'upgraded' | 'blocked' | 'untrusted' | 'rejected'
 
-async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<UpgradeResult> {
+async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<UpgradeResult> {
+  const repoId = repo.id
   // Re-read after the marker stat: the repo can be removed or already upgraded mid-tick.
   const current = watch.store.getRepo(repoId)
-  if (!current || !isUpgradeCandidate(current)) {
+  if (!current || current.path !== repo.path || !isUpgradeCandidate(current)) {
     return 'blocked'
   }
   if (hasExtraFolderWorkspaces(watch.store, current)) {
@@ -135,18 +126,23 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
     ? []
     : watch.store.getRepos().filter(isUpgradeCandidate)
   watch.hasCandidates = candidates.length > 0
-  const liveKeys = new Set<string>()
-  for (const repo of candidates) {
+  const liveKeys = new Set(candidates.map((repo) => normalizeRuntimePathForComparison(repo.path)))
+  const markers = candidates.length
+    ? await readWorktreeStats(
+        { type: 'folder-markers', paths: candidates.map((repo) => repo.path) },
+        watch.stop.signal
+      )
+    : null
+  if (markers && markers.type !== 'folder-markers') {
+    throw new Error('Unexpected folder marker stat reply')
+  }
+  for (const [index, signature] of markers?.signatures ?? []) {
     if (watch.disposed) {
       return
     }
+    const repo = candidates[index]!
     const key = normalizeRuntimePathForComparison(repo.path)
-    liveKeys.add(key)
-    const signature = await readGitMarkerSignature(repo.path)
-    if (watch.disposed) {
-      return
-    }
-    if (signature === null || rejectedMarkers.get(key) === signature) {
+    if (rejectedMarkers.get(key) === signature) {
       continue
     }
     const untrusted = untrustedMarkers.get(key)
@@ -154,7 +150,7 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
     if (backingOff && performance.now() < untrusted.retryAtMs) {
       continue
     }
-    const result = await upgradeFolderRepo(watch, repo.id)
+    const result = await upgradeFolderRepo(watch, repo)
     if (watch.disposed) {
       return
     }
@@ -173,6 +169,9 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
     } else {
       untrustedMarkers.delete(key)
     }
+  }
+  if (watch.disposed) {
+    return
   }
   for (const markers of [rejectedMarkers, untrustedMarkers]) {
     for (const key of markers.keys()) {
@@ -247,7 +246,8 @@ export function startFolderRepoGitUpgradeWatch(
     idlePollIntervalMs: options.idlePollIntervalMs ?? IDLE_POLL_INTERVAL_MS,
     timer: null,
     parkedWhileHidden: false,
-    disposed: false
+    disposed: false,
+    stop: new AbortController()
   }
   activeWatch = watch
   setFolderRepoGitUpgradeWakeListener(() => wakeWatch(watch))
@@ -268,6 +268,7 @@ export function stopFolderRepoGitUpgradeWatch(): void {
   }
   activeWatch = null
   watch.disposed = true
+  watch.stop.abort()
   setFolderRepoGitUpgradeWakeListener(null)
   rejectedMarkers.clear()
   untrustedMarkers.clear()

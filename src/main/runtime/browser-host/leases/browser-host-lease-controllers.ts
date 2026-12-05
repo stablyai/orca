@@ -16,6 +16,7 @@ const activePairedPageHostsByRegistry = new WeakMap<object, ReadonlySet<string>>
 function isCapablePairedPageHost(state: BrowserHostLeaseState): boolean {
   return (
     state.status === 'active' &&
+    !state.lease.teammate &&
     state.lease.hostCapabilities.includes(BROWSER_HOST_WEBVIEW_CAPABILITY) &&
     state.lease.hostCapabilities.includes(BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY)
   )
@@ -39,7 +40,7 @@ export function createBrowserHostLeaseControllers(
   dependencies: {
     leases: Map<string, BrowserHostLeaseState>
     tunnels: BrowserHostTunnelRegistry
-    initializationChanged?: (workspaceId: string) => void
+    initializationChanged?: (page: { browserPageId: string; workspaceId: string }) => void
     reconnectGraceMs?: number
     fence(state: BrowserHostLeaseState, reason: BrowserHostFenceReason): void
   }
