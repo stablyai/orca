@@ -128,6 +128,8 @@ describe('createUtilityWorkerRelay', () => {
 
     const replies: unknown[] = []
     const releases: (() => void)[] = []
+    const errors: Error[] = []
+    worker.on('error', (error: Error) => errors.push(error))
     worker.on('message', (msg: unknown, release?: () => void) => {
       replies.push(msg)
       if (release) {
@@ -157,6 +159,7 @@ describe('createUtilityWorkerRelay', () => {
     // Closing the consumer port terminates the underlying worker thread.
     clientPort.close()
     expect(nodeWorker.terminated).toBe(1)
+    expect(errors).toHaveLength(1)
 
     await relay.stopAll(2_000)
     expect(relay.workers.size).toBe(0)

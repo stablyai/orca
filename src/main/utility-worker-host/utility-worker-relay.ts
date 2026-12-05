@@ -146,7 +146,9 @@ export function createUtilityWorkerRelay(options?: {
         if (ports.delete(id)) {
           budget.release(id)
         }
-        void worker.terminate()
+        if (!stopping) {
+          void worker.terminate()
+        }
       })
       port.start()
     },

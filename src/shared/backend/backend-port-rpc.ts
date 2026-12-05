@@ -1,53 +1,34 @@
 import { BackendRequestSchema } from './backend-service-contract'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
-import { BackendPortRpcEvents, type BackendEventListener } from './backend-port-rpc-events'
+import {
+  BackendPortRpcEvents,
+  backendCancelledError,
+  backendDisconnectedError,
+  handleBackendRpcControlFrame,
+  type BackendAdmittedCall,
+  type BackendEventListener,
+  type BackendPendingCall,
+  type BackendPort
+} from './backend-port-rpc-events'
 import {
   BackendRpcChannelBudget,
   BackendRpcStallWatch,
   DEFAULT_CHANNEL_BUCKET,
-  readRpcControlField,
   type BackendPortRpcOptions
 } from './backend-port-rpc-limits'
 
-export type { BackendEventListener } from './backend-port-rpc-events'
-
+export type { BackendEventListener, BackendPort } from './backend-port-rpc-events'
 export {
   defaultBackendRpcChannel,
   type BackendChannelLimits,
   type BackendPortRpcOptions
 } from './backend-port-rpc-limits'
 
-export type BackendPort = {
-  postMessage(message: unknown): void
-  onMessage(listener: (message: unknown) => void): () => void
-  onClose(listener: () => void): () => void
-  close(): void
-}
-
-type Pending = {
-  resolve(value: unknown): void
-  reject(error: Error): void
-  bucket: string
-  settled?: true
-  release?: () => void
-}
-
-type Admitted = {
-  bucket: string
-  // Holds its cancel controller while running, then `true` until its reply is acked.
-  state: AbortController | true
-}
-
-const disconnected = (): Error =>
-  Object.assign(new Error('Orca disconnected. Try again after it reconnects.'), {
-    code: 'backend_unavailable'
-  })
-
 /** Responses retain a credit until consumed, bounding a slow document's native port queue. */
 export class BackendPortRpc {
-  private readonly pending = new Map<string, Pending>()
+  private readonly pending = new Map<string, BackendPendingCall>()
   private readonly pendingBudget: BackendRpcChannelBudget
-  private readonly admitted = new Map<string, Admitted>()
+  private readonly admitted = new Map<string, BackendAdmittedCall>()
   private readonly admittedBudget: BackendRpcChannelBudget
   private readonly stallWatch: BackendRpcStallWatch
   private readonly events: BackendPortRpcEvents
@@ -124,10 +105,10 @@ export class BackendPortRpc {
 
   call(method: string, params?: unknown, signal?: AbortSignal): Promise<unknown> {
     if (this.closed) {
-      return Promise.reject(disconnected())
+      return Promise.reject(backendDisconnectedError())
     }
     if (signal?.aborted) {
-      return Promise.reject(cancelled())
+      return Promise.reject(backendCancelledError())
     }
     const bucket = this.pendingBudget.tryAcquire(method)
     if (bucket === null) {
@@ -142,7 +123,7 @@ export class BackendPortRpc {
     }
     const id = String(this.nextId++)
     return new Promise((resolve, reject) => {
-      const call: Pending = { resolve, reject, bucket }
+      const call: BackendPendingCall = { resolve, reject, bucket }
       this.pending.set(id, call)
       this.stallWatch.arm(this.isInFlight)
       try {
@@ -163,7 +144,7 @@ export class BackendPortRpc {
         }
         // The credit stays held until the peer's reply arrives and is acknowledged.
         call.settled = true
-        reject(cancelled())
+        reject(backendCancelledError())
         try {
           this.port.postMessage({ cancel: id })
         } catch {
@@ -182,10 +163,9 @@ export class BackendPortRpc {
     listener: BackendEventListener,
     params?: unknown
   ): Promise<() => void> {
-    if (this.closed) {
-      return Promise.reject(disconnected())
-    }
-    return this.events.subscribe(channel, event, listener, params)
+    return this.closed
+      ? Promise.reject(backendDisconnectedError())
+      : this.events.subscribe(channel, event, listener, params)
   }
 
   unsubscribe(channel: string, event: string, listener: BackendEventListener): void {
@@ -211,7 +191,7 @@ export class BackendPortRpc {
     this.port.close()
     for (const call of this.pending.values()) {
       call.release?.()
-      call.reject(disconnected())
+      call.reject(backendDisconnectedError())
     }
     this.pending.clear()
     this.pendingBudget.clear()
@@ -229,40 +209,15 @@ export class BackendPortRpc {
     if (this.closed) {
       return
     }
-    const ping = readRpcControlField(message, 'ping')
-    if (ping !== null) {
-      try {
-        this.port.postMessage({ pong: ping })
-      } catch {
-        this.close()
-        return
-      }
-      this.stallWatch.reset(this.isInFlight)
-      return
-    }
-    if (readRpcControlField(message, 'pong') !== null) {
-      this.stallWatch.reset(this.isInFlight)
-      return
-    }
-    const ack = readRpcControlField(message, 'ack')
-    if (ack !== null) {
-      const entry = this.admitted.get(ack)
-      if (entry?.state !== true) {
-        this.close()
-        return
-      }
-      this.admitted.delete(ack)
-      this.admittedBudget.release(entry.bucket)
-      this.stallWatch.reset(this.isInFlight)
-      return
-    }
-    const cancelId = readRpcControlField(message, 'cancel')
-    if (cancelId !== null) {
-      const entry = this.admitted.get(cancelId)
-      if (entry && entry.state !== true) {
-        entry.state.abort()
-      }
-      this.stallWatch.reset(this.isInFlight)
+    if (
+      handleBackendRpcControlFrame(message, {
+        port: this.port,
+        admitted: this.admitted,
+        admittedBudget: this.admittedBudget,
+        close: () => this.close(),
+        onActivity: () => this.stallWatch.reset(this.isInFlight)
+      })
+    ) {
       return
     }
     if (this.events.tryReceive(message)) {
@@ -340,8 +295,4 @@ export class BackendPortRpc {
       }
     }
   }
-}
-
-function cancelled(): Error {
-  return Object.assign(new Error('The request was cancelled.'), { name: 'AbortError' })
 }

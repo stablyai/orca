@@ -1,6 +1,87 @@
 import { BackendEventFrameSchema } from './backend-service-contract'
+import { readRpcControlField, type BackendRpcChannelBudget } from './backend-port-rpc-limits'
+
+export type BackendPort = {
+  postMessage(message: unknown): void
+  onMessage(listener: (message: unknown) => void): () => void
+  onClose(listener: () => void): () => void
+  close(): void
+}
+
+export type BackendPendingCall = {
+  resolve(value: unknown): void
+  reject(error: Error): void
+  bucket: string
+  settled?: true
+  release?: () => void
+}
+
+export type BackendAdmittedCall = {
+  bucket: string
+  // Holds its cancel controller while running, then `true` until its reply is acked.
+  state: AbortController | true
+}
 
 export type BackendEventListener = (data: unknown, seq: number) => void
+
+export function backendDisconnectedError(): Error {
+  return Object.assign(new Error('Orca disconnected. Try again after it reconnects.'), {
+    code: 'backend_unavailable'
+  })
+}
+
+export function backendCancelledError(): Error {
+  return Object.assign(new Error('The request was cancelled.'), { name: 'AbortError' })
+}
+
+export function handleBackendRpcControlFrame(
+  message: unknown,
+  ctx: {
+    port: BackendPort
+    admitted: Map<string, BackendAdmittedCall>
+    admittedBudget: BackendRpcChannelBudget
+    close: () => void
+    onActivity: () => void
+  }
+): boolean {
+  const ping = readRpcControlField(message, 'ping')
+  if (ping !== null) {
+    try {
+      ctx.port.postMessage({ pong: ping })
+    } catch {
+      ctx.close()
+      return true
+    }
+    ctx.onActivity()
+    return true
+  }
+  if (readRpcControlField(message, 'pong') !== null) {
+    ctx.onActivity()
+    return true
+  }
+  const ack = readRpcControlField(message, 'ack')
+  if (ack !== null) {
+    const entry = ctx.admitted.get(ack)
+    if (entry?.state !== true) {
+      ctx.close()
+      return true
+    }
+    ctx.admitted.delete(ack)
+    ctx.admittedBudget.release(entry.bucket)
+    ctx.onActivity()
+    return true
+  }
+  const cancelId = readRpcControlField(message, 'cancel')
+  if (cancelId !== null) {
+    const entry = ctx.admitted.get(cancelId)
+    if (entry && entry.state !== true) {
+      entry.state.abort()
+    }
+    ctx.onActivity()
+    return true
+  }
+  return false
+}
 
 const eventKey = (channel: string, event: string): string => `${channel}\u0000${event}`
 
