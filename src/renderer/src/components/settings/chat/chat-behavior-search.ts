@@ -62,6 +62,28 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  idleCompaction: {
+    targetSectionId: 'chat-idle-compaction',
+    title: translate(
+      'components.settings.nativeChat.idleCompactionTitle',
+      'Compact idle Claude chats'
+    ),
+    description: translate(
+      'components.settings.nativeChat.idleCompactionCopy',
+      "When a Claude chat over 200k tokens sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal."
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.idleCompactionSearchCompact',
+        'compact'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.idleCompactionSearchCache',
+        'cache'
+      ),
+      ...translateSearchKeyword('components.settings.nativeChat.idleCompactionSearchUsage', 'usage')
+    ]
+  },
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
@@ -144,6 +166,27 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword(
         'components.settings.nativeChat.composerSpellcheckSearchAutocorrect',
         'autocorrect'
+      )
+    ]
+  },
+  composerMarkdown: {
+    targetSectionId: 'chat-composer-markdown',
+    title: translate(
+      'components.settings.nativeChat.composerMarkdownTitle',
+      'Format Markdown as you type'
+    ),
+    description: translate(
+      'components.settings.nativeChat.composerMarkdownCopy',
+      'Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerMarkdownSearchMarkdown',
+        'markdown'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerMarkdownSearchRichText',
+        'rich text'
       )
     ]
   },

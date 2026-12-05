@@ -246,8 +246,8 @@ export function ServerTerminalThemeSection({
               'Match dark mode'
             )}
             description={t(
-              'auto.components.settings.TerminalThemeSections.match_dark_mode_description',
-              'Share the dark terminal theme and divider color in light mode.'
+              'auto.components.settings.TerminalThemeSections.match_dark_mode_theme_description',
+              'Share the dark terminal theme in light mode.'
             )}
             checked={matchDarkMode}
             disabled={!ready}

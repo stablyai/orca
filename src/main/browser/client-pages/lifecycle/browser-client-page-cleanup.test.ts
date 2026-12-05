@@ -396,6 +396,7 @@ describe('paired browser page cleanup after mountPage timeout', () => {
         executionHostIdentity: 'execution-host-record-a',
         legacyExecutionHostIdentity: 'legacy-execution-host-record-a',
         proxyEndpoint: { host: '127.0.0.1', port: 43123 },
+        viewer: 'own-computer',
         release: releaseRoute
       }
     })

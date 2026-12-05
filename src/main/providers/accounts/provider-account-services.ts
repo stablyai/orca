@@ -45,7 +45,7 @@ export function createProviderAccountServices(
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
-  const accountSwitchingEnabled = () => store.getSettings().experimentalAccountSwitching === true
+  const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
   rateLimits.setUsageHistoryRecorder(
@@ -55,7 +55,6 @@ export function createProviderAccountServices(
         : null
     )
   )
-  rateLimits.setAccountSwitchingEnabled(accountSwitchingEnabled)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const codexAccounts = new CodexAccountService(
@@ -132,7 +131,8 @@ export function createProviderAccountServices(
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
-      'codexManagedAccounts' in updates
+      'codexManagedAccounts' in updates ||
+      'geminiCliOAuthEnabled' in updates
     ) {
       rateLimits.reconcileProviderUsage()
     }
@@ -148,6 +148,11 @@ export function createProviderAccountServices(
             error
           )
         })
+    }
+    if (updates.geminiCliOAuthEnabled === true) {
+      void rateLimits.refresh().catch((error: unknown) => {
+        console.warn('[rate-limits] Failed to refresh Gemini usage after enabling it:', error)
+      })
     }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
@@ -233,6 +238,7 @@ export function createProviderAccountServices(
     const resolved = await readDeepSeekApiKey()
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
+  rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
   const initialUI = store.getUI()
