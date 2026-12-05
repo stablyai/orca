@@ -20,13 +20,14 @@ installWorkerSendLedger('orca-orchestration-reader')
 
 // Main's own lock wait; a longer one is the client's timeout to report.
 const BUSY_TIMEOUT_MS = 5000
-// Active reader cache (16 MiB) reduces random page faults against checkpoint fsyncs; released on idle by idleShrink.
-const ACTIVE_READER_CACHE_SIZE_KIB = -16384
+// Keep worker-list pages hot while scanning large runs; released on idle by idleShrink.
+const ACTIVE_READER_CACHE_SIZE_KIB = -65536
 
 let opened: { path: string; connection: OrchestrationDbConnection } | null = null
 const idleShrink = new SqliteIdleShrinkTimer()
 
-function connectionFor(path: string): OrchestrationDbConnection {
+/** Exported for tests so they can inspect the same file-backed connection used by reader requests. */
+export function connectionFor(path: string): OrchestrationDbConnection {
   if (opened?.path !== path) {
     closeOrchestrationReader()
     const db = new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
