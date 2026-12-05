@@ -20,7 +20,7 @@ import {
   copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
-import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
+import { codexDatedRolloutRelativePath, codexRolloutResumeTail } from './codex-session-resume-home'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import {
   settleLegacySessionCopyName,
@@ -83,7 +83,7 @@ export async function prepareLegacySharedCodexSessionResume(
   }
   const sourcePath = resolve(args.filePath)
   // Codex canonicalizes CODEX_HOME, so Windows transcripts can carry a \\?\ prefix (#27200).
-  const relativePath = codexDatedRolloutRelativePath(managedSessionsRoot, sourcePath)
+  const relativePath = codexRolloutResumeTail(managedSessionsRoot, sourcePath)
   if (relativePath && !options.leaveSwapToAccountRestart) {
     // Before Codex starts, so this resume can't be writing the copy as it's swapped.
     await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
@@ -145,7 +145,7 @@ export async function prepareCodexAccountRestartResume(args: {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
     return args.targetHome
   }
-  const relativePath = codexDatedRolloutRelativePath(
+  const relativePath = codexRolloutResumeTail(
     join(args.sourceHome, 'sessions'),
     resolve(args.transcriptPath)
   )
@@ -154,16 +154,26 @@ export async function prepareCodexAccountRestartResume(args: {
   }
   const paths = resolveCodexSessionBackfillPaths(args.systemCodexHomePath)
   const legacyCodexHomePath = dirname(paths.managedSessionsRoot)
+  // An archive source materializes into the target's dated sessions tree, where `codex resume`
+  // reads it; only a live legacy copy is swapped by its own dated name, not an archived `.zst`.
+  const legacyRelativePath = codexDatedRolloutRelativePath(
+    join(args.sourceHome, 'sessions'),
+    resolve(args.transcriptPath)
+  )
   const targetPath = join(args.targetHome, 'sessions', relativePath)
   // An account already holding this rollout is compared with the copy as it is, so the swap waits.
   if (
+    legacyRelativePath &&
     sameRuntimePath(args.sourceHome, legacyCodexHomePath) &&
     !(await lstat(targetPath).then(
       () => true,
       (error: unknown) => !isDefinitiveAbsence(error)
     ))
   ) {
-    await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
+    await swapLegacySessionCopyBeforeCodex({
+      managedHome: legacyCodexHomePath,
+      relativePath: legacyRelativePath
+    })
   }
   await materializeLegacyRollout(args.transcriptPath, targetPath, paths.auditLogPath)
   return args.targetHome
@@ -190,7 +200,7 @@ async function resolveSelectedAccountCodexHomeForResume(
   if (!selectedCodexHome || sameRuntimePath(selectedCodexHome, args.codexHome)) {
     return null
   }
-  const relativePath = codexDatedRolloutRelativePath(
+  const relativePath = codexRolloutResumeTail(
     join(args.codexHome, 'sessions'),
     resolve(args.filePath)
   )

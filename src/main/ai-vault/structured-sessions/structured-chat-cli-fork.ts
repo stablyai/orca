@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
-import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { codexRolloutResumeTail } from '../../codex/history/resume/codex-session-resume-home'
 import {
   agentForksConversations,
   agentForksThroughChat
@@ -171,7 +171,7 @@ export async function prepareStructuredChatCliFork(
   const preparedHome = result.useRealCodexHome ? null : (result.substituteCodexHome ?? codexHome)
   if (codexHome && (result.useRealCodexHome || result.substituteCodexHome)) {
     // Codex canonicalizes CODEX_HOME, so Windows transcripts can carry a \\?\ prefix (#27200).
-    const relativePath = codexDatedRolloutRelativePath(join(codexHome, 'sessions'), filePath)
+    const relativePath = codexRolloutResumeTail(join(codexHome, 'sessions'), filePath)
     if (!relativePath) {
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
