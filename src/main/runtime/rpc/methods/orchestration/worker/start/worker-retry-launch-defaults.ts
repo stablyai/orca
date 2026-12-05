@@ -10,23 +10,23 @@ import {
   createPendingWorkerLaunchReceipt,
   formatDroppedRetryLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import {
+  parseRecordedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/recorded-worker-launch-options'
 import {
   retryRemoteHostMismatchError,
   retryWorkspaceGoneError,
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
+import { isRemoteLaunchRefusal } from './worker-remote-launch-refusal'
 
 type RetryLaunchRuntime = Partial<
   Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'resolveOrchestrationWorkerServer'>
 >
-
-const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
-  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
 /** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<
@@ -219,24 +219,6 @@ export function withRemoteStartWarning<T>(answer: T, warning: string | undefined
     'warning' in answer && typeof answer.warning === 'string' ? answer.warning : undefined
   const joined = joinWorkerStartWarnings(warning, existing)
   return joined ? { ...answer, warning: joined } : answer
-}
-
-function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
-  if (!(error instanceof OrchestrationError)) {
-    return false
-  }
-  if (
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    'dispatchId' in error.data &&
-    typeof error.data.dispatchId === 'string'
-  ) {
-    return false
-  }
-  return (
-    error.code === 'capability_unsupported' ||
-    (error.code === 'invalid_argument' && REMOTE_LAUNCH_PREFERENCE_MESSAGE.test(error.message))
-  )
 }
 
 function matchesRetriedAgent(

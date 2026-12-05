@@ -1,3 +1,6 @@
+import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
+import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import type {
   AgentLaunchModeReason,
   AgentLaunchModeReceipt
@@ -52,6 +55,8 @@ export const DOWNGRADE_DETAIL: Record<AgentLaunchDowngradeReason, string> = {
   chat_unavailable_on_windows:
     "on Windows this agent's chat runs on agy, which is missing, outdated, or not signed in with a personal Google account",
   structured_unsupported_on_host: 'the execution host cannot create one here',
+  pinned_claude_account:
+    '--account runs Claude on a non-active account, which only a terminal can do',
   agent_cli_too_old: 'the installed CLI is too old for chat — update it to the latest version',
   chat_runtime_not_installed:
     "its chat runtime isn't installed on this host (install it from a new chat tab in Orca)",
@@ -72,4 +77,29 @@ export function downgraded(
     reason,
     detail: `${preferenceLead(preference)}, but ${why}; started ${vocabulary.terminal} instead.`
   }
+}
+
+/** Phase is derived from successful materialization, never from a support lookup's availability. */
+export type AgentLaunchModeSettlement = {
+  phase: 'before-effects' | 'created-workspace'
+  agent?: TuiAgent
+  workspacePath?: string
+  cwd?: string
+}
+
+export function unavailableLaunchMode(
+  reason: AgentLaunchDowngradeReason,
+  vocabulary: AgentLaunchModeVocabulary,
+  preference: ChatPreference,
+  context?: AgentLaunchModeSettlement,
+  conclusive = true,
+  detailOverride?: string
+): AgentLaunchModeReceipt {
+  if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
+    throw new AgentLaunchSurfaceUnavailableError(
+      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
+      reason
+    )
+  }
+  return downgraded(reason, vocabulary, preference, detailOverride)
 }

@@ -39,6 +39,7 @@ import {
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
+import { assertLocalWorktree } from './launch/worker-start-validation'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
@@ -108,7 +109,7 @@ export async function startLocalWorker(args: {
         ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
         : { worktree: existingWorktree }
   })
-  const { agent } = resolvedLaunch
+  const { agent, claudeAccount } = resolvedLaunch
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
@@ -116,16 +117,9 @@ export async function startLocalWorker(args: {
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
-  if (terminal) {
-    await assertExplicitWorkerUsable({
-      runtime,
-      db,
-      terminal,
-      from: params.from,
-      coordinator,
-      resolvedWorktreeId: resolvedWorktree?.id
-    })
-  }
+  const usable = { runtime, db, terminal: terminal || null, from: params.from, coordinator }
+  await assertExplicitWorkerUsable({ ...usable, resolvedWorktreeId: resolvedWorktree?.id })
+  await assertLocalWorktree(runtime, claudeAccount && resolvedWorktree?.id)
   const preflight = await preflightWorkerLaunchMode({
     ...args,
     params,
@@ -199,6 +193,7 @@ export async function startLocalWorker(args: {
       parentPermission: args.parentPermission,
       agent,
       launch,
+      ...(claudeAccount ? { claudeAccountId: claudeAccount.accountId } : {}),
       effects,
       onStage,
       followUp:

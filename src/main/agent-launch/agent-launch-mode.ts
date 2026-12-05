@@ -7,7 +7,6 @@ import {
   readStructuredCreateSupport,
   REGISTERED_STRUCTURED_AGENTS,
   type AgentLaunchSupportPlace,
-  type CreateSupportRuntime,
   type StructuredCreateSupportWithInstallation
 } from './agent-launch-support-place'
 import {
@@ -19,16 +18,21 @@ import {
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { StructuredAgentCreateSupportReason } from '../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { WorkspaceLaunchKind } from '../../shared/agent-launch/contracts/workspace-launch-kind'
+import {
+  PROJECT_CLAUDE_ACCOUNT_DETAIL,
+  projectClaudeAccountForLaunch,
+  type AgentLaunchModeHostRuntime
+} from './agent-launch-project-claude-account'
 import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import {
   CHATS_WITHOUT_ORCA_IDENTITY,
-  DOWNGRADE_DETAIL,
   LINEAGE_CHATS,
   chatPreferenceOf,
   downgraded,
   preferenceLead,
+  unavailableLaunchMode,
+  type AgentLaunchModeSettlement,
   type AgentLaunchDowngradeReason,
   type AgentLaunchModeVocabulary,
   type ChatPreference
@@ -54,6 +58,8 @@ export type AgentLaunchModePlacement = {
   terminal?: string
   /** Derived by the host; absent means unknown, not a default workspace kind. */
   workspaceKind?: WorkspaceLaunchKind
+  /** `--account`: a structured session cannot run on a non-active account. */
+  claudeAccount?: string
   /** Structured sessions cannot honor a cwd outside their workspace root. */
   cwd?: string
   /** Missing until materialization; a requested cwd cannot be classified without it. */
@@ -127,6 +133,9 @@ export function decideAgentLaunchMode(args: {
   if (placement.on) {
     return blocked('remote_execution_host')
   }
+  if (placement.claudeAccount) {
+    return blocked('pinned_claude_account')
+  }
   const cwdRelation = launchCwdRelation(placement)
   const support = resolveStructuredNativeChatSupport({
     agent,
@@ -172,10 +181,10 @@ export function decideAgentLaunchMode(args: {
 }
 
 /** Refuse explicit chat only before effects; a created workspace keeps its terminal fallback. */
-export type { AgentLaunchSupportPlace }
+export type { AgentLaunchSupportPlace, AgentLaunchModeSettlement }
 
 export async function resolveAgentLaunchModeOnHost(
-  runtime: CreateSupportRuntime & WslHostChatSettingsSource,
+  runtime: AgentLaunchModeHostRuntime & WslHostChatSettingsSource,
   receipt: AgentLaunchModeReceipt,
   place: AgentLaunchSupportPlace | undefined,
   agent: TuiAgent | undefined,
@@ -185,25 +194,39 @@ export async function resolveAgentLaunchModeOnHost(
   if (receipt.mode !== 'structured' || !place) {
     return receipt
   }
+  const settlement = context ? { ...context, agent } : undefined
   if (context && launchCwdRelation(context) !== 'root') {
     return unavailableLaunchMode(
       'tui_launch_command',
       vocabulary,
       chatPreferenceOf(receipt),
-      {
-        ...context,
-        agent
-      },
+      settlement,
       launchCwdRelation(context) === 'custom'
     )
   }
   const support = await readStructuredCreateSupport(runtime, place, agent)
-  const settlement = context ? { ...context, agent } : undefined
+  let settled: AgentLaunchModeReceipt
   try {
-    return downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
+    settled = downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
   } catch (error) {
     throw await withWslHostChatRecovery(error, context?.workspacePath, runtime)
   }
+  // Why after the host verdict: an SSH or WSL workspace, which never pins, keeps its own reason.
+  if (
+    settled.mode !== 'structured' ||
+    !(await projectClaudeAccountForLaunch(runtime, place, agent))
+  ) {
+    return settled
+  }
+  // Why refused: an explicit chat request must not quietly become a terminal before anything opens.
+  return unavailableLaunchMode(
+    'pinned_claude_account',
+    vocabulary,
+    chatPreferenceOf(settled),
+    settlement,
+    true,
+    PROJECT_CLAUDE_ACCOUNT_DETAIL
+  )
 }
 
 export function downgradeAgentLaunchModeForHost(
@@ -256,14 +279,6 @@ export function downgradeAgentLaunchModeForStructuredRefusal(
   }
 }
 
-/** Phase is derived from successful materialization, never from a support lookup's availability. */
-export type AgentLaunchModeSettlement = {
-  phase: 'before-effects' | 'created-workspace'
-  agent?: TuiAgent
-  workspacePath?: string
-  cwd?: string
-}
-
 function launchCwdRelation(placement: Pick<AgentLaunchModePlacement, 'cwd' | 'workspacePath'>) {
   if (!placement.cwd?.trim()) {
     return 'root'
@@ -272,23 +287,6 @@ function launchCwdRelation(placement: Pick<AgentLaunchModePlacement, 'cwd' | 'wo
     return 'unknown'
   }
   return requestsCwdOutsideWorkspaceRoot(placement.workspacePath, placement.cwd) ? 'custom' : 'root'
-}
-
-function unavailableLaunchMode(
-  reason: AgentLaunchDowngradeReason,
-  vocabulary: AgentLaunchModeVocabulary,
-  preference: ChatPreference,
-  context?: AgentLaunchModeSettlement,
-  conclusive = true,
-  detailOverride?: string
-): AgentLaunchModeReceipt {
-  if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
-    throw new AgentLaunchSurfaceUnavailableError(
-      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
-      reason
-    )
-  }
-  return downgraded(reason, vocabulary, preference, detailOverride)
 }
 
 export function warnStructuredLaunchDowngrade(
