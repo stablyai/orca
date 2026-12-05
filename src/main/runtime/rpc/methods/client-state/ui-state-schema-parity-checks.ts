@@ -28,6 +28,8 @@ type MainOwnedUIState =
   | 'hiddenWslMovedProjectKeys'
   // Teammates' own Activity marks: written only through agentActivity.mark on the host.
   | 'teammateActivityMarks'
+  // A window's own layout: a paired client keeps its copy locally and must not overwrite this one.
+  | 'crossWorkspacePane'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>
