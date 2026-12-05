@@ -133,7 +133,10 @@ export function createMarkdownLinkAction(
         }
       }
 
-      if (target.kind === 'file' && target.relativePath === undefined) {
+      if (
+        sourceOwner.kind === 'ssh' ||
+        (target.kind === 'file' && target.relativePath === undefined)
+      ) {
         if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
           // Why dynamic import: store slices must not statically import store-consuming modules (breaks store init cycle).
           const [
@@ -173,24 +176,7 @@ export function createMarkdownLinkAction(
                 filePath: resolution.absolutePath,
                 relativePath: resolution.relativePath,
                 worktreeId: resolution.worktreeId,
-                runtimeEnvironmentId: resolution.runtimeEnvironmentId,
-                externalSshTargetId: resolution.externalSshTargetId,
-                operationProvenance: resolution.operationProvenance
-              },
-              target.line,
-              target.column
-            )
-            return
-          }
-          if (resolution.kind === 'granted-file') {
-            openEditTarget(
-              {
-                filePath: resolution.absolutePath,
-                relativePath: resolution.relativePath,
-                worktreeId: resolution.worktreeId,
-                runtimeEnvironmentId: resolution.runtimeEnvironmentId,
-                terminalArtifactGrantId: resolution.terminalArtifactGrantId,
-                readOnly: resolution.readOnly
+                runtimeEnvironmentId: resolution.runtimeEnvironmentId
               },
               target.line,
               target.column
@@ -202,8 +188,9 @@ export function createMarkdownLinkAction(
               filePath: resolution.absolutePath,
               relativePath: resolution.relativePath,
               worktreeId: resolution.worktreeId,
-              runtimeEnvironmentId: null,
-              externalSshTargetId: resolution.externalSshTargetId
+              runtimeEnvironmentId: resolution.runtimeEnvironmentId,
+              terminalArtifactGrantId: resolution.terminalArtifactGrantId,
+              readOnly: resolution.readOnly
             },
             target.line,
             target.column

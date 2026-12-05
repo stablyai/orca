@@ -78,6 +78,7 @@ export function handleMarkdownPreviewSystemLinkClick({
       worktreeRoot,
       absolutePath,
       openInEditor,
+      getState: useAppStore.getState,
       isCurrent
     })
     return true

@@ -21,6 +21,7 @@ import {
 import { documentEditDraftOfferText } from '../../drafts/DocumentEditDraftOfferBar'
 import { MobileMarkdownNoteBar, type MobileMarkdownNoteBarProps } from './MobileMarkdownNoteBar'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
+import { openExternalLink } from '../../platform/external-links/external-link'
 import { useMobileSessionMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-source'
 import { markdownTabDraftKey } from '../../drafts/document-edit-draft-rows'
@@ -72,6 +73,13 @@ export function MarkdownReader({
   const intlLocale = intlLocaleFor(locale)
   const insets = useSafeAreaInsets()
   const workspaceRouter = useWorkspaceRouteHandoff()
+  const handleOpenLink = (url: string): void => {
+    if (/^mailto:/i.test(url.trim()) || !onOpenLink) {
+      void openExternalLink(url)
+      return
+    }
+    onOpenLink(url)
+  }
   const openFile = useMobileSessionMarkdownFileLinkOpener({
     client,
     hostId,
@@ -116,7 +124,7 @@ export function MarkdownReader({
         content={doc.localContent}
         editable={doc.editable && !doc.saving}
         onChange={onChange}
-        onOpenLink={onOpenLink}
+        onOpenLink={handleOpenLink}
         onOpenFile={openFile}
         loadImageSource={loadImageSource}
         // Same sum as the terminal dock: the lift plus the safe area it leaves out.

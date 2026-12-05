@@ -4,25 +4,22 @@ import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   hostGrantedEditorFields,
   resolveHostWorkspaceFile
 } from '@/components/terminal-pane/host-files/terminal-host-workspace-file'
-import {
-  assertEditorFileOperationCurrent,
-  captureEditorFileOperationProvenance,
-  type EditorFileOperationProvenance
-} from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { findMarkdownPreviewTargetWorktree } from '@/components/editor/markdown-preview/links/markdown-preview-source-routing'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { AppState } from '@/store/types'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import {
-  toSshExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import {
+  resolveServedSshRuntimeChannel,
+  sshFileChannelUnavailableMessage,
+  type ServedSshRuntimeChannelState
+} from './markdown-ssh-served-channel'
 
 export type RemoteMarkdownFileLinkResolution =
   | {
@@ -32,9 +29,7 @@ export type RemoteMarkdownFileLinkResolution =
       executionHostId: ExecutionHostId
       absolutePath: string
       relativePath: string
-      runtimeEnvironmentId: string | null
-      externalSshTargetId?: string
-      operationProvenance?: EditorFileOperationProvenance
+      runtimeEnvironmentId: string
     }
   | {
       kind: 'granted-file'
@@ -44,13 +39,6 @@ export type RemoteMarkdownFileLinkResolution =
       runtimeEnvironmentId: string
       terminalArtifactGrantId: string
       readOnly?: true
-    }
-  | {
-      kind: 'ssh-external-file'
-      worktreeId: string
-      absolutePath: string
-      relativePath: string
-      externalSshTargetId: string
     }
   | {
       kind: 'directory'
@@ -82,7 +70,7 @@ function directoryMessage(displayPath: string): string {
   )
 }
 
-/** Resolve an outside-worktree Markdown file link on its owning runtime or SSH host, never on this client's disk. */
+/** Resolve a remote Markdown file link on its owning runtime or served SSH host, never on this client's disk. */
 export async function resolveRemoteMarkdownFileLink({
   sourceOwner,
   sourceWorktreeId,
@@ -95,185 +83,108 @@ export async function resolveRemoteMarkdownFileLink({
   sourceWorktreeId: string | null
   worktreeRoot: string | null
   absolutePath: string
-  getState?: () => AppState
+  getState?: () => ServedSshRuntimeChannelState
   isCurrent?: () => boolean
 }): Promise<RemoteMarkdownFileLinkResolution> {
-  if (!sourceWorktreeId) {
+  let runtimeEnvironmentId: string
+  let anchorWorktreeId: string | null
+  let anchorWorktreeRoot: string | null
+
+  if (sourceOwner.kind === 'ssh') {
+    const channel = resolveServedSshRuntimeChannel(
+      getState?.(),
+      sourceOwner.connectionId,
+      sourceWorktreeId,
+      worktreeRoot,
+      absolutePath
+    )
+    if (!channel) {
+      return { kind: 'error', message: sshFileChannelUnavailableMessage() }
+    }
+    runtimeEnvironmentId = channel.runtimeEnvironmentId
+    anchorWorktreeId = channel.worktreeId
+    anchorWorktreeRoot = channel.worktreePath
+  } else {
+    runtimeEnvironmentId = sourceOwner.runtimeEnvironmentId
+    anchorWorktreeId = sourceWorktreeId
+    anchorWorktreeRoot = worktreeRoot
+  }
+
+  if (!anchorWorktreeId) {
     return { kind: 'error', message: missingFileMessage(absolutePath) }
   }
 
-  if (sourceOwner.kind === 'runtime') {
-    const runtimeEnvironmentId = sourceOwner.runtimeEnvironmentId
-    const fileContext: RuntimeFileOperationArgs = {
-      target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
-      worktreeId: sourceWorktreeId,
-      worktreePath: worktreeRoot
-    }
-    try {
-      // Why hostFileOnly: remote Markdown links must never fall back to probing this viewer's local disk.
-      const resolved = await resolveHostWorkspaceFile(fileContext, absolutePath, {
-        hostFileOnly: true
-      })
-      if (!isCurrent()) {
-        return { kind: 'aborted' }
-      }
-      if (!resolved) {
-        if (worktreeRoot === null) {
-          return { kind: 'error', message: missingFileMessage(absolutePath) }
-        }
-        const insideRelativePath = relativePathInsideRoot(worktreeRoot, absolutePath)
-        if (insideRelativePath === null) {
-          return { kind: 'error', message: missingFileMessage(absolutePath) }
-        }
-        const stats = await statRuntimePath(fileContext, absolutePath)
-        if (!isCurrent()) {
-          return { kind: 'aborted' }
-        }
-        if (stats.isDirectory) {
-          return { kind: 'directory', displayPath: insideRelativePath || absolutePath }
-        }
-        return {
-          kind: 'workspace-file',
-          worktreeId: sourceWorktreeId,
-          worktreePath: worktreeRoot,
-          executionHostId: `runtime:${runtimeEnvironmentId}`,
-          absolutePath,
-          relativePath: insideRelativePath,
-          runtimeEnvironmentId
-        }
-      }
-      if (resolved.kind === 'grant') {
-        return {
-          kind: 'granted-file',
-          worktreeId: sourceWorktreeId,
-          absolutePath: resolved.absolutePath,
-          relativePath: resolved.absolutePath,
-          runtimeEnvironmentId,
-          ...hostGrantedEditorFields(resolved)
-        }
-      }
-      if (resolved.kind === 'host') {
-        const relativePath =
-          relativePathInsideRoot(resolved.worktreePath, resolved.absolutePath) ??
-          resolved.absolutePath
-        if (resolved.isDirectory) {
-          return { kind: 'directory', displayPath: relativePath || resolved.absolutePath }
-        }
-        return {
-          kind: 'workspace-file',
-          worktreeId: resolved.worktreeId,
-          worktreePath: resolved.worktreePath,
-          executionHostId: resolved.executionHostId,
-          absolutePath: resolved.absolutePath,
-          relativePath,
-          runtimeEnvironmentId
-        }
-      }
-      return { kind: 'error', message: missingFileMessage(absolutePath) }
-    } catch (error) {
-      if (!isCurrent()) {
-        return { kind: 'aborted' }
-      }
-      return {
-        kind: 'error',
-        message: extractIpcErrorMessage(error, missingFileMessage(absolutePath))
-      }
-    }
+  const fileContext: RuntimeFileOperationArgs = {
+    target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
+    worktreeId: anchorWorktreeId,
+    worktreePath: anchorWorktreeRoot
   }
+  const executionHostId = toRuntimeExecutionHostId(runtimeEnvironmentId)
 
-  if (getState) {
-    const initialState = getState()
-    const siblingWorktree = findMarkdownPreviewTargetWorktree(
-      selectWorktreesByRepo(initialState),
-      absolutePath,
-      null,
-      sourceOwner
-    )
-    const siblingRelativePath = siblingWorktree
-      ? relativePathInsideRoot(siblingWorktree.path, absolutePath)
-      : null
-    if (siblingWorktree && siblingRelativePath !== null) {
-      const siblingHostId = toSshExecutionHostId(sourceOwner.connectionId)
-      let siblingProvenance: EditorFileOperationProvenance
-      try {
-        siblingProvenance = captureEditorFileOperationProvenance(
-          initialState,
-          siblingWorktree.id,
-          null,
-          true,
-          siblingHostId
-        )
-      } catch {
+  try {
+    // Handles both workspace-relative targets and directly addressable runtime scratch files (chat-scratch/<id>/).
+    if (isRemoteRuntimeFileOperation(fileContext, absolutePath)) {
+      const stats = await statRuntimePath(fileContext, absolutePath)
+      if (!isCurrent()) {
         return { kind: 'aborted' }
       }
-      try {
-        const stats = await statRuntimePath(
-          {
-            target: { kind: 'local' },
-            worktreeId: siblingWorktree.id,
-            worktreePath: siblingWorktree.path,
-            connectionId: sourceOwner.connectionId
-          },
-          absolutePath
-        )
-        if (!isCurrent()) {
-          return { kind: 'aborted' }
-        }
-        if (stats.isDirectory) {
-          return { kind: 'directory', displayPath: siblingRelativePath }
-        }
-      } catch {
-        return isCurrent()
-          ? { kind: 'error', message: missingFileMessage(siblingRelativePath) }
-          : { kind: 'aborted' }
-      }
-      const liveState = getState()
-      try {
-        assertEditorFileOperationCurrent(liveState, siblingWorktree.id, siblingProvenance)
-      } catch {
-        return { kind: 'aborted' }
-      }
-      if (
-        getConnectionIdForFileFromState(liveState, siblingWorktree.id, absolutePath) !==
-        sourceOwner.connectionId
-      ) {
-        return { kind: 'aborted' }
+      const insideRelativePath =
+        anchorWorktreeRoot !== null
+          ? relativePathInsideRoot(anchorWorktreeRoot, absolutePath)
+          : null
+      const displayPath = insideRelativePath ?? absolutePath
+      if (stats.isDirectory) {
+        return { kind: 'directory', displayPath: displayPath || absolutePath }
       }
       return {
         kind: 'workspace-file',
-        worktreeId: siblingWorktree.id,
-        worktreePath: siblingWorktree.path,
-        executionHostId: siblingHostId,
+        worktreeId: anchorWorktreeId,
+        worktreePath: anchorWorktreeRoot ?? '',
+        executionHostId,
         absolutePath,
-        relativePath: siblingRelativePath,
-        runtimeEnvironmentId: null,
-        externalSshTargetId: sourceOwner.connectionId,
-        operationProvenance: siblingProvenance
+        relativePath: displayPath,
+        runtimeEnvironmentId
       }
     }
-  }
 
-  const sshFileContext: RuntimeFileOperationArgs = {
-    target: { kind: 'local' },
-    worktreeId: sourceWorktreeId,
-    worktreePath: worktreeRoot,
-    connectionId: sourceOwner.connectionId
-  }
-  try {
-    const stats = await statRuntimePath(sshFileContext, absolutePath)
+    // Why hostFileOnly: remote Markdown links must never fall back to probing this viewer's local disk.
+    const resolved = await resolveHostWorkspaceFile(fileContext, absolutePath, {
+      hostFileOnly: true
+    })
     if (!isCurrent()) {
       return { kind: 'aborted' }
     }
-    if (stats.isDirectory) {
-      return { kind: 'directory', displayPath: absolutePath }
+    if (!resolved) {
+      return { kind: 'error', message: missingFileMessage(absolutePath) }
     }
-    return {
-      kind: 'ssh-external-file',
-      worktreeId: sourceWorktreeId,
-      absolutePath,
-      relativePath: absolutePath,
-      externalSshTargetId: sourceOwner.connectionId
+    if (resolved.kind === 'grant') {
+      return {
+        kind: 'granted-file',
+        worktreeId: anchorWorktreeId,
+        absolutePath: resolved.absolutePath,
+        relativePath: resolved.absolutePath,
+        runtimeEnvironmentId,
+        ...hostGrantedEditorFields(resolved)
+      }
     }
+    if (resolved.kind === 'host') {
+      const relativePath =
+        relativePathInsideRoot(resolved.worktreePath, resolved.absolutePath) ??
+        resolved.absolutePath
+      if (resolved.isDirectory) {
+        return { kind: 'directory', displayPath: relativePath || resolved.absolutePath }
+      }
+      return {
+        kind: 'workspace-file',
+        worktreeId: resolved.worktreeId,
+        worktreePath: resolved.worktreePath,
+        executionHostId: resolved.executionHostId,
+        absolutePath: resolved.absolutePath,
+        relativePath,
+        runtimeEnvironmentId
+      }
+    }
+    return { kind: 'error', message: missingFileMessage(absolutePath) }
   } catch (error) {
     if (!isCurrent()) {
       return { kind: 'aborted' }

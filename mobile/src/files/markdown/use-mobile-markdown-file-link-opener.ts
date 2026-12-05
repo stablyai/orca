@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useFocusEffect } from 'expo-router'
 import { isRuntimePathAbsolute } from '../../../../src/shared/file-access/cross-platform-path'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { translate } from '../../i18n/mobile-i18n'
@@ -54,6 +55,16 @@ export function useMobileMarkdownFileLinkOpener({
       requestSeqRef.current += 1
     }
   }, [])
+
+  // Hidden stack screens remain mounted; invalidate in-flight lookups on blur so late replies cannot push over a newer route.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        requestSeqRef.current += 1
+      },
+      []
+    )
+  )
 
   return useCallback((pathText: string) => {
     const current = latestRef.current

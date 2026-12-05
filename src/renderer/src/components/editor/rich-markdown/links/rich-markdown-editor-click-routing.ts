@@ -252,6 +252,7 @@ function openShiftModifiedMarkdownLink({
       worktreeRoot,
       absolutePath: classified.absolutePath,
       openInEditor,
+      getState: useAppStore.getState,
       isCurrent
     })
     return

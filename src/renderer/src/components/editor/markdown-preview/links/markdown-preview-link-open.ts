@@ -32,9 +32,10 @@ export function openResolvedMarkdownPreviewTarget(
       MarkdownPreviewLinkContext,
       'openFile' | 'openMarkdownPreview' | 'setMarkdownViewMode'
     >
+    isCurrent?: () => boolean
   }
 ): void {
-  const { lineTarget, anchor, context } = options
+  const { lineTarget, anchor, context, isCurrent } = options
   const { openFile, openMarkdownPreview, setMarkdownViewMode } = context
   const language = detectLanguage(target.targetAbsolutePath)
   const authorityFields = {
@@ -65,8 +66,11 @@ export function openResolvedMarkdownPreviewTarget(
     if (language === 'markdown') {
       setMarkdownViewMode(targetFileId, 'source')
     }
-    // Why: wait for the tab, then keep its reveal alive after Preview teardown.
-    afterPendingEntityTabs(target.targetWorktreeId, targetFileId, () =>
+    // Why: wait for the tab, then keep its reveal alive after Preview teardown unless a newer click took over.
+    afterPendingEntityTabs(target.targetWorktreeId, targetFileId, () => {
+      if (isCurrent && !isCurrent()) {
+        return
+      }
       scheduleEditorLineReveal(
         useAppStore.getState,
         target.targetAbsolutePath,
@@ -74,7 +78,7 @@ export function openResolvedMarkdownPreviewTarget(
         lineTarget.column,
         targetFileId
       )
-    )
+    })
     return
   }
 
@@ -153,25 +157,9 @@ export async function openRemoteMarkdownPreviewLink({
         targetAbsolutePath: resolution.absolutePath,
         targetRelativePath: resolution.relativePath,
         targetWorktreeId: resolution.worktreeId,
-        targetRuntimeEnvironmentId: resolution.runtimeEnvironmentId,
-        externalSshTargetId: resolution.externalSshTargetId,
-        operationProvenance: resolution.operationProvenance
+        targetRuntimeEnvironmentId: resolution.runtimeEnvironmentId
       },
-      { lineTarget, anchor, context }
-    )
-    return
-  }
-  if (resolution.kind === 'granted-file') {
-    openResolvedMarkdownPreviewTarget(
-      {
-        targetAbsolutePath: resolution.absolutePath,
-        targetRelativePath: resolution.relativePath,
-        targetWorktreeId: resolution.worktreeId,
-        targetRuntimeEnvironmentId: resolution.runtimeEnvironmentId,
-        terminalArtifactGrantId: resolution.terminalArtifactGrantId,
-        readOnly: resolution.readOnly
-      },
-      { lineTarget, anchor, context }
+      { lineTarget, anchor, context, isCurrent }
     )
     return
   }
@@ -180,9 +168,10 @@ export async function openRemoteMarkdownPreviewLink({
       targetAbsolutePath: resolution.absolutePath,
       targetRelativePath: resolution.relativePath,
       targetWorktreeId: resolution.worktreeId,
-      targetRuntimeEnvironmentId: null,
-      externalSshTargetId: resolution.externalSshTargetId
+      targetRuntimeEnvironmentId: resolution.runtimeEnvironmentId,
+      terminalArtifactGrantId: resolution.terminalArtifactGrantId,
+      readOnly: resolution.readOnly
     },
-    { lineTarget, anchor, context }
+    { lineTarget, anchor, context, isCurrent }
   )
 }

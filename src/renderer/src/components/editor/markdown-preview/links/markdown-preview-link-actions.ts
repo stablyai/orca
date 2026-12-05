@@ -11,12 +11,6 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { useAppStore } from '@/store/index'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import {
-  assertEditorFileOperationCurrent,
-  captureEditorFileOperationProvenance,
-  type EditorFileOperationProvenance
-} from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
@@ -170,6 +164,20 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   const isCurrent = beginLinkOpenRequest()
+  if (sourceOwner.kind === 'ssh') {
+    // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
+    await openRemoteMarkdownPreviewLink({
+      sourceOwner,
+      sourceRoutingWorktreeId,
+      worktreeRoot,
+      absolutePath,
+      lineTarget,
+      anchor,
+      context,
+      isCurrent
+    })
+    return
+  }
   const targetWorktree = findMarkdownPreviewTargetWorktree(
     worktreesByRepo,
     absolutePath,
@@ -177,7 +185,7 @@ export async function handleMarkdownPreviewLinkClick({
     sourceOwner
   )
   if (!targetWorktree) {
-    if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
+    if (sourceOwner.kind === 'runtime') {
       await openRemoteMarkdownPreviewLink({
         sourceOwner,
         sourceRoutingWorktreeId,
@@ -222,22 +230,8 @@ export async function handleMarkdownPreviewLinkClick({
   }
   const targetConnectionId =
     sourceOwner.kind === 'runtime' ? null : getConnectionIdForFile(targetWorktree.id, absolutePath)
-  if (targetConnectionId === undefined) {
+  if (targetConnectionId !== null) {
     return
-  }
-  let targetSshProvenance: EditorFileOperationProvenance | undefined
-  if (targetConnectionId) {
-    try {
-      targetSshProvenance = captureEditorFileOperationProvenance(
-        useAppStore.getState(),
-        targetWorktree.id,
-        null,
-        true,
-        toSshExecutionHostId(targetConnectionId)
-      )
-    } catch {
-      return
-    }
   }
   try {
     const stats = await statRuntimePath(
@@ -251,8 +245,7 @@ export async function handleMarkdownPreviewLinkClick({
                 resolvedSourceRuntimeEnvironmentId
               ),
         worktreeId: targetWorktree.id,
-        worktreePath: targetWorktree.path,
-        connectionId: targetConnectionId ?? undefined
+        worktreePath: targetWorktree.path
       },
       absolutePath
     )
@@ -281,31 +274,13 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  if (targetConnectionId && targetSshProvenance) {
-    try {
-      assertEditorFileOperationCurrent(
-        useAppStore.getState(),
-        targetWorktree.id,
-        targetSshProvenance
-      )
-    } catch {
-      return
-    }
-    if (getConnectionIdForFile(targetWorktree.id, absolutePath) !== targetConnectionId) {
-      return
-    }
-  }
-
   openResolvedMarkdownPreviewTarget(
     {
       targetAbsolutePath: absolutePath,
       targetRelativePath: relativePath,
       targetWorktreeId: targetWorktree.id,
-      targetRuntimeEnvironmentId: targetConnectionId ? null : resolvedSourceRuntimeEnvironmentId,
-      ...(targetConnectionId
-        ? { externalSshTargetId: targetConnectionId, operationProvenance: targetSshProvenance }
-        : {})
+      targetRuntimeEnvironmentId: resolvedSourceRuntimeEnvironmentId
     },
-    { lineTarget, anchor, context }
+    { lineTarget, anchor, context, isCurrent }
   )
 }

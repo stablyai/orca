@@ -32,21 +32,36 @@ export function useDocumentImageRuntimeContext({
   )
   const connectionId = useAppStore(connectionIdSelector)
   const runtimeTarget = useFileOwnerRuntimeTarget(worktreeId, runtimeEnvironmentId)
-  const runtimeContext = useMemo(
-    () =>
-      !worktreeId || !worktreeRoot
-        ? undefined
-        : runtimeTarget
-          ? {
-              target: runtimeTarget,
-              worktreeId,
-              worktreePath: worktreeRoot,
-              connectionId,
-              expectedExternalSshTargetId: externalSshTargetId
-            }
-          : // Why null, not undefined: undefined reads as a plain local file and would read here.
-            null,
-    [runtimeTarget, connectionId, externalSshTargetId, worktreeId, worktreeRoot]
+  const ownerUnresolved = !runtimeOwnerId && connectionId === undefined
+  const isRemoteOwned = Boolean(
+    runtimeOwnerId || externalSshTargetId || connectionId || runtimeTarget?.kind === 'environment'
   )
+  const runtimeContext = useMemo(() => {
+    // Why null, not undefined: undefined reads as a plain local file on this client's disk.
+    if (ownerUnresolved || runtimeTarget === null) {
+      return null
+    }
+    if (!worktreeId) {
+      return isRemoteOwned ? null : undefined
+    }
+    if (!worktreeRoot && !isRemoteOwned) {
+      return undefined
+    }
+    return {
+      target: runtimeTarget,
+      worktreeId,
+      worktreePath: worktreeRoot,
+      connectionId,
+      expectedExternalSshTargetId: externalSshTargetId
+    }
+  }, [
+    runtimeTarget,
+    connectionId,
+    externalSshTargetId,
+    isRemoteOwned,
+    ownerUnresolved,
+    worktreeId,
+    worktreeRoot
+  ])
   return { connectionId, runtimeContext }
 }
