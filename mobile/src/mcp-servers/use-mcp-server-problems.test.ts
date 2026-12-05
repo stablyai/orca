@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { PhoneMcpServer } from './mcp-server-operations'
 
 const host = vi.hoisted(() => {
@@ -41,10 +41,19 @@ vi.mock('./mcp-check-basis', () => ({
 
 const { useMcpServerProblems } = await import('./use-mcp-server-problems')
 
-const client = {} as RpcClient
-const servers = [
-  { id: 'id-1', transport: 'http', detail: 'https://mcp.example.com' }
-] as unknown as PhoneMcpServer[]
+const client = createFakeRpcClient()
+const servers: PhoneMcpServer[] = [
+  {
+    id: 'id-1',
+    name: 'docs',
+    transport: 'http',
+    detail: 'https://mcp.example.com',
+    remote: false,
+    agentsOff: [],
+    workspaces: { later: false, on: [], off: [] },
+    sharedProcess: false
+  }
+]
 
 let renderer: ReactTestRenderer | null = null
 
