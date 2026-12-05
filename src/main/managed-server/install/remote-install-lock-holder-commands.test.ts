@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { tryStealInstallLockCommand } from './remote-install-lock-commands'
+import { posixStealInstallLockCommand } from './remote-install-lock-commands'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import {
   INSTALL_LOCK_HOLDER_FILENAME,
@@ -107,7 +107,14 @@ function stealAs(
   staleAfterSeconds = 20 * 60
 ): string {
   return sh(
-    tryStealInstallLockCommand(host, lock, staleAfterSeconds, second, undefined, seen ?? undefined)
+    posixStealInstallLockCommand(
+      host,
+      lock,
+      staleAfterSeconds,
+      second,
+      undefined,
+      seen ?? undefined
+    )
   ).stdout
 }
 
@@ -176,7 +183,7 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
       Array.from({ length: 6 }, (_, index) => {
         const token = `contender-${index + 1}`
         const owner = { fileName: OWNER, token }
-        const command = tryStealInstallLockCommand(host, lock, 20 * 60, owner, undefined, seen)
+        const command = posixStealInstallLockCommand(host, lock, 20 * 60, owner, undefined, seen)
         return new Promise<{ token: string; code: number | null; stdout: string; stderr: string }>(
           (resolve, reject) => {
             const child = start(command)
