@@ -46,48 +46,55 @@ const item = (worktreeId: string, isActive = false): WorkspaceListItem => ({
   view: {}
 })
 
+function items(activeId: string | null, closedWithChild = false): string[] {
+  const branches: HostBotWorkerBranch[] = ['theirs', 'mine'].map((id) => ({
+    id,
+    lines: [item(id, id === activeId)]
+  }))
+  if (closedWithChild) {
+    const local = item('theirs')
+    branches[0].lines = [
+      { ...local, row: { ...local.row, hostId: 'local' } },
+      item('child', activeId === 'child')
+    ]
+    branches.push({
+      id: 'theirs',
+      lines: [{ ...local, row: { ...local.row, hostId: 'runtime:remote' } }]
+    })
+  }
+  const result = hostBotChatItems({
+    tree: {
+      chats: [
+        chat('greeting', true, ['mine']),
+        closedWithChild
+          ? { ...chat('elsewhere', false, []), closed: true, live: 'idle' }
+          : chat('elsewhere', false, ['theirs'])
+      ],
+      workspaceChats: { mine: 'greeting', theirs: 'elsewhere' }
+    },
+    branches,
+    home: item('home'),
+    homeIdentity: 'home',
+    hostKey: 'host',
+    botId: 'agent',
+    folds: { [botChatFoldKey('host', 'agent', 'greeting')]: 'open' },
+    steps: {},
+    dimmed: false
+  })
+  return (result ?? []).map((entry) => entry.view.botChat?.chat.chatId ?? entry.row.worktreeId)
+}
+
 describe('hostBotChatItems', () => {
-  it('keeps an idle workspace from an unlisted chat reachable after its last active child loses focus', () => {
-    const workspaceIds = Array.from({ length: 12 }, (_, i) => `idle-${i + 1}`)
-    const draw = (childActive: boolean, steps: Record<string, number> = {}) => {
-      const branches: HostBotWorkerBranch[] = ['mine', ...workspaceIds].map((id) => ({
-        id,
-        lines: id === 'idle-12' ? [item(id), item('child', childActive)] : [item(id)]
-      }))
-      return hostBotChatItems({
-        tree: {
-          chats: [chat('greeting', true, ['mine']), chat('elsewhere', false, [])],
-          workspaceChats: {
-            mine: 'greeting',
-            ...Object.fromEntries(workspaceIds.map((id) => [id, 'elsewhere']))
-          }
-        },
-        branches,
-        home: item('home'),
-        homeIdentity: 'home',
-        hostKey: 'host',
-        botId: 'agent',
-        folds: { [botChatFoldKey('host', 'agent', 'greeting')]: 'open' },
-        steps,
-        dimmed: false
-      })!
-    }
+  it('lists a running worker only under a listed chat', () => {
+    expect(items(null)).toEqual(['greeting', 'mine'])
+  })
 
-    const focused = draw(true)
-    expect(focused.find((entry) => entry.row.worktreeId === 'child')?.row.isActive).toBe(true)
+  it('still shows the open workspace when no listed chat has it', () => {
+    expect(items('theirs')).toEqual(['greeting', 'mine', 'theirs'])
+  })
 
-    const unfocused = draw(false)
-    expect(unfocused[0].view.botChat?.chat.chatId).toBe('greeting')
-    expect(unfocused[1].row.worktreeId).toBe('mine')
-    expect(unfocused[2].view.botWorkspaceCount).toBe(12)
-    expect(unfocused.some((entry) => entry.row.worktreeId === 'idle-12')).toBe(false)
-    const paging = unfocused.at(-1)!.view.botChatPaging
-    expect(paging).toMatchObject({ hiddenWorkspaces: 4, expanded: false })
-
-    const expanded = draw(false, { [paging!.stepsKey]: 1 })
-    expect(expanded.slice(3, -1).map((entry) => entry.row.worktreeId)).toEqual([
-      ...workspaceIds,
-      'child'
-    ])
+  it('keeps only the branch with the active worker child after its chat closes', () => {
+    expect(items('child', true)).toEqual(['greeting', 'mine', 'theirs', 'child'])
+    expect(items('mine', true)).toEqual(['greeting', 'mine'])
   })
 })

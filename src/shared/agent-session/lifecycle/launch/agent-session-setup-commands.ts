@@ -94,6 +94,7 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://mimo.xiaomi.com/install | bash',
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
+  { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
   {
     agent: 'droid',
     loginCommand: ['droid'],
@@ -124,6 +125,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginCommand: ['codebuddy'],
     slashCommand: '/login',
     installCommand: 'npm install -g @tencent-ai/codebuddy-code'
+  },
+  // `dsh web` opens the local Models & credentials UI; users can also set DEEPSEEK_API_KEY.
+  {
+    agent: 'dsh',
+    loginCommand: ['dsh', 'web'],
+    installCommand: 'npm install -g @deepseek-ai/dsh'
   },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {

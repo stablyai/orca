@@ -10,6 +10,7 @@ import type {
   BotChatTreeChat
 } from '../../../src/shared/bots/bot-chat-tree'
 import type { BotRowLineInput } from '../../../src/shared/bots/bot-row-line'
+import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import type { BotSidebarLineNote } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import type {
@@ -44,6 +45,8 @@ export type MobileBotRowFacts = {
   workspaceIds: readonly string[]
   /** New Up next suggestions, counted apart from unread. */
   upNext?: number
+  /** Its work that is someone else's: its line and Needs you count leave those agent rows out. */
+  othersWork?: BotOthersWork
   /** What its line reads beside the home's agent rows: its Chat, its threads' links, its waits. */
   line: Omit<BotRowLineInput<never>, 'paused' | 'rows' | 'now' | 'startingSessionIds'>
   /** The first person asking for access, whom the Needs you line names. */
@@ -62,6 +65,8 @@ export type MobileBotGroupRowFacts = {
   group: BotGroup
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   dot: ReturnType<typeof botGroupStatusOf>
+  /** A server's room: the computer it runs on, and that computer's word while it is down. */
+  host?: { id: ExecutionHostId; label: string; word?: string }
 }
 
 /** What a bot's chat row draws: the shared tree's chat, and where its fold is kept. */
@@ -75,13 +80,13 @@ export type MobileBotChatRowFacts = {
   trailing: BotSidebarChatTrailing | null
 }
 
-/** The paging control for a chat's workers or the separate Workspaces list. */
+/** A chat's worker paging: "Show N more workers" for its next step, and "Show fewer" after a step. */
 export type MobileBotChatPagingFacts = {
+  /** `botChatFoldKey` of the chat, which its steps are kept under. */
   stepsKey: string
-} & (
-  | { steps: number; paging: BotSidebarWorkerPaging | null }
-  | { hiddenWorkspaces: number; expanded: boolean }
-)
+  steps: number
+  paging: BotSidebarWorkerPaging | null
+}
 
 /** A worker's workspace under its chat: how deep it sits, and its note. */
 export type MobileBotChatLineFacts = {

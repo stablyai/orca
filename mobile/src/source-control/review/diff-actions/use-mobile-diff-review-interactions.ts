@@ -3,10 +3,7 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import type {
-  ComposerState,
-  ReviewScreenState
-} from '../diff-state/mobile-diff-review-screen-model'
+import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-review-note-draft'
@@ -30,7 +27,7 @@ type InteractionInput = {
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
-  composer: ComposerState | null
+  sheet: ReviewSheet | null
   composerBody: string
   setScreenState: Dispatch<SetStateAction<ReviewScreenState>>
   selectIndex: (index: number) => void
@@ -59,7 +56,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -106,7 +103,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,

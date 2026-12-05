@@ -10,6 +10,7 @@ import type {
   JournalSqlTiming
 } from './journal-sql-protocol'
 import { JournalSqlWriterStallReport } from './journal-sql-writer-stall-report'
+import { createJournalSqlWriteVolumeReport } from './journal-sql-write-volume-report'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { prepareJournalSqlRequest } from './journal-sql-ready-batch'
 import type { JournalWriterCommand } from './journal-writer-command'
@@ -59,6 +60,7 @@ export class JournalSqlOwner {
   /** Each mid-run change of compressed tool-output writes, after the writer has it. */
   onStoredOutputWrites: (enabled: boolean) => void = () => {}
   private readonly stalls = new JournalSqlWriterStallReport()
+  private readonly writeVolume = createJournalSqlWriteVolumeReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
 
@@ -86,10 +88,17 @@ export class JournalSqlOwner {
   ) {
     const storedOutputWrites = journalStoredOutputWritesForLaunch()
     const textTailWrites = journalTextTailWritesForLaunch()
+    const measureWriteVolume = this.writeVolume !== undefined
     setJournalTextTailWrites(textTailWrites)
     this.worker = spawnWorkerThread(workerPath, {
       name: 'orca-journal-sql-writer',
-      workerData: { filename, stateDirectory, storedOutputWrites, textTailWrites },
+      workerData: {
+        filename,
+        stateDirectory,
+        storedOutputWrites,
+        textTailWrites,
+        measureWriteVolume
+      },
       execArgv: []
     })
     // A kill switch received mid-run stops compressed writes from the writer's next row.
@@ -110,6 +119,7 @@ export class JournalSqlOwner {
     this.worker.once('exit', (code) => {
       this.stopRolloutWatch()
       this.stopTextTailRolloutWatch()
+      this.writeVolume?.flush()
       this.didExit = true
       this.exited.resolve()
       if (!this.closing || this.pending.size > 0) {
@@ -235,6 +245,7 @@ export class JournalSqlOwner {
 
   private async finishClose(): Promise<void> {
     this.closing = true
+    this.writeVolume?.flush()
     if (this.failure && !this.didExit) {
       try {
         await this.worker.terminate()
@@ -269,6 +280,7 @@ export class JournalSqlOwner {
     if (pending && 'timing' in response) {
       const roundTripMs = performance.now() - pending.postedAt
       this.stalls.record(roundTripMs, response.timing)
+      this.writeVolume?.record(response.timing?.op, response.writeVolume)
       this.onTiming?.(roundTripMs, response.timing)
     }
     if (response.type === 'failed') {

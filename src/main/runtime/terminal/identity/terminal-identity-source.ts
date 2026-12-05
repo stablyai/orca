@@ -1,8 +1,5 @@
 import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../records/runtime-terminal-state-records'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   sameTerminalHandleRecord,
   type TerminalHandleRecord,
@@ -15,23 +12,30 @@ import { TerminalPaneCandidates } from './terminal-pane-candidates'
 import { TerminalHandleTouches } from './terminal-handle-touches'
 import { retireReplacedLaunch } from '../launch/launch-evidence'
 import { buildReplacedSyncedTabs } from './synced-tab-equality'
+import { TerminalLeafIdentity } from './terminal-leaf-identity'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 /** Canonical terminal facts; semantic operations retain selection, callbacks and failure policy. */
 export class TerminalIdentitySource {
   private readonly ptyRecords = new Map<string, Mutable<RuntimePtyWorktreeRecord>>()
-  private leafRecords = new Map<string, Mutable<RuntimeLeafRecord>>()
   private tabRecords = new Map<string, Readonly<RuntimeSyncedTab>>()
   private readonly handleRecords = new Map<string, TerminalHandleRecord>()
   private readonly ptyBindings = new Map<string, string>()
-  private readonly leafBindings = new Map<string, string>()
   private readonly reverseCandidates = new OrderedTerminalCandidates()
-  private readonly incarnationSource = new TerminalIncarnationBindings(() => this.changed())
+  private readonly incarnationSource = new TerminalIncarnationBindings((id) => {
+    if (id === null) {
+      this.leafIdentity.dirtyAllSleptPtys()
+    } else {
+      this.leafIdentity.dirtySleptPty(id)
+    }
+    this.changed()
+  })
   readonly paneCandidates = new TerminalPaneCandidates()
   private readonly syntheticHandles = new Set<string>()
   // Weak ownership links preserve detached canonical records without retaining their lifetime.
   private readonly ownedPtys = new WeakMap<object, Mutable<RuntimePtyWorktreeRecord>>()
-  private readonly ownedLeaves = new WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>()
+  /** A graph's tab object → this source's copy: main republishes unchanged workspaces' tabs as the same objects. */
+  private readonly copiedTabs = new WeakMap<RuntimeSyncedTab, Readonly<RuntimeSyncedTab>>()
   private sequence = 0
   private epoch = 0
   private _revision = 0
@@ -39,18 +43,28 @@ export class TerminalIdentitySource {
   bindingRevision = 0
 
   readonly handleTouches = new TerminalHandleTouches()
+  private readonly leafIdentity = new TerminalLeafIdentity({
+    ptys: this.ptyRecords,
+    handles: this.handleRecords,
+    reverse: this.ptyBindings,
+    reverseCandidates: this.reverseCandidates,
+    incarnations: this.incarnationSource.records,
+    paneCandidates: this.paneCandidates,
+    handleTouches: this.handleTouches,
+    changed: (binding) => this.changed(binding)
+  })
   constructor(private readonly retire: () => void) {}
 
   readonly ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord> = this.ptyRecords
-  get leaves(): ReadonlyMap<string, RuntimeLeafRecord> {
-    return this.leafRecords
+  get leaves() {
+    return this.leafIdentity.records
   }
   get tabs(): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> {
     return this.tabRecords
   }
   readonly handles: ReadonlyMap<string, TerminalHandleRecord> = this.handleRecords
   readonly reverse: ReadonlyMap<string, string> = this.ptyBindings
-  readonly leafHandles: ReadonlyMap<string, string> = this.leafBindings
+  readonly leafHandles = this.leafIdentity.bindings
   readonly incarnations: ReadonlyMap<string, PtyIncarnationHandleRecord> =
     this.incarnationSource.records
   readonly synthetic: ReadonlySet<string> = this.syntheticHandles
@@ -79,6 +93,7 @@ export class TerminalIdentitySource {
     this.ownedPtys.set(record, record)
     this.ptyRecords.set(record.ptyId, record)
     this.paneCandidates.setPty(record)
+    this.leafIdentity.dirtySleptPty(record.ptyId)
     this.changed()
     return record
   }
@@ -158,6 +173,9 @@ export class TerminalIdentitySource {
     if (changed) {
       if (this.ptyRecords.get(owned.ptyId) === owned) {
         this.paneCandidates.setPty(owned)
+        if (moved) {
+          this.leafIdentity.dirtySleptPty(owned.ptyId)
+        }
       }
       this.changed(moved)
     }
@@ -165,49 +183,21 @@ export class TerminalIdentitySource {
 
   removePty(id: string): boolean {
     this.paneCandidates.removePty(id)
+    this.leafIdentity.onPtyRemoved(id)
     return this.remove(this.ptyRecords, id)
   }
 
-  replaceLeaves(inputs: ReadonlyMap<string, RuntimeLeafRecord>): void {
-    if (inputs === this.leafRecords) {
-      return
-    }
-    const next = new Map<string, Mutable<RuntimeLeafRecord>>()
-    this.paneCandidates.leaves.clear()
-    let kept = 0
-    for (const [key, input] of inputs) {
-      kept += this.handleTouches.listening && this.leafRecords.has(key) ? 1 : 0
-      const owned = this.ownedLeaves.get(input) ?? { ...input }
-      this.ownedLeaves.set(owned, owned)
-      next.set(key, owned)
-      this.paneCandidates.leaves.set(key, owned.leafId)
-    }
-    this.handleTouches.leavesReplaced(this.leafRecords, kept, inputs, this.leafBindings)
-    this.leafRecords = next
-    this.changed(false)
-  }
-
-  updateLeafConnected(record: RuntimeLeafRecord, connected: boolean): void {
-    const owned = this.ownedLeaves.get(record)
-    if (owned && owned.connected !== connected) {
-      owned.connected = connected
-      this.changed()
-    }
-  }
-
-  removeLeaf(key: string): boolean {
-    this.handleTouches.leafRemoved(this.leafRecords.get(key), this.leafBindings.get(key))
-    this.paneCandidates.leaves.delete(key)
-    return this.remove(this.leafRecords, key)
-  }
-  clearLeaves(): void {
-    this.handleTouches.leavesCleared()
-    this.paneCandidates.leaves.clear()
-    this.clear(this.leafRecords)
-  }
+  replaceLeaves = this.leafIdentity.replaceLeaves
+  updateLeafConnected = this.leafIdentity.updateLeafConnected
+  removeLeaf = this.leafIdentity.removeLeaf
+  clearLeaves = this.leafIdentity.clearLeaves
+  bindLeaf = this.leafIdentity.bindLeaf
+  unbindLeaf = this.leafIdentity.unbindLeaf
+  clearLeafBindings = this.leafIdentity.clearLeafBindings
+  getSleptPtyIds = this.leafIdentity.getSleptPtyIds
 
   replaceTabs(inputs: readonly RuntimeSyncedTab[]): void {
-    const next = buildReplacedSyncedTabs(this.tabRecords, inputs)
+    const next = buildReplacedSyncedTabs(this.tabRecords, inputs, this.copiedTabs)
     if (!next) {
       return
     }
@@ -221,6 +211,12 @@ export class TerminalIdentitySource {
     const previous = this.handleRecords.get(key)
     const owned = { ...input }
     this.handleRecords.set(key, owned)
+    if (previous?.ptyId !== owned.ptyId) {
+      this.leafIdentity.onHandlePtyChanged(key, owned.ptyId)
+    }
+    if (!previous || previous.tabId !== owned.tabId || previous.leafId !== owned.leafId) {
+      this.leafIdentity.dirtySleptPtysForHandle(key)
+    }
     if (!previous || !sameTerminalHandleRecord(previous, owned)) {
       this.changed()
       this.handleTouches.touch(key)
@@ -228,33 +224,34 @@ export class TerminalIdentitySource {
   }
   removeHandle(key: string): boolean {
     this.handleTouches.touch(key)
+    this.leafIdentity.onHandlePtyChanged(key, null)
+    this.leafIdentity.dirtySleptPtysForHandle(key)
     return this.remove(this.handleRecords, key)
   }
   clearHandles(): void {
+    this.leafIdentity.clearSleptPtys()
     this.clear(this.handleRecords)
   }
 
   bindPty(id: string, handle: string): void {
     this.reverseCandidates.set(id, handle)
+    if (this.ptyBindings.get(id) !== handle) {
+      this.leafIdentity.dirtySleptPty(id)
+    }
     this.bind(this.ptyBindings, id, handle)
   }
   firstReversePtyId = (handle: string): string | undefined => this.reverseCandidates.first(handle)
   clearPtyBindings(): void {
     this.reverseCandidates.clear()
+    this.leafIdentity.dirtyAllSleptPtys()
     this.clear(this.ptyBindings)
   }
   unbindPty(id: string): boolean {
     this.handleTouches.touch(this.ptyBindings.get(id))
     this.reverseCandidates.delete(id)
+    this.leafIdentity.dirtySleptPty(id)
     return this.remove(this.ptyBindings, id)
   }
-  bindLeaf = (key: string, handle: string): void => this.bind(this.leafBindings, key, handle)
-  unbindLeaf(key: string): boolean {
-    this.handleTouches.touch(this.leafBindings.get(key))
-    return this.remove(this.leafBindings, key)
-  }
-  clearLeafBindings = (): void => this.clear(this.leafBindings)
-
   setIncarnation = (id: string, input: PtyIncarnationHandleRecord): void =>
     this.incarnationSource.setIncarnation(id, input)
   setIncarnationLeaf = (record: PtyIncarnationHandleRecord, leafKey: string): void =>

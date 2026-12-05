@@ -1,5 +1,6 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { hostAnswersViewModePick } from './accepted-view-mode-picks'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -203,6 +204,10 @@ export function buildMirroredTerminalTabs(
         ...(hostResolvesSessionTitle ? { sessionTitleFromHost: true as const } : {}),
         // Host omits client recovery ledger; preserve it or every snapshot rearms remount allowance (b5cfc6ca).
         ...(existing?.recovery ? { recovery: existing.recovery } : {}),
+        // Host omits the client remount counter; dropping it remounts the pane and loses its held keys.
+        ...(ORCA_LAYOUT_OWNER_IS_MAIN && existing?.generation
+          ? { generation: existing.generation }
+          : {}),
         ...(quickCommandLabel ? { quickCommandLabel } : {}),
         ...(startupCwd ? { startupCwd } : {}),
         // Host manual names outrank client saved-session titles for CLI/phone parity; older hosts omit them, so retain local names (#29975).

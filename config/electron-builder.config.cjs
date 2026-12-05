@@ -31,11 +31,6 @@ const {
   verifyMacTerminalHost
 } = require('./scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
 const {
-  buildMacRustTerminalHost,
-  macRustTerminalHostSignIgnore,
-  verifyMacRustTerminalHost
-} = require('./scripts/macos/terminal-host-bundle/macos-rust-terminal-host-bundle.cjs')
-const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
   createPackagedRuntimeNodeModuleResources,
@@ -201,21 +196,27 @@ const emojiShortcodeDatasetResource = {
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
 const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
 const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
+function createPlatformRustHelperResources(platform) {
+  const exe = platform === 'win32' ? '.exe' : ''
+  return [
+    {
+      from: `${orcaSidecarBuildDir}/${platform}-\${arch}`,
+      to: 'bin',
+      filter: [`orca-sidecar${exe}`]
+    },
+    {
+      from: `${orcaTerminalHostBuildDir}/${platform}-\${arch}`,
+      to: 'bin',
+      filter: [`orca-terminal-host${exe}`]
+    }
+  ]
+}
+
 const commonExtraResources = [
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
     to: 'bin',
     filter: ['journal-file-lock', 'journal-file-lock.exe']
-  },
-  {
-    from: `${orcaSidecarBuildDir}/\${arch}`,
-    to: 'bin',
-    filter: ['orca-sidecar', 'orca-sidecar.exe']
-  },
-  {
-    from: `${orcaTerminalHostBuildDir}/\${arch}`,
-    to: 'bin',
-    filter: ['orca-terminal-host', 'orca-terminal-host.exe']
   },
   relayExtraResource,
   orcadTemplateExtraResource,
@@ -372,6 +373,8 @@ module.exports = {
     '!out/electron-dev{,/**/*}',
     '!out/native{,/**/*}',
     '!out/packages{,/**/*}',
+    // The e2e harness's unsigned socket owner helper must never ship.
+    '!out/e2e-native{,/**/*}',
     // extraResources already ships relay; duplicating it in asar added 14MB and let script-heuristic quarantine gut the whole archive (#20966/#20972).
     '!out/relay{,/**/*}',
     '!electron.vite.config.{js,ts,mjs,cjs}',
@@ -416,6 +419,7 @@ module.exports = {
     'out/main/copilot/**',
     'out/main/cursor/**',
     'out/main/droid/**',
+    'out/main/gemini/**',
     'out/main/gitlab/projects/project-ref-parser.js',
     'out/main/grok/**',
     'out/main/hermes/**',
@@ -509,10 +513,20 @@ module.exports = {
         const sidecarName =
           context.electronPlatformName === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
         const arch = normalizeElectronArchitecture(context.arch)
-        buildOrcaSidecar(join(__dirname, '..', orcaSidecarBuildDir, arch, sidecarName), arch, {
-          platform: context.electronPlatformName,
-          optional: true
-        })
+        buildOrcaSidecar(
+          join(
+            __dirname,
+            '..',
+            orcaSidecarBuildDir,
+            `${context.electronPlatformName}-${arch}`,
+            sidecarName
+          ),
+          arch,
+          {
+            platform: context.electronPlatformName,
+            optional: true
+          }
+        )
       }),
       import('./scripts/native-build/build-orca-terminal-host.mjs').then(
         ({ buildOrcaTerminalHost }) => {
@@ -522,11 +536,17 @@ module.exports = {
               : 'orca-terminal-host'
           const arch = normalizeElectronArchitecture(context.arch)
           buildOrcaTerminalHost(
-            join(__dirname, '..', orcaTerminalHostBuildDir, arch, binName),
+            join(
+              __dirname,
+              '..',
+              orcaTerminalHostBuildDir,
+              `${context.electronPlatformName}-${arch}`,
+              binName
+            ),
             arch,
             {
               platform: context.electronPlatformName,
-              optional: true
+              optional: false
             }
           )
         }
@@ -710,6 +730,14 @@ module.exports = {
       }
     }
     chmodUnixCliLaunchers(resourcesDir, context.electronPlatformName)
+    const packagedTerminalHostBin = join(
+      resourcesDir,
+      'bin',
+      context.electronPlatformName === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
+    )
+    if (!existsSync(packagedTerminalHostBin)) {
+      throw new Error(`Missing required packaged binary: ${packagedTerminalHostBin}`)
+    }
     if (context.electronPlatformName === 'darwin') {
       await signMacStandaloneHelper(
         join(resourcesDir, 'bin', 'journal-file-lock'),
@@ -720,10 +748,7 @@ module.exports = {
       if (existsSync(orcaSidecarBin)) {
         await signMacStandaloneHelper(orcaSidecarBin, 'orca sidecar', context.packager)
       }
-      const orcaTerminalHostBin = join(resourcesDir, 'bin', 'orca-terminal-host')
-      if (existsSync(orcaTerminalHostBin)) {
-        await signMacStandaloneHelper(orcaTerminalHostBin, 'orca terminal host', context.packager)
-      }
+      await signMacStandaloneHelper(packagedTerminalHostBin, 'orca terminal host', context.packager)
       // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.
       thinMacFatResourceBinaries(resourcesDir, macSliceArch(context.arch, 'macOS binary thinning'))
       await signMacComputerUseHelper(join(resourcesDir, 'Orca Computer Use.app'), context.packager)
@@ -781,6 +806,7 @@ module.exports = {
     ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [
       ...commonExtraResources,
+      ...createPlatformRustHelperResources('win32'),
       ...windowsRuntimeResources,
       {
         from: 'resources/win32/bin/orca.cmd',
@@ -854,8 +880,10 @@ module.exports = {
       '/Contents/Resources/agent-browser-darwin-[^/]+$',
       // afterPack signs this permission-free nested app before sealing the outer bundle.
       '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
-      ...macTerminalHostSignIgnore,
-      ...macRustTerminalHostSignIgnore
+      // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit (#27320).
+      '/Contents/Resources/Orca Computer Use\\.app(?:/|$)',
+      '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
+      ...macTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
@@ -864,6 +892,7 @@ module.exports = {
     notarize: isMacRelease,
     extraResources: [
       ...commonExtraResources,
+      ...createPlatformRustHelperResources('darwin'),
       ...createPackagedRuntimeNodeModuleResources('darwin'),
       {
         from: 'resources/darwin/bin/orca',
@@ -947,6 +976,7 @@ module.exports = {
     },
     extraResources: [
       ...commonExtraResources,
+      ...createPlatformRustHelperResources('linux'),
       ...createPackagedRuntimeNodeModuleResources('linux'),
       {
         from: 'native/wayland-clipboard/.build/${arch}/orca-wayland-clipboard',
@@ -1136,23 +1166,6 @@ async function packageMacTerminalHost(appPath, context) {
     usageDescriptions: macUsageDescriptions,
     expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
   })
-  const rustHostPaths = await buildMacRustTerminalHost({
-    appPath,
-    iconPath: resolve(__dirname, '../resources/build/icon.icns'),
-    entitlementsPath: resolve(__dirname, '../resources/build/entitlements.mac.plist'),
-    usageDescriptions: macUsageDescriptions,
-    signCode: (path, { entitlements }) =>
-      signMacStandaloneHelper(path, 'rust terminal host', context.packager, entitlements),
-    required: isMacRelease
-  })
-  if (rustHostPaths) {
-    verifyMacRustTerminalHost({
-      appPath,
-      arch,
-      usageDescriptions: macUsageDescriptions,
-      expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
-    })
-  }
 }
 
 async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements) {

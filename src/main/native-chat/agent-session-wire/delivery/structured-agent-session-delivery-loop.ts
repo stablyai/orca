@@ -274,10 +274,10 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
-    if (waited) {
-      // Verify awaited-child identity before rechecking launch permissions.
+    if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
+      // Verify awaited-child identity before rechecking launch permissions or account selection.
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
-      if (session.child !== awaitedChild) {
+      if (session.child !== awaitedChild || awaitedChild.close) {
         return 'continue'
       }
     }
@@ -292,7 +292,7 @@ export class StructuredAgentSessionDeliveryLoop {
     ) {
       return this.stop(sessionId)
     }
-    if (session.child !== awaitedChild) {
+    if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
     const pending = await beginStructuredAgentSessionInputHandover(

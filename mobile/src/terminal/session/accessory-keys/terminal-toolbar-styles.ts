@@ -1,0 +1,248 @@
+import { StyleSheet } from 'react-native'
+import { COMPOSER_CONTROL_SIZE } from '../../../components/composer-input/composer-input-styles'
+import { feedback, radii, spacing, type, typography } from '../../../theme/mobile-theme'
+import { themedStyleSheet } from '../../../theme/themed-styles'
+
+/** The pill's edge and inset: the chat composer's round controls, on a slimmer pill than its field. */
+const TOOLBAR_EDGE = 1
+const TOOLBAR_INSET = spacing.xs
+export const TOOLBAR_HEIGHT = COMPOSER_CONTROL_SIZE + 2 * (TOOLBAR_INSET + TOOLBAR_EDGE)
+/** The pill's inset from the screen sides and its gap to the home indicator, as the chat composer's. */
+export const TOOLBAR_MARGIN = spacing.md
+export const TOOLBAR_LEADING_OFFSET = TOOLBAR_MARGIN + TOOLBAR_EDGE + TOOLBAR_INSET
+
+/** A D-pad key: a 44 pt touch target, as the HIG asks of every control. */
+export const DIRECTION_PAD_KEY = 44
+export const DIRECTION_PAD_GAP = spacing.xs
+export const DIRECTION_PAD_WIDTH = 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
+const DIRECTION_PAD_HANDLE_HEIGHT = 28
+/** The Shortcuts panel's inset, the toolbar's margin, so its keys line up with the pill's edge. */
+export const PANEL_PADDING = spacing.md
+const PANEL_KEY_HEIGHT = 44
+
+export const DIRECTION_PAD_HEIGHT =
+  DIRECTION_PAD_HANDLE_HEIGHT + spacing.xs + 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
+
+export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
+  // The chat composer's pill: its surface, edge and corner, so the terminal reads as the same app.
+  pill: {
+    height: TOOLBAR_HEIGHT,
+    marginHorizontal: TOOLBAR_MARGIN,
+    marginBottom: spacing.sm,
+    borderWidth: TOOLBAR_EDGE,
+    borderColor: colors.composerBorder,
+    backgroundColor: colors.composerSurface,
+    borderRadius: radii.floating,
+    padding: TOOLBAR_INSET,
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  items: {
+    flex: 1,
+    minWidth: 0,
+    height: COMPOSER_CONTROL_SIZE
+  },
+  itemsContent: {
+    alignItems: 'center',
+    gap: spacing.xxs
+  },
+  trailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0
+  },
+  // Every item is a round composer control; a word grows it into a capsule.
+  item: {
+    height: COMPOSER_CONTROL_SIZE,
+    minWidth: COMPOSER_CONTROL_SIZE,
+    paddingHorizontal: spacing.xsm,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  itemText: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    fontFamily: typography.monoFamily
+  },
+  customItemText: {
+    maxWidth: 120
+  },
+  // An open D-pad or Shortcuts panel: the composer control's fill.
+  itemOpen: {
+    backgroundColor: colors.composerControl
+  },
+  // Ctrl or Alt held for the next key, or locked on.
+  itemArmed: {
+    backgroundColor: colors.accentBlue
+  },
+  itemTextArmed: {
+    color: colors.onAccent
+  },
+  // A locked modifier keeps a bar under its word, so locked never rests on colour alone.
+  lockBar: {
+    position: 'absolute',
+    bottom: spacing.xsm,
+    width: 12,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: colors.onAccent
+  },
+  pressed: {
+    opacity: feedback.pressedOpacity
+  },
+  disabled: {
+    opacity: feedback.disabledOpacity
+  },
+  // Dictation or an upload covers the items in place, so the pill never changes size.
+  status: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: 'center'
+  },
+  hiddenItems: {
+    opacity: 0
+  },
+  // The Shortcuts panel: a card of the pill's surface floating above it.
+  panelFrame: {
+    paddingHorizontal: TOOLBAR_MARGIN,
+    paddingBottom: spacing.sm
+  },
+  panel: {
+    flex: 1,
+    borderWidth: TOOLBAR_EDGE,
+    borderColor: colors.composerBorder,
+    backgroundColor: colors.composerSurface,
+    borderRadius: radii.floating,
+    overflow: 'hidden'
+  },
+  panelContent: {
+    padding: PANEL_PADDING,
+    gap: spacing.lg
+  },
+  panelHeading: {
+    ...type.sectionHeader,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs
+  },
+  panelGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm
+  },
+  panelKey: {
+    height: PANEL_KEY_HEIGHT,
+    minWidth: PANEL_KEY_HEIGHT,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.control,
+    backgroundColor: colors.composerControl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xsm
+  },
+  panelKeyFlex: {
+    flex: 1,
+    paddingHorizontal: spacing.xs
+  },
+  panelWord: {
+    ...type.rowTitle,
+    flex: 1,
+    color: colors.textPrimary
+  },
+  panelCombo: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontFamily: typography.monoFamily
+  },
+  panelKeyText: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontFamily: typography.monoFamily
+  },
+  panelActionText: {
+    ...type.rowTitle,
+    color: colors.textPrimary,
+    flexShrink: 1
+  },
+  panelCustomKey: {
+    maxWidth: '100%'
+  },
+  panelAddKey: {
+    backgroundColor: 'transparent',
+    borderWidth: TOOLBAR_EDGE,
+    borderColor: colors.composerBorder
+  },
+  panelAddText: {
+    ...type.rowTitle,
+    color: colors.textSecondary
+  },
+  panelSmartGroup: {
+    height: 'auto',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start'
+  },
+  // The floating pad.
+  pad: {
+    position: 'absolute',
+    width: DIRECTION_PAD_WIDTH,
+    alignItems: 'center',
+    zIndex: 30
+  },
+  padHandleRow: {
+    height: DIRECTION_PAD_HANDLE_HEIGHT,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs
+  },
+  padHandleHit: {
+    width: 72,
+    height: DIRECTION_PAD_HANDLE_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  padGrabber: {
+    width: 36,
+    height: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.inputBorder
+  },
+  padGrabberLocked: {
+    opacity: feedback.disabledOpacity
+  },
+  padLock: {
+    position: 'absolute',
+    right: 0,
+    width: DIRECTION_PAD_HANDLE_HEIGHT,
+    height: DIRECTION_PAD_HANDLE_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  padRow: {
+    flexDirection: 'row',
+    gap: DIRECTION_PAD_GAP,
+    marginBottom: DIRECTION_PAD_GAP
+  },
+  padSpacer: {
+    width: DIRECTION_PAD_KEY,
+    height: DIRECTION_PAD_KEY
+  },
+  padKey: {
+    width: DIRECTION_PAD_KEY,
+    height: DIRECTION_PAD_KEY,
+    borderRadius: radii.control,
+    borderWidth: TOOLBAR_EDGE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  // Arrows sit raised, on the control fill; the other keys sit back, on the pill's surface.
+  padArrow: {
+    backgroundColor: colors.composerControl,
+    borderColor: colors.floatingCardBorder
+  },
+  padAction: {
+    backgroundColor: colors.composerSurface,
+    borderColor: colors.composerBorder
+  }
+}))

@@ -26,8 +26,36 @@ import { OFFLINE_GIT_ENV } from '../git-environment/git-process-env'
 /** Git settings direct WSL reads pass on the command line, so they need no login shell to reach the distro. */
 export const WSL_DIRECT_GIT_FORWARDED_ENV: readonly string[] = [
   'GIT_OPTIONAL_LOCKS',
+  'GIT_INDEX_FILE',
+  'GIT_AUTHOR_NAME',
+  'GIT_AUTHOR_EMAIL',
+  'GIT_COMMITTER_NAME',
+  'GIT_COMMITTER_EMAIL',
   ...Object.keys(OFFLINE_GIT_ENV)
 ]
+
+const WSL_CHECKPOINT_ENV_KEYS = [
+  'GIT_INDEX_FILE',
+  'GIT_AUTHOR_NAME',
+  'GIT_AUTHOR_EMAIL',
+  'GIT_COMMITTER_NAME',
+  'GIT_COMMITTER_EMAIL'
+] as const
+
+// Forward caller-supplied checkpoint index and commit identity overrides into WSL without leaking host defaults.
+function wslGitCheckpointEnvPrefix(env: NodeJS.ProcessEnv | undefined): string {
+  if (!env) {
+    return ''
+  }
+  let prefix = ''
+  for (const key of WSL_CHECKPOINT_ENV_KEYS) {
+    const value = env[key]
+    if (value !== undefined && value !== process.env[key]) {
+      prefix += `${key}=${quotePosixShell(value)} `
+    }
+  }
+  return prefix
+}
 
 // Carry Git locale pins in the WSL command; these assignment values are shell-safe.
 const GIT_OUTPUT_LOCALE_SHELL_PREFIX = Object.entries(UNTRANSLATED_GIT_OUTPUT_ENV)
@@ -146,7 +174,7 @@ export function resolveCommand(
   // WSL does not inherit unlisted Windows env vars; carry locale pins in the command.
   const localePrefix =
     command === 'git'
-      ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitObjectStorePrefix(options.env)}`
+      ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitObjectStorePrefix(options.env)}${wslGitCheckpointEnvPrefix(options.env)}`
       : ''
   const editorPrefix =
     command === 'git' && options.env?.GIT_EDITOR !== undefined

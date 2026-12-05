@@ -1,6 +1,8 @@
 import type { ConnectorMachine } from './connector-machine'
 import type { ConnectorTokenMint } from './connector-transport'
 import type { ConnectorReplyJournal } from './connector-reply-outbox'
+import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { InviteWakeSignIn } from './connector-invite-wake'
 
 /** What a host's link to the Orca Cloud connector is built from. */
 export type ConnectorCloudOptions = {
@@ -20,6 +22,11 @@ export type ConnectorCloudOptions = {
   fetchImpl?: typeof globalThis.fetch
   /** The journal's reply outbox (design item 125); null while no journal is open. */
   replyJournal?: () => ConnectorReplyJournal | null
+  /** The sign-in's own way to the share list and the invite wake; without it shares are read as a
+   *  connector. */
+  signIn?: InviteWakeSignIn
+  /** Opens wake sockets; tests pass a fake. */
+  wakeSocketFactory?: ConnectorWakeSocketFactory
   /** Whether an agent's link to an item names one on this computer, read for the profile in use;
    *  null when its numbers can't be read (connector-item-links.ts). */
   botItemNumbers?: () => Promise<((number: number) => boolean) | null>
