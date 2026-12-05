@@ -19,6 +19,7 @@ import {
   storedExtraAgentArgs
 } from '../../../shared/automations/launch/automation-extra-agent-args-record'
 import { settleAutomationTriggers } from '../../webhooks/webhook-rule-check'
+import { heardPrState } from '../../../shared/automation-wait-heard'
 import { deriveAutomationExecutionTargetForCreate } from '../../../shared/automations/ownership/automation-execution-target'
 import {
   assertAutomationDestination,
@@ -152,6 +153,14 @@ export function createAutomation(
   applyAutomationSetupTrust(automation, input)
   assertAutomationExtraAgentArgs(automation)
   settleAutomationTriggers(automation)
+  const heard = heardPrState(
+    automation,
+    operations.state.automations ?? [],
+    operations.state.automationRuns ?? []
+  )
+  if (heard.length > 0) {
+    automation.once = { ...automation.once, heard }
+  }
   operations.state.automations = [...(operations.state.automations ?? []), automation]
   operations.recordCreated()
   operations.flush()

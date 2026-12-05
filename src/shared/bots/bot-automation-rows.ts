@@ -33,7 +33,8 @@ export type BotAutomationFacts = Pick<
 > & {
   on?: BotAutomationTrigger[]
   bot?: { botId: string }
-  once?: AutomationOnce
+  /** Its deadline only: what it already heard stays on the host. */
+  once?: Pick<AutomationOnce, 'by'>
 }
 
 function placeFacts(
@@ -112,7 +113,9 @@ export function botAutomationFacts(automation: BotAutomationFactsSource): BotAut
     workspaceId,
     ...(automation.on ? { on: automation.on.map(triggerFacts) } : {}),
     ...(automation.bot ? { bot: { botId: automation.bot.botId } } : {}),
-    ...(automation.once ? { once: automation.once } : {})
+    ...(automation.once
+      ? { once: automation.once.by === undefined ? {} : { by: automation.once.by } }
+      : {})
   }
 }
 
