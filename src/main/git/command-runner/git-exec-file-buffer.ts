@@ -16,6 +16,7 @@ import {
 import { readCapturedGitBuffer } from './process-capture/captured-git-output'
 import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
 import { gitRunsIn } from './host-routing/git-runs-in'
 
 async function gitExecFileAsyncBufferInSpan(
@@ -68,6 +69,7 @@ async function gitExecFileAsyncBufferInSpan(
         onChildTerminated: reportTerminated,
         // A buffered read holds only admission, so a lost worker ends it.
         workerLossEndsLifetime: true,
+        boundOutputAfterExit: process.platform === 'win32' && classifyGitCommand(args) === 'read',
         ...(timeoutMs === undefined
           ? {}
           : { createTimeoutError: () => new GitCommandTimeoutError(timeoutMs) })

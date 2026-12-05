@@ -1,5 +1,6 @@
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
+import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import type { GetStatusOptions } from './get-status-options'
@@ -112,6 +113,19 @@ function streamAllUntracked(
 }
 
 async function streamStatusPorcelain(
+  args: string[],
+  worktreePath: string,
+  options: GetStatusOptions,
+  limit: number
+): Promise<StatusPorcelainRead> {
+  const result = await collectStatusPorcelain(args, worktreePath, options, limit)
+  // The next launch can use fresh pipes. Rebuild the parser so only one attempt contributes rows.
+  return isIncompleteChildOutput(result.error) && !options.signal?.aborted
+    ? collectStatusPorcelain(args, worktreePath, options, limit)
+    : result
+}
+
+async function collectStatusPorcelain(
   args: string[],
   worktreePath: string,
   options: GetStatusOptions,
