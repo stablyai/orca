@@ -68,12 +68,19 @@ export function wslHostDeferredUpdateRequest(
     : { intent: 'update' }
 }
 
-/** Update anyway's request: pinned to the deferred build and passing its uncounted census. */
+/**
+ * Update anyway's request, pinned to the deferred build. Over a stopped server it passes only
+ * live terminals: the fresh census passes that only while the server is still stopped, and a
+ * server alive again keeps its chat and in-process holds. Elsewhere it passes the uncounted census.
+ */
 export function wslHostUpdateAnywayRequest(
   deferred: WslHostDeferredUpdate
 ): Required<WslHostDeferredUpdateRequest> {
+  const incumbentVersion = deferred.incumbentVersion ?? null
   return {
     intent: 'update',
-    pastLiveTerminals: { incumbentVersion: deferred.incumbentVersion ?? null, uncounted: true }
+    pastLiveTerminals: deferred.incumbentStopped
+      ? { incumbentVersion }
+      : { incumbentVersion, uncounted: true }
   }
 }

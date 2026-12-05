@@ -139,4 +139,36 @@ describe('Update now (terminals keep running) on a WSL host', () => {
       'incumbentStopped'
     )
   })
+
+  // The row's Update anyway over a stopped server sends no uncounted flag (#52171 follow-up).
+  it('passes a still-stopped server, but keeps every hold on one alive again at confirm', () => {
+    const force = wslOrcadDeployForce(
+      'update',
+      wslHostConnectOptions({ pastLiveTerminals: { incumbentVersion: 'v1' } }).pastLiveTerminals
+    )
+    const stopped: OrcadTerminalCensus = {
+      liveSessions: null,
+      startedSinceActivation: null,
+      daemonProtocolVersion: null,
+      inProcessSessions: 0,
+      incumbentStopped: true
+    }
+    const attachable = [CURRENT_ORCAD_DAEMON_PROTOCOL.protocolVersion]
+    expect(
+      planOrcadUpdate({
+        record,
+        candidateVersion: 'v2',
+        census: stopped,
+        candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+        hostDaemonProtocols: attachable,
+        ...(force === undefined ? {} : { force })
+      })
+    ).toMatchObject({ action: 'proceed', preservesLiveDaemon: true })
+    // Alive again: its in-process terminals and running chats still hold the update.
+    expect(plan({ ...liveCensus(0), inProcessSessions: 2 }, force)).toMatchObject({
+      action: 'defer',
+      code: 'orcad_update_ends_in_process_terminals'
+    })
+    expect(plan(liveCensus(2), force)).toMatchObject({ action: 'defer' })
+  })
 })
