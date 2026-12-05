@@ -693,6 +693,38 @@
       "hoverReadFailed": "Das Element unter dem Mauszeiger konnte nicht gelesen werden",
       "noHover": "Kein Element unter dem Mauszeiger",
       "copyFailed": "Kopieren fehlgeschlagen"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} hat um {{permission}} gebeten, und Orca hat das abgelehnt.",
+        "deniedFromThisPage": "Diese Seite hat um {{permission}} gebeten, und Orca hat das abgelehnt.",
+        "media": "Zugriff auf Kamera oder Mikrofon",
+        "pointerLock": "die Zeigersperre",
+        "storageAccess": "Zugriff auf eigene Cookies und Speicher beim Einbetten auf dieser Seite",
+        "topLevelStorageAccess": "Cookie-Zugriff im Namen einer eingebetteten Website",
+        "geolocation": "deinen Standort",
+        "notifications": "Benachrichtigungen",
+        "clipboardRead": "Zugriff auf deine Zwischenablage",
+        "idleDetection": "die Erlaubnis zur Erkennung deiner Inaktivität",
+        "displayCapture": "die Erlaubnis zur Bildschirmaufnahme",
+        "windowManagement": "Bildschirminformationen und Fensterplatzierung über mehrere Bildschirme",
+        "keyboardLock": "die Erlaubnis zur Erfassung von Tastatureingaben",
+        "openExternal": "die Erlaubnis zum Öffnen eines Links außerhalb von Orca",
+        "fileSystem": "Zugriff auf deine Dateien oder Ordner",
+        "hid": "Zugriff auf ein verbundenes Eingabegerät (HID)",
+        "usb": "Zugriff auf ein USB-Gerät",
+        "serial": "Zugriff auf ein serielles Gerät",
+        "midi": "Zugriff auf deine MIDI-Geräte",
+        "midiSysex": "Zugriff auf systemexklusive MIDI-Nachrichten",
+        "mediaKeySystem": "Zugriff auf die Wiedergabe geschützter Medien",
+        "speakerSelection": "die Erlaubnis zur Auswahl eines Audioausgabegeräts"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} hat ein neues Fenster in deinem Standardbrowser geöffnet.",
+        "openedExternalFromSite": "Eine Website hat ein neues Fenster in deinem Standardbrowser geöffnet.",
+        "blockedFromOrigin": "{{origin}} hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt.",
+        "blockedFromSite": "Eine Website hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt."
+      }
     }
   },
   "editor": {
@@ -1258,7 +1290,7 @@
       "permissionsAutoDescription": "<agents>Unterstützte Agenten</agents> genehmigen sichere Aktionen selbstständig.",
       "permissionsMixed": "Die meisten Agenten verwenden {{mode}}. Die Auswahl eines Modus setzt die markierten Ausnahmen zurück, außer bei benutzerdefinierten Argumenten.",
       "permissionsMixedNoMajority": "Agenten verwenden unterschiedliche Einstellungen. Die Auswahl eines Modus gilt für alle.",
-      "permissionsSearchDescription": "Wählen Sie „Genehmigen lassen“, „Vollzugriff“ oder die eigenen Berechtigungseinstellungen des jeweiligen Agenten.",
+      "permissionsSearchDescription": "Wähle „Genehmigen lassen“, „Vollzugriff“ oder die eigenen Berechtigungseinstellungen des jeweiligen Agenten.",
       "otherAgentsPermissions": "Andere Agenten",
       "otherAgentsPermissionsLabel": "Berechtigungen für andere Agenten",
       "customArgsBadge": "Benutzerdefiniert",
@@ -2655,9 +2687,6 @@
           "c6cf133786": "Dieser Arbeitsbereich ist nicht mehr verfügbar.",
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
-          "78e08cd877": "Git konnte den Branch „{{value0}}“ nicht sicher löschen. Orca hat ihn daher beibehalten, um den Verlust lokaler Commits zu vermeiden.",
-          "3b57982bf6": "Git konnte den Branch „{{value0}}“ nach dem Löschen des Arbeitsbereichs „{{value1}}“ nicht sicher löschen. Orca hat ihn daher beibehalten, um den Verlust lokaler Commits zu vermeiden.",
-          "81f13f48d2": "Git konnte den Branch „{{value0}}“ nach dem Löschen des Worktrees „{{value1}}“ nicht sicher löschen. Orca hat ihn daher beibehalten, um den Verlust lokaler Commits zu vermeiden.",
           "runtimeScopeForbiddenTitle": "Diese Verbindung bietet eingeschränkten (mobilen) Zugriff",
           "runtimeScopeForbiddenDescription": "Arbeitsbereiche sind bei einer Kopplung mit mobilem Zugriff nicht verfügbar. Über den Browser-Zugriffslink unter Einstellungen → Laufzeitumgebungen → Diesen Orca-Server freigeben erneut verbinden.",
           "a17f4d2e93": "Dieser Arbeitsbereich konnte nicht aktualisiert werden.",
@@ -3394,7 +3423,7 @@
         "pendingUnsupported": "Projekt wird auf diesem Host nicht unterstützt"
       },
       "workspacePortScan": {
-        "serverSshUpdateRequired": "Aktualisieren Sie den Server, um Ports auf seinen SSH-Hosts anzuzeigen.",
+        "serverSshUpdateRequired": "Aktualisiere den Server, um Ports auf seinen SSH-Hosts anzuzeigen.",
         "hostMismatch": "Der Server hat einen anderen Host als den dieses Arbeitsbereichs durchsucht."
       },
       "emulator": {
@@ -7453,7 +7482,7 @@
                   "442552c656": "Einstellungen öffnen und erneut versuchen.",
                   "dismiss": "Schließen",
                   "confirmedTitle": "Auto-Sync ist aktiviert",
-                  "confirmedBody": "Orca aktualisiert {{branch}}, wenn du einen Workspace erstellst. <settings>Einstellungen</settings>",
+                  "confirmedBody": "Orca aktualisiert {{branch}}, wenn du einen Arbeitsbereich erstellst. <settings>Einstellungen</settings>",
                   "promptTitle": "{{branch}} aktuell halten?",
                   "promptBody_one": "Lokaler Branch {{branch}} liegt <count>{{count}} Commit zurück</count>. Orca kann ihn synchronisieren, damit KI-Diffs genau bleiben.",
                   "promptBody_other": "Lokaler Branch {{branch}} liegt <count>{{count}} Commits zurück</count>. Orca kann ihn synchronisieren, damit KI-Diffs genau bleiben.",
@@ -7627,8 +7656,8 @@
           "removeBatchMixed_other": "<target>{{count}} Arbeitsbereiche</target> aus Orca entfernen. Git-Worktrees werden auch aus git und vom Datenträger entfernt; bei Ordner-Arbeitsbereichen wird nur der Orca-Eintrag entfernt.",
           "removeBatchGit_one": "Löscht {{count}} Worktree und seinen Branch (der Branch bleibt erhalten, wenn er nicht gemergt ist).",
           "removeBatchGit_other": "Löscht {{count}} Worktrees und ihre Branches (nicht gemergte Branches bleiben erhalten).",
-          "removeWithChildrenFolder_one": "Entfernt diesen Workspace und {{count}} Unter-Workspace aus Orca. Ordner auf der Festplatte bleiben erhalten.",
-          "removeWithChildrenFolder_other": "Entfernt diesen Workspace und {{count}} Unter-Workspaces aus Orca. Ordner auf der Festplatte bleiben erhalten.",
+          "removeWithChildrenFolder_one": "Entfernt diesen Arbeitsbereich und {{count}} untergeordneten Arbeitsbereich aus Orca. Ordner auf der Festplatte bleiben erhalten.",
+          "removeWithChildrenFolder_other": "Entfernt diesen Arbeitsbereich und {{count}} untergeordnete Arbeitsbereiche aus Orca. Ordner auf der Festplatte bleiben erhalten.",
           "removeWithChildrenMixed_one": "Entfernt diesen Arbeitsbereich und {{count}} untergeordneten Arbeitsbereich aus Orca. Git-Worktrees und zusammengeführte Branches werden von der Festplatte gelöscht; Ordner-Arbeitsbereiche bleiben auf der Festplatte.",
           "removeWithChildrenMixed_other": "Entfernt diesen Arbeitsbereich und {{count}} untergeordnete Arbeitsbereiche aus Orca. Git-Worktrees und zusammengeführte Branches werden von der Festplatte gelöscht; Ordner-Arbeitsbereiche bleiben auf der Festplatte.",
           "removeWithChildrenGit_one": "Löscht diesen Arbeitsbereich und {{count}} untergeordneten Arbeitsbereich von der Festplatte. Zusammengeführte Branches werden ebenfalls gelöscht.",
@@ -10791,7 +10820,7 @@
           "reconnectOnLaunch": "Beim Start erneut verbinden",
           "reconnectOnLaunchHelp": "Wenn deaktiviert, bleiben dieser Host und alle darüber erreichbaren Orca-Server beim Start getrennt, bis eine Verbindung hergestellt wird.",
           "allowRemoteCliControl": "Diesem Host erlauben, Orca-Browser-Tabs in seinen Arbeitsbereichen zu steuern",
-          "allowRemoteCliControlHelp": "Für neue Hosts standardmäßig aktiviert. Agents und orca-Befehle auf diesem Host können Orca-Browser-Tabs auf diesem Desktop öffnen, lesen und verwenden – nur in den Arbeitsbereichen dieses Hosts und nur bei bestehender Verbindung. Tabs, die er steuert, zeigen seinen Namen. Terminals, die auf diesem Host von einer älteren Orca-Version gestartet wurden, benötigen diese Option ebenfalls, um orca-Orchestrierungsbefehle auszuführen. Er kann weder Ihre Dateien noch Zwischenablage oder Cookies lesen.",
+          "allowRemoteCliControlHelp": "Für neue Hosts standardmäßig aktiviert. Agents und orca-Befehle auf diesem Host können Orca-Browser-Tabs auf diesem Desktop öffnen, lesen und verwenden – nur in den Arbeitsbereichen dieses Hosts und nur bei bestehender Verbindung. Tabs, die er steuert, zeigen seinen Namen. Terminals, die auf diesem Host von einer älteren Orca-Version gestartet wurden, benötigen diese Option ebenfalls, um orca-Orchestrierungsbefehle auszuführen. Er kann weder deine Dateien noch Zwischenablage oder Cookies lesen.",
           "editTitle": "SSH-Host bearbeiten",
           "addTitle": "SSH-Host hinzufügen",
           "editDescription": "Verbindungsdaten für diesen Rechner aktualisieren. Änderungen gelten ab der nächsten Verbindung.",
@@ -10833,7 +10862,6 @@
           "30255b39dc": "Aufgabenanbieter"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Stärke der Trennlinie zwischen Bereichen.",
           "db632cb50e": "Deckkraft der derzeit inaktiven Bereiche.",
           "04cdf85dec": "Deckkraft des Terminal-Cursors.",
           "2de6b5a699": "Verwendet die blinkende Variante der ausgewählten Cursor-Form.",
@@ -10858,7 +10886,6 @@
           "4adb9364f4": "Cursor-Form",
           "4d8b35c479": "Deckkraft inaktiver Bereiche",
           "55c3f22e7c": "Cursor-Deckkraft",
-          "835aad4f9d": "Trennlinienstärke",
           "e4cccb139e": "Schriftligaturen",
           "0f6515bf50": "Terminal-Bereiche",
           "d9c0df9673": "Zeilenhöhe",
@@ -10981,32 +11008,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Vorschau des Designs {{value0}} anzeigen",
-          "2c248fcc27": "Designvorschau anzeigen",
-          "f8931d407d": "Bereichstrennlinie in der Vorschau anzeigen",
-          "50419052fe": "Bereichstrennlinie"
+          "2c248fcc27": "Designvorschau anzeigen"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Legt die Trennlinie zwischen Bereichen im hellen Modus fest.",
           "d56af60e6f": "Das Design für den hellen Modus von Orca auswählen.",
-          "cbe56a0f79": "Legt die Trennlinie zwischen Bereichen im dunklen Modus fest.",
           "7add204bd5": "Das Terminal-Design für den dunklen Modus auswählen.",
           "target_aria": "Designmodus des Terminals",
           "target_dark": "Dunkel",
           "target_light": "Hell",
           "match_dark_mode": "An dunklen Modus angleichen",
-          "match_dark_mode_description": "Terminal-Design und Trennlinienfarbe des dunklen Modus auch im hellen Modus verwenden.",
           "light_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im hellen Modus.",
           "dark_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im dunklen Modus.",
           "3ebb499929": "Vorschau des dunklen Modus",
-          "43afde3df7": "Trennlinienfarbe im hellen Modus",
           "2a11e028ff": "Vorschau des hellen Modus",
           "a39d64fe4a": "Terminal-Designs",
           "2318e07c68": "Designmodus",
-          "3a05b51211": "Trennlinienfarbe im dunklen Modus",
           "3d91303d0d": "Helles Design",
           "44a006ab99": "Dunkles Design",
           "deleted_imported_theme": "„{{value0}}“ gelöscht",
-          "undo": "Rückgängig"
+          "undo": "Rückgängig",
+          "match_dark_mode_theme_description": "Terminal-Design des dunklen Modus auch im hellen Modus verwenden."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI-Farbe Magenta",
@@ -12753,15 +12774,12 @@
             "rows": "Zeilen",
             "f7d56b6281": "Gespeicherte Zeilen im Desktop-Terminal.",
             "411229c636": "hell",
-            "781f49d942": "Trennlinie",
-            "77d9f9cd55": "Legt die Trennlinie zwischen Bereichen im hellen Modus fest.",
             "7718d70356": "Vorschau",
             "1dee533bd9": "Das Design für den hellen Modus von Orca auswählen.",
             "da864e6cec": "Heller Modus",
             "f268092ee3": "Der helle Modus kann ein eigenes Terminal-Design verwenden.",
             "match_dark_mode_title": "Dunklen Modus übernehmen",
             "f785374072": "dunkel",
-            "9c32726f47": "Legt die Trennlinie zwischen Bereichen im dunklen Modus fest.",
             "13f6310dd3": "Das Terminal-Design für den dunklen Modus auswählen.",
             "f036794286": "aktiv",
             "846a7a1204": "Bereich",
@@ -12769,8 +12787,6 @@
             "b5116e7b12": "Folgt",
             "f5d1e3d472": "Fokus",
             "17cc3ea102": "Ein Terminal-Bereich wird beim Darüberfahren mit der Maus ohne Klick aktiviert. Entspricht der Ghostty-Einstellung focus-follows-mouse. Auswahl und Fensterwechsel bleiben sicher.",
-            "f637a7dee9": "Stärke",
-            "e58d4040d0": "Stärke der Trennlinie zwischen Bereichen.",
             "6c4c85ba43": "Abdunklung",
             "18dd5026c6": "Deckkraft der derzeit inaktiven Bereiche.",
             "d4f7d1ce5c": "Deckkraft des Terminal-Cursors.",
@@ -12874,13 +12890,10 @@
             "6e795fc619": "Deckkraft inaktiver Bereiche",
             "bf8746544c": "Sitzungen verwalten",
             "1b00063795": "Vor dem Schließen laufender Terminals nachfragen",
-            "9ae234eae2": "Trennlinienstärke",
-            "88f3d1cec0": "Trennlinienfarbe im dunklen Modus",
             "e4d3288a81": "Helles Design",
             "3fdccf0277": "Vertikaler Innenabstand",
             "651c993c32": "Schriftfamilie",
             "64f6b4fdf6": "Fokus folgt der Maus",
-            "18a9f63aff": "Trennlinienfarbe im hellen Modus",
             "kitty_import": "Aus Kitty importieren",
             "kitty_import_description": "Einmaliger Import unterstützter Einstellungen aus kitty.conf."
           },
@@ -15036,15 +15049,15 @@
           "useForDark": "Für dunkel verwenden:"
         },
         "PluginInstallTrustDialog": {
-          "titleFolder": "Stellen Sie sicher, dass Sie diesem Ordner vertrauen",
-          "title": "Stellen Sie sicher, dass Sie {{value0}} vertrauen",
-          "theme": "Dieses Design stammt von {{value0}}, nicht von Orca. Installieren Sie nur Plugins von Autoren, denen Sie vertrauen.",
-          "content": "Dieses Plugin stammt von {{value0}}, nicht von Orca. Installieren Sie nur Plugins von Autoren, denen Sie vertrauen.",
-          "translations": "Diese Übersetzung stammt von {{value0}}, nicht von Orca. Übersetzungen können jeden Text in Orca ändern. Installieren Sie sie daher nur von Autoren, denen Sie vertrauen.",
-          "code": "Dieses Plugin stammt von {{value0}}, nicht von Orca. Es führt den Code des Herausgebers in Orca aus. Installieren Sie es daher nur, wenn Sie {{value0}} vertrauen.",
-          "git": "Orca hat dieses Repository nicht geprüft. Ein Plugin daraus kann den Code seines Herausgebers in Orca ausführen. Installieren Sie es daher nur, wenn Sie {{value0}} vertrauen.",
-          "localFolder": "Dies ist ein nicht verifizierter lokaler Ordner. Ein Plugin daraus kann Code in Orca ausführen. Installieren Sie es daher nur, wenn Sie seiner Herkunft vertrauen.",
-          "devFolder": "Dies ist ein nicht verifizierter lokaler Ordner. Orca lädt sein Plugin unverändert, und spätere Codeänderungen laufen ohne Nachfrage. Fügen Sie daher nur Ordner hinzu, denen Sie vertrauen.",
+          "titleFolder": "Stelle sicher, dass du diesem Ordner vertraust",
+          "title": "Stelle sicher, dass du {{value0}} vertraust",
+          "theme": "Dieses Design stammt von {{value0}}, nicht von Orca. Installiere nur Plugins von Autoren, denen du vertraust.",
+          "content": "Dieses Plugin stammt von {{value0}}, nicht von Orca. Installiere nur Plugins von Autoren, denen du vertraust.",
+          "translations": "Diese Übersetzung stammt von {{value0}}, nicht von Orca. Übersetzungen können jeden Text in Orca ändern. Installiere sie daher nur von Autoren, denen du vertraust.",
+          "code": "Dieses Plugin stammt von {{value0}}, nicht von Orca. Es führt den Code des Herausgebers in Orca aus. Installiere es daher nur, wenn du {{value0}} vertraust.",
+          "git": "Orca hat dieses Repository nicht geprüft. Ein Plugin daraus kann den Code seines Herausgebers in Orca ausführen. Installiere es daher nur, wenn du {{value0}} vertraust.",
+          "localFolder": "Dies ist ein nicht verifizierter lokaler Ordner. Ein Plugin daraus kann Code in Orca ausführen. Installiere es daher nur, wenn du seiner Herkunft vertraust.",
+          "devFolder": "Dies ist ein nicht verifizierter lokaler Ordner. Orca lädt sein Plugin unverändert, und spätere Codeänderungen laufen ohne Nachfrage. Füge daher nur Ordner hinzu, denen du vertraust.",
           "publisher": "Herausgeber",
           "repository": "Repository",
           "folder": "Ordner",
@@ -16998,7 +17011,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS-Option-Taste",
           "6c51398942": "Maus",
-          "8ca01945f2": "Trennlinien",
           "b3a99a2d29": "Fenster",
           "86c0f1caa2": "Innenabstand",
           "06a24f4f2d": "Farben",
@@ -18848,11 +18860,11 @@
           "55127a3706": "Diktat fehlgeschlagen: {{value0}}",
           "bb7f599ee7": "Einstellungen öffnen",
           "2d5b9fabf9": "Mikrofonzugriff verweigert. Zugriff in den Systemeinstellungen erlauben und anschließend Orca neu starten.",
-          "noModel": "Kein Sprachmodell ausgewählt. Laden Sie eines unter Einstellungen > Spracheingabe herunter.",
-          "disabled": "Spracheingabe ist deaktiviert. Aktivieren Sie sie unter Einstellungen > Spracheingabe.",
-          "notReady": "Sprachmodell nicht bereit. Laden Sie es unter Einstellungen > Spracheingabe herunter.",
-          "modelNeedsUpdate": "Ihr Sprachmodell braucht ein Update, um weiter zu funktionieren. Aktualisieren Sie es unter Einstellungen > Spracheingabe auf die schnellere Version.",
-          "unknownModel": "Das ausgewählte Modell ist nicht mehr verfügbar. Wählen Sie unter Einstellungen > Spracheingabe ein anderes aus.",
+          "noModel": "Kein Sprachmodell ausgewählt. Lade eines unter Einstellungen > Spracheingabe herunter.",
+          "disabled": "Spracheingabe ist deaktiviert. Aktiviere sie unter Einstellungen > Spracheingabe.",
+          "notReady": "Sprachmodell nicht bereit. Lade es unter Einstellungen > Spracheingabe herunter.",
+          "modelNeedsUpdate": "Dein Sprachmodell braucht ein Update, um weiter zu funktionieren. Aktualisiere es unter Einstellungen > Spracheingabe auf die schnellere Version.",
+          "unknownModel": "Das ausgewählte Modell ist nicht mehr verfügbar. Wähle unter Einstellungen > Spracheingabe ein anderes aus.",
           "5d2c3e7ae3": "Keine Sprache erkannt.",
           "micFallback": "Ausgewähltes Mikrofon nicht verfügbar. Systemstandard wird verwendet.",
           "micDisconnected": "Mikrofon getrennt. Diktat gestoppt.",
@@ -19336,7 +19348,7 @@
                       "0c7b9b2b7a": "Kopiert",
                       "c937229f19": "Screenshot erstellt",
                       "1f5cb19034": "Anmerkung hinzugefügt",
-                      "limitReached": "Limit von {{limit}} Anmerkungen erreicht. Senden, entfernen oder löschen Sie einige, um weitere hinzuzufügen."
+                      "limitReached": "Limit von {{limit}} Anmerkungen erreicht. Sende, entferne oder lösche einige, um weitere hinzuzufügen."
                     }
                   }
                 }
@@ -21351,7 +21363,7 @@
         "claudeEffortInvalid": "Der Claude-Denkaufwand ist ungültig. low, medium, high, xhigh oder max wählen und erneut senden.",
         "providerUnavailable": "{{agent}} konnte nicht antworten, weil der Dienst ausgelastet ist. Wähle ein anderes Modell oder warte kurz und sende erneut.",
         "providerSafetyStopped": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Überprüfe deine Anfrage und sende sie erneut.",
-        "providerResponseFailed": "{{agent}} konnte diese Antwort nicht abschließen. Öffnen Sie die Details für weitere Informationen.",
+        "providerResponseFailed": "{{agent}} konnte diese Antwort nicht abschließen. Öffne die Details für weitere Informationen.",
         "providerResponseFailedQuoted": "{{agent}} konnte diese Antwort nicht abschließen: {{detail}}.",
         "modelUnavailable": "{{agent}} konnte {{detail}} nicht verwenden. Ein anderes Modell auswählen und erneut senden.",
         "selectedModel": "das ausgewählte Modell",
@@ -21585,8 +21597,8 @@
         "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
         "forkedFrom": "Abgezweigt von",
         "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
-        "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
-        "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
+        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
+        "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
         "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
         "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
         "compactionTokens": "{{before}} → {{after}} Tokens",
@@ -21863,7 +21875,15 @@
         "interruptedAfter": "Nach {{value0}} unterbrochen",
         "failedAfter": "Nach {{value0}} fehlgeschlagen",
         "toggleDetails": "Details zum Durchgang ein-/ausblenden",
-        "compacting": "Kontext wird komprimiert…"
+        "compacting": "Kontext wird komprimiert…",
+        "rateLimitedRetryingInAttempts": "Ratenlimit erreicht · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "Ratenlimit erreicht · neuer Versuch in {{duration}}",
+        "rateLimitedRetryingAttempts": "Ratenlimit erreicht · neuer Versuch ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "Ratenlimit erreicht · neuer Versuch",
+        "serverBusyRetryingInAttempts": "Server ausgelastet · neuer Versuch in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Server ausgelastet · neuer Versuch in {{duration}}",
+        "serverBusyRetryingAttempts": "Server ausgelastet · neuer Versuch ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Server ausgelastet · neuer Versuch"
       },
       "backgroundTasks": {
         "monitoring": "Hintergrundaufgaben werden überwacht",
@@ -23476,7 +23496,9 @@
           "multipleErrorsCount_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsCount_other": "{{count}} Repositorys konnten nicht geprüft werden ({{names}}). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "readyCount_one": "{{count}} Arbeitsbereich gefunden.",
-          "readyCount_other": "{{count}} Arbeitsbereiche gefunden."
+          "readyCount_other": "{{count}} Arbeitsbereiche gefunden.",
+          "pairedServerDisconnected": "Der gekoppelte Orca-Server ist getrennt.",
+          "pairedScanStreamClosed": "Stream der Suche nach zu bereinigenden Arbeitsbereichen geschlossen"
         },
         "relativeTime": {
           "never": "Nie",
@@ -23637,7 +23659,7 @@
       "selectAgent": "Agenten auswählen",
       "detectingAgents": "Agenten auf dem Host dieses Arbeitsbereichs werden erkannt…",
       "detectionFailed": "Agenten auf dem Host dieses Arbeitsbereichs konnten nicht erkannt werden.",
-      "noAgents": "No enabled agents were detected on this workspace host.",
+      "noAgents": "Auf dem Host dieses Arbeitsbereichs wurden keine aktivierten Agenten erkannt.",
       "onlySourceFamilyDetected": "Auf dem Host dieses Arbeitsbereichs sind nur Agenten verfügbar, die dasselbe Nutzungslimit wie {{agent}} haben. Einen anderen Agenten aktivieren oder installieren.",
       "context": "Kontext",
       "starting": "Wird gestartet…",
@@ -24555,10 +24577,10 @@
     },
     "toastFallbacks": {
       "worktreeCreateFailed": "Worktree konnte nicht erstellt werden.",
-      "missingBaseBranchHelp": "Erstellen Sie einen ersten Commit (zum Beispiel auf main) oder wählen Sie unter „Erstellen von“ einen vorhandenen Branch aus und versuchen Sie es erneut.",
+      "missingBaseBranchHelp": "Erstelle einen ersten Commit (zum Beispiel auf main) oder wähle unter „Erstellen von“ einen vorhandenen Branch aus und versuche es erneut.",
       "baseBranchLookupFailedTitle": "Basis-Branch konnte nicht ermittelt werden",
       "baseBranchLookupFailedMessage": "Git ist beim Ermitteln des Standard-Basis-Branches dieses Repositorys fehlgeschlagen oder hat das Zeitlimit überschritten.",
-      "baseBranchLookupFailedHelp": "Versuchen Sie es erneut oder wählen Sie unter „Erstellen von“ einen Basis-Branch aus.",
+      "baseBranchLookupFailedHelp": "Versuche es erneut oder wähle unter „Erstellen von“ einen Basis-Branch aus.",
       "filesDropFailed": "Dateien konnten nicht abgelegt werden.",
       "filesUploadFailed": "Dateien konnten nicht hochgeladen werden.",
       "filesResolveDroppedFailed": "Abgelegte Dateien konnten nicht aufgelöst werden.",
@@ -24613,7 +24635,7 @@
       "useDaemonActions": {
         "restartFailed": "Der Terminaldienst konnte nicht neu gestartet werden.",
         "killAllSessionsDescription": "Beendet jede Terminalsitzung und ihre Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
-        "someSessionsUnchecked": "Some sessions couldn’t be checked."
+        "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden."
       }
     },
     "sidebar": {
@@ -25440,6 +25462,8 @@
       "transcriptTooLarge": "Eine Unterhaltung mit {{label}} ist zu groß, um im Sitzungsverlauf geladen zu werden. Stattdessen direkt in {{label}} fortsetzen, falls möglich.",
       "openCodeScannerUnavailable": "Der OpenCode-Verlauf wurde übersprungen, weil der Hintergrundscanner nicht starten konnte; die App reagiert weiterhin.",
       "openCodeScanIncomplete": "Der Scan des OpenCode-Verlaufs wurde nicht abgeschlossen: {{detail}}",
+      "orcaJournalScannerUnavailable": "Der Orca-Chatverlauf wurde übersprungen, weil sein Scanner nicht starten konnte.",
+      "orcaJournalScanIncomplete": "Der Scan des Orca-Chatverlaufs wurde nicht abgeschlossen: {{detail}}",
       "openCodeWslReaderPreparing": "Das SQLite-Leseprogramm für WSL wird vorbereitet. Nach Abschluss der Einrichtung Vault aktualisieren.",
       "openCodeWslReaderNotPrepared": "Das SQLite-Leseprogramm für WSL ist nicht vorbereitet. Zum Wiederholen Vault aktualisieren.",
       "openCodeDatabaseBusy": "{{label}} schreibt gerade in {{name}}, daher wurde der Verlauf übersprungen. Er wird bei der nächsten Aktualisierung erneut gelesen.",
@@ -25514,7 +25538,7 @@
       "alsoStop": "Auch den laufenden Server stoppen (schließt alle Codex-Sitzungen, die ihn nutzen, auch außerhalb von Orca)",
       "couldNotTurnOff": "Die Freigabe konnte nicht ausgeschaltet werden.",
       "stopFailedAfterOff": "Die Freigabe ist aus, aber der Server wurde nicht gestoppt.",
-      "turnOffAndStop": "Turn off and stop server"
+      "turnOffAndStop": "Ausschalten und Server stoppen"
     },
     "paneMove": {
       "failed": "Der Bereich konnte nicht in einen neuen Tab verschoben werden."
@@ -25759,8 +25783,8 @@
       "currentLogin": "Aktuelle agy-Anmeldung",
       "currentNotSaved": "Aktuelle agy-Anmeldung · nicht gespeichert",
       "noEmailNotSaved": "agy hat keine E-Mail-Adresse gemeldet · nicht gespeichert",
-      "adcAuth": "AGY_ADC_AUTH ist gesetzt, daher verwenden agy und Chats gcloud · entfernen Sie es, um ein Google-Konto zu verwenden",
-      "adcAuthTerminal": "AGY_ADC_AUTH ist gesetzt, daher verwendet agy im Terminal gcloud · entfernen Sie es, um ein Google-Konto zu verwenden",
+      "adcAuth": "AGY_ADC_AUTH ist gesetzt, daher verwenden agy und Chats gcloud · entferne es, um ein Google-Konto zu verwenden",
+      "adcAuthTerminal": "AGY_ADC_AUTH ist gesetzt, daher verwendet agy im Terminal gcloud · entferne es, um ein Google-Konto zu verwenden",
       "adcTitle": "gcloud-Anmeldedaten",
       "environment": "Umgebung",
       "googleLogin": "Google-Anmeldung",
@@ -26046,25 +26070,25 @@
       "detachFailed": "Nicht alle untergeordneten Arbeitsbereiche konnten gelöst werden. Der übergeordnete wurde nicht gelöscht. {{error}}",
       "workspacesToReview": "Zu prüfende Arbeitsbereiche",
       "showDetails": "Details anzeigen",
-      "workspaceCount_one": "{{count}} Workspace",
-      "workspaceCount_other": "{{count}} Workspaces",
+      "workspaceCount_one": "{{count}} Arbeitsbereich",
+      "workspaceCount_other": "{{count}} Arbeitsbereiche",
       "keptShort": "Behalten",
-      "childrenPreservedShort": "Wird zu einem obersten Workspace.",
-      "keepChildren": "Unter-Workspaces behalten",
+      "childrenPreservedShort": "Wird zu einem Arbeitsbereich auf oberster Ebene.",
+      "keepChildren": "Untergeordnete Arbeitsbereiche behalten",
       "forceReason": {
         "runningAgentSession": "Konnte nicht gelöscht werden, da noch eine Agent-Sitzung läuft.",
         "unstoppedPty": "Konnte nicht gelöscht werden, da noch ein Terminalprozess läuft.",
         "submodules": "Enthält Submodule. Erzwungenes Löschen entfernt dauerhaft deren nicht gepushte Commits, lokale Branches und Stashes.",
-        "orphanDirectory": "Workspace-Ordner verbleibt ohne Git-Registrierung auf der Festplatte.",
+        "orphanDirectory": "Arbeitsbereichsordner verbleibt ohne Git-Registrierung auf der Festplatte.",
         "missingRegistration": "Worktree ist nicht mehr bei Git registriert."
       },
       "uncountedDirtyDetail": "Nicht committete Änderungen (Dateiliste nicht verfügbar)",
-      "grandchildPreservedShort": "Bleibt unter seinem übergeordneten Workspace verschachtelt.",
+      "grandchildPreservedShort": "Bleibt unter seinem übergeordneten Arbeitsbereich verschachtelt.",
       "notCheckedShort": "Nicht geprüft",
       "notCheckedCount_one": "{{count}} nicht geprüft",
       "notCheckedCount_other": "{{count}} nicht geprüft",
-      "lockedWithReason": "Von Git gesperrt ({{reason}}). Führen Sie git worktree unlock <worktree-path> aus und versuchen Sie es erneut.",
-      "lockedNoReason": "Von Git gesperrt. Führen Sie git worktree unlock <worktree-path> aus und versuchen Sie es erneut.",
+      "lockedWithReason": "Von Git gesperrt ({{reason}}). Führe git worktree unlock <worktree-path> aus und versuche es erneut.",
+      "lockedNoReason": "Von Git gesperrt. Führe git worktree unlock <worktree-path> aus und versuche es erneut.",
       "reason": {
         "submodulesNoForce": "Dieser Arbeitsbereich enthält Submodule."
       }
@@ -27084,7 +27108,7 @@
     },
     "repairChoice": {
       "sectionStartsEmpty": "{{section}}: Es gibt keine lesbare Sicherungskopie, daher startet dieser Abschnitt leer.",
-      "sectionKeptCurrent": "{{section}}: Ihre aktuellen Ausführungen bleiben erhalten",
+      "sectionKeptCurrent": "{{section}}: Deine aktuellen Ausführungen bleiben erhalten",
       "sectionRestored": "{{section}}: aus der {{time}} gespeicherten Sicherungskopie wiederhergestellt.",
       "projectsForgotten": "Orca vergisst die Projekte und ihre Arbeitsbereichsdetails. Dateien auf dem Datenträger bleiben unverändert.",
       "newerProjectsRemoved": "Projekte, die nach dieser Sicherungskopie hinzugefügt wurden, werden zusammen mit ihren Arbeitsbereichsdetails aus Orca entfernt. Dateien auf dem Datenträger bleiben unverändert.",
@@ -27127,7 +27151,7 @@
       "noneFound": "(keine gefunden)",
       "sqlitePath": "SQLite-Pfad: {{path}}",
       "sectionsDamaged": "Ein Teil des gespeicherten Zustands dieses Profils ist beschädigt: {{sections}}. Alles andere ist intakt.",
-      "repairCommand": "Beenden Sie Orca und führen Sie dann `{{command}}` aus, um nur die beschädigten Teile zu reparieren und alles andere beizubehalten. Orca bewahrt eine Kopie der beschädigten Datei auf.",
+      "repairCommand": "Beende Orca und führe dann `{{command}}` aus, um nur die beschädigten Teile zu reparieren und alles andere beizubehalten. Orca bewahrt eine Kopie der beschädigten Datei auf.",
       "restoreWholeBackup": "Um stattdessen eine vollständige Sicherungskopie wiederherzustellen, zuerst `{{exportsCommand}}` und dann `{{rollbackCommand}}` ausführen.",
       "sqliteUnreadable": "Orca kann das aktive Profil nicht sicher öffnen, da sein SQLite-Zustand nicht lesbar ist.",
       "legacyJsonPath": "Pfad der alten JSON-Datei: {{path}}",
@@ -27990,7 +28014,7 @@
       "emptySubtitle": "Frag {{name}} alles Mögliche. Der Bot merkt sich das Wichtige über Chats hinweg.",
       "nothingToReport": "Nichts zu melden",
       "mentionPaused": "Pausiert",
-      "mentionPlaceholder": "Frag etwas, @ oder /",
+      "mentionPlaceholder": "Frag, was du möchtest, @ oder /",
       "mentionLabel": "Erwähnter Bot: {{name}}",
       "mentionMissing": "Dieser Bot existiert nicht mehr; diese Nachricht erreicht ihn nicht",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -30863,12 +30887,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",
-    "description": "Agents auf diesem SSH-Host können Orca-Browser-Tabs in seinen Arbeitsbereichen öffnen und verwenden. Tabs, die er steuert, zeigen seinen Namen. Sie können dies unter Einstellungen > SSH ändern.",
+    "description": "Agents auf diesem SSH-Host können Orca-Browser-Tabs in seinen Arbeitsbereichen öffnen und verwenden. Tabs, die er steuert, zeigen seinen Namen. Du kannst dies unter Einstellungen > SSH ändern.",
     "stop": "Stoppen",
     "disallow": "Nicht erlauben",
     "stopped": "{{host}} steuert bis zum Neustart von Orca keine Browser-Tabs mehr.",
-    "disallowed": "{{host}} kann keine Browser-Tabs mehr steuern. Sie können dies unter Einstellungen > SSH wieder aktivieren.",
-    "failed": "{{host}} konnte nicht gestoppt werden. Deaktivieren Sie die Browsersteuerung unter Einstellungen > SSH."
+    "disallowed": "{{host}} kann keine Browser-Tabs mehr steuern. Du kannst dies unter Einstellungen > SSH wieder aktivieren.",
+    "failed": "{{host}} konnte nicht gestoppt werden. Deaktiviere die Browsersteuerung unter Einstellungen > SSH."
   },
   "macosUpdateRequirement": {
     "title": "Orca-Updates benötigen jetzt macOS {{macos}}",
@@ -31001,7 +31025,7 @@
   "crashReport": {
     "freeze": {
       "includeRedacted": "Gespeicherten Freeze-Bericht und aktuelle Protokolle anhängen (bereinigt)",
-      "uncheckAttachments": "Uncheck \"Include the saved freeze report and recent logs (redacted)\" and try again, or copy the details.",
+      "uncheckAttachments": "Entferne das Häkchen bei „Gespeicherten Freeze-Bericht und aktuelle Protokolle anhängen (bereinigt)“ und versuche es erneut, oder kopiere die Details.",
       "attachmentsOmitted": "Der gespeicherte Freeze-Bericht und die Diagnoseprotokolle wurden nicht angehängt: {{value0}}",
       "description": "Sende den gespeicherten Freeze-Bericht, damit wir verstehen, was passiert ist.",
       "notSent": "Freeze-Bericht wurde nicht gesendet",
@@ -31246,7 +31270,10 @@
     "caughtUp": "Alles erledigt",
     "caughtUpDetail": "Agenten, die auf dich warten, Bots mit Aufgaben für dich und abgeschlossene Arbeit erscheinen hier. Laufende Agenten bleiben auf ihren Arbeitsbereichskarten.",
     "itemNeedsYou": "Braucht dich",
+    "itemNoLongerNeedsYou": "Braucht dich nicht mehr",
     "accessContextExpires": "Zugriffsanfrage · {{source}} · Läuft ab in {{left}}",
-    "toDo": "Offen"
+    "toDo": "Offen",
+    "rowCount_one": "{{count}} Eintrag",
+    "rowCount_other": "{{count}} Einträge"
   }
 }

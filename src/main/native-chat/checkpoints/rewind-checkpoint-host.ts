@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
@@ -9,11 +10,14 @@ import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/obs
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
 import {
+  ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
+  createRestoreFenceDeadline,
   normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
+  WorkspaceRestoreWaitTimeoutError,
   workspaceScopesOverlap,
   type WorkspaceScope
-} from './rewind-checkpoint-workspace-fence'
+} from './rewind-checkpoint-workspace-scope'
 
 export type StructuredAgentSessionRewindCheckpoints = {
   captureTurnBaseline: (
@@ -70,8 +74,13 @@ export function createStructuredAgentSessionRewindCheckpoints(
   }
 
   const resolveSessionDirectory = async (
-    sessionId: string
+    sessionId: string,
+    signal?: AbortSignal,
+    failClosedOnRestoreTimeout = false
   ): Promise<{ cwd: string; wslDistro: string | null } | null> => {
+    if (signal?.aborted) {
+      return null
+    }
     const { deps } = readHost()
     const record = deps.store.getRecord(sessionId)
     if (!record) {
@@ -84,11 +93,21 @@ export function createStructuredAgentSessionRewindCheckpoints(
     if (!deps.resolveWorkspacePath) {
       return null
     }
+    const deadline = failClosedOnRestoreTimeout
+      ? createRestoreFenceDeadline(signal, ACTIVE_RESTORE_SCOPE_TIMEOUT_MS)
+      : null
     try {
-      const cwd = await deps.resolveWorkspacePath(record.location.workspaceId)
+      const resolved = deps.resolveWorkspacePath(record.location.workspaceId)
+      const waitSignal = deadline?.signal ?? signal
+      const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
       return cwd ? { cwd, wslDistro } : null
     } catch {
+      if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
+        throw new WorkspaceRestoreWaitTimeoutError()
+      }
       return null
+    } finally {
+      deadline?.cleanup()
     }
   }
 
@@ -125,7 +144,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       let overlaps =
         targetWorkspaceId !== undefined && otherRecord.location.workspaceId === targetWorkspaceId
       if (!overlaps) {
-        const otherDir = await resolveSessionDirectory(otherId)
+        const otherDir = await resolveSessionDirectory(otherId, signal)
         if (!otherDir) {
           continue
         }
@@ -178,8 +197,11 @@ export function createStructuredAgentSessionRewindCheckpoints(
         Boolean(record && deps.agents.registration(record.provider)?.definition.capabilities.rewind)
       const workspaceId = record?.location.workspaceId
       if (!shouldCapture) {
-        if (service?.hasActiveRestore()) {
-          const dir = await resolveSessionDirectory(sessionId)
+        if (service?.hasActiveRestore(sessionId)) {
+          const dir = await resolveSessionDirectory(sessionId, signal, true)
+          if (signal?.aborted) {
+            return
+          }
           await service.waitForWorkspaceRestore(
             dir?.cwd ?? null,
             dir?.wslDistro ?? null,
@@ -190,9 +212,16 @@ export function createStructuredAgentSessionRewindCheckpoints(
         }
         return
       }
-      const dir = await resolveSessionDirectory(sessionId)
+      const dir = await resolveSessionDirectory(
+        sessionId,
+        signal,
+        Boolean(service?.hasActiveRestore(sessionId))
+      )
+      if (signal?.aborted) {
+        return
+      }
       if (!dir) {
-        if (service?.hasActiveRestore() && workspaceId !== undefined) {
+        if (service?.hasActiveRestore(sessionId) && workspaceId !== undefined) {
           await service.waitForWorkspaceRestore(null, null, signal, sessionId, workspaceId)
         }
         return

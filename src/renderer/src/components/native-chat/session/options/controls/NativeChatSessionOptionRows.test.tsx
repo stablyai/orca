@@ -98,11 +98,15 @@ it('puts effort, Ultracode and speed on one row whose track and label column mat
   }
 })
 
-it("shows no chosen effort on a launch draft's Default stop, and an unreported live one as unset", () => {
+it("shows no chosen effort on a launch draft's Default stop, and an unreported live one as the agent default", () => {
   const levels = (choices: string[]): SessionOptionDescriptor => {
     const descriptor = effort(choices)
     return descriptor.kind.type === 'select'
-      ? { ...descriptor, kind: { ...descriptor.kind, currentValue: undefined } }
+      ? {
+          ...descriptor,
+          valueSource: 'unknown',
+          kind: { ...descriptor.kind, currentValue: undefined }
+        }
       : descriptor
   }
   for (const [options, expected] of [
@@ -123,7 +127,7 @@ it("shows no chosen effort on a launch draft's Default stop, and an unreported l
       />
     )
     const slider = screen.getByRole('slider')
-    expect(slider.getAttribute('aria-valuetext')).toBe(expected ?? 'Not set')
+    expect(slider.getAttribute('aria-valuetext')).toBe(expected ?? 'Default')
     cleanup()
   }
 })

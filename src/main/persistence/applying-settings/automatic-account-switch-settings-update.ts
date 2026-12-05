@@ -1,8 +1,7 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  automaticAccountSwitchHistoryWrites,
-  cancelAutomaticAccountSwitchCuts
+  dismissAutomaticAccountSwitchCuts
 } from '../../../shared/settings/host-owned-settings'
 
 export function applyAutomaticAccountSwitchSettingsUpdate(
@@ -10,9 +9,7 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
   requested: Partial<GlobalSettings> & { experimentalAccountSwitching?: boolean },
   updates: Partial<GlobalSettings>
 ): void {
-  if (!automaticAccountSwitchHistoryWrites.delete(requested)) {
-    delete updates.automaticAccountSwitchHistory
-  }
+  delete updates.automaticAccountSwitchHistory
   const legacyOptOut = requested.experimentalAccountSwitching === false
   if (requested.automaticAccountSwitching === undefined && !legacyOptOut) {
     return
@@ -22,7 +19,7 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
   if (current.automaticAccountSwitching === true && !enabled) {
     Object.assign(
       updates,
-      cancelAutomaticAccountSwitchCuts(current, AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)
+      dismissAutomaticAccountSwitchCuts(current, AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)
     )
   }
 }

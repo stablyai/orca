@@ -9,6 +9,7 @@ import {
   getComposerSetupStartupLabel
 } from '../setup/workspace-setup-composer-copy'
 import { toast } from 'sonner'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { TEXT_CONTROL_PASTE_DIRECT_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
 import {
@@ -191,7 +192,7 @@ export function NewWorkspaceComposerAdvancedSection({
   return (
     <div
       className={cn(
-        'grid transition-[grid-template-rows] duration-200 ease-out',
+        'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
         advancedOpen && sparseEditorActive ? 'overflow-visible' : 'overflow-hidden',
         !advancedOpen && '!mt-2',
         advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
@@ -202,7 +203,7 @@ export function NewWorkspaceComposerAdvancedSection({
       <div className="min-h-0">
         <div
           className={cn(
-            '@container flex flex-col gap-2 pt-0.5 pb-2 transition-[opacity,transform] duration-150 ease-out',
+            '@container flex flex-col gap-2 pt-0.5 pb-2 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
             advancedOpen
               ? 'translate-y-0 opacity-100 delay-200'
               : '-translate-y-1 opacity-0 delay-0'
@@ -273,81 +274,91 @@ export function NewWorkspaceComposerAdvancedSection({
               />
             ) : null}
 
-            {hasOpenedMore ? (
-              <div className={cn('flex flex-col', !moreOpen && 'hidden')}>
-                {hasOpenedAdvanced && showNestUnderRow && onParentWorktreeIdChange ? (
-                  <div className={PROPERTY_ROW_CLASS}>
-                    <span id={nestUnderLabelId} className={PROPERTY_KEY_CLASS}>
-                      {t('auto.components.ComposerParentWorktreePicker.nestUnder', 'Nest under')}
-                    </span>
-                    <div className="flex min-w-0 items-center">
-                      <React.Suspense fallback={null}>
-                        <LazyComposerParentWorktreePicker
-                          repoId={repoId}
-                          executionHostId={selectedRepoExecutionHostId}
-                          projectId={selectedRepoProjectId}
-                          value={parentWorktreeId}
-                          onChange={onParentWorktreeIdChange}
-                          activeFolderWorkspaceId={activeFolderWorkspaceId}
-                          disabled={!advancedOpen || !moreOpen}
-                          labelId={nestUnderLabelId}
-                          compact
-                        />
-                      </React.Suspense>
-                    </div>
-                  </div>
-                ) : null}
+            <Collapse open={moreOpen} keepMounted overflowVisibleWhenOpen={sparseEditorActive}>
+              <div className="flex flex-col">
+                {hasOpenedMore ? (
+                  <>
+                    {hasOpenedAdvanced && showNestUnderRow && onParentWorktreeIdChange ? (
+                      <div className={PROPERTY_ROW_CLASS}>
+                        <span id={nestUnderLabelId} className={PROPERTY_KEY_CLASS}>
+                          {t(
+                            'auto.components.ComposerParentWorktreePicker.nestUnder',
+                            'Nest under'
+                          )}
+                        </span>
+                        <div className="flex min-w-0 items-center">
+                          <React.Suspense fallback={null}>
+                            <LazyComposerParentWorktreePicker
+                              repoId={repoId}
+                              executionHostId={selectedRepoExecutionHostId}
+                              projectId={selectedRepoProjectId}
+                              value={parentWorktreeId}
+                              onChange={onParentWorktreeIdChange}
+                              activeFolderWorkspaceId={activeFolderWorkspaceId}
+                              disabled={!advancedOpen || !moreOpen}
+                              labelId={nestUnderLabelId}
+                              compact
+                            />
+                          </React.Suspense>
+                        </div>
+                      </div>
+                    ) : null}
 
-                <div className={PROPERTY_ROW_CLASS}>
-                  <label htmlFor={noteInputId} className={PROPERTY_KEY_CLASS}>
-                    {t('auto.components.NewWorkspaceComposerCard.f8728aa4f9', 'Note')}
-                  </label>
-                  <div className="flex min-w-0 items-center">
-                    <textarea
-                      id={noteInputId}
-                      value={note}
-                      onChange={(event) => onNoteChange(event.target.value)}
-                      onPaste={handleNotePaste}
-                      placeholder={t(
-                        'auto.components.NewWorkspaceComposerCard.addNote',
-                        'Add note'
-                      )}
-                      rows={1}
-                      className={cn(
-                        PROPERTY_INPUT_CLASS,
-                        'h-auto min-h-7 max-h-28 resize-none overflow-y-auto py-1 leading-5 scrollbar-sleek [field-sizing:content]'
-                      )}
-                    />
-                  </div>
-                </div>
-
-                {hasOpenedAdvanced && showCheckoutRow ? (
-                  <div
-                    className={cn(PROPERTY_ROW_CLASS, sparseEditorActive && 'block space-y-2 py-2')}
-                  >
-                    <span id={checkoutLabelId} className={PROPERTY_KEY_CLASS}>
-                      {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
-                    </span>
-                    <div className="flex min-w-0 flex-col">
-                      <React.Suspense fallback={null}>
-                        <LazySparseCheckoutPresetSelect
-                          key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
-                          repoId={repoId}
-                          onDraftStateChange={onSparseDraftStateChange}
-                          presets={sparsePresets}
-                          selectedPresetId={sparseSelectedPresetId}
-                          onSelectPreset={onSparseSelectPreset}
-                          disabled={!canUseSparseCheckout}
-                          disabledReason={checkoutDisabledReason}
-                          labelId={checkoutLabelId}
-                          compact
+                    <div className={PROPERTY_ROW_CLASS}>
+                      <label htmlFor={noteInputId} className={PROPERTY_KEY_CLASS}>
+                        {t('auto.components.NewWorkspaceComposerCard.f8728aa4f9', 'Note')}
+                      </label>
+                      <div className="flex min-w-0 items-center">
+                        <textarea
+                          id={noteInputId}
+                          value={note}
+                          onChange={(event) => onNoteChange(event.target.value)}
+                          onPaste={handleNotePaste}
+                          placeholder={t(
+                            'auto.components.NewWorkspaceComposerCard.addNote',
+                            'Add note'
+                          )}
+                          rows={1}
+                          className={cn(
+                            PROPERTY_INPUT_CLASS,
+                            'h-auto min-h-7 max-h-28 resize-none overflow-y-auto py-1 leading-5 scrollbar-sleek [field-sizing:content]'
+                          )}
                         />
-                      </React.Suspense>
+                      </div>
                     </div>
-                  </div>
+
+                    {hasOpenedAdvanced && showCheckoutRow ? (
+                      <div
+                        className={cn(
+                          PROPERTY_ROW_CLASS,
+                          sparseEditorActive && 'block space-y-2 py-2'
+                        )}
+                      >
+                        <span id={checkoutLabelId} className={PROPERTY_KEY_CLASS}>
+                          {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
+                        </span>
+                        <div className="flex min-w-0 flex-col">
+                          <React.Suspense fallback={null}>
+                            <LazySparseCheckoutPresetSelect
+                              key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
+                              repoId={repoId}
+                              onDraftStateChange={onSparseDraftStateChange}
+                              presets={sparsePresets}
+                              selectedPresetId={sparseSelectedPresetId}
+                              onSelectPreset={onSparseSelectPreset}
+                              disabled={!canUseSparseCheckout}
+                              disabledReason={checkoutDisabledReason}
+                              labelId={checkoutLabelId}
+                              compact
+                            />
+                          </React.Suspense>
+                        </div>
+                      </div>
+                    ) : null}
+                  </>
                 ) : null}
               </div>
-            ) : null}
+            </Collapse>
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -363,7 +374,10 @@ export function NewWorkspaceComposerAdvancedSection({
                   : t('auto.components.NewWorkspaceComposerCard.moreOptions', 'More options')}
               </span>
               <ChevronDown
-                className={cn('size-3 shrink-0 transition-transform', moreOpen && 'rotate-180')}
+                className={cn(
+                  'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+                  moreOpen && 'rotate-180'
+                )}
               />
             </button>
             {sparseDraftState === 'unsaved' ? (

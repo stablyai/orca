@@ -189,7 +189,7 @@ export function describeBrowserLoadFailure(
     kind,
     host,
     recovery,
-    errorName: /^(?:net::)?(ERR_[A-Z_]+)$/.exec(loadError.description)?.[1] ?? null
+    errorName: /^(?:net::)?(ERR_[A-Z0-9_]+)$/.exec(loadError.description)?.[1] ?? null
   }
 }
 

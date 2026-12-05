@@ -10,7 +10,9 @@ import {
   RELAY_LIST_TIMEOUT_MS,
   adoptProviderRelayFullListing,
   currentProviderRelayInstanceListing,
+  currentProviderRelayListingEpoch,
   finishProviderRelayInstanceListing,
+  invalidateProviderRelayInstanceListing,
   noteProviderRelayFilterSupport,
   noteTargetedProviderRelayObservation,
   providerRelayFilterSupport,
@@ -27,11 +29,22 @@ type TargetedProbeOutcome =
       relayId: string
       info: ProviderRelayInfo | null
       reportsOutputEnded: boolean
+      epoch: number
     }
   | { kind: 'failed' }
 
 /** Single-flight first targeted probe per daemon start while filter support is unknown. */
 const targetedProbes = new Map<string, Promise<TargetedProbeOutcome>>()
+
+/** Invalidates cached listings and in-flight probes after a shared relay hand-back/exit. */
+export function invalidateProviderRelayLookup(instance?: string, relayId?: string): void {
+  invalidateProviderRelayInstanceListing(instance, relayId)
+  if (instance !== undefined) {
+    targetedProbes.delete(instance)
+  } else {
+    targetedProbes.clear()
+  }
+}
 
 async function resolveFromListing(
   entry: InstanceListing,
@@ -51,6 +64,7 @@ async function querySingleRelay(
 ): Promise<TargetedProbeOutcome> {
   const channel = providerRelayChannel(client)
   const listingBefore = currentProviderRelayInstanceListing(instance)
+  const epochBefore = currentProviderRelayListingEpoch()
   const settleObservation = captureProviderRelayObservation(instance, relayId)
   const settleInventory = captureProviderRelayInventory(instance)
   const result = await withTimeout(
@@ -72,7 +86,7 @@ async function querySingleRelay(
     }
     return {
       kind: 'adopted',
-      entry: adoptProviderRelayFullListing(channel, instance, result, listingBefore)
+      entry: adoptProviderRelayFullListing(channel, instance, result, listingBefore, epochBefore)
     }
   }
   noteProviderRelayFilterSupport(
@@ -81,11 +95,18 @@ async function querySingleRelay(
   )
   const reportsOutputEnded = result.closesFinishedRelays === true
   const info = result.relays.find((relay) => relay.relayId === relayId) ?? null
-  noteTargetedProviderRelayObservation(instance, relayId, info, reportsOutputEnded, listingBefore)
+  noteTargetedProviderRelayObservation(
+    instance,
+    relayId,
+    info,
+    reportsOutputEnded,
+    listingBefore,
+    epochBefore
+  )
   if (!info && sameStart && settleObservation) {
     settleObservation()
   }
-  return { kind: 'targeted', relayId, info, reportsOutputEnded }
+  return { kind: 'targeted', relayId, info, reportsOutputEnded, epoch: epochBefore }
 }
 
 /**
@@ -100,32 +121,69 @@ export async function lookupProviderRelayInstance(
   fresh = false,
   observe = false
 ): Promise<{ info: ProviderRelayInfo | null; reportsOutputEnded: boolean } | null> {
+  let retriedAfterInvalidation = false
+  const finishEntry = async (entry: InstanceListing) => {
+    const resolved = await resolveFromListing(entry, relayId, observe)
+    if (!entry.invalidated) {
+      return { done: true as const, value: resolved }
+    }
+    if (retriedAfterInvalidation) {
+      return { done: true as const, value: null }
+    }
+    retriedAfterInvalidation = true
+    return { done: false as const }
+  }
+  const finishTargeted = async (outcome: Extract<TargetedProbeOutcome, { kind: 'targeted' }>) => {
+    const stale = () => outcome.epoch !== currentProviderRelayListingEpoch()
+    if (!stale() && outcome.info && !observe) {
+      await keepListedProviderRelays(providerRelayChannel(client), instance, [outcome.info])
+    }
+    if (!stale()) {
+      return {
+        done: true as const,
+        value: { info: outcome.info, reportsOutputEnded: outcome.reportsOutputEnded }
+      }
+    }
+    if (retriedAfterInvalidation) {
+      return { done: true as const, value: null }
+    }
+    retriedAfterInvalidation = true
+    return { done: false as const }
+  }
   for (;;) {
     const cached = reusableProviderRelayInstanceListing(instance, fresh)
     if (cached) {
-      return resolveFromListing(cached, relayId, observe)
+      const settled = await finishEntry(cached)
+      if (settled.done) {
+        return settled.value
+      }
+      continue
     }
     if (providerRelayFilterSupport(instance) === 'unsupported') {
-      return resolveFromListing(
-        startProviderRelayInstanceListing(client, instance, fresh),
-        relayId,
-        observe
-      )
+      const settled = await finishEntry(startProviderRelayInstanceListing(client, instance, fresh))
+      if (settled.done) {
+        return settled.value
+      }
+      continue
     }
     const inFlightProbe = targetedProbes.get(instance)
     if (inFlightProbe) {
       const probe = await inFlightProbe
       if (probe.kind === 'adopted') {
-        return resolveFromListing(probe.entry, relayId, observe)
+        const settled = await finishEntry(probe.entry)
+        if (settled.done) {
+          return settled.value
+        }
+        continue
       }
       if (probe.kind === 'failed') {
         return null
       }
       if (probe.relayId === relayId) {
-        if (probe.info && !observe) {
-          await keepListedProviderRelays(providerRelayChannel(client), instance, [probe.info])
+        const settled = await finishTargeted(probe)
+        if (settled.done) {
+          return settled.value
         }
-        return { info: probe.info, reportsOutputEnded: probe.reportsOutputEnded }
       }
       continue
     }
@@ -145,11 +203,15 @@ export async function lookupProviderRelayInstance(
       return null
     }
     if (outcome.kind === 'adopted') {
-      return resolveFromListing(outcome.entry, relayId, observe)
+      const settled = await finishEntry(outcome.entry)
+      if (settled.done) {
+        return settled.value
+      }
+      continue
     }
-    if (outcome.info && !observe) {
-      await keepListedProviderRelays(providerRelayChannel(client), instance, [outcome.info])
+    const settled = await finishTargeted(outcome)
+    if (settled.done) {
+      return settled.value
     }
-    return { info: outcome.info, reportsOutputEnded: outcome.reportsOutputEnded }
   }
 }
