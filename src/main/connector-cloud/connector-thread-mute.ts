@@ -21,7 +21,7 @@ type MuteFacts = Pick<RequestDelivery, 'bareMention' | 'mentioned'> & {
 
 /** Whether a person wrote it: another Slack app's message, or an Orca bot's on someone's behalf,
  *  never unmutes a bot, so no agent relaying a mention moves it. */
-function byPerson(delivery: MuteFacts): boolean {
+export function byPerson(delivery: Pick<MuteFacts, 'asker'>): boolean {
   return delivery.asker !== undefined && !delivery.asker.app && !delivery.asker.via
 }
 
