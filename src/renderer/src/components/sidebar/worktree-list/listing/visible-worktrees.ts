@@ -42,8 +42,11 @@ import {
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
 import {
+  currentWindowBotClaim,
   currentWindowKey,
-  currentWindowProjectScope
+  currentWindowProjectScope,
+  isBotWindow,
+  isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
@@ -153,6 +156,28 @@ export function getVisibleWorktreeIds(): string[] {
 
 export function computeUnmountedSidebarRows(): HostSectionRow[] {
   const state = useAppStore.getState()
+  if (isBotWindow()) {
+    const botClaim = currentWindowBotClaim()
+    if (!botClaim) {
+      return []
+    }
+    const repoMap = getIndexedRepoMap(state.repos)
+    const ownedWorktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
+      (worktree) =>
+        !worktree.isArchived && isWorkspaceOwnedByThisWindow(worktree.id, worktree.hostId)
+    )
+    return ownedWorktrees.map((worktree) => ({
+      type: 'item' as const,
+      rowKey: getWorktreeHostIdentity(worktree),
+      sectionKey: `bot:${botClaim.botId}`,
+      worktree,
+      repo: repoMap.get(worktree.repoId),
+      depth: 0,
+      groupDepth: 0,
+      isLastLineageChild: false,
+      lineageChildCount: 0
+    }))
+  }
   const projectScope = currentWindowProjectScope()
   if (projectScope?.kind === 'pending') {
     return []

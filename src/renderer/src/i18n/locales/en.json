@@ -386,6 +386,14 @@
       "emptyWorkspaces": "No workspaces in {{project}}",
       "markerWindow": "Window {{number}}",
       "markerOtherWindow": "Other window"
+    },
+    "botWindow": {
+      "actions": "Bot window actions",
+      "loading": "Loading…",
+      "loadingBot": "Bot",
+      "moveBackFailed": "Could not move bot back to main window.",
+      "newChat": "New chat",
+      "offlineNotice": "Host is offline. Actions are unavailable until it reconnects."
     }
   },
   "app": {
@@ -32690,6 +32698,7 @@
       "moveBack": "Move back",
       "moveBackToMain": "Move back to main window",
       "moveBackToProject": "Move back to project window",
+      "moveBackToBot": "Move back to bot window",
       "moreActions": "Window actions",
       "showMainWindow": "Show Main Window"
     },

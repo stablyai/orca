@@ -22,7 +22,6 @@ import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import { WorkspaceWindowHeader } from './chrome/WorkspaceWindowHeader'
-import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
@@ -169,7 +168,8 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'terminal' &&
       !hasActiveWorktree &&
       !creationLayoutActive &&
-      !layout.workspaceWindowMode ? (
+      !layout.workspaceWindowMode &&
+      !layout.botWindowMode ? (
         <Landing />
       ) : null}
     </>
@@ -212,26 +212,29 @@ export function AppWorkspaceShell(props: {
     >
       <div
         className={
-          layout.workspaceWindowMode
+          layout.workspaceWindowMode || layout.showsSlimWorkspaceHeader
             ? 'flex flex-col flex-1 min-h-0 overflow-hidden'
             : 'flex flex-row flex-1 min-h-0 overflow-hidden'
         }
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
+        data-bot-window={layout.botWindowMode ? '' : undefined}
         data-rail-page-active={layout.listHiddenByRailPage ? '' : undefined}
       >
-        {/* A tab window has no header row: its tab strip is the bar. */}
-        {layout.workspaceWindowMode && !isTabWindow() ? (
-          <WorkspaceWindowHeader layout={layout} />
-        ) : null}
+        {/* A workspace window, or a bot window with its sidebar hidden, shows the slim top header. */}
+        {layout.showsSlimWorkspaceHeader ? <WorkspaceWindowHeader layout={layout} /> : null}
         <div
           className={
-            layout.workspaceWindowMode ? 'flex flex-row flex-1 min-h-0 overflow-hidden' : 'contents'
+            layout.workspaceWindowMode || layout.showsSlimWorkspaceHeader
+              ? 'flex flex-row flex-1 min-h-0 overflow-hidden'
+              : 'contents'
           }
         >
           {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
           <div className="flex flex-col flex-1 min-w-0 min-h-0">
             {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
-            {!layout.workspaceWindowMode && !layout.leftTitlebarChromeLayout.shouldMount ? (
+            {!layout.workspaceWindowMode &&
+            !layout.showsSlimWorkspaceHeader &&
+            !layout.leftTitlebarChromeLayout.shouldMount ? (
               <div className="titlebar">
                 <div
                   className="flex items-center shrink-0 mr-2"
@@ -277,20 +280,22 @@ export function AppWorkspaceShell(props: {
                 {/* Why: overflow-clip (not hidden) so focus or scrollIntoView can't scroll the frame and expose a strip below the page. */}
                 <div className="relative flex flex-1 min-w-0 min-h-0 overflow-clip">
                   {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
-                  {!layout.workspaceWindowMode && showsFloatingRightSidebarToggle(layout) && (
-                    <div
-                      className="absolute top-0 z-10 flex h-(--app-header-height) items-center"
-                      style={
-                        {
-                          // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
-                          right: 'var(--window-controls-width)',
-                          WebkitAppRegion: 'no-drag'
-                        } as React.CSSProperties
-                      }
-                    >
-                      <RightSidebarToggle />
-                    </div>
-                  )}
+                  {!layout.workspaceWindowMode &&
+                    !layout.showsSlimWorkspaceHeader &&
+                    showsFloatingRightSidebarToggle(layout) && (
+                      <div
+                        className="absolute top-0 z-10 flex h-(--app-header-height) items-center"
+                        style={
+                          {
+                            // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
+                            right: 'var(--window-controls-width)',
+                            WebkitAppRegion: 'no-drag'
+                          } as React.CSSProperties
+                        }
+                      >
+                        <RightSidebarToggle />
+                      </div>
+                    )}
                   <div
                     ref={pageColumnRef}
                     data-app-page-column=""

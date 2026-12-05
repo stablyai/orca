@@ -3,14 +3,25 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
+  type BotWindowClaim,
   type ProjectWindowClaim,
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef,
   type WorkspaceSplitWindow
 } from '../../../../../shared/window-ownership/window-claims'
-import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
+import {
+  currentWindowKey,
+  currentWindowKind,
+  isBotWindow,
+  isMainWindow,
+  isProjectWindow,
+  isSetWindow,
+  isSingleWorkspaceWindow,
+  isTabWindow,
+  type RendererWindowKind
+} from './window-ownership-identity'
 import {
   ownerWindowKeyOfProject as resolveProjectOwnerKey,
   ownerWindowKeyOfTab as resolveTabOwnerKey,
@@ -19,7 +30,19 @@ import {
   workspaceRefForRenderer
 } from './window-ownership-snapshot-queries'
 
-export { workspaceIdentityForRenderer, workspaceRefForRenderer }
+export {
+  currentWindowKey,
+  currentWindowKind,
+  isBotWindow,
+  isMainWindow,
+  isProjectWindow,
+  isSetWindow,
+  isSingleWorkspaceWindow,
+  isTabWindow,
+  workspaceIdentityForRenderer,
+  workspaceRefForRenderer,
+  type RendererWindowKind
+}
 
 export {
   MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
@@ -74,40 +97,6 @@ function isValidOwnershipSnapshot(value: unknown): value is WindowOwnershipSnaps
   )
 }
 
-export function currentWindowKey(): string {
-  const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined
-  return typeof raw === 'string' && raw.length > 0 ? raw : MAIN_WINDOW_KEY
-}
-
-export function currentWindowKind(): PreloadWindowKind {
-  const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
-  return raw === 'workspace' ||
-    raw === 'project' ||
-    raw === 'tab' ||
-    raw === 'dashboard' ||
-    raw === 'space'
-    ? raw
-    : 'main'
-}
-
-export function isMainWindow(): boolean {
-  return currentWindowKind() === 'main'
-}
-
-export function isProjectWindow(): boolean {
-  return currentWindowKind() === 'project'
-}
-
-export function isTabWindow(): boolean {
-  return currentWindowKind() === 'tab'
-}
-
-/** Workspace and tab windows draw one workspace: no sidebar, rail or status bar. */
-export function isSingleWorkspaceWindow(): boolean {
-  const kind = currentWindowKind()
-  return kind === 'workspace' || kind === 'tab'
-}
-
 /** The workspace a workspace or tab window draws, from its primary claim. */
 export function currentWindowWorkspaceRef(
   snapshot: WindowOwnershipSnapshot = currentSnapshot
@@ -151,6 +140,21 @@ export function currentWindowProjectClaim(
 export function useCurrentWindowProjectClaim(): ProjectWindowClaim | null {
   const snapshot = useWindowOwnershipSnapshot()
   return useMemo(() => currentWindowProjectClaim(snapshot), [snapshot])
+}
+
+export function currentWindowBotClaim(
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): BotWindowClaim | null {
+  if (!isBotWindow()) {
+    return null
+  }
+  const claim = primaryClaimForCurrentWindow(snapshot)
+  return claim?.kind === 'bot' ? claim : null
+}
+
+export function useCurrentWindowBotClaim(): BotWindowClaim | null {
+  const snapshot = useWindowOwnershipSnapshot()
+  return useMemo(() => currentWindowBotClaim(snapshot), [snapshot])
 }
 
 export function currentWindowProjectScope(

@@ -3,6 +3,7 @@ import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-v
 import {
   isWorkspaceOwnedByThisWindow,
   currentWindowWorkspaceRef,
+  isSetWindow,
   isSingleWorkspaceWindow,
   isTabWindow,
   subscribeWindowOwnershipSnapshot
@@ -115,6 +116,10 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
             })
           }
         }
+        return
+      }
+      if (isSetWindow()) {
+        // Project and bot windows reconcile selection through set-window-selection-sync.
         return
       }
       const activeId = state.activeWorktreeId
