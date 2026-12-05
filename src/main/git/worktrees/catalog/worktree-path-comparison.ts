@@ -213,32 +213,14 @@ export function resolveRegisteredWorktreePath(
 export function translateWorktreePath(
   worktreePath: string,
   repoPath: string,
-  options: GitWorktreeExecOptions = {},
-  platform: NodeJS.Platform = process.platform
+  options: GitWorktreeExecOptions = {}
 ): string {
   const prefix = 'worktree '
   const translated = translateWslOutputPaths(`${prefix}${worktreePath}`, repoPath, options)
-  const path = translated.startsWith(prefix) ? translated.slice(prefix.length) : worktreePath
-  return withRepoPathSpelling(path, repoPath, platform)
+  return translated.startsWith(prefix) ? translated.slice(prefix.length) : worktreePath
 }
 
-const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
-
-/** On a Windows desktop the main checkout keeps repo.path's spelling, whichever Git (Windows or
- *  WSL) listed it, so its id and everything keyed by repo.path stay one (#57602). */
-export function withRepoPathSpelling(
-  path: string,
-  repoPath: string,
-  platform: NodeJS.Platform = process.platform
-): string {
-  if (
-    platform !== 'win32' ||
-    path === repoPath ||
-    !WINDOWS_DRIVE_PATH.test(path) ||
-    !WINDOWS_DRIVE_PATH.test(repoPath)
-  ) {
-    return path
-  }
-  const key = (value: string) => win32.normalize(value).normalize('NFC').toLowerCase()
-  return key(path) === key(repoPath) ? repoPath : path
+/** A Windows drive path as Git lists it (`C:/…`); worktree ids use that spelling (#57602). */
+export function gitListingDrivePathSpelling(path: string): string {
+  return /^[A-Za-z]:\\/.test(path) ? path.replace(/\\/g, '/') : path
 }

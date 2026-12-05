@@ -54,27 +54,22 @@ function isBackfillOnly(meta: WorktreeMeta): boolean {
   return savedFields(meta).every(([field]) => BACKFILL_FIELDS.has(field))
 }
 
-/** `other`'s saved fields that `base` leaves at their default, or all of them when `otherWins`. */
-function mergePatch(
-  base: WorktreeMeta,
-  other: WorktreeMeta,
-  otherWins: boolean
-): Partial<WorktreeMeta> {
-  const baseSaved = new Set(savedFields(base).map(([field]) => field))
+/** The loser's fields the winner does not have at all; an explicit value, even a default, stands. */
+function absentFields(winner: WorktreeMeta, loser: WorktreeMeta): Partial<WorktreeMeta> {
+  const present: Readonly<Record<string, unknown>> = winner
   return Object.fromEntries(
-    savedFields(other).filter(
-      ([field]) => !BASE_ONLY_FIELDS.has(field) && (otherWins || !baseSaved.has(field))
+    Object.entries(loser).filter(
+      ([field, value]) =>
+        value !== undefined && !BASE_ONLY_FIELDS.has(field) && present[field] === undefined
     )
   )
 }
 
 /**
- * Re-key metadata saved under another spelling of a listed Windows drive path (`C:\…` from WSL
- * Git, or `C:/…` for a main checkout now spelled like repo.path) to the listed id, moving its
- * sessions and lineage too. When both entries hold metadata, the one with newer work is the base
- * (a discovery backfill never counts as work) and the other's saved fields fill in. If the listed
- * id has sessions or lineage of its own, nothing moves: it only gains fields it lacks.
- * Different drives never match.
+ * Re-key metadata saved under `C:\…` (WSL Git listings, and the main checkout's repo.path
+ * spelling) to the `C:/…` id every listing now uses, moving its sessions and lineage too. When
+ * both entries hold metadata, newer work wins (a tie keeps the listed entry; a discovery backfill
+ * is never work) and only fields the winner lacks entirely fill in. Different drives never match.
  */
 export function adoptWindowsSeparatorWorktreeMeta(
   store: AdoptStore,
@@ -116,30 +111,29 @@ export function adoptWindowsSeparatorWorktreeMeta(
     if (!listedId || listedId === staleId) {
       continue
     }
-    const target = hostWorktreeTargetForRepo(listedId, repo)
+    const staleTarget = hostWorktreeTargetForRepo(staleId, repo)
     const kept = allMeta[listedId]
-    // The moved entry is the base unless the listed one holds newer work of its own.
+    // Newer work wins; a tie keeps the listed entry; a discovery backfill is never work.
     const keptWins =
       !!kept &&
       !isBackfillOnly(kept) &&
       (kept.lastActivityAt ?? 0) >= (staleMeta.lastActivityAt ?? 0)
-    // Sessions and lineage move with the old entry; a collision with the listed id's own refuses.
-    if (
-      store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId, {
-        replaceDestinationMeta: true
-      })
-    ) {
-      adopted = true
-      const patch = kept ? mergePatch(staleMeta, kept, keptWins) : {}
-      if (store.setWorktreeMeta && Object.keys(patch).length > 0) {
-        store.setWorktreeMeta(target, patch)
+    if (kept && keptWins) {
+      // The listed entry stays whole, instance id included; the old one is left, never deleted.
+      const fill = absentFields(kept, staleMeta)
+      if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
+        store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), fill)
+        adopted = true
       }
       continue
     }
-    // Refused: the listed id has its own sessions or lineage; fill what it lacks, delete nothing.
-    const patch = kept ? mergePatch(kept, staleMeta, false) : {}
-    if (store.setWorktreeMeta && Object.keys(patch).length > 0) {
-      store.setWorktreeMeta(target, patch)
+    // Fill the old entry first, then move it with its sessions and lineage: a crash between the
+    // two leaves both entries intact. A listed id with sessions or lineage of its own refuses.
+    const fill = kept ? absentFields(staleMeta, kept) : {}
+    if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
+      store.setWorktreeMeta(staleTarget, fill)
+    }
+    if (store.adoptWorktreeIdentity(staleTarget, listedId, { replaceDestinationMeta: true })) {
       adopted = true
     }
   }

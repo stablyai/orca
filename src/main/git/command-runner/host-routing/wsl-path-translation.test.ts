@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { translateWorktreePath } from '../../worktrees/catalog/worktree-path-comparison'
 import { translateWslOutputPath } from './wsl-path-translation'
@@ -18,20 +18,17 @@ it('gives a WSL listing and a Windows listing of one checkout the same worktree 
   expect(composeWorktreeId('repo-1', fromWsl)).toBe(composeWorktreeId('repo-1', fromWindowsGit))
 })
 
-// The main checkout keeps repo.path's spelling under both Gits, so its id never moves.
-it('spells the main checkout like repo.path under WSL Git and Windows Git', () => {
+// The main checkout keeps Windows Git's `C:/` spelling under both Gits, so its id never moves.
+it('spells the main checkout as Windows Git does under WSL Git', () => {
+  // On a Windows desktop, where repo.path is spelled `C:\\…`.
+  const realPlatform = process.platform
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  onTestFinished(() =>
+    Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+  )
   const repoPath = 'C:\\Users\\dev\\repo'
-  const wsl = translateWorktreePath(
-    '/mnt/c/Users/dev/repo',
-    repoPath,
-    { wslDistro: 'Ubuntu' },
-    'win32'
+  expect(translateWorktreePath('/mnt/c/Users/dev/repo', repoPath, { wslDistro: 'Ubuntu' })).toBe(
+    'C:/Users/dev/repo'
   )
-  const windows = translateWorktreePath('C:/Users/dev/repo', repoPath, {}, 'win32')
-  expect(wsl).toBe(repoPath)
-  expect(windows).toBe(repoPath)
-  // Linked worktrees keep the forward-slash spelling.
-  expect(translateWorktreePath('C:/Users/dev/task', repoPath, {}, 'win32')).toBe(
-    'C:/Users/dev/task'
-  )
+  expect(translateWorktreePath('C:/Users/dev/repo', repoPath, {})).toBe('C:/Users/dev/repo')
 })

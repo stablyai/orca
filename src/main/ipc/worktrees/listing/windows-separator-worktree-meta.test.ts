@@ -13,6 +13,7 @@ import {
 import type { Store } from '../../../persistence/loading-store/store'
 import { terminalTab } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { buildDetectedGitWorktrees } from './ssh-worktree-fallback'
+import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-listing'
 
 // Before #57602 a WSL Git listing keyed `C:\…`; every listing now keys `C:/…`, as Windows Git does.
 const backslashId = 'repo-1::C:\\Users\\dev\\task'
@@ -79,17 +80,38 @@ describe('worktree metadata saved under a backslash drive path', () => {
     expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(1)
   })
 
-  it('keeps newer work under the listed id and fills in the old entry', async () => {
+  it('keeps newer work under the listed id, explicit values included, filling only absent fields', async () => {
     const { store: written, repo } = setup()
-    written.setWorktreeMeta(local(backslashId), { comment: 'old note', lastActivityAt: 100 })
-    written.setWorktreeMeta(local(forwardId), { displayName: 'Current task', lastActivityAt: 200 })
+    written.setWorktreeMeta(local(backslashId), { projectId: 'project-old', lastActivityAt: 100 })
+    // The user cleared the name under the listed id after the old entry was written.
+    written.setWorktreeMeta(local(forwardId), {
+      displayName: '',
+      comment: 'kept note',
+      lastActivityAt: 200
+    })
     const store = await reload(written)
 
-    const task = buildDetectedGitWorktrees(store, repo, listed).find((r) => r.id === forwardId)
-    expect(task?.displayName).toBe('Current task')
-    expect(store.getWorktreeMeta(forwardId)?.comment).toBe('old note')
-    // Moved, not deleted.
-    expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+    buildDetectedGitWorktrees(store, repo, listed)
+    const meta = store.getWorktreeMeta(forwardId)
+    expect(meta?.displayName).toBe('')
+    expect(meta?.projectId).toBe('project-old')
+    // Left in place, never deleted.
+    expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('Old task')
+  })
+
+  it('keeps the listed entry, instance id included, on a tie', async () => {
+    const { store: written, repo } = setup()
+    written.setWorktreeMeta(local(backslashId), { lastActivityAt: 100 })
+    const listedMeta = written.setWorktreeMeta(local(forwardId), {
+      displayName: 'Listed',
+      lastActivityAt: 100
+    })
+    const store = await reload(written)
+
+    buildDetectedGitWorktrees(store, repo, listed)
+    const meta = store.getWorktreeMeta(forwardId)
+    expect(meta?.displayName).toBe('Listed')
+    expect(meta?.instanceId).toBe(listedMeta.instanceId)
   })
 
   // Started on Windows, switched to WSL and kept working there: discovery's backfill under `C:/`
@@ -126,15 +148,44 @@ describe('worktree metadata saved under a backslash drive path', () => {
     expect(store.getWorktreeMeta('repo-1::D:/Users/dev/task')).toBeUndefined()
   })
 
-  // The main checkout now takes repo.path's spelling, so a `C:/` id Windows Git keyed moves to it.
-  it('moves the main checkout metadata to the repo.path id', async () => {
+  // The fill lands on the old entry before the move; a refused move loses nothing.
+  it('leaves both entries intact when the listed id has tabs of its own', async () => {
     const { store: written, repo } = setup()
-    written.setWorktreeMeta(local('repo-1::C:/Users/dev/repo'), { displayName: 'Main' })
+    written.setWorktreeMeta(local(backslashId), { lastActivityAt: 300 })
+    written.setWorktreeMeta(local(forwardId), {
+      displayName: 'Listed',
+      projectId: 'project-1',
+      lastActivityAt: 100
+    })
+    written.setWorkspaceSession({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, null)] }
+    })
     const store = await reload(written)
 
-    const main = buildDetectedGitWorktrees(store, repo, [row(repo.path, true)]).find(
-      (r) => r.id === `repo-1::${repo.path}`
+    buildDetectedGitWorktrees(store, repo, listed)
+    expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('Listed')
+    expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('Old task')
+    expect(store.getWorktreeMeta(backslashId)?.projectId).toBe('project-1')
+  })
+
+  // An old WSL bridge keyed the main checkout by repo.path (`C:\…`); listings now say `C:/…`.
+  it('moves main checkout metadata from the repo.path id to the listed C:/ id', async () => {
+    const { store: written, repo } = setup()
+    written.setWorktreeMeta(local(`repo-1::${repo.path}`), { displayName: 'Main' })
+    const store = await reload(written)
+
+    const main = buildDetectedGitWorktrees(store, repo, [row('C:/Users/dev/repo', true)]).find(
+      (r) => r.id === 'repo-1::C:/Users/dev/repo'
     )
     expect(main?.displayName).toBe('Main')
+  })
+
+  it('keeps the C:/ main checkout id while the project is unavailable', async () => {
+    const { store: written, repo } = setup()
+    const store = await reload(written)
+
+    const rows = listUnavailableLocalWorktrees(store, repo, {})
+    expect(rows.map((r) => r.id)).toContain('repo-1::C:/Users/dev/repo')
   })
 })

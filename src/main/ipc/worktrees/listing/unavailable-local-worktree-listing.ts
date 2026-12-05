@@ -2,7 +2,10 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Store } from '../../../persistence/loading-store/store'
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  gitListingDrivePathSpelling
+} from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { mergeWorktree } from '../metadata/worktree-metadata-merge'
 import { buildDisconnectedDetectedWorktrees } from './folder-workspace-catalog'
 import {
@@ -26,7 +29,14 @@ export function listUnavailableLocalWorktrees(
     : [
         mergeWorktree(
           repo.id,
-          { path: repo.path, head: '', branch: '', isBare: false, isMainWorktree: true },
+          {
+            // Spelled as a Git listing would, so an unavailable scan keeps the main checkout's id.
+            path: gitListingDrivePathSpelling(repo.path),
+            head: '',
+            branch: '',
+            isBare: false,
+            isMainWorktree: true
+          },
           undefined,
           repo.displayName
         ),
