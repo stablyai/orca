@@ -882,12 +882,21 @@ describe('Next look for a slot held by a usage limit and a cut try', () => {
 })
 
 describe('Next look after Look now', () => {
-  it('names the slot that runs, not one a recent look skips', () => {
-    // Wednesday 2026-12-02: Look now at 9:30 on an every-2-hours bot.
-    const day = (hour: number, minute = 0) => new Date(2026, 11, 2, hour, minute).getTime()
-    const every2h = { ...setting, every: 'every-2h' as const }
-    const state = looked(armed(new Date(2026, 10, 1).getTime()), 's1', day(9, 30))
+  // Wednesday 2026-12-02, every 2 hours: the runner and Next look agree on the slot that runs.
+  const day = (hour: number, minute = 0) => new Date(2026, 11, 2, hour, minute).getTime()
+  const every2h = { ...setting, every: 'every-2h' as const }
+  const start = armed(new Date(2026, 10, 1).getTime())
+
+  it('skips the next slot a Look now stands in for', () => {
+    const ran8 = looked(start, 's8', day(8), { scheduledFor: day(8) })
+    const state = looked(ran8, 'now', day(9, 30))
+    expect(next(every2h, state, day(9, 40))?.at).toBe(day(12))
     expect(lookAroundDueAt(every2h, state, day(10))).toBeNull()
-    expect(next(every2h, state, day(9, 40))).toEqual({ at: day(12) })
+  })
+
+  it('runs the next slot when the Look now stood in for a missed one', () => {
+    const state = looked(start, 'now', day(9, 30))
+    expect(next(every2h, state, day(9, 40))).toEqual({ at: day(10) })
+    expect(lookAroundDueAt(every2h, state, day(10))).toBe(day(10))
   })
 })
