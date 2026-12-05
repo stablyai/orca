@@ -10,6 +10,7 @@ import {
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
   restoreAutomaticAccountSwitchProviderMap,
+  type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -73,6 +74,44 @@ export const automaticSwitchCutIdentity = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
+export function sameAutomaticSwitchSettings(
+  provider: AutomaticAccountSwitchProvider,
+  before: AccountSwitchSettings,
+  latest: AccountSwitchSettings
+): boolean {
+  if (before === latest) {
+    return true
+  }
+  const shared =
+    latest.automaticAccountSwitching === before.automaticAccountSwitching &&
+    automaticAccountSwitchAfter(latest, provider) ===
+      automaticAccountSwitchAfter(before, provider) &&
+    latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
+    latest.automaticAccountSwitchHandledCuts?.[provider] ===
+      before.automaticAccountSwitchHandledCuts?.[provider] &&
+    latest.agentDefaultEnv === before.agentDefaultEnv &&
+    latest.httpProxyUrl === before.httpProxyUrl &&
+    latest.httpProxyBypassRules === before.httpProxyBypassRules
+  if (!shared) {
+    return false
+  }
+  if (provider === 'antigravity') {
+    return (
+      latest.antigravityChatAuth === before.antigravityChatAuth &&
+      latest.nativeChatInheritShellEnvironment === before.nativeChatInheritShellEnvironment &&
+      latest.nativeChatShellEnvironmentVariables === before.nativeChatShellEnvironmentVariables
+    )
+  }
+  const selection =
+    provider === 'claude' ? normalizeClaudeRuntimeSelection : normalizeCodexRuntimeSelection
+  return (
+    selection(latest).host === selection(before).host &&
+    (provider === 'claude' ? latest.claudeManagedAccounts : latest.codexManagedAccounts) ===
+      (provider === 'claude' ? before.claudeManagedAccounts : before.codexManagedAccounts) &&
+    latest.providerAccountOrder?.[provider] === before.providerAccountOrder?.[provider]
+  )
+}
+
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
@@ -105,7 +144,11 @@ export async function switchAccountAfterLimit(
     return
   }
   const launch = await deps.launchHome(pending[0].record)
-  if (deps.settings() !== settings || !launch || !isLegacyAgentSessionAccountHome(launch)) {
+  if (
+    !sameAutomaticSwitchSettings(provider, settings, deps.settings()) ||
+    !launch ||
+    !isLegacyAgentSessionAccountHome(launch)
+  ) {
     return
   }
   const affected = pending.filter(
@@ -128,7 +171,8 @@ export async function switchAccountAfterLimit(
     active && router && !('managedHomePath' in active)
       ? (await claudeRecoveryLogin(router, launchEnv)(active)).covered
       : false
-  const current = () => deps.settings() === settings && isCurrent(trigger)
+  const current = () =>
+    sameAutomaticSwitchSettings(provider, settings, deps.settings()) && isCurrent(trigger)
   const preparing = () => deps.canPrepare() && current()
   const assertCurrent = () => {
     if (!preparing()) {
@@ -150,7 +194,7 @@ export async function switchAccountAfterLimit(
     }
     const candidate = await selectNextHostAccount({
       provider,
-      settings,
+      settings: deps.settings(),
       observations: deps.rateLimits?.cachedAccountUsage(provider, true),
       cooldowns: settings.accountCooldowns?.[provider],
       launchEnv,

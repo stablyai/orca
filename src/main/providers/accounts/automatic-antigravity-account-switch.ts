@@ -44,6 +44,7 @@ import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/acco
 import { hostShellEnvironmentRevision } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
   automaticSwitchCutIdentity,
+  sameAutomaticSwitchSettings,
   type AccountSwitchSettings,
   type AccountSwitchStatePatch,
   type AutomaticAccountSwitchCut,
@@ -93,7 +94,8 @@ export async function switchAntigravityAfterLimit(
     return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
-  if (!(await service.automaticSelectionReady()) || deps.settings() !== settings) {
+  const sameSettings = () => sameAutomaticSwitchSettings('antigravity', settings, deps.settings())
+  if (!(await service.automaticSelectionReady()) || !sameSettings()) {
     return undefined
   }
   const signIn = antigravityChatSignIn.get().revision
@@ -103,7 +105,7 @@ export async function switchAntigravityAfterLimit(
 
   const stillValid = () =>
     settings.automaticAccountSwitching === true &&
-    deps.settings() === settings &&
+    sameSettings() &&
     antigravityChatSignIn.get().revision === signIn &&
     hostShellEnvironmentRevision() === environmentRevision
 

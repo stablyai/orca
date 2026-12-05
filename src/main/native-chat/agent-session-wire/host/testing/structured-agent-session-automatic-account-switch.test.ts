@@ -212,3 +212,140 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('switches on the first live-session sweep across concurrent lease renewal and unrelated settings writes, while superseding on relevant settings changes without pinning a 5-minute skip', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-race-'))
+  let settings = getDefaultSettings(root)
+  const ids = ['current', 'next']
+  settings.claudeManagedAccounts = ids.map((id) => ({
+    id,
+    email: `${id}@example.test`,
+    authMethod: 'subscription-oauth',
+    managedAuthPath: '',
+    createdAt: NOW,
+    lastAuthenticatedAt: NOW,
+    updatedAt: NOW
+  }))
+  settings.activeClaudeManagedAccountId = 'current'
+  settings.activeClaudeManagedAccountIdsByRuntime = { host: 'current', wsl: {} }
+  settings.providerAccountOrder = { claude: ['current', 'next'] }
+  settings.automaticAccountSwitching = true
+  const router = new ClaudeProfileRouter({
+    getSettings: () => settings,
+    dataRoot: root,
+    userHome: root,
+    env: {}
+  })
+  const home = { variable: 'CLAUDE_CONFIG_DIR', path: router.accountHome('current') }
+  const projects = join(home.path, 'projects')
+  const transcriptPath = join(projects, 'test.jsonl')
+  const switches: string[] = []
+  let now = NOW + 1
+  let midFlight: (() => Promise<void>) | undefined
+  let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
+  try {
+    await mkdir(projects, { recursive: true })
+    await writeFile(transcriptPath, '{}\n')
+    for (const id of ids) {
+      const folder = router.accountHome(id)
+      await mkdir(folder, { recursive: true })
+      await writeFile(
+        claudeStateFile(folder, root),
+        JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
+      )
+      await writeFile(
+        join(folder, '.credentials.json'),
+        JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
+      )
+      if (id !== 'current') {
+        await symlink(projects, join(folder, 'projects'), 'junction')
+      }
+    }
+    installClaudeProfileRouter(router)
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      attach: { accountHome: home },
+      acquiredAccountHome: () => home,
+      now: () => now,
+      usageLimitAutoContinue: {
+        isAccountSwitchingEnabled: () => true,
+        isEnabled: () => false,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        automaticSwitchAfter: () => automaticAccountSwitchAfter(settings, 'claude'),
+        switchAccountAfterLimit: ({ provider, ...request }) =>
+          provider === 'antigravity'
+            ? Promise.resolve(undefined)
+            : switchAccountAfterLimit(
+                { ...request, provider },
+                {
+                  settings: () => settings,
+                  saveState: (patch) => {
+                    settings = { ...settings, ...patch }
+                  },
+                  rateLimits: null,
+                  launchEnv: () => ({}),
+                  launchHome: async () => home,
+                  transcript: async (_record, _env, assertCurrent) => {
+                    await midFlight?.()
+                    assertCurrent()
+                    return transcriptPath
+                  },
+                  canPrepare: () => true,
+                  select: async (id, beforeCommit) => {
+                    beforeCommit(() => true)
+                    switches.push(id)
+                    settings = {
+                      ...settings,
+                      activeClaudeManagedAccountId: id,
+                      activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
+                    }
+                    return { activeAccountId: id }
+                  },
+                  now: () => now
+                }
+              )
+      }
+    })
+    const { host, store } = rig
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await host.setSessionTabVisibility(SESSION, true)
+    const liveFence = store.getRecord(SESSION)!.lease.runtimeFence
+    const { journal } = await host.conversation(SESSION)
+    await appendUsageLimitedTurn(journal, { resetsAt: RESET, fence: liveFence })
+
+    // A relevant concurrent settings write (disabling the switch mid-flight) supersedes cleanly,
+    // and re-enabling switches on the very next sweep without a 5-minute skip.
+    midFlight = async () => {
+      settings = { ...settings, automaticAccountSwitching: false }
+    }
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+    expect(settings.accountCooldowns?.claude).toBeUndefined()
+
+    // Re-enable and run the first live-session sweep while both a 10s lease renewal (replacing
+    // store.getRecord(SESSION)) and an unrelated settings write land during transcript lookup.
+    settings = { ...settings, automaticAccountSwitching: true }
+    now += 10_000
+    const recordBefore = store.getRecord(SESSION)
+    midFlight = async () => {
+      await store.renewLease({
+        sessionId: SESSION,
+        fence: liveFence,
+        childProbe: { outcome: 'identity-matched', matchedOn: ['held-child'] },
+        now
+      })
+      settings = { ...settings, terminalFontSize: (settings.terminalFontSize ?? 13) + 1 }
+    }
+    await host.usageLimitContinue.tick()
+    expect(store.getRecord(SESSION)).not.toBe(recordBefore)
+    expect(switches).toEqual(['next'])
+    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
+  } finally {
+    await rig?.dispose()
+    installClaudeProfileRouter(undefined)
+    await rm(root, { recursive: true, force: true })
+  }
+})

@@ -16,7 +16,10 @@ import {
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
-import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
+import {
+  sameAccountHome,
+  usageLimitCutLaunch
+} from './structured-agent-session-usage-limit-relaunch'
 import {
   automaticSwitchCutIdentity,
   type AutomaticAccountSwitchCut
@@ -62,14 +65,28 @@ function beginAccountSwitch(
       antigravity: []
     }
     let agyCommit: AbortSignal | undefined
-    const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) =>
-      active() &&
-      !cancelling(id, cut) &&
-      (record.provider !== 'antigravity' || !agyCommit?.aborted) &&
-      store.getRecord(id) === record &&
-      isUsageLimitChatOpen(store, id) &&
-      !cancelsCut(record.usageLimitContinueCancel, cut) &&
-      !auto.isWorkspaceAsleep(record.location.workspaceId, record.location.executionHostId)
+    const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
+      const live = store.getRecord(id)
+      return (
+        active() &&
+        !cancelling(id, cut) &&
+        (record.provider !== 'antigravity' || !agyCommit?.aborted) &&
+        live !== null &&
+        live.provider === record.provider &&
+        live.location.executionHostId === record.location.executionHostId &&
+        live.location.workspaceId === record.location.workspaceId &&
+        live.location.wslDistro === record.location.wslDistro &&
+        live.lease?.runtimeFence === record.lease?.runtimeFence &&
+        live.launchedAccount?.fence === record.launchedAccount?.fence &&
+        live.launchedAccount?.accountId === record.launchedAccount?.accountId &&
+        sameAccountHome(live.accountHome, record.accountHome) &&
+        live.providerHandleChain === record.providerHandleChain &&
+        live.options?.model === record.options?.model &&
+        isUsageLimitChatOpen(store, id) &&
+        !cancelsCut(live.usageLimitContinueCancel, cut) &&
+        !auto.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
+      )
+    }
     return {
       collect: (id: string, cut: HostUsageLimitCut) => {
         const { turnEndedAt } = cut
@@ -161,11 +178,19 @@ function beginAccountSwitch(
           })
           if (moved) {
             skipped.delete(provider)
-          } else if (auto.isAccountMutationIdle?.(provider) !== false) {
-            skipped.set(provider, {
-              stamp,
-              until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
-            })
+          } else if (failed) {
+            if (auto.isAccountMutationIdle?.(provider) !== false) {
+              skipped.set(provider, { stamp, until: now + FAILURE_SKIP_MS })
+            }
+          } else if (
+            auto.isAccountMutationIdle?.(provider) !== false &&
+            (auto.automaticSwitchAfter?.(provider) ?? Infinity) === currentAfter &&
+            (auto.automaticSwitchStateKey?.(provider, now) ??
+              auto.accountWitness?.(provider) ??
+              '') === stateKey &&
+            candidates.every(isCurrent)
+          ) {
+            skipped.set(provider, { stamp, until: now + UNCHANGED_SKIP_MS })
           }
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
             const { id, cut } = moved
