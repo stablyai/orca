@@ -9,7 +9,7 @@ import {
   type JsonRpcRequest,
   type JsonRpcResponse
 } from './lsp-jsonrpc-framing'
-import { terminateLspProcess } from './lsp-process-teardown'
+import { attachWindowsLspJob, terminateLspProcess } from './lsp-process-teardown'
 import { LspStderrTail, LspTransportExitError } from './lsp-startup-failure'
 
 export type { JsonRpcId, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse }
@@ -62,6 +62,7 @@ export class LspJsonRpcTransport {
   private readonly onNotification: (message: JsonRpcNotification) => void
   private readonly decoder = new JsonRpcFrameDecoder()
   private child: ChildProcessWithoutNullStreams | null = null
+  private windowsJob: ReturnType<typeof attachWindowsLspJob> = null
   private nextRequestId = 1
   private pending = new Map<number, PendingRequest>()
   private disposed = false
@@ -103,6 +104,7 @@ export class LspJsonRpcTransport {
       timeoutMs: null
     })
     this.child = child
+    this.windowsJob = attachWindowsLspJob(child)
 
     child.stdout.on('data', (chunk: Buffer) => {
       this.decoder.push(chunk, (message) => this.handleMessage(message))
@@ -249,7 +251,7 @@ export class LspJsonRpcTransport {
         child.stdin.end()
       }
     }
-    await terminateLspProcess(child)
+    await terminateLspProcess(child, this.windowsJob)
   }
 
   private writeMessage(message: JsonRpcMessage): void {
