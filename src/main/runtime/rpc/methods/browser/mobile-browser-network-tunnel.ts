@@ -36,6 +36,7 @@ export function createMobileBrowserTunnelMethods(
     defineStreamingMethod({
       name: MOBILE_BROWSER_TUNNEL_METHOD,
       permission: 'workspace',
+      share: 'not-shared',
       params: MobileBrowserTunnelParams,
       handler: async (
         params,
@@ -147,6 +148,7 @@ export function createMobileBrowserTunnelMethods(
     defineMethod({
       name: MOBILE_BROWSER_TUNNEL_UNSUBSCRIBE_METHOD,
       permission: 'workspace',
+      share: 'not-shared',
       params: MobileBrowserTunnelUnsubscribeParams,
       handler: (params, { runtime }) => {
         runtime.cleanupSubscription(params.subscriptionId)
