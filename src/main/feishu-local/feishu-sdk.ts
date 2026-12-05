@@ -28,6 +28,7 @@ import type { Cache, Client, HttpInstance } from '@larksuiteoapi/node-sdk'
 import { z } from 'zod'
 import { sanitizeAgentSessionAttachmentName } from '../../shared/agent-session/agent-session-attachments'
 import { FeishuOpenId, type FeishuGroupPolicy } from '../../shared/bots/feishu-local'
+import { FeishuHostError } from './feishu-cli-status'
 import { createFeishuTransportHttpInstance } from './feishu-http-instance'
 import {
   FEISHU_MESSAGE_EVENT,
@@ -35,6 +36,7 @@ import {
   readFeishuGroupRefusal,
   readFeishuMessage
 } from './feishu-message'
+import { feishuSdkProblem } from './feishu-sdk-status'
 
 const quiet = () => {}
 const logger = { error: quiet, warn: quiet, info: quiet, debug: quiet, trace: quiet }
@@ -100,6 +102,7 @@ export async function openFeishuSdk(
     const lifetime = Promise.withResolvers<void>()
     const stop = () => lifetime.resolve()
     const startup = setTimeout(stop, 45_000).unref()
+    let failed: unknown
     const ws = new WSClient({
       ...options,
       autoReconnect: true,
@@ -113,16 +116,24 @@ export async function openFeishuSdk(
       },
       onReconnecting: reconnecting,
       onReconnected: ready,
-      onError: stop
+      onError: (error) => {
+        failed = error
+        stop()
+      }
     })
     signal.addEventListener('abort', stop, { once: true })
     try {
       await ws.start({ eventDispatcher: dispatcher })
       await lifetime.promise
+    } catch (error) {
+      failed ??= error
     } finally {
       clearTimeout(startup)
       signal.removeEventListener('abort', stop)
       ws.close({ force: true })
+    }
+    if (failed !== undefined && !signal.aborted) {
+      throw new FeishuHostError(feishuSdkProblem(failed))
     }
   }
 
