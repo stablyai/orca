@@ -34,6 +34,8 @@ import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 export type NativeChatTranscriptRowContext = {
   turnBot?: BotChatIdentity | null
   agentName?: string
+  /** The agent's English name as its host writes it, for matching host words. */
+  hostAgentName?: string
   /** The chat this transcript shows, so its replies draw at once only text their own chat held. */
   heldTextSession?: string
   /** Its agent saves replies as they grow, so a reply that redraws whole may show only saves. */
@@ -262,6 +264,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
         <MessageRow
           message={message}
           agentName={context.agentName}
+          hostAgentName={context.hostAgentName}
           previousTodoWrite={predecessors?.todowrite}
           previousUpdatePlan={predecessors?.update_plan}
           revealedDiff={
