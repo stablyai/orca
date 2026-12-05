@@ -170,6 +170,88 @@ function frameKeys(window: Window, from: number): string[] {
     )
 }
 
+/** Every tab row, pane tree and binding key a window's records frames name since `from`; replay cannot see a leak. */
+function recordKeys(window: Window, from: number) {
+  const keys = {
+    tabs: new Set<string>(),
+    paneTrees: new Set<string>(),
+    bindings: new Set<string>()
+  }
+  for (const event of window.events.slice(from)) {
+    for (const change of event.type === 'records' ? event.workspaces : []) {
+      if (change.change !== 'records') {
+        continue
+      }
+      for (const tab of change.tabs?.set ?? []) {
+        keys.tabs.add(tab.id)
+      }
+      for (const tree of change.paneTrees?.set ?? []) {
+        keys.paneTrees.add(tree.tabId)
+      }
+      for (const id of change.paneTrees?.removed ?? []) {
+        keys.paneTrees.add(id)
+      }
+      for (const binding of change.bindings?.set ?? []) {
+        keys.bindings.add(binding.leafId)
+      }
+      for (const id of change.bindings?.removed ?? []) {
+        keys.bindings.add(id)
+      }
+    }
+  }
+  return {
+    tabs: [...keys.tabs].sort(),
+    paneTrees: [...keys.paneTrees].sort(),
+    bindings: [...keys.bindings].sort()
+  }
+}
+
+/** The kind of each change a window got for the workspace since `from`. */
+function changeKinds(window: Window, from: number): string[] {
+  return window.events
+    .slice(from)
+    .flatMap((event) =>
+      event.type === 'records' ? event.workspaces.map((change) => change.change) : [event.type]
+    )
+}
+
+/** Four groups, one terminal each: gA (t1), gB (t2), gC (t3), gD (t4). */
+function fourGroups(session: WorkspaceSessionState): void {
+  addTerminal(session, WS, 't4', [leaf(4)])
+  session.tabsByWorktree[WS]!.at(-1)!.ptyId = 'pty-4'
+  session.terminalLayoutsByTabId.t4!.ptyIdsByLeafId = { [leaf(4)]: 'pty-4' }
+  const groups = ['gA', 'gB', 'gC', 'gD']
+  for (const tab of session.unifiedTabs![WS]!) {
+    tab.groupId = groups[Number(tab.id.slice(1)) - 1]!
+  }
+  session.tabGroups![WS] = groups.map((id, index) => ({
+    id,
+    worktreeId: WS,
+    activeTabId: `t${index + 1}`,
+    tabOrder: [`t${index + 1}`]
+  }))
+  const leafOf = (groupId: string) => ({ type: 'leaf' as const, groupId })
+  session.tabGroupLayouts![WS] = {
+    type: 'split',
+    direction: 'horizontal',
+    ratio: 0.5,
+    first: {
+      type: 'split',
+      direction: 'vertical',
+      ratio: 0.5,
+      first: leafOf('gA'),
+      second: leafOf('gB')
+    },
+    second: {
+      type: 'split',
+      direction: 'vertical',
+      ratio: 0.5,
+      first: leafOf('gC'),
+      second: leafOf('gD')
+    }
+  }
+}
+
 describe('window layout subscriptions drawing part of a workspace', () => {
   function popped() {
     const h = harness()
@@ -283,8 +365,11 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     h.shares.set('tab-window', { kind: 'none' })
     h.stream.publishOwnerChange([workspaceIdentityOf(HOST, WS)])
     expectParts(observer, windows, h.shares)
+    const back = windows.main.events.length
     await h.title(3, 'home again')
     expectParts(observer, windows, h.shares)
+    // Back to all of the workspace: a title tick is a records frame, not the workspace again.
+    expect(changeKinds(windows.main, back)).toEqual(['records'])
   })
   it('a share that changes on a layout frame, with no owner change, is not kept stale', async () => {
     const h = harness()
@@ -308,6 +393,176 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     const seen = windows.main.events.length
     await h.title(3, 'only the tab window')
     expect(windows.main.events.length).toBe(seen)
+    expectParts(observer, windows, h.shares)
+  })
+  it('pane bindings and splits reach only the window that shows the pane', async () => {
+    const { h, observer, windows } = popped()
+    const from = { main: windows.main.events.length, tab: windows['tab-window'].events.length }
+    await h.write(() => {
+      for (const [tabId, n] of [
+        ['t1', 1],
+        ['t3', 3]
+      ] as const) {
+        const tree = h.session.terminalLayoutsByTabId[tabId]!
+        tree.root = {
+          type: 'split',
+          direction: 'vertical',
+          ratio: 0.5,
+          first: { type: 'leaf', leafId: leaf(n) },
+          second: { type: 'leaf', leafId: leaf(10 + n) }
+        }
+        tree.ptyIdsByLeafId = { ...tree.ptyIdsByLeafId, [leaf(10 + n)]: `pty-${10 + n}` }
+      }
+      h.session.terminalLayoutsByTabId.t2!.ptyIdsByLeafId = { [leaf(2)]: 'pty-2b' }
+      h.session.terminalLayoutsByTabId.t3!.ptyIdsByLeafId = {
+        [leaf(3)]: 'pty-3b',
+        [leaf(13)]: 'pty-13'
+      }
+    })
+    expectParts(observer, windows, h.shares)
+    expect(recordKeys(windows.main, from.main)).toEqual({
+      tabs: [],
+      paneTrees: ['t1'],
+      bindings: [leaf(11), leaf(2)].sort()
+    })
+    expect(recordKeys(windows['tab-window'], from.tab)).toEqual({
+      tabs: [],
+      paneTrees: ['t3'],
+      bindings: [leaf(13), leaf(3)].sort()
+    })
+    // Neither window was sent its part again.
+    expect(changeKinds(windows.main, from.main)).toEqual(['records'])
+    expect(changeKinds(windows['tab-window'], from.tab)).toEqual(['records'])
+    // The new pane's own status reaches its window, which shows it bound.
+    await h.title(11, 'split pane')
+    expect(recordKeys(windows['tab-window'], from.tab).paneTrees).toEqual(['t3'])
+    expect(
+      replay(windows.main)!
+        .tabs.find((tab) => tab.id === 't1')!
+        .terminal!.panes.map((pane) => [pane.ptyId, pane.liveTitle])
+    ).toEqual([
+      ['pty-1', undefined],
+      ['pty-11', 'split pane']
+    ])
+    expectParts(observer, windows, h.shares)
+
+    // A rename and a pane close: each window hears only of its own tabs and panes.
+    const again = { main: windows.main.events.length, tab: windows['tab-window'].events.length }
+    await h.write(() => {
+      for (const tab of h.session.unifiedTabs![WS]!) {
+        if (tab.id === 't3') {
+          tab.customLabel = 'renamed'
+        }
+      }
+      h.session.tabsByWorktree[WS]!.find((row) => row.id === 't3')!.customTitle = 'renamed'
+      for (const [tabId, n] of [
+        ['t1', 1],
+        ['t3', 3]
+      ] as const) {
+        h.session.terminalLayoutsByTabId[tabId]!.root = { type: 'leaf', leafId: leaf(n) }
+        h.session.terminalLayoutsByTabId[tabId]!.ptyIdsByLeafId = { [leaf(n)]: `pty-${n}` }
+      }
+    })
+    expectParts(observer, windows, h.shares)
+    expect(recordKeys(windows.main, again.main)).toEqual({
+      tabs: [],
+      paneTrees: ['t1'],
+      bindings: [leaf(11)]
+    })
+    expect(recordKeys(windows['tab-window'], again.tab).tabs).toEqual(['t3'])
+    expect(recordKeys(windows['tab-window'], again.tab).bindings).toEqual(
+      [leaf(13), leaf(3)].sort()
+    )
+  })
+
+  it('an owner change moves a group between two tab windows that each keep another one', () => {
+    const h = harness()
+    fourGroups(h.session)
+    const set = (main: string[], left: string[], right: string[]) => {
+      h.shares.set('main', { kind: 'groups', groupIds: new Set(main) })
+      h.shares.set('left', { kind: 'groups', groupIds: new Set(left) })
+      h.shares.set('right', { kind: 'groups', groupIds: new Set(right) })
+    }
+    h.shares.set('observer', { kind: 'all' })
+    set(['gA'], ['gB', 'gC'], ['gD'])
+    const observer = h.open('observer')
+    const windows = { main: h.open('main'), left: h.open('left'), right: h.open('right') }
+    expectParts(observer, windows, h.shares)
+
+    set(['gA'], ['gB'], ['gC', 'gD'])
+    h.stream.publishOwnerChange([workspaceIdentityOf(HOST, WS)])
+    expectParts(observer, windows, h.shares)
+    // The losing window gets a diff; the gaining one is sent its whole part, browser state included.
+    expect(changeKinds(windows.left, 0)).toEqual(['records'])
+    expect(changeKinds(windows.right, 0)).toEqual(['layout'])
+    expect(windows.main.events).toEqual([])
+  })
+
+  it('a claim dropped inside a layout write takes the window back to all, or to none', async () => {
+    const { h, observer, windows } = popped()
+    await h.write(() => {
+      h.session.tabGroupLayouts![WS] = {
+        type: 'split',
+        direction: 'horizontal',
+        ratio: 0.2,
+        first: { type: 'leaf', groupId: 'gA' },
+        second: { type: 'leaf', groupId: 'gB' }
+      }
+      h.shares.set('main', { kind: 'all' })
+      h.shares.set('tab-window', { kind: 'none' })
+    })
+    expectParts(observer, windows, h.shares)
+    expect(replay(windows.main)!.groupLayout).toMatchObject({ type: 'split', ratio: 0.2 })
+    const seen = windows['tab-window'].events.length
+    await h.title(3, 'home')
+    expect(windows['tab-window'].events.length).toBe(seen)
+    expectParts(observer, windows, h.shares)
+  })
+  it('structural changes inside a window part, and a share change on a title frame', async () => {
+    const h = harness()
+    fourGroups(h.session)
+    h.shares.set('observer', { kind: 'all' })
+    h.shares.set('main', { kind: 'groups', groupIds: new Set(['gA']) })
+    h.shares.set('tab-window', { kind: 'groups', groupIds: new Set(['gB', 'gC', 'gD']) })
+    const observer = h.open('observer')
+    const windows = { main: h.open('main'), 'tab-window': h.open('tab-window') }
+    const tree = () => h.session.tabGroupLayouts![WS]!
+    const step = async (edit: () => void) => {
+      await h.write(edit)
+      expectParts(observer, windows, h.shares)
+    }
+
+    // A ratio inside the tab window's part, alone.
+    await step(() => {
+      const root = tree()
+      if (root.type === 'split' && root.second.type === 'split') {
+        root.second = { ...root.second, ratio: 0.25 }
+      }
+    })
+    expect(replay(windows['tab-window'])!.groupLayout).toMatchObject({ second: { ratio: 0.25 } })
+    // A tab added to a group the tab window shows, reordered, then closed.
+    await step(() => {
+      const groups = h.session.tabGroups![WS]!
+      const groupTree = tree()
+      addTerminal(h.session, WS, 't5', [leaf(5)], { groupId: 'gB' })
+      groups[1]!.tabOrder = ['t2', 't5']
+      h.session.tabGroups![WS] = groups
+      h.session.tabGroupLayouts![WS] = groupTree
+    })
+    await step(() => {
+      h.session.tabGroups![WS]![1]!.tabOrder = ['t5', 't2']
+    })
+    await step(() => {
+      h.session.tabGroups![WS]![1]!.tabOrder = ['t2']
+      h.session.unifiedTabs![WS] = h.session.unifiedTabs![WS]!.filter((tab) => tab.id !== 't5')
+      h.session.tabsByWorktree[WS] = h.session.tabsByWorktree[WS]!.filter((tab) => tab.id !== 't5')
+    })
+    expect(windows.main.events).toEqual([])
+
+    // gD goes to main; the next frame is only a title tick.
+    h.shares.set('main', { kind: 'groups', groupIds: new Set(['gA', 'gD']) })
+    h.shares.set('tab-window', { kind: 'groups', groupIds: new Set(['gB', 'gC']) })
+    await h.title(4, 'moved')
     expectParts(observer, windows, h.shares)
   })
 })
