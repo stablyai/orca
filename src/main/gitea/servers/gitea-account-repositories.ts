@@ -1,7 +1,7 @@
 import type { GiteaAccountRepository } from '../../../shared/gitea/gitea-types'
 import { getGiteaAuthConfig } from '../auth-config'
 import { giteaGetJsonAtBase } from '../requests/gitea-request'
-import { getServerTokens } from './gitea-server-store'
+import { getServerTokens, giteaApiBaseKey } from './gitea-server-store'
 
 const PAGE_LIMIT = 50
 const MAX_PAGES = 10
@@ -26,7 +26,7 @@ async function accountCredentials(): Promise<AccountCredential[]> {
   ]
   const seen = new Set<string>()
   return credentials.filter(({ apiBaseUrl }) => {
-    const key = apiBaseUrl.toLowerCase()
+    const key = giteaApiBaseKey(apiBaseUrl) ?? apiBaseUrl
     return seen.has(key) ? false : Boolean(seen.add(key))
   })
 }

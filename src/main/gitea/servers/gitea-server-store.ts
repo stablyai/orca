@@ -172,33 +172,51 @@ export function inServerRegistryOrder<T>(run: () => Promise<T>): Promise<T> {
   return inCredentialFileOrder(`${getServerFilePath()}.registry`, run)
 }
 
-function apiBaseKey(apiBaseUrl: string): string | null {
+/** Identity of an API base: scheme and authority are case-insensitive, the installation path is not. */
+export function giteaApiBaseKey(apiBaseUrl: string): string | null {
   try {
     const url = new URL(apiBaseUrl)
-    return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`.toLowerCase()
+    return `${url.protocol}//${url.host}`.toLowerCase() + url.pathname.replace(/\/+$/, '')
   } catch {
     return null
   }
 }
 
+type GiteaRemoteIdentity = Pick<GiteaRepoRef, 'host' | 'apiBaseUrl' | 'explicitHttpRemote'>
+
+/** The saved server that serves a repo remote, or undefined when none does. */
+export function findGiteaServerForRepo<T extends Pick<GiteaServer, 'apiBaseUrl'>>(
+  servers: readonly T[],
+  repo: GiteaRemoteIdentity
+): T | undefined {
+  if (!repo.host) {
+    return undefined
+  }
+  const normalizedHost = repo.host.toLowerCase()
+  const repoApiBase = giteaApiBaseKey(repo.apiBaseUrl)
+  // The remote's own API base wins, since two installations can share a host under different
+  // subpaths. An HTTP(S) remote names its installation, so it never falls back to another one on
+  // the same host; an SSH remote does not, so it falls back to an exact authority, then the hostname.
+  const exact = repoApiBase
+    ? servers.find((entry) => giteaApiBaseKey(entry.apiBaseUrl) === repoApiBase)
+    : undefined
+  if (exact || repo.explicitHttpRemote) {
+    return exact
+  }
+  return (
+    servers.find((entry) => giteaServerHost(entry) === normalizedHost) ??
+    servers.find((entry) => giteaApiBelongsToRepoHost(entry.apiBaseUrl, normalizedHost))
+  )
+}
+
 /** The stored server and token for a repo remote, or null when none is connected. */
 export async function getServerForRepo(
-  repo: Pick<GiteaRepoRef, 'host' | 'apiBaseUrl'>
+  repo: GiteaRemoteIdentity
 ): Promise<GiteaServerToken | null> {
   if (!repo.host) {
     return null
   }
-  const normalizedHost = repo.host.toLowerCase()
-  const repoApiBase = apiBaseKey(repo.apiBaseUrl)
-  const file = await getServerFile()
-  // The remote's own API base wins, since two installations can share a host under different
-  // subpaths; then an exact authority; a port-less (SSH) remote falls back to the same hostname.
-  const server =
-    (repoApiBase
-      ? file.servers.find((entry) => apiBaseKey(entry.apiBaseUrl) === repoApiBase)
-      : undefined) ??
-    file.servers.find((entry) => giteaServerHost(entry) === normalizedHost) ??
-    file.servers.find((entry) => giteaApiBelongsToRepoHost(entry.apiBaseUrl, normalizedHost))
+  const server = findGiteaServerForRepo((await getServerFile()).servers, repo)
   if (!server) {
     return null
   }
