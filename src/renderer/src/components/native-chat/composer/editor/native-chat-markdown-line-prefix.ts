@@ -197,8 +197,14 @@ function addLinePrefix(
   const nest = nester()
   const selected = lines.map((line, index) => {
     if (literal(index)) {
-      // A quote goes around code from the margin; a list leaves such a line as it is.
-      return command === 'quote' ? `${LINE_MARKERS.quote}${line}` : line
+      // A quote goes around code from the margin; a list keeps such a line, only moving it with
+      // the item that holds it.
+      if (command === 'quote') {
+        return `${LINE_MARKERS.quote}${line}`
+      }
+      const space = leadingSpace(line)
+      const to = line.trim() === '' ? columns(space) : nest.indent(columns(space))
+      return to === columns(space) ? line : `${' '.repeat(to)}${line.slice(space.length)}`
     }
     // Only a marker the parser reads is replaced; one that is text stays in the line.
     const prefix = parsedMarker(index) ? ANY_LINE_PREFIX.exec(line) : null

@@ -25,6 +25,19 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit('**hi**', edit)).toBe('***hi***')
   })
 
+  it('removes a style the selection already has, in any marker and across runs', () => {
+    const run = (text: string) => applyEdit(text, markdownFormatEdit(text, 0, text.length, 'bold'))
+    expect(run('__hello__')).toBe('hello')
+    expect(run('**a** **b**')).toBe('a b')
+  })
+
+  it('moves the code in a list item with the item when its marker widens', () => {
+    const text = '- item\n  ```\n  code\n  ```'
+    expect(applyEdit(text, markdownFormatEdit(text, 0, text.length, 'numberedList'))).toBe(
+      '1. item\n   ```\n   code\n   ```'
+    )
+  })
+
   it('keeps a number the parser reads as text when making a list', () => {
     const text = 'intro\n2. release'
     expect(applyEdit(text, markdownFormatEdit(text, 6, text.length, 'numberedList'))).toBe(

@@ -6,6 +6,7 @@ import {
   literalLines,
   type MarkdownFormatEdit
 } from './native-chat-markdown-line-prefix'
+import { unwrapStyled } from './native-chat-markdown-unwrap'
 
 export type WrapCommand = 'bold' | 'italic' | 'strike' | 'inlineCode'
 
@@ -292,6 +293,10 @@ export function wrapEdit(
         ))
     const [at] = insideLine(text, start, start)
     return inCode ? unchanged : wrapOne(text, [at, at], command, nodes)
+  }
+  const unwrapped = command === 'inlineCode' ? null : unwrapStyled(text, start, end, command, nodes)
+  if (unwrapped) {
+    return unwrapped
   }
   const toggles = styledRanges(text, start, end, command, nodes).map((range) =>
     wrapOne(text, range, command, nodes)

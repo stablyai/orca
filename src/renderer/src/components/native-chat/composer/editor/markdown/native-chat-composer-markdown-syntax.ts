@@ -4,6 +4,7 @@ import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import {
+  chunkSource,
   codeBlock,
   markdownChunks,
   type CodeBlock,
@@ -108,31 +109,31 @@ export function readMarkdownSyntax(
     return block
   }
   const sources = chunks.map((chunk) => {
-    const source = text.slice(chunk.from, chunk.to)
     const parsable =
       chunk.kind === 'markdown' &&
-      source.length <= MAX_PARSED_BLOCK &&
-      delimiterCount(source) <= MAX_DELIMITERS
-    return parsable ? source : null
+      chunk.to - chunk.from <= MAX_PARSED_BLOCK &&
+      delimiterCount(text.slice(chunk.from, chunk.to)) <= MAX_DELIMITERS
+    return parsable ? chunkSource(text, chunk) : null
   })
   // A `[label][ref]` link needs its definition, which usually sits in another block.
   const definitions = sources
-    .flatMap((source) => (source === null ? [] : parsed(source).definitions))
+    .flatMap((read) => (read === null ? [] : parsed(read.source).definitions))
     .join('\n\n')
   for (const [ordinal, chunk] of chunks.entries()) {
     if (chunk.kind === 'code') {
       syntax.code.push(codeBlock(text, chunk))
       continue
     }
-    const source = sources[ordinal]
-    if (source === null) {
+    const read = sources[ordinal]
+    if (read === null) {
       continue
     }
+    const { source, place } = read
     const block = definitions && source.includes('[') ? parsed(source, definitions) : parsed(source)
     const at = <T extends Range>(range: T): T => ({
       ...range,
-      from: range.from + chunk.from,
-      to: range.to + chunk.from
+      from: place(range.from),
+      to: place(range.to)
     })
     syntax.marks.push(...block.marks.map(at))
     syntax.bullets.push(...block.bullets.map(at))
@@ -169,7 +170,11 @@ function parseBlock(source: string, limit: number): ParsedBlock {
       return
     }
     if (node.type === 'definition') {
-      block.definitions.push(source.slice(from, to))
+      // Rebuilt from what the parser read, so a definition in a quote or list item reads the same
+      // after the rest of the text.
+      const escape = (value: string): string => value.replace(/[\\<>"]/g, '\\$&')
+      const title = node.title == null ? '' : ` "${escape(node.title)}"`
+      block.definitions.push(`[${node.label ?? node.identifier}]: <${escape(node.url)}>${title}`)
       return
     }
     if (node.type === 'inlineCode') {

@@ -154,8 +154,11 @@ function nestedBlockBreak(text: string, caret: number): MarkdownTextEdit | null 
   return { changes, selection: { start: end, end } }
 }
 
+/** The outer of the quote and the list item around the caret; the inner one is found inside it. */
 function containerAround(text: string, caret: number): Container | null {
-  return quoteAround(text, caret) ?? listItemAround(text, caret)
+  const quote = quoteAround(text, caret)
+  const item = listItemAround(text, caret)
+  return quote && item ? (item.first.start < quote.first.start ? item : quote) : (quote ?? item)
 }
 
 /** The container's text without what holds its lines, and the caret in it; null when the caret

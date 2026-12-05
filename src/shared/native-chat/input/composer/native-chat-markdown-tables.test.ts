@@ -56,6 +56,10 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('- item\n\n  - item\n\n    | a |\n    | --- |\n    | x |^')).toBe(
       '- item\n\n  - item\n\n    | a |\n    | --- |\n    | x |\n    | ^ |'
     )
+    // A quote inside the item holds the table, header line included.
+    expect(lineBreak('- > | a |\n  > | --- |\n  > x^')).toBe(
+      '- > | a |\n  > | --- |\n  > x\n  > | ^ |'
+    )
     // HTML opened in the item holds the rows under it.
     expect(lineBreak('- <div>\n  | a |\n  | --- |\n  |  |^')).toBeNull()
   })
@@ -92,6 +96,8 @@ describe('Shift+Enter on a markdown table', () => {
     // Four columns of indent make indented code, not a table.
     expect(lineBreak('    | a | b |^')).toBeNull()
     expect(lineBreak('```\n| a |\n```\ntext | x^')).toBeNull()
+    // Inside a code span that runs over lines, a pipe is code.
+    expect(lineBreak('`start\n| a |^\nend`')).toBeNull()
   })
 
   it('keeps a table inside a code block as code', () => {

@@ -1,8 +1,12 @@
 import { htmlOpening } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-html'
 import {
   closesFence,
+  columns,
   fencedLines,
+  leadingSpace,
+  lineAt,
   openingFence,
+  parseListItem,
   type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 
@@ -35,7 +39,9 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let open: MarkdownChunk | null = null
   let code: FencedBlock | null = null
   let html: RegExp | null = null
-  for (const { line, index, block, closes } of fencedLines(text)) {
+  for (const { line, index, block: fenced, closes } of fencedLines(text)) {
+    // Inside an open HTML block a fence is HTML text too.
+    const block = html && !code ? null : fenced
     // A list item's code block ends with the item, closed or not.
     if (code && block !== code) {
       yield open!
@@ -74,6 +80,61 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
   if (open) {
     yield open
   }
+}
+
+/** The text column a chunk's lines sit in when a list item above holds them after a blank line;
+ *  0 outside a list. */
+function itemContent(text: string, from: number): number {
+  const least = columns(leadingSpace(lineAt(text, from).text))
+  for (let at = from; least > 0 && at > 0;) {
+    const line = lineAt(text, at - 1)
+    at = line.start
+    if (line.text.trim() === '' || columns(leadingSpace(line.text)) >= least) {
+      continue
+    }
+    const item = parseListItem(line.text)
+    return item && item.contentColumn <= least ? item.contentColumn : 0
+  }
+  return 0
+}
+
+/** A Markdown chunk's text as the parser reads it, out of the list item that holds it, so its
+ *  indent is not read as code; `place` turns an offset in that text into one in the whole text. */
+export function chunkSource(
+  text: string,
+  chunk: MarkdownChunk
+): { source: string; place: (offset: number) => number } {
+  const source = text.slice(chunk.from, chunk.to)
+  const content = itemContent(text, chunk.from)
+  if (content === 0) {
+    return { source, place: (offset) => chunk.from + offset }
+  }
+  const lines = source.split('\n')
+  const cut = lines.map((line) => {
+    const space = leadingSpace(line)
+    let length = 0
+    while (length < space.length && columns(space.slice(0, length)) < content) {
+      length++
+    }
+    return length
+  })
+  // Where each line starts in the whole text, and in the text without the item's indent.
+  const starts: number[] = []
+  const inner: number[] = []
+  for (let index = 0, outer = chunk.from, at = 0; index < lines.length; index++) {
+    starts.push(outer)
+    inner.push(at)
+    outer += lines[index].length + 1
+    at += lines[index].length - cut[index] + 1
+  }
+  const place = (offset: number): number => {
+    let index = inner.length - 1
+    while (index > 0 && inner[index] > offset) {
+      index--
+    }
+    return starts[index] + cut[index] + offset - inner[index]
+  }
+  return { source: lines.map((line, index) => line.slice(cut[index])).join('\n'), place }
 }
 
 /** A code chunk's fences, language and body. */

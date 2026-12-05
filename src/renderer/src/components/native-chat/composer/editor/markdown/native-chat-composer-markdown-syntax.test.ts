@@ -74,6 +74,24 @@ describe('composer Markdown syntax', () => {
     expect(styled(prose).marks).toEqual(['link:https://example.com'])
   })
 
+  it('links a reference to a definition written in a quote over two lines', () => {
+    expect(styled('> [id]:\n> /url\n\n[x][id]').marks).toEqual(['link:[x][id]'])
+  })
+
+  it('styles a table in a list item after a blank line, not as indented code', () => {
+    expect(styled('10. item\n\n    | a |\n    | --- |\n    | x |').lines).toEqual([
+      '2:table-header',
+      '3:table-separator',
+      '4:table'
+    ])
+  })
+
+  it('keeps a fence inside an HTML comment as HTML', () => {
+    const commented = styled('<!--\n\n```\n```\n\n| a |\n| --- |\n-->')
+    expect(commented.lines).toEqual([])
+    expect(commented.code).toEqual([])
+  })
+
   it('reads an HTML block across blank lines as one block', () => {
     expect(styled('<!--\n\n| a |\n| --- |\n| x |\n-->').lines).toEqual([])
     expect(styled('<!--\n\n| a |\n-->\n\n| b |\n| --- |').lines).toEqual([

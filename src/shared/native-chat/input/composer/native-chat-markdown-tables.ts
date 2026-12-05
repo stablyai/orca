@@ -75,12 +75,41 @@ function rowsAbove(text: string, start: number): string[] {
   return rows
 }
 
+/** Whether the line at `start` begins inside a code span that an earlier line of its paragraph
+ *  opens: a run of backticks closed by a run of the same length further on. */
+function inCodeSpan(text: string, start: number): boolean {
+  const before = text.lastIndexOf('\n\n', start - 1)
+  const from = before === -1 ? 0 : before + 2
+  const after = text.indexOf('\n\n', start)
+  const paragraph = text.slice(from, after === -1 ? text.length : after)
+  const offset = start - from
+  const run = /(?<!\\)(?:\\\\)*(`+)/g
+  for (
+    let match = run.exec(paragraph);
+    match && match.index < offset;
+    match = run.exec(paragraph)
+  ) {
+    const ticks = match[1]
+    const opened = match.index + match[0].length
+    const close = new RegExp(`(?<!\`)${ticks}(?!\`)`, 'g')
+    close.lastIndex = opened
+    const closed = close.exec(paragraph)
+    if (closed) {
+      if (closed.index >= offset) {
+        return true
+      }
+      run.lastIndex = closed.index + ticks.length
+    }
+  }
+  return false
+}
+
 /** Shift+Enter at the end of a table line: an empty row with the caret in its first cell, preceded
  *  by the separator row when the line is a header that has none; on an empty last row it ends the
  *  table instead. Null leaves a plain newline. */
 export function tableLineBreak(text: string, caret: number) {
   const line = lineAt(text, caret)
-  if (!canBeRow(line.text) || inHtmlBlock(text, line.start)) {
+  if (!canBeRow(line.text) || inHtmlBlock(text, line.start) || inCodeSpan(text, line.start)) {
     return null
   }
   const above = rowsAbove(text, line.start)
