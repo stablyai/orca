@@ -41,28 +41,41 @@ import {
 } from '../../persistence/host-qualified-worktree-meta'
 import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-launch-preparation'
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
+import type {
+  ScopedRemovalLineage,
+  ScopedWorktreeIdArgs
+} from './catalog/scoped-worktree-row-resolution'
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
   protected abstract resolveExplicitWorktreeIdScoped(
-    worktreeId: string,
-    requiredHostId?: ExecutionHostId
+    ...args: ScopedWorktreeIdArgs
   ): Promise<ResolvedWorktree | null>
 
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
 
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
 
-  protected async resolveWorktreeRemovalTarget(
+  abstract endUnsharedTeammateWorkspaces(opts?: { inventory?: boolean }): Promise<void>
+
+  async resolveWorktreeRemovalTarget(
     worktreeSelector: string,
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    deferRemovalLineage?: ScopedRemovalLineage
   ): Promise<RuntimeWorktreeRemovalTarget> {
     return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
       store: this.store,
-      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
-      resolveExplicitWorktreeIdScoped: (worktreeId, hostId) =>
-        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId),
-      ...(requiredHostId ? { requiredHostId } : {})
+      resolveWorktree: (selector, hostId, skipScoped) =>
+        this.resolveGitWorktreeSelector(selector, hostId, undefined, skipScoped),
+      resolveExplicitWorktreeIdScoped: (worktreeId, hostId, deferLineage, owner) =>
+        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId, undefined, deferLineage, owner),
+      requiredHostId,
+      guard: deferRemovalLineage
+        ? {
+            deferLineage: deferRemovalLineage,
+            catalogGeneration: () => this.resolvedWorktrees.generation
+          }
+        : undefined
     })
   }
 
@@ -74,6 +87,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     resumeInterruptedWorktreeRemovals((record) =>
       interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store))
     )
+    // A teammate's own workspace whose share went while Orca was off ends now, as its removal would.
+    void this.endUnsharedTeammateWorkspaces({ inventory: true }).catch((error: unknown) => {
+      console.warn("[team-share] could not end a removed teammate's workspaces", error)
+    })
   }
 
   protected joinPendingWorktreeRemoval(
@@ -86,7 +103,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
   /** Failed intent schedules a retry; current Git/filesystem proof still controls every deletion. */
   protected async retryFailedRemoval(
     route: { kind: string },
-    target: { id: string; path: string },
+    target: RuntimeWorktreeRemovalTarget,
     registeredWorktrees: readonly GitWorktreeInfo[],
     options: RemoveManagedWorktreeOptions,
     localOptions: LocalProjectWorktreeGitOptions
@@ -109,6 +126,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
           (record) =>
             interruptedLocalWorktreeRemovalJob(record, {
               ...this.localRemovalJobHost(store),
+              owner: target.owner?.kind === 'resolved' ? target.owner : undefined,
               stopPtys: () =>
                 this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
                   allowUnverifiedStop: allowUnverifiedPtyStop

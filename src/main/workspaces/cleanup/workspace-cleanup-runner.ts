@@ -302,15 +302,15 @@ export class WorkspaceCleanupRunner {
       passAutomationIndex.dispose()
     }
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
-    const chatHistory = await this.chatHistory.sweepIfDue(trigger, startedAt, this.abort.signal)
+    const sweep = await this.chatHistory.sweepIfDue(trigger, startedAt)
     const run = summarizeWorkspaceCleanupRun({
       id: randomUUID(),
       trigger,
       startedAt,
       finishedAt: Date.now(),
       rows,
-      ...(chatHistory ? { chatHistory } : {}),
-      ...(error ? { error } : {})
+      chatHistory: sweep.chatHistory,
+      error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
     const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
     if (persist) {

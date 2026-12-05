@@ -589,6 +589,7 @@ describe('RPC dispatch', () => {
         defineMethod({
           name: 'test.unmarkedWrite',
           permission: 'workspace',
+          share: 'not-shared',
           params: null,
           handler: async () => queueRenameBehindDisk(fixture)
         })
@@ -611,6 +612,7 @@ describe('nested answers', () => {
       defineLayoutWriteMethod({
         name: 'test.queuedStep',
         permission: 'workspace',
+        share: 'not-shared',
         params: null,
         handler: async () => {
           // As the chat tab queue: a noted step whose own apply answers through the same scope.
@@ -641,6 +643,7 @@ describe('defineLayoutWriteMethod', () => {
       defineLayoutWriteMethod({
         name: 'test.queuedWrite',
         permission: 'workspace',
+        share: 'not-shared',
         params: null,
         handler: async () => queueRenameBehindDisk(fixture)
       })
@@ -655,6 +658,7 @@ describe('defineLayoutWriteMethod', () => {
       defineLayoutWriteMethod({
         name: 'test.refused',
         permission: 'workspace',
+        share: 'not-shared',
         params: null,
         handler: async (): Promise<object> => {
           throw new Error('tab_pinned')

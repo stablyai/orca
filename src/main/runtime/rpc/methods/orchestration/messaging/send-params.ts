@@ -10,6 +10,7 @@ import { MESSAGE_TYPES } from '../../../../orchestration/db/orchestration-record
 import {
   getLifecycleGroupRecipientError,
   isDispatchMutationMessageType,
+  sendInterruptArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
@@ -52,7 +53,7 @@ export const SendParams = lazyZodSchema(() =>
       // A paired computer's agent: it pulls the mail while connected and decides there (`send --on-client`).
       // Supplied but empty is refused, never read as a local send.
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
-      /** Stop a busy chat worker's current turn so this message delivers as its next turn. */
+      /** Stop a busy worker's current turn (its chat interrupt or terminal Stop key) so this message delivers as its next turn. */
       interrupt: OptionalBoolean,
       waitForLifecycleSettlement: OptionalBoolean,
       devMode: OptionalBoolean
@@ -67,25 +68,9 @@ export const SendParams = lazyZodSchema(() =>
         })
       }
       if (params.interrupt) {
-        if (isDispatchMutationMessageType(params.type)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `--interrupt cannot be used with --type ${params.type}.`,
-            path: ['interrupt']
-          })
-        } else if (params.on !== undefined || params.onClient !== undefined) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message:
-              '--interrupt targets a worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.',
-            path: ['interrupt']
-          })
-        } else if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: '--interrupt requires --to dispatch:<id>.',
-            path: ['interrupt']
-          })
+        const message = sendInterruptArgumentError(params)
+        if (message) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['interrupt'] })
         }
       }
       // `--body "$(cat missing-file)"` expands to ''; completing the Task with it loses the report.

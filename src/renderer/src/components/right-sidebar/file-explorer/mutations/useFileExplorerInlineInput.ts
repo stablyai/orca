@@ -100,6 +100,13 @@ export function useFileExplorerInlineInput({
 
   useEffect(() => cancelScrollFocusFrame, [cancelScrollFocusFrame])
 
+  // A hidden tree keeps its watch; an open input would defer every event until the tree returns.
+  useEffect(() => {
+    if (!worktreePath) {
+      setInlineInput(null)
+    }
+  }, [worktreePath])
+
   const scheduleScrollFocus = useCallback((): void => {
     cancelScrollFocusFrame()
     scrollFocusFrameRef.current = requestAnimationFrame(() => {

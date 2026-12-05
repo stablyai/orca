@@ -113,6 +113,8 @@ export function pluginWorkerFatal(error: string): PluginEvent {
 
 export const PLUGIN_WORKER_READY_TIMEOUT_MS = 10_000
 export const PLUGIN_WORKER_INVOKE_TIMEOUT_MS = 30_000
+/** Bounds deactivate on shutdown: the parent SIGKILLs after it, and an orphaned worker exits after it. */
+export const PLUGIN_WORKER_SHUTDOWN_GRACE_MS = 2_000
 /** Dispose idle workers and refork on their next trigger. */
 export const PLUGIN_WORKER_IDLE_REAP_MS = 5 * 60_000
 /** How often the main process sweeps for idle workers. */
