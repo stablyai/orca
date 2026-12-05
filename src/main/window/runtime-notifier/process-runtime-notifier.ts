@@ -181,7 +181,7 @@ export function ensureProcessRuntimeNotifier(
         : Promise.reject(new Error('renderer_unavailable'))
     },
     openFile: (worktreeId, filePath, relativePath, runtimeEnvironmentId?, navigation?, position?) =>
-      targets.sendToWorktreeOwner(worktreeId, 'ui:openFileFromMobile', {
+      targets.sendToWorktreeFileOwner(worktreeId, 'ui:openFileFromMobile', {
         worktreeId,
         filePath,
         relativePath,
@@ -202,7 +202,7 @@ export function ensureProcessRuntimeNotifier(
       navigation?,
       oldPath?
     ) =>
-      targets.sendToWorktreeOwner(worktreeId, 'ui:openDiffFromMobile', {
+      targets.sendToWorktreeFileOwner(worktreeId, 'ui:openDiffFromMobile', {
         worktreeId,
         filePath,
         relativePath,

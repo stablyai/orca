@@ -35,6 +35,7 @@ import {
   pruneMissingGroupClaims,
   splitByWorkspaceOf
 } from './window-group-ownership'
+import { editorTabOfFile } from '../../../shared/window-ownership/window-group-layout-moves'
 import { executeGroupRelease } from './window-group-release'
 import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
@@ -95,6 +96,16 @@ export class WindowGroupOwnership {
     )
     const tab = browserTab && layout?.tabs.find((entry) => entry.entityId === browserTab.id)
     return ownerOfTab(this.state, (key) => this.read(key), ws, tab?.id)
+  }
+
+  /** S10: the window showing a file, so opening it again focuses that window's tab. */
+  ownerOfFile(
+    ws: WorkspaceIdentity,
+    file: { filePath: string; runtimeEnvironmentId?: string | null }
+  ): string {
+    const layout = this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
+    const tabId = layout ? editorTabOfFile(layout, file) : undefined
+    return ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
   }
 
   /** True while some group of the workspace is in a tab window. */

@@ -1,7 +1,10 @@
 // The shared-layout steps of popping tabs out to a tab window and back; each is a normal layout command.
 
 import { TAB_CONTENT_TRAITS } from '../workspace-layout/tab-groups/tab-types'
-import { editorTabFile } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import {
+  editorTabFile,
+  editorTabShowsFile
+} from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { applyLayoutCommand } from '../workspace-layout/workspace-layout-commands'
 import type {
   CommandOf,
@@ -30,6 +33,22 @@ function groupOfTab(workspace: WorkspaceLayout, tabId: string) {
 }
 
 /** S10: a tab and every other tab of the workspace on the same editor file, in group then strip order. */
+/** S10: the first editor tab showing a file, which is open in one window per workspace. */
+export function editorTabOfFile(
+  workspace: WorkspaceLayout,
+  file: { filePath: string; runtimeEnvironmentId?: string | null }
+): string | undefined {
+  const owner = {
+    filePath: file.filePath,
+    runtimeEnvironmentId: file.runtimeEnvironmentId ?? undefined
+  }
+  return workspace.tabs.find(
+    (tab) =>
+      TAB_CONTENT_TRAITS[tab.kind].visibleType === 'editor' &&
+      editorTabShowsFile(tab.entityId, owner, workspace.worktreeId)
+  )?.id
+}
+
 export function tabsPoppedOutWith(workspace: WorkspaceLayout, tabId: string): string[] {
   const tab = workspace.tabs.find((entry) => entry.id === tabId)
   const file =

@@ -72,6 +72,19 @@ export function createRuntimeNotifierTargets(
   ): BrowserWindow | null =>
     resolveTabOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId, hostId), tabId)
 
+  /** S10: a file open in a tab window opens (focuses) there; otherwise in the workspace's window. */
+  const sendToWorktreeFileOwner = <
+    P extends { filePath: string; runtimeEnvironmentId?: string | null }
+  >(
+    worktreeId: string,
+    channel: string,
+    payload: P
+  ): boolean => {
+    const ws = runtime.resolveWorkspaceIdentity(worktreeId)
+    const windowKey = runtime.windowOwnership.groups.ownerOfFile(ws, payload)
+    return sendToWindow(resolveLiveWindow(windowKey), channel, payload)
+  }
+
   /** A pane's window, or with no pane the workspace's (resuming every sleeping agent in it). */
   const resolveWindowForWorktreePane = (
     worktreeId: string,
@@ -154,6 +167,7 @@ export function createRuntimeNotifierTargets(
     resolveWindowForWorktreeTab,
     resolveWindowForWorktreePane,
     sendToWorktreeTabOwner,
+    sendToWorktreeFileOwner,
     sendToTabOwner,
     sendToPtyOwner,
     sendToBrowserPageOwner,
