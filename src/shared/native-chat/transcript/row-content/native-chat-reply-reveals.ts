@@ -26,6 +26,30 @@ export function createNativeChatReplyRevealTracker(): NativeChatReplyRevealTrack
   }
 }
 
+/** A tracker held for one transcript scope, replaced when a reused surface shows another one. */
+export type ScopedNativeChatReplyRevealTracker = {
+  scopeKey: string
+  tracker: NativeChatReplyRevealTracker
+}
+
+export function createScopedNativeChatReplyRevealTracker(
+  scopeKey: string
+): ScopedNativeChatReplyRevealTracker {
+  return { scopeKey, tracker: createNativeChatReplyRevealTracker() }
+}
+
+/** Starts fresh when the scope changes, so another transcript's rows cannot begin this one's tail. */
+export function nativeChatReplyRevealTrackerFor(
+  held: ScopedNativeChatReplyRevealTracker,
+  scopeKey: string
+): NativeChatReplyRevealTracker {
+  if (held.scopeKey !== scopeKey) {
+    held.scopeKey = scopeKey
+    held.tracker = createNativeChatReplyRevealTracker()
+  }
+  return held.tracker
+}
+
 /** Update once per row/message change during render so first paint sees correct reveal state; idempotent. */
 export function trackNativeChatReplyRows(
   state: NativeChatReplyRevealTracker,

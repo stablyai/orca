@@ -243,7 +243,7 @@ function activateUnreadTab(
   if (activateAndRevealWorkspace(worktreeId, { executionHostId }) === false) {
     return
   }
-  if (activateStructuredAgentSessionTab({ worktreeId, tabId })) {
+  if (activateStructuredAgentSessionTab({ worktreeId, tabId, flashPane: true })) {
     return
   }
   const state = useAppStore.getState()

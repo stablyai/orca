@@ -7,8 +7,11 @@ import type { BotDispatchPlacement } from './bot-chat-dispatches'
 
 export type BotDispatchChangesDeps = {
   db: () => OrchestrationDb
+  /** Catches kept placements up before a batch applies; the bots whose placement that changed. */
+  prepare: () => Iterable<string>
   /** Each kept bot's placement. */
   placements: () => Iterable<readonly [botId: string, placement: BotDispatchPlacement]>
+  placed: (botId: string, dispatchId: string) => void
   /** These bots' placements took a change (their bots hear of it); `unplaced`, the Dispatches that fit
    *  no kept bot (an unread bot may own them). */
   applied: (botIds: ReadonlySet<string>, unplaced: readonly string[]) => void
@@ -57,13 +60,14 @@ export class BotDispatchChanges {
       this.deps.unreadable()
       return
     }
-    const botIds = new Set<string>()
+    const botIds = new Set(this.deps.prepare())
     const unplaced: string[] = []
+    const placements = [...this.deps.placements()]
     for (const link of links) {
       let placed = false
       // A worker's own new Dispatch finds the worker its parent, earlier in this batch, just named.
-      for (const [botId, placement] of this.deps.placements()) {
-        const applied = placement.apply(db, link)
+      for (const [botId, placement] of placements) {
+        const applied = placement.apply(db, link, (id) => this.deps.placed(botId, id))
         placed ||= applied !== 'none'
         if (applied === 'changed') {
           botIds.add(botId)

@@ -8,6 +8,8 @@ import {
   type MainLayoutClose
 } from '../../session-tabs/layout/main-layout-close-command'
 import type { ExplicitCloseStop } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { retireHeadlessMobileSessionEditorTab } from '../../session-tabs/restoration/headless-editor-tabs'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
 export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose {
@@ -48,13 +50,52 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
         // A terminal-gone lifecycle echo does not authorize termination.
         stopEnded:
           options.localPtyTeardownOwnedExternally !== true &&
-          (options.reason === undefined || options.reason === 'user')
+          (options.reason === undefined || options.reason === 'user'),
+        recordClose: options.reason === undefined || options.reason === 'user' ? 'user' : 'cleanup'
       }
     )
     if (close) {
       this.retireMainClosedRows(worktreeId, row.parentTabId, close.closesTab ? null : row.leafId)
     }
     return close
+  }
+
+  /** A headless editor or diff row: main's layout closes it by id (a diff has no saved file to
+   *  retire by path); otherwise it retires through the host-owned session. An unsaved draft refuses
+   *  unless forced. False when nothing held it. */
+  protected async closeHeadlessEditorRow(
+    worktreeId: string,
+    tab: { id: string; type: string; filePath?: string; isDirty?: boolean },
+    force: boolean | undefined
+  ): Promise<boolean> {
+    return (
+      (await this.closeEditorRowInMainLayout(worktreeId, tab, force)) ??
+      retireHeadlessMobileSessionEditorTab(this, worktreeId, tab, force)
+    )
+  }
+
+  private async closeEditorRowInMainLayout(
+    worktreeId: string,
+    tab: { id: string; isDirty?: boolean },
+    force: boolean | undefined
+  ): Promise<true | null> {
+    if (
+      !ORCA_LAYOUT_OWNER_IS_MAIN ||
+      !startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId)
+    ) {
+      return null
+    }
+    const reply = await this.applyLayoutCommand({
+      type: 'closeTabs',
+      workspace: worktreeId,
+      tabIds: [tab.id],
+      ...(force ? { force: true } : tab.isDirty ? { dirtyTabIds: [tab.id] } : {})
+    })
+    const refusal = reply.ok ? reply.result.refused?.[0]?.code : reply.code
+    if (refusal) {
+      throw new Error(refusal)
+    }
+    return true
   }
 
   /** Retire rows immediately: window snapshots and exiting SSH registrations lag main's close. leafId=null retires the tab. Interim until main merges layout per commit (L260). */

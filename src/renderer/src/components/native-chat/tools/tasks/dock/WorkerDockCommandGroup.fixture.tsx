@@ -122,11 +122,33 @@ function chat(expanded: boolean, input: Parameters<typeof dock>[1]) {
   return workerDockFixturePane(dock(expanded, input))
 }
 
+const SUBAGENT_2: AgentSessionBackgroundTask = {
+  id: 'fixture-sub-2',
+  kind: 'agent',
+  description: 'Check the sample tests',
+  state: 'working',
+  startedAt: minutes(1),
+  stoppable: true
+}
 const AGENTS = { workers: WORKERS, tasks: [SUBAGENT] }
+const SUBAGENTS_WITH_COMMANDS = { tasks: [SUBAGENT, SUBAGENT_2, COMMAND, MONITOR] }
+const WORKERS_WITH_COMMANDS = { workers: WORKERS, tasks: [COMMAND, MONITOR] }
 const COMMANDS = { tasks: [COMMAND, MONITOR] }
 const MIXED = { workers: WORKERS, tasks: [SUBAGENT, COMMAND, MONITOR] }
 
 export const agentsOnlyFolded = defineFixture({ width: 420, render: () => chat(false, AGENTS) })
+export const subagentsWithCommandsFolded = defineFixture({
+  width: 420,
+  render: () => chat(false, SUBAGENTS_WITH_COMMANDS)
+})
+export const subagentsWithCommandsOpen = defineFixture({
+  width: 420,
+  render: () => chat(true, SUBAGENTS_WITH_COMMANDS)
+})
+export const workersWithCommandsFolded = defineFixture({
+  width: 420,
+  render: () => chat(false, WORKERS_WITH_COMMANDS)
+})
 export const commandsOnlyFolded = defineFixture({ width: 420, render: () => chat(false, COMMANDS) })
 export const mixedFolded = defineFixture({ width: 420, render: () => chat(false, MIXED) })
 export const agentsOnlyOpen = defineFixture({ width: 420, render: () => chat(true, AGENTS) })
@@ -253,7 +275,7 @@ export const manyMixedOpen = defineFixture({
 
 // Keyboard: focus the last worker row, press ArrowDown; focus must land on the first command row.
 async function arrowFromLastWorker(frame: HTMLElement) {
-  const workers = frame.querySelector('[role="group"][aria-label="Workers"]')
+  const workers = frame.querySelector('[role="group"][aria-label="Workers and subagents"]')
   const last = [...(workers?.querySelectorAll<HTMLElement>('[data-worker-dock-open]') ?? [])].at(-1)
   if (!last) {
     throw new Error('No worker row')

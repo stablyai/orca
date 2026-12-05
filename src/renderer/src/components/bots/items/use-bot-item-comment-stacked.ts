@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { BOT_ITEM_BOX_NARROW_LEAD } from './bot-item-gutter'
 
 /** Whether the comment's text has its own row above the controls: from its second line, so its lines don't
  *  wrap beside them, until the box empties, so the controls don't jump as the text grows and shrinks;
@@ -8,7 +9,7 @@ import { useEffect, useState, type RefObject } from 'react'
  *  `arrows` keeps the arrows their counter's width beside the text and gives them the free space below it.
  *  `height` sizes the editor: one row growing to six lines, then it scrolls. A short pane caps it (`cqh` is
  *  the item pane's height), so Activity and Send stay in view. `leads`: nothing sits above the text, so stacked
- *  text starts as far below the border as chat's composer text (card 8px + 2px = its 6px + 4px). */
+ *  text's line starts on the box's padding, as far below the border as from its sides (narrow, 2px lower). */
 export function useBotItemCommentStacked(
   draft: string,
   field: RefObject<HTMLDivElement | null>,
@@ -34,7 +35,7 @@ export function useBotItemCommentStacked(
   if (stacked) {
     return {
       slot: 'order-first basis-full',
-      inset: leads ? 'px-0 pt-0.5' : 'px-0',
+      inset: leads ? `px-0 pt-0 ${BOT_ITEM_BOX_NARROW_LEAD}` : 'px-0',
       arrows: 'flex-1',
       height: leads ? `${height} min-h-7` : height
     }
@@ -42,7 +43,7 @@ export function useBotItemCommentStacked(
   return {
     slot: '@max-[520px]/item-pane:order-first @max-[520px]/item-pane:basis-full',
     inset: leads
-      ? 'px-1 @max-[520px]/item-pane:px-0 @max-[520px]/item-pane:pt-0.5'
+      ? `px-1 @max-[520px]/item-pane:px-0 @max-[520px]/item-pane:pt-0 ${BOT_ITEM_BOX_NARROW_LEAD}`
       : 'px-1 @max-[520px]/item-pane:px-0',
     arrows: 'shrink-0 @max-[520px]/item-pane:flex-1',
     height: leads ? `${height} @max-[520px]/item-pane:min-h-7` : height

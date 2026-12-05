@@ -1,3 +1,4 @@
+import { ClaudeSessionContinuationTracker } from '../../../shared/agent-hook-listener/claude-session-continuation'
 import {
   drainAgentHookSpoolAsync,
   type SpoolRecord
@@ -11,14 +12,53 @@ import type { AgentHookSource } from '../../../shared/agent-hook-listener/transp
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
+import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
+import {
+  CLAUDE_AGENT_VIEW_PATH,
+  CLAUDE_TERMINAL_MAIL_PATH
+} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
+  protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   readonly claudeAgentViews = this.createClaudeAgentViews()
   readonly claudeTerminalMail = new ClaudeTerminalMailBridge()
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
   private statusHookInitialization: Promise<void> | null = null
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
+
+  protected stopStatusHookLifecycle(): void {
+    this.claudeContinuations.requests.clear()
+    this.claudeAgentViews.close()
+    this.claudePermissionHooks.drain()
+    this.claudeTerminalMail.clear()
+    clearAgentToolCallInputs()
+  }
+
+  /** The Claude plugin's own paths: its agent view and its terminal mail; false for any other path. */
+  protected async serveClaudeMod(
+    pathname: string,
+    body: unknown,
+    res: ServerResponse
+  ): Promise<boolean> {
+    if (pathname === CLAUDE_TERMINAL_MAIL_PATH) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(this.claudeTerminalMail.receive(body)))
+      return true
+    }
+    if (pathname !== CLAUDE_AGENT_VIEW_PATH) {
+      return false
+    }
+    const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
+      sameMachine: this.claudeViewMayGoQuiet(body)
+    })
+    // Acknowledged only once saved, so a quit before the save cannot strand an idle Claude;
+    // without the flag the mod registers again and keeps checking in.
+    const saved = (durable || observed) && (await this.claudeAgentViews.saved())
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(saved ? { ...reply, durable, observed } : reply))
+    return true
+  }
 
   /** Settles once replayed hooks are in and each replayed pane's agent was probed once. */
   whenRestoredOwnersChecked(): Promise<void> {
@@ -76,7 +116,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   }
 
   /** A mod may stop checking in only where a click can probe its Claude process (a local pane with a
-   *  recorded process; Windows hooks record none). Elsewhere it keeps the 5 s check-in and 15 s rule. */
+   *  recorded process; Windows records none from the .cmd fallback or a host that can't read creation times). Elsewhere it keeps the 5 s check-in and 15 s rule. */
   protected claudeViewMayGoQuiet(body: unknown): boolean {
     const paneKey =
       body && typeof body === 'object' && 'paneKey' in body && typeof body.paneKey === 'string'
@@ -109,10 +149,19 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     after: EnrichedAgentHookEventPayload | null | undefined,
     emit = true
   ): boolean {
+    if (before && before !== after) {
+      this.claudeContinuations.requests.cancel(before.paneKey)
+    }
     const committed = super.commitStatusRowMutation(before, after, emit)
     // A row moving to another pane is not its Claude ending; the mod keeps its original pane key.
     const replaced =
       before?.payload.agentType === 'claude' && after && after.payload.agentType !== 'claude'
+    if (
+      before &&
+      (!after || after.agentPresence?.ended || before.payload.agentType !== after.payload.agentType)
+    ) {
+      clearAgentToolCallInputs(before.paneKey)
+    }
     if (before && (!after || after.agentPresence?.ended || replaced)) {
       const sessionId = before.providerSession?.id
       const forgotten = this.claudeAgentViews.forget(before.paneKey, sessionId)
@@ -136,8 +185,10 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     if (enabled === this.statusHooksEnabled) {
       return
     }
+    this.claudeContinuations.requests.clear()
     this.statusHookGeneration += 1
     if (!enabled) {
+      clearAgentToolCallInputs()
       this.claudeAgentViews.release()
       this.claudeTerminalMail.clear()
       this.flushStatusPersistSync()
@@ -154,7 +205,14 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     }
   }
 
+  /** Opens what a `holdIngress` start left closed; set only while it is held. */
+  protected heldIngress: (() => Promise<void>) | null = null
+
   protected initializeStatusHookOwner(): Promise<void> {
+    // A held load skips the spool, so it is never shared: the open's own load must be the one that drains it.
+    if (this.heldIngress) {
+      return this.loadStatusHookOwner()
+    }
     this.statusHookInitialization ??= this.loadStatusHookOwner().finally(() => {
       this.statusHookInitialization = null
     })
@@ -170,6 +228,10 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         this.hydrateLastStatusFromDisk()
       }
       this.captureHydratedAuthorityCommitments()
+      // Held, the offline spool stays unread: draining consumes it, and no undo puts it back.
+      if (this.heldIngress) {
+        return
+      }
       // Drain before binding so replay cannot race live hooks.
       if (this.endpointDir) {
         const replayedPaneKeys = new Set<string>()

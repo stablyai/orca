@@ -39,6 +39,9 @@ export function buildWorktreePurgeSurfacePatch(
   return {
     localOnlyScrollbackByTabId: omitByTabId(s.localOnlyScrollbackByTabId),
     runtimePaneTitlesByTabId: omitByTabId(s.runtimePaneTitlesByTabId),
+    runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
+      s.runtimePaneTitleAuthoritativeRevisionByTabId
+    ),
     automaticAgentResumeClaimsByTabId: omitByTabId(s.automaticAgentResumeClaimsByTabId),
     nativeChatLaunchPromptByTabId: omitByTabId(s.nativeChatLaunchPromptByTabId),
     nativeChatLaunchDraftByTabId: omitByTabId(s.nativeChatLaunchDraftByTabId),

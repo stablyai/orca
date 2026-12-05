@@ -8,6 +8,10 @@ import {
   parseBotItemPrRef,
   type BotItem
 } from '../../../../shared/bots/bot-items'
+import {
+  terminalItemLinkRefusal,
+  terminalWorkerTargetOfRef
+} from '../../../../shared/bots/bot-item-terminal-ref'
 import type { BotItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
 import { botNotFound } from '../../../bots/bot-request-policy'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -78,6 +82,7 @@ export async function writeResult(
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
+  runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
@@ -131,6 +136,22 @@ export function parseItemLink(ref: string): BotItemLinkInput {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs
+ *  (which the CLI sends when a matching bare file exists in the caller's folder) are kept. */
+export function parseWritableItemLink(ref: string, item: number | string): BotItemLinkInput {
+  const parsed = parseItemLink(ref)
+  const value = ref.trim()
+  const [scheme = '', ...rest] = value.split(':')
+  const explicitFile = scheme === 'file' && rest.join(':').length > 0
+  if (parsed.kind === 'file' && !explicitFile) {
+    const terminal = terminalWorkerTargetOfRef(value)
+    if (terminal !== null) {
+      throw new BotItemError('invalid_argument', terminalItemLinkRefusal(terminal, item))
+    }
+  }
+  return parsed
 }
 
 /** A list cursor as a list printed it. */

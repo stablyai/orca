@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { checkAgentLaunchModelPreferences } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import {
+  checkAgentLaunchModelPreferences,
+  isStructuredOnlyWorkerLaunchPreferences,
+  structuredOnlyModelLaunchRefusal
+} from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
@@ -101,10 +106,42 @@ export function joinWorkerStartWarnings(
   return present.length ? present.join(' ') : undefined
 }
 
+export function settleWorkerLaunchPreferencesForMode(
+  agent: TuiAgent | undefined,
+  mode: 'structured' | 'terminal',
+  inheritedLaunchPreferences: boolean | undefined,
+  launch: {
+    preferences: AgentLaunchPreferences | undefined
+    receipt: OrchestrationWorkerLaunchReceipt
+  },
+  warning: string | undefined
+) {
+  if (
+    !agent ||
+    mode === 'structured' ||
+    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
+    (!launch.preferences?.model && !launch.preferences?.effort)
+  ) {
+    return { launch, warning }
+  }
+  const message = structuredOnlyModelLaunchRefusal(agent)
+  if (!inheritedLaunchPreferences) {
+    throw new OrchestrationError('capability_unsupported', message)
+  }
+  return {
+    launch: { preferences: undefined, receipt: createWorkerLaunchReceipt({ agent }) },
+    warning: joinWorkerStartWarnings(
+      warning,
+      formatDroppedRetryLaunchWarning(launch.preferences, message)
+    )
+  }
+}
+
 export function resolveWorkerLaunchPreferences(args: {
   agent: TuiAgent
   openCodeModelLaunchSupported?: boolean
   createsWorktree?: boolean
+  surface?: AgentLaunchSurface
   model?: string
   effort?: string
   inheritedLaunchPreferences?: boolean
@@ -235,6 +272,7 @@ export function resolveFederatedWorkerLaunchReceipt(
 const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
     agent: z.string().nullish(),
+    resolvedWorktreeId: z.string().nullish(),
     launch: z
       .looseObject({
         requested: z
@@ -254,12 +292,11 @@ export type RecordedWorkerLaunchOptions = {
   requestedAgent?: string
   model?: string
   effort?: string
+  resolvedWorktreeId?: string
 }
 
-function nonEmptyOption(value: string | null | undefined): string | undefined {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : undefined
-}
+const nonEmptyOption = (value: string | null | undefined): string | undefined =>
+  value?.trim() || undefined
 
 export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLaunchOptions {
   let decoded: unknown
@@ -278,6 +315,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
     requestedAgent,
     model: nonEmptyOption(requested?.model),
-    effort: nonEmptyOption(requested?.effort)
+    effort: nonEmptyOption(requested?.effort),
+    resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
 }

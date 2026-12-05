@@ -2,7 +2,10 @@
 // soonest continue, said in the text; once a worker isn't stopped, Orca's own wait goes back to In
 // progress. Driven by the chat host's status feed (the same stops the sidebar shows), worker and item
 // changes, and the automation scheduler's existing minute tick for a reset that passes unannounced.
-import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionStatusEvent,
+  AgentSessionStatusSummary
+} from '../../shared/agent-session/agent-session-wire'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isLiveBotItemWorker } from '../../shared/bots/bot-items'
 import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '../../shared/bots/bot-usage-limit-stop'
@@ -63,14 +66,14 @@ function waitNoteOf(event: BotItemEventRecord | undefined): string | null {
 }
 
 /** Each In progress or Waiting item with workers waits or goes back as its workers' stops say.
- *  `moved` is told of each item moved, even when a later one fails, which then rejects the whole. */
+ *  Report each move even if a later write fails. Return true if a concurrent edit needs a new pass. */
 export async function moveItemsOnUsageLimits(
   store: BotItemUsageLimitStore,
   join: BotItemUsageLimitDeps['join'],
   sessionOf: BotItemUsageLimitDeps['sessionOf'],
   cuts: ReadonlyMap<string, BotUsageLimitCut>,
   moved: (items: readonly BotItemRecord[]) => void
-): Promise<void> {
+): Promise<boolean> {
   const savedWaits = new Set(await store.usageLimitWaitUids())
   const uids = new Set(savedWaits)
   if (cuts.size > 0) {
@@ -79,7 +82,7 @@ export async function moveItemsOnUsageLimits(
     }
   }
   if (uids.size === 0) {
-    return
+    return false
   }
   const rows = await store.viewRows([...uids])
   const items = rows.items.filter(
@@ -96,6 +99,7 @@ export async function moveItemsOnUsageLimits(
   const workers =
     refs.length > 0 ? await join.readLinkedWorkers(refs, { pullRequests: false }) : new Map()
   const done: BotItemRecord[] = []
+  let stale = false
   let failure: unknown = null
   for (const item of items) {
     const live = (links[item.uid] ?? []).flatMap((link) => {
@@ -112,8 +116,8 @@ export async function moveItemsOnUsageLimits(
     ) {
       continue
     }
-    await store.usageLimitWait(item.uid, text).then(
-      (eventId) => eventId !== null && done.push(item),
+    await store.usageLimitWait(item.uid, text, undefined, item.version).then(
+      (result) => (result === 'stale' ? (stale = true) : result !== null && done.push(item)),
       (error: unknown) => (failure ??= error)
     )
   }
@@ -121,6 +125,7 @@ export async function moveItemsOnUsageLimits(
   if (failure !== null) {
     throw failure
   }
+  return stale
 }
 
 function cutOf(summary: AgentSessionStatusSummary, now: number): BotUsageLimitCut | null {
@@ -144,8 +149,8 @@ export class BotItemUsageLimitWaits {
   private nextCutExpiryAt = Number.POSITIVE_INFINITY
   private running: Promise<void> | null = null
   private again = false
-  /** The last pass failed: the next tick or change tries again, even with no stop left. */
-  private failed = false
+  /** Retry a failed or stale pass on the next trigger, even with no stop left. */
+  private retry = false
   private unwatch: (() => void) | null = null
 
   constructor(private readonly deps: BotItemUsageLimitDeps) {}
@@ -177,13 +182,7 @@ export class BotItemUsageLimitWaits {
     this.clearState()
   }
 
-  saw(
-    event:
-      | { type: 'snapshot'; sessions: AgentSessionStatusSummary[] }
-      | { type: 'status'; session: AgentSessionStatusSummary }
-      | { type: 'end' },
-    now = Date.now()
-  ): void {
+  saw(event: AgentSessionStatusEvent, now = Date.now()): void {
     if (event.type === 'snapshot') {
       this.clearState()
       event.sessions.forEach((session) => this.recordSummary(session))
@@ -208,6 +207,19 @@ export class BotItemUsageLimitWaits {
       }
       return
     }
+    if (event.type === 'removed') {
+      // A deleted chat's sessions: their roots' cuts are read again without them.
+      let changed = false
+      for (const sessionId of event.sessionIds) {
+        const root = this.dropSession(sessionId)
+        changed = (root !== undefined && this.reconcileRoot(root, now)) || changed
+      }
+      if (changed) {
+        this.refreshNextCutExpiry()
+        this.run()
+      }
+      return
+    }
     if (this.reconcileActiveCuts(now, false)) {
       this.refreshNextCutExpiry()
       this.run()
@@ -216,7 +228,7 @@ export class BotItemUsageLimitWaits {
 
   /** A minute passed: a stop whose time has come ends even when its session says nothing new. */
   tick(now = Date.now()): void {
-    if ((this.cuts.size > 0 || this.failed) && this.reconcileActiveCuts(now, this.failed)) {
+    if ((this.cuts.size > 0 || this.retry) && this.reconcileActiveCuts(now, this.retry)) {
       this.refreshNextCutExpiry()
       this.run()
     }
@@ -224,7 +236,7 @@ export class BotItemUsageLimitWaits {
 
   /** A worker or an item changed: while any session is stopped, its items are looked at again. */
   recheck(): void {
-    if (this.cuts.size > 0 || this.failed) {
+    if (this.cuts.size > 0 || this.retry) {
       this.run()
     }
   }
@@ -245,17 +257,28 @@ export class BotItemUsageLimitWaits {
     const root = this.deps.root(session.sessionId)
     const previousRoot = this.rootBySession.get(session.sessionId)
     if (previousRoot && previousRoot !== root) {
-      const previousGroup = this.summariesByRoot.get(previousRoot)
-      previousGroup?.delete(session.sessionId)
-      if (previousGroup?.size === 0) {
-        this.summariesByRoot.delete(previousRoot)
-      }
+      this.dropSession(session.sessionId)
     }
     this.rootBySession.set(session.sessionId, root)
     const group = this.summariesByRoot.get(root) ?? new Map<string, AgentSessionStatusSummary>()
     group.set(session.sessionId, session)
     this.summariesByRoot.set(root, group)
     return { root, previousRoot }
+  }
+
+  /** Forgets a session's summary, returning the root it was under. */
+  private dropSession(sessionId: string): string | undefined {
+    const root = this.rootBySession.get(sessionId)
+    if (root === undefined) {
+      return undefined
+    }
+    this.rootBySession.delete(sessionId)
+    const group = this.summariesByRoot.get(root)
+    group?.delete(sessionId)
+    if (group?.size === 0) {
+      this.summariesByRoot.delete(root)
+    }
+    return root
   }
 
   // A lineage's newest session speaks for it: a running continuation clears an older one's stop.
@@ -309,16 +332,16 @@ export class BotItemUsageLimitWaits {
         if (!store) {
           return
         }
-        this.failed = false
-        await moveItemsOnUsageLimits(
+        this.retry = false
+        this.retry = await moveItemsOnUsageLimits(
           store,
           this.deps.join,
           this.deps.sessionOf,
           new Map(this.cuts),
           this.deps.changed
         ).catch((error: unknown) => {
-          this.failed = true
           console.warn('[bots] items: usage-limit wait failed', error)
+          return true
         })
       }
     })().finally(() => {

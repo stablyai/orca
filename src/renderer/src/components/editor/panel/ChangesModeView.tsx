@@ -13,7 +13,8 @@ const DiffViewer = lazy(() => import('../diff/monaco-view/DiffViewer'))
 export function ChangesModeView({
   activeFile,
   dc,
-  modifiedContent,
+  modifiedContent: workingTreeContent,
+  hasEditBuffer,
   activeConflictEntry,
   resolvedLanguage,
   sideBySide,
@@ -25,6 +26,7 @@ export function ChangesModeView({
   activeFile: OpenFile
   dc: GitDiffResult | undefined
   modifiedContent: string
+  hasEditBuffer?: boolean
   activeConflictEntry: GitStatusEntry | null
   resolvedLanguage: string
   sideBySide: boolean
@@ -60,6 +62,12 @@ export function ChangesModeView({
   }
   // Matching sides render blank in Monaco; explain that Changes mode has no changes to show.
   const isDiffBodyPruned = dc.largeDiffRenderLimit?.limited === true
+  const isCurrentDecodedFile =
+    !dc.modifiedFromCommit &&
+    dc.modifiedUtf8DiskSignature !== undefined &&
+    dc.modifiedUtf8DiskSignature === activeFile.lastKnownDiskSignature
+  const modifiedContent =
+    !hasEditBuffer && isCurrentDecodedFile ? dc.modifiedContent : workingTreeContent
   const isIdentical = !isDiffBodyPruned && dc.originalContent === modifiedContent
   // Rotate only the HEAD model after commit/pull/rebase to refresh Monaco’s retained snapshot while preserving modified-side undo.
   const headContentSignature = getDiffContentSignature(dc.originalContent)

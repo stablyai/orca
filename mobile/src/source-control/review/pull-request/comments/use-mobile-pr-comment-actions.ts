@@ -4,7 +4,7 @@ import type { ConnectionState } from '../../../../transport/connection/connectio
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import { useHostMutation } from '../../../../query/host-mutation'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   buildAddRootCommentParams,
@@ -92,9 +92,9 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       inFlightRef.current.add(key)
       setBusy(key, true)
       setError(null)
+      triggerSelection()
       try {
         await mutate({ worktreeId, prRepo: prRepo ?? null, target, write: change })
-        triggerSuccess()
         return true
       } catch (err) {
         // Contain refusals as false with feedback; callers rely on the boolean contract.

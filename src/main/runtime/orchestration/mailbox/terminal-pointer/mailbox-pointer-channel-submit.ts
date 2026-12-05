@@ -48,17 +48,17 @@ export function submitPointerThroughChannel(args: {
           kind: 'terminal',
           handle: args.terminalHandle
         })
-        if (state.clearWatermark(mailboxHandle, newestSequence, ptyId)) {
+        if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
           args.redrive(mailboxHandle)
         }
       } else if (outcome === 'refused') {
         db?.releaseMailboxPointerEnter(ids, target, [MAILBOX_POINTER_WRITE_ATTEMPTED])
-        if (state.clearWatermark(mailboxHandle, newestSequence, ptyId)) {
+        if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
           setTimeout(() => args.redrive(mailboxHandle, true), REFUSED_PROMPT_RETRY_MS).unref?.()
         }
       } else {
         // Like an unverifiable Enter: neither delivery nor a safe resend is proven.
-        state.deactivateWatermark(mailboxHandle, newestSequence, ptyId)
+        state.deactivateWatermark(mailboxHandle, newestSequence, ptyId, flight)
       }
     } catch {
       // Runtime teardown can close the DB while a submission is settling.

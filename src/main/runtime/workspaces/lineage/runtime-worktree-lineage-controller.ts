@@ -6,7 +6,10 @@ import {
   type WorktreeLineage,
   type WorkspaceLineage
 } from '../../../../shared/worktree/lineage-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 
 import {
   type WorkspaceKey,
@@ -28,6 +31,8 @@ import { assertParentInAnotherStore } from './cross-store-parent-store-check'
 import { savedInstanceIdReader } from './saved-lineage-reads'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from './runtime-lineage-error'
+import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
+import type { BotWorkspacePlace } from '../../../../shared/bots/bot-spawned-agent-mute'
 import {
   formatAmbiguousCwdParentMessage,
   enforceCreateLineageHostBoundary,
@@ -46,6 +51,10 @@ type RuntimeWorktreeLineageDependencies = {
     options?: WorkspaceSelectorOptions
   ): Promise<WorkspaceSelectorCandidate>
   showTerminal(handle: string): Promise<{ worktreeId: string }>
+  readBotWorkspacePlace?: (
+    workspaceId: string,
+    executionHostId: ExecutionHostId
+  ) => BotWorkspacePlace
 }
 
 function worktreeParent(worktree: ResolvedWorktree): ResolvedWorkspaceParent {
@@ -145,7 +154,15 @@ export class RuntimeWorktreeLineageController {
     if (!isCrossStoreInferredSource(capture.source)) {
       return { reason: "Orca couldn't tell which workspace this command runs in." }
     }
-    return { parent: ref, source: capture.source }
+    const parentWorkspaceId = parent.type === 'folder' ? parent.workspaceKey : parent.worktree.id
+    const parentHostId =
+      parent.type === 'worktree'
+        ? (parent.worktree.hostId ?? LOCAL_EXECUTION_HOST_ID)
+        : LOCAL_EXECUTION_HOST_ID
+    const place = this.deps.readBotWorkspacePlace
+      ? this.deps.readBotWorkspacePlace(parentWorkspaceId, parentHostId)
+      : readHostBotWorkspacePlace(this.deps.getStore(), parentWorkspaceId, parentHostId)
+    return { parent: place !== null ? { ...ref, botOwned: true } : ref, source: capture.source }
   }
 
   /** This store's identity; the published descriptor reads the same file at the canonical path. */

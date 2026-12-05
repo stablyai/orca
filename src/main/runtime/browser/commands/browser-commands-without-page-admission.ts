@@ -20,6 +20,8 @@ export const BROWSER_COMMANDS_WITHOUT_PAGE_ADMISSION: ReadonlySet<string> = new 
   // A playing page may still be loading; mute must reach it then too.
   'browserSetAudioMuted',
   'browserTabList',
+  // A teammate's own list: their client pages alone, never a page operation.
+  'browserOwnListTabs',
   'browserTabCurrent',
   'browserTabAnnotations',
   'browserTabClose',

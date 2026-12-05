@@ -93,7 +93,8 @@ export function createBridgeInboundFrameReader(
         failExchange(message.id, reconstructBridgeError(message.error), true)
         return
       case 'event':
-        subscriptions.deliver(message, utf8ByteLength(json))
+        // Binary screencast events carry ASCII base64 + numeric metadata, so json.length is exact UTF-8 byte length.
+        subscriptions.deliver(message, 'binary' in message ? json.length : utf8ByteLength(json))
         return
       case 'end':
         report({ kind: 'stream-ended', reason: message.reason })
