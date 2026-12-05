@@ -70,6 +70,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       on: getOptionalStringFlag(flags, 'on'),
       worktree: getOptionalStringFlag(flags, 'worktree'),
       name: getOptionalStringFlag(flags, 'name'),
+      ...(flags.has('allow-duplicate') ? { allowDuplicate: true } : {}),
       repo: getOptionalStringFlag(flags, 'repo'),
       baseBranch: getOptionalStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),

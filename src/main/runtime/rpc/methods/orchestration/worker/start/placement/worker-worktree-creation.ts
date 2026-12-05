@@ -20,6 +20,8 @@ import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-te
 /** The repo a new worker worktree is created in, and its parent for `new-child`. */
 export type WorkerWorktreeCreationTarget = {
   repoSelector: string
+  /** Absent when the selector does not resolve here; creation then fails as before, unchecked by name. */
+  repoId?: string
   parentWorktreeId?: string
   /** Set instead of `parentWorktreeId` when the caller is a folder workspace (a bot's home, say). */
   parentFolderWorkspace?: WorkspaceKey
@@ -27,13 +29,28 @@ export type WorkerWorktreeCreationTarget = {
   crossStoreParent?: CrossStoreParentRef
 }
 
-export async function resolveWorkerWorktreeCreationTarget(args: {
-  runtime: Pick<OrcaRuntimeService, 'showManagedWorktree'>
+type CreationTargetArgs = {
+  runtime: Pick<OrcaRuntimeService, 'showManagedWorktree' | 'showRepo'>
   requestedWorktree: string
   repo: string | undefined
   callerWorktreeId: string
   crossStoreParent?: CrossStoreParentRef
-}): Promise<WorkerWorktreeCreationTarget> {
+}
+
+export async function resolveWorkerWorktreeCreationTarget(
+  args: CreationTargetArgs
+): Promise<WorkerWorktreeCreationTarget> {
+  const target = await resolveCreationRepo(args)
+  const repoId = await args.runtime
+    .showRepo(target.repoSelector)
+    .then((repo) => repo.id)
+    .catch(() => undefined)
+  return repoId ? { ...target, repoId } : target
+}
+
+async function resolveCreationRepo(
+  args: CreationTargetArgs
+): Promise<WorkerWorktreeCreationTarget> {
   const { requestedWorktree, repo } = args
   // An explicit repo is all a top-level worktree needs, so callers outside a worktree can use it.
   if (requestedWorktree === 'new-top-level' && repo) {
