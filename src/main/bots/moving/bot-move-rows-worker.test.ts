@@ -10,7 +10,7 @@ import type { BotsDbWorkerRequest } from '../db-worker/bots-db-worker-protocol'
 import { botMoveNewRowIds } from './bot-move-row-ids'
 import type { BotMoveItemRows } from './bot-move-rows'
 
-const REKEY = { ids: { old: 'new' }, fallbackChatId: 'chat' }
+const REKEY = { ids: { old: 'new' }, fallbackChatId: 'chat', ownerBotId: 'old' }
 
 function rows(extra: Record<string, unknown> = {}): BotMoveItemRows {
   return {

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import { migrateBotItems } from '../bot-items-schema'
-import { exportBotItemRows, importBotItemRows } from './bot-move-rows'
+import { exportBotItemRows, importBotItemRows, type BotMoveItemRows } from './bot-move-rows'
+import { botMoveNewRowIds } from './bot-move-row-ids'
+
+/** As a move calls it: every row's new id chosen up front, the old bot named. */
+function rekeyOf(rows: BotMoveItemRows, ids: Record<string, string>, fallbackChatId: string) {
+  return { ids, fallbackChatId, ownerBotId: 'old', newIds: botMoveNewRowIds(rows.items, []) }
+}
 
 function itemsDb(): SyncDatabase {
   const db = new SyncDatabase(':memory:')
@@ -60,10 +66,11 @@ describe('moving a bot’s items', () => {
 
     const target = itemsDb()
     addItem(target, { uid: 'x', number: 7, owner: 'someone', chat: 'y' })
-    const numbers = importBotItemRows(target, rows, {
-      ids: { old: 'new', 'home-old': 'home-new' },
-      fallbackChatId: 'home-new'
-    })
+    const numbers = importBotItemRows(
+      target,
+      rows,
+      rekeyOf(rows, { old: 'new', 'home-old': 'home-new' }, 'home-new')
+    )
     expect(numbers).toEqual({ 1: 8, 2: 9 })
     const items = target
       .prepare("SELECT * FROM items WHERE owner_bot_id = 'new' ORDER BY number")
@@ -74,7 +81,7 @@ describe('moving a bot’s items', () => {
     ])
     // Fresh uids, so the same rows can land on a computer that still holds them (a move back).
     expect(items.map((item) => item.uid)).not.toContain('a')
-    importBotItemRows(target, rows, { ids: { old: 'new' }, fallbackChatId: 'home-new' })
+    importBotItemRows(target, rows, rekeyOf(rows, { old: 'new' }, 'home-new'))
     expect(
       target.prepare("SELECT COUNT(*) AS n FROM items WHERE owner_bot_id = 'new'").get()?.n
     ).toBe(4)
@@ -112,12 +119,9 @@ describe('moving a bot’s items', () => {
     const rows = exportBotItemRows(source, 'old')
     // The last item names a column this computer doesn't have: every row before it goes too.
     rows.items[1] = { ...rows.items[1], from_a_newer_orca: 1 }
-    expect(() =>
-      importBotItemRows(target, rows, {
-        ids: { old: 'new' },
-        fallbackChatId: 'h'
-      })
-    ).toThrow('bot-move-rows-schema')
+    expect(() => importBotItemRows(target, rows, rekeyOf(rows, { old: 'new' }, 'h'))).toThrow(
+      'bot-move-rows-schema'
+    )
     expect(
       target.prepare("SELECT COUNT(*) AS n FROM items WHERE owner_bot_id = 'new'").get()?.n
     ).toBe(0)
@@ -129,7 +133,7 @@ describe('moving a bot’s items', () => {
     addItem(source, { uid: 'a', number: 1, owner: 'old', chat: 'h' })
     const rows = exportBotItemRows(source, 'old')
     const target = itemsDb()
-    const rekey = { ids: { old: 'new' }, fallbackChatId: 'h', ownerBotId: 'old' }
+    const rekey = rekeyOf(rows, { old: 'new' }, 'h')
     expect(() =>
       importBotItemRows(
         target,
@@ -141,6 +145,28 @@ describe('moving a bot’s items', () => {
       importBotItemRows(target, { ...rows, events: [{ ...rows.events[0], item_uid: 'x' }] }, rekey)
     ).toThrow('bot-move-rows-scope')
     expect(target.prepare('SELECT COUNT(*) AS n FROM items').get()?.n).toBe(0)
+    // A row without a recorded new id would land where undo can't take it back.
+    expect(() => importBotItemRows(target, rows, { ...rekey, newIds: {} })).toThrow(
+      'bot-move-rows-ids'
+    )
     expect(importBotItemRows(target, rows, rekey)).toEqual({ 1: 1 })
+  })
+
+  it('points a reassigned item at its own reassign event', () => {
+    const source = itemsDb()
+    addItem(source, { uid: 'a', number: 1, owner: 'old', chat: 'h' })
+    source.prepare('UPDATE items SET reassign_event = question_event').run()
+    const rows = exportBotItemRows(source, 'old')
+    const target = itemsDb()
+    // Event ids here collide with the source's: an unmapped reference would name another item's.
+    addItem(target, { uid: 'x', number: 1, owner: 'someone', chat: 'y' })
+    importBotItemRows(target, rows, rekeyOf(rows, { old: 'new' }, 'h'))
+    const moved = target.prepare("SELECT * FROM items WHERE owner_bot_id = 'new'").get()
+    expect(moved?.reassign_event).toBe(moved?.question_event)
+    expect(
+      target
+        .prepare('SELECT item_uid FROM item_events WHERE id = ?')
+        .get(Number(moved?.reassign_event))?.item_uid
+    ).toBe(moved?.uid)
   })
 })
