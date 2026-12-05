@@ -17,8 +17,19 @@ export function opensOnSessionList(pending: boolean, entry: AgentPickerEntry | n
     !entry ||
     catalogUnread(entry) ||
     entry.catalog.origin === 'unknown' ||
-    agentPickerModels(entry).length === 0
+    !listsModels(entry)
   )
+}
+
+// Why per entry: the switcher checks this each render, and projecting a wide catalog is costly.
+const modelsListed = new WeakMap<AgentPickerEntry, boolean>()
+const listsModels = (entry: AgentPickerEntry): boolean => {
+  let listed = modelsListed.get(entry)
+  if (listed === undefined) {
+    listed = agentPickerModels(entry).length > 0
+    modelsListed.set(entry, listed)
+  }
+  return listed
 }
 
 /** The search query shared by a pane's input and the rail; a pane change clears it with the input. */
