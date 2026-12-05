@@ -33,12 +33,11 @@ export function useMcpServerProblems(
   const runKey = signature ? `${signature}\u0002${refreshCount}` : ''
   const succeeded = useRef<{ client: RpcClient; runKey: string } | null>(null)
   useEffect(() => {
-    if (
-      !client ||
-      !online ||
-      !runKey ||
-      (succeeded.current?.client === client && succeeded.current.runKey === runKey)
-    ) {
+    if (!client || !online || !runKey) {
+      succeeded.current = null
+      return undefined
+    }
+    if (succeeded.current?.client === client && succeeded.current.runKey === runKey) {
       return undefined
     }
     let live = true
