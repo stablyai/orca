@@ -1,6 +1,6 @@
 // Per-partition projected layout wrapper and runtime load context for WorkspaceLayoutProjection.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
@@ -22,7 +22,7 @@ export type ProjectedLayout = { layout: PublishedWorkspaceLayout; json: string }
 /** Carry binding generations on leaves and in-memory editor views on workspaces. */
 export function runtimeLayoutLoadContext(
   store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getHeldLayouts'> | null,
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
 ): WorkspaceLayoutLoadContext {
   // Window-owned builds retain name-based loading without views or generations.
   if (!ORCA_LAYOUT_OWNER_IS_MAIN || !store) {
@@ -40,14 +40,14 @@ export function runtimeLayoutLoadContext(
   }
 }
 
-function publish(workspace: WorkspaceLayout, hostId: ExecutionHostId): ProjectedLayout {
+function publish(workspace: WorkspaceLayout, hostId: WorkspaceSessionPartitionId): ProjectedLayout {
   const layout = publishWorkspaceLayout(workspace, hostId)
   return { layout, json: stableJson(layout) }
 }
 
 export class ProjectedPartition {
   constructor(
-    private readonly hostId: ExecutionHostId,
+    private readonly hostId: WorkspaceSessionPartitionId,
     readonly load: PartitionLoad | null,
     private published: Map<string, ProjectedLayout> | null = null
   ) {}
@@ -93,11 +93,11 @@ export class ProjectedPartition {
 
 /** True when every workspace in `keys` still has the same ownership as currently published on the sole routed host. */
 export function scopedRoutesMatchPublished(
-  routedHostIds: readonly ExecutionHostId[],
-  partitions: ReadonlyMap<ExecutionHostId, ProjectedPartition>,
+  routedHostIds: readonly WorkspaceSessionPartitionId[],
+  partitions: ReadonlyMap<WorkspaceSessionPartitionId, ProjectedPartition>,
   published: ReadonlyMap<string, ProjectedLayout>,
   keys: Iterable<string> | undefined,
-  homeOf: (key: string, unroutable: Set<string>) => ExecutionHostId | null
+  homeOf: (key: string, unroutable: Set<string>) => WorkspaceSessionPartitionId | null
 ): boolean {
   if (!keys || routedHostIds.length !== 1) {
     return false

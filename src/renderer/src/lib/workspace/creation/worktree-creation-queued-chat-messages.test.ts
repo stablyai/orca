@@ -1,0 +1,186 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  holdNativeChatStagedInput,
+  reconcileNativeChatStagedDraft,
+  stageNativeChatDraftFile
+} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
+import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import {
+  holdBrowserAttachmentFiles,
+  readBrowserAttachmentFile
+} from '@/lib/files/drop/browser-attachment-files'
+import {
+  captureWorkspaceChatDraftKeys,
+  deleteWorkspaceChatDrafts
+} from '@/store/slices/worktrees/teardown/removed-worktree-chat-drafts'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import {
+  pendingCreationChatDraftScopeKey,
+  type PendingWorktreeCreation,
+  type WorktreeCreationRequest
+} from './pending-worktree-creation'
+import { capturePendingCreationQueuedChatMessages } from './worktree-creation-queued-chat-messages'
+import { retryBackgroundWorktreeCreation } from './worktree-creation-flow'
+
+// The host refuses to open the chat, as a layout refusal does.
+vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
+  beginStructuredAgentSessionProvisionalLaunch: (args: {
+    onTabOpenSettled?: (tabId: string | null, reason?: 'layout-refused') => void
+  }) => {
+    queueMicrotask(() => args.onTabOpenSettled?.(null, 'layout-refused'))
+    return {
+      tab: null,
+      cancel: () => {},
+      settlement: Promise.resolve({ kind: 'refused' })
+    }
+  }
+}))
+
+const WT = 'repo-1::/repo/feature'
+
+afterEach(() => {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+describe('messages queued while a worktree is created', () => {
+  it('keep their files through a refused chat open and Retry, until the creation is dismissed', async () => {
+    const creationId = 'creation-retry'
+    const scope = pendingCreationChatDraftScopeKey(creationId)
+    const [token] = holdBrowserAttachmentFiles([new File(['png'], 'shot.png')])
+    stageNativeChatDraftFile(scope, token)
+    const sent = { text: 'look', attachments: [{ path: token }] }
+    holdNativeChatStagedInput(scope, sent, { keepEarlier: true })
+    // The composer clears after the send; only the queued message keeps the file now.
+    reconcileNativeChatStagedDraft(scope, { text: '', images: [] })
+    const request: WorktreeCreationRequest = {
+      repoId: 'repo-1',
+      name: 'feature',
+      setupDecision: 'skip',
+      agent: 'claude',
+      agentLaunchRoute: 'structured-native-chat',
+      pendingFirstAgentMessageRename: false,
+      note: '',
+      startupPlan: null,
+      quickPrompt: '',
+      quickTelemetry: null
+    }
+    const failedChatOpen: PendingWorktreeCreation = {
+      creationId,
+      worktreeId: WT,
+      phase: 'creating',
+      status: 'error',
+      startedAt: 0,
+      indeterminate: false,
+      loaderVisible: true,
+      heldChatMessage: 'first',
+      queuedChatMessages: [{ id: 'q1', text: 'look', attachments: [{ id: 'a1', path: token }] }],
+      chatInputHandedOff: true,
+      request
+    }
+    useAppStore.setState({ pendingWorktreeCreations: { [creationId]: failedChatOpen } })
+
+    retryBackgroundWorktreeCreation(creationId)
+    await vi.waitFor(() =>
+      expect(useAppStore.getState().pendingWorktreeCreations[creationId]?.status).toBe('error')
+    )
+
+    expect(readBrowserAttachmentFile(token)?.name).toBe('shot.png')
+    useAppStore.getState().removePendingWorktreeCreation(creationId)
+    expect(readBrowserAttachmentFile(token)).toBeNull()
+  })
+
+  it('go back to the chat’s draft when its tab closes, and that workspace’s removal deletes it', async () => {
+    const draftScope = await closeChatBeforeQueueSends('session-close', 'local')
+
+    await vi.waitFor(() =>
+      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
+    )
+    removeWorkspace('local')
+    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
+  })
+
+  it('belong to the closed tab’s own host when the same workspace is active on another host', async () => {
+    // The worktree id is listed locally and that route is active; the chat ran on host A.
+    const draftScope = await closeChatBeforeQueueSends('session-twin-host', HOST_A)
+
+    await vi.waitFor(() =>
+      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
+    )
+    removeWorkspace('local')
+    expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
+    removeWorkspace(HOST_A)
+    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
+  })
+
+  it('come back while the workspace exists, but are not written once it has been removed', async () => {
+    const kept = await closeChatBeforeQueueSends('session-kept', 'local')
+    await vi.waitFor(() =>
+      expect(readNativeChatComposerDraft(kept).text).toBe('and then the tests')
+    )
+
+    const removed = await closeChatBeforeQueueSends('session-removed', 'local', () =>
+      removeWorkspace('local')
+    )
+    // Every step after the first message settles is a microtask; one macrotask turn covers them.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(readNativeChatComposerDraft(removed).text).toBe('')
+  })
+})
+
+const HOST_A = 'runtime:env-a'
+
+/** Each test passes its own `sessionId`, so no draft or claim carries over between tests.
+ *  Opens the creation's chat tab on `executionHostId`, closes it before the queue sends, then
+ *  reports the first message delivered. `beforeFirst` runs after the close. */
+async function closeChatBeforeQueueSends(
+  sessionId: string,
+  executionHostId: Tab['executionHostId'],
+  beforeFirst?: () => void
+): Promise<string> {
+  const tab: Tab = {
+    id: 'tab-1',
+    entityId: sessionId,
+    groupId: 'group-1',
+    worktreeId: WT,
+    executionHostId,
+    contentType: 'agent-session',
+    agentSessionAgent: 'claude',
+    label: 'Claude',
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+  useAppStore.setState({
+    repos: [{ id: 'repo-1', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
+    worktreesByRepo: {
+      'repo-1': [makeWorktree({ id: WT, repoId: 'repo-1', path: '/repo/feature' })]
+    },
+    activeWorktreeId: WT,
+    activeWorkspaceExecutionHostId: 'local',
+    unifiedTabsByWorktree: { [WT]: [tab] },
+    groupsByWorktree: {
+      [WT]: [{ id: 'group-1', worktreeId: WT, activeTabId: tab.id, tabOrder: [tab.id] }]
+    }
+  })
+  const queued = capturePendingCreationQueuedChatMessages(
+    pendingCreationChatDraftScopeKey(`creation-${sessionId}`),
+    { queuedChatMessages: [{ id: 'q1', text: 'and then the tests' }] }
+  )
+  const firstMessage = Promise.withResolvers<{ delivered: boolean }>()
+  queued.deliverToTab(tab.id, firstMessage.promise)
+  useAppStore.getState().closeUnifiedTab(tab.id)
+  beforeFirst?.()
+  firstMessage.resolve({ delivered: true })
+  return structuredAgentSessionDraftScopeKey(sessionId)
+}
+
+/** The draft cleanup a workspace's removal runs for that host's copy. */
+function removeWorkspace(executionHostId: 'local' | typeof HOST_A): void {
+  deleteWorkspaceChatDrafts(
+    captureWorkspaceChatDraftKeys(useAppStore.getState(), [{ workspaceId: WT, executionHostId }])
+  )
+}

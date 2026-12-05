@@ -1,3 +1,4 @@
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   BotActivityRead,
   BotAvatarRead,
@@ -8,13 +9,13 @@ import {
   BotSessionStart,
   BotSkillProjectsScan,
   BotUpdate,
-  type BotChatResetParams,
-  type BotUpdateParams
+  type BotChatResetParams
 } from '../../../../shared/rpc-contract/bots-params'
 import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
+import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { readSharedBotActivity } from '../../../bots/bot-activity-host'
 import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/bot-chat-session'
@@ -24,80 +25,45 @@ import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
 import { forgetDeletedBotTools } from './bots-tools'
 import { composioBotsOf } from './bots-composio'
-import { ownerOnly } from './bots-caller-gates'
 import { BOT_CREATE_METHOD } from './bots-create'
-import { BOT_AGENT_CHOICES_METHOD } from './bots-agent-choices'
+import { updateBot } from './bots-update'
+import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChats } from './bots-chats'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
+import { newHomeChatOf } from './bots-caller-home'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { releaseDeletedBotLinks } from './bots-home-release'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
-import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
-import { botSkillProjectViews, relinkBotSkills } from '../../../bots/bot-skill-projects'
-import { botOwnSkillsView, linkBotOwnSkills } from '../../../bots/bot-own-skills'
+import { defineMethod, type RpcContext, notShared } from '../core'
+import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
+import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { listedBotsFacts } from './bots-list-facts'
+import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
-
-async function updateBot(params: BotUpdateParams, context: RpcContext) {
-  if (params.updates.slackMirror !== undefined) {
-    ownerOnly(context, 'Only the owner can change what posts to Slack')
-  }
-  const { members, addMembers: added, permissionMode } = params.updates
-  if (members !== undefined || added !== undefined || permissionMode !== undefined) {
-    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
-  }
-  const bot = await context.runtime.bots.update(params.botId, params.updates)
-  if (params.updates.skillProjects !== undefined) {
-    // Replies after the links and caches change, so a `/` menu opened next lists them.
-    await relinkBotSkills(bot, context.runtime.listRepos())
-  }
-  if (params.updates.agent !== undefined) {
-    void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
-  }
-  if (params.updates.paused === true) {
-    await dropUnreadBotRequests(context.runtime, bot.id, 'paused')
-  } else if (params.updates.paused === false && !bot.paused) {
-    // Every resume, not only a seen transition: a pause still being saved reads as unpaused here.
-    releaseHeldBotMail(context.runtime, bot)
-  }
-  const { removeMember, removeMembers = [], addMembers = [] } = params.updates
-  // Who can ask decides who may make this host run commands, so the device that changed it is kept on record.
-  const changes = [
-    ...[...(removeMember ? [removeMember] : []), ...removeMembers].map((key) => ({
-      change: 'removed',
-      key
-    })),
-    ...addMembers.map((member) => ({ change: 'added', key: member }))
-  ]
-  for (const { change, key } of changes) {
-    console.info(`[bots] person ${change} ${change === 'added' ? 'to' : 'from'} Who can ask`, {
-      botId: params.botId,
-      source: key.source ?? 'slack',
-      memberId: key.id,
-      deviceId: context.pairedDeviceId ?? null
-    })
-  }
-  return { bot }
-}
+import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
+import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
+import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
   const { bot, caller, callerBot } = namedOrCallerBot(params, context)
-  // Another chat ending this one's Home Chat would cut off a conversation it isn't part of.
-  if (caller && callerBot && (callerBot.id !== bot.id || caller !== bot.chatSessionId)) {
-    throw new InvalidArgumentError('Only the bot’s own Home Chat can start a new Home Chat.')
-  }
-  // Its old Chat's queued messages move over; bot requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id)
+  const of = newHomeChatOf({
+    scope: botShareScopeOf(context),
+    bot,
+    caller,
+    callerBot,
+    rootOf: createChatOrcaSessionIdResolver()
+  })
+  // Its old Home's queued messages move over; requests it never read are dropped.
+  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of)
   return { sessionId }
 }
 
@@ -106,21 +72,34 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.list',
     permission: 'workspace',
+    share: SHARE_SCOPED,
     params: null,
     // webhooks: whether this host's Orca Cloud takes them, so a bot can be offered webhook.call;
     // threadReplies: whether it binds an event's run to its thread, for --results-to thread.
     // githubEvents2: whether it sends GitHub's newer events and label=, for trigger-options.
     // githubWorkflows: whether it sends github.workflow_finished, for trigger-options.
     // githubCiFinished: whether it sends github.ci_finished, for trigger-options and watch-pr.
-    // waits: each bot's waits still waiting, for its row; needsYou: its unstale Needs you items, for phones.
+    // waits: each bot's active waits; needsYou: its visible Needs you items for this caller.
     // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.
     // connectorStatus: signed out, needs sign-in (the app is signed in but the connector refuses it),
     // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
     // signInServer: this host's name when it is a headless server, whose signed-out copy names it;
     // null with a window (an older host omits it, so the CLI can't tell which).
-    handler: async (_params, { runtime }) => {
-      const webhooks = runtime.getWebhooks()
+    handler: async (_params, context) => {
+      const { runtime } = context
       const listing = runtime.bots.listing()
+      const share = botShareScopedView(context)
+      const scope = botShareScopeOf(context)
+      const legacy = needsLegacyBotCounts(context)
+      if (share && scope) {
+        // None of this host's own state; the teammate's own Needs you count.
+        return {
+          bots: share['bots.list'](listing.bots),
+          botsEnabled: listing.botsEnabled,
+          ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
+        }
+      }
+      const webhooks = runtime.getWebhooks()
       const signInServer = orcaSignInServer(runtime)
       return {
         ...listing,
@@ -131,7 +110,7 @@ export const BOT_METHODS = [
         })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
-        ...(listing.bots.length > 0 ? await listedBotsFacts(runtime) : {}),
+        ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {
           threadReplies: false,
@@ -146,9 +125,14 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.roster',
     permission: 'workspace',
+    share: SHARE_SCOPED,
     params: BotRoster,
     handler: async (params, context) => {
       const { runtime } = context
+      const share = botShareScopedView(context)
+      if (share) {
+        return { bots: share['bots.roster']() }
+      }
       // A session id names a chat only on its own host, so a paired client's claim names none.
       const caller =
         context.pairedDeviceId === undefined && params.callerSessionId
@@ -194,12 +178,13 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.update',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotUpdate,
     handler: updateBot
   }),
   defineMethod({
     name: 'bots.skillProjects.scan',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotSkillProjectsScan,
     handler: async (params, { runtime }) => {
       const bot = params.botId
@@ -214,7 +199,7 @@ export const BOT_METHODS = [
   }),
   defineMethod({
     name: 'bots.avatar.upload',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotAvatarUpload,
     handler: async (params, { runtime }) => ({
       bot: await runtime.bots.setAvatarImage(
@@ -228,6 +213,7 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.avatar.read',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotAvatarRead,
     handler: async (params, { runtime }) =>
       params.catalogRevision === undefined
@@ -236,13 +222,13 @@ export const BOT_METHODS = [
   }),
   defineMethod({
     name: 'bots.avatar.slackIcon.wanted',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotSlackIconWanted,
     handler: (params, { runtime }) => runtime.bots.slackIcons.wanted(params.botId, params.look)
   }),
   defineMethod({
     name: 'bots.avatar.slackIcon.upload',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotSlackIconUpload,
     handler: async (params, { runtime }) => ({
       stored: await runtime.bots.slackIcons.store(
@@ -255,14 +241,17 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.activity',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotActivityRead,
-    handler: async (params, { runtime }) => ({
-      activity: await readSharedBotActivity(runtime, params.botId)
+    handler: async (params, context) => ({
+      activity:
+        (await botShareScopedView(context)?.['bots.activity']()) ??
+        (await readSharedBotActivity(context.runtime, params.botId))
     })
   }),
   defineMethod({
     name: 'bots.delete',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: BotDelete,
     handler: async (params, { runtime }) => {
       const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
@@ -280,6 +269,7 @@ export const BOT_METHODS = [
       }
       await dropUnreadBotRequests(runtime, params.botId, 'deleted')
       googleSetupRuns().forget(params.botId)
+      await composioSetupHomes().forget(params.botId)
       return deleted
     }
   }),
@@ -287,6 +277,7 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.chat.reset',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotChatReset,
     handler: newHomeChat
   }),
@@ -294,21 +285,36 @@ export const BOT_METHODS = [
     // A new conversation beside the Chat, started the way the bot's thread sessions are.
     name: 'bots.session.start',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotSessionStart,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
       runtime.bots.assertEnabled()
       const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
       if (!bot) {
         throw new Error('bot_not_found')
       }
       const onAgent = botOnAgent(bot, params.agent)
-      // Like a blank page: an empty chat already open is the new chat, not one more.
-      const empty = await openEmptyBotChat(runtimeBotChatTreeHost(runtime), onAgent).catch(
-        (error: unknown) => {
-          console.error('[bots] failed to look for an empty chat to reuse:', error)
-          return null
+      const share = botShareScopeOf(context)
+      if (share) {
+        // A teammate picks from the agents the owner's + menu offers, and no other.
+        if (
+          onAgent.agent !== bot.agent &&
+          !(await hostOffersNewChatAgent(runtime, onAgent.agent))
+        ) {
+          throw new Error('agent_not_offered')
         }
-      )
+        return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
+      }
+      // Like a blank page: an empty chat already open is the new chat, not one more.
+      const empty = await openEmptyBotChat(
+        runtimeBotChatTreeHost(runtime),
+        onAgent,
+        emptyChatReusableBy(runtime, null)
+      ).catch((error: unknown) => {
+        console.error('[bots] failed to look for an empty chat to reuse:', error)
+        return null
+      })
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
       return { sessionId: empty ?? (await startBotSession(runtime, onAgent, { actsFor })) }
