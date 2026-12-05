@@ -15,6 +15,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { buildPluginCommandKeybindingDefinitions } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
+import { isPluginCommandUnavailableBoardAlias } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { disabledAgentTabActionIds, groupDefinitions, type ShortcutGroup } from './shortcut-groups'
@@ -49,7 +50,9 @@ export function buildShortcutDefinitionCatalog(
         !isPluginCommandInactiveFloatingWorkspaceAlias(
           command,
           options.floatingWorkspaceShortcutsActive
-        )
+        ) &&
+        // Likewise a board alias in a profile without the board.
+        !isPluginCommandUnavailableBoardAlias(command, options.workspaceBoardAvailable !== false)
     )
   )
   const inactiveActionIds: readonly KeybindingActionId[] = [

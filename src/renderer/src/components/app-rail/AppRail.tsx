@@ -82,10 +82,14 @@ export function AppRail({
   useLayoutEffect(
     () =>
       useAppStore.subscribe((state, prev) => {
-        if (
+        // Leaving or entering Workspaces adds or frees Reveal current's slot, which can swap More and Customize
+        // (e.g. picking a folded page from More), so it is sampled like a Customize change.
+        const shownChanged =
           state.settings !== prev.settings &&
-          toolbarRef.current &&
           selectShownRailDestinationsKey(state) !== selectShownRailDestinationsKey(prev)
+        if (
+          toolbarRef.current &&
+          (shownChanged || selectRailListState(state) !== selectRailListState(prev))
         ) {
           // A second change before the commit must not drop the owner the first one sampled.
           transitionOwnerRef.current =
