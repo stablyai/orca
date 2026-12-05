@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
+import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { AgentPaneChange } from '../../agent-hooks/observations/agent-transition-detector'
+import {
+  AgentTransitionDetector,
+  type AgentPaneChange
+} from '../../agent-hooks/observations/agent-transition-detector'
 import {
   countNeedsYouForBadge,
   subscribeNeedsYouBadgeChanges,
@@ -15,6 +21,7 @@ const NOW = 1_700_000_000_000
 function statusRow(overrides: Partial<AgentStatusIpcPayload> = {}): AgentStatusIpcPayload {
   return {
     paneKey: 'tab-1:leaf-1',
+    worktreeId: 'wt-1',
     state: 'waiting',
     prompt: '',
     connectionId: null,
@@ -151,6 +158,37 @@ describe('countNeedsYouForBadge', () => {
     expect(needsYouCounts).not.toHaveBeenCalled()
     expect(cachedPendingCount).not.toHaveBeenCalled()
   })
+
+  it('skips a teammate’s own waiting terminal and unplaced terminals, matching alerts, while counting chats', async () => {
+    const teammateWorkspace = personWorkspaceKey({
+      folderWorkspaceId: 'folder-1',
+      botId: 'bot-1',
+      accountId: 'acct-mate'
+    })
+    const resolvedPaneKey = makePaneKey('tab-resolved', '11111111-1111-4111-8111-111111111111')
+    const rows = [
+      statusRow({ paneKey: 'tab-owner:a', worktreeId: 'wt-owner' }),
+      statusRow({ paneKey: 'tab-mate:b', worktreeId: teammateWorkspace }),
+      statusRow({ paneKey: 'tab-unplaced:c', worktreeId: undefined }),
+      statusRow({ paneKey: resolvedPaneKey, worktreeId: undefined }),
+      statusRow({ paneKey: chatPaneKey('sess-1'), worktreeId: undefined })
+    ]
+    const detector = new AgentTransitionDetector({
+      resolveTabWorktreeId: (tabId) => (tabId === 'tab-resolved' ? 'wt-owner' : undefined),
+      subscribeToPtyExit: () => () => {},
+      now: () => NOW
+    })
+
+    const result = await countNeedsYouForBadge(
+      {
+        getAgentStatusSnapshotFn: () => rows,
+        agentTransitions: detector
+      },
+      () => NOW
+    )
+    // owner terminal + tab-resolved owner terminal + structured chat; teammate & unplaced skipped.
+    expect(result.count).toBe(3)
+  })
 })
 
 describe('subscribeNeedsYouBadgeChanges', () => {
@@ -185,7 +223,7 @@ describe('subscribeNeedsYouBadgeChanges', () => {
       {
         getAgentStatusRowsForPane,
         agentTransitions: {
-          subscribe: (listener) => {
+          subscribeHostLists: (listener) => {
             transitionListener = listener
             return () => {}
           },

@@ -3,8 +3,7 @@ import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
-  buildWindowsDispatchBriefPointer,
-  resolveBriefPointerCliCommand,
+  buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
@@ -209,9 +208,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             const turn = usesBriefPointer
               ? {
                   purpose: 'dispatch-brief-pointer' as const,
-                  body: buildWindowsDispatchBriefPointer(
+                  body: buildWindowsDispatchBriefPointerForTarget(
                     ctx.id,
-                    resolveBriefPointerCliCommand(cliTarget, params.devMode)
+                    cliTarget,
+                    params.devMode,
+                    runtime
                   ),
                   operationId: orchestrationMutation?.requestId ?? ctx.id
                 }
