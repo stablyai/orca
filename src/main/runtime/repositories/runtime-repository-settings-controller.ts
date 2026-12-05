@@ -44,6 +44,7 @@ type RepositoryUpdates = Partial<
     | 'symlinkPaths'
     | 'dictationTerms'
     | 'issueSourcePreference'
+    | 'linkBareReferencesInChat'
     | 'defaultJiraProject'
     | 'externalWorktreeVisibility'
     | 'externalWorktreeVisibilityPromptDismissedAt'

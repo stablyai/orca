@@ -58,6 +58,7 @@ export function registerRepoUpdateHandler(
             | 'symlinkPaths'
             | 'dictationTerms'
             | 'issueSourcePreference'
+            | 'linkBareReferencesInChat'
             | 'forkSyncMode'
             | 'agentWorkspaceTrust'
             | 'externalWorktreeVisibilityPromptDismissedAt'
@@ -95,6 +96,12 @@ export function registerRepoUpdateHandler(
         updates.issueSourcePreference !== 'auto'
       ) {
         delete updates.issueSourcePreference
+      }
+      if (
+        'linkBareReferencesInChat' in updates &&
+        typeof updates.linkBareReferencesInChat !== 'boolean'
+      ) {
+        delete updates.linkBareReferencesInChat
       }
       if (
         'forkSyncMode' in updates &&

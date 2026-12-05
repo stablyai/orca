@@ -36,6 +36,7 @@ import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { RepositoryGitHubAccountSection } from './source-control/RepositoryGitHubAccountSection'
+import { RepositoryChatReferenceLinksSection } from './source-control/RepositoryChatReferenceLinksSection'
 import { useTranslate } from '@/i18n/use-translate'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
 import { matchesRepositoryIdentitySearch } from './identity/repository-identity-search'
@@ -323,6 +324,8 @@ export function RepositoryPane({
               updateRepo={updateSelectedRepo}
               forceVisible={forceFullPaneForRepoMatch}
             />
+
+            <RepositoryChatReferenceLinksSection repo={repo} updateRepo={updateSelectedRepo} />
 
             <RepositoryWorktreeDefaultsSection
               repo={repo}

@@ -20,6 +20,7 @@ import {
   parseHostAuthorityKey
 } from '../../../../../../shared/execution-host/host-authority'
 import { githubPreviewRepoAuthorityKey } from './native-chat-github-route-repo'
+import { nativeChatGitHubReferenceLinks } from './native-chat-github-reference-links'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   isUnresolvedOwnerHostId,
@@ -31,10 +32,7 @@ import {
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
 } from '../../../../../../shared/github/repositories/repository-identity-key'
-import {
-  githubReferenceRepo,
-  type GitHubRepoReference
-} from '../../../../../../shared/github/markdown/github-reference-links'
+import type { GitHubRepoReference } from '../../../../../../shared/github/markdown/github-reference-links'
 
 export type NativeChatGitHubRepo = {
   repo: Repo
@@ -255,11 +253,12 @@ export function useNativeChatGitHubRepo(
     return {
       repo,
       identityKeys,
-      referenceRepo: githubReferenceRepo(needsIssueSource ? issueSourceKey : originKey),
-      linkQualifiedGitHubReferences:
-        needsIssueSource &&
-        issueSourceKey === null &&
-        !githubHostFromIdentityKey(upstreamKey ?? originKey)
+      ...nativeChatGitHubReferenceLinks({
+        linkBare: repo.linkBareReferencesInChat !== false,
+        bareKey: needsIssueSource ? issueSourceKey : originKey,
+        bareKeyMissing: needsIssueSource && issueSourceKey === null,
+        remoteKey: upstreamKey ?? originKey
+      })
     }
   }, [repo, originKey, needsIssueSource, issueSourceKey])
 }
