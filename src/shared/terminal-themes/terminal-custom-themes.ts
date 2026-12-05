@@ -1,5 +1,6 @@
 import type { TerminalColorOverrides } from './terminal-color-overrides'
 import { HEX_COLOR_RE } from '../color/color-validation'
+import { englishTextHash } from '../text/english-text-hash'
 
 export type TerminalCustomThemeSource = 'warp' | 'ghostty' | 'manual'
 export type TerminalCustomThemeMode = 'dark' | 'light' | 'unknown'
@@ -108,15 +109,19 @@ function removeControlCharacters(value: string): string {
 }
 
 export function normalizeTerminalThemeId(value: unknown, fallback = 'theme'): string {
-  const raw = typeof value === 'string' ? value : fallback
-  const normalized = removeControlCharacters(raw)
+  const raw = removeControlCharacters(typeof value === 'string' ? value : fallback)
     .trim()
+    .normalize('NFC')
     .toLowerCase()
+  const normalized = raw
     .replace(/['"]/g, '')
     .replace(/[^a-z0-9:_-]+/g, '-')
     .replace(/-{2,}/g, '-')
     .replace(/^-+|-+$/g, '')
-  return normalized || fallback
+  const id = normalized || fallback
+  // The slug drops non-ASCII text, so a hash tells those names apart; saved ids are ASCII and stay.
+  const hash = /[^ -~]/.test(raw) ? englishTextHash(raw) : ''
+  return id && hash ? `${id}-${hash}` : id || hash
 }
 
 export function normalizeTerminalThemeName(value: unknown, fallback = 'Imported Theme'): string {
