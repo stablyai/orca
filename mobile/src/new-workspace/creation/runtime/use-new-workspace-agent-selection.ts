@@ -63,7 +63,9 @@ export function useNewWorkspaceAgentSelection(args: {
     hostSettings: args.runtimeSettings,
     agents: surfaceAgents,
     open: args.visible,
-    prefetch: false
+    prefetch: false,
+    // Why: a create sent before the list arrives would ask for a chat the host may not run.
+    requireListedChatAgents: true
   })
   const blankAgent = {
     ...NEW_WORKTREE_BLANK_AGENT,

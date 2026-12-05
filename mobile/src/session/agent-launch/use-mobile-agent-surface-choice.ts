@@ -28,6 +28,8 @@ export function useMobileAgentSurfaceChoice(args: {
   agents: readonly TuiAgent[]
   open: boolean
   prefetch: boolean
+  /** Offer nothing until the host has listed its chat agents, instead of assuming all can chat. */
+  requireListedChatAgents?: boolean
 }): { surfaces: NewTabAgentSurfaces | null; surfaceChoice: NewTabAgentSurfaceChoice | null } {
   const { structuredHost, agents, open } = args
   // The host runs an agent as a chat only when its agents list has it.
@@ -55,7 +57,7 @@ export function useMobileAgentSurfaceChoice(args: {
   const hostDefaults = useMemo(() => nativeChatDefaultsOf(args.hostSettings), [args.hostSettings])
   const surfaces = useMemo(
     () =>
-      structuredHost
+      structuredHost && (registered !== undefined || !args.requireListedChatAgents)
         ? resolveNewTabAgentSurfaces({
             agents,
             chatAgents: registered && new Set(registered.map((row) => row.agent)),
@@ -63,7 +65,7 @@ export function useMobileAgentSurfaceChoice(args: {
             hostDefaults
           })
         : null,
-    [agents, hostDefaults, picked.value, registered, structuredHost]
+    [agents, args.requireListedChatAgents, hostDefaults, picked.value, registered, structuredHost]
   )
   const onSelect = useCallback(
     (surface: AgentLaunchSurface) => {

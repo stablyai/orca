@@ -31,6 +31,7 @@ export type NewWorktreeRuntimeCapabilities = {
   branchIntentV2: boolean
   branchIntentV2Request: boolean
   hostPlatform: NodeJS.Platform | null
+  /** The host runs structured chats and New workspace's create can carry a Chat or CLI pick. */
   structuredChat: boolean
 }
 
@@ -52,9 +53,10 @@ export async function readNewWorktreeRuntimeCapabilities(
         MOBILE_WORKTREE_CREATE_IDEMPOTENCY_CAPABILITY
       )
       const advertisedIdempotency = result.worktreeCreateIdempotency
+      const agentLaunch = readAgentLaunchSupport(capabilities)
       return {
         tasksSupported: capabilities.includes(MOBILE_TASKS_CAPABILITY),
-        agentLaunch: readAgentLaunchSupport(capabilities),
+        agentLaunch,
         branchIntentV2: capabilities.includes(WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY),
         branchIntentV2Request: capabilities.includes(
           WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
@@ -73,7 +75,12 @@ export async function readNewWorktreeRuntimeCapabilities(
               : { dedupeTtlMs: 0 }
           : false,
         hostPlatform: readMobileRuntimeHostPlatform(result),
-        structuredChat: capabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
+        // Why also agent.launch with setup-trust reports: only that route carries the Chat or CLI
+        // pick; without either, the create falls back to worktree.create and drops it.
+        structuredChat:
+          capabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) &&
+          agentLaunch !== false &&
+          agentLaunch.reportsSetupTrustMismatch
       }
     } catch (error) {
       if (!isLogicalClientCutoverError(error) || migrationRetry >= STATUS_CUTOVER_MAX_RETRIES) {
