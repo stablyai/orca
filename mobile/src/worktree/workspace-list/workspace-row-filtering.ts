@@ -99,3 +99,27 @@ export function filterWorktrees(
       w.repo.toLowerCase().includes(q)
   )
 }
+
+/** Rows the default-branch hide alone keeps out of the list: its own filter pass, with and without it, search aside. */
+export function rowsHiddenByDefaultBranch(
+  worktrees: Worktree[],
+  filters: FilterState,
+  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
+  hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
+  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>
+): Worktree[] {
+  if (!filters.hideDefaultBranchWorkspace) {
+    return []
+  }
+  const pass = (next: FilterState) =>
+    filterWorktrees(
+      worktrees,
+      next,
+      '',
+      repoHostIdByRepoId,
+      hiddenProjects,
+      childrenByParentIdentity
+    )
+  const listed = new Set(pass(filters))
+  return pass({ ...filters, hideDefaultBranchWorkspace: false }).filter((w) => !listed.has(w))
+}

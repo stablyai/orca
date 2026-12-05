@@ -27,6 +27,7 @@ import {
   WorktreeProjectGroupSubMenu
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
+import { HideDefaultBranchMenuItem } from '../../workspace-visibility/HideDefaultBranchMenuItem'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
 import {
   shouldShowWorktreeContextMenuDeleteShortcut,
@@ -182,6 +183,7 @@ export function WorktreeContextMenuPopup({
                   ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
                   : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
               </DropdownMenuItem>
+              <HideDefaultBranchMenuItem worktree={worktree} repo={repo} disabled={isDeleting} />
             </>
           )}
           <WorktreeStatusMenuItems

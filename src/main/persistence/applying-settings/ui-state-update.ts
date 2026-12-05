@@ -29,6 +29,7 @@ import { normalizeContextualTourIds } from '../../../shared/feature-education/co
 import { normalizeFeatureInteractions } from '../../../shared/feature-education/interactions/feature-interactions'
 import { mergeWorkspaceCleanupUIState } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { persistedUIValuesEqual } from '../../../shared/collections/persisted-ui-equality'
+import { normalizeDefaultBranchUiUpdates } from '../../../shared/workspace-view/default-branch-visibility'
 import {
   PROTECTED_SECRET_SLOT,
   type ProtectedSecretPersistence
@@ -69,7 +70,10 @@ export function updatePersistedUI(
   if (clearsProtectedSecret) {
     operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.browserKagiSessionLink)
   }
-  const sanitizedUpdates = stripMainOwnedTelemetryMarkerFromUI(updates)
+  // Every store.updateUI write, the renderer's ui:set and paired clients' ui.set included, saves the hide the same way.
+  const sanitizedUpdates = normalizeDefaultBranchUiUpdates(
+    stripMainOwnedTelemetryMarkerFromUI(updates)
+  )
   const { activeView, ...durableUpdates } = sanitizedUpdates
   // Read and clear stamps live in the host's clock; a whole-record write from a fast device is bounded too.
   // Lower values pass, so Undo can still lower a clear.

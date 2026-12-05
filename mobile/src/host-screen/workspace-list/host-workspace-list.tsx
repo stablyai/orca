@@ -30,6 +30,8 @@ import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostSectionHeader } from './host-section-header'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
+import { useDefaultBranchNotice } from './default-branch-notice'
+import { DefaultBranchNoticeRow } from './DefaultBranchNoticeRow'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
@@ -121,6 +123,18 @@ export function HostWorkspaceList({
     noticeParam,
     setDismissedNotice
   ])
+  const { setFilter, markDefaultBranchNoticeSeen } = settings
+  const setDefaultBranchHidden = useCallback(
+    (hidden: boolean) => setFilter('hideDefaultBranchWorkspace', hidden),
+    [setFilter]
+  )
+  const defaultBranchNotice = useDefaultBranchNotice({
+    connected: connState === 'connected',
+    view: state.view,
+    hiddenDefaultBranchRows: sectionsResult.hiddenDefaultBranchRows,
+    setHidden: setDefaultBranchHidden,
+    markSeen: markDefaultBranchNoticeSeen
+  })
   const renameDrafts = useHostMutationDrafts()
   const resetTitle = pageTitle?.collapsing.reset
   useEffect(() => {
@@ -303,14 +317,17 @@ export function HostWorkspaceList({
     chatsHidden && connState === 'connected' ? (
       <DesktopLinkPairingBanner onRepair={() => router.push('/pair-scan')} />
     ) : null
-  const listHeader = desktopLinkBanner ? (
-    <>
-      {pageTitle?.element}
-      {desktopLinkBanner}
-    </>
-  ) : (
-    pageTitle?.element
-  )
+  // The default-branch notice sits under the header and scrolls with the list.
+  const listHeader =
+    desktopLinkBanner || defaultBranchNotice ? (
+      <>
+        {pageTitle?.element}
+        {desktopLinkBanner}
+        {defaultBranchNotice ? <DefaultBranchNoticeRow notice={defaultBranchNotice} /> : null}
+      </>
+    ) : (
+      pageTitle?.element
+    )
 
   return (
     <>

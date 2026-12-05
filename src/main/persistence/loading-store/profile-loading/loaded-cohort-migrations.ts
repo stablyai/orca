@@ -14,6 +14,7 @@ import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/sett
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import { NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY } from '../../../../shared/workspace-view/default-branch-visibility'
 import {
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
@@ -63,6 +64,10 @@ export class LoadedCohortMigrationOperations {
           settings: { ...state.settings, [key]: existingProfile || NEW_PROFILE_COHORT_SEEDS[key] }
         }
       }
+    }
+    if (!existingProfile && typeof state.ui?.defaultBranchHidden !== 'boolean') {
+      this.runtime.loadNeedsSave = true
+      state = { ...state, ui: { ...state.ui, ...NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY } }
     }
     if (!fileExistedOnLoad) {
       state = {

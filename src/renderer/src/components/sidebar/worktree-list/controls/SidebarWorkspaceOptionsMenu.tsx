@@ -20,7 +20,19 @@ const LazyWorktreeCardsKeptHintContent = lazy(
   { reloadKey: 'worktree-cards-kept-hint-content' }
 )
 
-const dismissKeptHint = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
+const LazyWorkspaceOptionsHintContent = lazy(() => import('./WorkspaceOptionsHintContent'), {
+  reloadKey: 'workspace-options-hint-content'
+})
+
+const dismissOptionsHint = (): void => {
+  const store = useAppStore.getState()
+  if (store.worktreeCardsIntroKeptHintOpen) {
+    store.setWorktreeCardsIntroKeptHintOpen(false)
+  }
+  if (store.workspaceOptionsHint !== null) {
+    store.setWorkspaceOptionsHint(null)
+  }
+}
 
 type SidebarWorkspaceOptionsMenuProps = {
   preserveWorkspaceBoardOpen?: boolean
@@ -36,6 +48,8 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
   const { hasAnyFilter, activeFilterCount, showClearProjectFilter } =
     useWorkspaceOptionsFilterBadge()
   const keptHintOpen = useAppStore((s) => s.worktreeCardsIntroKeptHintOpen)
+  const optionsHint = useAppStore((s) => s.workspaceOptionsHint)
+  const hintOpen = keptHintOpen || optionsHint !== null
 
   return (
     <SidebarOptionsPopover
@@ -66,11 +80,15 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onMenuOpenChange={onMenuOpenChange}
       hint={{
-        open: keptHintOpen,
-        onDismiss: dismissKeptHint,
+        open: hintOpen,
+        onDismiss: dismissOptionsHint,
         content: keptHintOpen ? (
           <Suspense fallback={null}>
             <LazyWorktreeCardsKeptHintContent />
+          </Suspense>
+        ) : optionsHint ? (
+          <Suspense fallback={null}>
+            <LazyWorkspaceOptionsHintContent key={optionsHint} hint={optionsHint} />
           </Suspense>
         ) : null
       }}
