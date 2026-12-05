@@ -19266,6 +19266,7 @@
           "none": "없음",
           "search": "검색",
           "showUnreadOnly": "읽지 않은 항목만 표시",
+          "showNeedsYouOnly": "확인 필요만 표시",
           "showChildAgents": "하위 에이전트 표시",
           "activityOptions": "활동 옵션",
           "interrupted": "중단됨",

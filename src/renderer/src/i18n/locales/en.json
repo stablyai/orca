@@ -20626,6 +20626,7 @@
           "none": "None",
           "search": "Search",
           "showUnreadOnly": "Show unread only",
+          "showNeedsYouOnly": "Show needs you only",
           "showChildAgents": "Show child agents",
           "activityOptions": "Activity options",
           "showSearch": "Show search",
