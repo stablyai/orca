@@ -1,5 +1,6 @@
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-checkpoint-workspace-scope'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
@@ -76,5 +77,28 @@ export function cancelledDispatch(
       agentSessionFailureFact('cancelled', neverReachedAgent ? { neverReachedAgent } : {}),
       { surface: 'rejection' }
     )
+  }
+}
+
+/** Run pre-dispatch baseline capture/restore-fence wait; fail closed with a rejected outcome on fence timeout. */
+export async function runPreDispatchBaseline(
+  ctx: Pick<AgentSessionHandoverContext, 'captureTurnBaseline' | 'failureTextContext'>,
+  clientMessageId: string,
+  signal: AbortSignal | undefined,
+  skipSnapshot: boolean
+): Promise<void> {
+  try {
+    await ctx.captureTurnBaseline?.(clientMessageId, signal, skipSnapshot)
+  } catch (error) {
+    if (isWorkspaceRestoreWaitTimeoutError(error)) {
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('hostFault', { neverReachedAgent: true }),
+          { ...ctx.failureTextContext, surface: 'rejection' }
+        )
+      })
+    }
+    throw error
   }
 }

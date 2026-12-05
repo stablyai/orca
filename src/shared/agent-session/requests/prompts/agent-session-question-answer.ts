@@ -2,6 +2,8 @@ import type {
   AgentJournalQuestion,
   AgentJournalQuestionItem
 } from '../../journal/agent-session-journal-types'
+import { isAgentInlineImagePath } from '../../../native-chat/input/composer/agent-inline-image-types'
+import { nativeChatQuestionOptionLabel } from '../../../native-chat/input/questions/native-chat-question-option-label'
 
 const GROUP_ANSWER_PREFIX = 'question-group:'
 
@@ -14,15 +16,19 @@ export const AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH = 1024
 /** Largest typed answer to one question, in UTF-8 bytes. */
 export const AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES = 64 * 1024
 
+export const AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS = 10
+
 export type AgentSessionQuestionAnswer = {
   questionId: string
   optionIds: string[]
   other?: string
+  /** Absolute paths on the host; they ride the typed-answer channel, so only a typed-answer question takes them. */
+  attachments?: string[]
 }
 
 /** What a client chose on a prompt: a decision id for an approval, per-question answers for a question. */
 export type AgentSessionPromptResponse =
-  | { kind: 'option'; optionId: string }
+  | { kind: 'option'; optionId: string; feedback?: string }
   | { kind: 'answers'; answers: AgentSessionQuestionAnswer[] }
 
 /** The questions an item asks: its grouped list, or the item itself as one question. */
@@ -124,6 +130,10 @@ export function encodeAgentSessionQuestionAnswers(
   return `${GROUP_ANSWER_PREFIX}${JSON.stringify(answers).replaceAll('%', '%25')}`
 }
 
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+}
+
 export function decodeAgentSessionQuestionAnswers(
   encoded: string
 ): AgentSessionQuestionAnswer[] | null {
@@ -146,7 +156,8 @@ export function decodeAgentSessionQuestionAnswers(
         typeof record.questionId !== 'string' ||
         !Array.isArray(record.optionIds) ||
         !record.optionIds.every((optionId) => typeof optionId === 'string') ||
-        (record.other !== undefined && typeof record.other !== 'string')
+        (record.other !== undefined && typeof record.other !== 'string') ||
+        (record.attachments !== undefined && !isStringList(record.attachments))
       ) {
         return []
       }
@@ -154,7 +165,10 @@ export function decodeAgentSessionQuestionAnswers(
         {
           questionId: record.questionId,
           optionIds: record.optionIds,
-          ...(typeof record.other === 'string' ? { other: record.other } : {})
+          ...(typeof record.other === 'string' ? { other: record.other } : {}),
+          ...(isStringList(record.attachments) && record.attachments.length > 0
+            ? { attachments: record.attachments }
+            : {})
         }
       ]
     })
@@ -164,13 +178,14 @@ export function decodeAgentSessionQuestionAnswers(
   }
 }
 
-/** Whether an answer entry carries a choice or typed text; an empty entry is a skipped question. */
+/** Whether an answer entry carries a choice, typed text or a file; an empty entry is a skipped question. */
 export function isAgentSessionQuestionAnswered(
   question: Pick<AgentJournalQuestion, 'freeTextInput'>,
   answer: AgentSessionQuestionAnswer
 ): boolean {
   return (
     answer.optionIds.length > 0 ||
+    (answer.attachments?.length ?? 0) > 0 ||
     (answer.other !== undefined &&
       (question.freeTextInput?.allowEmpty === true || answer.other.trim().length > 0))
   )
@@ -200,17 +215,66 @@ export function isValidAgentSessionQuestionAnswers(
     const hasOther =
       answer.other !== undefined &&
       (question.freeTextInput?.allowEmpty === true || answer.other.trim().length > 0)
-    if (hasOther && !question.freeTextQuestionId) {
+    const attachments = answer.attachments?.length ?? 0
+    if ((hasOther || attachments > 0) && !question.freeTextQuestionId) {
       return false
     }
-    const answerCount = answer.optionIds.length + (hasOther ? 1 : 0)
+    if (
+      attachments > 0 &&
+      (question.freeTextInput?.typedValue ||
+        attachments > AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS ||
+        new Set(answer.attachments).size !== attachments)
+    ) {
+      return false
+    }
+    // Files alone stand in for the typed answer; beside a pick or text they add to it.
+    const answerCount = answer.optionIds.length + (hasOther || attachments > 0 ? 1 : 0)
     if (answerCount === 0) {
       return question.skippable === true
     }
-    return question.multiSelect || answerCount === 1
+    return (
+      question.multiSelect ||
+      answerCount === 1 ||
+      (answer.optionIds.length === 1 && !hasOther && attachments > 0)
+    )
   })
   return (
     shaped &&
     questions.some((question) => isAgentSessionQuestionAnswered(question, byId.get(question.id)!))
   )
+}
+
+/** No provider's reply carries a file: each path joins the typed text, a single pick's label first. */
+export function agentSessionProviderQuestionAnswers(
+  questions: readonly AgentJournalQuestion[],
+  answers: readonly AgentSessionQuestionAnswer[]
+): AgentSessionQuestionAnswer[] {
+  return answers.map(({ attachments, ...answer }) => {
+    if (!attachments?.length) {
+      return answer
+    }
+    const question = questions.find((entry) => entry.id === answer.questionId)
+    const picked =
+      question && !question.multiSelect
+        ? answer.optionIds.flatMap((id) => {
+            const label = question.options.find((option) => option.id === id)?.label
+            return label === undefined ? [] : [nativeChatQuestionOptionLabel(label).shown]
+          })
+        : []
+    // Typed text goes as written: an editor's indentation is part of the answer.
+    const typed = [...picked, ...(answer.other?.trim() ? [answer.other] : [])]
+    return {
+      questionId: answer.questionId,
+      optionIds: picked.length > 0 ? [] : answer.optionIds,
+      other: [
+        ...typed,
+        attachments
+          .map(
+            (path) =>
+              `Attached ${isAgentInlineImagePath(path) ? 'image' : 'file'}: ${JSON.stringify(path)}`
+          )
+          .join('\n')
+      ].join('\n\n')
+    }
+  })
 }
