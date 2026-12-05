@@ -195,6 +195,7 @@ import {
 } from './bots-composio-params'
 import {
   BotGitHubDefaultBot,
+  BotGitHubSetRepos,
   BotGitHubUnlink,
   BotGitHubUsers,
   BotLinearDefaultBot,
@@ -1429,6 +1430,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
+  'bots.github.setRepos': BotGitHubSetRepos,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
   'bots.github.users': BotGitHubUsers,

@@ -42,6 +42,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.create',
   'bots.delete',
   'bots.github.setDefaultBot',
+  'bots.github.setRepos',
   'bots.github.state',
   'bots.github.unlink',
   'bots.github.users',

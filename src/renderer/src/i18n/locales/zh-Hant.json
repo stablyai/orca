@@ -22921,6 +22921,16 @@
         "cancelled": "已取消回覆",
         "replyingToYouLabel": "正在回覆你的訊息",
         "replyingToYouName": "正在回覆<name>你的訊息</name>"
+      },
+      "githubRepos": {
+        "heading": "GitHub 儲存庫",
+        "use": "僅使用這些",
+        "chosen": "已選擇",
+        "body": "{{bot}} 要求只接收這些儲存庫。其他儲存庫中的提及、事件和自動化將不再到達它。",
+        "olderHost": "請更新執行 {{bot}} 的電腦上的 Orca，以選擇它的儲存庫。",
+        "add": "新增這些",
+        "added": "已新增",
+        "bodyAdd": "{{bot}} 要求也接收這些儲存庫。現有儲存庫保留：{{current}}。"
       }
     },
     "tab": {
@@ -27914,6 +27924,22 @@
         "status": "{{host}} 上的 gh 未登入",
         "line": "{{host}} 上的 gh 未登入。請在該主機上執行 <code>gh auth login</code>。",
         "copy": "複製 {{text}}"
+      },
+      "repos": {
+        "heading": "儲存庫",
+        "change": "變更",
+        "all": "Orca 應用程式在其組織中可存取的所有儲存庫。",
+        "only": "僅 {{repos}}",
+        "title": "{{bot}} 接收的儲存庫",
+        "description": "在它所在的每個 GitHub 組織中，其他儲存庫中的提及、事件和自動化都不會到達 {{bot}}。它仍可透過 gh 以你的身分在任何地方操作。儲存庫依名稱比對：重新命名或轉移後，請依新名稱重新選擇。",
+        "allOption": "所有儲存庫",
+        "onlyOption": "僅這些儲存庫",
+        "wholeOrgs": "Orca 應用程式可存取 {{orgs}} 的所有儲存庫；請依名稱新增。",
+        "addLabel": "儲存庫",
+        "addPlaceholder": "owner/name",
+        "add": "新增",
+        "save": "儲存",
+        "badName": "請以 owner/name 的形式填寫每個儲存庫，以逗號分隔。"
       }
     },
     "upcoming": {

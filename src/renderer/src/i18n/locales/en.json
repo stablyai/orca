@@ -23997,6 +23997,16 @@
         "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
         "loadingProgress": "{{loaded}} of {{total}}",
         "loading": "Loading attachment…"
+      },
+      "githubRepos": {
+        "heading": "GitHub repositories",
+        "use": "Use only these",
+        "chosen": "Chosen",
+        "body": "{{bot}} asks to listen only to these repositories. Mentions, events and automations in its other repositories will stop reaching it.",
+        "olderHost": "Update Orca on the computer {{bot}} runs on to choose its repositories.",
+        "add": "Add these",
+        "added": "Added",
+        "bodyAdd": "{{bot}} asks to also listen to these repositories. It keeps the ones it has: {{current}}."
       }
     },
     "tab": {
@@ -29578,6 +29588,22 @@
         "status": "gh signed out on {{host}}",
         "line": "gh is signed out on {{host}}. Run <code>gh auth login</code> there.",
         "copy": "Copy {{text}}"
+      },
+      "repos": {
+        "heading": "Repositories",
+        "change": "Change",
+        "all": "All repositories the Orca app can reach in its organizations.",
+        "only": "Only {{repos}}",
+        "title": "Repositories {{bot}} listens to",
+        "description": "Mentions, events and automations in any other repository won’t reach {{bot}}, in every GitHub organization it is in. It can still act anywhere as you through gh. Repositories are matched by name: after a rename or transfer, choose it again by its new name.",
+        "allOption": "All repositories",
+        "onlyOption": "Only these repositories",
+        "wholeOrgs": "The Orca app has every repository of {{orgs}}; add them by name.",
+        "addLabel": "Repository",
+        "addPlaceholder": "owner/name",
+        "add": "Add",
+        "save": "Save",
+        "badName": "Name each repository as owner/name, separated by commas."
       }
     },
     "automations": {

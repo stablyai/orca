@@ -22727,6 +22727,16 @@
         "cancelled": "Respuesta cancelada",
         "replyingToYouLabel": "Respondiendo a tu mensaje",
         "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
+      },
+      "githubRepos": {
+        "heading": "Repositorios de GitHub",
+        "use": "Usar solo estos",
+        "chosen": "Elegidos",
+        "body": "{{bot}} pide escuchar solo estos repositorios. Las menciones, eventos y automatizaciones de sus otros repositorios dejarán de llegarle.",
+        "olderHost": "Actualiza Orca en el ordenador donde se ejecuta {{bot}} para elegir sus repositorios.",
+        "add": "Añadir estos",
+        "added": "Añadidos",
+        "bodyAdd": "{{bot}} pide escuchar también estos repositorios. Conserva los que ya tiene: {{current}}."
       }
     },
     "tab": {
@@ -28869,6 +28879,22 @@
         "status": "gh sin sesión en {{host}}",
         "line": "gh no tiene la sesión iniciada en {{host}}. Ejecuta <code>gh auth login</code> allí.",
         "copy": "Copiar {{text}}"
+      },
+      "repos": {
+        "heading": "Repositorios",
+        "change": "Cambiar",
+        "all": "Todos los repositorios que la app de Orca alcanza en sus organizaciones.",
+        "only": "Solo {{repos}}",
+        "title": "Repositorios que escucha {{bot}}",
+        "description": "Las menciones, eventos y automatizaciones de cualquier otro repositorio no llegarán a {{bot}}, en todas las organizaciones de GitHub en las que está. Aún puede actuar en cualquier sitio como tú mediante gh. Los repositorios se comparan por nombre: tras un cambio de nombre o una transferencia, vuelve a elegirlo con su nuevo nombre.",
+        "allOption": "Todos los repositorios",
+        "onlyOption": "Solo estos repositorios",
+        "wholeOrgs": "La app de Orca tiene todos los repositorios de {{orgs}}; añádelos por nombre.",
+        "addLabel": "Repositorio",
+        "addPlaceholder": "owner/name",
+        "add": "Añadir",
+        "save": "Guardar",
+        "badName": "Indica cada repositorio como owner/name, separados por comas."
       }
     },
     "upcoming": {

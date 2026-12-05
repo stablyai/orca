@@ -91,6 +91,8 @@ export const CONNECTOR_REFUSALS = [
   // A start for a bot this Orca does not have, or one its owner paused.
   'bot_not_found',
   'bot_paused',
+  // GitHub work in a repository its owner didn't choose for the bot.
+  'github_repo_not_chosen',
   // A send whose linked chat was deleted (CHAT_GONE_REFUSAL), to a cloud that then starts anew.
   'chat_gone',
   // A resume whose chat's newest turn no longer failed (NOT_FAILED_REFUSAL).

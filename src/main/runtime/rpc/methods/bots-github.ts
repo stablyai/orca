@@ -4,11 +4,15 @@ import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views
 // `bots.github.*`: the host account's GitHub link and installs, as this host's own Orca account.
 import {
   BotGitHubDefaultBot,
+  BotGitHubSetRepos,
   BotGitHubUnlink,
   BotGitHubUsers
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
-import { defineMethod } from '../core'
+import { gitHubReposForBot } from '../../../bots/bot-github-repo-choice'
+import { defineMethod, InvalidArgumentError } from '../core'
+import { GITHUB_CHOICE_OWNER_ONLY, ownerDevicesOnly } from './bots-caller-gates'
+import { botGitHubRepos, withGitHubRepos } from '../../../../shared/bots/bot-github-repos'
 import { withHostCloudClient } from './bots-slack'
 
 export const BOT_GITHUB_METHODS = [
@@ -57,5 +61,42 @@ export const BOT_GITHUB_METHODS = [
     params: BotGitHubDefaultBot,
     handler: async ({ botId, userId }, context) =>
       withHostCloudClient(context, (client) => client.setGitHubDefaultBot(botId, userId))
+  }),
+  defineMethod({
+    name: 'bots.github.setRepos',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGitHubSetRepos,
+    // Widening it gives the bot more of GitHub, so only its owner's own Orca or phone sets it.
+    handler: async ({ botId, repos, add }, context) => {
+      ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
+      const { runtime } = context
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      if (!bot?.github) {
+        throw new InvalidArgumentError(
+          'Connect GitHub to this bot before choosing its repositories.'
+        )
+      }
+      const chosen =
+        repos === null
+          ? null
+          : await gitHubReposForBot(
+              botId,
+              repos,
+              runtime.getConnectorCloud()?.refResolver() ?? null,
+              botGitHubRepos(bot) ?? []
+            ).catch((error: unknown) => {
+              throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
+            })
+      // Added to the choice as saved when the write runs, so a concurrent change is kept.
+      const updated = await runtime.bots.update(botId, (saved) => {
+        const was = saved.github ? botGitHubRepos(saved) : null
+        if (!add || chosen === null) {
+          return { githubRepos: chosen }
+        }
+        return was === null ? null : { githubRepos: withGitHubRepos(was, chosen) }
+      })
+      return { bot: updated }
+    }
   })
 ]

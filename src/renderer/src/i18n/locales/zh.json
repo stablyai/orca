@@ -22227,7 +22227,17 @@
       "htmlView": "HTML 视图",
       "htmlViewCode": "代码",
       "htmlViewPreview": "预览",
-      "htmlViewPreviewWaiting": "此代码块完成后即可预览"
+      "htmlViewPreviewWaiting": "此代码块完成后即可预览",
+      "githubRepos": {
+        "heading": "GitHub 仓库",
+        "use": "仅使用这些",
+        "chosen": "已选择",
+        "body": "{{bot}} 请求只接收这些仓库。其他仓库中的提及、事件和自动化将不再到达它。",
+        "olderHost": "请更新运行 {{bot}} 的电脑上的 Orca，以选择它的仓库。",
+        "add": "添加这些",
+        "added": "已添加",
+        "bodyAdd": "{{bot}} 请求也接收这些仓库。现有仓库保留：{{current}}。"
+      }
     },
     "tab": {
       "bar": {
@@ -30329,6 +30339,22 @@
         "status": "gh 已退出登录（{{host}}）",
         "line": "gh 已退出登录（{{host}}），请在该电脑上运行 <code>gh auth login</code>",
         "copy": "复制 {{text}}"
+      },
+      "repos": {
+        "heading": "仓库",
+        "change": "更改",
+        "all": "Orca 应用在其组织中可访问的所有仓库。",
+        "only": "仅 {{repos}}",
+        "title": "{{bot}} 接收的仓库",
+        "description": "在它所在的每个 GitHub 组织中，其他仓库中的提及、事件和自动化都不会到达 {{bot}}。它仍可通过 gh 以你的身份在任何地方操作。仓库按名称匹配：重命名或转移后，请按新名称重新选择。",
+        "allOption": "所有仓库",
+        "onlyOption": "仅这些仓库",
+        "wholeOrgs": "Orca 应用可访问 {{orgs}} 的所有仓库；请按名称添加。",
+        "addLabel": "仓库",
+        "addPlaceholder": "owner/name",
+        "add": "添加",
+        "save": "保存",
+        "badName": "请以 owner/name 的形式填写每个仓库，用逗号分隔。"
       }
     },
     "access": {

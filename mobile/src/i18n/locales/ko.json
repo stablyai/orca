@@ -6670,7 +6670,8 @@
       "ghSignedOut": {
         "line": "{{host}}에서 gh에 로그인되어 있지 않습니다. 해당 컴퓨터에서 gh auth login을 실행하세요.",
         "copy": "{{text}} 복사"
-      }
+      },
+      "reposLimited": "{{bot}}은(는) {{repos}}만 받습니다. 컴퓨터의 Orca에서 GitHub 커넥터를 통해 변경하세요."
     },
     "connect": {
       "finishOnHost": "{{host}}의 Orca에서 {{service}} 연결을 마치세요.",

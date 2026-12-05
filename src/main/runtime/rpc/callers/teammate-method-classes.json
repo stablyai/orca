@@ -641,6 +641,7 @@
     "bots.composio.setKey",
     "google.client.import",
     "bots.github.setDefaultBot",
+    "bots.github.setRepos",
     "bots.linear.setDefaultBot",
     "folderWorkspace.show",
     "automation.cancelRun",

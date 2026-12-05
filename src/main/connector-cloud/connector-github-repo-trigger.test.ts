@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
+import type { Automation } from '../../shared/automations/automation-definition'
+import { triggerRunEvent } from './connector-triggers'
+import { botConversations } from '../bots/bot-conversations'
+import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+
+const AUTOMATION: Pick<Automation, 'id' | 'bot' | 'on'> = {
+  id: 'auto-1',
+  bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' },
+  on: [{ id: 'rule-1', source: 'github', event: 'comment' }]
+}
+
+function commentIn(place: string) {
+  const delivery = ConnectorDelivery.parse({
+    kind: 'trigger',
+    deliveryId: 'del-1',
+    seq: 1,
+    expiresAt: 2_000_000,
+    conversation: { source: 'github', externalId: `${place}#5` },
+    automationId: 'auto-1',
+    triggerId: 'rule-1',
+    botId: 'bot-1',
+    event: { key: 'c:1', occurredAt: 1_000_000, actorId: '100', place }
+  })
+  if (delivery.kind !== 'trigger') {
+    throw new Error('not a trigger delivery')
+  }
+  return delivery
+}
+
+const limited = makeTestBot({ github: { repos: [{ fullName: 'acme/web' }] } })
+
+describe('GitHub work for a bot limited to some repositories', () => {
+  it("never starts its automation on another repository's event", () => {
+    expect(triggerRunEvent([AUTOMATION], [limited], commentIn('acme/web'))).not.toBeNull()
+    expect(triggerRunEvent([AUTOMATION], [limited], commentIn('acme/api'))).toBeNull()
+  })
+
+  it("refuses a mention or reply in another repository's thread", () => {
+    const bots = botConversations({
+      bots: { enabled: () => true, list: () => [limited] },
+      ensureChat: async () => 'chat',
+      startSession: async () => 'chat',
+      botWork: { pullRequests: async () => [] }
+    })
+    const at = (externalId: string) => ({ key: { source: 'github' as const, externalId } })
+    expect(bots.refusal('bot-1', at('acme/web#5'))).toBeNull()
+    expect(bots.refusal('bot-1', at('acme/api#5'))).toBe('github_repo_not_chosen')
+    expect(bots.refusal('bot-1', { key: { source: 'slack', externalId: 'T1:C1:1.0' } })).toBeNull()
+  })
+})

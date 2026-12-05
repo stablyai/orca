@@ -8429,7 +8429,8 @@
       "ghSignedOut": {
         "line": "gh 已退出登录（{{host}}），请在该电脑上运行 gh auth login",
         "copy": "复制 {{text}}"
-      }
+      },
+      "reposLimited": "{{bot}} 仅接收 {{repos}}。请在电脑上的 Orca 中通过其 GitHub 连接器更改。"
     },
     "connect": {
       "finishOnHost": "请在 {{host}} 上的 Orca 中完成 {{service}} 的连接",

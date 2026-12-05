@@ -2,6 +2,7 @@
 // this computer, and whether Orca Cloud wakes it there; with the workspaces it is in, as refs.
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../bot-types'
 import { CONNECTOR_OFFER_NAMES, type ConnectorOfferSource } from './bot-connector-offer'
+import { botGitHubRepos, botTakesGitHubRepo, mergedGitHubRepo } from './bot-github-repos'
 import type { GoogleAccountView, GoogleServiceReadiness } from '../google/google-connect-types'
 import { GOOGLE_SERVICE_INFO } from '../google/google-scopes'
 import { botGoogleConnectState, type GoogleHostConnect } from '../google/google-bot-connect-state'
@@ -137,6 +138,37 @@ function googleService(
   }
 }
 
+/** A bot limited to some repositories says which; every other repository's events never reach it. */
+function gitHubReposDetail(bot: Pick<Bot, 'github'>): { detail?: string } {
+  const repos = bot.github ? botGitHubRepos(bot) : null
+  if (repos === null) {
+    return {}
+  }
+  return {
+    detail:
+      repos.length > 0
+        ? `Only these repositories: ${repos.map((repo) => repo.fullName).join(', ')}. Mentions, events and automations anywhere else don't reach you (you can still act there as your owner through gh); \`--offer github --repos owner/name,…\` asks your owner to add others to these.`
+        : 'No repositories: your owner chose none, so nothing on GitHub reaches you.'
+  }
+}
+
+/** The workspaces as a bot limited to some GitHub repositories may use them: only its own repositories. */
+export function withChosenGitHubPlaces(
+  bot: Pick<Bot, 'github'>,
+  workspaces: readonly BotConnectorWorkspace[]
+): BotConnectorWorkspace[] {
+  return workspaces.map((workspace) =>
+    workspace.source === 'github' && workspace.places
+      ? {
+          ...workspace,
+          places: workspace.places.filter((place) =>
+            botTakesGitHubRepo(bot, mergedGitHubRepo([place.ref, place.label]))
+          )
+        }
+      : workspace
+  )
+}
+
 const SLACK_NO_APP = 'Run `orca bot connectors --offer slack` to show your owner a Connect card.'
 const SLACK_NOT_INSTALLED =
   "Your Slack app isn't installed. Ask your owner to finish its setup, or remove it, under Slack on your page in Orca."
@@ -177,7 +209,8 @@ export function botConnectorServices(
                   ? ghSignedOutGap(local.server ?? null)
                   : GH_UNREAD
           }),
-      wakes: bot.github !== null
+      wakes: bot.github !== null,
+      ...gitHubReposDetail(bot)
     },
     {
       source: 'linear',

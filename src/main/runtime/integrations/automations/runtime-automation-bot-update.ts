@@ -8,6 +8,7 @@ import type {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
+import { assertBotUsesGitHubRepos } from '../../../automations/bot-automation-github-repos'
 import {
   assertCloudTakesTriggers,
   withTriggerPeople
@@ -66,7 +67,11 @@ export async function botAutomationCreateRules(
   const placed = bot
     ? await withPatchPlaceRefs(lookups.placeRefs(), bot.id, { on: rules, bot: inChat })
     : {}
-  return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
+  const on = placed.on ?? rules
+  if (bot) {
+    assertBotUsesGitHubRepos(bot, on)
+  }
+  return { on, bot: placed.bot ?? inChat }
 }
 
 export async function patchBotAutomationUpdate(
@@ -107,4 +112,7 @@ export async function patchBotAutomationUpdate(
     patch,
     await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
   )
+  if (bot && patch.on) {
+    assertBotUsesGitHubRepos(bot, patch.on)
+  }
 }

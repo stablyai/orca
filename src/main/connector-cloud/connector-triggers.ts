@@ -14,6 +14,7 @@ import {
 } from '../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
+import { botTakesGitHubRepo, mergedGitHubRepo } from '../../shared/bots/bot-github-repos'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
 
@@ -79,15 +80,26 @@ function fromPeople(
   return (trigger.from?.includes(actorId) ?? false) || (trigger.fromOwner === true && fromOwner)
 }
 
+/** The repository a GitHub event happened in, by every name the cloud gave it. */
+function gitHubEventRepo(event: TriggerDelivery['event']) {
+  return mergedGitHubRepo([
+    event.pr?.repoId ? { repoId: event.pr.repoId } : undefined,
+    event.subject,
+    event.place,
+    event.url
+  ])
+}
+
 /**
  * Source and kind come from this Orca's own rule, never from the delivery. Null once the rule is gone,
- * the automation runs as another bot, or the event isn't one the rule's own `from` or onOwnerMessage
- * takes; Who can ask gates only asking the bot, not its triggers. A webhook call is no person's: the
- * cloud checked the caller held the hook's key, so only its own hook may act.
+ * the automation runs as another bot, the event isn't one the rule's own `from` or onOwnerMessage
+ * takes, or it is in a GitHub repository the bot doesn't use; Who can ask gates only asking the bot,
+ * not its triggers. A webhook call is no person's: the cloud checked the caller held the hook's key,
+ * so only its own hook may act.
  */
 export function triggerRunEvent(
   automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
-  bots: readonly Pick<Bot, 'id'>[],
+  bots: readonly Pick<Bot, 'id' | 'github'>[],
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
     Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
 ): AutomationRunEvent | null {
@@ -101,6 +113,9 @@ export function triggerRunEvent(
       : undefined
   // The cloud never has a Google rule, so it can't deliver one.
   if (!trigger || !bot || isGoogleTrigger(trigger)) {
+    return null
+  }
+  if (trigger.source === 'github' && !botTakesGitHubRepo(bot, gitHubEventRepo(delivery.event))) {
     return null
   }
   const hookId = hookIdOfRule(trigger.id)
@@ -150,7 +165,7 @@ export function triggerRunEvent(
 export async function runTriggerDelivery(
   deps: {
     automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[]
-    bots: readonly Pick<Bot, 'id'>[]
+    bots: readonly Pick<Bot, 'id' | 'github'>[]
     webhook: (delivery: TriggerDelivery, event: AutomationRunEvent) => boolean | Promise<boolean>
     run: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
   },

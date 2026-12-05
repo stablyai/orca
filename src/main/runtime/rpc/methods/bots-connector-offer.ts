@@ -6,6 +6,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   connectorOfferBody,
   connectorOfferReply,
+  gitHubReposOfferReply,
   googleOfferReply,
   signInOfferReply,
   type ConnectorOffer
@@ -26,6 +27,7 @@ import {
 import { findLinksForSession } from '../../../external-conversations/external-conversation-links'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../../../../shared/bots/connector-offer-directions'
+import { parseGitHubRepoNames } from '../../../../shared/bots/bot-github-repos'
 
 /** The bot whose own chat on this host asks; never one a paired device or a Look around names. */
 function offeringBot(
@@ -134,7 +136,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: BotConnectorOffer,
-  handler: async ({ callerSessionId, source, workspace }, { runtime, pairedDeviceId }) => {
+  handler: async ({ callerSessionId, source, workspace, repos }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
     const bot = offeringBot(runtime, callerSessionId, pairedDeviceId)
     const signIn = signInOfferReply(
@@ -169,6 +171,25 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
       })
       // Google already on: its Connected card adds another account (googleBotAsk).
       kind = { googleAnotherAccount: google.allowed && google.host === 'connected' }
+    } else if (source === 'github' && repos) {
+      let names: string[]
+      try {
+        names = parseGitHubRepoNames(repos)
+      } catch (error) {
+        throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
+      }
+      const reply = gitHubReposOfferReply(bot, names)
+      if (!reply.offered) {
+        return reply
+      }
+      const card = await offerConnectorCard(
+        runtime,
+        callerSessionId,
+        bot,
+        { botId: bot.id, source, repos: names },
+        reply.message
+      )
+      return { offered: card.shown, message: card.message }
     } else {
       answer = connectorOfferReply(bot, source, workspace)
     }

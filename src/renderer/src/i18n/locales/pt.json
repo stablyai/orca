@@ -24371,7 +24371,17 @@
         "reviewChanges_other": "Revisar {{count}} mudanças",
         "reviewChanges_many": "Revisar {{count}} mudanças"
       },
-      "tookOver": "Assumiu {{workspace}}"
+      "tookOver": "Assumiu {{workspace}}",
+      "githubRepos": {
+        "heading": "Repositórios do GitHub",
+        "use": "Usar apenas estes",
+        "chosen": "Escolhidos",
+        "body": "{{bot}} pede para escutar apenas estes repositórios. Menções, eventos e automações nos outros repositórios deixarão de chegar a ele.",
+        "olderHost": "Atualize o Orca no computador em que {{bot}} roda para escolher os repositórios.",
+        "add": "Adicionar estes",
+        "added": "Adicionados",
+        "bodyAdd": "{{bot}} pede para escutar também estes repositórios. Os que ele tem continuam: {{current}}."
+      }
     },
     "tab": {
       "bar": {
@@ -28685,7 +28695,23 @@
         "line": "O gh está desconectado ({{host}}). Execute <code>gh auth login</code> nesse computador.",
         "copy": "Copiar {{text}}"
       },
-      "repositoryCount_many": "{{count}} repositórios em {{accounts}}"
+      "repositoryCount_many": "{{count}} repositórios em {{accounts}}",
+      "repos": {
+        "heading": "Repositórios",
+        "change": "Alterar",
+        "all": "Todos os repositórios que o app Orca alcança nas organizações.",
+        "only": "Apenas {{repos}}",
+        "title": "Repositórios que {{bot}} escuta",
+        "description": "Menções, eventos e automações em qualquer outro repositório não chegarão a {{bot}}, em todas as organizações do GitHub em que ele está. Ele ainda pode agir em qualquer lugar como você pelo gh. Os repositórios são comparados pelo nome: após renomear ou transferir, escolha-o de novo pelo novo nome.",
+        "allOption": "Todos os repositórios",
+        "onlyOption": "Apenas estes repositórios",
+        "wholeOrgs": "O app Orca tem todos os repositórios de {{orgs}}; adicione-os pelo nome.",
+        "addLabel": "Repositório",
+        "addPlaceholder": "owner/name",
+        "add": "Adicionar",
+        "save": "Salvar",
+        "badName": "Informe cada repositório como owner/name, separados por vírgulas."
+      }
     },
     "upcoming": {
       "tidyNightAfter": "Todas as noites após {{from}}, ou assim que este computador estiver ativo",
