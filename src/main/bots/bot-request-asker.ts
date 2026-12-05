@@ -16,10 +16,17 @@ import {
 } from '../../shared/bots/bot-acts-for'
 import { originOf, requestsOriginPlace } from './bot-request-origin-place'
 import { carriedAskersOf, stampedPerson } from './bot-stamped-askers'
-import { personSendsOf, typedInOrcaByOwner, typedOnAnotherDevice } from './bot-typed-in-orca'
+import {
+  botMessageTypist,
+  personSendsOf,
+  typedInOrcaByOwner,
+  typedOnAnotherDevice
+} from './bot-typed-in-orca'
+import type { Bot } from '../../shared/bot-types'
 import { isRootTurnRecord, isRootUserMessage, turnMessages } from './bot-turn-messages'
 import { requestTextOf } from './bot-request-text'
 import { requestTurnAskedBy } from './bot-request-askers-of'
+import { runActsFor } from '../../shared/bots/bot-home-of'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = { source: ConnectorSource; externalId: string }
@@ -85,7 +92,13 @@ export type BotActingTurnLookups = {
   automationPlace?: (run?: AutomationRunMessage) => BotWakingPlace | null
   /** The workspace of the conversation this session answers, from its link. */
   conversationWorkspaceId: string | null
+  /** A teammate's name by account id, for a run made for them; trust reads only the id. */
+  personName?: (accountId: string) => string | null
+  /** The shared agent whose chat this is, for who typed a message (`botMessageTypist`). */
+  bot?: Pick<Bot, 'shares'> | null
 }
+
+const noName = (): null => null
 
 /** The people Orca recorded on a bot request: whom the chain acts for, who asked at its start, and
  *  the event that started the chain when one did. */
@@ -101,13 +114,13 @@ export type BotRequestActsFor = {
 
 type ItemReading =
   | { kind: 'asker'; asker: BotRequestAsker; wokenAt?: BotWakingPlace | null }
-  /** The owner's own message or an automation's prompt: it acts for the conversation, except an
-   *  automation's run (`run`), which acts for the owner in whichever chat it lands. */
+  /** A person's own message or an automation's prompt: it acts for the conversation, except an
+   *  automation's run (`run`), which acts for whom it was made for in whichever chat it lands. */
   | {
       kind: 'conversation'
       wokenAt?: BotWakingPlace | null
       triggeredBy?: AutomationTriggeredBy
-      run?: true
+      run?: { home?: string }
     }
   | { kind: 'request'; messageIds: string[] }
   | { kind: 'agent' }
@@ -142,12 +155,22 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
   if (body.origin === 'connector' && !body.memorySource) {
     return { kind: 'asker', asker: { kind: 'unknown' }, ...(wokenAt ? { wokenAt } : {}) }
   }
+  // A teammate typing in any chat of a shared agent (the owner's included) asks as themself.
+  const typist =
+    body.memorySource || !lookups.bot?.shares?.length
+      ? null
+      : botMessageTypist(lookups.bot, body.typedBy)
+  if (typist && typist !== 'owner') {
+    return { kind: 'asker', asker: typist }
+  }
   return {
     kind: 'conversation',
     ...(wokenAt !== undefined ? { wokenAt } : {}),
     ...(body.memorySource && body.triggeredBy ? { triggeredBy: body.triggeredBy } : {}),
     // Only Orca writes a run's record on a message; no client can send one.
-    ...(body.automationRun ? { run: true as const } : {})
+    ...(body.automationRun
+      ? { run: body.automationRun.home ? { home: body.automationRun.home } : {} }
+      : {})
   }
 }
 
@@ -164,41 +187,6 @@ function stampedAsker(
       ...(asker.messageRef ? { messageRef: asker.messageRef } : {})
     }
   }
-}
-
-/**
- * Whom a conversation Orca has no record for acts for, read from its first message: the person the
- * cloud stamped, the people a bot request was for, or the owner for the owner's own message, an event
- * no one asked through and an automation's prompt (from automations made before Orca recorded who made
- * them). Null before any message.
- */
-export function firstMessageActsFor(
-  items: readonly AgentJournalRenderItem[],
-  lookups: {
-    botRequestAskers: (messageId: string) => BotRequestAsker[] | null
-    conversationWorkspaceId: string | null
-  }
-): BotRequestAsker[] | null {
-  const first = items.find(isRootUserMessage)
-  if (!first || first.body.kind !== 'message') {
-    return null
-  }
-  const { body } = first
-  if (body.from) {
-    const mail = body.from.orchestration
-    const requested =
-      mail?.message === 'mail-notice'
-        ? mail.messages.flatMap((message) => lookups.botRequestAskers(message.messageId) ?? [])
-        : []
-    return requested.length > 0 ? distinctAskers(requested) : [...OWNER_ACTS_FOR]
-  }
-  const carried = carriedAskersOf(body, lookups.conversationWorkspaceId)
-  const own: BotRequestAsker[] = body.asker
-    ? [stampedAsker(body.asker, lookups.conversationWorkspaceId).asker]
-    : body.origin === 'connector' && !body.memorySource
-      ? [{ kind: 'unknown' }]
-      : [...OWNER_ACTS_FOR]
-  return carried.length > 0 ? distinctAskers([...own, ...carried]) : own
 }
 
 /** Each turn's messages, newest turn first: the one that opened it and those steered into it. A
@@ -312,19 +300,28 @@ export function readBotActingTurnWithin(
           ? [entry.reading.triggeredBy]
           : []
       )
-      // An automation's run acts for the owner wherever it lands; an older run's prompt asks for whom its
-      // conversation acts; an unstamped message is the owner's own.
+      // Each opener for its own people: an automation's run for whom it was made for, wherever it
+      // lands; an older run's prompt or a person's message for whom the conversation acts.
+      const personName = lookups.personName ?? noName
+      const conversational = openers.flatMap((entry): readonly BotRequestAsker[] =>
+        entry.reading.kind !== 'conversation'
+          ? []
+          : entry.reading.run
+            ? runActsFor(entry.reading.run, personName)
+            : lookups.conversationActsFor
+      )
       const ran = openers.some(
         (entry) => entry.reading.kind === 'conversation' && entry.reading.run
       )
       // Only the newest turn: one a worker's report reads back to is not the turn now running.
       const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
-      // A paired device Orca can't place as the owner asked as someone it can't name.
+      // An unstamped message is the owner's own; a paired device Orca can't place as the owner asked
+      // as someone it can't name.
       const askedBy = openers.flatMap((entry): readonly BotRequestAsker[] =>
         entry.reading.kind === 'asker'
           ? [entry.reading.asker]
           : entry.reading.kind === 'conversation' && entry.reading.run
-            ? OWNER_ACTS_FOR
+            ? runActsFor(entry.reading.run, personName)
             : entry.item.body.kind === 'message' && entry.item.body.memorySource
               ? lookups.conversationActsFor
               : typedOnAnotherDevice(entry.item)
@@ -333,9 +330,9 @@ export function readBotActingTurnWithin(
       )
       return {
         rootItemId: opener.item.itemId,
-        // Anyone stamped in the same turn still holds a mixed turn to the least trusted.
+        // Every opener's people at once, so a mixed turn is held to the least trusted.
         askers: distinctAskers([
-          ...(ran ? OWNER_ACTS_FOR : lookups.conversationActsFor),
+          ...(conversational.length > 0 ? conversational : lookups.conversationActsFor),
           ...stamped,
           ...carried
         ]),

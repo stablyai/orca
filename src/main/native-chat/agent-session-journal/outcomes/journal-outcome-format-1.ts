@@ -74,7 +74,14 @@ const card = lazyZodSchema(() =>
     returnedRejection: storedFailureFact.nullable(),
     consumedAs: z.string().nullable(),
     queuedAt: cursor.nullable(),
-    options: AgentSessionExecutionOptionsSchema.optional()
+    options: AgentSessionExecutionOptionsSchema.optional(),
+    targetSelection: z
+      .object({
+        agent: z.string(),
+        options: z.record(z.string(), z.string()).optional(),
+        permissionMode: z.string().optional()
+      })
+      .optional()
   })
 )
 const receipt = lazyZodSchema(() =>

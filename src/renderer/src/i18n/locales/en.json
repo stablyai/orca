@@ -1,4 +1,18 @@
 {
+  "queueBatch": {
+    "changed": "The queue changed. Check the latest messages and try again.",
+    "stopping": "Wait for the agent to stop before sending the queue.",
+    "working": "Wait for the agent to finish before sending the queue.",
+    "unavailable": "Wait for the conversation to be ready before sending the queue.",
+    "prompt": "Answer the pending request before sending the queue.",
+    "editing": "Finish editing the queued message before sending the queue.",
+    "held": "A queued message is held and must be sent on its own.",
+    "command": "Queued slash commands must be sent on their own.",
+    "separate": "A queued message must be delivered separately.",
+    "settings": "Queued messages use different settings.",
+    "limits": "The queued messages exceed the limits for one message.",
+    "incomplete": "The full queue must be loaded to send all messages."
+  },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
@@ -84,20 +98,38 @@
       "expand": "Expand {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "New card style available",
+      "classicTitle": "Try Minimal cards",
+      "v1Title": "Meet Minimal cards",
+      "minimalTitle": "Customize your cards",
       "dismiss": "Not now",
-      "body": "Previewing live in your sidebar.",
+      "classicBody": "Previewing live in your sidebar. Compare with Classic, or pick what each card shows.",
+      "v1Body": "A lighter take on PR focused, previewing live. Compare styles or tailor card details.",
+      "minimalBodyGit": "Pick which details show on your workspace cards — like agent statuses, PRs, or branch names.",
+      "minimalBodyFolder": "Pick which details show on your workspace cards — like agent statuses, folder paths, ports, or notes.",
+      "minimalBodyMixed": "Pick which details show on your workspace cards — like agent statuses, PRs, or paths.",
+      "showOnCards": "Show on cards",
+      "elements": {
+        "agents": "Agent statuses",
+        "pr": "PR / MR",
+        "branch": "Branch",
+        "folderPath": "Folder path",
+        "branchOrPath": "Branch / path",
+        "issues": "Issues",
+        "ports": "Ports",
+        "notes": "Notes"
+      },
       "switchLabel": "Card style",
-      "classic": "Classic",
-      "current": "Current",
-      "new": "New",
-      "keep": "Keep new",
-      "keepCurrent": "Keep current",
-      "useClassic": "Use classic",
-      "laterToast": "Try the new cards any time from Workspace options › Card style",
+      "keepMinimal": "Keep Minimal",
+      "keepClassic": "Keep Classic",
+      "keepPrFocused": "Keep PR focused",
+      "gotIt": "Got it",
+      "laterToast": "Try Minimal cards any time from Workspace options › Card style",
+      "minimalLaterToast": "Customize cards any time from Workspace options › Card display",
       "saveFailedToast": "Couldn't save the card style. Try again.",
-      "keptTitle": "New cards are on",
-      "keptBody": "Change it here, under Card style."
+      "keptTitleMinimal": "Minimal cards are on",
+      "keptTitleDisplay": "Customize cards anytime",
+      "keptBodyWithStyle": "Change Card style or Card display here anytime.",
+      "keptBodyDisplayOnly": "Choose what appears under Card display here."
     },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
@@ -426,7 +458,9 @@
       "hostRowOfflineNamed": "Offline — was hosted on {{device}}",
       "hostRowOffline": "Offline — the device hosting it quit",
       "hostRowNamed": "Hosted on {{device}}",
-      "hostRow": "Hosted on another device"
+      "hostRow": "Hosted on another device",
+      "teammatePaneTitle": "Open on {{name}}’s computer",
+      "teammatePaneDescription": "{{name}}’s browser tabs show on their own computer."
     },
     "navigation": {
       "back": "Back",
@@ -469,7 +503,9 @@
       "clientHostedTooltip": "Browsing through {{value0}}",
       "streamedTooltip": "Browsing on {{value0}}",
       "clientHostedDetail": "The page renders on this device. Network traffic and DNS go through the remote host.",
-      "streamedDetail": "The page runs on the remote host and streams to this device."
+      "streamedDetail": "The page runs on the remote host and streams to this device.",
+      "teammateTooltip": "Browsing localhost through {{value0}}",
+      "teammateDetail": "The page renders on this device. Localhost pages go through the shared host; other sites load from your network."
     },
     "remote": {
       "findUnavailable": "Find in page is not available while this page streams from the remote host.",
@@ -482,7 +518,8 @@
       "openSettings": "Open Settings"
     },
     "request": {
-      "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs."
+      "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs.",
+      "floatingWorkspaceDisabled": "Floating Workspace is disabled on this desktop."
     },
     "newTab": {
       "emptyHint": "Search or enter an address above. Sites you visit, dev servers running in this workspace, and its PR and issue will show up here.",
@@ -840,7 +877,8 @@
         "antigravityEnterprise": "Sends each chat’s first message to Antigravity to name it, which uses your Gemini Enterprise quota.",
         "antigravityApiKey": "Sends each chat’s first message to Antigravity to name it, billed to your Gemini API key.",
         "antigravityAgentPlatform": "Sends each chat’s first message to Antigravity to name it, billed to your Google Cloud project.",
-        "antigravityGoogle": "Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account."
+        "antigravityGoogle": "Sends each chat’s first message to Antigravity to name it, which uses your Antigravity quota on your Google account.",
+        "followsThisComputer": "{{host}} follows this computer’s setting. Choose this computer in the Host menu at the top of Settings to change it."
       },
       "providers": {
         "title": "Providers",
@@ -948,6 +986,7 @@
       "statusBar": {
         "claudeToggleDescription": "Show Claude token and cost usage for the active workspace.",
         "codexToggleDescription": "Show Codex token and cost usage for the active workspace.",
+        "geminiToggleDescription": "Show Gemini token and cost usage for the active workspace.",
         "opencodeGoToggleDescription": "Show OpenCode Go token and cost usage for the active workspace.",
         "kimiToggleDescription": "Show Kimi subscription usage for the active workspace.",
         "minimaxToggleDescription": "Show MiniMax subscription usage for the active workspace.",
@@ -964,7 +1003,9 @@
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
-        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace."
+        "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
+        "deepseekToggleDescription": "Show DeepSeek API prepaid balance.",
+        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -984,11 +1025,17 @@
         "systemFont": "System font",
         "fontPreviewLabel": "Chat font preview",
         "fontPreview": "The quick brown fox jumps over the lazy dog.",
+        "fontPreviewLineSpacing": "Longer replies wrap cleanly at your chosen line height.",
         "title": "Chat UI",
         "textSize": "Text size",
         "textSizeDescription": "Messages, tool activity and the message box. {{increase}} / {{decrease}} in a chat change this too.",
         "codeTextSize": "Code text size",
         "codeTextSizeDescription": "Code blocks, inline code, commands and tool output.",
+        "lineHeight": "Line height",
+        "lineHeightDescription": "Line spacing for message paragraphs and lists.",
+        "lineHeightKeywordLineHeight": "line height",
+        "lineHeightKeywordLineSpacing": "line spacing",
+        "lineHeightKeywordLeading": "leading",
         "width": "Width",
         "widthDescription": "How wide messages and the message box can grow in a wide pane.",
         "resetAppearance": "Reset chat appearance",
@@ -1058,6 +1105,10 @@
       "uiZoom": {
         "zoomOut": "Zoom out",
         "zoomIn": "Zoom in"
+      },
+      "worktreeCardStyle": {
+        "prFocused": "PR focused",
+        "minimal": "Minimal"
       }
     },
     "browser": {
@@ -1203,6 +1254,7 @@
         "imported_other": "Imported {{count}} passwords",
         "deleteAllConfirmDescription": "All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.",
         "deletedAll": "Password data deleted",
+        "deleteAllFailed": "Could not delete password data",
         "form": {
           "invalidSite": "Enter a website address, like example.com.",
           "invalidPassword": "Enter a password.",
@@ -1977,7 +2029,9 @@
       "soulStats": "{{lines}} lines · {{words}} words",
       "soulDoubleClickHint": "Double-click to edit",
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
-      "teamDisabled": "Bots are turned off by your team."
+      "teamDisabled": "Bots are turned off by your team.",
+      "askRemoveAccess": "Ask before removing access",
+      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -2211,11 +2265,17 @@
       "teamDisabled": "Keep computer awake is turned off by your team."
     },
     "artifacts": {
-      "teamDisabled": "Artifact sharing is turned off by your team."
+      "teamDisabled": "Artifact sharing is turned off by your team.",
+      "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
+      "hostUnsupported": "Artifact publishing is unavailable on {{host}}."
+    },
+    "shareSkills": {
+      "hostReadFailed": "Couldn’t load skill publishing settings from {{host}}.",
+      "hostUnsupported": "Skill publishing is unavailable on {{host}}."
     },
     "navigation": {
       "accounts": {
-        "description": "Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok."
+        "description": "Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok."
       }
     },
     "mcpServers": {
@@ -2434,6 +2494,14 @@
         "files": "From this folder’s files"
       }
     },
+    "pairedServerAccess": {
+      "thisServer": "this server",
+      "sectionTitle": "Messages from other computers",
+      "tooltip": "Agents on allowed computers can send messages and requests to bots here.",
+      "switchLabel": "Let agents on {{server}} message bots here",
+      "updateServer": "Update Orca on {{server}}",
+      "sharedAgent": "{{agent}} (shared)"
+    },
     "about": {
       "star": {
         "starred": "Starred"
@@ -2503,16 +2571,33 @@
         "browserBlockGuidanceMany": "End the browser processes (PIDs {{pids}}), then retry. Their servers keep running."
       }
     },
+    "linkedAccounts": {
+      "unlink": "Unlink",
+      "linkAccount": "Link account",
+      "anotherAccount": "Another account",
+      "link": "Link",
+      "waiting": "Waiting for {{service}}…",
+      "cancel": "Cancel",
+      "none": "Not linked",
+      "title": "Linked accounts",
+      "signedOutOnHost": "Sign {{host}} in to Orca again.",
+      "signedOut": "Sign in to Orca again.",
+      "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+      "retry": "Try again",
+      "unlinkTitle": "Unlink {{name}} on {{service}}?",
+      "unlinkNoteWorkspace": "Bots shared with you won’t know it’s you in that workspace.",
+      "unlinkNote": "Bots shared with you won’t know it’s you on {{service}}.",
+      "slackOff": "Linking Slack isn’t available yet.",
+      "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?"
+    },
     "integrations": {
       "gitea": {
         "invalidServerUrl": "Enter a valid http:// or https:// Gitea server URL.",
         "serverUrlPlaceholder": "https://git.company.com",
         "serverUrlLabel": "Gitea server URL",
         "saveServerUrl": "Save",
-        "tokenNeedsServerUrl": "is set. Enter your Gitea server URL below (or set",
-        "tokenNeedsServerUrlSuffix": ") so Orca only sends your token to your Gitea host.",
-        "configureServerUrlPrompt": "and enter your Gitea server URL below (or set",
-        "configureServerUrlPromptSuffix": ") for private repositories."
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.",
+        "configureServerUrlMessage": "Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories."
       }
     },
     "deleteAccount": {
@@ -2523,22 +2608,22 @@
         "previewTitle": "Couldn’t check your account",
         "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
         "rateLimitedDetail": "Wait a minute and try again.",
-        "expiredDetail": "Sign in again to check your account. If you started a deletion, check your email.",
+        "expiredDetail": "Sign in again to check your account.",
         "startRateLimitedDetail": "Nothing was changed. Wait a minute and try again.",
         "alreadyFrozenTitle": "Account already locked",
         "alreadyFrozenDetail": "Email <mail>help@stably.ai</mail> for help.",
         "afterFreezeTitle": "Deletion started, but hit a problem",
-        "afterFreezeDetail": "We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>.",
-        "afterFreezeToast": "We’ve been notified. Check your email or contact help@stably.ai.",
-        "unknownOutcomeDetail": "Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>.",
+        "afterFreezeDetail": "We’ve been notified. Contact <mail>help@stably.ai</mail> if you need help.",
+        "afterFreezeToast": "We’ve been notified. Contact help@stably.ai if you need help.",
+        "unknownOutcomeDetail": "Check again before retrying. Questions: <mail>help@stably.ai</mail>.",
         "startTitle": "Couldn’t start deletion",
         "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
         "unknownOutcomeTitle": "Couldn’t confirm deletion"
       },
       "toast": {
         "title": "Deleting your Orca account",
-        "description": "You’re signed out. We emailed {{email}}.",
-        "descriptionSignOutFailed": "We emailed {{email}}. Sign out manually to clear this device."
+        "description": "You’re signed out.",
+        "descriptionSignOutFailed": "Sign out manually to clear this device."
       },
       "dialogTitle": "Delete your Orca account?",
       "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
@@ -2575,13 +2660,14 @@
         "erase": "erase",
         "closeAccount": "close account",
         "gdpr": "GDPR"
-      },
-      "nativeConfirm": {
-        "confirm": "Delete account",
-        "cancel": "Cancel",
-        "message": "Delete Orca account {{email}}?",
-        "detail": "This permanently deletes your Orca cloud account and signs you out on every device. You can’t undo this."
       }
+    },
+    "projects": {
+      "showCheckouts": "Show checkouts for {{name}}",
+      "addToAnotherHost": "Add to another host…",
+      "checkouts": "Checkouts",
+      "cancelHostSetup": "Cancel host setup",
+      "removeCheckout": "Remove checkout {{path}}"
     }
   },
   "menu": {
@@ -2692,7 +2778,9 @@
     "taskCreate": "Create workspace",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",
-    "taskSearchRetry": "Retry"
+    "taskSearchRetry": "Retry",
+    "noMatches": "No matches",
+    "loadingResults": "Loading search results"
   },
   "auto": {
     "App": {
@@ -2874,9 +2962,6 @@
           "c6cf133786": "This workspace is no longer available.",
           "5366d13eec": "Workspace deleted, branch kept",
           "2e17f825d4": "Worktree deleted, branch kept",
-          "78e08cd877": "Git could not safely delete branch \"{{value0}}\", so Orca kept it to avoid losing local commits.",
-          "3b57982bf6": "Git could not safely delete branch \"{{value0}}\" after deleting workspace \"{{value1}}\", so Orca kept it to avoid losing local commits.",
-          "81f13f48d2": "Git could not safely delete branch \"{{value0}}\" after deleting worktree \"{{value1}}\", so Orca kept it to avoid losing local commits.",
           "runtimeScopeForbiddenTitle": "This connection has limited (mobile) access",
           "runtimeScopeForbiddenDescription": "Workspaces are unavailable on a mobile-scope pairing. Reconnect using the browser access link from Settings → Runtime Environments → Share this Orca server.",
           "a17f4d2e93": "Could not update this workspace.",
@@ -2954,6 +3039,7 @@
           "removeProjectFailed": "Failed to remove project",
           "wslFilesystemBoundaryTitle": "This project is stored on a Windows drive",
           "wslFilesystemBoundaryDescription": "Git for this project runs in {{distro}}, which reaches Windows drives over the WSL filesystem bridge. Expect git to be roughly 20x slower than it would be on a copy stored inside {{distro}}.",
+          "moveProjectFailed": "Could not move project",
           "moveToGroupOtherHost": "Could not move project to group",
           "moveToGroupOtherHostDesc": "The computer this project runs on does not have this group. A project can only join groups saved on its own computer.",
           "pendingRemovalRefused": "The server kept a project you removed while it was offline",
@@ -3048,6 +3134,7 @@
           "8da11d876c": "Goose",
           "b32627f09b": "Aider",
           "691dd11789": "Antigravity",
+          "12e6baa4f7": "Gemini",
           "09973b4d84": "OMP",
           "302934c5d9": "Pi",
           "e7a4ca5103": "OpenCode",
@@ -3069,7 +3156,8 @@
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
-          "jcode_label": "Jcode"
+          "jcode_label": "Jcode",
+          "reasonix_label": "Reasonix"
         },
         "skill": {
           "cli": {
@@ -3689,6 +3777,11 @@
           "failedToLoadUsage": "Failed to load usage data",
           "failedToParseCliOutput": "Failed to parse CLI output",
           "fetchAborted": "Rate-limit fetch aborted",
+          "geminiCredentialsNotFound": "Gemini CLI credentials not found",
+          "geminiOauthDisabled": "Gemini CLI OAuth is disabled in settings",
+          "geminiProjectIdLoadFailed": "Failed to load Gemini project ID (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "Gemini project ID not found in API response",
+          "geminiProjectIdNotFound": "Gemini project ID not found",
           "grokAuthInvalid": "Grok auth file is invalid",
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
@@ -3727,11 +3820,13 @@
           "opencodeNoWorkspaceIdShort": "No workspace ID found",
           "ptyTimeout": "PTY timeout",
           "ptyUsageTimeout": "PTY timeout — /usage panel did not render",
+          "quotaFetchFailed": "Quota fetch failed ({{status}})",
           "rpcFailed": "RPC failed",
           "rpcProcessExited": "RPC process exited unexpectedly",
           "rpcTimeout": "RPC timeout",
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
+          "tokenRefreshFailed": "Token refresh failed",
           "unknown": "Unknown error",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
@@ -4385,9 +4480,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Open existing workspace",
         "createMultiple": "Create more",
-        "cbb47ee0dc": "Only available for local Git projects.",
-        "d861de981b": "Sparse checkout",
-        "090cfedeb4": "Write a note",
         "f8728aa4f9": "Note",
         "0ee17638fe": "Workspace name",
         "2688050e4b": "Name",
@@ -4419,7 +4511,7 @@
         "sshReconnectionFailed": "SSH reconnection failed",
         "notConnected": "Not connected",
         "notePasteTooLarge": "Paste is too large for the note field.",
-        "waitForSetupBeforeAgent": "Wait for setup to complete before starting agent",
+        "waitForSetupBeforeAgent": "Wait before agent",
         "destroyDisabled": "destroy disabled",
         "destroyConfigured": "destroy configured",
         "noDestroyConfigured": "no destroy",
@@ -4427,8 +4519,6 @@
         "chooseRunTarget": "Choose target",
         "noRunTargets": "No run targets are ready for this project.",
         "perWorkspaceEnvHint": "Provision an on-demand environment from a recipe",
-        "branchName": "Branch name",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "Connection timed out. It may still be connecting in the background.",
         "connectingHost": "Connecting…",
         "connectHost": "Connect",
@@ -4448,7 +4538,7 @@
         "setupConfigSetupScript": "Setup script",
         "runDefaultTabCommands": "Run default tab commands",
         "runSetupAndDefaultTabCommands": "Run setup and default tab commands",
-        "runSetupCommand": "Run setup command",
+        "runSetupCommand": "Run setup",
         "askRunDefaultTabCommands": "Run default tab commands now?",
         "askRunSetupAndDefaultTabCommands": "Run setup and default tab commands now?",
         "askRunSetup": "Run setup now?",
@@ -4457,7 +4547,22 @@
         "skipForNow": "Skip for now",
         "skipCommands": "Skip commands",
         "connectProject": "Connect {{name}}",
-        "manageHosts": "Manage hosts"
+        "manageHosts": "Manage hosts",
+        "branch": "Branch",
+        "branchAuto": "Auto",
+        "addNote": "Add note",
+        "checkout": "Checkout",
+        "moreOptions": "More options",
+        "fewerOptions": "Fewer options",
+        "showDetails": "Show details",
+        "hideDetails": "Hide details",
+        "setupFailedShort": "Failed",
+        "setupExitCode": "Exit code {{code}}",
+        "localOnly": "Local only",
+        "needsGitRepo": "Needs a git repo",
+        "editingPreset": "Editing preset",
+        "unsavedChanges": "Unsaved changes",
+        "unsavedPresetCreateHint": "Unsaved preset changes. Save or cancel in Advanced to create."
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Create worktree",
@@ -5102,15 +5207,11 @@
         "52404f8096": "Current Tab",
         "739bda980c": "primary",
         "556e7232ca": "Current",
-        "684e8d7bc2": "Gathering your recent worktrees and open tabs.",
-        "ff908adfe9": "Loading jump targets",
         "4ee378034d": "Jump to...",
         "f7fda8d562": "Create a worktree or open a tab in Orca to get started.",
         "1628fd7dfa": "No active worktrees, settings, actions, or open tabs",
         "b781ae05e3": "Type to search worktrees, settings, tabs, and actions.",
         "f60f8730be": "No other worktrees to switch to",
-        "c4afa68159": "Try a worktree, project, setting, action, tab title, agent prompt, URL, PR, or port.",
-        "dbd9d87eec": "No results match your search",
         "2c38630a01": "Workspace no longer exists",
         "7726ce9970": "Mobile emulator tab no longer exists",
         "d7d496a451": "Browser page no longer exists",
@@ -5130,7 +5231,6 @@
         "repoGroupBadge": "Repo group",
         "pluginCommandFailed": "Could not run the plugin command.",
         "recentChatsTerminalsHeader": "Recent Chats & Terminals",
-        "27f10cca63": "Search chats, terminals, workspaces, tasks, settings, and actions...",
         "2770f02910": "Search chats, terminals, workspaces, tasks, settings, and actions",
         "lastActiveTime": "Last active {{value0}} ago",
         "resultsFound_one": "{{count}} result found.",
@@ -5571,7 +5671,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Retry creating the worktree to send",
-            "sendBlockedHeld": "Sends when the worktree is ready",
             "openingChat": "Opening chat…"
           },
           "WorktreeSetupSteps": {
@@ -6423,6 +6522,7 @@
             "24ac89df1a": "Remote Hosts",
             "5e59007df4": "Kimi Usage",
             "8c86cd77b0": "OpenCode Go Usage",
+            "c1df0d67ec": "Gemini Usage",
             "c0909c686e": "Codex Usage",
             "3885eb74d8": "Claude Usage",
             "c8857b40f7": "Refresh usage data",
@@ -6471,7 +6571,9 @@
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
             "windowWeeks": "{{value0}}wk",
             "museUsageMenu": "Muse Usage",
-            "antigravityUsageMenu": "Antigravity Usage"
+            "antigravityUsageMenu": "Antigravity Usage",
+            "deepseekUsageMenu": "DeepSeek Balance",
+            "copilotUsageMenu": "Copilot Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -6698,7 +6800,12 @@
             "notYetUpdated": "Not yet updated",
             "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
             "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
-            "unsupportedOwner": "Usage unavailable for {{server}}"
+            "unsupportedOwner": "Usage unavailable for {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -6905,6 +7012,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
             "showUsed": "Show used usage"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Balance",
+            "noBalanceEntries": "No balance reported",
+            "insufficientBalance": "Insufficient balance for API calls",
+            "currencyBalance": "Balance ({{currency}})",
+            "toppedUp": "Topped up {{amount}}",
+            "granted": "Granted {{amount}}",
+            "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
+            "insufficientShort": "Insufficient balance"
           }
         }
       },
@@ -8272,6 +8389,7 @@
           "2d74665a56": "Ports",
           "65a9820bd1": "Agent statuses",
           "219ebf1961": "Branch name",
+          "folderPathOnly": "Folder path",
           "folderPathIdentity": "Branch / folder path",
           "cli": "Orca CLI",
           "optionsActiveFilters_one": "Workspace options ({{count}} filter active)",
@@ -8470,6 +8588,8 @@
           "b667b59632": "Some projects could not be removed from Orca",
           "groupDeleteFailed": "Failed to delete group",
           "groupDeleteFailedDesc": "Something went wrong while deleting the group. No projects were removed.",
+          "groupCreateFailed": "Failed to create group",
+          "groupCreateFailedDesc": "Orca could not confirm the new group with the project's host. Recheck the groups after reconnecting before you try again.",
           "groupRenameFailed": "Failed to rename group",
           "groupRenameFailedDesc": "Orca could not confirm the new name with the group's host. Recheck the group after reconnecting.",
           "failedNestWorkspace": "Failed to nest workspace",
@@ -8613,8 +8733,8 @@
               "lockedReason": "This workspace is locked by Git. Git reported: {{value0}}. Run git worktree unlock <worktree-path> from its repository, then retry deletion.",
               "unstoppedPty": "Orca could not confirm every terminal in this workspace has exited, so it stopped before deleting any files. Use Force Delete to remove it anyway.",
               "unstoppedPtyLive": "This workspace still has running terminals, so Orca stopped before deleting any files. Force Delete will kill them and discard any uncommitted work they hold.",
-              "runningAgentSession": "Orca could not confirm every agent session in this workspace has closed, so it stopped before deleting any files. Use Force Delete to remove it anyway.",
-              "runningAgentSessionLive": "This workspace still has running agent sessions that Orca could not close, so it stopped before deleting any files. Force Delete will discard any work they hold.",
+              "runningAgentSession": "Orca could not confirm every agent session in this workspace has closed. Use Force Delete to remove it anyway.",
+              "runningAgentSessionLive": "This workspace still has running agent sessions that Orca could not close. Force Delete will discard any work they hold.",
               "submodules": "This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes."
             },
             "failure": {
@@ -9009,25 +9129,21 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git kept {{count}} local branch because it may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
-                "a3cdd9d9e6_other": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
-                "6310412304_one": "Review {{count}} Branch",
-                "6310412304_other": "Review {{count}} Branches",
                 "cea24c2b7d_one": "{{count}} workspace removed",
                 "cea24c2b7d_other": "{{count}} workspaces removed",
-                "0e0379f24a_one": "{{count}} branch kept",
-                "0e0379f24a_other": "{{count}} branches kept",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "Deleting local branches: {{value0}}",
                 "1e1a5f6763": "Local branches deleted: {{value0}}",
                 "43d9395605": "{{value0}} deleted, {{value1}} not deleted",
                 "d42f1f14e0_one": "Retry {{count}} Branch",
                 "d42f1f14e0_other": "Retry {{count}} Branches",
-                "0e0379f24a": "{{count}} branches kept",
-                "6310412304": "Review {{count}} Branches",
-                "a3cdd9d9e6": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
                 "cea24c2b7d": "{{count}} workspaces removed",
-                "d42f1f14e0": "Retry {{count}} Branches"
+                "d42f1f14e0": "Retry {{count}} Branches",
+                "branchesToReview_one": "{{count}} branch to review",
+                "branchesToReview_other": "{{count}} branches to review",
+                "review": "Review",
+                "0e0379f24a_one": "{{count}} branch kept",
+                "0e0379f24a_other": "{{count}} branches kept",
+                "0e0379f24a": "{{count}} branches kept"
               }
             }
           }
@@ -9038,7 +9154,8 @@
           "9602129d38": "{{value0}} of {{value1}} selected",
           "ee39e872d5": "May be unmerged",
           "676db406fd": "Head unavailable",
-          "285e1e4882": "Cancel"
+          "285e1e4882": "Cancel",
+          "keptReason": "Git kept these because they may contain unmerged commits."
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Jump to top"
@@ -9370,6 +9487,12 @@
           "0335bd31d5": "Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.",
           "ea631977b5": "Configure OpenCode Go provider settings.",
           "4ac10b4d08": "OpenCode Go",
+          "c2aee76420": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google for {{value0}}. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.",
+          "96f3649526": "Use Gemini CLI credentials (experimental)",
+          "d676c41fc6": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.",
+          "0c7f915b01": "Use Gemini CLI credentials",
+          "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
+          "0c64dc2a64": "Gemini CLI (legacy)",
           "db209ee572": "Remove",
           "8a0f870153": "Re-authenticate",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
@@ -9680,7 +9803,8 @@
           "c5a273a809": "From {{value0}}",
           "80bffd32bf": "Import cookies",
           "bd7d68f138": "From file…",
-          "removeProfile": "Remove profile"
+          "removeProfile": "Remove profile",
+          "removeFailed": "Could not remove profile \"{{value0}}\"."
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "If cookie import is not the right fit, Computer Use can control local apps and may use existing logged-in browser sessions where applicable. Install the Orca Computer Use skill; macOS also requires privacy permissions.",
@@ -9927,11 +10051,7 @@
           },
           "worktreeCardStyle": {
             "title": "Card style",
-            "copy": "Choose how workspace cards look in the sidebar.",
-            "ariaLabel": "Card style",
-            "classic": "Classic",
-            "experimentalV1": "Experimental v1",
-            "experimentalV2": "Experimental v2"
+            "classic": "Classic"
           },
           "appRail": {
             "title": "App rail",
@@ -10412,7 +10532,8 @@
           "workerAutoReleaseKeywordClose": "close",
           "workerAutoReleaseKeywordRelease": "release",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permission prompts",
-          "coordinatorApprovalsDescription": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on this computer.",
+          "coordinatorApprovalsDescription": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins.",
+          "coordinatorApprovalsDescriptionOnHost": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on {{host}}.",
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",
@@ -10626,20 +10747,13 @@
           "b0a0c14a1c": "Project-specific display details for the sidebar and tabs.",
           "removeProjectAllHosts": "Remove this project from Orca on all configured hosts.",
           "removeProjectCheckout": "Remove this checkout from Orca. Other checkouts of this project stay.",
-          "removeProjectKeepCheckouts": "Remove this project from Orca. Checkouts that have their own settings stay.",
           "ee5a290616": "Opened as folder. Git features are unavailable for this workspace.",
           "323debba71": "Type:",
-          "availableHostsDescription": "Hosts where this project is set up.",
-          "availableHostsHelp": "Project paths and worktree settings are host-specific; creating a workspace can target any ready setup.",
-          "viewingHost": "Viewing host",
-          "currentSetup": "Current",
           "hostSetupStateReady": "Ready",
           "hostSetupStateNotSetUp": "Not set up",
           "hostSetupStateSettingUp": "Setting up",
           "hostSetupStateError": "Error",
           "hostSetupStateUnsupported": "Unsupported",
-          "setupPathPending": "Path pending",
-          "openSetup": "Open",
           "removeSetup": "Remove",
           "hostSetupBlockedVersion": "Orca server version is incompatible",
           "hostSetupMissingCapability": "Update Orca on this host to set up projects",
@@ -10657,9 +10771,6 @@
           "creatingPendingSetup": "Adding...",
           "499a437335": "Identity",
           "hostSetupCheckingCapability": "Checking host capabilities",
-          "hostAvailability": "Host availability",
-          "hostAvailabilityHelp": "Add this same project on another connected host.",
-          "addToAnotherHost": "Add to another host",
           "addProjectHost": "Add project to host",
           "addProjectHostHelp": "Choose where this project should also be available.",
           "closeHostSetup": "Close",
@@ -10679,7 +10790,6 @@
           "hostStateUnknown": "Unknown",
           "nestedHostLabel": "{{value0}} via {{value1}}",
           "hostStateWorkspaceWindowClosed": "Workspace window closed",
-          "hostWorkspaceWindowClosedHelp": "The server is reachable but its Orca window is closed. Open Orca on {{value0}} to use this setup.",
           "externalWorktrees": "External worktrees",
           "externalWorktreesDescription": "Override whether worktrees created outside Orca appear for this project.",
           "externalWorktreesInherited": "Using global: {{value0}}",
@@ -10692,7 +10802,6 @@
           "04eebebbea": "Remove project",
           "38df44846b": "Default worktree base",
           "077dc18a4a": "Use global",
-          "82733ff808": "Available hosts",
           "5ff7788414": "Worktree location",
           "e856e61455": "Project icon"
         },
@@ -11164,7 +11273,6 @@
           "30255b39dc": "Task providers"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Thickness of the pane divider line.",
           "db632cb50e": "Opacity applied to panes that are not currently active.",
           "04cdf85dec": "Opacity of the terminal cursor.",
           "2de6b5a699": "Uses the blinking variant of the selected cursor shape.",
@@ -11190,7 +11298,6 @@
           "4adb9364f4": "Cursor shape",
           "4d8b35c479": "Inactive pane opacity",
           "55c3f22e7c": "Cursor opacity",
-          "835aad4f9d": "Divider thickness",
           "e4cccb139e": "Font ligatures",
           "0f6515bf50": "Terminal panes",
           "d9c0df9673": "Line height",
@@ -11312,32 +11419,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Preview {{value0}} theme",
-          "2c248fcc27": "Preview theme",
-          "f8931d407d": "Show pane divider in preview",
-          "50419052fe": "Pane divider"
+          "2c248fcc27": "Preview theme"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Controls the split divider line between panes in light mode.",
           "d56af60e6f": "Choose the theme used when Orca is in light mode.",
-          "cbe56a0f79": "Controls the split divider line between panes in dark mode.",
           "7add204bd5": "Choose the terminal theme used in dark mode.",
           "target_aria": "Terminal theme mode",
           "target_dark": "Dark",
           "target_light": "Light",
           "match_dark_mode": "Match dark mode",
-          "match_dark_mode_description": "Share the dark terminal theme and divider color in light mode.",
           "light_preview_description": "Shows the effective light terminal appearance.",
           "dark_preview_description": "Shows the effective dark terminal appearance.",
           "deleted_imported_theme": "Deleted \"{{value0}}\"",
           "undo": "Undo",
           "3ebb499929": "Dark mode preview",
-          "43afde3df7": "Light divider color",
           "2a11e028ff": "Light mode preview",
           "a39d64fe4a": "Terminal themes",
           "2318e07c68": "Theme mode",
-          "3a05b51211": "Dark divider color",
           "3d91303d0d": "Light theme",
-          "44a006ab99": "Dark theme"
+          "44a006ab99": "Dark theme",
+          "match_dark_mode_theme_description": "Share the dark terminal theme in light mode."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI magenta color",
@@ -11487,6 +11588,13 @@
             "61f7d1fcbe": "cookie",
             "37020a02c2": "console",
             "25591bf95b": "Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.",
+            "b7c2cee442": "experimental",
+            "7118d2f908": "credentials",
+            "933deaf732": "oauth",
+            "8630464352": "cli",
+            "e8e1ff3887": "gemini",
+            "bada4a3218": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google.",
+            "d819755b02": "Use Gemini CLI credentials",
             "35b461d817": "sign in",
             "f2d666a886": "optional",
             "8b06729e0f": "active",
@@ -11549,7 +11657,26 @@
             "54c541fc6e": "Codex accounts",
             "4518496456": "Active Codex account",
             "be3a748ebb": "Claude accounts",
-            "9b6ce52c36": "MiniMax usage"
+            "9b6ce52c36": "MiniMax usage",
+            "deepseek": {
+              "title": "DeepSeek API",
+              "description": "Track your DeepSeek API prepaid balance in the status bar and on mobile.",
+              "kw": {
+                "deepseek": "deepseek",
+                "dsh": "dsh",
+                "balance": "balance"
+              }
+            },
+            "copilot": {
+              "title": "GitHub Copilot usage",
+              "description": "AI credits read from your Copilot CLI sign-in on this computer.",
+              "kw": {
+                "copilot": "copilot",
+                "github": "github",
+                "aic": "aic",
+                "credits": "ai credits"
+              }
+            }
           }
         },
         "advanced": {
@@ -11813,6 +11940,7 @@
             "1b404ee6ad": "Show Orca Mobile button",
             "183e6b8ef9": "ZCode usage",
             "d408ece868": "Minimize to tray on close",
+            "585be839e9": "Gemini usage",
             "20e7d30150": "OpenCode Go usage",
             "ca64c95969": "Grok usage",
             "7f5d534f81": "Show automations button",
@@ -11830,7 +11958,22 @@
             "ba1f9d39a6": "Antigravity usage",
             "antigravityUsageDescription": "Show Antigravity subscription usage in the status bar.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "2804a920ad": "gemini",
+            "9660c5b2f1": "Show Gemini token and cost usage in the status bar.",
+            "deepseekTitle": "DeepSeek balance",
+            "deepseekDescription": "Show your DeepSeek API prepaid balance in the status bar.",
+            "deepseek": "deepseek",
+            "balance": "balance",
+            "copilot": {
+              "title": "GitHub Copilot usage",
+              "description": "Show GitHub Copilot CLI AI credits in the status bar.",
+              "kw": {
+                "copilot": "copilot",
+                "github": "github",
+                "aic": "ai credits"
+              }
+            }
           }
         },
         "auto": {
@@ -12167,6 +12310,15 @@
               "notifications": "notifications",
               "agents": "agents",
               "bots": "bots"
+            },
+            "rustTerminalHost": {
+              "title": "Rust terminal host",
+              "description": "Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.",
+              "rust": "rust",
+              "terminal": "terminal",
+              "pty": "pty",
+              "host": "host",
+              "shell": "shell"
             }
           }
         },
@@ -13084,15 +13236,12 @@
             "rows": "rows",
             "f7d56b6281": "Retained desktop terminal rows.",
             "411229c636": "light",
-            "781f49d942": "divider",
-            "77d9f9cd55": "Controls the split divider line between panes in light mode.",
             "7718d70356": "preview",
             "1dee533bd9": "Choose the theme used when Orca is in light mode.",
             "da864e6cec": "light mode",
             "f268092ee3": "Light mode can use its own terminal theme.",
             "match_dark_mode_title": "Match dark mode",
             "f785374072": "dark",
-            "9c32726f47": "Controls the split divider line between panes in dark mode.",
             "13f6310dd3": "Choose the terminal theme used in dark mode.",
             "f036794286": "active",
             "846a7a1204": "pane",
@@ -13100,8 +13249,6 @@
             "b5116e7b12": "follows",
             "f5d1e3d472": "focus",
             "17cc3ea102": "Hovering a terminal pane activates it without needing to click. Mirrors Ghostty's focus-follows-mouse setting. Selections and window switching stay safe.",
-            "f637a7dee9": "thickness",
-            "e58d4040d0": "Thickness of the pane divider line.",
             "6c4c85ba43": "dimming",
             "18dd5026c6": "Opacity applied to panes that are not currently active.",
             "d4f7d1ce5c": "Opacity of the terminal cursor.",
@@ -13207,13 +13354,10 @@
             "6e795fc619": "Inactive pane opacity",
             "bf8746544c": "Manage sessions",
             "1b00063795": "Ask before closing running terminals",
-            "9ae234eae2": "Divider thickness",
-            "88f3d1cec0": "Dark divider color",
             "e4d3288a81": "Light theme",
             "3fdccf0277": "Vertical padding",
             "651c993c32": "Font family",
-            "64f6b4fdf6": "Focus follows mouse",
-            "18a9f63aff": "Light divider color"
+            "64f6b4fdf6": "Focus follows mouse"
           },
           "windows": {
             "search": {
@@ -13429,9 +13573,6 @@
                   "793a06e899": "Re-check",
                   "1a9475dace": "Learn more",
                   "19fb419c12": "Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Public repositories are detected from their git remote. Set",
                   "0613928cb3": "Gitea status is not available in this runtime yet.",
                   "05863d2599": "Pull requests and commit statuses via the Gitea REST API.",
                   "52f75876be": "Pull requests and commit statuses for detected repositories",
@@ -14657,7 +14798,9 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "live": "Not done: terminals on this server are still running. Close them and try again.",
+            "chatsRunning": "Not done yet: chats are running on this host. Update when they finish.",
+            "chatsUncounted": "Not done yet: this host’s server can’t say whether chats are running, and updating would end them. Update when the host is idle.",
+            "live": "Not done: terminals or kept chats on this server are still active. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
@@ -14846,6 +14989,7 @@
           "add": "Add WSL distro",
           "connect": "Connect",
           "forceUpdate": "Force update",
+          "updateKeepingTerminals": "Update now (terminals keep running)",
           "turnOn": "Open Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
@@ -14865,7 +15009,8 @@
           "confirm": "Restart",
           "terminalsUnknown": "Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.",
           "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
-          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server.",
+          "keptChatsRunning": "This host still has kept chats. Close them and any running terminals, then restart Orca’s server."
         },
         "RuntimeRepairDialog": {
           "title": "Re-pair {{name}}",
@@ -15570,7 +15715,8 @@
         "accountsPaneActionErrors": {
           "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
           "codexSignInUnavailable": "Codex sign-in is temporarily unavailable. Please try again in a minute.",
-          "claudeSignInFailed": "Claude sign-in failed. Please try again."
+          "claudeSignInFailed": "Claude sign-in failed. Please try again.",
+          "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again."
         },
         "StatusBarUsageFormatSetting": {
           "reset": "Reset",
@@ -15600,6 +15746,62 @@
           "cancel": "Cancel",
           "confirm": "Remove",
           "unknownHost": "Unknown host"
+        },
+        "DeepSeekAccountsSection": {
+          "title": "DeepSeek API",
+          "subtitle": "Track your DeepSeek API prepaid balance in the status bar and on mobile.",
+          "consoleLink": "Get API key",
+          "detailsUnavailable": "DeepSeek API key details are only readable on the computer running Orca.",
+          "keyStored": "API key saved",
+          "keyStoredHelp": "Stored locally and sent only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
+          "keyStoredOnHostHelp": "Stored on {{host}} and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
+          "usingEnv": "Using DEEPSEEK_API_KEY from environment",
+          "usingEnvHelp": "Orca reads DEEPSEEK_API_KEY from this computer’s environment. Save a key below to override it.",
+          "usingEnvOnHostHelp": "Orca reads DEEPSEEK_API_KEY from {{host}}’s environment. Save a key below to override it.",
+          "notConfigured": "No DeepSeek API key linked",
+          "notConfiguredHelp": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY in your environment.",
+          "notConfiguredOnHostHelp": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on {{host}}.",
+          "refreshBalance": "Refresh balance",
+          "hostOnly": "Change the DeepSeek API key in the desktop app on the computer running Orca.",
+          "keyTitle": "API key",
+          "saved": "Saved",
+          "notSaved": "Not saved",
+          "keyPlaceholder": "Paste your DeepSeek API key (sk-...)",
+          "replace": "Replace",
+          "save": "Save",
+          "forgetKey": "Forget key",
+          "keyHelp": "Used read-only against GET api.deepseek.com/user/balance to show your remaining USD or CNY balance.",
+          "balanceTitle": "Account balance",
+          "balanceDescription": "Live prepaid balance for the linked DeepSeek API account.",
+          "keyDescription": "Paste an API key from platform.deepseek.com. Stored locally, encrypted when the OS supports it, and sent only to api.deepseek.com for balance checks.",
+          "keyOnHostDescription": "Paste an API key from platform.deepseek.com. Stored on {{host}} and sent from there only to api.deepseek.com for balance checks.",
+          "keySaved": "DeepSeek API key saved.",
+          "keySaveFailed": "DeepSeek API key update failed."
+        },
+        "CopilotAccountsSection": {
+          "source": {
+            "ghCli": "GitHub CLI",
+            "cliCache": "Copilot CLI cache"
+          },
+          "title": "GitHub Copilot",
+          "subtitle": "Shows AI credit usage for your Copilot CLI sign-in on this computer. Orca never uses or stores your GitHub token.",
+          "settingsLink": "Copilot settings",
+          "loading": "Loading…",
+          "signedIn": "Signed in",
+          "signedInFrom": "Signed in. Orca reads AI credits from {{source}}.",
+          "signedInGeneric": "Signed in via Copilot CLI on this computer.",
+          "ghMismatch": "GitHub CLI is signed in as @{{ghLogin}}; using Copilot CLI cache for @{{copilotLogin}}.",
+          "signedOut": "No GitHub Copilot CLI sign-in found on this computer",
+          "signedOutHelp": "Run copilot login in a terminal, then click Refresh usage here.",
+          "statusLoadFailed": "Unable to read Copilot CLI sign-in",
+          "refreshUsage": "Refresh usage",
+          "usageTitle": "AI credits",
+          "usageDescription": "The status bar shows your remaining AI credits. Chat and Completions appear in usage details.",
+          "aicRemaining": "AI credits remaining",
+          "resets": "Resets {{when}}",
+          "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
+          "usageLabel": "Usage",
+          "noAllowance": "Copilot reported no AI credit allowance for this account."
         }
       },
       "right": {
@@ -15666,8 +15868,7 @@
             "stopGeneratingDetails": "Stop"
           },
           "FileExplorer": {
-            "79b1537dd3": "Select a workspace to browse files",
-            "2f4483d6c4": "No files match this filter"
+            "79b1537dd3": "Select a workspace to browse files"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "New Folder",
@@ -15710,7 +15911,6 @@
             "31b4c3195d": "More Explorer Actions",
             "d95e30fe28": "Refresh Explorer",
             "6026b16950": "Collapse All",
-            "c1f3f3ec70": "Search file contents",
             "openInApp": "Open in {{app}}"
           },
           "FileExplorerTreeStatus": {
@@ -15823,17 +16023,6 @@
             "localPortInUse": "Port {{port}} is already in use. Choose a different local port.",
             "localPortRequiresPrivileges": "Port {{port}} requires elevated privileges. Use a local port ≥ 1024."
           },
-          "Search": {
-            "1abfb25a66": "Type to search in files",
-            "d56d140747": "Press Enter to search",
-            "98c8435e36": "Select a workspace to search",
-            "dcc294f28d": "(results truncated)",
-            "resultsInFiles": "{{results}} in {{files}}",
-            "resultCount_one": "{{count}} result",
-            "resultCount_other": "{{count}} results",
-            "fileCount_one": "{{count}} file",
-            "fileCount_other": "{{count}} files"
-          },
           "SearchFilters": {
             "01e4671ccf": "e.g. *.min.js, dist/**",
             "0a6412a895": "files to exclude",
@@ -15841,10 +16030,10 @@
             "a69ee1bd0e": "files to include"
           },
           "SearchHeader": {
+            "693cbeadd0": "Search",
             "6234a5ef85": "Use Regular Expression",
             "4567e6e0b6": "Match Whole Word",
-            "464ae3974f": "Match Case",
-            "693cbeadd0": "Search"
+            "464ae3974f": "Match Case"
           },
           "SearchQueryRow": {
             "queryLabel": "Search files",
@@ -16988,16 +17177,6 @@
             "remoteDescription": "\"{{value0}}\" will be deleted from {{value2}}. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
             "confirm": "Delete"
           },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "Find files",
-            "4d5a6b2a49": "Clear file filter",
-            "7a9fb1e6aa": "Contents"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "Names",
-            "b3c8f1a902": "Filter files by name",
-            "f8a2c4d1e0": "Explorer search mode"
-          },
           "GitHistoryCommitFiles": {
             "b2c3d4e5f6": "No file changes in this commit"
           },
@@ -17372,7 +17551,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS Option key",
           "6c51398942": "Mouse",
-          "8ca01945f2": "Dividers",
           "b3a99a2d29": "Window",
           "86c0f1caa2": "Padding",
           "06a24f4f2d": "Colors",
@@ -17729,6 +17907,33 @@
         },
         "relayClockSkewMessage": {
           "message": "Your computer's clock is off by about {{seconds}} seconds. Turn on automatic time, then retry."
+        },
+        "DesktopPairingNotificationToast": {
+          "dismiss": "Dismiss",
+          "revokedTitle": "Access revoked",
+          "revokedOfferBody": "This pairing link can no longer be used.",
+          "revokedDeviceBody": "{{deviceName}} has been disconnected and can no longer connect.",
+          "cliMobileTitle": "Mobile pairing link created",
+          "cliRuntimeTitle": "Remote access link created",
+          "pairedMobileTitle": "Phone paired",
+          "pairedRuntimeTitle": "Remote client paired",
+          "cliBadge": "CLI",
+          "localBadge": "This computer",
+          "relayBadge": "Relay",
+          "cliBody": "Created from the command line on this computer. Revoke it if you did not run <code>orca pair</code>.",
+          "pairedLoopbackBody": "{{deviceName}} connected from this computer. Revoke access if you did not expect this.",
+          "pairedPublicBody": "{{deviceName}} connected from an external network. Revoke access if you did not expect this.",
+          "pairedRelayBody": "{{deviceName}} connected via Orca Relay.",
+          "pairedLocalNetworkBody": "{{deviceName}} connected on your local network.",
+          "revokeError": "Could not revoke access. Open Settings to review connected devices.",
+          "manage": "Manage",
+          "revoking": "Revoking…",
+          "revoke": "Revoke",
+          "publicBadge": "External network",
+          "defaultDeviceName": "A device",
+          "tailnetBadge": "Tailnet",
+          "pairedTailnetBody": "{{deviceName}} connected over Tailnet.",
+          "okay": "Okay"
         }
       },
       "gitlab": {
@@ -19282,7 +19487,8 @@
           "dispatchedAgents_one": "{{agentType}} - dispatched {{count}} agent",
           "dispatchedAgents_other": "{{agentType}} - dispatched {{count}} agents",
           "startedAgo": "started {{time}}",
-          "doneAgo": "done {{time}}"
+          "doneAgo": "done {{time}}",
+          "noUpdateIn": "No update in {{duration}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "interrupted",
@@ -20272,6 +20478,7 @@
           "orphanEntryLabel": "Unassigned legacy automations"
         },
         "automationPageParts": {
+          "nextRunDue": "Due",
           "never": "Never",
           "now": "now",
           "runStatusPending": "Queued",
@@ -20951,6 +21158,7 @@
           "openSettings": "Open Artifacts settings",
           "sharing": "Sharing…",
           "sharePublicLink": "Generate link",
+          "shareAnyway": "Share anyway",
           "publishedDescription": "Anyone with this link can view the shared file.",
           "checkingLink": "Checking for an existing link…",
           "checkFailed": "Could not check for an existing link.",
@@ -21032,9 +21240,8 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "Parent worktree",
-        "noParent": "No parent",
-        "description": "Nests this workspace under another in the sidebar. Does not change the base branch.",
+        "nestUnder": "Nest under",
+        "none": "None",
         "searchPlaceholder": "Search workspaces...",
         "noMatches": "No matches."
       },
@@ -21150,6 +21357,9 @@
           "accounts": {
             "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Orca.",
             "claudeWslDefaultUnavailable": "Switching a WSL lane back to the system default is only available in the desktop app."
+          },
+          "copilotAccounts": {
+            "hostOnly": "Copilot CLI sign-in details are only readable on the computer running Orca."
           }
         }
       },
@@ -21740,6 +21950,7 @@
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
+        "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -21895,6 +22106,7 @@
         "messageTooLarge": "It is over the 256 KB limit for one message.",
         "shortenMessage": "Shorten or split it, then send it again.",
         "optionRejected": "The agent didn't accept this setting.",
+        "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
         "goalsUnsupported": "This agent doesn't support goals.",
         "goalsDisabled": "Goals are turned off in this agent's config, so the goal wasn't changed.",
         "agentRefused": "The agent turned this down.",
@@ -21963,6 +22175,7 @@
       "notices": {
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
+        "idleCompaction": "Context compacted while idle",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -22002,7 +22215,10 @@
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
-        "harnessSwitched": "Switched from {{from}} to {{to}}"
+        "harnessSwitched": "Switched from {{from}} to {{to}}",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "from {{before}} tokens",
+        "compactionTokensAfter": "now {{after}} tokens"
       },
       "composer": {
         "send": "Send",
@@ -22082,6 +22298,8 @@
         "chooseInAgentPicker": "Choose in agent picker…",
         "searchModels": "Search models…",
         "noModelsMatch": "No models match your search.",
+        "noEffortLevels": "No effort levels",
+        "notSet": "Not set",
         "toggleOption": "Toggle {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Sent to the agent — not confirmed",
@@ -22159,7 +22377,15 @@
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
-        "signInForModels": "Sign in to see the models you can use."
+        "signInForModels": "Sign in to see the models you can use.",
+        "convertingImage": "Converting {{name}} to JPEG…",
+        "imageConversionFailed": "Couldn't convert {{files}} to JPEG, so it attached as a file. The image may be damaged.",
+        "conversionHoldsSend": "Send waits while {{name}} converts to JPEG.",
+        "imageConversionPages": "{{files}} has several pages, so it attached as a file instead of one JPEG.",
+        "codeLanguageSearch": "Language",
+        "codeLanguageNone": "No language found",
+        "codeLanguagePlain": "Plain text",
+        "codeLanguagePick": "Code block language"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -22266,6 +22492,7 @@
         "responding": "Agent is responding",
         "working": "Working…",
         "stopping": "Stopping…",
+        "waitingFor": "Waiting for {{agent}}…",
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
@@ -22273,7 +22500,8 @@
         "workedFor": "Worked for {{value0}}",
         "interruptedAfter": "Interrupted after {{value0}}",
         "failedAfter": "Failed after {{value0}}",
-        "toggleDetails": "Toggle turn details"
+        "toggleDetails": "Toggle turn details",
+        "compacting": "Compacting context…"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",
@@ -22420,7 +22648,11 @@
         "nextQuestion": "Next question",
         "back": "Back",
         "skipAndSubmit": "Skip and submit",
-        "questionStepLabel": "{{value0}}, {{value1}} of {{value2}}"
+        "questionStepLabel": "{{value0}}, {{value1}} of {{value2}}",
+        "attach": "Attach files",
+        "tooManyAttachments": "An answer takes up to {{count}} files.",
+        "noAttachments": "This question takes a choice only, so files cannot go with it.",
+        "attachFolded": "Open the question to attach files to its answer."
       },
       "ask": {
         "awaiting": "Awaiting user input:",
@@ -22439,6 +22671,13 @@
         "reasonSentAsMessage": "Reason, sent as a message",
         "needsAccess": "Needs access to",
         "needsNewerOrca": "This request needs a newer version of Orca.",
+        "denyAndSend": "Deny and send",
+        "sendAndKeepPlanning": "Send and keep planning",
+        "declineWords": "Or tell {{agent}} what to do instead…",
+        "declineWordsPlan": "Or tell {{agent}} what to change…",
+        "cancelWords": "Cancel",
+        "cancelWordsLabel": "Cancel note",
+        "escKey": "Esc",
         "folderTrust": {
           "title": "Trust this folder?",
           "hint": "The agent asks before it can read, edit and run files in this folder.",
@@ -22559,7 +22798,23 @@
         "confirmation": "Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.",
         "confirm": "Rewind",
         "cancel": "Cancel",
-        "action": "Rewind to here"
+        "action": "Rewind to here",
+        "confirmationBase": "Discard this message and everything after it. The message returns to the composer so you can edit and resend it.",
+        "confirmWithFiles": "Rewind chat & files",
+        "restoreFilesLabel": "Also rewind workspace files",
+        "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
+        "checkingSnapshot": "Checking file snapshot...",
+        "checkpointUnavailable": "The file snapshot for this message is no longer available. Nothing was changed.",
+        "workspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.",
+        "gitIndexLocked": "Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.",
+        "fileRestoreFailed": "Orca could not restore the workspace files for this message. Nothing was changed.",
+        "unavailableNonGit": "This folder is not a Git repository.",
+        "unavailableWorkspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files.",
+        "unavailableCaptureFailed": "The file snapshot for this message could not be saved.",
+        "unavailableNoCheckpoint": "No file snapshot was saved for this message.",
+        "unavailableExpired": "The file snapshot for this message is no longer available.",
+        "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
+        "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
       },
       "drop": {
         "messageTitle": "Drop to attach to this message",
@@ -22648,6 +22903,7 @@
       },
       "contextUsage": {
         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
+        "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
         "deferredNote": "Loaded on demand. Not counted in the used total."
@@ -22663,17 +22919,25 @@
       "editDeliveryNotice": "Edit",
       "addSelectionToChat": "Add to chat",
       "messageNotSent": "Message not sent",
-      "messageSending": "Sending…",
       "userMessage": {
         "showFull": "Show full message",
         "showLess": "Show less"
       },
       "visualUnavailable": "Visualization unavailable",
+      "visualImageNotFound": "Image not found",
+      "visualImageNotAnImage": "Not an image file",
+      "visualImageTooLarge": "Image too large",
+      "visualImageUnavailable": "Image unavailable",
+      "visualShareImagesLeftOut": "Some images can’t go in the shared copy and will show as placeholders: {{names}}",
       "visualLoading": "Loading visualization",
       "visualOpenInNewTab": "Open in new tab",
+      "promptSuggestion": {
+        "accept": "Accept suggestion"
+      },
       "queuedMessages": {
         "steer": "Steer",
         "send": "Send",
+        "sendAll": "Send all",
         "steerHint": "Send now, while the agent keeps working",
         "interrupt": "Interrupt & send",
         "interruptHint": "Stop the agent's current turn and send this message now",
@@ -22712,7 +22976,9 @@
         "couldNotSend": "Couldn't send",
         "retry": "Retry",
         "showLessRows": "Show less",
-        "moreRows": "+{{value0}} more"
+        "moreRows": "+{{value0}} more",
+        "tooLongToSave": "Too long to save. Shorten it.",
+        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote."
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
@@ -23167,7 +23433,9 @@
         "runsOnLike": "Runs on {{agent}}, like {{bot}}",
         "asksFor": "Asks for {{agent}}",
         "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
-        "agentOff": "Off in Agent settings"
+        "agentOff": "Off in Agent settings",
+        "pairedComputer": "Paired computer",
+        "recover": "Check creation"
       },
       "usage": {
         "description": "Show usage for this chat’s Codex account",
@@ -23292,9 +23560,6 @@
         "finished": "Sign-in finished",
         "finishedWith": "Sign-in finished · {{message}}"
       },
-      "attachment": {
-        "preview": "Preview attachment"
-      },
       "offerCard": {
         "notNow": "Not now",
         "dismiss": "Dismiss",
@@ -23306,7 +23571,13 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "reviewChanges_one": "Review {{count}} change",
-        "reviewChanges_other": "Review {{count}} changes"
+        "reviewChanges_other": "Review {{count}} changes",
+        "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
+        "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
+      },
+      "lookAround": {
+        "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+        "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
       },
       "tookOver": "Took over {{workspace}}",
       "memoryUpdated": {
@@ -23495,6 +23766,8 @@
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity signs in with {{method}}. Change",
+        "verifyGoogleAccount": "Verify Google account",
+        "googleVerificationHelp": "Google verification help",
         "chipTitle": "Antigravity signs in with {{method}}",
         "menuTitle": "Antigravity signs in with",
         "detected": "Detected",
@@ -23539,7 +23812,10 @@
         "once": "Allow once",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "titlePills": "<from>{{from}}</from> wants to message <to>{{to}}</to> on this computer"
+        "allow": "Allow",
+        "notNow": "Not now",
+        "serverTitle": "Let agents on {{server}} message bots here?",
+        "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
       },
       "clientAsk": {
         "declined": "Declined",
@@ -23637,7 +23913,10 @@
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
-        "untitledChat": "Untitled chat"
+        "untitledChat": "Untitled chat",
+        "runningSection": "Running",
+        "questionsLabel": "{{count}} open questions: {{question}}",
+        "questionsAndWorkersLabel": "{{count}} open questions: {{question}}, {{workers}}"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -23650,10 +23929,54 @@
         "sampleNote": "Starts a real run",
         "send": "Send"
       },
+      "reply": {
+        "showOriginal": "Show the original message",
+        "originalUnavailable": "Message unavailable",
+        "cancel": "Cancel reply",
+        "replyingToLabel": "Replying to {{name}}",
+        "action": "Reply",
+        "repliedTo": "Replied to {{name}}",
+        "repliedToYou": "Replied to your message",
+        "agentFallback": "Agent",
+        "cancelled": "Reply cancelled",
+        "replyingToName": "Replying to <name>{{name}}</name>",
+        "replyingToYouLabel": "Replying to your message",
+        "replyingToYouName": "Replying to <name>your message</name>"
+      },
       "harnessSwitch": {
         "switchTo": "Switch to {{agent}}",
-        "pendingNextTurn": "Switches to {{agent}} for your next message",
-        "failed": "Could not switch agent"
+        "pendingNextTurn": "Switches to {{agent}} for your next message"
+      },
+      "sharedHeld": {
+        "waiting": "Waiting for {{owner}}’s computer",
+        "notSent": "Not sent",
+        "sendAgain": "Send again",
+        "notHeld": "Couldn’t send it again"
+      },
+      "attachment": {
+        "preview": "Preview attachment"
+      },
+      "botQuestions": {
+        "pager": "Question pager",
+        "previous": "Previous question",
+        "next": "Next question"
+      },
+      "botFold": {
+        "count": "{{count}} updates",
+        "memoryUpdated": "Memory updated",
+        "toolAdded": "Tool added",
+        "importDone": "Import finished",
+        "ran": "Ran",
+        "automationCreated": "Automation created",
+        "automationUpdated": "Automation updated",
+        "waitOver": "Wait over"
+      },
+      "attachmentPreview": {
+        "tooLarge": "This file is too large to preview.",
+        "loadFailed": "Couldn't load this attachment.",
+        "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
+        "loadingProgress": "{{loaded}} of {{total}}",
+        "loading": "Loading attachment…"
       }
     },
     "tab": {
@@ -23893,7 +24216,9 @@
           "multipleErrorsCount_one": "Could not check {{count}} repository ({{names}}). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsCount_other": "Could not check {{count}} repositories ({{names}}). Some workspaces may be missing. Refresh to try again.",
           "readyCount_one": "{{count}} workspace found.",
-          "readyCount_other": "{{count}} workspaces found."
+          "readyCount_other": "{{count}} workspaces found.",
+          "pairedServerDisconnected": "The paired Orca server is disconnected.",
+          "pairedScanStreamClosed": "Workspace cleanup scan stream closed"
         },
         "relativeTime": {
           "never": "Never",
@@ -24198,6 +24523,12 @@
         "idleStopSearchIdle": "idle",
         "idleStopSearchTimeout": "timeout",
         "idleStopSearchKeepAlive": "keep alive",
+        "idleCompactionTitle": "Compact idle Claude chats",
+        "idleCompactionCopy": "When a Claude chat over 200k tokens sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal.",
+        "idleCompactionSearchCompact": "compact",
+        "idleCompactionSearchCache": "cache",
+        "idleCompactionSearchUsage": "usage",
+        "idleCompactionToggleLabel": "Toggle compacting idle Claude chats",
         "idleStopNever": "Never",
         "openedPullRequestsTitle": "Opened pull requests",
         "openedPullRequestsCopy": "Shows the pull requests each turn opened, with titles and line counts, below the reply.",
@@ -24220,7 +24551,11 @@
         "composerDetailsSearchComposer": "composer",
         "composerDetailsSearchRow": "bottom row",
         "composerDetailsSearchBranch": "branch",
-        "composerDetailsSearchFolder": "folder"
+        "composerDetailsSearchFolder": "folder",
+        "composerMarkdownTitle": "Format Markdown as you type",
+        "composerMarkdownCopy": "Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.",
+        "composerMarkdownSearchMarkdown": "markdown",
+        "composerMarkdownSearchRichText": "rich text"
       },
       "voice": {
         "dictationLanguage": {
@@ -24738,7 +25073,8 @@
       "hostScope": {
         "loadFailed": "Could not load settings for this host.",
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
-        "updateFailed": "Couldn't update the setting on {{host}}."
+        "updateFailed": "Couldn't update the setting on {{host}}.",
+        "thisComputer": "This computer"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"
@@ -24954,6 +25290,11 @@
           "bodyWithoutShortcut": "Click this button, or {{modifier}}-click any project header.",
           "action": "Got it"
         }
+      },
+      "clientHostedBrowser": {
+        "intro": {
+          "teammateBody": "Remote browser tabs now render on this device. Localhost pages go through the shared host; other sites load from your network."
+        }
       }
     },
     "tabGroup": {
@@ -24982,6 +25323,7 @@
       "markdownOpenFailed": "Failed to open markdown file.",
       "fileDuplicateFailed": "Failed to duplicate '{{name}}'.",
       "fileCreateFailed": "Failed to create '{{name}}'.",
+      "undoCreateKeptContent": "'{{name}}' has content added after it was created, so Undo kept it.",
       "fileMoveFailed": "Failed to move '{{name}}'.",
       "fileRenameFailed": "Failed to rename '{{name}}'.",
       "worktreeCreateFailed": "Failed to create worktree.",
@@ -25878,6 +26220,8 @@
       "transcriptTooLarge": "A {{label}} conversation is too large to load in Session History. Try resuming it in {{label}} directly.",
       "openCodeScannerUnavailable": "OpenCode history was skipped because its background scanner could not start; the app remains responsive.",
       "openCodeScanIncomplete": "OpenCode history scan did not complete: {{detail}}",
+      "orcaJournalScannerUnavailable": "Orca chat history was skipped because its scanner could not start.",
+      "orcaJournalScanIncomplete": "Orca chat history scan incomplete: {{detail}}",
       "openCodeWslReaderPreparing": "Preparing the WSL SQLite reader. Refresh Vault after setup finishes.",
       "openCodeWslReaderNotPrepared": "The WSL SQLite reader is not prepared. Refresh Vault to retry.",
       "openCodeDatabaseBusy": "{{label}} is writing to {{name}} right now, so its history was skipped. It is read again on the next refresh.",
@@ -26047,20 +26391,44 @@
       "label": "Explorer root",
       "full": "Repository root",
       "back": "Back to {{path}}",
-      "searchScope": "Search scope: workspace files",
       "retry": "Retry",
       "sparseStatus": "Sparse checkout",
       "scopeDetails": "About sparse checkout scope",
       "scopeExplanation": "The folder picker changes what you see, not which files are checked out. Repository root includes the checked-out root and ancestor files.",
-      "searchExplanation": "Names filters the folder you are viewing. Contents searches across the workspace. Files omitted by sparse checkout are not searched.",
-      "findInFolder": "Find in {{path}}",
       "folderLoadError": "Could not load this folder:",
-      "emptyFolder": "No files in this folder"
+      "emptyFolder": "No files in this folder",
+      "combinedSearchExplanation": "Search covers files present on disk."
     },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",
       "description": "This cannot be undone."
+    },
+    "combinedSearch": {
+      "files": "Files",
+      "filesIn": "Files in {{path}}",
+      "text": "Text",
+      "textInWorkspace": "Text in workspace",
+      "showAll": "Show all {{count}}",
+      "noResults": "No results",
+      "refine": "Too many matches",
+      "searching": "Searching…",
+      "noFiles": "No files",
+      "noMatches": "No matches",
+      "textMatchCountTruncated": "{{count}}+ text matches",
+      "textMatchCount_one": "{{count}} text match",
+      "textMatchCount_other": "{{count}} text matches",
+      "searchTextFor": "Search text for \"{{query}}\"",
+      "searchFailed": "Search failed",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} match, collapsed",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} matches, collapsed",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, collapsed",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, collapsed",
+      "fileOptionExpanded_one": "{{name}}, {{count}} match, expanded",
+      "fileOptionExpanded_other": "{{name}}, {{count}} matches, expanded",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, expanded",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
+      "matchOption": "Line {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -26082,6 +26450,7 @@
     "pathInstructions": "Pick folders from the repository, or type any repo-relative path.",
     "retryLoad": "Retry loading presets",
     "fullCheckout": "Full checkout",
+    "fullShort": "Full",
     "checkoutPreset": "Checkout preset",
     "search": "Find a preset…",
     "noMatches": "No matching presets.",
@@ -26375,6 +26744,12 @@
       "unsupportedHost": "Update Orca on {{host}} to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
+    "order": {
+      "handle": "Reorder {{account}}",
+      "moveDown": "Move down",
+      "moveUp": "Move up",
+      "saveFailed": "Could not save account order"
+    },
     "search": {
       "placeholder": "Search accounts…",
       "ariaLabel": "Search accounts",
@@ -26383,6 +26758,10 @@
       "matchCount": "{{value0}} of {{value1}}",
       "clear": "Clear search",
       "clearButton": "Clear"
+    },
+    "automaticSwitch": {
+      "saveFailed": "Could not save automatic account switching",
+      "title": "Switch accounts automatically"
     }
   },
   "fileSearch": {
@@ -26393,7 +26772,11 @@
       "includeSummary": "Include: {{patterns}}",
       "excludeSummary": "Exclude: {{patterns}}"
     },
-    "noResults": "No results. Try another search or adjust your filters."
+    "unavailable": "Not available here",
+    "includePatternTooLong": "Include pattern is too long",
+    "excludePatternTooLong": "Exclude pattern is too long",
+    "textTooLong": "Search text is too long",
+    "textTimedOut": "Search timed out"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Could not save deletion preference",
@@ -26402,7 +26785,8 @@
     "moreActions": "More force delete options",
     "moreBranchActions": "More branch delete options",
     "alwaysForceDeleteBranches": "Always delete preserved branches",
-    "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions."
+    "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions.",
+    "preservedBranchDescription": "Git couldn't safely delete it."
   },
   "worktree": {
     "setupTrust": {
@@ -26448,7 +26832,6 @@
         "localOnlyOnly": "Local-only files will be deleted",
         "uncommittedShort": "{{count}} uncommitted",
         "uncountedShort": "Uncommitted",
-        "unsavedShort": "{{count}} unsaved",
         "uncommittedPlusShort_one": "{{count}}+ uncommitted",
         "uncommittedPlusShort_other": "{{count}}+ uncommitted",
         "uncommittedPlusShort": "{{count}}+ uncommitted"
@@ -26474,6 +26857,7 @@
       "keepChildren": "Keep children",
       "forceReason": {
         "runningAgentSession": "Couldn't delete because an agent session is still running.",
+        "runningAgentSessionUnconfirmed": "Couldn't confirm all agent sessions have closed.",
         "unstoppedPty": "Couldn't delete because a terminal process is still running.",
         "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.",
         "orphanDirectory": "Workspace folder remains on disk without Git registration.",
@@ -26752,6 +27136,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "No update yet"
+    },
     "installOnQuit": {
       "title": "Update ready to install",
       "summary": "Quit Orca. Reopen after installation.",
@@ -26795,6 +27182,7 @@
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
+      "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
       "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
@@ -27260,15 +27648,16 @@
       "browser": "Browser",
       "agents": "Agents",
       "otherTerminals": "Other terminals",
-      "privateBytes": "Committed by Orca, browser, agents and terminals"
+      "privateBytes": "Committed by Orca, browser, agents and terminals",
+      "teammates": "Teammates"
     },
     "chatRow": {
       "tooltip": "{{agent}} chat, including the processes running under it"
     },
     "browserProcesses": "Browser tabs",
     "sharedAgentProcesses": "Shared agent processes",
-    "moreActions": "More actions",
     "homeFolder": "Home folder",
+    "moreActions": "More actions",
     "stale": "Stale",
     "restartLocalMenu": "Restart local daemon…",
     "noWorkspacesRunning": "No workspaces or agents running",
@@ -27276,7 +27665,14 @@
     "terminalsWithNoTab_other": "{{count}} terminals with no tab",
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
-    "killAllSessionsMenu": "Kill all sessions…"
+    "killAllSessionsMenu": "Kill all sessions…",
+    "memoryUnavailable": "Memory unavailable",
+    "terminalsNotMeasured_one": "{{count}} terminal not measured",
+    "terminalsNotMeasured_other": "{{count}} terminals not measured",
+    "unmeasuredTerminals": "Unmeasured terminals",
+    "sharedWithTeammates": "Shared with teammates",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone."
   },
   "browserExtensions": {
     "permission": {
@@ -27339,6 +27735,18 @@
     },
     "messageTime": {
       "yesterday": "Yesterday {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode tags",
+        "zeroWidth": "zero-width characters",
+        "direction": "text direction controls",
+        "variationSelector": "stray variation selectors",
+        "control": "control characters",
+        "other": "other invisible characters"
+      },
+      "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
     }
   },
   "quitAndStopAllSessions": {
@@ -27880,6 +28288,8 @@
     "chatChoicesNote": "{{agent}} model or effort choices without a CLI flag apply to chats.",
     "composedChoicesNote": "{{agent}} effort and speed choices are included in the model argument.",
     "searchAgentModels": "Search {{agent}} models…",
+    "searchAllModelsAndAgents": "Search all models and agents",
+    "searchAllModelsAndAgentsPlaceholder": "Search all agents & models…",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
     "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",
@@ -28049,7 +28459,13 @@
         "linearTeam": "{{count}} Linear teams",
         "people": "{{count}} people",
         "linearProject_one": "a Linear project",
-        "linearProject_other": "{{count}} Linear projects"
+        "linearProject_other": "{{count}} Linear projects",
+        "slackWorkspace_one": "a Slack workspace",
+        "slackWorkspace_other": "{{count}} Slack workspaces",
+        "githubAccount_one": "a GitHub account",
+        "githubAccount_other": "{{count}} GitHub accounts",
+        "linearWorkspace_one": "a Linear workspace",
+        "linearWorkspace_other": "{{count}} Linear workspaces"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
@@ -28403,6 +28819,16 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "connectorBrowser": {
+      "openIn": "Open in…",
+      "regularBrowser": "Regular browser on this computer",
+      "regularSignIn": "{{service}} sign-in in your regular browser.",
+      "defaultBrowser": "Default",
+      "localOrcaBrowser": "Orca browser on this computer",
+      "localOrcaSignIn": "{{service}} sign-in in Orca on this computer.",
+      "pairedOrcaBrowser": "Orca browser on {{host}}",
+      "pairedOrcaSignIn": "{{service}} sign-in in Orca for {{host}}."
+    },
     "row": {
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
@@ -28424,8 +28850,11 @@
       "waitingForUntil": "Waiting for {{label}} · until {{time}}",
       "waitingCount": "Waiting on {{count}} events",
       "settings": "Bot settings…",
+      "share": "Share…",
       "disconnected": "Disconnected",
-      "runsOn": "Runs on {{host}}"
+      "connecting": "Connecting…",
+      "runsOn": "Runs on {{host}}",
+      "permissionNeeded": "Permission needed"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -28470,7 +28899,7 @@
       "colorSlate": "Slate",
       "colorGraphite": "Graphite",
       "colorInk": "Ink",
-      "computer": "Computer",
+      "computer": "Host",
       "computerAccountHint": "Where the bot runs, signed in to Orca as {{account}}.",
       "useChatDefaults": "Use chat defaults",
       "chatDefault": "Chat default",
@@ -28550,7 +28979,9 @@
       "wslWaking": "Waking {{distro}}…",
       "hostWaking": "Waking…",
       "agentAsked": "{{bot}} asked for {{agent}}.",
-      "agentAskedUnavailable": "{{bot}} asked for {{agent}}, which this computer can’t run."
+      "agentAskedUnavailable": "{{bot}} asked for {{agent}}, which this computer can’t run.",
+      "offerUnavailable": "Can’t accept the offer on {{host}}. Check its name, agent and account there.",
+      "staysBehind": "Stay on the proposing host"
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",
@@ -28670,7 +29101,9 @@
         "notInstalled": "Add this bot to Slack first.",
         "signedOut": "Sign in to Orca Cloud to connect Slack.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
-        "handOffExpired": "That hand-off expired or was already used. Try again."
+        "handOffExpired": "That hand-off expired or was already used. Try again.",
+        "tripExpired": "Slack didn’t finish. A newer sign-in may have replaced it. Start again.",
+        "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one."
       },
       "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
       "handOff": {
@@ -28744,6 +29177,9 @@
         "otherDevice": "Approve on another device",
         "linkLabel": "Slack approval link",
         "copied": "Copied"
+      },
+      "connect": {
+        "linked": "Slack linked."
       }
     },
     "whoCanAsk": {
@@ -28867,7 +29303,7 @@
       "emptySubtitle": "Ask {{name}} anything. It remembers what matters across chats.",
       "nothingToReport": "Nothing to report",
       "mentionPaused": "Paused",
-      "mentionPlaceholder": "Ask anything, @ to mention bots or files, / for commands",
+      "mentionPlaceholder": "Ask anything, @ or /",
       "mentionLabel": "Mentioned bot: {{name}}",
       "mentionMissing": "This bot no longer exists; this message won't reach it",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -30557,6 +30993,7 @@
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
       "sortSmartDescription": "Bots that need you, then most recent activity.",
       "hidePaused": "Hide paused bots",
+      "hideShared": "Hide shared agents",
       "hideSleepingBots": "Hide sleeping bots",
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
       "hideSleepingWorkers": "Hide sleeping workers",
@@ -30565,6 +31002,7 @@
     },
     "share": {
       "shareBot": "Share bot…",
+      "shareCopy": "Send a copy…",
       "none": "None",
       "noPurpose": "No purpose yet",
       "updatedAt": "Updated {{date}}",
@@ -30682,7 +31120,8 @@
         "off": "Off",
         "suggested": "Suggested · {{when}}",
         "contact": "Let it contact {{host}}",
-        "files": "{{count}} files",
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files",
         "flagLine": "{{flag}}, line {{line}}",
         "byline": "{{who}} · {{date}} · Not reviewed",
         "someone": "Someone",
@@ -30693,7 +31132,8 @@
       "copy": {
         "sharedBy": "Shared by {{who}}",
         "viewOriginal": "View original",
-        "originalGone": "No longer available"
+        "originalGone": "No longer available",
+        "copiedFrom": "Copied from {{who}}"
       },
       "error": {
         "blocked": "A secret was found in what would be shared. Remove it, then try again.",
@@ -30706,7 +31146,22 @@
         "avatarRefused": "Orca Cloud refused the bot's picture. Pick another picture, then try again.",
         "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again."
       },
-      "duplicateSkill": "Same name, in {{folder}} · not shared"
+      "duplicateSkill": "Same name, in {{folder}} · not shared",
+      "sharedBy": "Shared by {{name}}",
+      "sharedWith": "Shared with {{names}}",
+      "ownersComputer": "{{name}}’s computer",
+      "requestFailed": "Couldn’t answer the request. Try again.",
+      "accept": "Accept",
+      "decline": "Decline",
+      "invite": {
+        "invitedYou": "{{owner}} invited you",
+        "view": "View invite",
+        "sharedWithYou": "{{owner}} shared it with you",
+        "uses": "Uses",
+        "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
+        "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
+        "pausesThere": "It pauses while that computer is off."
+      }
     },
     "apps": {
       "close": "Close",
@@ -30909,7 +31364,8 @@
       "permissionTool": "Permission · {{tool}}",
       "whereItRuns": "{{need}} · open it where it runs",
       "pairedAsk": "{{from}} wants to message {{name}}",
-      "pairedAskDetail": "Permission · Message {{name}}"
+      "pairedAskThisServer": "this server",
+      "pairedServerAccess": "Let agents on {{server}} message bots here?"
     },
     "upcoming": {
       "empty": "Ask {{name}} in chat to run something on a schedule or when something happens.",
@@ -30988,7 +31444,6 @@
       "section": "Bots",
       "upNext_one": "{{count}} new suggestion",
       "upNext_other": "{{count}} new suggestions",
-      "placeholder": "Search bots, chats, terminals, workspaces, tasks, settings, and actions...",
       "description": "Search bots, chats, terminals, workspaces, tasks, settings, and actions",
       "scopedPlaceholder": "Search bots...",
       "scopedLabel": "Search bots",
@@ -31093,7 +31548,6 @@
       "cantReachHost": "Can't reach {{host}}",
       "statusUnknown": "Status unknown",
       "onHost": "on {{host}}",
-      "new": "New chat",
       "title": "Chats",
       "search": "Search chats and workers",
       "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",
@@ -31118,7 +31572,18 @@
       "open": "Open",
       "actions": "Chat actions",
       "needsYouCount": "{{count}} needs you",
-      "hideOlder": "Hide older"
+      "personHome": "{{name}}’s Home",
+      "hideOlder": "Hide older",
+      "noMessages": "No messages yet",
+      "searchPerson": "Search {{name}}'s chats",
+      "searchOwn": "Search your chats",
+      "noneFromPerson": "No chats from {{name}}.",
+      "noneFromYou": "No chats from you.",
+      "filter": {
+        "label": "Filter by person",
+        "you": "You",
+        "everyone": "Everyone"
+      }
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
@@ -31144,6 +31609,8 @@
     "tabs": {
       "homeDetail": "Home: the bot's main chat. Its memory, automations and requests from others land here.",
       "sideDetail": "Side chat: a separate topic with this bot.",
+      "teammateHomeDetail": "Home: your main chat with this agent. Your requests and its replies to you land here.",
+      "personHomeDetail": "{{name}}’s Home: their main chat with this agent.",
       "homeBanner": "Open {{name}}'s page",
       "homeTitle": "Home"
     },
@@ -31222,6 +31689,7 @@
         "workerFinished": "Worker finished:",
         "anotherAgent": "Another agent",
         "workerStarted": "Worker started:",
+        "startedAfterActor": "started:",
         "you": "You",
         "snoozed": "snoozed this until {{when}}",
         "snoozedBare": "snoozed this",
@@ -31235,7 +31703,9 @@
         "waitExpired": "Wait {{name}} expired without waking",
         "waitCancelled": "Wait {{name}} was cancelled",
         "openChat": "Open chat",
-        "onPr": "on PR #{{number}}"
+        "onPr": "on PR #{{number}}",
+        "reassignedFrom": "reassigned this from {{from}} to",
+        "reassignedTo": "reassigned this to"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",
@@ -31307,20 +31777,23 @@
         "filtered": "No items match.",
         "needsYou": "Nothing needs you.",
         "title": "No items yet",
-        "short": "No items yet. When {{bot}} takes something on, it shows up here."
+        "short": "No items yet. When {{bot}} takes something on, it shows up here.",
+        "person": "No items from {{name}}."
       },
       "field": {
         "chat": "Chat",
         "description": "description",
         "doneMeans": "Done means",
         "doneMeansLower": "done means",
-        "title": "title"
+        "title": "title",
+        "assignee": "Assignee"
       },
       "filter": {
         "clearAll": "Clear filters",
         "label": "Filter items",
         "needsYou": "Needs you only",
-        "remove": "Remove filter {{name}}"
+        "remove": "Remove filter {{name}}",
+        "owner": "Owner"
       },
       "group": {
         "closed": "Closed",
@@ -31447,7 +31920,12 @@
         "keep": "Cancel",
         "confirm": "Set Waiting"
       },
-      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat."
+      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
+      "assignee": {
+        "you": "You",
+        "pick": "Assignee: {{name}}",
+        "paused": "Paused"
+      }
     },
     "search": {
       "open": "Search bots",
@@ -31492,17 +31970,6 @@
       "itemsNeedYou_other": "{{count}} items it flagged for you",
       "review": "Review",
       "openHome": "Open {{name}}’s Home"
-    },
-    "pairedServers": {
-      "add": "Add a paired server",
-      "allAdded": "Every paired server is added",
-      "heading": "Paired servers",
-      "info": "About paired servers",
-      "none": "No paired servers",
-      "remove": "Remove",
-      "search": "Search paired servers",
-      "tooltip": "Bots and agents on these servers can ask {{name}} without asking you each time.",
-      "removeServer": "Remove {{server}}"
     },
     "failures": {
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
@@ -31673,6 +32140,83 @@
         "expired": "The sign-in expired. Try again.",
         "couldNotSignIn": "Couldn’t sign in. Try again."
       }
+    },
+    "teamShare": {
+      "addLabel": "Add people",
+      "done": "Done",
+      "emailNotSent": "Email not sent yet",
+      "invite": "Invite {{email}}",
+      "inviteActions": "Invite actions for {{name}}",
+      "invited": "Invited",
+      "noMatch": "No match for {{query}}",
+      "owner": "Owner",
+      "peopleWithAccess": "People with access",
+      "remove": "Remove",
+      "removePerson": "Remove {{name}}",
+      "resendInvite": "Resend invite",
+      "suggestions": "Suggestions",
+      "thisComputer": "this computer",
+      "title": "Share {{name}}",
+      "you": "{{name}} (you)",
+      "declined": "Declined",
+      "personActions": "Actions for {{name}}",
+      "shareAgain": "Share again",
+      "cancel": "Cancel",
+      "shareStaged": "Share",
+      "discardOne": "{{name}} won’t get access.",
+      "discardMany": "These people won’t get access.",
+      "discard": "Discard",
+      "keepEditing": "Keep editing",
+      "discardTitleOne": "Discard invite?",
+      "discardTitleMany": "Discard {{count}} invites?",
+      "shareWithTeammates": "Share with teammates…",
+      "removeAccess": {
+        "title": "Remove {{name}}’s access?",
+        "body": "{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.",
+        "confirm": "Remove access"
+      },
+      "addPlaceholderOrca": "Email or Orca account",
+      "namesAnd": " and ",
+      "namesAndOneOther": "{{first}}, {{second}} and 1 other",
+      "namesAndOthers": "{{first}}, {{second}} and {{count}} others",
+      "accessWarning": "People you share with use {{host}} and your accounts through {{name}}, with the same access you have.",
+      "back": "Back",
+      "give": {
+        "files": "Run commands and change any of your files",
+        "accounts": "Use your accounts, like GitHub and Google",
+        "chats": "Read all of {{name}}’s chats, yours too",
+        "titleOne": "Give {{person}} access to {{name}} on your computer?",
+        "titleMany": "Give {{count}} people access to {{name}} on your computer?",
+        "confirm": "Give access",
+        "warning": "They’ll have the same access you have on this computer."
+      },
+      "teammate": "Teammate"
+    },
+    "sharingPage": {
+      "teammates": "Teammates",
+      "add": "Add",
+      "copyLink": "Copy link",
+      "createCopyLink": "Create copy link",
+      "anyoneCanCopy": "Anyone with the link can make a copy",
+      "linkActions": "Link actions",
+      "changeIncluded": "Change what’s included…",
+      "stopSharing": "Stop sharing…",
+      "allYourLinks": "All your links",
+      "alreadyUpToDate": "The link is already up to date"
+    },
+    "people": {
+      "tab": "People",
+      "search": "Search people",
+      "youOwner": "You · owner",
+      "viewTabs": "View tabs",
+      "removeAccess": "Remove access…",
+      "noMatch": "No one matches.",
+      "newSinceLooked": "New since you looked",
+      "emptyNote": "Teammates get their own workspace with {{name}}, running on your computer. Their work stays visible to you.",
+      "shareButton": "Share",
+      "viewing": "Viewing {{name}}’s workspace",
+      "back": "Back",
+      "backTip": "Back (Esc)"
     },
     "offline": "Offline"
   },
@@ -31962,12 +32506,6 @@
     "browseOnline": "Browse",
     "browseOnlineLabel": "Browse community translations on orca.dev (opens in your browser)"
   },
-  "files": {
-    "changedFile": {
-      "openInOrcaBrowserToSide": "Open in Orca Browser to the Side",
-      "openMarkdownPreviewToSide": "Open Markdown Preview to the Side"
-    }
-  },
   "agentCliUpdate": {
     "updating": "Updating…",
     "tryAgain": "Try again",
@@ -32147,76 +32685,14 @@
     "search": "Search activity",
     "searchPlaceholder": "Filter activity…",
     "clearSearch": "Clear search",
-    "filterByStatusActive": "Filter: {{status}}"
+    "filterByStatusActive": "Filter: {{status}}",
+    "rowCount_one": "{{count}} item",
+    "rowCount_other": "{{count}} items"
   },
-  "agentHookConsent": {
-    "safe": {
-      "onlyOrca": "Only active in Orca. {{agent}} outside Orca works exactly as before.",
-      "free": "Free: no tokens or usage.",
-      "asks": "{{agent}} still asks you before acting, just like today.",
-      "turnOff": "Turn off anytime in Settings › Agents.",
-      "remove": "Where Remove is available, you can remove hooks anytime in Settings › Agents.",
-      "writes": "Adds Orca’s hooks to"
-    },
-    "whatHooksDo": "What hooks do",
-    "declineFailed": "Couldn’t save your choice",
-    "declined": {
-      "title": "Didn’t install hooks for {{agent}}",
-      "description": "Install them anytime in Settings › Agents."
-    },
-    "close": "Close",
-    "title": "Orca works best with hooks",
-    "body": {
-      "claude": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose approval alerts and subagent tracking, and status is less accurate.",
-      "codex": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and details on what it’s waiting on, and status is less accurate.",
-      "other": "Hooks let {{agent}} tell Orca what it’s doing. Without them you lose richer notifications and workspace details, and status is less accurate."
-    },
-    "allAgents": "Install for all my agents",
-    "showAgents": "Show which agents",
-    "dontAsk": "Don’t ask again",
-    "install": "Install",
-    "installHooks": "Install hooks",
-    "approved": "Hooks approved for {{agent}}",
-    "installedMany": "Hooks installed for {{count}} agents",
-    "installed": "Hooks installed for {{agent}}",
-    "failed": "Couldn’t install hooks for {{agent}}",
-    "error": {
-      "titleSingle": "Couldn’t add hooks to {{agent}}",
-      "titleMany": "Couldn’t add hooks to {{count}} agents",
-      "parseReason": "Its settings file {{path}} has a syntax error, so Orca left it untouched.",
-      "parseReasonNoPath": "Its settings file has a syntax error, so Orca left it untouched.",
-      "writeReason": "Orca can’t write to {{path}}.",
-      "raceReason": "{{path}} changed while Orca was updating it.",
-      "otherReason": "Orca couldn’t update {{path}}.",
-      "parseFix": "Fix the file, then try again.",
-      "writeFix": "Check the file’s permissions, then try again.",
-      "retryFix": "Try again.",
-      "shortParse": "Syntax error in {{path}}",
-      "shortWrite": "Can’t write to {{path}}",
-      "shortRace": "{{path}} changed",
-      "shortOther": "Couldn’t update {{path}}",
-      "settingsFile": "the settings file"
-    },
-    "approvedNext": "Orca adds them where {{agent}} is installed, the next time it starts there.",
-    "installedNext": "They apply the next time each one starts.",
-    "retry": "Try again",
-    "removeFailed": "Couldn’t remove hooks for {{agent}}",
-    "settings": {
-      "checking": "Checking…",
-      "unreadable": "Couldn’t read its settings",
-      "installing": "Installing…",
-      "removing": "Removing…",
-      "installed": "Installed",
-      "inWsl": "Approved, added inside WSL",
-      "removeWslUnavailable": "Remove isn’t available for WSL yet",
-      "pending": "Added when it next starts",
-      "approved": "Approved, not added yet",
-      "notInstalled": "Not installed",
-      "retry": "Retry",
-      "remove": "Remove",
-      "hostTitle": "Agent status hooks on {{host}}",
-      "hostUnavailable": "Host unavailable",
-      "hostDescription": "Install and Remove change the agent settings on {{host}}, not on this computer."
+  "orchestration": {
+    "progressNote": {
+      "earlierSuffix": "(earlier note)",
+      "fromSuffix": "(note from {{clock}})"
     }
   },
   "statusBar": {
@@ -32230,6 +32706,10 @@
       "orca": "Orca",
       "servers": "Servers",
       "skills": "Skills",
+      "wslHosts": "WSL hosts",
+      "wslUpdatesDeferred_one": "{{count}} update deferred",
+      "wslUpdatesDeferred_other": "{{count}} updates deferred",
+      "wslUpdatesDeferredTooltip": "Open WSL hosts to see why and update",
       "resumingProgress": "Resuming {{done}}/{{total}}",
       "updatesCount_one": "{{count}} update",
       "updatesCount_other": "{{count}} updates",
@@ -32252,15 +32732,22 @@
       "busyOn": "Busy: {{names}}"
     }
   },
-  "orchestration": {
-    "progressNote": {
-      "earlierSuffix": "(earlier note)",
-      "fromSuffix": "(note from {{clock}})"
+  "files": {
+    "changedFile": {
+      "openInOrcaBrowserToSide": "Open in Orca Browser to the Side",
+      "openMarkdownPreviewToSide": "Open Markdown Preview to the Side"
     }
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+    }
+  },
+  "hosts": {
+    "relayedWsl": {
+      "label": "{{distro}} on {{machine}}",
+      "needsUpdate": "Update Orca on {{distro}} to open its projects here"
     }
   }
 }

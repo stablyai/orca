@@ -309,7 +309,7 @@ export function readBotGroup(
   return {
     group,
     // Saved replies feed later posts' context only; the room renders each turn from its chat.
-    messages: presentPageAnswers(messages).map((message) => ({
+    messages: presentPageAnswers(messages).map(({ mailFollowUp: _mailFollowUp, ...message }) => ({
       ...message,
       turns: message.turns.map(({ reply: _reply, ...turn }) => turn)
     })),

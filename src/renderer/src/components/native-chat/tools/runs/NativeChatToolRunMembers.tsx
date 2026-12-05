@@ -5,32 +5,33 @@ import { NativeChatDisclosureContext } from '../../messages/disclosure/native-ch
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatToolRunWindowContext } from './native-chat-tool-run-window-context'
 import { observeNativeChatToolRunOffset } from './observe-native-chat-tool-run-offset'
-import type { NativeChatToolRunRow } from './native-chat-tool-run-rows'
 import { useNativeChatToolRunPins } from './use-native-chat-tool-run-pins'
 import {
   useNativeChatToolRunWindow,
   type NativeChatToolRunDrawnRow
 } from './use-native-chat-tool-run-window'
 
-const WindowRow = memo(function WindowRow({
+type KeyedMember = { key: string; focusable?: boolean }
+
+function WindowRow<Member extends KeyedMember>({
   row,
   renderRow
 }: {
-  row: NativeChatToolRunRow
-  renderRow: (row: NativeChatToolRunRow) => React.ReactNode
+  row: Member
+  renderRow: (row: Member) => React.ReactNode
 }): React.ReactNode {
-  return renderRow(row)
-})
+  return useMemo(() => renderRow(row), [row, renderRow])
+}
 
-const WindowRows = memo(function WindowRows({
+function WindowRows<Member extends KeyedMember>({
   drawn,
   rows,
   renderRow,
   measureRow
 }: {
   drawn: readonly NativeChatToolRunDrawnRow[]
-  rows: readonly NativeChatToolRunRow[]
-  renderRow: (row: NativeChatToolRunRow) => React.ReactNode
+  rows: readonly Member[]
+  renderRow: (row: Member) => React.ReactNode
   measureRow?: (node: HTMLDivElement | null) => void
 }): React.ReactNode {
   const children: React.ReactNode[] = []
@@ -53,18 +54,23 @@ const WindowRows = memo(function WindowRows({
     previousEnd = Math.max(previousEnd, end)
   }
   return children
-})
+}
 
-export function NativeChatToolRunMembers({
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: React memo retains the component's generic props.
+const MemoWindowRows = memo(WindowRows) as typeof WindowRows
+
+export function NativeChatToolRunMembers<Member extends KeyedMember>({
   rows,
   renderRow,
   measurementKey,
-  revealRowKey
+  revealRowKey,
+  botUpdates = false
 }: {
-  rows: readonly NativeChatToolRunRow[]
-  renderRow: (row: NativeChatToolRunRow) => React.ReactNode
+  rows: readonly Member[]
+  renderRow: (row: Member) => React.ReactNode
   measurementKey?: string
   revealRowKey?: string
+  botUpdates?: boolean
 }): React.JSX.Element {
   const membersRef = useRef<HTMLDivElement | null>(null)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
@@ -74,15 +80,22 @@ export function NativeChatToolRunMembers({
   )
   const { isVisible, findActive } = useContext(NativeChatToolRunWindowContext)
   const canWindow = transcriptScroll !== null && rows.length >= VIRTUALIZED_LIST_MIN_ROWS
-  const drawsEveryRow = !canWindow || findActive
+  const drawsEveryRow = !canWindow || (findActive && !botUpdates)
   const rowIndexByKey = useMemo(() => new Map(rows.map((row, index) => [row.key, index])), [rows])
+  const initialRowIndexes = useMemo(() => {
+    if (!botUpdates || !canWindow) {
+      return undefined
+    }
+    const index = revealRowKey === undefined ? undefined : rowIndexByKey.get(revealRowKey)
+    return index ? [0, index] : [0]
+  }, [botUpdates, canWindow, revealRowKey, rowIndexByKey])
   const { rangeExtractor, retainInteractedRow, onFocusCapture, onBlurCapture } =
     useNativeChatToolRunPins({
       rows,
       rowIndexByKey,
       revealRowKey,
       drawsEveryRow,
-      tracksSelection: isVisible && transcriptScroll !== null,
+      tracksSelection: !botUpdates && isVisible && transcriptScroll !== null,
       membersRef
     })
   const {
@@ -106,6 +119,7 @@ export function NativeChatToolRunMembers({
     initialMeasurementsCache,
     isVisible,
     drawsEveryRow,
+    initialRowIndexes,
     rangeExtractor,
     enabled: canWindow
   })
@@ -125,14 +139,19 @@ export function NativeChatToolRunMembers({
   return (
     <div
       ref={membersRef}
-      className="relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25"
+      className={
+        botUpdates
+          ? 'relative ml-1.75 mt-1 border-l border-border pl-3.25'
+          : 'relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25'
+      }
       data-native-chat-tool-run-members
+      data-native-chat-bot-fold-children={botUpdates ? '' : undefined}
       onClickCapture={retainInteractedRow}
       onKeyDownCapture={retainInteractedRow}
       onFocusCapture={onFocusCapture}
       onBlurCapture={onBlurCapture}
     >
-      <WindowRows
+      <MemoWindowRows
         drawn={drawn}
         rows={rows}
         renderRow={renderRow}

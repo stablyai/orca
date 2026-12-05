@@ -78,13 +78,16 @@ export async function androidTypeText(
       'Without a live stream, Android typing is limited to US ASCII on one line. Run `orca emulator attach` first to type any text.'
     )
   }
-  ensureAdbOk(
-    await runner(
-      sdk.adb,
-      androidShellArgs(serial, ['input', 'text', quotePosixShell(text.replace(/ /g, '%s'))])
-    ),
-    'adb type'
-  )
+  // input text has no escape for a typed "%s", so split it across calls to keep it literal.
+  for (const chunk of text.split(/(?<=%)(?=s)/)) {
+    ensureAdbOk(
+      await runner(
+        sdk.adb,
+        androidShellArgs(serial, ['input', 'text', quotePosixShell(chunk.replace(/ /g, '%s'))])
+      ),
+      'adb type'
+    )
+  }
 }
 
 export async function androidButton(

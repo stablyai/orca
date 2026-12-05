@@ -16,6 +16,8 @@ export type RuntimeRpcStagedReplyReadOptions = {
   parse?: (text: string) => unknown
   /** A longer reply answers `reply_too_large` without reading its parts. */
   maxLength?: number
+  /** The error code that names a kept reply; `reply_staged` unless the caller asked to read parts itself. */
+  code?: string
 }
 
 /** Swaps a `reply_staged` answer for the reply it names, read in parts; other answers pass through. */
@@ -26,7 +28,7 @@ export async function readRuntimeRpcStagedReply<TResult>(
   ) => Promise<RuntimeRpcResponse<RuntimeRpcStagedReplyPart>>,
   options: RuntimeRpcStagedReplyReadOptions = {}
 ): Promise<RuntimeRpcResponse<TResult>> {
-  if (response.ok || response.error.code !== RUNTIME_RPC_REPLY_STAGED_CODE) {
+  if (response.ok || response.error.code !== (options.code ?? RUNTIME_RPC_REPLY_STAGED_CODE)) {
     return response
   }
   const parsedHandle = RuntimeRpcStagedReplyHandleSchema.safeParse(response.error.data)

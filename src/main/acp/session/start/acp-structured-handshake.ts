@@ -36,7 +36,7 @@ import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
-import { bindAcpResumeCursor, buildAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
+import { bindAcpResumeCursor, completeAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
 import {
   acpDeferredPermissionHooks,
   deferAcpPermissionMode
@@ -73,6 +73,7 @@ export async function initializeAcpStructuredSession(
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
   const { spec, cwd, env, resume } = launch
+  const authSnapshot = spec.captureAuthSnapshot?.(launch)
   const backend = spec.conversationBackend
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
@@ -151,7 +152,11 @@ export async function initializeAcpStructuredSession(
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
-                ...acpSessionStartMeta(spec, meta),
+                ...acpSessionStartMeta(
+                  spec,
+                  meta,
+                  sessionMetaRefused ? undefined : launch.resumeSessionMeta
+                ),
                 ...setup
               },
               acceptSession
@@ -245,23 +250,12 @@ export async function initializeAcpStructuredSession(
     agentName,
     reopen: started.kind !== 'new',
     wanted: acquire.permissionMode,
+    launchVersion: launch.version,
+    agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
-  // A load restores the conversation's own model, so only a new session runs the launch choice.
-  if (started.kind === 'new' && launch.launchModel) {
-    options.adoptLaunchModel(launch.launchModel)
-  }
-  const { link, resumeCursor } = buildAcpHandshakeLink({
-    backend,
-    kept: Boolean(connection.kept),
-    launch,
-    started,
-    options,
-    takeover,
-    fence: acquire.fence,
-    now: now(),
-    mintLinkId: deps.mintLinkId
-  })
+  const { link, resumeCursor } = await completeAcpHandshakeLink(input, started, takeover)
+  assertStarting()
   const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
     createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)
@@ -282,6 +276,7 @@ export async function initializeAcpStructuredSession(
     steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
+    withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
     dialect: spec.dialect,
@@ -301,7 +296,7 @@ export async function initializeAcpStructuredSession(
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
   }
-  spec.onAuthObserved?.(true, launch)
+  spec.onAuthObserved?.(true, { ...launch, authSnapshot })
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),

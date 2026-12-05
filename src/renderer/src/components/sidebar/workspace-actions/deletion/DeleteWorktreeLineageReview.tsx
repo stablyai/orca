@@ -9,6 +9,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
+import { deleteWorktreeUnsavedLossText } from './DeleteWorktreeChangesFileList'
 import {
   DeleteWorktreeLineageRow,
   StatusSegmentList,
@@ -132,11 +133,9 @@ export function DeleteWorktreeLineageReview({
   if (uncommittedText) {
     summarySegments.push({ text: uncommittedText, tone: 'danger' })
   }
-  if (totalUnsaved > 0) {
-    summarySegments.push({
-      text: t('worktree.delete.loss.unsavedShort', '{{count}} unsaved', { count: totalUnsaved }),
-      tone: 'warning'
-    })
+  const unsavedLossText = deleteWorktreeUnsavedLossText(totalUnsaved, t)
+  if (unsavedLossText) {
+    summarySegments.push({ text: unsavedLossText, tone: 'warning' })
   }
   if (notCheckedCount > 0) {
     summarySegments.push({

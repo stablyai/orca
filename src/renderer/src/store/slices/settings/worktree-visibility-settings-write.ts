@@ -1,6 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -47,6 +48,14 @@ export function saveWorktreeVisibilityDefaults(set: SettingsStateSetter, get: ()
   }
 }
 
+async function writeLocalSettings(updates: Partial<GlobalSettings>) {
+  const settings = await window.api.settings.set(updates)
+  if ('providerAccountOrder' in updates) {
+    emitProviderAccountOrderChanged(LOCAL_EXECUTION_HOST_ID)
+  }
+  return settings
+}
+
 export async function persistVisibilityAwareSettings(args: {
   normalizedUpdates: Partial<GlobalSettings>
   currentSettings: GlobalSettings | null
@@ -82,7 +91,7 @@ export async function persistVisibilityAwareSettings(args: {
     }
     const localSettings =
       Object.keys(localUpdates).length > 0
-        ? ((await window.api.settings.set(localUpdates)) as GlobalSettings)
+        ? await writeLocalSettings(localUpdates)
         : currentSettings
     let nextSettings = localSettings
     if (target.environmentId === supportedRuntimeEnvironmentId) {
@@ -140,7 +149,7 @@ export async function persistVisibilityAwareSettings(args: {
     })
     return
   }
-  const nextSettings = await window.api.settings.set(normalizedUpdates)
+  const nextSettings = await writeLocalSettings(normalizedUpdates)
   onAcknowledged?.(nextSettings)
   if (!shouldPublish()) {
     return

@@ -49,6 +49,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     comment: showComment,
     ports: showPorts
   } = foundation.cardDetails
+  // Why: PR focused (v1) draws the PR in its status lane, so the Status toggle owns its refresh.
   const shouldRefreshHostedReview =
     foundation.newCardStyle && !foundation.newCardStyleV2 ? showStatus : showPR
   const detailsHoverControl = useWorktreeCardDetailsHoverControl()
