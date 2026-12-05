@@ -36,8 +36,8 @@ export function acpSelectChoices(option: SelectOption): SessionConfigSelectOptio
 
 type ListedModelChoice = { id: string; label: string; description?: string }
 
-function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoice[] {
-  const byId = new Map<string, ListedModelChoice>()
+function uniqueListedModels<T extends ListedModelChoice>(rows: readonly T[]): T[] {
+  const byId = new Map<string, T>()
   for (const row of rows) {
     const existing = byId.get(row.id)
     if (!existing || (!existing.description && row.description)) {
@@ -50,17 +50,24 @@ function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoi
 function disambiguateGroupedModelLabels(
   choices: readonly GroupedSelectChoice[]
 ): ListedModelChoice[] {
+  const models = uniqueListedModels(
+    choices.map((choice) => ({
+      id: choice.value,
+      label: choice.name,
+      ...(choice.description ? { description: choice.description } : {}),
+      groupName: choice.groupName
+    }))
+  )
   const nameCounts = new Map<string, number>()
-  for (const choice of choices) {
-    nameCounts.set(choice.name, (nameCounts.get(choice.name) ?? 0) + 1)
+  for (const { label } of models) {
+    nameCounts.set(label, (nameCounts.get(label) ?? 0) + 1)
   }
-  return choices.map((choice) => ({
-    id: choice.value,
+  return models.map(({ groupName, ...model }) => ({
+    ...model,
     label:
-      choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
-        ? `${choice.name} (${choice.groupName})`
-        : choice.name,
-    ...(choice.description ? { description: choice.description } : {})
+      groupName && (nameCounts.get(model.label) ?? 0) > 1
+        ? `${model.label} (${groupName})`
+        : model.label
   }))
 }
 
@@ -69,14 +76,15 @@ export function acpListedModels(
   modelOption: SelectOption | null,
   models: SessionModelState | null
 ): ListedModelChoice[] {
+  if (modelOption) {
+    return disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption))
+  }
   return uniqueListedModels(
-    modelOption
-      ? disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption))
-      : (models?.availableModels.map((model) => ({
-          id: model.modelId,
-          label: model.name,
-          ...(model.description ? { description: model.description } : {})
-        })) ?? [])
+    models?.availableModels.map((model) => ({
+      id: model.modelId,
+      label: model.name,
+      ...(model.description ? { description: model.description } : {})
+    })) ?? []
   )
 }
 
