@@ -13,6 +13,7 @@ export function getMobileTerminalActionSheetActions<
   target: Target | null
   tabs: readonly Tab[]
   isTabChatView: (tabId: string) => boolean
+  hostCapabilities?: readonly string[] | null
   nativeChatTranscriptIsLocalReadable: boolean
   onToggleChat: (tabId: string) => void
   /** Continue in chat, for a terminal whose conversation a chat can take over. */
@@ -31,6 +32,7 @@ export function getMobileTerminalActionSheetActions<
   return [
     ...getMobileNativeChatToggleActions({
       terminalHandle: target.handle,
+      hostCapabilities: args.hostCapabilities,
       tabs: args.tabs,
       isTabChatView: args.isTabChatView,
       nativeChatTranscriptIsLocalReadable: args.nativeChatTranscriptIsLocalReadable,

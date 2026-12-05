@@ -1,4 +1,3 @@
-import { readOpenCodeNativeChatTranscriptTail } from './transcript-history/opencode/transcript-opencode'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -7,6 +6,8 @@ import type {
 } from '../../shared/native-chat/native-chat-types'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
+import { readOpenCodeNativeChatTranscriptTail } from './transcript-history/opencode/transcript-opencode'
+import { readSharedStoreTranscriptTail } from './transcript-tail-shared-store'
 import {
   nativeChatLineDecoderForAgent,
   type NativeChatLineDecoder
@@ -241,6 +242,10 @@ export async function readNativeChatTranscriptTail(
     }
   | { error: string; notFound?: true }
 > {
+  const shared = await readSharedStoreTranscriptTail(args, signal)
+  if (shared) {
+    return shared
+  }
   if (resolveNativeChatTranscriptAgent(args.agent) === 'opencode') {
     return readOpenCodeNativeChatTranscriptTail(
       { ...args, agent: args.agent === 'zcode' ? 'zcode' : undefined },

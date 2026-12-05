@@ -167,6 +167,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
               },
               tabs: [tab],
               isTabChatView: controller.nativeChatController.isTabChatView,
+              hostCapabilities: controller.hostCapabilities,
               nativeChatTranscriptIsLocalReadable: controller.nativeChatTranscriptIsLocalReadable,
               onToggleChat: controller.toggleTabChatView,
               chatContinuationActions: continueIn,

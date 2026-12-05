@@ -68,6 +68,18 @@ export function mobileNativeChatEmptyState(
   const agentLabel = agent
     ? formatAgentTypeLabel(agent)
     : t('session.nativeChatRenderData.defaultAgentLabel', 'the agent')
+  if (
+    agent === 'hermes' &&
+    (status === 'waiting-session' || (status === 'awaiting-transcript' && !sessionLive))
+  ) {
+    return {
+      title: t('session.nativeChatRenderData.hermesStartingTitle', 'Connecting to Hermes…'),
+      subtitle: t(
+        'session.nativeChatRenderData.hermesStartingSubtitle',
+        'The conversation will appear when Hermes is ready.'
+      )
+    }
+  }
   // A new chat shows who it is with.
   const newChat = () => ({
     ...mobileNativeChatEmptyStateCopy('empty', agentLabel, t),

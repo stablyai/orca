@@ -16,6 +16,7 @@ export const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
 export type QueuedMessageHoldReason =
   | typeof QUEUED_MESSAGE_PAUSED_SEND_FAILED
   | typeof QUEUED_MESSAGE_HELD_PROVIDER_SWITCH
+  | 'editing'
 
 /** Edited legacy uncertain deliveries require explicit Send; publish as a plain hold. */
 export const QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED = 'delivery_unconfirmed'
