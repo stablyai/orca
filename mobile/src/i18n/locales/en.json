@@ -3696,7 +3696,8 @@
       "waitingFor": "Sends when {{host}} is back",
       "waiting": "Sends when the desktop is back",
       "behind": "Waiting — a message ahead needs attention",
-      "closed": "Not sent before Orca closed"
+      "closed": "Not sent before Orca closed",
+      "waitingForAgent": "Sends when the agent is running again"
     },
     "sessionOptionPickers": {
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
@@ -4648,6 +4649,24 @@
       "yesterday": "Yesterday {{time}}",
       "today": "Today {{time}}"
     },
+    "agentPresence": {
+      "exited": "{{agent}} is no longer running in this terminal. Sending is paused so nothing is typed into the shell.",
+      "restartedNewSession": "{{agent}} restarted in a new session. Earlier messages are not part of its context.",
+      "runningAgain": "{{agent}} is running again.",
+      "resumeSession": "Resume session",
+      "noSessionToResume": "Orca has no session id for this chat, so it can't be resumed.",
+      "resumePreviousSession": "Resume previous session",
+      "resuming": "Resuming {{agent}}…",
+      "starting": "Starting a new {{agent}} session…",
+      "failed": {
+        "noResume": "Orca has no {{agent}} session to resume in this terminal. Start a new session instead.",
+        "heldElsewhere": "Another terminal is already running this {{agent}} session.",
+        "paneUnavailable": "This terminal is not open in an Orca window on your computer, so {{agent}} cannot be restarted in it.",
+        "noLaunchCommand": "Orca could not build a command to start {{agent}} here.",
+        "didNotStart": "{{agent}} did not start. Check the terminal, then try again.",
+        "suspended": "{{agent}} is suspended in this terminal. Bring it back with fg instead of resuming it again."
+      }
+    },
     "pairedServerAsk": {
       "title": "{{from}} wants to message {{to}} on this computer",
       "once": "Allow once",
@@ -4658,6 +4677,22 @@
       "serverAccess": "Let agents on {{server}} message bots here?",
       "allow": "Allow",
       "notNow": "Not now"
+    },
+    "agentWatchdog": {
+      "killedOom": "{{agent}} was killed because the system ran out of memory.",
+      "killed": "{{agent}} was killed (exit {{code}}).",
+      "crashed": "{{agent}} stopped unexpectedly (exit {{code}}).",
+      "clean": "{{agent}} exited.",
+      "interrupted": "{{agent}} was stopped with Ctrl+C.",
+      "gone": "{{agent}} is no longer running.",
+      "restarting": "{{cause}} Resuming it in the same session (try {{attempt}} of {{max}})…",
+      "cannotResume": "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
+      "gaveUp": "{{cause}} It stopped {{count}} times in {{minutes}} minutes, so Orca stopped restarting it.",
+      "exited": "{{cause}} Sending is paused so nothing is typed into the shell.",
+      "stopRetrying": "Stop retrying",
+      "restartWithHistory": "Restart with history",
+      "startFresh": "Start fresh",
+      "closeChat": "Close chat"
     },
     "sharedHeld": {
       "waiting": "Waiting for {{owner}}’s computer",

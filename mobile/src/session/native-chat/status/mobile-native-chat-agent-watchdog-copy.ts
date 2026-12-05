@@ -1,0 +1,93 @@
+import type { Translate } from '../../../i18n/mobile-i18n'
+import {
+  CHAT_AGENT_RESTART_MAX_ATTEMPTS,
+  CHAT_AGENT_RESTART_WINDOW_MS
+} from '../../../../../src/shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/terminal-reply-schema'
+
+/** Why the host's watchdog says the agent left, in one sentence. */
+function causeText(state: MobileChatAgentWatchdog, agent: string, t: Translate): string {
+  const exit = state.exit
+  const code = exit?.exitCode ?? ''
+  switch (exit?.cause) {
+    case 'killed':
+      return exit.oom
+        ? t(
+            'chat.agentWatchdog.killedOom',
+            '{{agent}} was killed because the system ran out of memory.',
+            { agent }
+          )
+        : t('chat.agentWatchdog.killed', '{{agent}} was killed (exit {{code}}).', {
+            agent,
+            code
+          })
+    case 'crashed':
+      return t('chat.agentWatchdog.crashed', '{{agent}} stopped unexpectedly (exit {{code}}).', {
+        agent,
+        code
+      })
+    case 'clean':
+      return t('chat.agentWatchdog.clean', '{{agent}} exited.', { agent })
+    case 'interrupted':
+      return t('chat.agentWatchdog.interrupted', '{{agent}} was stopped with Ctrl+C.', {
+        agent
+      })
+    case 'gone':
+    case undefined:
+      return exit?.oom
+        ? t(
+            'chat.agentWatchdog.killedOom',
+            '{{agent}} was killed because the system ran out of memory.',
+            { agent }
+          )
+        : t('chat.agentWatchdog.gone', '{{agent}} is no longer running.', { agent })
+  }
+}
+
+/** The host's watchdog line: its cause, then what the host does about it. Null while the agent runs. */
+export function mobileNativeChatAgentWatchdogText(
+  state: MobileChatAgentWatchdog | null,
+  agent: string,
+  t: Translate
+): string | null {
+  if (!state || state.phase === 'running') {
+    return null
+  }
+  const cause = causeText(state, agent, t)
+  if (state.phase === 'restarting') {
+    return t(
+      'chat.agentWatchdog.restarting',
+      '{{cause}} Resuming it in the same session (try {{attempt}} of {{max}})…',
+      {
+        cause,
+        attempt: Math.min(state.attempts.length + 1, CHAT_AGENT_RESTART_MAX_ATTEMPTS),
+        max: CHAT_AGENT_RESTART_MAX_ATTEMPTS
+      }
+    )
+  }
+  if (state.sessionFileMissing) {
+    return t(
+      'chat.agentWatchdog.cannotResume',
+      "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
+      { cause }
+    )
+  }
+  if (state.phase === 'gave-up') {
+    return state.lastFailure === 'no_resume'
+      ? t(
+          'chat.agentWatchdog.cannotResume',
+          "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
+          { cause }
+        )
+      : t(
+          'chat.agentWatchdog.gaveUp',
+          '{{cause}} It stopped {{count}} times in {{minutes}} minutes, so Orca stopped restarting it.',
+          { cause, count: state.attempts.length, minutes: CHAT_AGENT_RESTART_WINDOW_MS / 60_000 }
+        )
+  }
+  return t(
+    'chat.agentWatchdog.exited',
+    '{{cause}} Sending is paused so nothing is typed into the shell.',
+    { cause }
+  )
+}
