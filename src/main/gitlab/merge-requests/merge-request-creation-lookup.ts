@@ -34,7 +34,7 @@ export function parseMergeRequestPayload(stdout: string): { number: number; url:
   } catch {
     // Fall through to URL parsing for glab's normal text output.
   }
-  const urlMatch = trimmed.match(/https?:\/\/[^\s]+\/-\/merge_requests\/(\d+)/)
+  const urlMatch = trimmed.match(/https?:\/\/[^\s]+(?:\/-)?\/merge_requests\/(\d+)/)
   if (!urlMatch) {
     return null
   }

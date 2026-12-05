@@ -11,15 +11,30 @@ import { isGitLabIssueUrl } from '../../../../../../shared/new-workspace/workspa
 import { translate } from '@/i18n/i18n'
 
 export type DirectLaunchIssueLike = {
+  provider?: string
   type: string
   number?: number | null
   url?: string
 }
 
 export function gitLabIssueNumber(item: DirectLaunchIssueLike): number | undefined {
-  return item.type === 'issue' && item.number != null && item.url && isGitLabIssueUrl(item.url)
-    ? item.number
-    : undefined
+  if (item.type !== 'issue' || item.number == null) {
+    return undefined
+  }
+  if (item.provider) {
+    return item.provider === 'gitlab' ? item.number : undefined
+  }
+  return item.url && isGitLabIssueUrl(item.url) ? item.number : undefined
+}
+
+export function gitHubIssueNumber(item: DirectLaunchIssueLike): number | undefined {
+  if (item.type !== 'issue' || item.number == null) {
+    return undefined
+  }
+  if (gitLabIssueNumber(item) !== undefined) {
+    return undefined
+  }
+  return !item.provider || item.provider === 'github' ? item.number : undefined
 }
 
 export const resolvePrHeadErrorMessage = (): string =>

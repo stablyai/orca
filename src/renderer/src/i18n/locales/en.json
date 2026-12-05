@@ -4322,7 +4322,10 @@
         "approvalsRemainingOfRequired_one": "{{count}} approval remaining of {{required}} required",
         "approvalsRemainingOfRequired_other": "{{count}} approvals remaining of {{required}} required",
         "approvalsRemaining_one": "{{count}} approval remaining",
-        "approvalsRemaining_other": "{{count}} approvals remaining"
+        "approvalsRemaining_other": "{{count}} approvals remaining",
+        "openWorkspace": "Open workspace",
+        "moreWorkspaceActions": "More workspace actions",
+        "startNewWorkspace": "Start new workspace"
       },
       "JiraIssueWorkspace": {
         "b0b92666c9": "Comment",
@@ -5108,7 +5111,10 @@
           "linearViewNotFound": "Saved Linear view was not found.",
           "linearViewRestoreFailed": "Failed to restore saved Linear view."
         },
-        "shownCount_one": "{{count}} shown"
+        "shownCount_one": "{{count}} shown",
+        "openWorkspaceAttachedToMr": "Open workspace attached to MR {{number}}",
+        "openWorkspaceAttachedToIssue": "Open workspace attached to issue {{number}}",
+        "unableToOpenAttachedMrWorkspace": "Unable to open the workspace attached to this merge request."
       },
       "Terminal": {
         "73768427cf": "Close",

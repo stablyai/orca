@@ -6,6 +6,7 @@ import type { WorkspaceAttachment } from '../../shared/worktree/types'
 import {
   getWorkspaceReferenceIdentifier,
   getWorkspaceReferenceIdentity,
+  matchesWorkspaceReferenceQuery,
   parseWorkspaceReferenceQuery
 } from '../../shared/workspace-attachments/workspace-reference-identity'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -19,7 +20,9 @@ import { printResult } from '../output/command-result-output'
 import {
   assertReferenceWritesSupported,
   parseReferenceInputs,
-  parseReferenceUrls,
+  parseRemovableReferenceUrls,
+  readDiagnosedGitLabHosts,
+  resolveAmbiguousGitLabIssueUrl,
   resolveReferenceInputs
 } from './reference-input'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -95,12 +98,13 @@ async function mutateReferences(context: HandlerContext, operation: 'add' | 'rem
   const { flags, client, json } = context
   const target = workspaceTarget(context)
   const values = getRepeatedStringFlag(flags, 'url')
-  const input =
-    operation === 'add'
-      ? await resolveReferenceInputs(context, parseReferenceInputs(values))
-      : parseReferenceUrls(values)
+  const parsedAddInputs = operation === 'add' ? parseReferenceInputs(values) : []
+  const parsedRemoveInputs = operation === 'remove' ? parseRemovableReferenceUrls(values) : []
   const keys = operation === 'remove' ? getRepeatedStringFlag(flags, 'key') : []
-  if (input.length === 0 && keys.length === 0) {
+  if (
+    (operation === 'add' ? parsedAddInputs.length : parsedRemoveInputs.length) === 0 &&
+    keys.length === 0
+  ) {
     throw new RuntimeClientError(
       'invalid_argument',
       operation === 'add'
@@ -120,8 +124,40 @@ async function mutateReferences(context: HandlerContext, operation: 'add' | 'rem
     keys: new Set([key, getWorkspaceReferenceIdentity(item)])
   }))
   const base = stored.map(({ item }) => item)
+  const input =
+    operation === 'add' ? await resolveReferenceInputs(context, parsedAddInputs, { workspace }) : []
+  const resolvedRemoveKeys: string[] = []
+  if (operation === 'remove') {
+    let diagnosedHostsPromise: Promise<readonly string[]> | null = null
+    const readDiagnosedHosts = () => {
+      diagnosedHostsPromise ??= readDiagnosedGitLabHosts(client)
+      return diagnosedHostsPromise
+    }
+    for (const entry of parsedRemoveInputs) {
+      if (!('ambiguousGitLabIssueUrl' in entry)) {
+        resolvedRemoveKeys.push(getWorkspaceReferenceIdentity(entry))
+        continue
+      }
+      const query = parseWorkspaceReferenceQuery(entry.ambiguousGitLabIssueUrl)
+      const matched = stored.filter(({ item }) => matchesWorkspaceReferenceQuery(item, query))
+      if (matched.length > 0) {
+        for (const match of matched) {
+          resolvedRemoveKeys.push(getWorkspaceReferenceIdentity(match.item))
+        }
+      } else {
+        const resolved = await resolveAmbiguousGitLabIssueUrl(client, entry, {
+          workspace,
+          readDiagnosedHosts
+        })
+        resolvedRemoveKeys.push(getWorkspaceReferenceIdentity(resolved))
+      }
+    }
+  }
   const isLinked = (key: string) => stored.some(({ keys }) => keys.has(key))
-  const requestedKeys = new Set([...input.map(getWorkspaceReferenceIdentity), ...keys])
+  const requestedKeys = new Set([
+    ...(operation === 'add' ? input.map(getWorkspaceReferenceIdentity) : resolvedRemoveKeys),
+    ...keys
+  ])
   const changes = [...requestedKeys].map((key) => {
     const changed = operation === 'add' ? !isLinked(key) : isLinked(key)
     return {
