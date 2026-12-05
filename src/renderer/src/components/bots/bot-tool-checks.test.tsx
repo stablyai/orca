@@ -151,6 +151,47 @@ describe('useBotTools', () => {
     })
   })
 
+  it.each(['check', 'apps'] as const)(
+    'marks every covered healthy tool unconfirmed on a drop, retaining exclusions (%s)',
+    async (mode) => {
+      const { useBotTools } = await import('./bot-tool-checks')
+      const own: BotTools['own'] = [
+        linear,
+        { name: 'shell', detail: 'npx example-mcp', remote: false },
+        { name: 'missing', detail: 'https://missing.example/mcp', remote: false, keyMissing: true },
+        {
+          name: 'notion',
+          detail: 'https://mcp.notion.com/mcp',
+          remote: false,
+          signIn: { state: 'signed-in', limited: false }
+        }
+      ]
+      const active = renderHook(() => useBotTools(BOT, mode))
+      const finished = renderHook(() => useBotTools(BOT, 'finished'))
+      const unchecked = renderHook(() => useBotTools(BOT, 'none'))
+      await answer(pending('bots.tools.list')[0], tools(own, 'a'))
+      await answer(pending('bots.tools.problems')[0], { problems: {}, checkBasis: 'a' })
+      expect(active.result.current.view).toMatchObject({ status: 'ready', problems: {} })
+      act(() => host.changed?.('local', undefined))
+      await answer(pending('bots.tools.list')[1], tools(own, 'b'))
+      const expected = {
+        linear: { kind: 'unconfirmed' },
+        notion: { kind: 'unconfirmed' },
+        ...(mode === 'check' ? { shell: { kind: 'unconfirmed' } } : {})
+      }
+      for (const [view, problems] of [
+        [active.result.current.view, expected],
+        [finished.result.current.view, expected],
+        [unchecked.result.current.view, {}]
+      ] as const) {
+        expect(view.status).toBe('ready')
+        if (view.status === 'ready') {
+          expect(view.problems).toEqual(problems)
+        }
+      }
+    }
+  )
+
   it('leaves another host’s check under way alone', async () => {
     const { useBotTools } = await import('./bot-tool-checks')
     renderHook(() => useBotTools(BOT, 'check'))
