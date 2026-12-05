@@ -54,6 +54,8 @@ type AgentLaunchPickerDropdownProps = {
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
   selectAgentOnTab?: boolean
+  /** With selectAgentOnTab: an agent tab only shows that agent's models; a model pick switches. */
+  browseAgentTabs?: boolean
   initialQuery?: string
   searchInputRef?: Ref<HTMLInputElement>
   defaultAgent?: Agent | 'blank' | null
@@ -131,7 +133,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     onSelect: (next) => {
       setTerminalPane(false)
       showPane(next)
-      if (props.selectAgentOnTab && next !== agent) {
+      if (props.selectAgentOnTab && !props.browseAgentTabs && next !== agent) {
         props.onPick(next)
       }
     },

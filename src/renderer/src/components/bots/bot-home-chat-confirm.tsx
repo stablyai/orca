@@ -42,41 +42,35 @@ export function useConfirmNewHomeChat(): (bot: Pick<Bot, 'name'>) => Promise<boo
   )
 }
 
-/** Another agent can't carry the conversation, so a switch starts the Home Chat fresh. */
+/** Another agent can't carry the conversation, so a switch starts the Home Chat fresh. Asked once
+ *  the owner has picked the agent's model, which the title names when it can. */
 export function useConfirmBotAgentSwitch(): (
   bot: Pick<Bot, 'name' | 'agent'>,
-  next: BotAgent
+  next: BotAgent,
+  modelLabel?: string
 ) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
-    (bot, next) => {
+    (bot, next, modelLabel) => {
       const agent = botAgentLabel(next)
       return confirm({
-        title: translate('bots.agentSwitch.title', 'Switch {{name}} to {{agent}}?', {
-          name: bot.name,
-          agent
-        }),
-        description: translate(
-          'bots.agentSwitch.description',
-          "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
-          { name: bot.name, agent }
-        ),
-        details: (
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            <li>
-              {translate('bots.agentSwitch.kept', 'Kept: soul, memory, automations, connectors')}
-            </li>
-            <li>{translate('bots.agentSwitch.notKept', 'Not kept: the current conversation')}</li>
-            <li>
-              {translate(
-                'bots.agentSwitch.threads',
-                "Slack threads with an existing Orca chat keep that chat's agent"
-              )}
-            </li>
-          </ul>
-        ),
-        confirmLabel: translate('bots.agentSwitch.action', 'Switch to {{agent}}', { agent }),
-        // A tab in the bot's agent picker switches agents with the picker still open.
+        title: modelLabel
+          ? translate(
+              'bots.agentSwitch.titleWithModel',
+              'Switch {{name}} to {{agent}} · {{model}}?',
+              {
+                name: bot.name,
+                agent,
+                model: modelLabel
+              }
+            )
+          : translate('bots.agentSwitch.title', 'Switch {{name}} to {{agent}}?', {
+              name: bot.name,
+              agent
+            }),
+        description: translate('bots.agentSwitch.body', 'Home Chat starts fresh. Memory stays.'),
+        confirmLabel: translate('bots.agentSwitch.switch', 'Switch'),
+        // A model pick in the bot's agent picker asks with the picker still open.
         aboveMenus: true
       })
     },

@@ -31795,11 +31795,9 @@
     },
     "agentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
-      "description": "O Home Chat de {{name}} começa do zero em {{agent}}. A conversa atual fica no histórico.",
-      "kept": "Mantido: alma, memória, automações, conectores",
-      "notKept": "Não mantido: a conversa atual",
-      "threads": "Threads do Slack que já têm um chat do Orca mantêm o agente desse chat",
-      "action": "Trocar para {{agent}}"
+      "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
+      "body": "O Home Chat recomeça do zero. A memória continua.",
+      "switch": "Trocar"
     },
     "accessRequest": {
       "toast": "{{person}} pediu acesso a {{name}}",
