@@ -3,7 +3,10 @@ import {
   snapshotPendingWorktreeRemovals,
   withUnregisteredRemovalCheckouts
 } from '../../../workspaces/removal/worktree-removal-listing'
-import { getRepoDialableSshTargetId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoDialableSshTargetId,
+  getRepoExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
@@ -23,7 +26,11 @@ import {
 } from './folder-workspace-catalog'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
 import { getFolderWorkspaceRootId } from '../folder-workspace-model'
-import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import {
+  findExactRepoOwner,
+  hasConflictingStoredWorktreeOwner,
+  isCapturedRepoCurrent
+} from './worktree-host-ownership'
 import {
   applyFreshDetectedWorktreeScanSideEffects,
   listDetectedGitWorktrees
@@ -190,26 +197,39 @@ export async function listDetectedWorktreesForCapturedRepo(
         return null
       }
     }
+    const hostId = getRepoExecutionHostId(repo)
+    const resolveLiveRepo = (): Repo | undefined =>
+      isCapturedRepoCurrent(store, repo, hostId)
+        ? findExactRepoOwner(store, repo.id, hostId)
+        : undefined
     const scanStillCurrent = (): boolean =>
       isLocalWorktreeScanGenerationCurrent(repo.id, scan.generation) &&
       (!scan.authorityCurrent || scan.authorityCurrent())
-    const rerunIfOvertaken = () =>
-      !providerAbort?.signal.aborted && isCurrent() && overtakenRescans < SUPERSEDED_SCAN_RESCANS
+    const rerunIfOvertaken = () => {
+      const next =
+        !providerAbort?.signal.aborted && isCurrent() && overtakenRescans < SUPERSEDED_SCAN_RESCANS
+          ? resolveLiveRepo()
+          : undefined
+      return next
         ? listDetectedWorktreesForCapturedRepo(
             store,
-            repo,
+            next,
             isCurrent,
             providerAbort,
             overtakenRescans + 1
           )
         : (abortedResult() ?? null)
-    // Worktree changes or route retirement during overlay/hygiene awaits overtake this scan.
+    }
     if (!scanStillCurrent()) {
       return await rerunIfOvertaken()
     }
-    const detected = await buildDetectedGitWorktreesAsync(store, repo, localRows, {
+    const liveRepo = resolveLiveRepo()
+    if (!liveRepo) {
+      return abortedResult() ?? null
+    }
+    const detected = await buildDetectedGitWorktreesAsync(store, liveRepo, localRows, {
       isCurrent: () => !providerAbort?.signal.aborted && isCurrent() && scanStillCurrent(),
-      fallback: () => buildDetectedGitWorktrees(store, repo, localRows)
+      fallback: () => buildDetectedGitWorktrees(store, liveRepo, localRows)
     })
     if (detected === null) {
       return await rerunIfOvertaken()

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DetectedWorktree, GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -16,6 +17,7 @@ import {
 } from '../../../workspaces/catalog/worker/worktree-catalog-host-transport'
 import {
   computeWorktreeListingMetaFlags,
+  META_FLAG_EXISTS,
   META_FLAG_STRONG_ORCA,
   toDetectedListingRepoSnapshot
 } from '../../../workspaces/catalog/worker/worktree-catalog-worker-protocol'
@@ -92,13 +94,15 @@ export async function buildDetectedGitWorktreesAsync(
   const preReader = createOwnedMetaReader(store, repo, preOwnerCount)
   const metaFlagsById: Record<string, number> = {}
   const preMetaById = new Map<string, WorktreeMeta>()
+  const seenIds = new Set<string>()
   const paths = gitWorktrees.map((w) => w.path)
   if (repo.folderUpgradeGitRootPath) {
     paths.push(repo.path)
   }
   for (const path of paths) {
     const id = composeWorktreeId(repo.id, path)
-    if (!(id in metaFlagsById)) {
+    if (!seenIds.has(id)) {
+      seenIds.add(id)
       const meta = preReader.read(id)
       if (meta !== undefined) {
         preMetaById.set(id, meta)
@@ -134,21 +138,37 @@ export async function buildDetectedGitWorktreesAsync(
     }
     const repoRevAfterAwait = repoRev
     const liveSettings = store.getSettings()
-    const reread = !hasRevision || metaRev > 0
-    if (
-      settingsRev > 0 ||
-      (!hasRevision &&
-        (liveSettings.workspaceDir !== workspaceDir ||
-          liveSettings.nestWorkspaces !== nestWorkspaces)) ||
-      (result.collapsedDuplicates && reread)
-    ) {
+    const valueChanged = (a: unknown, b: unknown) => a !== b && !isDeepStrictEqual(a, b)
+    const settingsChanged =
+      (!hasRevision || settingsRev > 0) &&
+      (liveSettings.workspaceDir !== workspaceDir ||
+        liveSettings.nestWorkspaces !== nestWorkspaces ||
+        valueChanged(liveSettings.worktreeVisibilityDefaults, worktreeVisibilityDefaults) ||
+        valueChanged(liveSettings.workspaceDirHistory, workspaceDirHistory))
+    if (settingsChanged) {
       return options.fallback()
     }
+    const reread = !hasRevision || metaRev > 0
     const liveOwnerCount = reread ? countRepoOwners(store, repo.id) : preOwnerCount
     const liveReader = reread ? createOwnedMetaReader(store, repo, liveOwnerCount) : preReader
+    const liveMetaById =
+      result.collapsedDuplicates && reread ? new Map<string, WorktreeMeta | undefined>() : null
+    if (liveMetaById) {
+      for (const id of seenIds) {
+        const liveMeta = liveReader.read(id)
+        if ((liveMeta !== undefined) !== (((metaFlagsById[id] ?? 0) & META_FLAG_EXISTS) !== 0)) {
+          return options.fallback()
+        }
+        liveMetaById.set(id, liveMeta)
+      }
+    }
     const hostSetup = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
     const liveMetas = result.rows.map((row) =>
-      reread ? liveReader.read(row.id) : preMetaById.get(row.id)
+      liveMetaById
+        ? liveMetaById.get(row.id)
+        : reread
+          ? liveReader.read(row.id)
+          : preMetaById.get(row.id)
     )
     if (
       reread &&
