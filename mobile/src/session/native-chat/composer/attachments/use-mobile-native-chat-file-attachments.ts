@@ -12,6 +12,7 @@ import type { PickedMobileFile } from '../../../../platform/media-picking/media-
 import { encodeBase64Bytes } from '../../../../transport/encryption/base64-byte-codec'
 import { agentSessionPastedTextName } from '../../../../../../src/shared/agent-session/agent-session-attachments'
 import { uploadMobileAgentSessionAttachment } from '../../../../files/attachments/mobile-agent-session-attachment-upload'
+import { agentReadablePickedFile } from '../../../../files/attachments/mobile-agent-image-fit'
 import {
   uploadPickedNativeChatFiles,
   type PendingNativeChatFile
@@ -37,8 +38,10 @@ export function useMobileNativeChatFileAttachments(args: {
   scopeKey: string | null
   enabled: boolean
   showToast: ShowToast
+  /** False once the draft holds all it can send: the pick stops before reading more. */
+  admits?: () => boolean
 }): MobileNativeChatFileAttachments {
-  const { client, sessionId, scopeKey, enabled, showToast } = args
+  const { client, sessionId, scopeKey, enabled, showToast, admits } = args
 
   const picker = useMediaPicker()
   const files = useMobileNativeChatDraftInputs(scopeKey, 'files')
@@ -68,14 +71,16 @@ export function useMobileNativeChatFileAttachments(args: {
       }))
       try {
         await uploadPickedNativeChatFiles({
-          canContinue: () => destination.active,
+          canContinue: () => destination.active && admits?.() !== false,
           picked: picked(),
-          upload: (file) =>
-            uploadMobileAgentSessionAttachment(client, {
+          upload: async (picked) => {
+            const file = await agentReadablePickedFile(picked)
+            return uploadMobileAgentSessionAttachment(client, {
               sessionId,
               name: file.name,
               base64: file.base64
-            }),
+            })
+          },
           nextId: createUuidV4,
           onPicked: (file) => updateScope(destination, (current) => [...current, file]),
           onStored: (id, stored) =>
@@ -99,7 +104,7 @@ export function useMobileNativeChatFileAttachments(args: {
         }))
       }
     },
-    [client, enabled, scopeKey, sessionId, showToast, updateScope]
+    [admits, client, enabled, scopeKey, sessionId, showToast, updateScope]
   )
   const attachFiles = useCallback(() => attach(() => picker.pickFiles()), [attach, picker])
   const attachPastedText = useCallback(

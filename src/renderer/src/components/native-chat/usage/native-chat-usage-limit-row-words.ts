@@ -1,7 +1,5 @@
-import { accountWaitWords } from './native-chat-usage-limit-account-words'
 import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
-import type { NextAccountInOrder } from '../../../../../shared/agent-accounts/next-account-in-order'
 
 /** unknown: no time to wait for. waiting: before Continue applies. ready: Continue applies now. */
 export type UsageLimitPhase = 'unknown' | 'waiting' | 'ready'
@@ -38,9 +36,6 @@ export type UsageLimitRowWordsInput = {
   actionable?: boolean
   /** The account the chat moved to, itself out of quota until `manualTime`. */
   limitedAccount?: string
-  accountRecovery?: NextAccountInOrder
-  accountBackAt?: number
-  formatAccountTime?: (at: number, copyKey: string, short?: boolean) => string
 }
 
 export type UsageLimitRowWords = {
@@ -275,9 +270,8 @@ export function usageLimitRowWords(
   input: UsageLimitRowWordsInput,
   t: Translate
 ): UsageLimitRowWords {
-  const accountWait = accountWaitWords(input, t)
   const status = accessibleStatus(input, t)
-  const shownSubline = accountWait ?? subline(input, t)
+  const shownSubline = subline(input, t)
   return {
     title:
       input.phase !== 'ready'
@@ -297,7 +291,7 @@ export function usageLimitRowWords(
     sublineTooltip: shownSubline.tooltip,
     summary: t('components.native-chat.usageLimitActions.srSummary', '{{sentence}} {{status}}', {
       sentence: input.sentence,
-      status: accountWait ? `${accountWait.text} ${status}` : status
+      status
     })
   }
 }

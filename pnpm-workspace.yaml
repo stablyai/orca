@@ -92,11 +92,6 @@ packageExtensions:
     peerDependenciesMeta:
       electron:
         optional: true
-  mermaid:
-    dependencies:
-      '@iconify/types': ^2.0.0
-      '@types/d3-selection': ^3.0.0
-      type-fest: ^5.0.0
   playwright-core:
     peerDependencies:
       electron: '*'
@@ -146,7 +141,6 @@ patchedDependencies:
   picomatch@4.0.4: config/patches/picomatch@4.0.4.patch
   picomatch@4.0.7: config/patches/picomatch@4.0.7.patch
   '@radix-ui/react-menu@2.1.24': config/patches/@radix-ui__react-menu@2.1.24.patch
-  mermaid@11.17.2: config/patches/mermaid@11.17.2.patch
   serve-sim@0.1.47: config/patches/serve-sim@0.1.47.patch
   ssh2@1.17.0: config/patches/ssh2@1.17.0.patch
   electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch

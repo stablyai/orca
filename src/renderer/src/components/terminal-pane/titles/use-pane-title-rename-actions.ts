@@ -4,6 +4,7 @@ import type { TerminalPaneCloseController } from '../layout/close/use-terminal-p
 export function usePaneTitleRenameActions({
   renamingPaneId,
   renameSubmittedRef,
+  renamePrefillRef,
   renameValue,
   paneTitlesRef,
   removePaneTitle,
@@ -22,6 +23,7 @@ export function usePaneTitleRenameActions({
   TerminalPaneCloseController,
   | 'renamingPaneId'
   | 'renameSubmittedRef'
+  | 'renamePrefillRef'
   | 'renameValue'
   | 'paneTitlesRef'
   | 'removePaneTitle'
@@ -43,7 +45,7 @@ export function usePaneTitleRenameActions({
     }
     renameSubmittedRef.current = true
     const trimmed = renameValue.trim()
-    if (trimmed.length === 0) {
+    if (trimmed.length === 0 || trimmed === renamePrefillRef.current.trim()) {
       if (paneTitlesRef.current[renamingPaneId]) {
         removePaneTitle(renamingPaneId)
       }
@@ -58,6 +60,7 @@ export function usePaneTitleRenameActions({
     closeRenameSession,
     renamingPaneId,
     renameValue,
+    renamePrefillRef,
     removePaneTitle,
     changePaneTitle,
     paneTitlesRef,

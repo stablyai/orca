@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { detectConflictOperation } from '../../source-control/mutations/git-conflict-operation'
+import {
+  detectConflictOperation,
+  readOperationInProgress
+} from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
 import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
 import type {
@@ -129,8 +132,8 @@ export async function applyCommit(
   }
   return withCheckoutLock(worktreePath, async () => {
     const execution = gitOptionsForWorktree(worktreePath, options)
-    const inProgress = await detectConflictOperation(worktreePath, options)
-    if (inProgress !== 'unknown') {
+    const inProgress = await readOperationInProgress(worktreePath, options)
+    if (inProgress) {
       return {
         outcome: 'refused',
         message: `Finish or abort the ${inProgress} in progress before trying again.`

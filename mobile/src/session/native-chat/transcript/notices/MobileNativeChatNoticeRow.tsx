@@ -27,6 +27,7 @@ import {
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
+  MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
@@ -193,6 +194,8 @@ export function MobileNativeChatNoticeRow({
     }
     case 'divider':
       return <MobileNativeChatDivider label={copy[look.label]} />
+    case 'compaction':
+      return <MobileNativeChatCompactionDivider look={look} failureText={lineText} />
     case 'harness-switched':
       return <MobileNativeChatDivider label={notice.text} />
     case 'forked-from': {

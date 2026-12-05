@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { resolveUnifiedTabLabel } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../types'
 
@@ -11,9 +12,24 @@ export function resolvePinnedTabLabel(
   const tab = (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
     (candidate) => candidate.id === visibleId || candidate.entityId === visibleId
   )
-  return tab?.contentType === 'agent-session'
-    ? readStructuredChatTabName(tab, state)
-    : resolveUnifiedTabLabel(tab, state.settings?.tabAutoGenerateTitle === true)
+  if (tab?.contentType === 'agent-session') {
+    return readStructuredChatTabName(tab, state)
+  }
+  const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
+  if (tab?.contentType === 'terminal') {
+    const worktreeTerminalTabs = state.tabsByWorktree?.[worktreeId] ?? []
+    const terminalTab = worktreeTerminalTabs.find((candidate) => candidate.id === tab.entityId)
+    if (terminalTab) {
+      return resolveTerminalDisplayLabel({
+        tab,
+        worktreeTerminalTabs,
+        terminalTab,
+        generatedTitlesEnabled,
+        fallback: tab.label
+      })
+    }
+  }
+  return resolveUnifiedTabLabel(tab, generatedTitlesEnabled)
 }
 
 /** Check unified id/entityId pin state before running-process confirmation. */
