@@ -52,7 +52,7 @@ export function SectionCollapseAllButton({
               type="button"
               aria-label={label}
               onClick={onToggle}
-              className="size-5 text-inherit hover:text-foreground"
+              className="size-5"
             >
               <Icon className="size-2.5" />
             </Button>
