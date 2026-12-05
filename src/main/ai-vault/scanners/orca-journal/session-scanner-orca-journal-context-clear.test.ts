@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
-import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
+import { openSessionSearchDatabase } from '../../../ai-vault-search/storage/session-search-schema'
+import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
+import { readOrcaJournalDiscoveryRows } from './session-scanner-orca-journal-sqlite-dispatch'
+import {
+  captureOrcaJournalSqliteSession,
+  parseOrcaJournalSqliteSession
+} from './session-scanner-orca-journal-sqlite-read'
 
 // What /resume lists for a chat cleared with /new: only turns after the divider, none while none followed it.
 
@@ -25,7 +31,7 @@ function seedChat(args: {
   sessionId: string
   workspacePath: string
   messages: readonly SeedMessage[]
-  contextClearSequence: number
+  contextClearSequence?: number
   lastActivityAt: number
 }): void {
   const db = new Database(args.dbPath)
@@ -76,21 +82,23 @@ function seedChat(args: {
         })
       )
     }
-    const clear = args.contextClearSequence
-    insertDivider(db, args, { itemId: 'clear-1', epoch: 'epoch-1', sequence: clear, hidden: 0 })
-    // Controls: neither a hidden nor a retired-epoch divider may hide the current context's turns.
-    insertDivider(db, args, {
-      itemId: 'clear-hidden',
-      epoch: 'epoch-1',
-      sequence: clear + 100,
-      hidden: 1
-    })
-    insertDivider(db, args, {
-      itemId: 'clear-old-epoch',
-      epoch: 'epoch-0',
-      sequence: clear + 200,
-      hidden: 0
-    })
+    if (args.contextClearSequence !== undefined) {
+      const clear = args.contextClearSequence
+      insertDivider(db, args, { itemId: 'clear-1', epoch: 'epoch-1', sequence: clear, hidden: 0 })
+      // Controls: neither a hidden nor a retired-epoch divider may hide the current context's turns.
+      insertDivider(db, args, {
+        itemId: 'clear-hidden',
+        epoch: 'epoch-1',
+        sequence: clear + 100,
+        hidden: 1
+      })
+      insertDivider(db, args, {
+        itemId: 'clear-old-epoch',
+        epoch: 'epoch-0',
+        sequence: clear + 200,
+        hidden: 0
+      })
+    }
   } finally {
     db.close()
   }
@@ -170,7 +178,22 @@ describe('an Orca chat cleared with /new', () => {
       ]
     })
 
+    seedChat({
+      dbPath,
+      sessionId: 'orca-no-divider-zero',
+      workspacePath: join(root, 'ws'),
+      lastActivityAt: 1_775_000_290_000,
+      messages: [{ itemId: 'z0', sequence: 0, role: 'user', text: 'Zero-sequence turn' }]
+    })
+
+    expect(
+      readOrcaJournalDiscoveryRows({ dbPath })
+        .rows.map((row) => row.sessionId)
+        .sort()
+    ).toEqual(['orca-clear-then-turn', 'orca-no-divider-zero'])
+
     expect(read('orca-clear-empty')).toBeNull()
+    expect(read('orca-no-divider-zero')?.title).toBe('Zero-sequence turn')
 
     const cleared = read('orca-clear-then-turn')
     expect(cleared?.messageCount).toBe(2)
@@ -179,5 +202,83 @@ describe('an Orca chat cleared with /new', () => {
       'Fresh question after the clear',
       'Fresh answer after the clear'
     ])
+    const captured = captureOrcaJournalSqliteSession({
+      dbPath,
+      orcaSessionId: 'orca-clear-then-turn',
+      platform: 'win32'
+    })
+    expect(captured.session?.messageCount).toBe(2)
+    expect(captured.messages.map((message) => message.text)).toEqual([
+      'Fresh question after the clear',
+      'Fresh answer after the clear'
+    ])
+  })
+
+  it('repairs persisted parse-cache and search-index cursors for Orca journal rows once on upgrade', () => {
+    const journalPath = `${join(root, 'agent-sessions.sqlite')}#orca-journal:orca-clear-then-turn`
+    const nativePath = join(root, 'native-session.jsonl')
+
+    const cachePath = join(root, 'parse-cache.sqlite')
+    const initialCache = new SessionParseCacheDatabase(cachePath)
+    initialCache.close()
+    const cacheDb = new Database(cachePath)
+    try {
+      cacheDb
+        .prepare(
+          `INSERT INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at)
+           VALUES (?, 1, 1, 'linux', NULL, '{}', '[]', 1), (?, 1, 1, 'linux', NULL, '{}', '[]', 1)`
+        )
+        .run(journalPath, nativePath)
+      cacheDb
+        .prepare("DELETE FROM meta WHERE key = 'orca_journal_context_clear_rows_version'")
+        .run()
+    } finally {
+      cacheDb.close()
+    }
+    const repairedCache = new SessionParseCacheDatabase(cachePath)
+    repairedCache.close()
+    const checkCacheDb = new Database(cachePath, { readonly: true })
+    try {
+      expect(checkCacheDb.prepare('SELECT path FROM rows ORDER BY path').all()).toEqual([
+        { path: nativePath }
+      ])
+    } finally {
+      checkCacheDb.close()
+    }
+
+    const searchPath = join(root, 'search-index.sqlite')
+    const initialSearch = openSessionSearchDatabase(searchPath)
+    try {
+      initialSearch
+        .prepare(
+          `INSERT INTO sessions(id, agent, session_id, file_path, title, message_count, resume_command)
+           VALUES (1, 'devin', 's1', ?, 'Old', 2, ''), (2, 'claude', 's2', ?, 'Keep', 2, '')`
+        )
+        .run(journalPath, nativePath)
+      initialSearch
+        .prepare(
+          `INSERT INTO files(path, mtime_ms, size_bytes, byte_offset, session_row_id, state)
+           VALUES (?, 1, 10, 10, 1, 'current'), (?, 1, 10, 10, 2, 'current')`
+        )
+        .run(journalPath, nativePath)
+      initialSearch
+        .prepare("DELETE FROM meta WHERE key = 'orca_journal_context_clear_files_version'")
+        .run()
+    } finally {
+      initialSearch.close()
+    }
+    const repairedSearch = openSessionSearchDatabase(searchPath)
+    try {
+      expect(
+        repairedSearch.prepare('SELECT path, byte_offset FROM files ORDER BY path').all()
+      ).toEqual(
+        [
+          { path: journalPath, byte_offset: -1 },
+          { path: nativePath, byte_offset: 10 }
+        ].sort((a, b) => a.path.localeCompare(b.path))
+      )
+    } finally {
+      repairedSearch.close()
+    }
   })
 })
