@@ -295,7 +295,9 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       readiness: this.getWorktreeStartupReadinessHost(),
       readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
       readHold: (ptyId) =>
-        readPtyFreshComposerHold(this.ptysById.get(ptyId), this.readLiveTerminalScreenLines(ptyId))
+        readPtyFreshComposerHold(this.ptysById.get(ptyId), this.readLiveTerminalScreenLines(ptyId)),
+      readExpectedOpenCodeProvider: (ptyId) =>
+        this.ptysById.get(ptyId)?.launchConfig?.agentEnv.ORCA_OPENCODE_EXPECTED_PROVIDER
     }
   }
 
