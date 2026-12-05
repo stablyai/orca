@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { toWindowsWslPath, toWindowsWslUncPath, wslUncDrivePathToWindows } from './wsl-paths'
+import {
+  parseWslUncPath,
+  toWindowsWslPath,
+  toWindowsWslUncPath,
+  wslUncDrivePathToWindows
+} from './wsl-paths'
 
 // What `ls` on \\wsl.localhost and on a drvfs folder shows for these Linux names (checked on WSL 2).
 describe('Linux names with characters a Windows path cannot hold', () => {
@@ -32,4 +37,16 @@ describe('Linux names with characters a Windows path cannot hold', () => {
       wslUncDrivePathToWindows(toWindowsWslUncPath('/mnt/c/work/a\\b', 'Ubuntu'), 'Ubuntu')
     ).toBe('C:\\work\\a\uF05Cb')
   })
+
+  it.each(['/home/u:a/.codex', '/tmp/a\\b/c', '/tmp/e*f g?h i|j k<l m>n o"p'])(
+    'reads %s back as the same Linux path from its Windows form',
+    (linuxPath) => {
+      for (const windowsPath of [
+        toWindowsWslUncPath(linuxPath, 'Ubuntu'),
+        toWindowsWslUncPath(linuxPath, 'Ubuntu').replace(/\\/g, '/')
+      ]) {
+        expect(parseWslUncPath(windowsPath)?.linuxPath).toBe(linuxPath)
+      }
+    }
+  )
 })
