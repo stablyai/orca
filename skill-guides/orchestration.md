@@ -36,7 +36,7 @@ Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
 
 ```text
-ORCA orchestration worker-start --environment local --spec "<task>" --worktree current --agent <agent>
+ORCA orchestration worker-start --environment local --spec "<task>" --worktree current
 ```
 
 `--environment local` keeps a command on this machine's Orca whatever
@@ -58,6 +58,8 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   Then **end your turn**. "Report back" and
   "tell me when it's done" still mean end your turn; Orca wakes you and you
   report then.
+- Omitting `--agent` launches the worker host's Settings default agent; name one
+  only when the user or task calls for it.
 - If a receipt has `next`, follow it. When Orca has nothing for you, end your
   turn.
 - `--worktree current` uses your workspace (folder projects stay in `current` or
