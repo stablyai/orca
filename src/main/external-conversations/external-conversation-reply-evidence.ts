@@ -37,6 +37,7 @@ export type ReplyRecoveryVerdict = {
   outcome: JournalConnectorReplyOutcome
   failure?: ConnectorFailure
   prose?: string
+  toolsRan?: true
 }
 
 // The machine lost track of the request across a restart: it may have finished (Phase 1 §1.8).
@@ -236,7 +237,8 @@ export async function claimCut(
           .map(({ row }) => ({
             account: row.account,
             conversation: row.conversation,
-            deliveryId: row.deliveryId
+            deliveryId: row.deliveryId,
+            ...(row.directedSlack ? { directedSlack: [{ deliveryId: row.deliveryId }] } : {})
           }))
   return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
 }
@@ -335,6 +337,11 @@ function heldAnswer(
     prose: view.cutTurnWords(row.cut.turnId),
     bot: true
   })
+  if (row.directedSlack && (outcome === 'quiet' || outcome === 'no_answer')) {
+    return row.acknowledged
+      ? { outcome: 'quiet' }
+      : { outcome: 'no_answer', ...(row.retryToolsRan ? { toolsRan: true as const } : {}) }
+  }
   return prose
     ? { outcome, prose: capAnswer(prose, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES) }
     : { outcome }

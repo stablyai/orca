@@ -239,7 +239,8 @@ export class ConnectorReplyRecovery {
         answerDeliveryId: heads.get(row) ?? row.deliveryId,
         ...expectOf(row),
         ...(verdict.failure ? { failure: verdict.failure } : {}),
-        ...(verdict.prose ? { prose: verdict.prose } : {})
+        ...(verdict.prose ? { prose: verdict.prose } : {}),
+        ...(verdict.toolsRan ? { toolsRan: verdict.toolsRan } : {})
       }))
     )
     const owed = (await journal.read(sessionId)).filter((row) => !row.fill)

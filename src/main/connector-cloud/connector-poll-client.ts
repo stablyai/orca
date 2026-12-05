@@ -141,10 +141,16 @@ export class ConnectorPollClient {
     this.respread.cut()
   }
 
-  /** Posts an agent's reply to its conversation's thread while this client runs. */
-  reply(body: ConnectorReplyBody, proceed?: () => boolean) {
+  /** Posts an agent's reply to its conversation's thread while this client runs. `observe` sees
+   *  its requests, telling a reply that never left from one that may have posted. */
+  reply(
+    body: ConnectorReplyBody,
+    proceed?: () => boolean,
+    observe?: (transport: ConnectorTransport) => ConnectorTransport
+  ) {
     const sent = this.features?.has(REVIEW_FEATURE) ? body : foldConnectorReview(body)
-    const { transport, stopped, random } = this
+    const { stopped, random } = this
+    const transport = observe ? observe(this.transport) : this.transport
     return this.posted(postConnectorReply(transport, sent, stopped.signal, random, proceed))
   }
 
