@@ -54,6 +54,9 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const repoWideTrust = modalData.repoWideTrust === true
   const automation = modalData.automation === true
   const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : ''
+  const executionHostName =
+    typeof modalData.executionHostName === 'string' ? modalData.executionHostName : ''
+  const onHost = Boolean(executionHostName)
   const previouslyApproved = versionOnly && modalData.previouslyApproved === true
   const reviewCopy =
     modalData.skippedSetupReview === 'created-branch'
@@ -109,11 +112,12 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
               i18n={i18n}
               defaults={
                 reviewCopy?.description ??
-                getDescription(scriptKind, previouslyApproved, t, Boolean(sharedFolder))
+                getDescription(scriptKind, previouslyApproved, t, Boolean(sharedFolder), onHost)
               }
               components={{
                 code: <code />,
                 repo: <>{repoName}</>,
+                host: <>{executionHostName}</>,
                 folder: <code className="wrap-anywhere">{sharedFolder}</code>
               }}
             />
