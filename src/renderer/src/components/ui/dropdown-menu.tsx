@@ -224,7 +224,7 @@ function DropdownMenuRadioItem({
       className={cn(
         menuIndicatorItemVariants({ density: rowDensity }),
         variant === 'segment' &&
-          'min-h-0 flex-1 justify-center rounded-sm px-2.5 py-0.5 text-center text-xs whitespace-nowrap text-muted-foreground data-[state=checked]:bg-accent data-[state=checked]:font-medium data-[state=checked]:text-accent-foreground',
+          'min-h-0 min-w-0 flex-1 justify-center rounded-sm px-2.5 py-0.5 text-center text-xs text-muted-foreground min-[440px]:whitespace-nowrap data-[state=checked]:bg-accent data-[state=checked]:font-medium data-[state=checked]:text-accent-foreground',
         className
       )}
       {...props}
