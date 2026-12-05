@@ -47,7 +47,3 @@ export const getAntigravityUsageMetricEntry = createLocalizedCatalog(() => ({
     ...translateSearchKeyword('auto.components.settings.appearance.search.896eb53fd4', 'status bar')
   ]
 }))
-
-export function getUsageSummaryEntries() {
-  return [getUsagePercentageDisplayEntry(), getAntigravityUsageMetricEntry()]
-}

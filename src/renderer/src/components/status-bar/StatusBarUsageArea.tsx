@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '../../store'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
@@ -43,6 +44,7 @@ export function StatusBarUsageArea({
   controller: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
+  const antigravityUsageMetric = useAppStore((s) => s.antigravityUsageMetric)
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -72,9 +74,9 @@ export function StatusBarUsageArea({
     provider: p.provider,
     urgent: isUsageUrgent(p),
     percentage: [
-      usageChipShowsPercentage(p, levelMode(0), t),
-      usageChipShowsPercentage(p, levelMode(1), t),
-      usageChipShowsPercentage(p, levelMode(2), t)
+      usageChipShowsPercentage(p, levelMode(0), antigravityUsageMetric, t),
+      usageChipShowsPercentage(p, levelMode(1), antigravityUsageMetric, t),
+      usageChipShowsPercentage(p, levelMode(2), antigravityUsageMetric, t)
     ]
   }))
   const usageLayout: UsageRowLayout = usageWidths
@@ -84,7 +86,9 @@ export function StatusBarUsageArea({
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel = shownProviders.some((p) =>
+    usageChipShowsPercentage(p, usageMode, antigravityUsageMetric, t)
+  )
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders

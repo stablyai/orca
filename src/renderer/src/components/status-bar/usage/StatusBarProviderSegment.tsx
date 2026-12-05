@@ -274,7 +274,7 @@ export function ProviderSegment({
         ? getUsageHeadlineSection(p, t, 'all', antigravityUsageMetric)
         : getTightestUsageSection(p, t, 'all')
       : null
-  const sections = getStatusBarUsageSections(p, mode, t, antigravityUsageMetric)
+  const sections = getStatusBarUsageSections(p, mode, antigravityUsageMetric, t)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
   const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.

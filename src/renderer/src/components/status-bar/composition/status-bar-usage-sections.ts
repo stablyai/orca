@@ -23,7 +23,7 @@ const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 function getHeadlineSections(
   p: ProviderRateLimits,
   t: Translate,
-  antigravityUsageMetric?: AntigravityUsageMetric
+  antigravityUsageMetric: AntigravityUsageMetric
 ): StatusBarUsageSection[] {
   // Why 'all': the status bar keeps its original headline, Fable included.
   const headline = getUsageHeadlineSection(p, t, 'all', antigravityUsageMetric)
@@ -50,8 +50,8 @@ function getHeadlineSections(
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
-  t: Translate = translate,
-  antigravityUsageMetric?: AntigravityUsageMetric
+  antigravityUsageMetric: AntigravityUsageMetric,
+  t: Translate = translate
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
@@ -80,7 +80,7 @@ export function getStatusBarUsageSections(
     // Why: Copilot Free has no AIC bucket, so show its Chat/Completions headline, not an unlabeled bar.
     return fallback
       ? [{ key: 'fallback', window: fallback, label: formatRateLimitWindowChipLabel(fallback) }]
-      : getHeadlineSections(p, t)
+      : getHeadlineSections(p, t, antigravityUsageMetric)
   }
   return [
     p.session
