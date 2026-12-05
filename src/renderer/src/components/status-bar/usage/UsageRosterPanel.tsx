@@ -184,7 +184,8 @@ function UsageModeSegments({
       >
         {options.map((option) => (
           <Tooltip key={option.value}>
-            <TooltipTrigger asChild>
+            {/* Why hover only: the labels speak for themselves, and a focus tooltip covers the next row. */}
+            <TooltipTrigger asChild onFocus={(event) => event.preventDefault()}>
               <DropdownMenuRadioItem
                 variant="segment"
                 value={option.value}
@@ -194,8 +195,7 @@ function UsageModeSegments({
                 {option.label}
               </DropdownMenuRadioItem>
             </TooltipTrigger>
-            {/* Why below: above, it covers the header and the Used control in a narrow panel. */}
-            <TooltipContent side="bottom" sideOffset={4}>
+            <TooltipContent side="top" sideOffset={4}>
               {option.tooltip}
             </TooltipContent>
           </Tooltip>

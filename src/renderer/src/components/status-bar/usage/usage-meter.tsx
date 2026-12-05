@@ -89,7 +89,7 @@ export function UsageDisplayToggle({
   const button = (
     <Button
       type="button"
-      variant="muted-field-icon"
+      variant={asMenuItem ? 'muted-field-icon-menu' : 'muted-field-icon'}
       size="xs"
       title={actionLabel}
       // Why not aria-label: the accessible name must contain the visible "Used"/"Left" (WCAG 2.5.3).
