@@ -33,7 +33,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
-import { getEnabledFlag, getPromptFlag } from './automation-handler-flags'
+import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
@@ -303,7 +303,7 @@ export function editedBotTarget(
 export async function createBotAutomation(
   client: HandlerContext['client'],
   flags: Map<string, string | boolean>,
-  cwd: string,
+  prompt: string,
   { bot, target }: { bot: Bot; target: AutomationBotTarget },
   schedule: { rrule: string; dtstart: number },
   on: AutomationEventTrigger[] | undefined,
@@ -318,7 +318,7 @@ export async function createBotAutomation(
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
   const saved = await client.call<{ automation: Automation }>('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
-    prompt: await getPromptFlag(flags, cwd),
+    prompt,
     precheck: getPrecheckFlag(flags),
     agentId: botAutomationSetup(target, bot).agent,
     bot: target,

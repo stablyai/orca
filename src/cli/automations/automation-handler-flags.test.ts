@@ -175,6 +175,22 @@ describe('automations --prompt', () => {
       ).rejects.toMatchObject({ message: 'Missing --prompt or --prompt-file' })
       expect(call).not.toHaveBeenCalled()
     })
+
+    it('refuses a missing prompt file for a bot item before any runtime call', async () => {
+      const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+      const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+      const flags = new Map([
+        ['name', 'Daily review'],
+        ['trigger', 'daily'],
+        ['bot', 'ranger'],
+        ['item', '1'],
+        ['prompt-file', join(tmpdir(), 'orca-missing-prompt.md')]
+      ])
+      await expect(
+        AUTOMATION_HANDLERS['automations create']({ flags, client, cwd: '/unused', json: true })
+      ).rejects.toMatchObject({ code: 'invalid_argument' })
+      expect(call).not.toHaveBeenCalled()
+    })
   })
 
   it('rejects a whitespace-only --prompt on edit', async () => {
