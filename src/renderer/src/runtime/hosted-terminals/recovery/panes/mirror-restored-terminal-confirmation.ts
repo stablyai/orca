@@ -208,6 +208,10 @@ export async function confirmMirrorRestoredTerminal(args: {
   )
   // The host already closed it: local removal only, no session.tabs.close, no recently-closed entry.
   setTimeout(() => {
+    // A re-pair before this runs may have restored the same id from another host; that tab is not proven closed.
+    if (tabKey(environmentId, worktreeId, tabId) !== key) {
+      return
+    }
     useAppStore.getState().closeTab(tabId, {
       reason: 'pty-exit',
       remoteCloseOwnedByHost: true,

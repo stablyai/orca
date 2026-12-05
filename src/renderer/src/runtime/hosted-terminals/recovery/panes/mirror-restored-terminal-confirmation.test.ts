@@ -151,4 +151,25 @@ describe('mirror-restored terminal confirmation gates', () => {
     expect(closeTab).not.toHaveBeenCalled()
     expect(mirrorRestoredTerminalAwaitsConfirmation(env, worktree, tabId)).toBe(true)
   })
+
+  it('drops a host-closed tab only while the pairing that proved it closed is still current', async () => {
+    vi.useFakeTimers()
+    try {
+      restore(['web-terminal-repaired-gone', 'web-terminal-gone'])
+      await expect(confirm('web-terminal-repaired-gone', async () => hostFrame([]))).resolves.toBe(
+        'tab-gone'
+      )
+      pairing.revision = 2
+      await vi.runAllTimersAsync()
+      expect(closeTab).not.toHaveBeenCalled()
+      await expect(confirm('web-terminal-gone', async () => hostFrame([]))).resolves.toBe(
+        'tab-gone'
+      )
+      await vi.runAllTimersAsync()
+      expect(closeTab).toHaveBeenCalledTimes(1)
+      expect(closeTab.mock.calls[0][0]).toBe('web-terminal-gone')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
