@@ -1,4 +1,5 @@
 import { lstat } from 'node:fs/promises'
+import path from 'node:path'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   CHECKPOINT_INDEX_CONFIG,
@@ -16,6 +17,7 @@ import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 type DirtyStatusEntry = {
   relFromTop: string
   deletedInWorktree: boolean
+  untracked: boolean
 }
 
 async function streamDirtyStatusEntries(input: {
@@ -36,7 +38,11 @@ async function streamDirtyStatusEntries(input: {
     if (xy === '??' || xy[1] !== ' ') {
       const relFromTop = record.slice(3)
       if (relFromTop) {
-        entries.push({ relFromTop, deletedInWorktree: xy[1] === 'D' })
+        entries.push({
+          relFromTop,
+          deletedInWorktree: xy[1] === 'D',
+          untracked: xy === '??'
+        })
       }
     }
   }
@@ -222,6 +228,16 @@ export async function stageCheckpointFilesLfsSafe(input: {
       if (isDir) {
         if (entry.deletedInWorktree) {
           indexRemovals.push(entry.relFromTop)
+        } else if (
+          !entry.untracked &&
+          resolved &&
+          (await lstat(path.join(resolved.hostPath, '.git')).then(
+            () => true,
+            () => false
+          ))
+        ) {
+          // Preserve tracked submodule gitlink commit updates without recursing into ordinary directories.
+          stagePaths.push(entry.relFromTop)
         }
         continue
       }
