@@ -27,9 +27,8 @@ import type { AgentMessageSource } from '../../../../../shared/agent-session/jou
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems } from './structured-mail-report-items'
-import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 
-export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
+export type StructuredMailAdmitStep = 'next' | 'park' | 'park-restored' | 'split'
 
 export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWaiter> = {
   deps: StructuredPointerDeliveryDependencies<TWaiter>
@@ -67,10 +66,13 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   if (members.length === 0) {
     return 'next'
   }
+  const runningAgentOnly = members.some(({ sequence }) => sequence <= db.restoredMailThrough)
+  const park = runningAgentOnly ? 'park-restored' : 'park'
+  if (runningAgentOnly && ctx.deps.host.agentReady?.(sessionId) === false) {
+    return park
+  }
   const retryRefusal = () =>
-    !again && !restoredMailNeedsRunningAgent(mailboxHandle)
-      ? ctx.deps.escalationAdmission
-      : undefined
+    !again && !runningAgentOnly ? ctx.deps.escalationAdmission : undefined
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
   const reportItems = await readReportItems(ctx, db, members)
   const fence = ctx.deps.host.currentFence(sessionId)
@@ -83,7 +85,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         }
       }
     }
-    return 'park'
+    return park
   }
   const cache: StructuredMailAdmissionCache = admissionCache ?? { provenance: new Map() }
   const precomputedFrom =
@@ -149,7 +151,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           senderSnapshot,
           cache
         )
-        if (step === 'park') {
+        if (step === 'park' || step === 'park-restored') {
           return step
         }
       }
@@ -211,7 +213,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     dispatchId: target.dispatchId,
     operationId,
     expectedRuntimeFence: fence,
-    mailboxHandle,
+    runningAgentOnly,
     body,
     stillOwed: () => {
       // Every message of the card, one by one: a check that took one makes the card obsolete.
@@ -256,7 +258,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           db.releaseStructuredMailSend(attempt)
         }
       }
-      return 'park'
+      return park
     }
     case 'obsolete':
       attempts.forEach((attempt) => db.releaseStructuredMailSend(attempt))
@@ -265,7 +267,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         // Custody moved during the send: its owner now, a terminal included, is told.
         queueMicrotask(() => ctx.redeliver(mailboxHandle))
       }
-      return last.owed === 'unavailable' ? 'park' : 'next'
+      return last.owed === 'unavailable' ? park : 'next'
     case 'queued':
       markAdmitted()
       return 'next'

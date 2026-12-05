@@ -45,7 +45,7 @@ import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-termi
 import type { RecentPtyOutputBuffer } from '../terminal/output/recent-pty-output-buffer'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
-import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
+import { isStructuredChatMailbox } from '../orchestration/mailbox/routing/structured-session-mail-target'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {
   protected abstract isSleptAgentLeaf(leaf: RuntimeLeafRecord): boolean
@@ -252,7 +252,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       getDb: () => this._orchestrationDb,
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
-      redeliver: (handle) => this.deliverPendingMessagesForHandle(handle),
+      redeliver: (handle) => this.orchestrationMailboxNotifications.deliverForHandle(handle),
       escalationAdmission: (...args) => this.orchestrationMailboxNotifications.escalation(...args),
       getCliCommand: localOrchestrationCliCommand,
       replyFollowUp: (db, m, s) => this.structuredMailReplyFollowUp?.(db, m, s),
@@ -306,8 +306,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
     notify: (...mail) => this.orchestrationMailboxNotifications.notifyWorkerReport(...mail),
     retryGoneReport: (id, retry) => this.mailPointerRepointScheduler.retryGoneReport(id, retry),
-    isChatMailbox: (mailbox) =>
-      typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
+    isChatMailbox: (mailbox) => isStructuredChatMailbox(mailbox, this._orchestrationDb),
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
     ...hostWorkerTurnStopDeps(() => this.workerTurnStopReportDeps)
   }

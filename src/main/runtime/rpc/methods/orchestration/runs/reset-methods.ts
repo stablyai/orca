@@ -28,6 +28,7 @@ export const ORCHESTRATION_RESET_METHODS = [
       if (params.all) {
         runtime.stopOrchestrationFederationRelay()
         db.resetAll()
+        runtime.stopRestoredMailRedrive()
         resumeOwedCancels(runtime)
         return resettingWork({ reset: 'all' })
       }
@@ -39,6 +40,7 @@ export const ORCHESTRATION_RESET_METHODS = [
       }
       if (params.messages) {
         db.resetMessages()
+        runtime.stopRestoredMailRedrive()
         return resetting({ reset: 'messages' })
       }
       throw new Error('Invalid reset scope')

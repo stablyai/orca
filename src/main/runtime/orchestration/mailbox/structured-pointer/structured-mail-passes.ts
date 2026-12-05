@@ -51,7 +51,8 @@ export class StructuredMailPasses {
     failed: () => void
   ): Promise<void> {
     if (this.inFlight.has(mailboxHandle)) {
-      const reserved = this.rerun.get(mailboxHandle)?.reserved ?? new Set<string>()
+      const pending = this.rerun.get(mailboxHandle)
+      const reserved = pending?.reserved ?? new Set<string>()
       reservedTypes?.forEach((type) => reserved.add(type))
       this.rerun.set(mailboxHandle, { reserved, pass, failed })
       return

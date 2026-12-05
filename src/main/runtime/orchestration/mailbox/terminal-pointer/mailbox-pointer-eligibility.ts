@@ -48,6 +48,7 @@ type PointerSelection = {
   /** A terminal's own mailbox leaves rows a Run owns undelivered for routing to move. */
   excludeRunOwnedDirect?: boolean
   newestFirst?: boolean
+  afterSequence?: number
 }
 
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
@@ -87,6 +88,7 @@ export function selectOrchestrationPointerBatch(
     messages: input.db.getUndeliveredUnreadMessages(input.mailboxHandle, undefined, {
       ...pointerExclusions(input, held?.messageIds),
       newestFirst: input.newestFirst,
+      afterSequence: input.afterSequence,
       limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
     }),
     heldDeliveryId: held?.id

@@ -14,11 +14,14 @@ it('contains synchronous target-probe and host-store throws across ticks without
   vi.resetModules()
   vi.doMock(registryPath, () => ({
     getStructuredAgentSessionHost: () => ({
-      agentRunning: (sessionId: string) => {
-        if (sessionId === 'session:agent-throws') {
-          throw new Error('unexpected host running check failure')
+      agentRunning: () => false,
+      reads: {
+        agentReady: (sessionId: string) => {
+          if (sessionId === 'session:agent-throws') {
+            throw new Error('unexpected host running check failure')
+          }
+          return sessionId !== 'session:store-throws' && sessionId !== 'session:recheck-throws'
         }
-        return sessionId !== 'session:store-throws' && sessionId !== 'session:recheck-throws'
       },
       deps: {
         store: {
@@ -55,6 +58,7 @@ it('contains synchronous target-probe and host-store throws across ticks without
   const delivered: string[] = []
   const redrive = createRuntimeRestoredMailRedrive({
     hasDb: () => true,
+    hasRestoredMail: () => true,
     closedForQuit: () => false,
     resolveTarget: (handle) => {
       if (handle === 'dispatch:resolve-throws' && failResolve) {

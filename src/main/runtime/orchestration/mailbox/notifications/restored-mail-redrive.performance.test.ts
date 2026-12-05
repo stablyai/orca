@@ -59,8 +59,9 @@ it('offers restored mail a few mailboxes per tick from one timer, at 100 and 1,0
   expect(RESTORED_MAIL_TICK_MS).toBeGreaterThan(0)
 })
 
-it('asks an unreconciled chat a few times, then drops it without delivering; a chat with no agent gets none', () => {
+it('probes an unreconciled chat through startup, then lets ordinary delivery take over', () => {
   vi.useFakeTimers()
+  const startedAt = Date.now()
   const run = recover(3, (handle, asked) =>
     handle === 'dispatch:0'
       ? asked < 3
@@ -71,8 +72,9 @@ it('asks an unreconciled chat a few times, then drops it without delivering; a c
         : 'none'
   )
   expect(run.delivered).toEqual(['dispatch:0'])
-  expect(run.asked.get('dispatch:1')).toBe(4)
+  expect(run.asked.get('dispatch:1')).toBe(13)
   expect(run.asked.get('dispatch:2')).toBe(1)
+  expect(Date.now() - startedAt).toBe(600_000)
   expect(run.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })
@@ -96,7 +98,7 @@ it('bounds unfinished deliveries while reads are stalled and drains every mailbo
       now: () => Date.now()
     })
     redrive.start(Array.from({ length: mailboxes }, (_, index) => `dispatch:${index}`))
-    // Advance well past the whole recovery schedule while deliveries stay unresolved.
+    // Time passing while deliveries are stalled must not admit another batch.
     await vi.advanceTimersByTimeAsync(120_000)
     expect(delivered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
     expect(redrive.active).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
@@ -168,6 +170,7 @@ it('stops production recovery on host shutdown with zero target resolutions or r
         hostInstalled
           ? {
               agentRunning: () => true,
+              reads: { agentReady: () => true },
               deps: { store: { getRecord: () => undefined } }
             }
           : null
@@ -181,6 +184,7 @@ it('stops production recovery on host shutdown with zero target resolutions or r
     const held: (() => void)[] = []
     const redrive = createRuntimeRestoredMailRedrive({
       hasDb: () => true,
+      hasRestoredMail: () => true,
       closedForQuit: () => false,
       resolveTarget: (handle) => {
         resolutions++

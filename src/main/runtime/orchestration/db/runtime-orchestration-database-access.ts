@@ -20,6 +20,8 @@ import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-ap
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { getRestoredMailboxes, hasRestoredMail } from './messages/restored-mail-queries'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
@@ -74,6 +76,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.bindCrewChanges(this._orchestrationDb)
       this.ensureOrchestrationFederationRelay()
       this.scheduleRestoredMessageRepoints()
+      this.redriveRestoredStructuredMail()
       this.bindWorkerTerminalAutoRelease(this._orchestrationDb)
       // Recover deadlines armed before a restart.
       getWorkerTerminalAutoReleaseScheduler(this).rearm()
@@ -117,6 +120,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
   private readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
     hasDb: () => this._orchestrationDb !== null,
+    hasRestoredMail: (handle) =>
+      this._orchestrationDb !== null && hasRestoredMail(this._orchestrationDb, handle),
     closedForQuit: () => this.orchestrationDbClosedForQuit,
     resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
     deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
@@ -126,21 +131,21 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.restoredMailRedrive.stop()
   }
 
-  /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
-   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
+  /** Both the lazy DB open and host installation can make restored chat mail recoverable. */
   redriveRestoredStructuredMail(): void {
     const db = this._orchestrationDb
-    if (!db || this.orchestrationDbClosedForQuit || isHostShuttingDown()) {
+    if (
+      !db ||
+      this.orchestrationDbClosedForQuit ||
+      isHostShuttingDown() ||
+      !getStructuredAgentSessionHost()
+    ) {
       return
     }
     try {
       // Only mailboxes a chat can hold: a terminal's mail and routing did not change with the chat host.
-      const handles = new Set([
-        ...db.getUndeliveredUnreadMailboxHandles(),
-        ...db.getStructuredMailSendMailboxes()
-      ])
       this.restoredMailRedrive.start(
-        [...handles].filter(
+        getRestoredMailboxes(db).filter(
           (handle) =>
             handle.startsWith('dispatch:') ||
             handle.startsWith('run:') ||

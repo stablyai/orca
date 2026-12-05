@@ -227,6 +227,10 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child != null
     },
+    agentReady: (id: string): boolean => {
+      const child = context().sessions.get(id)?.child
+      return child?.phase === 'ready' && !child.close
+    },
     /** Chats whose running agent an app quit would stop rather than hand to the terminal daemon. */
     agentsStoppedByQuit: (): RemoteServerUpdateStoppedChat[] => {
       const { sessions, deps, runtimeState } = context()

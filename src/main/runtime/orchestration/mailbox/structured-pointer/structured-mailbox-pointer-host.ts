@@ -1,5 +1,4 @@
 import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
-import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -254,10 +253,18 @@ export function createStructuredMailboxPointerHost(
       )
     },
 
+    agentReady: (sessionId) =>
+      getStructuredAgentSessionHost()?.reads.agentReady(sessionId) === true,
+
     async send(input) {
       const host = getStructuredAgentSessionHost()
       if (!host) {
         return { kind: 'unattached' }
+      }
+      const requireRunningAgent = () => {
+        if (!host.reads.agentReady(input.sessionId)) {
+          throw new StructuredMailNoRunningAgentError()
+        }
       }
       let outcome: StructuredSessionTurnOutcome
       try {
@@ -275,20 +282,15 @@ export function createStructuredMailboxPointerHost(
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
             beforeRun: () => {
-              const running =
-                host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
-              if (
-                input.mailboxHandle &&
-                restoredMailNeedsRunningAgent(input.mailboxHandle) &&
-                !running
-              ) {
-                throw new StructuredMailNoRunningAgentError()
+              if (input.runningAgentOnly) {
+                requireRunningAgent()
               }
               if (!input.stillOwed()) {
                 throw new StructuredMailObsoleteError()
               }
               owner?.beforeSend(input)
             },
+            ...(input.runningAgentOnly ? { admitting: requireRunningAgent } : {}),
             ...(input.admitted ? { admitted: input.admitted } : {})
           }
         })

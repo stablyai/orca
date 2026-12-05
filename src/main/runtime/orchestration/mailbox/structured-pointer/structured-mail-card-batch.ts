@@ -33,12 +33,24 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   /** Whether a send would start a turn now; asked before the first card waits or folds. */
   idle: () => Promise<boolean>,
   /** Whether the chat still owns the mailbox: a takeover leaves the rest to the next pass. */
-  owned: () => boolean
+  owned: () => boolean,
+  onOffer?: (members: readonly MessageRow[]) => void
 ): Promise<StructuredMailAdmitStep> {
   const { ctx, ready, settled, stop } = startItemReads(base, db, batch)
   const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
-  const admit = (members: MessageRow[]) =>
-    admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot, admissionCache)
+  const restored = (message: MessageRow) => message.sequence <= db.restoredMailThrough
+  const admit = (members: MessageRow[]) => {
+    onOffer?.(members)
+    return admitStructuredMailCard(
+      ctx,
+      db,
+      mailboxHandle,
+      target,
+      members,
+      senderSnapshot,
+      admissionCache
+    )
+  }
   try {
     // One turn of the event loop: reads with nothing to fetch finish; a slow item store does not hold.
     await new Promise<void>((resolve) => setImmediate(resolve))
@@ -52,11 +64,19 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       // The first message's own guidance, as its own card would wait for it.
       await ctx.deps.reportItem?.(db, head)
       // Only into a chat this card would start a turn in; a working chat never waits to fold.
-      let fold = first && !solo(head) && at + 1 < batch.length && (await idle().catch(() => false))
+      const sameEligibility = (message: MessageRow) => restored(message) === restored(head)
+      let fold =
+        first &&
+        !solo(head) &&
+        at + 1 < batch.length &&
+        sameEligibility(batch[at + 1]!) &&
+        (await idle().catch(() => false))
       if (fold && isFyi(head)) {
         // Behind an FYI, wait for the guidance of what may fold: up to the first message that needs
         // action, and never past one that goes as its own card.
-        const solos = batch.findIndex((message, index) => index > at && solo(message))
+        const solos = batch.findIndex(
+          (message, index) => index > at && (solo(message) || !sameEligibility(message))
+        )
         const action = batch.findIndex((message, index) => index > at && !isFyi(message))
         const through = Math.min(
           solos === -1 ? batch.length : solos,
@@ -72,6 +92,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         fold &&
         end < batch.length &&
         !solo(batch[end]!) &&
+        sameEligibility(batch[end]!) &&
         offered(batch[end]!) === offered(head) &&
         ready(batch[end]!.id)
       ) {
@@ -88,7 +109,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
               return 'next'
             }
             step = await admit([message])
-            if (step === 'park') {
+            if (step === 'park' || step === 'park-restored') {
               break
             }
           }
@@ -96,7 +117,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
           admissionCache.split = undefined
         }
       }
-      if (step === 'park') {
+      if (step === 'park' || step === 'park-restored') {
         return step
       }
     }

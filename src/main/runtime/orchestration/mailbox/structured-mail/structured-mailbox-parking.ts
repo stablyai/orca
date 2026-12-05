@@ -1,9 +1,36 @@
 /** Mailboxes waiting for their chat's next journal edge, indexed by that chat, and the journal watch each
  *  such chat keeps only while it has one. */
 
+import type { StructuredMailBurstWait } from './structured-mail-coalesce'
+
 export type ParkedMailbox = {
   sessionId: string
   reservedTypes: ReadonlySet<string> | undefined
+}
+
+export function createMailboxParkingOwner(
+  parking: StructuredMailboxParking,
+  burst: StructuredMailBurstWait,
+  ownerFor: (handle: string) => string | null,
+  unresolved: (handle: string) => boolean,
+  redeliver: (handle: string) => void
+) {
+  return (
+    handle: string,
+    sessionId: string,
+    reservedTypes: ReadonlySet<string> | undefined
+  ): void => {
+    const owner = ownerFor(handle)
+    // Keep the burst if custody is unreadable, even after its timer expires.
+    const waitingForOwner = owner === null && burst.pending(handle) && unresolved(handle)
+    if (owner === sessionId || waitingForOwner) {
+      parking.park(handle, sessionId, reservedTypes)
+    } else {
+      burst.end(handle)
+      parking.unpark(handle)
+      redeliver(handle)
+    }
+  }
 }
 
 export class StructuredMailboxParking {
@@ -53,6 +80,11 @@ export class StructuredMailboxParking {
 
   parkedFor(sessionId: string): [string, ParkedMailbox][] {
     return Array.from(this.parked.get(sessionId) ?? [])
+  }
+
+  get(mailboxHandle: string): ParkedMailbox | undefined {
+    const sessionId = this.sessionOf.get(mailboxHandle)
+    return sessionId === undefined ? undefined : this.parked.get(sessionId)?.get(mailboxHandle)
   }
 
   forget(sessionId: string): void {

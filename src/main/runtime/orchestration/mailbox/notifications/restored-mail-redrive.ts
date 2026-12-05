@@ -2,10 +2,25 @@
 // never admits a pass per mailbox at once however many mailboxes are owed.
 
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
 import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 
-/** When a mailbox is asked: once the chat host is up, then while its chat's lease reconciles. */
-export const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
+/** Probe offsets from enrollment. Back off to one probe per minute, then check at the startup ceiling. */
+const RESTORED_MAIL_RECHECK_AT_MS = [
+  2_000,
+  12_000,
+  42_000,
+  102_000,
+  162_000,
+  222_000,
+  282_000,
+  342_000,
+  402_000,
+  462_000,
+  522_000,
+  582_000,
+  STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
+]
 /** Mailboxes offered per tick, max unfinished deliveries, and the gap between ticks while more are due. */
 export const RESTORED_MAIL_BATCH = 8
 export const RESTORED_MAIL_MAX_IN_FLIGHT = RESTORED_MAIL_BATCH
@@ -16,8 +31,7 @@ export type RestoredChatAgent = 'running' | 'unknown' | 'none'
 
 type Entry = { handle: string; dueAt: number }
 
-/** Mailboxes waiting for one recheck stage, oldest first: one stage adds a fixed delay, so each stays in
- *  due order and a tick reads only its heads. */
+/** Each stage keeps a fixed offset from enrollment, so its oldest mailbox is due first. */
 class StageQueue {
   private entries: Entry[] = []
   private head = 0
@@ -50,7 +64,7 @@ class StageQueue {
 }
 
 export class RestoredMailRedrive {
-  private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new StageQueue())
+  private readonly stages = RESTORED_MAIL_RECHECK_AT_MS.map(() => new StageQueue())
   private readonly queued = new Set<string>()
   private readonly inFlight = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -73,7 +87,7 @@ export class RestoredMailRedrive {
       this.clearPending()
       return
     }
-    const dueAt = this.now() + RESTORED_MAIL_RECHECK_MS[0]
+    const dueAt = this.now() + RESTORED_MAIL_RECHECK_AT_MS[0]
     for (const handle of handles) {
       if (!this.queued.has(handle) && !this.inFlight.has(handle)) {
         this.queued.add(handle)
@@ -254,12 +268,18 @@ export class RestoredMailRedrive {
           // Yield after a synchronous probe fault so a locked DB cannot block a full batch on main.
           break
         }
-        if (agent === 'unknown' && stage + 1 < this.stages.length) {
-          this.stages[stage + 1].push({
-            handle: entry.handle,
-            dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1]
-          })
-          continue
+        if (agent === 'unknown') {
+          const enrolledAt = entry.dueAt - RESTORED_MAIL_RECHECK_AT_MS[stage]
+          const nextStage = RESTORED_MAIL_RECHECK_AT_MS.findIndex(
+            (offset) => enrolledAt + offset > now
+          )
+          if (nextStage !== -1) {
+            this.stages[nextStage].push({
+              handle: entry.handle,
+              dueAt: enrolledAt + RESTORED_MAIL_RECHECK_AT_MS[nextStage]
+            })
+            continue
+          }
         }
         this.queued.delete(entry.handle)
         if (agent === 'running') {
@@ -274,10 +294,11 @@ export class RestoredMailRedrive {
 }
 
 /** A delivery can start an agent and recovery must start none: a chat gets restored mail only once its
- *  agent is proven running (attached here, or its lease reconciled as live), and admission refuses it
+ *  agent is attached and ready, and admission refuses it
  *  again if the agent is gone by then. Host presence and shutdown are checked before target resolution. */
 export function createRuntimeRestoredMailRedrive(deps: {
   hasDb: () => boolean
+  hasRestoredMail: (handle: string) => boolean
   closedForQuit: () => boolean
   resolveTarget: (handle: string) => { sessionId: string } | null
   deliver: (handle: string) => void | Promise<void>
@@ -289,24 +310,25 @@ export function createRuntimeRestoredMailRedrive(deps: {
         return 'none'
       }
       const host = getStructuredAgentSessionHost()
-      if (!host) {
+      if (!host || !deps.hasRestoredMail(handle)) {
         return 'none'
       }
       const sessionId = deps.resolveTarget(handle)?.sessionId
       if (sessionId === undefined) {
         return 'none'
       }
-      if (host.agentRunning(sessionId)) {
+      if (host.reads.agentReady(sessionId)) {
         return 'running'
+      }
+      if (host.agentRunning(sessionId)) {
+        return 'unknown'
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease
       if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
         return 'none'
       }
-      // A saved process identity proves nothing until reconciliation has checked it.
-      return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
-        ? 'unknown'
-        : 'running'
+      // A retained process may be live before this host can send to it.
+      return 'unknown'
     },
     deliver: deps.deliver,
     stopped: () => deps.closedForQuit() || !deps.hasDb() || isHostShuttingDown(),

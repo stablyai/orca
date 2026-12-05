@@ -157,7 +157,7 @@ export class StructuredMailAuthority {
   }
 
   /** A resolver that found no chat where the database names one cannot decide. */
-  private unresolved(mailboxHandle: string): 'elsewhere' | 'unverifiable' {
+  unresolved(mailboxHandle: string): 'elsewhere' | 'unverifiable' {
     if (this.deps.unresolvedCustody) {
       return this.deps.unresolvedCustody(mailboxHandle)
     }

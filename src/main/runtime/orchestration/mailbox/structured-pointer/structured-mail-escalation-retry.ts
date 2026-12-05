@@ -57,7 +57,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
           [message],
           deps.senderSnapshotReader?.() ?? deps.senderSnapshot
         )
-        retry = step === 'park'
+        retry = step === 'park' || step === 'park-restored'
         if (!retry && db.getStructuredMailSend(mailbox, message.id)) {
           parking.park(mailbox, target.sessionId)
         }
