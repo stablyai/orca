@@ -13,6 +13,7 @@ import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
+import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(registerUnmountedWorkspaceCycleShortcutListener())
@@ -131,6 +132,8 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
       }
     })
   )
+
+  unsubs.push(window.api.ui.onMoveActiveTabToNewWindow(moveActiveTabToNewWindow))
 
   unsubs.push(
     window.api.ui.onToggleStatusBar(() => {

@@ -13,6 +13,7 @@ import {
   type AppWindowMenuItemState,
   type AppWindowMenuState
 } from '../../menu/app-menu-window'
+import { isMoveTabToNewWindowEnabled } from '../../menu/move-tab-menu-enablement'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import {
   appWindows,
@@ -49,6 +50,14 @@ function canMoveFocusedWorkspaceToNewWindow(): boolean {
   return ownership !== undefined && focusedFull !== null && focusedFull.kind !== 'workspace'
 }
 
+function canMoveFocusedTabToNewWindow(): boolean {
+  const ownership = state.core.runtime?.windowOwnership
+  return isMoveTabToNewWindowEnabled(
+    ownership ? (windowKey) => ownership.groups.tabWindowTabs(windowKey) : undefined,
+    focusedFullWindow()?.windowKey ?? null
+  )
+}
+
 function canMoveFocusedWindowBackToMain(): boolean {
   const ownership = state.core.runtime?.windowOwnership
   const focusedFull = focusedFullWindow()
@@ -72,6 +81,7 @@ function syncWindowMenuFocusInPlace(): void {
     focusedWindowKey: focusedEntry?.windowKey ?? null,
     allWindowKeys: keys,
     canMoveWorkspaceToNewWindow: canMoveFocusedWorkspaceToNewWindow(),
+    canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
     canMoveBackToMainWindow: canMoveFocusedWindowBackToMain()
   })
 }
@@ -174,6 +184,10 @@ function buildWindowMenuState(): AppWindowMenuState {
           }
         }
       })
+    },
+    canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
+    onMoveTabToNewWindow: () => {
+      sendToFocusedFullWindow('ui:moveActiveTabToNewWindow')
     },
     canMoveBackToMainWindow,
     onMoveBackToMainWindow: () => {

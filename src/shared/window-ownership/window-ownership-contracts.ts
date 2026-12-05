@@ -24,6 +24,22 @@ export {
 
 export type ClaimCause = 'user' | 'agent'
 
+/** A tab to pop out; main splits it into its own group and claims that group. */
+export type TabWindowItem = {
+  readonly kind: 'tab'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabId: string
+}
+
+/** Params of `window.moveTabs`: tabs into an existing window of their own workspace. */
+export type WindowMoveTabsRequest = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabIds: readonly string[]
+  readonly target: { readonly windowKey: string }
+}
+
 export type ClaimTarget = { readonly windowKey: string } | 'new-window'
 
 /** `window.claim`'s item for popping one tab out; never persisted (the window holds its group's claim). */

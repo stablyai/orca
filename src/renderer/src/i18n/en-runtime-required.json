@@ -4241,6 +4241,10 @@
       }
     }
   },
+  "tabWindow": {
+    "chip_one": "{{count}} tab in {{window}}",
+    "chip_other": "{{count}} tabs in {{window}}"
+  },
   "taskProviders": {
     "linear": {
       "truncated": {
