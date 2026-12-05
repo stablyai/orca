@@ -18,7 +18,6 @@ import type {
   AntigravityAccountSwitchDetails,
   AntigravitySelectionGuard
 } from '../../../../antigravity/native-account-selection-commit'
-import { cancelAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
 type SelectionRuntime = Pick<
   OrcaRuntimeService,
   'getUsageRateLimits' | 'onAntigravityAccountSwitched'
@@ -41,21 +40,14 @@ export async function selectAntigravityAccount(
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {
     throw new Error('Antigravity is signing in. Select an account after it finishes.')
   }
-  const result = await applyAntigravityAccountSelection(runtime, service, params, undefined, () => {
-    const store = runtime.requireStore?.()
-    const settings = store?.getSettings()
-    if (store && settings?.experimentalAccountSwitching === true) {
-      store.updateSettings?.(cancelAutomaticAccountSwitchCuts(settings, ['antigravity']))
-    }
-  })
+  const result = await applyAntigravityAccountSelection(runtime, service, params)
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
 export async function applyAntigravityAccountSelection(
   runtime: SelectionRuntime,
   service: AntigravityAccountService,
   { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
-  guard?: AntigravitySelectionGuard,
-  onManualHostMove?: () => void
+  guard?: AntigravitySelectionGuard
 ): Promise<AntigravityAccountSelectResult> {
   // Undefined until agy's login is written; then the selection/login it replaced (read in the same serialized step).
   const switched: {
@@ -123,9 +115,6 @@ export async function applyAntigravityAccountSelection(
   // Chats and terminals here run only on the host's agy; a WSL distro's run their own.
   if (target.runtime !== 'host' || !changed) {
     return state
-  }
-  if (switched.previousSelected !== undefined && switched.previousSelected !== accountId) {
-    onManualHostMove?.()
   }
   // What chats listed belongs to the previous account; bump sign-in revision so open chats refresh.
   forgetAgyLogin(runtime)

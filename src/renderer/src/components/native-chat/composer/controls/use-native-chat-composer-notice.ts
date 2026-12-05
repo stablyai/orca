@@ -17,7 +17,7 @@ type ComposerErrorLine = NativeChatComposerNoticeContent &
   Pick<NativeChatComposerErrorDetail, 'refusedWhile'>
 
 /** Says what hidden characters left text added to this draft, until dismissed or the draft empties. */
-function useHiddenCharactersNotice(
+export function useNativeChatHiddenCharactersNotice(
   scopeKey: string | undefined,
   draft: string
 ): NativeChatComposerNotice | null {
@@ -78,7 +78,7 @@ export function useNativeChatComposerNotice(
       }),
     [scopeKey]
   )
-  const hiddenCharactersNotice = useHiddenCharactersNotice(scopeKey, draft)
+  const hiddenCharactersNotice = useNativeChatHiddenCharactersNotice(scopeKey, draft)
   const notices = useMemo(
     () => [
       ...(chatNotices ?? []),

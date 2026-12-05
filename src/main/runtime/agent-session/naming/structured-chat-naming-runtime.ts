@@ -86,6 +86,7 @@ export function structuredChatNamingDeps(
           'aug',
           'kilo',
           'mimo-code',
+          'gemini',
           'droid',
           'qwen-code',
           'cline',

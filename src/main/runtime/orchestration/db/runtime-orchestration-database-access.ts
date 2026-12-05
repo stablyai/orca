@@ -2,10 +2,7 @@ import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
-import {
-  closeOrchestrationReader,
-  orchestrationReader
-} from './reader-worker/orchestration-reader-client'
+import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
@@ -14,14 +11,19 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/id
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
+import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
+  protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
+    ...this.workerTurnStopReportDeps,
+    getDb: () => this.getExistingOrchestrationDb(),
+    isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
+  })
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
@@ -92,26 +94,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return this._orchestrationDb || existsSync(this.orchestrationDbPath())
       ? this.getOrchestrationDb()
       : null
-  }
-
-  async readLiveWorkerWorktrees(signal?: AbortSignal) {
-    if (this.orchestrationDbClosedForQuit) {
-      throw new Error('The orchestration database is closed for quit.')
-    }
-    const db = this._orchestrationDb
-    if (db) {
-      return orchestrationReader().read(db, 'liveWorkerWorktrees', undefined, signal)
-    }
-    const path = this.orchestrationDbPath()
-    try {
-      await stat(path)
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        return []
-      }
-      throw error
-    }
-    return orchestrationReader().readFile(path, 'liveWorkerWorktrees', undefined, signal)
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
@@ -188,6 +170,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
       this.orchestrationDbClosedForQuit = true
       this.restoredMailRedrive.stop()
+      this.disposeChatWorkerModelWaits()
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
@@ -205,7 +188,12 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
   }
 
+  disposeChatWorkerModelWaits(): void {
+    this.chatWorkerModelWait.dispose()
+  }
+
   setOrchestrationDb(db: OrchestrationDb): void {
+    this.disposeChatWorkerModelWaits()
     this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined

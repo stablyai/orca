@@ -98,3 +98,40 @@ export async function captureIndexFingerprint(input: {
   )
   return `${input.config}\0${signatures.join('\0')}`
 }
+
+/** Find embedded repositories with an unborn HEAD so `git add -A` can exclude them cleanly. */
+export async function listUnbornNestedRepoExclusions(
+  target: CheckpointGitTarget,
+  longPaths: readonly string[],
+  env: NodeJS.ProcessEnv,
+  maxBuffer: number,
+  maxCandidates: number
+): Promise<string[]> {
+  const untracked = await runCheckpointGit(
+    target,
+    [...longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', '.'],
+    { env, maxBuffer }
+  )
+  const candidates = untracked.stdout.split('\0').filter((entry) => entry.endsWith('/'))
+  if (candidates.length > maxCandidates) {
+    return []
+  }
+  const exclusions: string[] = []
+  for (const entry of candidates) {
+    const nestedCwd = path.join(target.cwd, entry)
+    try {
+      await stat(path.join(nestedCwd, '.git'))
+      const head = await runCheckpointGit(
+        { cwd: nestedCwd, signal: target.signal },
+        ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'],
+        { allowNonZeroExit: true }
+      )
+      if (head.exitCode !== 0 || !/^[0-9a-f]{40,64}$/.test(head.stdout.trim())) {
+        exclusions.push(`:(exclude,literal)${entry}`)
+      }
+    } catch {
+      // Not an embedded repo.
+    }
+  }
+  return exclusions
+}

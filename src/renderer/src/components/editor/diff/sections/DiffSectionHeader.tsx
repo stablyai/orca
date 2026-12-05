@@ -1,5 +1,6 @@
 import { combinedDiffHeaderAttributes } from '../../combined-diff/scroll-viewport/combined-diff-viewport'
-import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
+import { ChevronDown, ExternalLink } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import {
   changedFileOpenLabel,
   type ChangedFileOpenTarget
@@ -133,11 +134,10 @@ export function DiffSectionHeader({
             onToggle()
           }}
         >
-          {collapsed ? (
-            <ChevronRight aria-hidden className="size-3.5 shrink-0" />
-          ) : (
-            <ChevronDown aria-hidden className="size-3.5 shrink-0" />
-          )}
+          <ChevronDown
+            aria-hidden
+            className={cn('size-3.5 shrink-0 transition-transform', collapsed && '-rotate-90')}
+          />
         </button>
       </div>
     </div>

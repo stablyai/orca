@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
-import { mockWorkerWorkspaceStore } from '../../../../../workspaces/lifecycle/worker-workspace-store.test-fixture'
 import { runtimeBotGroups } from '../../../../../../bots/bot-group-runtime'
 import { narrowGroupMailBatch } from '../../../../../../bots/bot-group-peer-requests'
 import {
@@ -51,7 +50,6 @@ it('delivers a reused chat question only to the group member that assigned it', 
   rig = current
   setStructuredAgentSessionHost(current.host)
   const { db, runtime, ctx } = h.setup(false)
-  mockWorkerWorkspaceStore(runtime)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([])
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockResolvedValue(

@@ -18,6 +18,7 @@ import {
   removeCaptureIndexesForScopes
 } from './git-checkpoint-capture-index'
 import { isCaptureIndexUnchanged } from './git-checkpoint-index-staleness'
+import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 
 /** Copy `fromRef` to `toRef` when the working tree matches the previous snapshot unchanged. */
 export async function copyGitCheckpointRefIfUnchanged(
@@ -59,13 +60,16 @@ export async function copyGitCheckpointRefIfUnchanged(
     location: locateCaptureIndex({ gitCommonDir, checkpointRef: toCheckpointRef, cwd: target.cwd }),
     readFingerprint: async () => {
       const config = await readCaptureConfig(target)
-      return captureIndexFingerprint({
-        target,
-        config: `${config.exitCode}\0${config.stdout}`,
-        gitCommonDir,
-        topLevel,
-        prefix
-      })
+      return {
+        fingerprint: await captureIndexFingerprint({
+          target,
+          config: `${config.exitCode}\0${config.stdout}`,
+          gitCommonDir,
+          topLevel,
+          prefix
+        }),
+        lfsFilters: listLfsFilterNames(config.stdout)
+      }
     },
     topLevel,
     prefix,

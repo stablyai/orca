@@ -26,7 +26,8 @@ export function createSessionOutputPipeline(
     historySeedAfterContent: opts.historySeedAfterContent,
     windowsPty: windowsPtyForOwnerBackend(opts.ownerBackend, release()),
     getTerminalOwner: () => barrier?.getOwner(),
-    canSuspend
+    canSuspend,
+    ...(opts.handoverOutput ? { handoverState: opts.handoverOutput } : {})
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
