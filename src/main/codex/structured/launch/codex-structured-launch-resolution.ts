@@ -166,7 +166,6 @@ export function codexStructuredLaunchPart(
       : recordHome
     if (
       resumeThreadId &&
-      !basis.toolFree &&
       selectedHome &&
       !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
     ) {

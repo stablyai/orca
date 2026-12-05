@@ -32,6 +32,7 @@ export type CodexOpenedThread = {
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
   sandbox?: CodexSandboxPolicy
+  ephemeral?: true
 }
 
 function nonEmptyString(value: unknown): string | null {
@@ -131,9 +132,6 @@ export async function openCodexThread(
   let supersededThreadId: string | undefined
   let opened: unknown
   if (!resumeThreadId) {
-    opened = await startThread()
-  } else if (launch.ephemeral && launch.supersedeIfUnsaved) {
-    supersededThreadId = resumeThreadId
     opened = await startThread()
   } else {
     // Omitting model preserves the resumed thread's model, provider and effort.
@@ -237,11 +235,15 @@ export async function openCodexThread(
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
+  const ephemeral =
+    thread.ephemeral === true ||
+    (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
   return {
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
     ...(supersededThreadId === undefined ? {} : { supersededThreadId }),
     thread,
+    ...(ephemeral ? { ephemeral: true as const } : {}),
     ...(thread.historyMode === 'legacy' || thread.historyMode === 'paginated'
       ? { historyMode: thread.historyMode }
       : {}),

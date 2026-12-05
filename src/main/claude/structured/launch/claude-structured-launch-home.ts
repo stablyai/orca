@@ -46,7 +46,7 @@ export async function claudeLaunchResumesTranscript(input: {
   if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
     return true
   }
-  if (input.ephemeral || input.leafUuid === null) {
+  if (input.leafUuid === null) {
     return false
   }
   const otherHomes = router
@@ -60,6 +60,6 @@ export async function claudeLaunchResumesTranscript(input: {
       )
     }
   }
-  // A stored leaf still requires resume when its transcript folder is no longer known.
-  return true
+  // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
+  return !input.ephemeral
 }
