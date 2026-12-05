@@ -263,7 +263,7 @@ export function DragReorderRow({
     renderContent(handle, moveBy)
   )
   const groupedContent = rowLifts ? (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={pan} touchAction="pan-y">
       <View collapsable={false} style={styles.rowContent}>
         {renderContent(null, moveBy)}
       </View>

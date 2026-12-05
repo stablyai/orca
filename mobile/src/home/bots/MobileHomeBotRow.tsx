@@ -37,7 +37,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   showPinMark?: boolean
   onOpen: (row: HomeBotRow) => void
   onLongPress?: (row: HomeBotRow) => void
-  onTogglePin?: (row: HomeBotRow) => void
+  onTogglePin?: (row: HomeBotRow, pinned: boolean) => void
   moveBy?: (delta: -1 | 1) => void
 }) {
   const colors = useMobileColors()
@@ -83,7 +83,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   const handleAccessibilityAction = (event: AccessibilityActionEvent) => {
     if (event.nativeEvent.actionName === 'togglePin' && onTogglePin) {
       triggerSelection()
-      onTogglePin(row)
+      onTogglePin(row, !pinned)
     } else if (event.nativeEvent.actionName === 'moveUp' && moveBy) {
       moveBy(-1)
     } else if (event.nativeEvent.actionName === 'moveDown' && moveBy) {
@@ -99,7 +99,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
         foreground: colors.onAccent,
         onPress: () => {
           triggerSelection()
-          onTogglePin(row)
+          onTogglePin(row, !pinned)
         }
       }
     : undefined
@@ -169,7 +169,7 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   showPinMark?: boolean
   onOpen: (row: HomeBotRow) => void
   onLongPress?: (row: HomeBotRow) => void
-  onTogglePin?: (row: HomeBotRow) => void
+  onTogglePin?: (row: HomeBotRow, pinned: boolean) => void
 }) {
   return props.rows.map((row, index) => {
     const pinned = props.pinnedKeys?.has(row.key) === true

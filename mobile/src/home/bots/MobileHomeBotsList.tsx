@@ -16,10 +16,11 @@ import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import {
+  homeBotOrderKey,
   partitionHomeBotRows,
   reorderPinnedHomeBots,
   reorderUnpinnedHomeBots,
-  toggleHomeBotPin,
+  setHomeBotPinned,
   useHomeBotOrder
 } from './home-bot-order'
 import type { HomeBotRow } from './home-bot-rows'
@@ -27,8 +28,6 @@ import { homeBotRowsByComputer, MobileHomeBotRow, MobileHomeBotRows } from './Mo
 
 // Matches MobileBotRowView's title inset: row horizontal padding + 32 pt avatar + gap.
 const BOT_ROW_SEPARATOR_INSET = spacing.lg + 32 + spacing.md
-
-const botRowKey = (row: HomeBotRow) => row.key
 
 /**
  * Scrollable Bots tab body with pinned and unpinned sections, swipe-to-pin, and long-press
@@ -81,8 +80,8 @@ export function MobileHomeBotsList(props: {
     },
     [scrollRef]
   )
-  const handleTogglePin = useCallback((row: HomeBotRow) => {
-    void toggleHomeBotPin(row.key)
+  const handleTogglePin = useCallback((row: HomeBotRow, pinned: boolean) => {
+    void setHomeBotPinned(homeBotOrderKey(row), pinned)
   }, [])
   const handleReorderPinned = useCallback((keys: string[]) => {
     void reorderPinnedHomeBots(keys)
@@ -136,7 +135,7 @@ export function MobileHomeBotsList(props: {
     reorderable && section.items.length > 1 ? (
       <DragReorderList
         items={section.items}
-        itemKey={botRowKey}
+        itemKey={homeBotOrderKey}
         scopeKey={section.scopeKey}
         rowPresentation="grouped"
         liftFromRow

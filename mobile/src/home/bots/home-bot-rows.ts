@@ -230,6 +230,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     listable = true
     const place: Place = {
       placeKey: placeKey(entry),
+      ...(entry.installationId ? { installationId: entry.installationId } : {}),
       computerKey: entry.key,
       pairedHostId,
       executionHost: entry.executionHost,

@@ -4,7 +4,12 @@ import { View } from 'react-native'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact, triggerSelection } from '../platform/haptics/haptics'
-import { selectFeedHomeBotRows, toggleHomeBotPin, useHomeBotOrder } from './bots/home-bot-order'
+import {
+  homeBotOrderKey,
+  selectFeedHomeBotRows,
+  setHomeBotPinned,
+  useHomeBotOrder
+} from './bots/home-bot-order'
 import type { HomeBotRow } from './bots/home-bot-rows'
 import { MobileHomeBotRows } from './bots/MobileHomeBotRow'
 import { homeListStylesSheet } from './home-list-styles'
@@ -41,8 +46,8 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
       ),
     [shown]
   )
-  const handleTogglePin = useCallback((row: HomeBotRow) => {
-    void toggleHomeBotPin(row.key)
+  const handleTogglePin = useCallback((row: HomeBotRow, pinned: boolean) => {
+    void setHomeBotPinned(homeBotOrderKey(row), pinned)
   }, [])
   const handleLongPress = useCallback((row: HomeBotRow) => {
     triggerMediumImpact()
@@ -87,7 +92,7 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
                   icon: actionRowPinned ? PinOff : Pin,
                   onPress: () => {
                     triggerSelection()
-                    void toggleHomeBotPin(actionRow.key)
+                    void setHomeBotPinned(homeBotOrderKey(actionRow), !actionRowPinned)
                     setActionRow(null)
                   }
                 }
