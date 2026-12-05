@@ -48,4 +48,5 @@ export type TaskPageGitHubLandingRefreshModel = Pick<
   | 'githubWorkItemMutationQueryKey'
   | 'unreachableTaskSourceHostIds'
   | 'recheckUnreachableTaskSourceHosts'
+  | 'githubAllOfGitHubActive'
 >

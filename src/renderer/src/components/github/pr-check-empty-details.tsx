@@ -13,7 +13,8 @@ export function PRCheckEmptyDetails({
   actions,
   SummaryIcon,
   summaryColor,
-  summaryLabel
+  summaryLabel,
+  needsLocalRepo = false
 }: {
   dialog?: boolean
   owner?: { checksSummary?: ProviderCheckSummary }
@@ -23,15 +24,23 @@ export function PRCheckEmptyDetails({
   SummaryIcon: React.ComponentType<{ className?: string }>
   summaryColor: string
   summaryLabel: string
+  /** The pull request is outside every project, so an empty list says nothing about its checks. */
+  needsLocalRepo?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const complete = owner && isCompletePRCheckOwner(owner)
   const noChecks = !complete || owner.checksSummary?.total === 0
-  const detailLabel = noChecks
-    ? dialog
-      ? t('auto.components.GitHubItemDialog.e52bed9264', 'No checks reported yet')
-      : t('auto.components.PullRequestPage.a18d01cda3', 'No checks reported yet')
-    : t('auto.components.prCheckCounts.noCheckDetails', 'No check details available')
+  const needsRepoLabel = t(
+    'auto.components.PullRequestPage.checksNeedLocalRepo',
+    'Add this repository as a project to read its checks.'
+  )
+  const detailLabel = needsLocalRepo
+    ? needsRepoLabel
+    : noChecks
+      ? dialog
+        ? t('auto.components.GitHubItemDialog.e52bed9264', 'No checks reported yet')
+        : t('auto.components.PullRequestPage.a18d01cda3', 'No checks reported yet')
+      : t('auto.components.prCheckCounts.noCheckDetails', 'No check details available')
   if (variant === 'compact') {
     return (
       <>
@@ -49,14 +58,16 @@ export function PRCheckEmptyDetails({
         <SummaryIcon className={cn('size-4 shrink-0', summaryColor)} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[13px] font-medium text-foreground">
-            {noChecks
-              ? dialog
-                ? t('auto.components.GitHubItemDialog.ecffebc251', 'No checks found')
-                : t('auto.components.PullRequestPage.45877f5089', 'No checks found')
-              : summaryLabel}
+            {needsLocalRepo
+              ? t('auto.components.PullRequestPage.statusNeedsLocalRepo', 'Needs a local repo')
+              : noChecks
+                ? dialog
+                  ? t('auto.components.GitHubItemDialog.ecffebc251', 'No checks found')
+                  : t('auto.components.PullRequestPage.45877f5089', 'No checks found')
+                : summaryLabel}
           </span>
           <span className="truncate text-[11px] text-muted-foreground">
-            {noChecks
+            {!needsLocalRepo && noChecks
               ? dialog
                 ? t(
                     'auto.components.GitHubItemDialog.90020cc1f3',

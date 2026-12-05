@@ -24,7 +24,8 @@ export function ChecksTabLayouts({
   counts,
   sorted,
   renderCheckRow,
-  fixChecksAgentDialog
+  fixChecksAgentDialog,
+  needsLocalRepo
 }: {
   owner?: { checksSummary?: ProviderCheckSummary }
   summaryPending: boolean
@@ -40,6 +41,7 @@ export function ChecksTabLayouts({
   sorted: PRCheckDetail[]
   renderCheckRow: (check: PRCheckDetail) => React.JSX.Element
   fixChecksAgentDialog: React.JSX.Element
+  needsLocalRepo: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   if (loading && listLength === 0) {
@@ -62,6 +64,7 @@ export function ChecksTabLayouts({
           SummaryIcon={SummaryIcon}
           summaryColor={summaryColor}
           summaryLabel={summaryLabel}
+          needsLocalRepo={needsLocalRepo}
         />
         {fixChecksAgentDialog}
       </>

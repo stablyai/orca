@@ -25,6 +25,13 @@ import {
   ipcOrRuntimeTargetForHostId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { GITHUB_VIEWER_PULL_REQUESTS_RUNTIME_CAPABILITY } from '../../../../../shared/work-items/task-source-runtime-capabilities'
+import {
+  GITHUB_VIEWER_PULL_REQUESTS_UPDATE_REQUIRED_MESSAGE,
+  type ListViewerPullRequestsArgs,
+  type ViewerPullRequestsResult
+} from '../../../../../shared/github/work-items/viewer-pull-requests'
 import { workItemsCacheKey } from '../cache/cache-identity'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
 
@@ -234,6 +241,35 @@ export function listGitHubWorkItemsForRepo(
     )
   }
   return window.api.gh.listWorkItems({
+    repoPath: context.repoPath,
+    repoId: context.repoId,
+    ...args
+  })
+}
+
+/** All of GitHub: the repo only selects the account, host and runtime the search runs as. */
+export async function listGitHubViewerPullRequestsForRepo(
+  context: GitHubWorkItemRequestContext,
+  args: Omit<ListViewerPullRequestsArgs, 'repoPath' | 'repoId'>
+): Promise<ViewerPullRequestsResult> {
+  if (context.target.kind === 'environment') {
+    const { wakeWslDistro: _wake, ...remoteArgs } = args
+    if (
+      !(await runtimeEnvironmentSupportsCapability(
+        context.target.environmentId,
+        GITHUB_VIEWER_PULL_REQUESTS_RUNTIME_CAPABILITY
+      ))
+    ) {
+      throw new Error(GITHUB_VIEWER_PULL_REQUESTS_UPDATE_REQUIRED_MESSAGE)
+    }
+    return callRuntimeRpc<ViewerPullRequestsResult>(
+      { kind: 'environment', environmentId: context.target.environmentId },
+      'github.listViewerPullRequests',
+      { repo: context.target.runtimeRepoId, ...remoteArgs },
+      { timeoutMs: 30_000 }
+    )
+  }
+  return window.api.gh.listViewerPullRequests({
     repoPath: context.repoPath,
     repoId: context.repoId,
     ...args

@@ -11,6 +11,7 @@ const GITHUB_WORK_ITEM_CHANNELS = [
   'gh:listIssues',
   'gh:createIssue',
   'gh:listWorkItems',
+  'gh:listViewerPullRequests',
   'gh:countWorkItems',
   'gh:workItem',
   'gh:workItemByOwnerRepo',

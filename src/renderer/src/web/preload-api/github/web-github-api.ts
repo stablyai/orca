@@ -86,6 +86,11 @@ export function createGitHubApi(): WebGitHubApi {
       route<WebGitHubResult<'countWorkItems'>>(GITHUB_WEB_RPC_METHODS.countWorkItems, args),
     listWorkItems: ({ wakeWslDistro: _wake, ...args }) =>
       route<WebGitHubResult<'listWorkItems'>>(GITHUB_WEB_RPC_METHODS.listWorkItems, args),
+    listViewerPullRequests: ({ wakeWslDistro: _wake, ...args }) =>
+      route<WebGitHubResult<'listViewerPullRequests'>>(
+        GITHUB_WEB_RPC_METHODS.listViewerPullRequests,
+        args
+      ),
     // The host gates its own WSL reads; the wake hint is for local IPC only.
     prChecks: ({ wakeWslDistro: _wake, ...args }) =>
       route<WebGitHubResult<'prChecks'>>(GITHUB_WEB_RPC_METHODS.prChecks, args),

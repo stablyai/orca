@@ -26,6 +26,7 @@ import { useTaskPageGitHubListProjection } from './github/listing/use-task-page-
 import { useTaskPageGitHubSearchPagination } from './github/listing/use-task-page-github-search-pagination'
 import { useTaskPageGitHubLandingRefresh } from './github/refresh/use-task-page-github-landing-refresh'
 import { useTaskPageGitHubQuietRefresh } from './github/refresh/use-task-page-github-quiet-refresh'
+import { useTaskPageGitHubViewerPullRequests } from './github/viewer-pull-requests/use-task-page-github-viewer-pull-requests'
 import { useTaskPageSearchActions } from './use-task-page-search-actions'
 import { useTaskPageWorkspaceActions } from './use-task-page-workspace-actions'
 import { useTaskPageGitHubIssueCreation } from './github/issue-creation/use-task-page-github-issue-creation'
@@ -69,7 +70,8 @@ export default function TaskPage(): React.JSX.Element {
   const stage25 = useTaskPageGitHubSearchPagination(stage24)
   const stage26 = useTaskPageGitHubLandingRefresh(stage25)
   const stage27 = useTaskPageGitHubQuietRefresh(stage26)
-  const stage28 = useTaskPageSearchActions(stage27)
+  const viewerStage = useTaskPageGitHubViewerPullRequests(stage27)
+  const stage28 = useTaskPageSearchActions(viewerStage)
   const stage29 = useTaskPageWorkspaceActions(stage28)
   const stage30 = useTaskPageGitHubIssueCreation(stage29)
   const stage31 = useTaskPageLinearProjectCreation(stage30)

@@ -256,13 +256,26 @@ export function useTaskPagePRCheckHydration(
       repos
     ]
   )
+  const projectListHidden = model.githubAllOfGitHubActive
   useEffect(() => {
-    if (taskSource !== 'github' || githubMode !== 'items' || !showPRManagementColumns) {
+    if (
+      taskSource !== 'github' ||
+      githubMode !== 'items' ||
+      !showPRManagementColumns ||
+      projectListHidden
+    ) {
       return
     }
     for (const item of filteredWorkItems.slice(0, PR_CHECKS_EAGER_PREFETCH_LIMIT)) {
       ensurePRChecksLoaded(item)
     }
-  }, [ensurePRChecksLoaded, filteredWorkItems, githubMode, showPRManagementColumns, taskSource])
+  }, [
+    ensurePRChecksLoaded,
+    filteredWorkItems,
+    githubMode,
+    projectListHidden,
+    showPRManagementColumns,
+    taskSource
+  ])
   return ensurePRChecksLoaded
 }

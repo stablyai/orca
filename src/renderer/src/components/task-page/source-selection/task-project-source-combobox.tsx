@@ -4,9 +4,13 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
+import { TaskProjectSourceTriggerLabel } from './task-project-source-trigger-label'
+import {
+  TaskProjectSourceScopeRow,
+  type TaskProjectSourceScopeOption
+} from './task-project-source-scope-row'
 import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { cn } from '@/lib/class-names'
-import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '../../host-picker/project-host-count-label'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -33,42 +37,7 @@ type TaskProjectSourceComboboxProps = {
   getRepoHostLabel?: (repo: Repo) => string | null | undefined
   getRepoSourceStatus?: (repo: Repo) => TaskProjectSourceStatus | null | undefined
   triggerClassName?: string
-}
-
-function renderTriggerLabel(
-  groups: readonly TaskProjectPickerGroup[],
-  selected: ReadonlySet<string>,
-  t: Translate = translate
-): React.JSX.Element {
-  if (groups.length === 0) {
-    return (
-      <span className="text-muted-foreground">
-        {t('auto.components.task.project.source.combobox.noProjects', 'No projects')}
-      </span>
-    )
-  }
-  const selectedProjectGroups = selectedTaskProjectGroups(groups, selected)
-  if (selectedProjectGroups.length === groups.length) {
-    return (
-      <span className="inline-flex min-w-0 items-center gap-1.5">
-        {t('auto.components.task.project.source.combobox.allProjects', 'All projects')}
-      </span>
-    )
-  }
-  const [first, second, ...rest] = selectedProjectGroups
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-      {first ? (
-        <RepoBadgeLabel
-          name={first.repo.displayName}
-          color={first.repo.badgeColor}
-          repo={first.repo}
-        />
-      ) : null}
-      {second ? <span className="text-muted-foreground">, {second.repo.displayName}</span> : null}
-      {rest.length > 0 ? <span className="text-muted-foreground">+{rest.length}</span> : null}
-    </span>
-  )
+  scopeOption?: TaskProjectSourceScopeOption
 }
 
 function getProjectDetail(
@@ -98,7 +67,8 @@ export default function TaskProjectSourceCombobox({
   onSelectAll,
   getRepoHostLabel,
   getRepoSourceStatus,
-  triggerClassName
+  triggerClassName,
+  scopeOption
 }: TaskProjectSourceComboboxProps): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -123,8 +93,11 @@ export default function TaskProjectSourceCombobox({
     return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
   }, [groups, query])
   const showHostLabels = useMemo(() => hasMultipleTaskProjectHosts(groups), [groups])
+  const scopeSelected = scopeOption?.selected === true
   const allSelected =
-    groups.length > 0 && selectedTaskProjectGroups(groups, selected).length === groups.length
+    !scopeSelected &&
+    groups.length > 0 &&
+    selectedTaskProjectGroups(groups, selected).length === groups.length
 
   const handleOpenChange = useCallback((nextOpen: boolean) => {
     setOpen(nextOpen)
@@ -169,6 +142,10 @@ export default function TaskProjectSourceCombobox({
 
   const toggleProject = useCallback(
     (group: TaskProjectPickerGroup) => {
+      if (scopeSelected) {
+        onChange(new Set([group.repo.id]))
+        return
+      }
       const next = new Set(selected)
       const selectedSource = group.sources.find((source) => next.has(source.id))
       if (selectedSource) {
@@ -183,7 +160,7 @@ export default function TaskProjectSourceCombobox({
       }
       onChange(next)
     },
-    [groups, onChange, selected]
+    [groups, onChange, scopeSelected, selected]
   )
 
   const selectProjectSource = useCallback(
@@ -192,7 +169,7 @@ export default function TaskProjectSourceCombobox({
       if (status?.disabled) {
         return
       }
-      const next = new Set(selected)
+      const next = new Set(scopeSelected ? [] : selected)
       for (const candidate of group.sources) {
         next.delete(candidate.id)
       }
@@ -201,7 +178,7 @@ export default function TaskProjectSourceCombobox({
       setSourceMenuProjectKey(null)
       sourceMenuHoverRef.current = { projectKey: null, row: false, content: false }
     },
-    [getRepoSourceStatus, onChange, selected]
+    [getRepoSourceStatus, onChange, scopeSelected, selected]
   )
 
   const handleSelectAll = useCallback(() => {
@@ -226,7 +203,11 @@ export default function TaskProjectSourceCombobox({
           aria-expanded={open}
           className={cn('h-8 w-full justify-between px-3 text-xs font-normal', triggerClassName)}
         >
-          {renderTriggerLabel(groups, selected, t)}
+          <TaskProjectSourceTriggerLabel
+            groups={groups}
+            selected={selected}
+            scopeLabel={scopeSelected && scopeOption ? scopeOption.label : null}
+          />
           <ChevronsUpDown className="size-3.5 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -246,6 +227,9 @@ export default function TaskProjectSourceCombobox({
             className="text-xs"
           />
           <div className="border-b border-border">
+            {scopeOption ? (
+              <TaskProjectSourceScopeRow option={scopeOption} onHover={() => setCommandValue('')} />
+            ) : null}
             <button
               type="button"
               onClick={handleSelectAll}
@@ -277,7 +261,7 @@ export default function TaskProjectSourceCombobox({
               </div>
             ) : null}
             {filteredGroups.map((group) => {
-              const selectedProject = isTaskProjectGroupSelected(group, selected)
+              const selectedProject = !scopeSelected && isTaskProjectGroupSelected(group, selected)
               const selectedSource = getSelectedTaskProjectSource(group, selected)
               const detail = getProjectDetail(group, selected, showHostLabels, getRepoHostLabel, t)
               const hasSourceMenu = group.sources.length > 1

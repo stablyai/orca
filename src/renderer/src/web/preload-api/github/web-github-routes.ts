@@ -11,6 +11,7 @@ export type WebGitHubRouteKey =
   | 'createIssue'
   | 'countWorkItems'
   | 'listWorkItems'
+  | 'listViewerPullRequests'
   | 'prChecks'
   | 'prCheckDetails'
   | 'rerunPRChecks'
@@ -64,6 +65,7 @@ export type WebGitHubRuntimeMethod =
   | 'github.createIssue'
   | 'github.countWorkItems'
   | 'github.listWorkItems'
+  | 'github.listViewerPullRequests'
   | 'github.prChecks'
   | 'github.prCheckDetails'
   | 'github.rerunPRChecks'
@@ -117,6 +119,7 @@ export const GITHUB_WEB_RPC_METHODS = {
   createIssue: 'github.createIssue',
   countWorkItems: 'github.countWorkItems',
   listWorkItems: 'github.listWorkItems',
+  listViewerPullRequests: 'github.listViewerPullRequests',
   prChecks: 'github.prChecks',
   prCheckDetails: 'github.prCheckDetails',
   rerunPRChecks: 'github.rerunPRChecks',

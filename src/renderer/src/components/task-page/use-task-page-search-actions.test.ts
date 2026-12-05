@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { GITHUB_TASK_SEARCH_IDLE_MS } from './github/listing/use-github-task-search-commit'
 import { useTaskPageGitHubSearchPagination } from './github/listing/use-task-page-github-search-pagination'
-import type { TaskPageGitHubQuietRefreshModel } from './github/refresh/use-task-page-github-quiet-refresh'
+import type { TaskPageGitHubViewerPullRequestsModel } from './github/viewer-pull-requests/use-task-page-github-viewer-pull-requests'
 import { useTaskPageSearchActions } from './use-task-page-search-actions'
 
 afterEach(() => {
@@ -42,7 +42,7 @@ function renderSearch(query: string) {
       setTaskRefreshNonce: () => {}
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hooks only use these fields when the test exercises searches without loading more pages.
-    const model = searchModel as unknown as TaskPageGitHubQuietRefreshModel
+    const model = searchModel as unknown as TaskPageGitHubViewerPullRequestsModel
     useTaskPageGitHubSearchPagination(model)
     return useTaskPageSearchActions(model)
   })
