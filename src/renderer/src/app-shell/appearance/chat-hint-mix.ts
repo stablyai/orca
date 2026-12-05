@@ -3,7 +3,7 @@ import { contrastRatio, mix, type Rgba } from '../../../../shared/color/rgba-con
 
 export const CHAT_HINT_MIX_TOKEN = '--chat-hint-mix'
 // Keep in sync with --chat-hint-mix in main.css, which these searches reproduce for Orca's own colors.
-const CHAT_HINT_MIX = { light: 71, dark: 67 } as const
+const CHAT_HINT_MIX = { light: 72, dark: 67 } as const
 // Keep in sync with --chat-composer-mix in main.css.
 const COMPOSER_MIX = { light: 0, dark: 4 } as const
 // Keep in sync with --chat-faint-mix in main.css; a chat's own appearance paints these too.
@@ -12,6 +12,9 @@ export const CHAT_FAINT_MIX = { light: 100, dark: 83 } as const
 export const TERMINAL_CHAT_MUTED_MIX = 62
 // Why 3:1: paler than faint text, so the idle hint recedes, yet still legible on the composer.
 const HINT_CONTRAST = 3
+
+// Why round: the browser paints 8-bit channels, which can drop a just-passing mix under 3:1.
+const painted = ([r, g, b, a]: Rgba): Rgba => [Math.round(r), Math.round(g), Math.round(b), a]
 
 /**
  * How much faint text the composer's idle hint mixes into the chat canvas: the palest share that
@@ -26,9 +29,9 @@ function chatHintMixOver(
   if (faint[3] < 1 || canvas[3] < 1 || foreground[3] < 1) {
     return CHAT_HINT_MIX[base]
   }
-  const composer = mix(foreground, canvas, COMPOSER_MIX[base])
+  const composer = painted(mix(foreground, canvas, COMPOSER_MIX[base]))
   for (let percent = 0; percent < 100; percent++) {
-    if (contrastRatio(mix(faint, canvas, percent), composer) >= HINT_CONTRAST) {
+    if (contrastRatio(painted(mix(faint, canvas, percent)), composer) >= HINT_CONTRAST) {
       return percent
     }
   }

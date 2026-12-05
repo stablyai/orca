@@ -130,8 +130,10 @@ export function NativeChatComposerField({
     !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
       ? suggestion
       : undefined
+  // A disabled box already dims to half, so its hint keeps the faint tone.
   const showsIdleHint =
     idleHint != null &&
+    !disabled &&
     !launchPrompt &&
     !editSession &&
     !goalMode?.active &&
