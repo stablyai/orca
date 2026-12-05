@@ -20,6 +20,8 @@ import android.widget.TextView
 class OrcaUsageWidgetConfigActivity : Activity() {
   // What Done saves; kept across a rotation or a light/dark switch, which recreate the screen.
   private var draft = WidgetSettings()
+  // Whether the agent list was set here or saved as chosen: an emptied list then stays empty.
+  private var agentsSet = false
   private var labels = UsageLabels(null)
   /** Id and name of every agent the app last reported, then of chosen agents it no longer reports. */
   private var offered = emptyList<Pair<String, String>>()
@@ -43,6 +45,7 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     val payload = UsageWidgetStore.payload(this)
     labels = payload?.labels ?: UsageLabels(null)
     draft = savedInstanceState?.let { state -> WidgetSettings.from { state.getString(it) } } ?: UsageWidgetStore.settings(this, widgetId)
+    agentsSet = savedInstanceState?.getBoolean(AGENTS_SET) ?: draft.chooseAgents
     val reported = payload?.hosts.orEmpty().flatMap { it.providers }.distinctBy { it.id }.map { it.id to it.title }
     offered = reported + draft.agents.filter { id -> reported.none { it.first == id } }.map { it to it }
 
@@ -53,7 +56,8 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     val agentModes = listOf(false to labels.agentsAutomatic, true to labels.agentsChoose)
     options(R.id.orca_usage_widget_config_agent_mode, R.id.orca_usage_widget_config_agent_mode_title, labels.agents, agentModes, draft.chooseAgents) { choose ->
       // Choosing for the first time starts from every agent, so Done doesn't save an empty widget by accident.
-      val agents = if (choose && !draft.chooseAgents && draft.agents.isEmpty()) offered.map { it.first } else draft.agents
+      val agents = if (choose && !agentsSet && draft.agents.isEmpty()) offered.map { it.first } else draft.agents
+      agentsSet = agentsSet || choose
       draft = draft.copy(chooseAgents = choose, agents = agents)
       showAgents()
     }
@@ -79,9 +83,12 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     findViewById<Button>(R.id.orca_usage_widget_config_done).apply {
       text = labels.done
       setOnClickListener {
-        UsageWidgetStore.writeSettings(this@OrcaUsageWidgetConfigActivity, widgetId, draft)
-        OrcaUsageWidgetProvider.renderAll(applicationContext)
-        setResult(RESULT_OK, result)
+        // A widget removed while this was open has had its settings cleared; saving would bring them back for good.
+        if (widgetId in OrcaUsageWidgetProvider.widgetIds(this@OrcaUsageWidgetConfigActivity)) {
+          UsageWidgetStore.writeSettings(this@OrcaUsageWidgetConfigActivity, widgetId, draft)
+          OrcaUsageWidgetProvider.renderAll(applicationContext)
+          setResult(RESULT_OK, result)
+        }
         finish()
       }
     }
@@ -90,6 +97,7 @@ class OrcaUsageWidgetConfigActivity : Activity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     draft.stored().forEach { (key, value) -> outState.putString(key, value) }
+    outState.putBoolean(AGENTS_SET, agentsSet)
   }
 
   /** Titles and fills a radio group; a value no longer offered picks the first. */
@@ -98,7 +106,10 @@ class OrcaUsageWidgetConfigActivity : Activity() {
     val group = findViewById<RadioGroup>(groupId)
     // Ripples stop at the group's round corners.
     group.clipToOutline = true
-    // Ids below the 0x7f… range aapt gives resources, and stable, so recreating the screen restores each pick.
+    // The draft restores each pick. Android's own restore goes by option position, which names another desktop
+    // once the list has changed.
+    group.isSaveFromParentEnabled = false
+    // Ids below the 0x7f… range aapt gives resources.
     val firstId = (GROUP_IDS.indexOf(groupId) + 1) shl 16
     options.forEachIndexed { index, (_, label) ->
       (layoutInflater.inflate(R.layout.orca_usage_widget_config_option, group, false) as RadioButton).apply {
@@ -190,6 +201,7 @@ class OrcaUsageWidgetConfigActivity : Activity() {
       R.id.orca_usage_widget_config_layouts,
       R.id.orca_usage_widget_config_resets
     )
+    const val AGENTS_SET = "agentsSet"
     const val MAX_WIDTH_DP = 480
     const val DISABLED_ALPHA = 0.3f
   }

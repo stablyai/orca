@@ -362,13 +362,12 @@ internal fun pickWindows(windows: List<UsageWindow>, choice: WindowChoice, count
         val lead = listOfNotNull(windows.firstOrNull { it.kind == SESSION }, windows.firstOrNull { it.kind == WEEKLY })
         return (lead + windows.filter { window -> lead.none { it === window } }.sortedByDescending { activeUsed(it, now) }).take(count)
       }
-      // The limit closest to running out leads, since the first one gets the bar.
-      WindowChoice.HIGHEST ->
-        return if (count == 1) {
-          listOfNotNull(windows.maxByOrNull { activeUsed(it, now) })
-        } else {
-          orderWindows(windows, now).take(count).sortedByDescending { activeUsed(it, now) }
-        }
+      // The limit closest to running out leads at every size, since the first one gets the bar; the rest follow in
+      // the usual order, so 5h stays in sight.
+      WindowChoice.HIGHEST -> {
+        val lead = windows.maxByOrNull { activeUsed(it, now) } ?: return emptyList()
+        return (listOf(lead) + orderWindows(windows, now).filter { it !== lead }).take(count)
+      }
       WindowChoice.SESSION -> SESSION to SESSION_MINUTES
       WindowChoice.WEEKLY -> WEEKLY to WEEKLY_MINUTES
     }

@@ -80,6 +80,9 @@ class UsageWidgetModelTest {
     assertEquals(listOf(fable), pickWindows(listOf(session, weekly, fable), WindowChoice.HIGHEST, 1, now))
     // With two slots the one closest to running out leads, since only the first gets the bar.
     assertEquals(listOf(fable, session), pickWindows(listOf(session, weekly, fable), WindowChoice.HIGHEST, 2, now))
+    // Also where a model limit near its cap holds the weekly slot: 7d at 70% is still the highest.
+    val highWeekly = window("weekly", 70.0)
+    assertEquals(listOf(highWeekly, session), pickWindows(listOf(session, highWeekly, nearCap), WindowChoice.HIGHEST, 2, now))
   }
 
   @Test

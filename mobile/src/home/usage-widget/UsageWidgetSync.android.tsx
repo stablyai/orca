@@ -24,7 +24,8 @@ export function UsageWidgetSync({ hosts, hostsLoaded, accountsByHost }: UsageWid
   // The last summary built, so a desktop that goes offline keeps the numbers it last sent.
   const latest = useRef<UsageWidgetSummary | null>(null)
   const lastPayload = useRef<string | null>(null)
-  // Saved apart from the native write, so a failed save is retried even when the widget is current.
+  // The summary last sent to storage, apart from the native write: a failed save clears it, so it is
+  // retried even when the widget is current.
   const lastSaved = useRef<string | null>(null)
 
   // A failed read is not an empty summary: writing one would drop the offline desktops' numbers, so
@@ -72,12 +73,14 @@ export function UsageWidgetSync({ hosts, hostsLoaded, accountsByHost }: UsageWid
     }
     const saved = JSON.stringify(summary)
     if (saved !== lastSaved.current) {
-      AsyncStorage.setItem(SUMMARY_KEY, saved).then(
-        () => {
-          lastSaved.current = saved
-        },
-        () => undefined
-      )
+      // Set before the write lands: a summary that changes and changes back while a save is pending
+      // is saved again, so the older save can't be the one left in storage.
+      lastSaved.current = saved
+      AsyncStorage.setItem(SUMMARY_KEY, saved).catch(() => {
+        if (lastSaved.current === saved) {
+          lastSaved.current = null
+        }
+      })
     }
   }, [hosts, hostsLoaded, accountsByHost, restored, appActive, display, t])
 
