@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -10,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useNativeChatSlackMirrorContext } from '../../slack-mirror/native-chat-slack-mirror'
@@ -90,9 +92,11 @@ export function NativeChatRewindDialogHost({
   controller: NativeChatRewindDialogController
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const checkboxId = useId()
   const slackPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
   const [prompt, setPrompt] = useState<PendingRewindPrompt | null>(null)
   const [availability, setAvailability] = useState<CheckpointCheckState>('checking')
+  const [restoreFiles, setRestoreFiles] = useState(true)
 
   useEffect(() => controller.subscribe(setPrompt), [controller])
 
@@ -100,22 +104,23 @@ export function NativeChatRewindDialogHost({
     if (!prompt) {
       return
     }
-    const controller = new AbortController()
+    const abortController = new AbortController()
     setAvailability('checking')
+    setRestoreFiles(true)
     void prompt
-      .checkCheckpoint(prompt.itemId, controller.signal)
+      .checkCheckpoint(prompt.itemId, abortController.signal)
       .then((result) => {
-        if (!controller.signal.aborted) {
+        if (!abortController.signal.aborted) {
           setAvailability(result)
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) {
+        if (!abortController.signal.aborted) {
           setAvailability({ canRestoreFiles: false, reason: 'checkpoint-unavailable' })
         }
       })
     return () => {
-      controller.abort()
+      abortController.abort()
     }
   }, [prompt])
 
@@ -123,11 +128,17 @@ export function NativeChatRewindDialogHost({
     return null
   }
 
-  const canRestoreFiles = availability !== 'checking' && availability.canRestoreFiles
-  const unavailableNote =
-    availability !== 'checking' && !availability.canRestoreFiles
-      ? sayNativeChatRewindCheckpointUnavailable(availability.reason)
-      : null
+  const isChecking = availability === 'checking'
+  const canRestoreFiles = !isChecking && availability.canRestoreFiles
+  const willRestoreFiles = canRestoreFiles && restoreFiles
+  const toggleNote = isChecking
+    ? t('components.native-chat.rewind.checkingSnapshot', 'Checking file snapshot...')
+    : canRestoreFiles
+      ? t(
+          'components.native-chat.rewind.restoreFilesDescription',
+          'Undoes both agent and manual file edits made since this turn.'
+        )
+      : sayNativeChatRewindCheckpointUnavailable(availability.reason)
 
   return (
     <Dialog
@@ -142,20 +153,37 @@ export function NativeChatRewindDialogHost({
         <DialogHeader>
           <DialogTitle>{t('components.native-chat.rewind.title', 'Rewind to here?')}</DialogTitle>
           <DialogDescription>
-            {canRestoreFiles
-              ? t(
-                  'components.native-chat.rewind.confirmationWithFiles',
-                  'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. "Rewind files too" also undoes your own file edits made since then.'
-                )
-              : t(
-                  'components.native-chat.rewind.confirmationBase',
-                  'Discard this message and everything after it? The message returns to the composer so you can edit and resend it.'
-                )}
+            {t(
+              'components.native-chat.rewind.confirmationBase',
+              'Discard this message and everything after it. The message returns to the composer so you can edit and resend it.'
+            )}
           </DialogDescription>
         </DialogHeader>
-        {unavailableNote ? (
-          <p className="text-xs leading-relaxed text-muted-foreground">{unavailableNote}</p>
-        ) : null}
+        <label
+          htmlFor={checkboxId}
+          className={cn(
+            'flex items-start gap-3 rounded-lg border border-border/70 px-3 py-2.5 transition-colors',
+            canRestoreFiles
+              ? 'cursor-pointer bg-muted/20 hover:bg-accent/40'
+              : 'cursor-not-allowed opacity-60'
+          )}
+        >
+          <Checkbox
+            id={checkboxId}
+            checked={willRestoreFiles}
+            disabled={!canRestoreFiles}
+            onCheckedChange={(checked) => setRestoreFiles(checked === true)}
+            className="mt-0.5"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium text-foreground">
+              {t('components.native-chat.rewind.restoreFilesLabel', 'Also rewind workspace files')}
+            </span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+              {toggleNote}
+            </span>
+          </span>
+        </label>
         {slackPosted ? (
           <p className="text-xs leading-relaxed text-muted-foreground">
             {t(
@@ -171,19 +199,15 @@ export function NativeChatRewindDialogHost({
           <Button
             type="button"
             size="sm"
-            variant="destructive"
-            disabled={!canRestoreFiles}
-            onClick={() => controller.settle(prompt.id, { confirmed: true, restoreFiles: true })}
+            variant={willRestoreFiles ? 'destructive' : 'default'}
+            disabled={isChecking}
+            onClick={() =>
+              controller.settle(prompt.id, { confirmed: true, restoreFiles: willRestoreFiles })
+            }
           >
-            {t('components.native-chat.rewind.confirmWithFiles', 'Rewind files too')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="default"
-            onClick={() => controller.settle(prompt.id, { confirmed: true, restoreFiles: false })}
-          >
-            {t('components.native-chat.rewind.confirmChatOnly', 'Rewind chat only')}
+            {willRestoreFiles
+              ? t('components.native-chat.rewind.confirmWithFiles', 'Rewind chat & files')
+              : t('components.native-chat.rewind.confirm', 'Rewind')}
           </Button>
         </DialogFooter>
       </DialogContent>

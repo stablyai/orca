@@ -1,6 +1,9 @@
-import { Pressable, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
@@ -17,7 +20,6 @@ export function MobileNativeChatRewindDialog({
   onClose: (answer: AgentSessionRewindConfirmAnswer) => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   if (dialog.kind === 'notice') {
     return (
       <ConfirmModal
@@ -47,49 +49,70 @@ export function MobileNativeChatRewindDialog({
       />
     )
   }
-  const canRestoreFiles = dialog.availability !== 'checking' && dialog.availability.canRestoreFiles
-  const unavailableNote =
-    dialog.availability !== 'checking' && !dialog.availability.canRestoreFiles
-      ? sayMobileNativeChatRewindCheckpointUnavailable(dialog.availability.reason, t)
-      : null
+  return <MobileNativeChatFileRewindSheet availability={dialog.availability} onClose={onClose} />
+}
+
+function MobileNativeChatFileRewindSheet({
+  availability,
+  onClose
+}: {
+  availability: 'checking' | AgentSessionRewindCheckpointAvailability
+  onClose: (answer: AgentSessionRewindConfirmAnswer) => void
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const [restoreFiles, setRestoreFiles] = useState(true)
+  const isChecking = availability === 'checking'
+  const canRestoreFiles = !isChecking && availability.canRestoreFiles
+  const willRestoreFiles = canRestoreFiles && restoreFiles
+  const toggleLabel = t('chat.rewind.restoreFilesLabel', 'Also rewind workspace files')
+  const toggleNote = isChecking
+    ? t('chat.rewind.checkingSnapshot', 'Checking file snapshot...')
+    : canRestoreFiles
+      ? t(
+          'chat.rewind.restoreFilesDescription',
+          'Undoes both agent and manual file edits made since this turn.'
+        )
+      : sayMobileNativeChatRewindCheckpointUnavailable(availability.reason, t)
+
   return (
     <BottomDrawer visible onClose={() => onClose({ confirmed: false })}>
       <View style={styles.content}>
         <Text style={styles.title}>{t('chat.rewind.title', 'Rewind to here?')}</Text>
         <Text style={styles.message}>
-          {canRestoreFiles
-            ? t(
-                'chat.rewind.confirmationWithFiles',
-                'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. "Rewind files too" also undoes your own file edits made since then.'
-              )
-            : t(
-                'chat.rewind.confirmationBase',
-                'Discard this message and everything after it? The message returns to the composer so you can edit and resend it.'
-              )}
+          {t(
+            'chat.rewind.confirmationBase',
+            'Discard this message and everything after it. The message returns to the composer so you can edit and resend it.'
+          )}
         </Text>
-        {unavailableNote ? <Text style={styles.note}>{unavailableNote}</Text> : null}
+        <View style={[styles.toggleRow, !canRestoreFiles && styles.toggleRowDisabled]}>
+          <View style={styles.toggleCopy}>
+            <Text style={styles.toggleTitle}>{toggleLabel}</Text>
+            <Text style={styles.toggleNote}>{toggleNote}</Text>
+          </View>
+          <MobileSwitch
+            value={willRestoreFiles}
+            onValueChange={setRestoreFiles}
+            disabled={!canRestoreFiles}
+            accessibilityLabel={toggleLabel}
+          />
+        </View>
       </View>
       <View style={styles.actions}>
         <Pressable
-          style={({ pressed }) => [styles.button, styles.primaryButton, pressed && styles.pressed]}
-          onPress={() => onClose({ confirmed: true, restoreFiles: false })}
-        >
-          <Text style={styles.primaryText}>
-            {t('chat.rewind.confirmChatOnly', 'Rewind chat only')}
-          </Text>
-        </Pressable>
-        <Pressable
-          disabled={!canRestoreFiles}
+          disabled={isChecking}
           style={({ pressed }) => [
             styles.button,
-            styles.destructiveButton,
-            !canRestoreFiles && styles.disabled,
-            pressed && canRestoreFiles && styles.pressed
+            willRestoreFiles ? styles.destructiveButton : styles.primaryButton,
+            isChecking && styles.disabled,
+            pressed && !isChecking && styles.pressed
           ]}
-          onPress={() => onClose({ confirmed: true, restoreFiles: true })}
+          onPress={() => onClose({ confirmed: true, restoreFiles: willRestoreFiles })}
         >
-          <Text style={styles.destructiveText}>
-            {t('chat.rewind.confirmWithFiles', 'Rewind files too')}
+          <Text style={willRestoreFiles ? styles.destructiveText : styles.primaryText}>
+            {willRestoreFiles
+              ? t('chat.rewind.confirmWithFiles', 'Rewind chat & files')
+              : t('chat.rewind.confirm', 'Rewind')}
           </Text>
         </Pressable>
         <Pressable
@@ -117,10 +140,32 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textSecondary,
     marginTop: spacing.xs
   },
-  note: {
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.control,
+    backgroundColor: colors.sheetGroup,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
+  toggleRowDisabled: {
+    opacity: 0.6
+  },
+  toggleCopy: {
+    flex: 1
+  },
+  toggleTitle: {
+    ...type.button,
+    color: colors.textPrimary
+  },
+  toggleNote: {
     ...type.footnote,
     color: colors.textSecondary,
-    marginTop: spacing.sm
+    marginTop: 2
   },
   actions: {
     gap: spacing.sm

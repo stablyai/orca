@@ -119,28 +119,28 @@ export function sayNativeChatRewindCheckpointUnavailable(
     case 'non-git':
       return translate(
         'components.native-chat.rewind.unavailableNonGit',
-        'This folder is not a Git repository. File changes on disk will be kept.'
+        'This folder is not a Git repository.'
       )
     case 'workspace-busy':
       return translate(
         'components.native-chat.rewind.unavailableWorkspaceBusy',
-        'Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.'
+        'Another chat is active in this workspace. Stop it first to rewind files.'
       )
     case 'capture-failed':
       return translate(
         'components.native-chat.rewind.unavailableCaptureFailed',
-        'The file snapshot for this message could not be saved. File changes on disk will be kept.'
+        'The file snapshot for this message could not be saved.'
       )
     case 'no-checkpoint':
       return translate(
         'components.native-chat.rewind.unavailableNoCheckpoint',
-        'No file snapshot was saved for this message. File changes on disk will be kept.'
+        'No file snapshot was saved for this message.'
       )
     case 'checkpoint-unavailable':
     case 'unsupported':
       return translate(
         'components.native-chat.rewind.unavailableExpired',
-        'The file snapshot for this message is no longer available. File changes on disk will be kept.'
+        'The file snapshot for this message is no longer available.'
       )
   }
 }

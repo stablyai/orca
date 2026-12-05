@@ -102,30 +102,27 @@ export function sayMobileNativeChatRewindCheckpointUnavailable(
 ): string {
   switch (reason) {
     case 'non-git':
-      return t(
-        'chat.rewind.unavailableNonGit',
-        'This folder is not a Git repository. File changes on disk will be kept.'
-      )
+      return t('chat.rewind.unavailableNonGit', 'This folder is not a Git repository.')
     case 'workspace-busy':
       return t(
         'chat.rewind.unavailableWorkspaceBusy',
-        'Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.'
+        'Another chat is active in this workspace. Stop it first to rewind files.'
       )
     case 'capture-failed':
       return t(
         'chat.rewind.unavailableCaptureFailed',
-        'The file snapshot for this message could not be saved. File changes on disk will be kept.'
+        'The file snapshot for this message could not be saved.'
       )
     case 'no-checkpoint':
       return t(
         'chat.rewind.unavailableNoCheckpoint',
-        'No file snapshot was saved for this message. File changes on disk will be kept.'
+        'No file snapshot was saved for this message.'
       )
     case 'checkpoint-unavailable':
     case 'unsupported':
       return t(
         'chat.rewind.unavailableExpired',
-        'The file snapshot for this message is no longer available. File changes on disk will be kept.'
+        'The file snapshot for this message is no longer available.'
       )
   }
 }
