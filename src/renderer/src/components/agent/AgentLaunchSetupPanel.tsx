@@ -55,6 +55,8 @@ export type AgentLaunchSetupPanelProps = {
   onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
   /** Select mode: a model pick, which takes the setup instead of only editing it. `close` when Enter picked it. */
   onPickModel?: (draft: AgentPickerDraft, close: boolean) => void
+  /** False where the pane's model isn't the form's (another agent, only browsed): no row is checked. */
+  markCurrent?: boolean
   /** The owning popup takes initial focus through this ref. */
   searchInputRef?: Ref<HTMLInputElement>
   initialQuery?: string
@@ -84,6 +86,7 @@ export function AgentLaunchSetupPanel({
   onDraftChange,
   onUse,
   onPickModel,
+  markCurrent = true,
   searchInputRef,
   initialQuery = '',
   search,
@@ -172,7 +175,8 @@ export function AgentLaunchSetupPanel({
   const use = (surface: AgentPickerSurface) =>
     mode === 'select' ? handleUse(surface) : footer.current?.launch(surface)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
-    const current = model.unlisted || (currentModel === model.id && !modelInArguments)
+    const current =
+      markCurrent && (model.unlisted || (currentModel === model.id && !modelInArguments))
     return (
       <AgentPickerModelRow
         key={model.id}
