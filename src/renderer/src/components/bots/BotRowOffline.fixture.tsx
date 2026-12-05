@@ -1,5 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { stubBots } from '../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -29,6 +30,9 @@ const pairedBot: Bot = {
   updatedAt: 1
 }
 
+// The row reads the stamped copy the listing published, not the stored `local` original.
+const offlineBot = stampBotHost(DOWN_HOST, pairedBot)
+
 function row(): React.JSX.Element {
   return (
     <div
@@ -36,7 +40,7 @@ function row(): React.JSX.Element {
       style={{ width: 280 }}
     >
       <BotRow
-        bot={pairedBot}
+        bot={offlineBot}
         home={makeFolderWorkspace({
           id: pairedBot.folderWorkspaceId,
           name: pairedBot.name,
@@ -66,6 +70,7 @@ function setup(): void {
     updateNeeded: []
   })
   publishBots([pairedBot], { threadReplies: false, webhooks: undefined }, DOWN_HOST)
+  stubBots([])
 }
 
 /** The line says Disconnected; the corner badge stays clear. */
