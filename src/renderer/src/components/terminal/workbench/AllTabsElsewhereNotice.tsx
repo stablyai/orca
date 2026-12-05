@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -87,21 +88,20 @@ export function AllTabsElsewhereNotice({
   )
 }
 
-/** The workspace's window with no group left to draw a landing in: the notice alone, centered. */
+/** The workspace's window with no group left: draw an empty one so the landing and notice show in it. */
 export function AllTabsElsewhereSurface({
   worktreeId,
   hasLayout
 }: {
   worktreeId: string | null
   hasLayout: boolean
-}): React.JSX.Element | null {
+}): null {
   const windows = useAllTabsElsewhere(worktreeId ?? '', worktreeId !== null && !hasLayout)
-  if (!windows) {
-    return null
-  }
-  return (
-    <div className="absolute inset-0 flex items-center justify-center">
-      <AllTabsElsewhereNotice windows={windows} />
-    </div>
-  )
+  const needsGroup = worktreeId !== null && windows !== null
+  useEffect(() => {
+    if (needsGroup && worktreeId) {
+      useAppStore.getState().drawEmptyRootGroup(worktreeId)
+    }
+  }, [needsGroup, worktreeId])
+  return null
 }

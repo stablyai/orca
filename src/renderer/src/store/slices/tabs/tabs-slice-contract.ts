@@ -149,6 +149,8 @@ export type TabsSlice = {
   closeOtherTabs: (tabId: string) => string[]
   closeTabsToRight: (tabId: string) => string[]
   closeTabsToLeft: (tabId: string) => string[]
+  /** Draw an empty group under a fresh id when the workspace has none here; returns the drawn group's id. */
+  drawEmptyRootGroup: (worktreeId: string) => string
   ensureWorktreeRootGroup: (
     worktreeId: string,
     orderSlot?: {

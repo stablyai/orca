@@ -8,6 +8,7 @@ import { createTabsBulkCloseActions } from './tabs-bulk-close-actions'
 import { createTabsLabelActions } from './tabs-label-actions'
 import { createTabPinActions } from './tab-pin-actions'
 import { createTabsGroupActions } from './tabs-group-actions'
+import { createDrawEmptyRootGroupAction } from './tabs-draw-empty-root-group'
 import { createTabsMoveActions } from './tabs-move-actions'
 import { createTabsDropActions } from './tabs-drop-actions'
 import { createTabsSplitRatioActions } from './tabs-split-ratio-actions'
@@ -38,6 +39,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, 
       pinActions.pinTab
     ),
     ...createTabsGroupActions(set, get),
+    ...createDrawEmptyRootGroupAction(set, get),
     ...createTabsMoveActions(set, get),
     ...createTabsDropActions(set, get),
     ...createTabsSplitRatioActions(set),
