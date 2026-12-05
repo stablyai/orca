@@ -17,6 +17,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (members !== undefined || added !== undefined || permissionMode !== undefined) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
+  // Taking GitHub off and on again would drop the bot's chosen repositories, and so widen them.
+  if (
+    params.updates.github !== undefined &&
+    context.runtime.bots.list().find((entry) => entry.id === params.botId)?.github?.repos
+  ) {
+    ownerOnly(context, 'Only your owner changes your GitHub connection, in Orca.')
+  }
   const bot = await context.runtime.bots.update(params.botId, params.updates)
   if (params.updates.skillProjects !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.

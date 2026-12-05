@@ -22484,6 +22484,13 @@
         "cancelled": "답장이 취소됨",
         "replyingToYouLabel": "내 메시지에 답장 중",
         "replyingToYouName": "<name>내 메시지</name>에 답장 중"
+      },
+      "githubRepos": {
+        "heading": "GitHub 저장소",
+        "use": "이것만 사용",
+        "chosen": "선택됨",
+        "body": "{{bot}}이(가) 이 저장소만 사용하려고 합니다. 다른 저장소의 멘션, 이벤트, 자동화는 더 이상 전달되지 않습니다.",
+        "olderHost": "저장소를 선택하려면 {{bot}}이(가) 실행되는 컴퓨터의 Orca를 업데이트하세요."
       }
     },
     "tab": {
@@ -28359,6 +28366,21 @@
         "status": "{{host}}에서 gh 로그아웃됨",
         "line": "{{host}}에서 gh에 로그인되어 있지 않습니다. 해당 컴퓨터에서 <code>gh auth login</code>을 실행하세요.",
         "copy": "{{text}} 복사"
+      },
+      "repos": {
+        "heading": "저장소",
+        "change": "변경",
+        "all": "Orca 앱이 조직에서 접근할 수 있는 모든 저장소.",
+        "only": "{{repos}}만",
+        "title": "{{bot}}이(가) 사용하는 저장소",
+        "description": "다른 저장소의 멘션, 이벤트, 자동화는 {{bot}}에 전달되지 않습니다. 속한 모든 GitHub 조직에 적용됩니다.",
+        "allOption": "모든 저장소",
+        "onlyOption": "이 저장소만",
+        "wholeOrgs": "Orca 앱은 {{orgs}}의 모든 저장소에 접근할 수 있습니다. 이름으로 추가하세요.",
+        "addLabel": "저장소",
+        "addPlaceholder": "owner/name",
+        "add": "추가",
+        "save": "저장"
       }
     },
     "upcoming": {

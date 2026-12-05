@@ -4,11 +4,14 @@ import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views
 // `bots.github.*`: the host account's GitHub link and installs, as this host's own Orca account.
 import {
   BotGitHubDefaultBot,
+  BotGitHubSetRepos,
   BotGitHubUnlink,
   BotGitHubUsers
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
-import { defineMethod } from '../core'
+import { gitHubReposForBot } from '../../../bots/bot-github-repo-choice'
+import { defineMethod, InvalidArgumentError } from '../core'
+import { ownerOnly } from './bots-caller-gates'
 import { withHostCloudClient } from './bots-slack'
 
 export const BOT_GITHUB_METHODS = [
@@ -57,5 +60,33 @@ export const BOT_GITHUB_METHODS = [
     params: BotGitHubDefaultBot,
     handler: async ({ botId, userId }, context) =>
       withHostCloudClient(context, (client) => client.setGitHubDefaultBot(botId, userId))
+  }),
+  defineMethod({
+    name: 'bots.github.setRepos',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGitHubSetRepos,
+    // Widening it gives the bot more of GitHub, so only its owner's Orca or phone sets it.
+    handler: async ({ botId, repos }, context) => {
+      ownerOnly(context, 'Only your owner chooses which GitHub repositories you use, in Orca.')
+      const { runtime } = context
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      if (!bot?.github) {
+        throw new InvalidArgumentError(
+          'Connect GitHub to this bot before choosing its repositories.'
+        )
+      }
+      const githubRepos =
+        repos === null
+          ? null
+          : await gitHubReposForBot(
+              botId,
+              repos,
+              runtime.getConnectorCloud()?.refResolver() ?? null
+            ).catch((error: unknown) => {
+              throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
+            })
+      return { bot: await runtime.bots.update(botId, { githubRepos }) }
+    }
   })
 ]

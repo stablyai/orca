@@ -23997,6 +23997,13 @@
         "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
         "loadingProgress": "{{loaded}} of {{total}}",
         "loading": "Loading attachment…"
+      },
+      "githubRepos": {
+        "heading": "GitHub repositories",
+        "use": "Use only these",
+        "chosen": "Chosen",
+        "body": "{{bot}} asks to use only these repositories. Mentions, events and automations in its other repositories will stop reaching it.",
+        "olderHost": "Update Orca on the computer {{bot}} runs on to choose its repositories."
       }
     },
     "tab": {
@@ -29578,6 +29585,21 @@
         "status": "gh signed out on {{host}}",
         "line": "gh is signed out on {{host}}. Run <code>gh auth login</code> there.",
         "copy": "Copy {{text}}"
+      },
+      "repos": {
+        "heading": "Repositories",
+        "change": "Change",
+        "all": "All repositories the Orca app can reach in its organizations.",
+        "only": "Only {{repos}}",
+        "title": "Repositories {{bot}} uses",
+        "description": "Mentions, events and automations in any other repository won’t reach {{bot}}. This applies in every GitHub organization it is in.",
+        "allOption": "All repositories",
+        "onlyOption": "Only these repositories",
+        "wholeOrgs": "The Orca app has every repository of {{orgs}}; add them by name.",
+        "addLabel": "Repository",
+        "addPlaceholder": "owner/name",
+        "add": "Add",
+        "save": "Save"
       }
     },
     "automations": {

@@ -26,6 +26,9 @@ export function connectorOfferOpenLine(
   if (offer.source === 'google' && kind.googleAnotherAccount) {
     return 'Open Orca to add another Google account.'
   }
+  if (offer.repos?.length) {
+    return 'Open Orca to choose the GitHub repositories.'
+  }
   if (offer.addAccess && offer.source !== 'google') {
     return `Open Orca to add ${addAccessWhat(offer.source)}.`
   }

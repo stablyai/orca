@@ -23097,6 +23097,13 @@
         "cancelled": "Réponse annulée",
         "replyingToYouLabel": "Réponse à votre message",
         "replyingToYouName": "Réponse à <name>votre message</name>"
+      },
+      "githubRepos": {
+        "heading": "Dépôts GitHub",
+        "use": "Utiliser seulement ceux-ci",
+        "chosen": "Choisis",
+        "body": "{{bot}} demande à n’utiliser que ces dépôts. Les mentions, événements et automatisations de ses autres dépôts ne l’atteindront plus.",
+        "olderHost": "Mettez à jour Orca sur l’ordinateur où {{bot}} s’exécute pour choisir ses dépôts."
       }
     },
     "tab": {
@@ -31036,6 +31043,21 @@
         "status": "gh déconnecté sur {{host}}",
         "line": "gh est déconnecté sur {{host}}. Exécutez-y <code>gh auth login</code>.",
         "copy": "Copier {{text}}"
+      },
+      "repos": {
+        "heading": "Dépôts",
+        "change": "Modifier",
+        "all": "Tous les dépôts que l’app Orca atteint dans ses organisations.",
+        "only": "Seulement {{repos}}",
+        "title": "Dépôts utilisés par {{bot}}",
+        "description": "Les mentions, événements et automatisations des autres dépôts n’atteindront pas {{bot}}. Cela s’applique dans chaque organisation GitHub où il se trouve.",
+        "allOption": "Tous les dépôts",
+        "onlyOption": "Seulement ces dépôts",
+        "wholeOrgs": "L’app Orca a tous les dépôts de {{orgs}} ; ajoutez-les par nom.",
+        "addLabel": "Dépôt",
+        "addPlaceholder": "owner/name",
+        "add": "Ajouter",
+        "save": "Enregistrer"
       }
     },
     "slack": {

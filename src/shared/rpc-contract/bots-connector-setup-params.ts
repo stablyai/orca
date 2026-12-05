@@ -7,6 +7,7 @@ import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX
 } from '../connector-bot-slack-contract'
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
+import { BOT_MAX_GITHUB_REPOS } from '../bots/bot-github-repos'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
@@ -59,6 +60,13 @@ export const BotGitHubDefaultBot = lazyZodSchema(() =>
   z.object({ botId: Id.nullable(), userId: GitHubUserId })
 )
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
+/** The repositories a bot uses on GitHub, as owner/name; null for every one. */
+export const BotGitHubSetRepos = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    repos: z.array(z.string().trim().min(1).max(300)).min(1).max(BOT_MAX_GITHUB_REPOS).nullable()
+  })
+)
 
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):

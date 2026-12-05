@@ -22212,6 +22212,13 @@
         "cancelled": "返信をキャンセルしました",
         "replyingToYouLabel": "自分のメッセージに返信中",
         "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
+      },
+      "githubRepos": {
+        "heading": "GitHub リポジトリ",
+        "use": "これらのみ使う",
+        "chosen": "選択済み",
+        "body": "{{bot}} はこれらのリポジトリだけを使うことを求めています。ほかのリポジトリでのメンション、イベント、オートメーションは届かなくなります。",
+        "olderHost": "リポジトリを選ぶには、{{bot}} が動いているコンピューターの Orca を更新してください。"
       }
     },
     "tab": {
@@ -28064,6 +28071,21 @@
         "status": "{{host}} で gh がサインアウトしています",
         "line": "{{host}} の gh はサインアウトしています。そこで <code>gh auth login</code> を実行してください。",
         "copy": "「{{text}}」をコピー"
+      },
+      "repos": {
+        "heading": "リポジトリ",
+        "change": "変更",
+        "all": "Orca アプリが組織内でアクセスできるすべてのリポジトリ。",
+        "only": "{{repos}} のみ",
+        "title": "{{bot}} が使うリポジトリ",
+        "description": "ほかのリポジトリでのメンション、イベント、オートメーションは {{bot}} に届きません。所属するすべての GitHub 組織に適用されます。",
+        "allOption": "すべてのリポジトリ",
+        "onlyOption": "これらのリポジトリのみ",
+        "wholeOrgs": "Orca アプリは {{orgs}} のすべてのリポジトリにアクセスできます。名前で追加してください。",
+        "addLabel": "リポジトリ",
+        "addPlaceholder": "owner/name",
+        "add": "追加",
+        "save": "保存"
       }
     },
     "upcoming": {

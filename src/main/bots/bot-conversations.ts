@@ -12,6 +12,13 @@ import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { connectorOpenerActsFor } from './bot-stamped-askers'
+import { botTakesGitHubRepo, mergedGitHubRepo } from '../../shared/bots/bot-github-repos'
+import type { ConversationOpener } from '../external-conversations/external-conversation-types'
+
+/** The repository a GitHub thread is in: its issue or pull request (owner/repo#n), as the asker or its key names it. */
+function gitHubThreadRepo({ key, asker }: ConversationOpener) {
+  return mergedGitHubRepo([asker?.place.id, asker?.messageRef, key.externalId])
+}
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>
@@ -23,10 +30,18 @@ export function botConversations(deps: {
 }): ConversationBots {
   const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
   return {
-    refusal: (botId) => {
+    refusal: (botId, where) => {
       // Bots off: the hello lists none, and a message already in flight finds none either.
       const bot = deps.bots.enabled() ? find(botId) : undefined
-      return !bot ? 'bot_not_found' : bot.paused ? 'bot_paused' : null
+      if (!bot) {
+        return 'bot_not_found'
+      }
+      if (bot.paused) {
+        return 'bot_paused'
+      }
+      return where?.key.source === 'github' && !botTakesGitHubRepo(bot, gitHubThreadRepo(where))
+        ? 'github_repo_not_chosen'
+        : null
     },
     open: async ({ kind, botId }, opener) => {
       const bot = find(botId)
