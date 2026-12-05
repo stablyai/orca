@@ -199,8 +199,11 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     return this.references.find(params)
   }
 
+  protected readonly stopCodexToolArgsWatch: () => void
+
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithClosedTabReopen>) {
     super(...args)
+    this.stopCodexToolArgsWatch = this.watchCodexToolArgs()
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))

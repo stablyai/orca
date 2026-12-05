@@ -222,6 +222,33 @@ describe('useBotTools', () => {
     }
   })
 
+  it('invalidates a shown and then pending check on Arguments notices without a manual refresh', async () => {
+    const { useBotTools } = await import('./bot-tool-checks')
+    const { result } = renderHook(() => useBotTools(BOT, 'check'))
+    await answer(pending('bots.tools.list')[0], tools([linear], 'a'))
+    await answer(pending('bots.tools.problems')[0], { problems: failed, checkBasis: 'a' })
+    expect(result.current.view).toMatchObject({ status: 'ready', problems: failed })
+
+    act(() => host.changed?.('local', { kinds: ['settings'] }))
+    await answer(pending('bots.tools.list')[1], tools([linear], 'b'))
+    expect(result.current.view).toMatchObject({
+      status: 'ready',
+      problems: { linear: { kind: 'unconfirmed' } }
+    })
+    await answer(pending('bots.tools.list').at(-1), tools([linear], 'b'))
+    expect(pending('bots.tools.problems')).toHaveLength(2)
+    const checkB = pending('bots.tools.problems').at(-1)
+    expect(checkB).toBeDefined()
+
+    act(() => host.changed?.('local', { kinds: ['settings'] }))
+    await answer(pending('bots.tools.list').at(-1), tools([linear], 'a'))
+    await answer(checkB, { problems: failed, checkBasis: 'b' })
+    expect(result.current.view.status).toBe('ready')
+    if (result.current.view.status === 'ready') {
+      expect(result.current.view.problems).toEqual({ linear: { kind: 'unconfirmed' } })
+    }
+  })
+
   it('leaves another host’s check under way alone', async () => {
     const { useBotTools } = await import('./bot-tool-checks')
     renderHook(() => useBotTools(BOT, 'check'))
