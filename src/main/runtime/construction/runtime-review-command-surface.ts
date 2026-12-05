@@ -28,6 +28,7 @@ type GitHubReviewMutationName =
   | 'updateRepoPRState'
   | 'requestRepoPRReviewers'
   | 'removeRepoPRReviewers'
+  | 'submitRepoPRReview'
 type GitHubIssueCommentName =
   | 'createRepoIssue'
   | 'uploadGitHubAttachment'
@@ -103,6 +104,7 @@ export function installRuntimeReviewCommandSurface(
     updateRepoPRState: ghm.updateRepoPRState.bind(ghm),
     requestRepoPRReviewers: ghm.requestRepoPRReviewers.bind(ghm),
     removeRepoPRReviewers: ghm.removeRepoPRReviewers.bind(ghm),
+    submitRepoPRReview: ghm.submitRepoPRReview.bind(ghm),
     createRepoIssue: comments.createRepoIssue.bind(comments),
     uploadGitHubAttachment: comments.uploadGitHubAttachment.bind(comments),
     updateRepoIssue: comments.updateRepoIssue.bind(comments),

@@ -5,7 +5,9 @@ import { shouldAcceptMergedFallbackPR } from '../../../../../shared/github/pull-
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-  GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
+  GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE,
+  GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY,
+  GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 import { GITHUB_WEB_RPC_METHODS, type WebGitHubRuntimeMethod } from './web-github-routes'
@@ -136,6 +138,14 @@ export function createGitHubApi(): WebGitHubApi {
       route<WebGitHubResult<'requestPRReviewers'>>(GITHUB_WEB_RPC_METHODS.requestPRReviewers, args),
     removePRReviewers: (args) =>
       route<WebGitHubResult<'removePRReviewers'>>(GITHUB_WEB_RPC_METHODS.removePRReviewers, args),
+    submitPRReview: async (args) => {
+      // Why: a failed status read surfaces as itself, not as "update the server".
+      const status = await getRemoteRuntimeStatus()
+      if (!status.capabilities?.includes(GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY)) {
+        return { ok: false, error: GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE }
+      }
+      return route<WebGitHubResult<'submitPRReview'>>(GITHUB_WEB_RPC_METHODS.submitPRReview, args)
+    },
     updateIssue: ({ ownerRepo, ...args }) =>
       callGitHubTargetOperation<WebGitHubResult<'updateIssue'>>({
         target: { kind: 'environment', environmentId: requireActiveEnvironment().id },

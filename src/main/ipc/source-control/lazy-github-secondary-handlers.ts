@@ -35,7 +35,8 @@ const GITHUB_PR_MUTATION_CHANNELS = [
   'gh:markPRReadyForReview',
   'gh:rerunPRChecks',
   'gh:requestPRReviewers',
-  'gh:removePRReviewers'
+  'gh:removePRReviewers',
+  'gh:submitPRReview'
 ] as const
 
 const GITHUB_ISSUE_MUTATION_CHANNELS = [

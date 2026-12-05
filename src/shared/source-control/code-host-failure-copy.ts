@@ -37,6 +37,11 @@ export const CODE_HOST_FAILURE_COPY = {
     'GitHub resource to rerun was not found — it may have expired or been deleted.',
   'github.rerunRejected': 'Could not rerun checks — {{detail}}',
   'github.rerunFailed': 'Failed to rerun checks: {{detail}}',
+  'github.reviewBodyRequired': 'Write a comment to submit this review.',
+  'github.reviewOwnPullRequest':
+    "GitHub doesn't let you approve or request changes on your own pull request.",
+  'github.reviewPendingElsewhere':
+    'You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.',
   'gitlab.projectUnresolved': 'Could not resolve GitLab project for this repository',
   'gitlab.unexpectedResponse': 'Unexpected response from GitLab',
   'gitlab.commentBodyRequired': 'Comment body is required',
