@@ -228,16 +228,16 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
+    const { hasTranscript } = deps
+    const resumeCheck = { router, recordHome: accountHome.path, cwd, hasTranscript }
     const resumes = async (claudeConfigDir: string): Promise<boolean> =>
       (head !== null || active.pendingClear) &&
       (await claudeLaunchResumesTranscript({
-        router,
+        ...resumeCheck,
         leafUuid,
         providerSessionId,
         claudeConfigDir,
-        recordHome: accountHome.path,
-        cwd,
-        hasTranscript: deps.hasTranscript
+        ephemeral: basis.toolFree
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter = router ? undefined : await resumes(accountHome.path)
@@ -271,13 +271,10 @@ export function claudeStructuredLaunchPart(
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
-        router,
+        ...resumeCheck,
         leafUuid: fork.throughEntryId,
         providerSessionId: fork.sourceSessionId,
-        claudeConfigDir: launchHome,
-        recordHome: accountHome.path,
-        cwd,
-        hasTranscript: deps.hasTranscript
+        claudeConfigDir: launchHome
       })
     }
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
