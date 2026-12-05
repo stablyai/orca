@@ -1,3 +1,4 @@
+import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
 import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
 
 export type WrapCommand = 'bold' | 'italic' | 'strike' | 'inlineCode'
@@ -142,6 +143,16 @@ function wrapLines(
   return edit(start, end, next, start, start + next.length)
 }
 
+/** Whether the selection sits inside code, where stars and tildes are the code's own characters. */
+function insideCode(text: string, start: number, end: number): boolean {
+  return markdownNodes(text).some(
+    ({ type, position }) =>
+      (type === 'inlineCode' || type === 'code') &&
+      position!.start.offset! < start &&
+      position!.end.offset! > end
+  )
+}
+
 /** Adds the inline style to the selection, or removes it when the selection already has it. */
 export function wrapEdit(
   text: string,
@@ -149,6 +160,10 @@ export function wrapEdit(
   end: number,
   command: WrapCommand
 ): MarkdownFormatEdit {
+  // Code takes no emphasis, and what looks like a marker there must not be removed.
+  if (command !== 'inlineCode' && insideCode(text, start, end)) {
+    return edit(start, start, '', start, end)
+  }
   const selected = text.slice(start, end)
   if (selected.includes('\n')) {
     return wrapLines(text, start, end, command)

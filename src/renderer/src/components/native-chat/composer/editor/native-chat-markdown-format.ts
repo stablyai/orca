@@ -160,7 +160,11 @@ function linkLabel(text: string): string {
     }
   }
   const lone = new Set([...unmatched, ...open])
-  return text.replace(/[[\]]/g, (bracket, at: number) => (lone.has(at) ? `\\${bracket}` : bracket))
+  const label = text.replace(/[[\]]/g, (bracket, at: number) =>
+    lone.has(at) ? `\\${bracket}` : bracket
+  )
+  // A last backslash with no partner would escape the closing bracket.
+  return /\\*$/.exec(text)![0].length % 2 === 1 ? `${label}\\` : label
 }
 
 function codeBlockEdit(text: string, start: number, end: number): MarkdownFormatEdit {

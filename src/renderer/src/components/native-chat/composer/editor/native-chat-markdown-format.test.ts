@@ -143,6 +143,14 @@ describe('markdown formatting round trips', () => {
     expect(run('a]b [c]', 'link')).toBe('[a\\]b [c]](https://)')
   })
 
+  it('does not drop characters that are code or that end a link label', () => {
+    const code = '`**alpha**`'
+    expect(applyEdit(code, markdownFormatEdit(code, 3, 8, 'bold'))).toBe(code)
+    expect(applyEdit('hello\\', markdownFormatEdit('hello\\', 0, 6, 'link'))).toBe(
+      '[hello\\\\](https://)'
+    )
+  })
+
   it('carries a list on from the numbered item above at the same level', () => {
     const below = (text: string) =>
       applyEdit(text, markdownFormatEdit(text, text.length, text.length, 'numberedList'))
