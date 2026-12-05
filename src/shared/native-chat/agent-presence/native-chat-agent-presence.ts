@@ -14,9 +14,9 @@ export type NativeChatAgentPresence = {
   exit: NativeChatAgentExit | null
   /** An agent came back after an exit; holds the conversation the exited one had. */
   restartFrom: { sessionId: string | null; transcriptPath?: string } | null
-  /** The shell-foreground report a restart outran, by its exit code: while it stays up it can't pause
-   *  the live agent again; a report with another code is a new exit. */
-  staleGone?: { exitCode: number | null }
+  /** The shell-foreground report a restart outran, by its exit code and 133;D report: while it stays up it
+   *  can't pause the live agent again; any later report is a new exit. */
+  staleGone?: { exitCode: number | null; shellReturn?: number }
 }
 
 export type NativeChatAgentPresenceObservation = {
@@ -27,6 +27,8 @@ export type NativeChatAgentPresenceObservation = {
   /** The pane's agent was suspended (Ctrl+Z) and has not come back; nothing since is its exit. */
   suspended?: boolean
   exitCode?: number | null
+  /** Which 133;D report the shell-foreground evidence follows, when the pane counts them. */
+  shellReturn?: number
   sessionId: string | null
   transcriptPath?: string | null
   now: number
@@ -62,11 +64,15 @@ export function nextNativeChatAgentPresence(
     return {
       exit: null,
       restartFrom: { sessionId, ...(transcriptPath ? { transcriptPath } : {}) },
-      ...(agentGone ? { staleGone: { exitCode } } : {})
+      ...(agentGone ? { staleGone: { exitCode, shellReturn: observation.shellReturn } } : {})
     }
   }
   if (agentGone) {
-    if (previous.staleGone?.exitCode === exitCode) {
+    if (
+      previous.staleGone &&
+      previous.staleGone.exitCode === exitCode &&
+      previous.staleGone.shellReturn === observation.shellReturn
+    ) {
       return previous
     }
     if (!previous.exit) {

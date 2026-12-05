@@ -35,6 +35,17 @@ describe('nextNativeChatAgentPresence', () => {
     expect(nextNativeChatAgentPresence(restarted, { ...gone, exitCode: 1, now: 35 }).exit?.at).toBe(
       35
     )
+    // The same code from a later 133;D report is another return to the shell too.
+    const counted = nextNativeChatAgentPresence(exited, {
+      ...gone,
+      agentRunning: true,
+      shellReturn: 1,
+      now: 20
+    })
+    expect(nextNativeChatAgentPresence(counted, { ...gone, shellReturn: 1, now: 30 })).toBe(counted)
+    expect(
+      nextNativeChatAgentPresence(counted, { ...gone, shellReturn: 2, now: 35 }).exit?.at
+    ).toBe(35)
     const shellLeft = nextNativeChatAgentPresence(restarted, { ...gone, agentGone: false, now: 40 })
     expect(nextNativeChatAgentPresence(shellLeft, { ...gone, now: 50 }).exit?.at).toBe(50)
   })

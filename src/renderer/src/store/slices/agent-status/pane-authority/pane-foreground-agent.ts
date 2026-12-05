@@ -24,6 +24,8 @@ export type PaneForegroundAgentEntry = {
   shellForeground: boolean
   /** The shell's 133;D code for the command that handed the foreground back, when it gave one. */
   exitCode?: number
+  /** Which of the pane's 133;D reports this shell return follows; tells a repeat return from a stale one. */
+  shellReturn?: number
   /** Set by the store: a job was suspended (Ctrl+Z) and no agent has come back to the foreground since. A later
    *  command's own exit code must not read as the suspended agent's exit. */
   suspendedAgent?: true
@@ -78,6 +80,7 @@ export const createPaneForegroundAgentSlice: StateCreator<
         current.routingConfirmationPending === entry.routingConfirmationPending &&
         current.shellForeground === entry.shellForeground &&
         current.exitCode === entry.exitCode &&
+        current.shellReturn === entry.shellReturn &&
         current.suspendedAgent === next.suspendedAgent &&
         current.agentReturnPending === next.agentReturnPending
       ) {

@@ -91,6 +91,7 @@ function useNativeChatAgentPresence(
         gone: entry?.shellForeground === true,
         agent: entry?.agent != null,
         exitCode: entry?.exitCode ?? null,
+        shellReturn: entry?.shellReturn,
         suspended: entry?.suspendedAgent === true
       }
     })
@@ -101,7 +102,7 @@ function useNativeChatAgentPresence(
     return entry?.state === 'working' ? entry.updatedAt : null
   })
   const [presence, setPresence] = useState<NativeChatAgentPresence>(NATIVE_CHAT_AGENT_PRESENT)
-  const { gone, agent, exitCode, suspended } = foreground
+  const { gone, agent, exitCode, shellReturn, suspended } = foreground
   // The host's watchdog saw the exit even when this window never mounted the pane's terminal.
   const hostDown = hostState !== null && hostState.phase !== 'running'
   const hostExitCode = hostState?.exit?.exitCode ?? null
@@ -114,6 +115,7 @@ function useNativeChatAgentPresence(
           (agent && !hostDown) ||
           (current.exit !== null && workingSince !== null && workingSince > current.exit.at),
         exitCode: exitCode ?? hostExitCode,
+        shellReturn,
         suspended,
         sessionId,
         transcriptPath,
@@ -124,6 +126,7 @@ function useNativeChatAgentPresence(
     gone,
     agent,
     exitCode,
+    shellReturn,
     hostDown,
     hostExitCode,
     suspended,
