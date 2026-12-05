@@ -1,5 +1,5 @@
-// Phones reading one server's rows on the same notice share one worktree.ps; a change heard after
-// that fetch, or the reuse window passing, always fetches again so no reader is served stale rows.
+// #57993: reads of a relayed server that heard no change since the last fetch share that worktree.ps;
+// a change heard after it, or the reuse window passing, fetches again.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'

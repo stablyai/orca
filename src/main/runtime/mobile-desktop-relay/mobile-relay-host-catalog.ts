@@ -249,8 +249,8 @@ export class MobileRelayHostCatalog {
   }
 
   /**
-   * Rows fetched after the server's ready watch last heard a change, and recently, need no re-fetch:
-   * phones and screens reading on one notice share a fetch instead of each running worktree.ps.
+   * Rows whose fetch was sent after the ready watch last heard a change, within one read floor, are
+   * reused: a change the server is still coalescing goes unheard, but its notice makes readers re-read.
    */
   private rowsStillCurrent(host: DescribedRelayHost): boolean {
     const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
