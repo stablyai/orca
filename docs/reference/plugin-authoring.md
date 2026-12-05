@@ -331,6 +331,18 @@ event's `paneKey` is Orca's own pane id. `workspace.changed` (`workspace:read`) 
 close or are renamed, and once right when a panel or worker subscribes, so a panel never polls
 and never starts out stale.
 
+Several chats can share one workspace (all chats of a bot share its folder). The context's
+`activeAgent` names the chat or terminal tab Orca's main window shows in it: `surface` is `chat`
+or `terminal`, `orcaSessionId` is a chat's Orca session id (what Copy Orca Session ID gives), and
+`terminalId` a terminal's id. With `agent:read` as well, `providerSessionId` is the agent's own
+session id (the `sessionId` of `agents.list` and `agent.status.changed`) and `agent` the agent,
+such as `claude`; without it both are `null`. `providerSessionId` is also `null` until the agent
+has a session, as for a chat before its first turn. `activeAgent` is `null` when an editor, a
+browser or no tab is in front, and absent when Orca cannot tell, as for a workspace on a paired
+host or on an Orca without the field (no host API minor marks it, so check for the field).
+`workspace.changed` fires when another tab is focused in the workspace and when the focused
+agent's session or name appears.
+
 ```ts
 import { atom, host, on, read, set, update } from 'orca'
 const agents = atom<{ terminalId: string | null; title: string | null; state: string }[]>([])

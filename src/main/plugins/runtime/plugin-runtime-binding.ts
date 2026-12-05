@@ -18,11 +18,15 @@ import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { pluginFocusedTab } from './plugin-focused-tab'
 import {
   pluginWorkspaceTerminal,
   projectPluginWorkspaceContext,
   terminalForPane,
   type PluginAgentStatusRow,
+  type PluginFocusedTab,
   type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
@@ -35,9 +39,11 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'readFocusedTab'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
+  /** What the desktop window publishes of each workspace's tabs; absent where none publishes. */
+  mobileSessionTabsByWorktree?: Pick<ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>, 'get'>
 }
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
@@ -89,7 +95,12 @@ export function pluginRuntimeDelegate(
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
-    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
+    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey()),
+    readFocusedTab: (worktreeId) =>
+      pluginFocusedTab(
+        runtime.mobileSessionTabsByWorktree?.get(worktreeId),
+        (orcaSessionId) => readAgentSessionRecordStore()?.getRecord(orcaSessionId) ?? null
+      )
   }
 }
 
@@ -216,25 +227,49 @@ export function createPluginAgentStatusForwarder(
 
 /**
  * The `workspace.changed` payload for the context as it is now, plus the focused worktree id the
- * watcher dedupes on (kept out of the payload because it can embed a provider path).
+ * watcher dedupes on (kept out of the payload because it can embed a provider path) and the
+ * focused tab whose status changes can change `activeAgent`.
  */
 export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
   change: { context: PluginWorkspaceContext }
   worktreeId: string | null
+  focusedTab?: PluginFocusedTab
 }> {
   const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
+  const focusedTab = context ? delegate.readFocusedTab?.(context.worktreeId) : undefined
+  const focus = focusedTab && { tab: focusedTab, rows: delegate.listAgentStatuses?.() ?? [] }
   return {
-    change: { context: projectPluginWorkspaceContext(context, terminals) },
-    worktreeId: context?.worktreeId ?? null
+    change: { context: projectPluginWorkspaceContext(context, terminals, focus) },
+    worktreeId: context?.worktreeId ?? null,
+    ...(focusedTab ? { focusedTab } : {})
   }
+}
+
+/** The panes and chats whose agent status changed; `activeAgent` re-reads for the focused one. */
+export type PluginAgentStatusChange = {
+  paneKeys?: ReadonlySet<string>
+  sessionIds?: ReadonlySet<string>
+}
+
+function focusedTabStatusChanged(
+  tab: PluginFocusedTab | undefined,
+  change: PluginAgentStatusChange
+): boolean {
+  if (tab?.kind === 'terminal') {
+    return change.paneKeys?.has(tab.paneKey) === true
+  }
+  // A chat's provider session appears with its first turn, and a replaced handle changes it.
+  return tab?.kind === 'chat' && change.sessionIds?.has(tab.orcaSessionId) === true
 }
 
 /**
  * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed), re-read the context and emit when it differs from the last one sent.
+ * or are renamed), the window switches a workspace's tab, or the focused agent's status changes
+ * (its provider session or agent can appear late), re-read the context and emit when it differs
+ * from the last one sent.
  * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
  */
 export function watchPluginWorkspaceContext(input: {
@@ -242,17 +277,33 @@ export function watchPluginWorkspaceContext(input: {
   events: PluginEvents
   onSessionWritten: (listener: () => void) => () => void
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
+  /** The desktop window switched the tab a workspace shows. */
+  onFocusedTabChanged?: (listener: () => void) => () => void
+  onAgentStatusChanged?: (listener: (change: PluginAgentStatusChange) => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
+  let focused: PluginFocusedTab | undefined
+  // False until a check runs with a listener, so the first status change after subscribing reads.
+  let observed = false
+  let generation = 0
   const check = async (): Promise<void> => {
     timer = null
+    const run = ++generation
     if (!input.events.wantsEvent('workspace.changed')) {
       last = null
+      focused = undefined
+      observed = false
       return
     }
-    const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
+    const { change, worktreeId, focusedTab } = await readPluginWorkspaceChange(input.delegate)
+    // A newer check started during the read; only it may record and emit.
+    if (run !== generation) {
+      return
+    }
+    observed = true
+    focused = focusedTab
     const signature = JSON.stringify({ worktreeId, change })
     if (signature !== last) {
       last = signature
@@ -269,9 +320,20 @@ export function watchPluginWorkspaceContext(input: {
       schedule()
     }
   })
+  const stopFocusedTab = input.onFocusedTabChanged?.(schedule)
+  const stopAgentStatus = input.onAgentStatusChanged?.((change) => {
+    const affected = observed
+      ? focusedTabStatusChanged(focused, change)
+      : input.events.wantsEvent('workspace.changed')
+    if (affected) {
+      schedule()
+    }
+  })
   return () => {
     stopSession()
     stopCatalog()
+    stopFocusedTab?.()
+    stopAgentStatus?.()
     if (timer) {
       clearTimeout(timer)
     }

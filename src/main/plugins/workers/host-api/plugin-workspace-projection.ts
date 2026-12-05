@@ -11,6 +11,10 @@ import {
   type pluginWorkspaceContextSchema
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
+  PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH,
+  type pluginActiveAgentSchema
+} from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
+import {
   PLUGIN_AGENT_LIST_LIMIT,
   PLUGIN_AGENT_TASK_TITLE_MAX,
   pluginAgentSessionIdSchema
@@ -21,6 +25,8 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import { isAgentSessionId } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -68,6 +74,13 @@ export type PluginAgentStatusRow = {
 }
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
+export type PluginActiveAgent = z.output<typeof pluginActiveAgentSchema>
+
+/** The tab the desktop window shows in a workspace; undefined from a reader means unknown. */
+export type PluginFocusedTab =
+  | { kind: 'chat'; orcaSessionId: string; agent: string; providerSessionId?: string }
+  | { kind: 'terminal'; paneKey: string; launchAgent?: string }
+  | { kind: 'other' }
 
 type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
 
@@ -112,6 +125,33 @@ export function pluginFrameWorkspaceContext(
   return pathFree
 }
 
+/**
+ * What a plugin may see of `activeAgent`: its agent identity (provider session, agent) only with
+ * `agent:read`, which `agents.list` and `agent.status.changed` also need.
+ */
+export function pluginGrantedWorkspaceContext(
+  context: PluginWorkspaceContext,
+  granted: readonly PluginCapabilityKind[] | null | undefined
+): PluginWorkspaceContext {
+  const active = context?.activeAgent
+  if (!context || !active || granted?.includes('agent:read')) {
+    return context
+  }
+  return { ...context, activeAgent: { ...active, providerSessionId: null, agent: null } }
+}
+
+/** `workspace.changed` as one plugin may see it; see `pluginGrantedWorkspaceContext`. */
+export function pluginGrantedEventPayload(
+  event: PluginEventName,
+  payload: unknown,
+  granted: readonly PluginCapabilityKind[] | null | undefined
+): unknown {
+  const changed = event === 'workspace.changed' && workspaceChangedPayloadSchema.safeParse(payload)
+  return changed && changed.success
+    ? { context: pluginGrantedWorkspaceContext(changed.data.context, granted) }
+    : payload
+}
+
 /** An event payload as frames get it: `workspace.changed` without a raw workspace id. */
 export function pluginFrameEventPayload(event: PluginEventName, payload: unknown): unknown {
   const changed = event === 'workspace.changed' && workspaceChangedPayloadSchema.safeParse(payload)
@@ -120,14 +160,58 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
     : payload
 }
 
+function pluginAgentName(agent: string | undefined): string | null {
+  return agent ? agent.slice(0, PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH) : null
+}
+
+/** `activeAgent`: the focused chat or terminal; null for another tab, undefined when unknown. */
+export function projectPluginActiveAgent(
+  tab: PluginFocusedTab | undefined,
+  terminals: readonly PluginWorkspaceTerminal[],
+  rows: readonly PluginAgentStatusRow[]
+): PluginActiveAgent | null | undefined {
+  if (!tab) {
+    return undefined
+  }
+  if (tab.kind === 'chat') {
+    return {
+      surface: 'chat',
+      orcaSessionId: isAgentSessionId(tab.orcaSessionId) ? tab.orcaSessionId : null,
+      providerSessionId: tab.providerSessionId
+        ? (pluginAgentSessionId({ id: tab.providerSessionId }) ?? null)
+        : null,
+      terminalId: null,
+      agent: pluginAgentName(tab.agent)
+    }
+  }
+  if (tab.kind === 'other') {
+    return null
+  }
+  const row = rows.find((candidate) => candidate.paneKey === tab.paneKey)
+  const terminal = terminalForPane(terminals, {
+    paneKey: tab.paneKey,
+    terminalHandle: row?.terminalHandle
+  })
+  return {
+    surface: 'terminal',
+    orcaSessionId: null,
+    providerSessionId: pluginAgentSessionId(row?.providerSession) ?? null,
+    terminalId:
+      terminal && terminal.id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH ? terminal.id : null,
+    agent: pluginAgentName(row?.agentType ?? tab.launchAgent)
+  }
+}
+
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
   context: Context | null,
-  terminals: readonly PluginWorkspaceTerminal[]
+  terminals: readonly PluginWorkspaceTerminal[],
+  focus?: { tab: PluginFocusedTab; rows: readonly PluginAgentStatusRow[] }
 ): PluginWorkspaceContext {
   if (!context) {
     return null
   }
+  const activeAgent = focus && projectPluginActiveAgent(focus.tab, terminals, focus.rows)
   const workspaceId = pluginListedWorkspaceId({
     id: context.worktreeId,
     identityKey: context.identityKey
@@ -139,7 +223,8 @@ export function projectPluginWorkspaceContext(
     terminals: terminals
       .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
       .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
-      .map(({ id, title }) => (title ? { id, title } : { id }))
+      .map(({ id, title }) => (title ? { id, title } : { id })),
+    ...(activeAgent !== undefined ? { activeAgent } : {})
   }
 }
 

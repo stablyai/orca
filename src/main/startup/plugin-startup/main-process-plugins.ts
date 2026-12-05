@@ -261,7 +261,19 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     delegate: pluginDelegate,
     events: pluginService,
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-    onStateWritten: (listener) => store.onStateWritten(listener)
+    onStateWritten: (listener) => store.onStateWritten(listener),
+    onFocusedTabChanged: (listener) =>
+      runtime.mobileSessionTabsByWorktree.onActiveTabChanged(listener),
+    // Idle: this listener never makes crew writes compare names before notifying.
+    onAgentStatusChanged: (listener) =>
+      runtime.crewChanges.subscribeWithIdle(
+        (facets) => {
+          if (facets.has('status')) {
+            listener(facets)
+          }
+        },
+        () => true
+      )
   })
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }

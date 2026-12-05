@@ -53,6 +53,23 @@ function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<
   return ptyIds
 }
 
+/** The active tab, and the chat it shows, which a chat replacement can change under one tab id.
+ *  Undefined while unpublished, so a first publish with no active tab still counts as a change. */
+function activeTabKey(
+  snapshot: RuntimeMobileSessionTabsSnapshot | undefined
+): string | null | undefined {
+  if (!snapshot) {
+    return undefined
+  }
+  if (!snapshot.activeTabId) {
+    return null
+  }
+  const active = snapshot.tabs.find((tab) => tab.id === snapshot.activeTabId)
+  return active?.type === 'agent-session'
+    ? `${snapshot.activeTabId}\0${active.sessionId}`
+    : snapshot.activeTabId
+}
+
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
 
 /** Indexes PTYs inside the map's own writes so PTY title/output fanout never scans the fleet. */
@@ -77,6 +94,21 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
   private readonly changes = new KeyedChangeJournal()
+  private readonly activeTabListeners = new Set<() => void>()
+
+  /** Runs after a workspace's active tab, or the chat it shows, changes or goes away. */
+  onActiveTabChanged(listener: () => void): () => void {
+    this.activeTabListeners.add(listener)
+    return () => {
+      this.activeTabListeners.delete(listener)
+    }
+  }
+
+  private notifyActiveTabChanged(): void {
+    for (const listener of this.activeTabListeners) {
+      listener()
+    }
+  }
 
   get changeCursor(): number {
     return this.changes.cursor()
@@ -154,6 +186,8 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
 
   override set(key: string, value: RuntimeMobileSessionTabsSnapshot): this {
     const previous = super.get(key)
+    const activeTabChanged =
+      this.activeTabListeners.size > 0 && activeTabKey(previous) !== activeTabKey(value)
     if (this.payingWorktreeId !== key) {
       this.deliveryMarks.delete(key)
       if (!previous || value.snapshotVersion > previous.snapshotVersion) {
@@ -196,7 +230,11 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       this.changes.publish(new Set([key]))
     }
-    return super.set(key, value)
+    super.set(key, value)
+    if (activeTabChanged) {
+      this.notifyActiveTabChanged()
+    }
+    return this
   }
 
   override delete(key: string): boolean {
@@ -217,6 +255,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
           this.keysByIdentity.delete(identity)
         }
       }
+      this.notifyActiveTabChanged()
     }
     return deleted
   }
@@ -230,6 +269,10 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.contentRevisions.clear()
     this.agentSessionRevisions.clear()
     this.keysByIdentity.clear()
+    const hadSnapshots = this.size > 0
     super.clear()
+    if (hadSnapshots) {
+      this.notifyActiveTabChanged()
+    }
   }
 }
