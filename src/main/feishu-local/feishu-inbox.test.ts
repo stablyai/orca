@@ -302,6 +302,44 @@ it('admits allowlisted DMs, rejects strangers and throttles the refusal record',
   }
 })
 
+it('treats an old queued DM without a route as the paired owner’s DM', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-legacy-dm-'))
+  const file = join(dir, 'inbox.sqlite')
+  try {
+    const inbox = new FeishuInbox(file)
+    const b = inbox.add('scope', 'bot', { appId: 'cli_example', sealedSecret: 'sealed' })
+    expect(inbox.pair('scope', b, event)).toBe(true)
+    const [paired] = inbox.bindings('scope')
+    expect(
+      inbox.accept(paired, {
+        ...event,
+        create_time: '1800000000001',
+        message_id: 'om_legacy',
+        event_id: 'e_legacy'
+      })
+    ).toBe(true)
+    inbox.close()
+
+    const raw = new Database(file)
+    raw.prepare("UPDATE inbox SET dm_route=NULL WHERE mid='om_legacy'").run()
+    raw.close()
+
+    const reopened = new FeishuInbox(file)
+    try {
+      expect(reopened.next(b.account)?.dm).toBeUndefined()
+      expect(reopened.claimLegacyDm(b.account, 'om_legacy', 'oc_one', 'ou_one')).toEqual({
+        chatId: 'oc_one',
+        sender: 'ou_one'
+      })
+      expect(reopened.next(b.account)?.dm).toEqual({ chatId: 'oc_one', sender: 'ou_one' })
+    } finally {
+      reopened.close()
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
 it('requires a listed group and applies the optional group sender allowlist', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'feishu-group-policy-'))
   const inbox = new FeishuInbox(join(dir, 'inbox.sqlite'))

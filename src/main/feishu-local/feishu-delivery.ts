@@ -17,7 +17,9 @@ export async function deliverFeishuInboxRow(
   active: () => boolean
 ) {
   const seam = runtime.getExternalConversationSeam()
-  if (!seam || !binding.owner || !binding.chat) {
+  const owner = binding.owner
+  const chat = binding.chat
+  if (!seam || !owner || !chat) {
     return null
   }
   const { group } = row
@@ -27,7 +29,10 @@ export async function deliverFeishuInboxRow(
   if (signal.aborted || !active()) {
     return null
   }
-  const key = group ? groupKey(binding, group) : dmKey(binding, row.dm)
+  const dm = group
+    ? undefined
+    : (row.dm ?? (await inbox.claimLegacyDm(binding.account, row.mid, chat, owner)))
+  const key = group ? groupKey(binding, group) : dmKey(binding, dm)
   if (
     group &&
     !seam.linkedChat(key, binding.bot) &&
@@ -37,9 +42,9 @@ export async function deliverFeishuInboxRow(
     await inbox.admitted(binding.account, row.mid)
     return 'busy'
   }
-  const ownerDm = !group && row.dm?.sender === binding.owner
+  const ownerDm = !group && dm?.sender === owner
   // A member's receipt must reply in the member's DM, not in the owner's.
-  const ackBinding = group ? binding : { ...binding, chat: row.dm?.chatId ?? binding.chat }
+  const ackBinding = group ? binding : { ...binding, chat: dm?.chatId ?? chat }
   const { initial } = await seam.start(runtimeConversationHost(runtime), key, row.mid, {
     agent,
     transportSignal: signal,
@@ -54,11 +59,11 @@ export async function deliverFeishuInboxRow(
         : {}),
     storedImages,
     asker: {
-      userId: group?.sender ?? row.dm?.sender ?? binding.owner,
+      userId: group?.sender ?? dm?.sender ?? owner,
       role: group || !ownerDm ? 'member' : 'owner',
       place: group
         ? { kind: 'group_message', id: group.chatId }
-        : { kind: 'direct_message', id: row.dm?.chatId ?? binding.chat },
+        : { kind: 'direct_message', id: dm?.chatId ?? chat },
       text: prompt,
       context: []
     },
@@ -71,7 +76,7 @@ export async function deliverFeishuInboxRow(
     return 'backlog'
   }
   if (initial.outcome === 'accepted') {
-    if (group || row.dm) {
+    if (group || dm) {
       await acknowledgeFeishuMessage(api, inbox, ackBinding, row.mid, signal, active, group)
     }
   } else {
