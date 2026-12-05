@@ -40,7 +40,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
-import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { collapsePathEqualWorktreeRows } from '../../../workspaces/catalog/path-equal-worktree-rows'
 import { readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -271,7 +271,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       ...cached,
       worktrees: collapsePathEqualWorktreeRows(
         repo,
-        preserveFolderUpgradeWorktreePath(repo, cached.worktrees),
+        await preserveFolderUpgradeWorktreePathAsync(repo, cached.worktrees),
         (worktreeId) => readRuntimeWorktreeMetadata(store, repo, worktreeId) !== undefined
       )
     }

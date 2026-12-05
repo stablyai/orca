@@ -140,7 +140,7 @@ it.each([750, 7_500])(
         })
       ).resolves.toMatchObject({ ok: true, result: { removed: true } })
       expect(store.getWorktreeMeta(id)).toBeUndefined()
-      expect(runtime.lookups).toEqual({ fleet: 0, owner: 1 })
+      expect(runtime.lookups).toEqual({ fleet: 0, owner: guardChildWorkers ? 1 : 0 })
     }
   }
 )
@@ -186,7 +186,9 @@ it.each([750, 7_500])(
       })
       expect(reply, JSON.stringify(reply)).toMatchObject({ ok: true, result: { removed: true } })
       expect(store.getWorktreeMeta(id)).toBeUndefined()
-      expect(runtime.lookups).toEqual({ fleet: 1, owner: 0 })
+      expect(runtime.lookups).toEqual(
+        kind === 'name' ? { fleet: 1, owner: 0 } : { fleet: 0, owner: 1 }
+      )
     }
   }
 )
@@ -390,7 +392,7 @@ it.each([750, 7_500])(
     await run(
       'unguarded RPC path with hooks',
       1,
-      { fleet: 1, owner: 1, scope: 0 },
+      { fleet: 0, owner: 1, scope: 0 },
       async ({ path }) => {
         await expect(
           dispatch('worktree.rm', {
@@ -411,7 +413,7 @@ it.each([750, 7_500])(
         result: { worktreeId: id, branch: name }
       })
     })
-    await run('direct archive', 3, { fleet: 0, owner: 1, scope: 1 }, async ({ id, name }) => {
+    await run('direct archive', 3, { fleet: 0, owner: 1, scope: 0 }, async ({ id, name }) => {
       await expect(
         runtime.archiveManagedWorktree(`id:${id}`, { hostId: 'local' })
       ).resolves.toMatchObject({ worktreeId: id, branch: name })
@@ -475,7 +477,7 @@ it.each([750, 7_500])(
       await run(
         ipcEntry ? 'IPC nested' : 'RPC nested',
         index,
-        { fleet: 0, owner: 1, scope: ipcEntry ? 0 : 1 },
+        { fleet: 0, owner: 1, scope: 0 },
         async ({ id, path, name }) => {
           const child = join(path, 'nested')
           const branch = `${name}-nested`
@@ -517,7 +519,7 @@ it.each([750, 7_500])(
         }
       )
     }
-    await run('runtime direct remove', 10, { fleet: 0, owner: 1, scope: 1 }, ({ id }) =>
+    await run('runtime direct remove', 10, { fleet: 0, owner: 1, scope: 0 }, ({ id }) =>
       runtime.removeManagedWorktree(`id:${id}`, {
         hostId: 'local',
         force: true,
@@ -557,7 +559,7 @@ it.each([750, 7_500])(
     expect(store.getWorktreeMeta(staleId)).toBeUndefined()
     expect({ ...runtime.lookups, repo: owner.mock.calls.length }).toEqual({
       fleet: 0,
-      owner: 1,
+      owner: 0,
       repo: 1
     })
 

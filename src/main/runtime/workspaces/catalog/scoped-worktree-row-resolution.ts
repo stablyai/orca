@@ -104,6 +104,15 @@ export async function resolveScopedWorktreeIdRow(
       ? (scanRowIndex(repo, observation.scan.worktrees).byIdentity.get(comparisonKey) ?? [])
       : []
   )
+  if ((removalOwner || deferRemovalLineage) && observation.scan?.ok && equivalentIds.size > 0) {
+    const matched = scanRowsWithIds(repo, observation.scan, equivalentIds)
+    if (
+      matched &&
+      adoptUnicodeVariantWorktreeMeta(deps.store, repo, matched.worktrees, { oneTarget: true })
+    ) {
+      observation.metaById = deps.store.getAllWorktreeMeta() ?? {}
+    }
+  }
   const candidates = projectOwnerRows(deps, repo, observation, ownerCount, equivalentIds)
   const exact = candidates.find((worktree) => worktree.id === worktreeId)
   const equivalent = candidates.filter(

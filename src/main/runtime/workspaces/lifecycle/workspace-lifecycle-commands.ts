@@ -20,10 +20,11 @@ import {
 import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import {
   getExplicitWorktreeIdSelector,
-  getRuntimeWorktreeRemovalOptionsKey
+  getRuntimeWorktreeRemovalOptionsKey,
+  worktreeRemovalTargetHost,
+  type RemoveManagedWorktreeOptions,
+  type RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
-
-import type { RemoveManagedWorktreeOptions } from '../catalog/runtime-worktree-selection'
 import { hostSleepKey, listSleepWorkspaceId } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { PtyList } from '../../terminal/records/runtime-terminal-state-records'
 import {
@@ -185,16 +186,18 @@ export function queueTerminalWorkspaceCommand<T>(
     : queue.submitResolving(() => lookedUpKey(runtime, selector, undefined, list), command)
 }
 
-/** The caller already selected the checkout and host before scheduling deletion. */
 export function queueWorkspaceDelete<T>(
   runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
-  worktreeId: string,
+  selector: string,
   hostId: ExecutionHostId | undefined,
   requested: Partial<Record<RemovalFlag, boolean>> &
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
+      validateBeforeQueue?: boolean
     },
+  resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
   run: (
+    target: RuntimeWorktreeRemovalTarget,
     removal: Record<RemovalFlag, boolean> &
       Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch'>
   ) => Promise<T>
@@ -206,24 +209,53 @@ export function queueWorkspaceDelete<T>(
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true
   }
+  let target: RuntimeWorktreeRemovalTarget | undefined
+  let pendingResolve: Promise<RuntimeWorktreeRemovalTarget> | undefined
+  const resolveTarget = (): Promise<RuntimeWorktreeRemovalTarget> => {
+    if (!pendingResolve) {
+      pendingResolve = resolve().then((resolved) => {
+        target = resolved
+        return resolved
+      })
+    }
+    return pendingResolve
+  }
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
     key: `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
     force: removal.allowUnverifiedPtyStop,
-    label: worktreeId
+    label: getExplicitWorktreeIdSelector(selector) ?? selector
   }
   const command: LifecycleCommand<T> = {
     kind: 'delete',
-    run: () => run({ ...removal, ...(hostId ? { hostId } : {}) }),
+    run: async () => {
+      const resolved = await resolveTarget()
+      const selectedHost = worktreeRemovalTargetHost(resolved, hostId)
+      return run(resolved, { ...removal, ...(selectedHost ? { hostId: selectedHost } : {}) })
+    },
     lostContact: deleteLostContact,
-    observe: observeTerminals(runtime, `id:${worktreeId}`),
+    observe: () => observeTerminals(runtime, target ? `id:${target.id}` : selector)(),
     delete: options
   }
-  return runWorkspaceLifecycleCommand(
-    runtime.workspaceLifecycle,
-    workspaceLifecycleKey(hostId ?? LOCAL_EXECUTION_HOST_ID, worktreeId),
-    command
-  )
+  const queue = runtime.workspaceLifecycle
+  if (!queue) {
+    return command.run()
+  }
+  // A pinned id already has the same queue key as its canonical spelling. Reserve it before Git reads,
+  // unless per-caller validation must run before coalescing or cancelling queued work.
+  const key = !requested.validateBeforeQueue && hostId ? explicitKey([], selector, hostId) : null
+  if (key) {
+    // Capture checkout identity on arrival so an external replacement during a queue wait is refused.
+    resolveTarget().catch(() => {})
+    return queue.submit(key, command)
+  }
+  return queue.submitResolving(async () => {
+    const resolved = await resolveTarget()
+    return workspaceLifecycleKey(
+      worktreeRemovalTargetHost(resolved, hostId) ?? LOCAL_EXECUTION_HOST_ID,
+      resolved.id
+    )
+  }, command)
 }
 
 /** Archive deletes the checkout, so it queues as a delete; its own key refuses to join a plain delete. */

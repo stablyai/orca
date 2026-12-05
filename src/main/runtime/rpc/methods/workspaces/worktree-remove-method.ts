@@ -42,28 +42,43 @@ export const WORKTREE_REMOVE_METHOD = defineMethod({
         }
       }
     }
-    const remove = (target?: RuntimeWorktreeRemovalTarget) => {
-      const selector = target ? `id:${target.id}` : params.worktree
-      const selectedHost = target ? worktreeRemovalTargetHost(target, hostId) : hostId
+    const remove = (resolved?: RuntimeWorktreeRemovalTarget) => {
+      const selector = resolved ? `id:${resolved.id}` : params.worktree
+      const selectedHost = resolved ? worktreeRemovalTargetHost(resolved, hostId) : hostId
+      const resolve = async () => {
+        if (resolved) {
+          return resolved
+        }
+        const target = await runtime.resolveWorktreeRemovalTarget(
+          params.worktree,
+          hostId,
+          undefined,
+          { validateSelection }
+        )
+        validateSelection(target)
+        return target
+      }
       return queueWorkspaceDelete(
         runtime,
-        target?.id ?? params.worktree,
+        selector,
         selectedHost,
-        params,
-        (removal) => {
+        { ...params, validateBeforeQueue: !resolved && Boolean(params.removalCaller) },
+        resolve,
+        (target, removal) => {
+          const targetSelector = `id:${target.id}`
           const options = {
             ...removal,
-            ...(target ? { resolvedTarget: target } : {}),
+            resolvedTarget: target,
             waitForBackgroundRemoval:
               params.guardChildWorkers || waitsForWorktreeRemoval(context, params)
           }
           return params.approvedNestedWorktrees
             ? runtime.removeManagedWorktreeWithNested(
-                selector,
+                targetSelector,
                 params.approvedNestedWorktrees,
                 options
               )
-            : runtime.removeManagedWorktree(selector, options)
+            : runtime.removeManagedWorktree(targetSelector, options)
         }
       )
     }
@@ -76,10 +91,7 @@ export const WORKTREE_REMOVE_METHOD = defineMethod({
           (_, target) => remove(target),
           validateSelection
         )
-      : await runtime.resolveWorktreeRemovalTarget(params.worktree, hostId).then((target) => {
-          validateSelection(target)
-          return remove(target)
-        })
+      : await remove()
     return {
       removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
       ...result,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { queueWorkspaceDelete, workspaceLifecycleKey } from './workspace-lifecycle-commands'
 import { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR, type LifecycleCommand } from './workspace-lifecycle-command'
 
@@ -269,6 +270,99 @@ describe('WorkspaceLifecycleQueue', () => {
     lookup.resolve(KEY)
     expect(await Promise.all([first, second])).toEqual(['slept', 'woken'])
     expect(log).toEqual(['sleep (by name)', 'wake (by id)'])
+  })
+
+  it('keeps a wake behind a pinned delete whose Git lookup is pending', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const lookup = deferred()
+    const checkout = {
+      id: 'repo-1::/wt',
+      repoId: 'repo-1',
+      path: '/wt'
+    }
+    const removal = queueWorkspaceDelete(
+      { workspaceLifecycle: queue, listTerminals: async () => [] },
+      'id:repo-1::/wt/',
+      'local',
+      {},
+      async () => {
+        await lookup.promise
+        return checkout
+      },
+      async (resolved) => resolved.id
+    )
+    try {
+      await expect(
+        queue.submit(workspaceLifecycleKey('local', checkout.id), {
+          kind: 'wake',
+          run: async () => 'woken'
+        })
+      ).rejects.toThrow(WORKSPACE_DELETED_ERROR)
+    } finally {
+      lookup.resolve()
+    }
+    await expect(removal).resolves.toBe(checkout.id)
+  })
+
+  it('validates caller-checked deletes before coalescing or cancelling queued work', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const key = workspaceLifecycleKey('local', 'repo-1::/wt')
+    const checkout = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
+    const sleepGate = deferred()
+    const sleepStarted = deferred()
+    const runningSleep = queue.submit(key, {
+      kind: 'sleep',
+      run: async () => {
+        sleepStarted.resolve()
+        await sleepGate.promise
+        return 'slept'
+      }
+    })
+    await sleepStarted.promise
+    const queuedWake = queue.submit(key, { kind: 'wake', run: async () => 'woken' })
+    const badLookup = deferred()
+    const badDelete = queueWorkspaceDelete(
+      { workspaceLifecycle: queue, listTerminals: async () => [] },
+      'id:repo-1::/wt',
+      'local',
+      { force: true, validateBeforeQueue: true },
+      async () => {
+        await badLookup.promise
+        throw new Error('caller_inside_worktree')
+      },
+      async () => 'removed'
+    )
+    badLookup.resolve()
+    await expect(badDelete).rejects.toThrow('caller_inside_worktree')
+    sleepGate.resolve()
+    await expect(runningSleep).resolves.toBe('slept')
+    await expect(queuedWake).resolves.toBe('woken')
+
+    const validGate = deferred()
+    const validDelete = queueWorkspaceDelete(
+      { workspaceLifecycle: queue, listTerminals: async () => [] },
+      'id:repo-1::/wt',
+      'local',
+      { force: true },
+      async () => {
+        await validGate.promise
+        return checkout
+      },
+      async (resolved) => resolved.id
+    )
+    const conflictingPeer = queueWorkspaceDelete(
+      { workspaceLifecycle: queue, listTerminals: async () => [] },
+      'id:repo-1::/wt',
+      'local',
+      { force: true, validateBeforeQueue: true },
+      async () => {
+        throw new Error('caller_inside_worktree')
+      },
+      async () => 'should-not-run'
+    )
+    await expect(conflictingPeer).rejects.toThrow('caller_inside_worktree')
+    validGate.resolve()
+    await expect(validDelete).resolves.toBe(checkout.id)
   })
 
   it('lets a lookup stuck on a dead host hold another workspace only briefly', async () => {

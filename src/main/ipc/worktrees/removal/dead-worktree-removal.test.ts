@@ -22,7 +22,10 @@ import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-p
 import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { interruptedLocalWorktreeRemovalJob } from '../../../runtime/workspaces/removal/runtime-interrupted-local-worktree-removal'
-import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  captureAcceptedCheckoutGuard,
+  readCheckoutMarkerIdentity
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { withUnregisteredRemovalCheckouts } from '../../../workspaces/removal/worktree-removal-listing'
 import { resolveArchivableCheckout } from '../../../runtime/workspaces/archive/workspace-archive-checkout'
@@ -407,6 +410,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     await loadWorktreeRemovalRecords(recordsDir)
 
     const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    const checkoutGuard = await captureAcceptedCheckoutGuard(worktreePath)
     await unlink(join(worktreePath, '.git'))
     await writeFile(join(worktreePath, 'keep.txt'), 'preserve\n')
 
@@ -421,7 +425,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     const worktreeId = `repo::${worktreePath}`
     const accepted = await removeRuntimeRegisteredLocalWorktree({
       repo,
-      target: { id: worktreeId, repoId: 'repo', path: worktreePath },
+      target: { id: worktreeId, repoId: 'repo', path: worktreePath, checkoutGuard },
       registeredWorktree: {
         path: worktreePath,
         head,

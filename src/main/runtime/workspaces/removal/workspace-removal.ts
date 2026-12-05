@@ -11,6 +11,7 @@ import {
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import {
   getRuntimeWorktreeRemovalOptionsKey,
+  worktreeRemovalTargetHost,
   type RemoveManagedWorktreeOptions,
   type RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
@@ -21,6 +22,12 @@ import {
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
+import {
+  assertRuntimeWorktreeRemovalRepoUnchanged,
+  assertRuntimeWorktreeRemovalTargetUnchanged,
+  type ResolveWorktreeRemovalTargetOptions
+} from './runtime-worktree-removal-target'
+
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
   abstract removeWorktreeMetadataAndHistory(
     store: RuntimeStore,
@@ -29,7 +36,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
   ): Promise<void>
   protected abstract resolveWorktreeRemovalTarget(
     worktreeSelector: string,
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    deferRemovalLineage?: never,
+    options?: ResolveWorktreeRemovalTargetOptions
   ): Promise<RuntimeWorktreeRemovalTarget>
   protected abstract joinPendingWorktreeRemoval(
     worktreeId: string,
@@ -65,9 +74,10 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     const removalTarget =
       options.resolvedTarget ??
       (await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId))
+    const targetHostId = worktreeRemovalTargetHost(removalTarget, cleanupHostId)
     if (options.resolvedTarget?.instanceId) {
       const { id, instanceId } = removalTarget
-      this.assertWorkerWorkspaceCurrent({ id, hostId: cleanupHostId, instanceId })
+      this.assertWorkerWorkspaceCurrent({ id, hostId: targetHostId, instanceId })
     }
     const [mods, { removeOrphanOrFolderWorktree }, { removeRuntimeRegisteredLocalWorktree }] =
       await Promise.all([
@@ -97,33 +107,33 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       path: removalTarget.path,
       ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
     }
+    const { id, path } = removalTarget
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
     const cleanupScopeKey = preservedBranchCleanupScopeKey({
-      worktreeId: removalTarget.id,
+      worktreeId: id,
       hostId: cleanupHostId
     })
     const optionsKey = getRuntimeWorktreeRemovalOptionsKey(options)
-    const inFlightRemoval = this.removeManagedWorktreeInFlight.get(
-      cleanupScopeKey,
-      removalTarget.id,
-      optionsKey
-    )
+    const inFlightRemoval = this.removeManagedWorktreeInFlight.get(cleanupScopeKey, id, optionsKey)
     if (inFlightRemoval) {
       return options.waitForBackgroundRemoval
-        ? mods.finishAcceptedWorktreeRemoval(await inFlightRemoval, removalTarget.id, cleanupHostId)
+        ? mods.finishAcceptedWorktreeRemoval(await inFlightRemoval, id, cleanupHostId)
         : inFlightRemoval
     }
     const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
-      return withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
+      return withWorktreeSpan({ stage: 'remove', path }, async () => {
         if (repoOwner.kind === 'ambiguous') {
           throw new Error(
-            `Workspace identity is ambiguous across hosts: ${removalTarget.id}. Retry with an explicit host.`
+            `Workspace identity is ambiguous across hosts: ${id}. Retry with an explicit host.`
           )
         }
+        assertRuntimeWorktreeRemovalRepoUnchanged(store, removalTarget)
         const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
         const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
         const purgeRemovedWorktree = (): Promise<void> =>
-          this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, removalHostId)
+          this.purgeRemovedWorktree(store, id, removalTarget.repoId, removalHostId)
+        const stopPtys = (worktreeId = id, allow = allowUnverifiedPtyStop): Promise<void> =>
+          this.stopPtysForDestructiveWorktreeRemoval(worktreeId, { allowUnverifiedStop: allow })
         const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
           runtime: this,
           store,
@@ -155,6 +165,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           mods.resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
+        if (!registeredWorktree) {
+          await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
+        }
         if (
           await this.retryFailedRemoval(
             route,
@@ -187,10 +200,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             localOptions: localWorktreeGitOptions,
             store,
             acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-            stopPtys: (worktreeId, allowUnverifiedPtyStop) =>
-              this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
-                allowUnverifiedStop: allowUnverifiedPtyStop
-              }),
+            stopPtys,
             finishRemoval: async () => {
               this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
               await purgeRemovedWorktree()
@@ -208,6 +218,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             localWorktreeGitOptions
           )
         ) {
+          await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
           const removalResult = await mods.removeStaleLocalWorktreeRegistration({
             canonicalWorktreePath,
             repoPath: repo!.path,
@@ -250,10 +261,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           isArchive: Boolean(options.archive),
           requestedDeleteBranch: options.deleteBranch,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-          stopPtys: () =>
-            this.stopPtysForDestructiveWorktreeRemoval(removalTarget.id, {
-              allowUnverifiedStop: allowUnverifiedPtyStop
-            }),
+          stopPtys: () => stopPtys(),
           beforeCheckoutDelete: mods.archiveMarkStep(
             options,
             store,
