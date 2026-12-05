@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionHostRequest as ChatHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { RuntimeServiceCommandSurface } from '../../construction/runtime-service-command-surface'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as ChatPresentation } from '../../session-tabs/chat/structured-session-tab-close'
@@ -108,7 +109,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     handle: string,
     exitedSince: number
   ): Promise<'live' | 'unverifiable' | 'exited' | null>
-  abstract ensureStructuredAgentSessionHost(): Promise<void>
+  abstract ensureStructuredAgentSessionHost(request?: ChatHostRequest): Promise<void>
   abstract inspectTerminalProcessIncarnationLiveness(
     processIncarnation: string,
     serializedHostScope: string | null
