@@ -1,70 +1,25 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, Pause, Plus, Search, Unplug, X } from 'lucide-react'
-import { toast } from 'sonner'
+import React, { useEffect, useRef, useState } from 'react'
+import { Loader2, Plus, Search, Unplug, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { setVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot, useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { cn } from '@/lib/class-names'
-import { useCurrentWindowBotClaim } from '@/lib/workspace/ownership/window-ownership-client'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '../../../../shared/bot-types'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
-import { botErrorMessage } from './bot-presentation'
 import { botHostDownText } from './BotRowActivityLine'
 import { BotSidebarList, useBotSidebarEntryWorkspaces } from './BotSidebarEntry'
 import { BotWindowChatSearchResults } from './BotWindowChatSearchResults'
 import { BotWindowHeader } from './BotWindowHeader'
+import { buildBotWindowShortcutTargets } from './bot-window-shortcut-targets'
 import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
-
-function BotWindowPausedStrip({
-  bot,
-  readOnly
-}: {
-  bot: Bot
-  readOnly: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const [resuming, setResuming] = useState(false)
-  const handleResume = (): void => {
-    setResuming(true)
-    updateBot(bot, { paused: false })
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
-      .finally(() => setResuming(false))
-  }
-  return (
-    <div
-      role="status"
-      data-bot-window-paused-strip=""
-      className="mx-2 mb-1.5 flex shrink-0 items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-2.5 py-1.5 text-2xs"
-    >
-      <Pause className="size-3.5 shrink-0 text-status-warning" aria-hidden />
-      <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-        {t('bots.row.paused', 'Paused')}
-      </span>
-      {readOnly ? null : (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          disabled={resuming}
-          onClick={handleResume}
-        >
-          {t('bots.paused.resume', 'Resume')}
-        </Button>
-      )}
-    </div>
-  )
-}
+import { useCurrentWindowBot } from './use-current-window-bot'
 
 function BotWindowOfflineStrip({ down }: { down: 'offline' | 'connecting' }): React.JSX.Element {
   const t = useTranslate()
@@ -117,17 +72,13 @@ function BotWindowChatsBody({
   const effectiveSearchOpen = searchOpen && !offline
   const showingSearchResults = effectiveSearchOpen && query.trim() !== ''
 
-  // Keep Cmd+1..9 and workspace cycling scoped to this bot's home and its workers.
+  // Keep Cmd+1..9 and workspace cycling scoped to this bot's home and shown workers.
   useEffect(() => {
-    setVisibleWorktreeShortcutTargets([
-      { id: workspaceId, executionHostId: bot.hostId },
-      ...ordered.map((worktree) => ({
-        id: worktree.id,
-        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
-      }))
-    ])
+    setVisibleWorktreeShortcutTargets(
+      buildBotWindowShortcutTargets(workspaceId, bot.hostId, workspaces)
+    )
     return () => setVisibleWorktreeShortcutTargets(null)
-  }, [workspaceId, bot.hostId, ordered])
+  }, [workspaceId, bot.hostId, workspaces])
 
   useEffect(() => {
     if (effectiveSearchOpen) {
@@ -292,7 +243,6 @@ export function BotWindowSidebarView({
     <div data-bot-window-sidebar="" className="flex min-h-0 flex-1 flex-col">
       <BotWindowHeader bot={bot} home={home} claim={claim} onOpenHome={onOpenBot} />
       {bot && down ? <BotWindowOfflineStrip down={down} /> : null}
-      {bot && !down && bot.paused ? <BotWindowPausedStrip bot={bot} readOnly={readOnly} /> : null}
       {bot && home ? (
         <BotWindowChatsBody
           bot={bot}
@@ -308,36 +258,6 @@ export function BotWindowSidebarView({
 
 /** Scoped sidebar for a popped-out bot window: header + always-unfolded chats and workers, no app rows. */
 export function BotWindowSidebar({ onOpenBot }: { onOpenBot: () => void }): React.JSX.Element {
-  const claim = useCurrentWindowBotClaim()
-  const bots = useBots()
-  const homes = useBotHomeWorkspaces(bots, [])
-
-  const bot = useMemo(
-    () =>
-      claim
-        ? (bots.find((entry) => entry.id === claim.botId && entry.hostId === claim.hostId) ??
-          bots.find(
-            (entry) =>
-              entry.hostId === claim.hostId &&
-              folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
-          ) ??
-          null)
-        : null,
-    [bots, claim]
-  )
-
-  const home = useMemo(
-    () =>
-      bot
-        ? (homes.find(
-            (folder) =>
-              folder.id === bot.folderWorkspaceId && getRepoExecutionHostId(folder) === bot.hostId
-          ) ??
-          homes.find((folder) => folder.id === bot.folderWorkspaceId) ??
-          null)
-        : null,
-    [bot, homes]
-  )
-
+  const { claim, bot, home } = useCurrentWindowBot()
   return <BotWindowSidebarView bot={bot} home={home} claim={claim} onOpenBot={onOpenBot} />
 }

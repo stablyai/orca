@@ -15,8 +15,8 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { botHostDownText } from '@/components/bots/BotRowActivityLine'
+import { useCurrentWindowBot } from '@/components/bots/use-current-window-bot'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
-import { useBots } from '@/lib/bot-catalog'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { cn } from '@/lib/class-names'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -37,12 +37,10 @@ import { resolveWorkspaceMembershipRoots } from '../../../../shared/window-owner
 import {
   claimedBotHomesOf,
   hasMembershipClaim,
-  MAIN_WINDOW_KEY,
-  type BotWindowClaim
+  MAIN_WINDOW_KEY
 } from '../../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../../shared/window-ownership/window-owner-resolution'
 import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -109,29 +107,14 @@ function WorkspaceHeaderAgentChips({
 }
 
 function BotSlimHeaderIdentity({
-  claim,
   activeWorktreeId,
   workerLabel
 }: {
-  claim: BotWindowClaim | null
   activeWorktreeId: string | null
   workerLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const bots = useBots(true)
-  const bot = useMemo(
-    () =>
-      claim
-        ? (bots.find((entry) => entry.id === claim.botId && entry.hostId === claim.hostId) ??
-          bots.find(
-            (entry) =>
-              entry.hostId === claim.hostId &&
-              folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
-          ) ??
-          null)
-        : null,
-    [bots, claim]
-  )
+  const { claim, bot } = useCurrentWindowBot(true)
   const down = useBotHostDown(bot?.hostId ?? claim?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   const offline = down !== null
   const viewingWorker = Boolean(
@@ -180,7 +163,6 @@ export function WorkspaceWindowHeader({
   const { movingBack, moveBack: handleMoveBack } = useMoveBackAction()
   const snapshot = useWindowOwnershipSnapshot()
   const claim = primaryClaimForCurrentWindow(snapshot)
-  const botClaim = claim?.kind === 'bot' ? claim : null
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
@@ -249,11 +231,7 @@ export function WorkspaceWindowHeader({
         ) : null}
 
         {botWindow ? (
-          <BotSlimHeaderIdentity
-            claim={botClaim}
-            activeWorktreeId={activeWorktreeId}
-            workerLabel={workspaceLabel}
-          />
+          <BotSlimHeaderIdentity activeWorktreeId={activeWorktreeId} workerLabel={workspaceLabel} />
         ) : (
           <div className="flex items-center gap-1.5 min-w-0">
             {isFolder ? (

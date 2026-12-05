@@ -4,14 +4,13 @@ import {
   currentWindowBotClaim,
   currentWindowKey,
   isBotWindow,
-  isProjectWindow,
   isSetWindow,
   isWorkspaceOwnedByThisWindow,
   releaseWindowItem,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog'
-import { readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -91,11 +90,12 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
     try {
       if (botWindow) {
         const claim = currentWindowBotClaim()
-        // R5: remote/shared bots cannot be verified by main at restore; once the host answers without the bot, release.
+        // R5: remote/shared bots cannot be verified by main at restore; only release once the host's list read has landed without the bot.
         if (claim && claim.hostId !== LOCAL_EXECUTION_HOST_ID) {
           const claimIdentity = `${claim.hostId}|${claim.botId}`
           if (
             readBotHostState(claim.hostId) === 'live' &&
+            readBotHostListed(claim.hostId) &&
             !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId)
           ) {
             if (releasedMissingBotKey !== claimIdentity) {
@@ -179,11 +179,4 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
 
   reconcile()
   unsubs.push(unsubSnapshot, unsubStore)
-}
-
-/** @deprecated Alias kept for callers migrating from project-only sync. */
-export const installProjectWindowSelectionSync = (unsubs: (() => void)[]): void => {
-  if (isProjectWindow()) {
-    installSetWindowSelectionSync(unsubs)
-  }
 }
