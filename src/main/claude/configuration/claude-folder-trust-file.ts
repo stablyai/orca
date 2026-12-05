@@ -51,7 +51,7 @@ export function resolveClaudeGlobalConfigFile(args: {
   return join(args.env.CLAUDE_CONFIG_DIR || args.homeDir, `.claude${suffix}.json`)
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -92,7 +92,7 @@ function isMissingFileError(error: unknown): boolean {
 type ConfigTarget = { kind: 'file'; path: string } | { kind: 'missing' } | { kind: 'unreadable' }
 
 /** Resolve symlinks before replacement so the rename preserves the link. */
-async function resolveConfigTarget(configFile: string): Promise<ConfigTarget> {
+export async function resolveConfigTarget(configFile: string): Promise<ConfigTarget> {
   try {
     const entry = await lstat(configFile)
     const path = entry.isSymbolicLink() ? await realpath(configFile) : configFile
@@ -102,7 +102,7 @@ async function resolveConfigTarget(configFile: string): Promise<ConfigTarget> {
   }
 }
 
-async function readConfigAt(
+export async function readConfigAt(
   target: ConfigTarget
 ): Promise<{ path: string; config: Record<string, unknown> } | 'missing-config' | 'unreadable'> {
   if (target.kind === 'missing') {

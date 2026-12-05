@@ -43,6 +43,7 @@ import type { UiLanguageSettings } from '../i18n/ui-language-settings'
 import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-chat-delete'
 import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
+import type { WorktreeCreationSettings } from './worktree-creation-settings'
 import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 
 type DesktopWindowSettings = {
@@ -100,7 +101,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NewTabMenuSettings &
   UiLanguageSettings &
   ChatDeleteSettings &
-  FloatingWorkspaceRolloutSettings & {
+  FloatingWorkspaceRolloutSettings &
+  WorktreeCreationSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     experimentalRustTerminalHost?: boolean

@@ -168,6 +168,7 @@ export type RuntimeStore = {
     // Stage 1 is opt-in: WSL-host-only explanations and routing need the setting on.
     experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
     refreshLocalBaseRefOnWorktreeCreate: boolean
+    inheritMainCheckoutTrustOnWorktreeCreate?: GlobalSettings['inheritMainCheckoutTrustOnWorktreeCreate']
     localBaseRefSuggestionDismissed?: boolean
     branchPrefix: string
     branchPrefixCustom: string

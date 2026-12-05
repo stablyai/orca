@@ -434,6 +434,8 @@
     "auto.components.settings.agents.search.c64059f50d",
     "auto.components.settings.agents.search.f412abbba5",
     "auto.components.settings.browser.search.2d2d995c58",
+    "auto.components.settings.inherit-main-checkout-trust-copy.description",
+    "auto.components.settings.inherit-main-checkout-trust-copy.title",
     "auto.components.settings.nodeDistMirrorDialog.action",
     "auto.components.settings.nodeDistMirrorDialog.cancel",
     "auto.components.settings.nodeDistMirrorDialog.checksum",

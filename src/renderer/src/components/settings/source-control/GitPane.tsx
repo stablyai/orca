@@ -28,6 +28,12 @@ import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS,
   KeepLocalMainUpToDateSetting
 } from './KeepLocalMainUpToDateSetting'
+import {
+  getInheritMainCheckoutTrustDescription,
+  getInheritMainCheckoutTrustKeywords,
+  getInheritMainCheckoutTrustTitle
+} from './inherit-main-checkout-trust-copy'
+import { InheritMainCheckoutTrustSetting } from './InheritMainCheckoutTrustSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
@@ -172,6 +178,18 @@ export function GitPane({
     }) ? (
       <KeepLocalMainUpToDateSetting
         key={`refresh-base-ref:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
+        hostScope={hostScope}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, {
+      title: getInheritMainCheckoutTrustTitle(t),
+      description: getInheritMainCheckoutTrustDescription(t),
+      keywords: getInheritMainCheckoutTrustKeywords()
+    }) ? (
+      <InheritMainCheckoutTrustSetting
+        key={`inherit-main-checkout-trust:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
         hostScope={hostScope}
         settings={settings}
         updateSettings={updateSettings}
