@@ -1,10 +1,15 @@
 import type * as Monaco from 'monaco-editor'
+import type { ThemeRegistrationRaw } from 'shiki/core'
 import type { PluginThemeTokenColorRule } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
 import { pluginMonacoTokenRules } from './plugin-monaco-token-rules'
 import type { ColorProbe } from '../../../app-shell/appearance/plugin-theme-tokens'
 import { contrastRatio, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
 
-export type PluginMonacoTheme = { name: string; data: Monaco.editor.IStandaloneThemeData }
+export type PluginMonacoTheme = {
+  name: string
+  data: Monaco.editor.IStandaloneThemeData
+  textMate?: ThemeRegistrationRaw
+}
 
 // The inherited built-in syntax colors are checked against the plugin's editor background.
 // Why 3:1 for them: Monaco's own dark comment color is 4.2:1 on its own background.
@@ -123,25 +128,41 @@ export function derivePluginMonacoTheme(input: {
       colors[key] = hex(value)
     }
   }
+  const syntaxForeground = (value: string): string | null => {
+    const parsed = input.probe(value)
+    const opaque = parsed ? over(parsed, background) : null
+    return opaque && contrastRatio(opaque, background) >= MIN_SYNTAX_CONTRAST ? hex(opaque) : null
+  }
+  const sourceRules = input.tokenColors ?? []
+  const tokenColors = sourceRules
+    .map(({ scope, settings }) => ({
+      scope,
+      settings: {
+        foreground: settings.foreground
+          ? (syntaxForeground(settings.foreground) ?? undefined)
+          : undefined,
+        fontStyle: settings.fontStyle
+      }
+    }))
+    .filter(({ settings }) => settings.foreground !== undefined || settings.fontStyle !== undefined)
   const data: Monaco.editor.IStandaloneThemeData = {
     base: input.base === 'dark' ? 'vs-dark' : 'vs',
     inherit: true,
-    rules: pluginMonacoTokenRules(input.tokenColors ?? [], (value) => {
-      const parsed = input.probe(value)
-      if (!parsed) {
-        return null
-      }
-      // Why blend: Monaco token colors are opaque, so a translucent one is painted onto the editor.
-      const [r, g, b, a] = parsed
-      const opaque: Rgba = [
-        r * a + background[0] * (1 - a),
-        g * a + background[1] * (1 - a),
-        b * a + background[2] * (1 - a),
-        1
-      ]
-      return contrastRatio(opaque, background) >= MIN_SYNTAX_CONTRAST ? hex(opaque) : null
-    }),
+    rules: pluginMonacoTokenRules(sourceRules, syntaxForeground),
     colors
   }
-  return { name: `orca-plugin-${hashThemeContent(JSON.stringify(data))}`, data }
+  const name = `orca-plugin-${hashThemeContent(JSON.stringify({ data, tokenColors }))}`
+  const textMate =
+    tokenColors.length > 0
+      ? {
+          name,
+          type: input.base,
+          colors: {
+            'editor.background': colors['editor.background'],
+            'editor.foreground': colors['editor.foreground']
+          },
+          settings: tokenColors
+        }
+      : undefined
+  return { name, data, textMate }
 }

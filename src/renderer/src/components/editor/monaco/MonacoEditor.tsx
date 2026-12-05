@@ -36,6 +36,8 @@ import {
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
+import { useCodeEditorThemeStore } from '@/store/appearance/code-editor-theme'
+import { useEditorTextMateHighlighting } from '../syntax-highlighting/use-editor-textmate-highlighting'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
@@ -159,6 +161,8 @@ export default function MonacoEditor({
   const [gutterMenuLine, setGutterMenuLine] = useState(1)
   const [gutterMenuSelection, setGutterMenuSelection] = useState<IRange | null>(null)
   const monacoTheme = useMonacoTheme()
+  const textMateTheme = useCodeEditorThemeStore((state) => state.monaco?.textMate)
+  useEditorTextMateHighlighting(mountedEditor, filePath, language, textMateTheme)
 
   const { queueReveal, cancelScheduledReveal, clearTransientRevealHighlight } =
     useMonacoRevealScheduler()
