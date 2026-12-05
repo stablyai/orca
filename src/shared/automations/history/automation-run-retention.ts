@@ -1,6 +1,8 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
+// Why: a polling precheck records a skipped row every tick; a separate cap keeps those from evicting real runs.
+export const MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION = 10
 
 // Bound runs because every save serializes the whole blob (28.5MB once blocked flush for 210ms).
 export function pruneAutomationRuns(
@@ -10,15 +12,25 @@ export function pruneAutomationRuns(
   const kept = new Set<string>()
   // Evict only final runs; delayed dispatched completion still needs its row.
   const finalRuns = runs.filter((run) => isFinalAutomationRunStatus(run.status))
-  for (const automationRuns of Map.groupBy(finalRuns, (run) => run.automationId).values()) {
+  const keepNewest = (group: AutomationRun[], limit: number): void => {
     // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
-    if (automationRuns.length > maxPerAutomation) {
-      automationRuns.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
+    if (group.length > limit) {
+      group.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
     }
     // Why: clamp — a negative `slice` end drops from the tail instead of keeping nothing.
-    for (const run of automationRuns.slice(0, Math.max(0, maxPerAutomation))) {
+    for (const run of group.slice(0, Math.max(0, limit))) {
       kept.add(run.id)
     }
+  }
+  for (const automationRuns of Map.groupBy(finalRuns, (run) => run.automationId).values()) {
+    keepNewest(
+      automationRuns.filter((run) => run.status !== 'skipped_precheck'),
+      maxPerAutomation
+    )
+    keepNewest(
+      automationRuns.filter((run) => run.status === 'skipped_precheck'),
+      Math.min(maxPerAutomation, MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION)
+    )
   }
 
   // Survivors keep their original append order — callers index by position.
