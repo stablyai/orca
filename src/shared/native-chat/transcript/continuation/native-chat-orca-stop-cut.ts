@@ -57,19 +57,24 @@ export type NativeChatOrcaStopCut = {
 export type NativeChatCutSubmission = AgentJournalCardSubmission &
   Partial<Pick<AgentJournalSubmission, 'rejection'>>
 
-/** Sends the agent's Command setting refused: the agent never started, so they reached nothing and
- *  leave the turn before them to Continue (a refused Continue can be asked again). */
+/** A send the agent's Command setting refused: the agent never started, so it reached nothing and
+ *  leaves the turn before it to Continue (a refused Continue can be asked again). Unlike a send a
+ *  queued card took back, it is no request at all; any other refused send still is one. */
+export function agentJournalSubmissionCommandRefused(
+  submission: Pick<NativeChatCutSubmission, 'dispatchState' | 'rejection'>
+): boolean {
+  return (
+    submission.dispatchState === 'rejected' &&
+    submission.rejection?.kind === 'agentCommandNotRunnable'
+  )
+}
+
 function sendsCommandRefused(submissions: readonly NativeChatCutSubmission[]): Set<string> {
-  const ids = new Set<string>()
-  for (const submission of submissions) {
-    if (
-      submission.dispatchState === 'rejected' &&
-      submission.rejection?.kind === 'agentCommandNotRunnable'
-    ) {
-      ids.add(agentJournalSubmissionKey(submission.clientMessageId))
-    }
-  }
-  return ids
+  return new Set(
+    submissions
+      .filter(agentJournalSubmissionCommandRefused)
+      .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
+  )
 }
 
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.

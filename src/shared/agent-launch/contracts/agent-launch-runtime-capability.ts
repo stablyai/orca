@@ -46,6 +46,10 @@ export const AGENT_LAUNCH_SETTINGS_CAPABILITY = 'settings.agent-launch.v1' as co
 export const AGENT_LAUNCH_COMMAND_COMPARE_CAPABILITY =
   'settings.agent-launch.command-compare.v1' as const
 
+/** The host's refusal of a reset whose fingerprint another key made (its key was damaged or not
+ *  kept across a restart): whether the Command changed can't be known, so nothing is cleared. */
+export const AGENT_COMMAND_FINGERPRINT_UNVERIFIABLE = 'agent_command_fingerprint_unverifiable'
+
 // Host applies `chatOptions` to whichever surface it opens: seeded on a chat, flags on a terminal.
 export const AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY = 'agent.launch.chat-options.v1' as const
 

@@ -39,10 +39,11 @@ const SETUP_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
   'claudeAccountFolderMissing',
   'cliMissing',
-  'modelNotSelected'
+  'modelNotSelected',
+  'agentCommandNotRunnable'
 ])
 
-/** Failures a host setup step fixes: sign-in, install, or picking a model. */
+/** Failures a host setup step fixes: sign-in, install, picking a model, or its Command setting. */
 export function isAgentSessionSetupFailureKind(kind: string | undefined): boolean {
   return kind !== undefined && SETUP_FAILURE_KINDS.has(kind)
 }

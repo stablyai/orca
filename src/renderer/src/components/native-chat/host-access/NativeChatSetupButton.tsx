@@ -15,7 +15,8 @@ type NativeChatSetupButtonProps = {
   fingerprint?: string
   /** The transcript row that reports the failure; a later successful turn resolved it. */
   rowId: string | undefined
-  /** The failure this button fixes, so an acknowledged Command reset for it is not offered again. */
+  /** The failure this button fixes, so an acknowledged Command reset for it is not offered again;
+   *  the transcript row when unset. */
   failure?: unknown
 }
 
@@ -29,6 +30,8 @@ export function NativeChatSetupButton({
       {...props}
       failureKind={failureKind}
       fingerprint={props.fingerprint ?? fact?.commandFingerprint}
+      // A transcript row is its own failure: its acknowledged reset is not offered again.
+      failure={props.failure ?? props.rowId}
     />
   ) : null
 }

@@ -1,4 +1,7 @@
-import { commandResetAction } from '../native-chat/host-access/native-chat-command-reset'
+import {
+  commandResetAction,
+  isCommandResetFor
+} from '../native-chat/host-access/native-chat-command-reset'
 import { useCallback, useMemo, useState } from 'react'
 import { Check, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import { botTarget } from '@/lib/bot-hosts'
@@ -90,7 +93,7 @@ function TryAgain({
         >
           {resetAction.label}
         </Button>
-      ) : commandRefusal && !resetCommand ? (
+      ) : commandRefusal && !isCommandResetFor(resetCommand, commandRefusal.submissionId) ? (
         <Button variant="outline" size="xs" onClick={settingsAction.onClick}>
           {settingsAction.label}
         </Button>

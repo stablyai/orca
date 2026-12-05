@@ -1,8 +1,4 @@
-import {
-  commandResetAction,
-  useNativeChatCommandReset,
-  type NativeChatCommandReset
-} from './native-chat-command-reset'
+import { commandSettingAction, useNativeChatCommandReset } from './native-chat-command-reset'
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 import { toast } from 'sonner'
@@ -32,7 +28,6 @@ import {
 } from './native-chat-host-command-terminal'
 import type { AgentCliUpdateView } from '@/components/agent-cli-update/use-agent-cli-update'
 import { useNativeChatCliUpdate } from './native-chat-cli-update'
-import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useNativeChatAgySignIn } from './native-chat-agy-sign-in'
 import { useNativeChatUnresolvedFailureRows } from './use-native-chat-unresolved-failure-rows'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -91,7 +86,7 @@ export type NativeChatHostSetup = {
   /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
   /** Clears the agent's Command on the chat's host; null where its agent has no Command setting. */
-  resetCommand?: NativeChatCommandReset | null
+  resetCommand?: ReturnType<typeof useNativeChatCommandReset>
   /** The chat's host, so setup links open Settings on it. */
   host?: RuntimeClientTarget
   /** Rows whose failure no later successful turn resolved; absent when the transcript is unknown. */
@@ -140,10 +135,7 @@ export function nativeChatSetupAction(
     }
   }
   if (kind === 'agentCommandNotRunnable') {
-    if (setup?.resetCommand) {
-      return commandResetAction(setup.resetCommand, t, failure, fingerprint) ?? undefined
-    }
-    return { ...openAgentSettingsAction(setup?.host, t), primary: true }
+    return commandSettingAction(setup?.resetCommand, setup?.host, t, failure, fingerprint)
   }
   return undefined
 }

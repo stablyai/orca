@@ -47,7 +47,7 @@ describe('a start that exits under the Command setting', () => {
       })
       connections.push(connection)
       const exited = await connection.exited
-      const fingerprint = 'Ab3-dE4_fG5hI6jK7lM8nO'
+      const fingerprint = 'k3y-Id.Ab3-dE4_fG5hI6jK7lM8nO'
       const start = (configuredProgram?: string) =>
         claudeStartupError(exited, {
           launch: {

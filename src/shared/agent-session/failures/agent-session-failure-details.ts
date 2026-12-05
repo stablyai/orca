@@ -51,7 +51,8 @@ export function readAgentUpdate(value: unknown): value is string {
 /** On `agentCommandNotRunnable`: the host's keyed fingerprint of the saved Command that failed,
  *  never the Command; only that host can tell whether a later Command is the same one. */
 export function readCommandFingerprint(value: unknown): value is string {
-  return typeof value === 'string' && /^[A-Za-z0-9_-]{22}$/.test(value)
+  // The id of the key that made it, then its keyed hash.
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{22}$/.test(value)
 }
 
 /** The fingerprint field a fact of `kind` keeps: only `agentCommandNotRunnable`, only well formed. */

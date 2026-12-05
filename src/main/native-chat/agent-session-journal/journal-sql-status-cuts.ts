@@ -7,6 +7,7 @@ import { commandTurnsByBody } from '../../../shared/agent-session/requests/struc
 import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { usageLimitStopWithdrawal } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
+  agentJournalSubmissionCommandRefused,
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
@@ -34,11 +35,20 @@ export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
 
 /** A refused send its queued card took back is not a request; only user rows need the lookup. */
 function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
-  if (item.body.kind !== 'message' || item.body.role !== 'user') {
-    return false
-  }
-  const send = state.inputForItem(item.itemId)
+  const send = sendOf(state, item)
   return send !== undefined && agentJournalSubmissionReturnedToCard(send)
+}
+
+/** Nor is a send the agent's Command setting refused: it reached no agent, so the cut stays. */
+function commandRefused(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
+  const send = sendOf(state, item)
+  return send !== undefined && agentJournalSubmissionCommandRefused(send)
+}
+
+function sendOf(state: JournalSqlStatusContext, item: JournalStatusItem['item']) {
+  return item.body.kind === 'message' && item.body.role === 'user'
+    ? state.inputForItem(item.itemId)
+    : undefined
 }
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
@@ -78,6 +88,7 @@ function latestCutTurn(
     ({ item }) =>
       isStructuredAgentSessionNonRequestRow(item, commands) ||
       returnedToCard(state, item) ||
+      commandRefused(state, item) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )

@@ -28,7 +28,10 @@ afterEach(() => {
 const exited = (): StructuredLaunchFailure => ({
   kind: 'refused',
   code: 'agent_session_operation_invalid',
-  details: { reason: 'agentCommandNotRunnable', commandFingerprint: 'Ab3-dE4_fG5hI6jK7lM8nO' }
+  details: {
+    reason: 'agentCommandNotRunnable',
+    commandFingerprint: 'k3y-Id.Ab3-dE4_fG5hI6jK7lM8nO'
+  }
 })
 
 // The composer's launch notice exactly as the pane builds it, with the chat host's real reset hook.
@@ -62,7 +65,7 @@ describe('the failed launch notice after its Command setting stopped the start',
       type: 'command',
       agent: 'claude',
       value: '',
-      expectedFingerprint: 'Ab3-dE4_fG5hI6jK7lM8nO'
+      expectedFingerprint: 'k3y-Id.Ab3-dE4_fG5hI6jK7lM8nO'
     })
     expect(launchNotice(result.current, failure)?.action).toMatchObject({
       label: 'Use default command',
