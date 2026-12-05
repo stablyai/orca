@@ -6,7 +6,10 @@ import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import type * as WriteSupport from './bots-items-write-support'
 
 const BOT = { kind: 'bot', botId: 'bot', chatId: 'home' } as const
-const shown = vi.hoisted(() => ({ links: [] as BotItemLinkView[], eventId: 'e2' as string | null }))
+const shown = vi.hoisted((): { links: BotItemLinkView[]; eventId: string | null } => ({
+  links: [],
+  eventId: 'e2'
+}))
 
 vi.mock('./bots-items-write-support', async (actual) => ({
   ...(await actual<typeof WriteSupport>()),
@@ -68,7 +71,16 @@ describe('bots.items.set --status waiting', () => {
     } as unknown as Parameters<typeof set.handler>[1]
     const result = await set.handler({ item: '1', status: 'waiting', note: 'CI' }, context)
     store.dispose()
-    return result as { warning?: string }
+    return { warning: warningOf(result) }
+  }
+
+  function warningOf(result: unknown): string | undefined {
+    return typeof result === 'object' &&
+      result !== null &&
+      'warning' in result &&
+      typeof result.warning === 'string'
+      ? result.warning
+      : undefined
   }
 
   it('still sets Waiting, and warns once when nothing linked will wake the bot', async () => {
