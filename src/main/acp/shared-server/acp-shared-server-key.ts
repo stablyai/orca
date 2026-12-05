@@ -219,11 +219,11 @@ export function acpCredentialStoreKey(
   if (credentialStoreKey) {
     return credentialStoreKey
   }
-  const argIdx = launch.args.findIndex((a) => /^--?gemini[-_]dir(=.+)?$/.test(a))
-  const arg = argIdx !== -1 ? launch.args[argIdx]! : ''
-  const dir = arg
-    ? (/^--?gemini[-_]dir=(.+)$/.exec(arg)?.[1] ?? launch.args[argIdx + 1])
-    : undefined
+  let dir: string | undefined
+  for (let i = 0; i < launch.args.length && !dir; i += 1) {
+    const a = launch.args[i]!
+    dir = /^--?gemini[-_]dir$/.test(a) ? launch.args[i + 1] : /^--?gemini[-_]dir=(.+)$/.exec(a)?.[1]
+  }
   const env = launch.env
   const home =
     platform === 'win32' ? (env?.USERPROFILE ?? env?.HOME) : (env?.HOME ?? env?.USERPROFILE)

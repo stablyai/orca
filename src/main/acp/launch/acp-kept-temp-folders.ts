@@ -45,7 +45,12 @@ export const acpKeptTempFolderActive = (path: string): boolean => activeFolders.
 
 export const acpKeptTempRootHasHeld = (root: string): boolean => {
   const prefix = root.endsWith(sep) ? root : `${root}${sep}`
-  return [...heldFolders.keys()].some((path) => path.startsWith(prefix))
+  for (const path of heldFolders.keys()) {
+    if (path.startsWith(prefix)) {
+      return true
+    }
+  }
+  return false
 }
 
 export function keptTempExitObserved(path: string): void {
