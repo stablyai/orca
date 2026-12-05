@@ -1,15 +1,25 @@
 import { open } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { validateSlackCard, type SlackCard } from '../../shared/connector-slack-card'
+import {
+  SLACK_CARD_LIMITS,
+  validateSlackCard,
+  type SlackCard
+} from '../../shared/connector-slack-card'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { refuseForwardedShell } from './slack-action-files'
 
 // Well above any valid card (~45 KiB), preventing unbounded file/stdin reads before JSON parsing.
-export const MAX_CARD_FILE_BYTES = 256 * 1024
+const MAX_CARD_FILE_BYTES = 256 * 1024
 const READ_CHUNK_BYTES = 16 * 1024
+type InputLimit = { label: string; maxBytes: number }
+const CARD_FILE_LIMIT = { label: 'card', maxBytes: MAX_CARD_FILE_BYTES }
+const CARD_TEXT_LIMIT = {
+  label: '--text-file',
+  maxBytes: 4 * SLACK_CARD_LIMITS.maxTextChars + Buffer.byteLength('\uFEFF')
+}
 
 function formatCardIssues(issues: readonly string[]): string {
   return [
@@ -57,33 +67,36 @@ function describeJsonParseError(raw: string, error: unknown): string {
   return `card: invalid JSON (${message})`
 }
 
-function tooLargeCardError(kind: 'input' | 'file'): RuntimeClientError {
-  const issues = [`card: ${kind} exceeds ${MAX_CARD_FILE_BYTES} bytes`]
+function tooLargeCardError(kind: 'input' | 'file', limit: InputLimit): RuntimeClientError {
+  const issues = [`${limit.label}: ${kind} exceeds ${limit.maxBytes} bytes`]
   return new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
 }
 
 export async function readBoundedStdin(
   stream: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin,
-  maxBytes = MAX_CARD_FILE_BYTES
+  limit: InputLimit = CARD_FILE_LIMIT
 ): Promise<string> {
   if (stream.isTTY) {
-    throw new RuntimeClientError('invalid_argument', 'stdin card requested but stdin is a TTY')
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `stdin ${limit.label} requested but stdin is a TTY`
+    )
   }
   const chunks: Buffer[] = []
   let total = 0
   for await (const chunk of stream) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
     total += buf.length
-    if (total > maxBytes) {
+    if (total > limit.maxBytes) {
       stream.destroy?.()
-      throw tooLargeCardError('input')
+      throw tooLargeCardError('input', limit)
     }
     chunks.push(buf)
   }
   return Buffer.concat(chunks, total).toString('utf8')
 }
 
-async function readBoundedFile(resolved: string, maxBytes = MAX_CARD_FILE_BYTES): Promise<string> {
+async function readBoundedFile(resolved: string, limit: InputLimit): Promise<string> {
   let handle: Awaited<ReturnType<typeof open>>
   try {
     handle = await open(resolved, 'r')
@@ -93,21 +106,21 @@ async function readBoundedFile(resolved: string, maxBytes = MAX_CARD_FILE_BYTES)
   }
   try {
     const info = await handle.stat()
-    if (info.isFile() && info.size > maxBytes) {
-      throw tooLargeCardError('file')
+    if (info.isFile() && info.size > limit.maxBytes) {
+      throw tooLargeCardError('file', limit)
     }
     const chunks: Buffer[] = []
     let total = 0
     while (true) {
-      const remaining = maxBytes + 1 - total
+      const remaining = limit.maxBytes + 1 - total
       const buf = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, remaining))
       const { bytesRead } = await handle.read(buf, 0, buf.length, null)
       if (bytesRead === 0) {
         break
       }
       total += bytesRead
-      if (total > maxBytes) {
-        throw tooLargeCardError('file')
+      if (total > limit.maxBytes) {
+        throw tooLargeCardError('file', limit)
       }
       chunks.push(bytesRead === buf.length ? buf : buf.subarray(0, bytesRead))
     }
@@ -126,10 +139,11 @@ async function readBoundedFile(resolved: string, maxBytes = MAX_CARD_FILE_BYTES)
 async function readCardInput(
   path: string,
   cwd: string,
+  limit: InputLimit,
   stdin: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin
 ): Promise<string> {
   if (path === '-') {
-    return readBoundedStdin(stdin, MAX_CARD_FILE_BYTES)
+    return readBoundedStdin(stdin, limit)
   }
   const isWslCaller = Boolean(getWslCallerDistro(cwd))
   if (!isWslCaller) {
@@ -137,7 +151,11 @@ async function readCardInput(
   }
   const isWslLinuxPath = Boolean(isWslCaller && path.startsWith('/') && !path.startsWith('//'))
   const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
-  return readBoundedFile(resolved, MAX_CARD_FILE_BYTES)
+  return readBoundedFile(resolved, limit)
+}
+
+export function readSlackCardTextFile(path: string, cwd: string): Promise<string> {
+  return readCardInput(path, cwd, CARD_TEXT_LIMIT)
 }
 
 export async function readSlackCardFile(
@@ -145,7 +163,7 @@ export async function readSlackCardFile(
   cwd: string,
   stdin: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin
 ): Promise<SlackCard> {
-  const raw = await readCardInput(path, cwd, stdin)
+  const raw = await readCardInput(path, cwd, CARD_FILE_LIMIT, stdin)
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)

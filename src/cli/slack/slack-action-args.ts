@@ -14,6 +14,8 @@ import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import { refuseForwardedShell } from './slack-action-files'
 
+type MessageFileReader = (path: string, cwd: string) => Promise<string>
+
 /** A message's words from --text or --text-file <path|->; words that are only blanks post nothing. */
 export function readMessageText(
   flags: HandlerContext['flags'],
@@ -23,14 +25,16 @@ export function readMessageText(
 export function readMessageText(
   flags: HandlerContext['flags'],
   cwd: string,
-  required: boolean
+  required: boolean,
+  readFileInput?: MessageFileReader
 ): Promise<string | undefined>
 export async function readMessageText(
   flags: HandlerContext['flags'],
   cwd: string,
-  required: boolean
+  required: boolean,
+  readFileInput?: MessageFileReader
 ): Promise<string | undefined> {
-  const text = await readTextOrFileFlag(flags, cwd, 'text', required)
+  const text = await readTextOrFileFlag(flags, cwd, 'text', required, readFileInput)
   if (text !== undefined && !text.trim()) {
     throw new RuntimeClientError('invalid_argument', 'The text is empty.')
   }
@@ -168,9 +172,10 @@ export async function actionArgs(
             'Only one of --card-file and --text-file can read from stdin.'
           )
         }
-        const { readSlackCardFile, withSlackCardText } = await import('./slack-card-file')
+        const { readSlackCardFile, readSlackCardTextFile, withSlackCardText } =
+          await import('./slack-card-file')
         const card = await readSlackCardFile(path, cwd)
-        const text = await readMessageText(flags, cwd, false)
+        const text = await readMessageText(flags, cwd, false, readSlackCardTextFile)
         return {
           card: text === undefined ? card : withSlackCardText(card, text),
           postId: randomUUID()

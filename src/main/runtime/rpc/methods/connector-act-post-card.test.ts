@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { main } from '../../../../cli/index'
 import { RuntimeRpcFailureError } from '../../../../cli/runtime/connection/types'
@@ -188,3 +189,48 @@ it.each([false, true])(
     expect(await run('#deploys', 'Plain text still works')).toMatchObject({ ok: true })
   }
 )
+
+it.each([8, 80])(
+  'stops oversized card text stdin before consuming all %s chunks',
+  async (count) => {
+    const { run, sends } = await fixture()
+    let read = 0
+    function* textChunks() {
+      for (let chunk = 0; chunk < count; chunk++) {
+        read++
+        yield Buffer.alloc(4096, 'a')
+      }
+    }
+    const input = Readable.from(textChunks())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI only uses the readable stream interface.
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as typeof process.stdin)
+
+    expect(await run('#deploys', '--card-file', CARD_FILE, '--text-file', '-')).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_card', data: { issues: ['--text-file: input exceeds 12003 bytes'] } }
+    })
+    expect(read).toBeLessThanOrEqual(4)
+    expect(input.destroyed).toBe(true)
+    expect(sends).toEqual([])
+  }
+)
+
+it('bounds the text file while accepting a maximum-length UTF-8 block with a BOM', async () => {
+  const { run, cwd, sends } = await fixture()
+  const textFile = 'deploy intro.txt'
+  const text = '🦦'.repeat(3000)
+  await writeFile(join(cwd, textFile), `\uFEFF${text}a`)
+  expect(await run('#deploys', '--card-file', CARD_FILE, '--text-file', textFile)).toMatchObject({
+    ok: false,
+    error: { code: 'invalid_card', data: { issues: ['--text-file: file exceeds 12003 bytes'] } }
+  })
+  expect(sends).toEqual([])
+
+  await writeFile(join(cwd, textFile), `\uFEFF${text}`)
+  expect(await run('#deploys', '--card-file', CARD_FILE, '--text-file', textFile)).toMatchObject({
+    ok: true
+  })
+  expect(sends).toMatchObject([
+    { body: { args: { card: { blocks: [{ type: 'text', text }, ...CARD.blocks] } } } }
+  ])
+})

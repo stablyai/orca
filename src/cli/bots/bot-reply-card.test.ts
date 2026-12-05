@@ -7,7 +7,7 @@ import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as callerEnv from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { SlackCard } from '../../shared/connector-slack-card'
-import { MAX_CARD_FILE_BYTES, readBoundedStdin } from '../slack/slack-card-file'
+import { readBoundedStdin } from '../slack/slack-card-file'
 import { readReplyCard } from './bot-reply-card'
 import { BOT_REPLY_HANDLERS } from './bot-reply'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -82,7 +82,7 @@ describe('orca bot reply --card-file', () => {
         this.push(Buffer.alloc(64 * 1024, 0x20))
       }
     })
-    await expect(readBoundedStdin(oversized, MAX_CARD_FILE_BYTES)).rejects.toMatchObject({
+    await expect(readBoundedStdin(oversized)).rejects.toMatchObject({
       code: 'invalid_card'
     })
     expect(chunksPulled).toBeLessThanOrEqual(6)
