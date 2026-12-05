@@ -6,7 +6,6 @@ import {
   browserRootPath,
   discoverProfiles,
   detectFirefox,
-  firefoxProfilesRoot,
   isSafeBrowserProfileDirectory,
   type DetectedBrowser
 } from './browser-cookie-source-profiles'
@@ -90,12 +89,10 @@ export function selectBrowserProfile(
     return null
   }
   if (browser.family === 'firefox') {
-    const profilesRoot = firefoxProfilesRoot()
-    if (!profilesRoot) {
-      return null
-    }
-    const cookiesPath = join(profilesRoot, profileDirectory, 'cookies.sqlite')
-    if (!existsSync(cookiesPath)) {
+    // Only a folder detection listed can be chosen; the id never becomes a path itself.
+    const folder = browser.profileFolders?.get(profileDirectory)
+    const cookiesPath = folder ? join(folder, 'cookies.sqlite') : null
+    if (!cookiesPath || !existsSync(cookiesPath)) {
       return null
     }
     return { ...browser, cookiesPath, selectedProfile: profileDirectory }

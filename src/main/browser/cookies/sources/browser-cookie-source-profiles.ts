@@ -1,5 +1,10 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import {
+  firefoxCustomProfileId,
+  firefoxProfileFolderKey,
+  readFirefoxRegisteredProfiles
+} from './firefox-profile-registry'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
 export type BrowserProfile = {
@@ -15,6 +20,8 @@ export type DetectedBrowser = {
   keychainAccount?: string
   profiles: BrowserProfile[]
   selectedProfile: string
+  /** Firefox only: each listed profile's folder by id. Main-only; pickers get `profiles`. */
+  profileFolders?: ReadonlyMap<string, string>
 }
 
 export type ChromiumBrowserDef = {
@@ -170,18 +177,22 @@ export function firefoxProfilesRoot(): string | null {
   return join(home, '.mozilla', 'firefox')
 }
 
-export function discoverFirefoxProfiles(): BrowserProfile[] {
+export type FirefoxProfileFolder = BrowserProfile & { folder: string }
+
+/** Folders in the profiles root, then folders profiles.ini registers elsewhere. Selection must
+ *  name an entry of this list, so the renderer never supplies a path. */
+export function discoverFirefoxProfiles(): FirefoxProfileFolder[] {
   const profilesRoot = firefoxProfilesRoot()
   if (!profilesRoot) {
     return []
   }
+  const folders: FirefoxProfileFolder[] = []
   try {
-    if (!existsSync(profilesRoot)) {
-      return []
-    }
-    const entries = readdirSync(profilesRoot, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name)
+    const entries = existsSync(profilesRoot)
+      ? readdirSync(profilesRoot, { withFileTypes: true })
+          .filter((e) => e.isDirectory())
+          .map((e) => e.name)
+      : []
     // Firefox usually uses default-release as the primary profile.
     const sorted = entries.sort((a, b) => {
       if (a.includes('default-release')) {
@@ -198,30 +209,47 @@ export function discoverFirefoxProfiles(): BrowserProfile[] {
       }
       return 0
     })
-    return sorted.map((dir) => {
+    for (const dir of sorted) {
       const label = dir.includes('.') ? dir.split('.').slice(1).join('.') : dir
-      return { name: label, directory: dir }
-    })
+      folders.push({ name: label, directory: dir, folder: join(profilesRoot, dir) })
+    }
   } catch {
-    return []
+    // An unreadable profiles root still leaves the registered folders below.
   }
+  const seen = new Set(folders.map((profile) => firefoxProfileFolderKey(profile.folder)))
+  // macOS and Windows keep profiles.ini one level above Profiles; Linux keeps it beside the profiles.
+  const iniDir =
+    process.platform === 'darwin' || process.platform === 'win32'
+      ? dirname(profilesRoot)
+      : profilesRoot
+  for (const registered of readFirefoxRegisteredProfiles(iniDir)) {
+    const key = firefoxProfileFolderKey(registered.folder)
+    if (!seen.has(key)) {
+      seen.add(key)
+      folders.push({
+        name: registered.name,
+        directory: firefoxCustomProfileId(registered.folder),
+        folder: registered.folder
+      })
+    }
+  }
+  return folders
 }
 
 export function detectFirefox(): DetectedBrowser | null {
-  const profilesRoot = firefoxProfilesRoot()
-  if (!profilesRoot) {
-    return null
-  }
-  const profiles = discoverFirefoxProfiles()
-  for (const profile of profiles) {
-    const cookiesPath = join(profilesRoot, profile.directory, 'cookies.sqlite')
+  const folders = discoverFirefoxProfiles()
+  const profiles = folders.map(({ name, directory }) => ({ name, directory }))
+  const profileFolders = new Map(folders.map(({ directory, folder }) => [directory, folder]))
+  for (const profile of folders) {
+    const cookiesPath = join(profile.folder, 'cookies.sqlite')
     if (existsSync(cookiesPath)) {
       return {
         family: 'firefox',
         label: 'Firefox',
         cookiesPath,
         profiles,
-        selectedProfile: profile.directory
+        selectedProfile: profile.directory,
+        profileFolders
       }
     }
   }
