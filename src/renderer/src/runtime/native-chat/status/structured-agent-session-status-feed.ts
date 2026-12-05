@@ -19,7 +19,10 @@ import {
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
-import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  onRuntimeEnvironmentRevisionsChanged
+} from '../../rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionStatus } from '../requests/structured-agent-session-subscriptions'
 import {
@@ -77,6 +80,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let handle: { unsubscribe: () => void } | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempt = 0
+  let stopPairingWatch: (() => void) | null = null
 
   const applyEvent = (event: AgentSessionStatusEvent): void => {
     const touched = new Set<string>()
@@ -237,6 +241,8 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       .catch(() => loseConnection(candidate))
   }
   const stop = (): void => {
+    stopPairingWatch?.()
+    stopPairingWatch = null
     generation += 1
     clearReconnect()
     dropHandle()
@@ -256,6 +262,15 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       const token = Symbol('status-feed')
       activations.add(token)
       if (activations.size === 1) {
+        if (target.kind === 'environment') {
+          const { environmentId } = target
+          // Why: a quiet stream sends no frame to notice its pairing moved; a pending reconnect already reads the new one.
+          stopPairingWatch = onRuntimeEnvironmentRevisionsChanged((ids) => {
+            if (ids.includes(environmentId) && !reconnectTimer) {
+              loseConnection(generation)
+            }
+          })
+        }
         open()
       }
       return () => {

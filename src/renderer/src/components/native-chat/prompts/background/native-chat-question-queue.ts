@@ -1,4 +1,7 @@
-import type { AgentSessionPendingBlockingQuestion } from '../../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionPendingBlockingQuestion,
+  AgentSessionStatusSummary
+} from '../../../../../../shared/agent-session/agent-session-wire'
 
 export type NativeChatQuestionRef = AgentSessionPendingBlockingQuestion & {
   hostKey: string
@@ -25,6 +28,24 @@ export function nativeChatQuestionSessionKey({
 
 export function nativeChatQuestionKey(question: NativeChatQuestionRef): string {
   return JSON.stringify([question.hostKey, question.sessionId, question.epoch, question.itemId])
+}
+
+/** Only a live journal listing, or the row's deletion, retires a question; release or lost contact does not. */
+export function isNativeChatQuestionRetired(
+  question: NativeChatQuestionRef,
+  summary: AgentSessionStatusSummary | undefined,
+  observation: 'live' | 'unverifiable'
+): boolean {
+  if (!summary) {
+    return true // The feed removes rows only on explicit host deletion.
+  }
+  const refs = summary.pendingBlockingQuestions
+  return (
+    observation === 'live' &&
+    Array.isArray(refs) &&
+    (summary.blockingQuestionEpoch !== question.epoch ||
+      !refs.some((ref) => ref?.itemId === question.itemId))
+  )
 }
 
 function compareId(a: string, b: string): number {

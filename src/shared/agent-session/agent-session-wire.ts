@@ -279,7 +279,8 @@ export type AgentSessionStatusSummary = {
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }
-  /** All actionable blocking questions in this chat. Empty proves none; older hosts omit it. */
+  /** All actionable blocking questions in this chat, from its live journal. Empty proves none; saved
+   *  or released chats and older hosts omit it. */
   pendingBlockingQuestions?: AgentSessionPendingBlockingQuestion[]
   /** The journal epoch that owns the pending question references. */
   blockingQuestionEpoch?: string

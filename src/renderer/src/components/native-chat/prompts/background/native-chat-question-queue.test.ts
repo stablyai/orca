@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
+import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
   dismissNativeChatQuestions,
   EMPTY_NATIVE_CHAT_QUESTION_QUEUE,
+  isNativeChatQuestionRetired,
   nativeChatQuestionKey,
   nativeChatQuestionSessionKey,
   reconcileNativeChatQuestionQueue
@@ -95,4 +97,46 @@ it('keeps the displayed question stable and retires dismissals only on host evid
   expect(
     reconcileNativeChatQuestionQueue(retired.state, [rehydrated, newRemote], options).queue
   ).toEqual([rehydrated, newRemote])
+})
+
+it('keeps a Later dismissal through chat release and lost contact until the live journal retires it', () => {
+  const question = {
+    hostKey: 'local',
+    sessionId: 'chat',
+    itemId: 'a',
+    epoch: 'journal',
+    observedAt: 2,
+    revision: 1
+  }
+  const released: AgentSessionStatusSummary = {
+    sessionId: 'chat',
+    workspaceId: 'workspace',
+    agent: 'claude',
+    status: 'attention',
+    latestPrompt: '',
+    updatedAt: 1
+  }
+  const live = {
+    ...released,
+    pendingBlockingQuestions: [{ itemId: 'a', revision: 1, observedAt: 2 }],
+    blockingQuestionEpoch: 'journal'
+  }
+  const answered = { ...released, pendingBlockingQuestions: [] }
+  const later = dismissNativeChatQuestions(EMPTY_NATIVE_CHAT_QUESTION_QUEUE, [question])
+  const dismissedAfter = (
+    summary: AgentSessionStatusSummary | undefined,
+    observation: 'live' | 'unverifiable'
+  ) =>
+    reconcileNativeChatQuestionQueue(later, [], {
+      visibleSessions: new Set(),
+      overlayOpen: false,
+      isRetired: (ref) => isNativeChatQuestionRetired(ref, summary, observation)
+    }).state.dismissed.size
+
+  expect(dismissedAfter(live, 'live')).toBe(1)
+  expect(dismissedAfter(released, 'live')).toBe(1)
+  expect(dismissedAfter(answered, 'unverifiable')).toBe(1)
+  expect(dismissedAfter({ ...live, blockingQuestionEpoch: 'replacement' }, 'live')).toBe(0)
+  expect(dismissedAfter(answered, 'live')).toBe(0)
+  expect(dismissedAfter(undefined, 'unverifiable')).toBe(0)
 })

@@ -19,7 +19,10 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { NativeChatQuestionRef } from './native-chat-question-queue'
+import {
+  isNativeChatQuestionRetired,
+  type NativeChatQuestionRef
+} from './native-chat-question-queue'
 
 type QuestionHost = {
   target: RuntimeClientTarget
@@ -73,11 +76,19 @@ function questionCandidateStore() {
   let snapshot = EMPTY_QUESTIONS
 
   const publish = (): void => {
-    snapshot = [...feeds.values()].flatMap(({ feed, sessions }) =>
+    const next = [...feeds.values()].flatMap(({ feed, sessions }) =>
       [...sessions].flatMap(([sessionId, questions]) =>
         feed.getSessionObservation(sessionId) === 'live' ? questions : []
       )
     )
+    // Why: status events repeat unchanged questions; a new snapshot would re-render the popup host.
+    if (
+      next.length === snapshot.length &&
+      next.every((question, i) => shallow(question, snapshot[i]))
+    ) {
+      return
+    }
+    snapshot = next
     listeners.forEach((listener) => listener())
   }
 
@@ -176,20 +187,13 @@ function questionCandidateStore() {
     },
     isRetired: (question: NativeChatQuestionRef): boolean => {
       const feed = feeds.get(question.hostKey)?.feed
-      if (!feed) {
-        return false
-      }
-      const summary = feed.getSnapshot().get(question.sessionId)
-      if (!summary) {
-        return true // The feed removes rows only on explicit host deletion.
-      }
-      const refs = questionRefs(summary)
-      return (
-        feed.getSessionObservation(question.sessionId) === 'live' &&
-        refs !== undefined &&
-        (summary.blockingQuestionEpoch !== question.epoch ||
-          !refs.some((ref) => ref?.itemId === question.itemId))
-      )
+      return feed
+        ? isNativeChatQuestionRetired(
+            question,
+            feed.getSnapshot().get(question.sessionId),
+            feed.getSessionObservation(question.sessionId)
+          )
+        : false
     }
   }
 }

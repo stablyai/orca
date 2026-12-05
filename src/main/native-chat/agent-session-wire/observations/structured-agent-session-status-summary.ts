@@ -222,8 +222,10 @@ export function releasedStructuredStatusSummary(
     restartResume: _restartResume,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
+    // Why: only the live journal proves a question answered; an empty list here would read as retirement.
+    pendingBlockingQuestions: _pendingBlockingQuestions,
     blockingQuestionEpoch: _blockingQuestionEpoch,
     ...retained
   } = previous
-  return { ...retained, runtimePermission: null, pendingBlockingQuestions: [] }
+  return { ...retained, runtimePermission: null }
 }
