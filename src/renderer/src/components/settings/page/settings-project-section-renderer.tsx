@@ -2,10 +2,12 @@ import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksS
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
+  isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { RepositoryPane } from '../repository/RepositoryPane'
+import { RepositoryLocateFolderAction } from '../repository/RepositoryLocateFolderAction'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import {
   getSettingsEntryHostSelection,
@@ -83,7 +85,17 @@ export function renderProjectSettingsSections(
                 value0: settingsProject.project.displayName
               }
             )}
-            description={repo.path}
+            description={
+              <>
+                {repo.path}
+                {view.isSectionMounted(repoSectionId) &&
+                isFolderRepo(repo) &&
+                isRepoOnCatalogHost(repo) &&
+                selectedSetup ? (
+                  <RepositoryLocateFolderAction path={repo.path} setupId={selectedSetup.id} />
+                ) : null}
+              </>
+            }
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
             {view.isSectionMounted(repoSectionId) && !isFolderRepo(repo) && selectedSetup ? (

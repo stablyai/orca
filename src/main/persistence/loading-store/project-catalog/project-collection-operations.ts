@@ -23,6 +23,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   type RepoLifecycleOperations,
   hydrateRepo,
+  syncProjectHostSetupCompatibilityState,
   updateRepoBackedProjectHostSetup,
   updateIndependentProjectHostSetup,
   pruneMobileClientTabSelections
@@ -35,6 +36,10 @@ import {
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { relocateFolderWorkspaceIdentities } from '../workspace-lineage/worktree-identity-adoption'
+import { REPO_CATALOG_DOMAINS } from '../../profile-save-domains'
+import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
@@ -102,6 +107,22 @@ export class ProjectCollectionOperations {
 
   deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
     return getProjectHostOperations(this).deleteProjectHostSetup(args)
+  }
+
+  relocateFolderProject(repo: Repo, path: string): { oldId: string; newId: string }[] {
+    const context = this[projectCollectionOperationsContext]
+    const row = context.runtime.state.repos.find(
+      (entry) => entry.id === repo.id && isRepoOnCatalogHost(entry)
+    )
+    if (!row || row.path !== repo.path || !isFolderRepo(row)) {
+      throw new Error('The registered folder project changed. Try again.')
+    }
+    const moves = relocateFolderWorkspaceIdentities(context, row, path)
+    row.path = path
+    syncProjectHostSetupCompatibilityState(context.repos)
+    bumpLocalWorktreeScanGeneration(row.id)
+    scheduleSave(context.scheduling, REPO_CATALOG_DOMAINS)
+    return moves
   }
 
   getRepoCount(): number {

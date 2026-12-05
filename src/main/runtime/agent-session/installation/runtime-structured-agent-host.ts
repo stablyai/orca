@@ -267,12 +267,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   abstract notifyBranchRenamed(repoId: string): void
 
-  abstract notifyWorktreeFolderRenamed(
-    repoId: string,
-    oldWorktreeId: string,
-    newWorktreeId: string
-  ): void
-
   declare getCommitMessageAgentEnvironmentResolvers: RuntimeAccountController['getCommitMessageAgentEnvironment']
   abstract refreshStructuredConversationTabTitle(
     ...args: Parameters<TabGroupLayout['refreshStructuredConversationTabTitle']>
