@@ -58,6 +58,21 @@ describe('Update now (terminals keep running) on a WSL host', () => {
     })
   })
 
+  it('holds when the server never counted its chats, unless full force accepts ending them', () => {
+    // Servers from before chat counts omit the field; a count that failed reports null.
+    for (const unknown of [liveCensus(undefined), { ...liveCensus(0), chatSessions: null }]) {
+      expect(plan(unknown, keepTerminals)).toMatchObject({
+        action: 'defer',
+        code: 'orcad_update_chats_uncounted'
+      })
+      expect(plan(unknown, true)).toMatchObject({ action: 'proceed' })
+    }
+    // Without passing terminals the row still offers Update now on such a host.
+    expect(plan(liveCensus(undefined), undefined)).toMatchObject({
+      code: ORCAD_UPDATE_TERMINALS_RUNNING_CODE
+    })
+  })
+
   it('keeps Update admission, so a newer Orca host still refuses it', () => {
     // Even a request naming Force rides on Update once it passes live terminals.
     const forced = wslHostConnectOptions({
