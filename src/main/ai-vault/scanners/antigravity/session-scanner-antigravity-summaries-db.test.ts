@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { scanAiVaultSessions } from '../../session-scanner'
@@ -10,7 +11,12 @@ import {
   writeAntigravityTranscript
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { createAntigravityWorkspaceResolver } from './session-scanner-antigravity-history'
-import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
+import {
+  antigravityHomePathsForScanRoot,
+  antigravityMetadataWorkspaces,
+  antigravitySummariesDbPath,
+  antigravityWorkspacePath
+} from './session-scanner-antigravity-metadata'
 import {
   createAntigravitySummaryWorkspaceLookup,
   readLocalAntigravitySummaryWorkspaces
@@ -130,6 +136,51 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
     expect(byId.get(childId)).toBe('d:\\桌面')
     expect(byId.get(posixId)).toBe('/Users/ada/work')
     expect(byId.get(uncId)).toBe('\\\\wsl.localhost\\Ubuntu\\home\\ada\\repo')
+  })
+
+  it('keeps the folder a session ran in when a scratch or home folder is recorded beside it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-summaries-multi-'))
+    tempRoots.push(root)
+    const project = join(homedir(), 'antigravity-project')
+    const second = join(homedir(), 'antigravity-second')
+    const dbPath = join(root, 'conversation_summaries.db')
+    const uri = (path: string): string => pathToFileURL(path).href
+    writeSummariesDb(dbPath, [
+      {
+        conversation_id: 'bridge-first',
+        workspace_uris: JSON.stringify([uri(join(tmpdir(), 'agy-bridge-scratch')), uri(project)])
+      },
+      {
+        conversation_id: 'home-first',
+        workspace_uris: JSON.stringify([uri(homedir()), uri(project)])
+      },
+      {
+        conversation_id: 'two-projects',
+        workspace_uris: JSON.stringify([uri(project), uri(second)])
+      },
+      {
+        conversation_id: 'temp-folder-last-segment',
+        workspace_uris: JSON.stringify([uri(join(homedir(), 'temp')), uri(project)])
+      },
+      {
+        conversation_id: 'template-is-not-temp',
+        workspace_uris: JSON.stringify([uri(join(homedir(), 'template')), uri(project)])
+      }
+    ])
+
+    const resolved = await readLocalAntigravitySummaryWorkspaces(dbPath, [
+      'bridge-first',
+      'home-first',
+      'two-projects',
+      'temp-folder-last-segment',
+      'template-is-not-temp'
+    ])
+
+    expect(resolved?.get('bridge-first')).toBe(project)
+    expect(resolved?.get('home-first')).toBe(project)
+    expect(resolved?.get('two-projects')).toBe(project)
+    expect(resolved?.get('temp-folder-last-segment')).toBe(project)
+    expect(resolved?.get('template-is-not-temp')).toBe(join(homedir(), 'template'))
   })
 
   it('prefers history.jsonl, skips DB when resolved, and preserves sessions on fallback failures', async () => {
@@ -278,7 +329,7 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
       'cycle-b'
     ])
     expect(resolved?.get('newest-child')).toBe('/oldest-parent')
-    expect(resolved?.has('child-multi')).toBe(false)
+    expect(resolved?.get('child-multi')).toBe('/child-a')
     expect(resolved?.has('child-oversized')).toBe(false)
     expect(resolved?.has('child-nul-oversized')).toBe(false)
     expect(resolved?.has('cycle-a')).toBe(false)
@@ -303,5 +354,50 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
         '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.gemini\\antigravity\\history.jsonl'
       )
     ).toBe('\\\\wsl.localhost\\Ubuntu\\home\\dev\\.gemini\\antigravity\\conversation_summaries.db')
+  })
+
+  it('treats the scanned install\u2019s own home as home, including a WSL share\u2019s guest home', () => {
+    expect(
+      antigravityHomePathsForScanRoot(
+        '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.gemini\\antigravity-cli\\conversation_summaries.db'
+      )
+    ).toEqual(['/home/ada'])
+    expect(
+      antigravityHomePathsForScanRoot(
+        '\\\\wsl$\\Debian\\home\\ada\\.gemini\\antigravity\\conversation_summaries.db'
+      )
+    ).toEqual(['/home/ada'])
+    expect(
+      antigravityHomePathsForScanRoot(
+        'C:\\Users\\ada\\.gemini\\antigravity-cli\\conversation_summaries.db'
+      )
+    ).toEqual(['C:\\Users\\ada'])
+    expect(
+      antigravityHomePathsForScanRoot('/home/ada/.gemini/antigravity-cli/conversation_summaries.db')
+    ).toEqual(['/home/ada'])
+    expect(antigravityHomePathsForScanRoot('/tmp/elsewhere.db')).toEqual([])
+
+    expect(
+      antigravityWorkspacePath(['file:///home/ada', 'file:///home/ada/repo'], ['/home/ada'])
+    ).toBe('/home/ada/repo')
+    expect(
+      antigravityWorkspacePath(['file:///home/ada/repo', 'file:///home/ada'], ['/home/ada'])
+    ).toBe('/home/ada/repo')
+
+    // The metadata cache resolves the same rows, so it takes the same homes.
+    const metadata = JSON.stringify({
+      conversations: {
+        c1: { summary: { WorkspaceURIs: ['file:///home/ada', 'file:///home/ada/repo'] } },
+        c2: { summary: { WorkspaceURIs: ['file:///home/ada/repo', 'file:///home/ada'] } }
+      }
+    })
+    const resolved = antigravityMetadataWorkspaces(
+      { metadata, projects: null, lastConversations: null },
+      ['/home/ada']
+    )
+    expect([
+      resolved.workspaceUriPathById.get('c1'),
+      resolved.workspaceUriPathById.get('c2')
+    ]).toEqual(['/home/ada/repo', '/home/ada/repo'])
   })
 })
