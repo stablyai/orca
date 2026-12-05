@@ -33,7 +33,7 @@ import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
-import { settleHttpLinkBrowserOpen } from './http-link-destinations'
+import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
 
 export type HttpLinkSourceOwner =
   | { kind: 'local' }

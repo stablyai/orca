@@ -11,7 +11,6 @@ import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-rou
 import type { BrowserLinkOpenContext } from './browser-link-destination'
 import type { HttpLinkBrowserRequestFields } from './http-link-browser-placement'
 import type { Translate } from '@/i18n/use-translate'
-import { showBrowserOpenFailure } from '../workspace/workspace-browser-open-failure-toast'
 
 export type OpenHttpLinkOptions = {
   worktreeId?: string | null
@@ -49,22 +48,6 @@ type WorkspaceHttpLinkBrowserRequest = HttpLinkBrowserRequestFields & {
 export type WorkspaceHttpLinkBrowserOpener = (
   request: WorkspaceHttpLinkBrowserRequest
 ) => Promise<string | null | void>
-
-export function settleHttpLinkBrowserOpen(
-  opening: Promise<string | null | void>,
-  reveal: { dispose: () => void },
-  background: boolean,
-  onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
-): void {
-  void opening
-    .catch((error) => {
-      showBrowserOpenFailure(error)
-      return null
-    })
-    .then((pageId) => onComplete?.({ pageId: pageId ?? null, background }))
-    .catch(showBrowserOpenFailure)
-    .finally(reveal.dispose)
-}
 
 // Keep original terminal catalog keys: their shipped translations are now shared with native chat.
 
