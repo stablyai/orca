@@ -6,15 +6,25 @@ import {
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { peerCoordinatorCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import {
+  openRemoteRunLink,
+  remoteServerPin
+} from '../../../../../orchestration/db/remote-owned/remote-run-links'
+import {
+  recordRemoteStart,
+  reserveRemotePlacement
+} from '../../../../../orchestration/db/remote-owned/remote-placements'
 import { importRemoteOwnedItem } from '../../../../../orchestration/db/remote-owned/remote-owned-import'
-import { remoteServerPin } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../../core'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { startWorker } from '../worker-start-method'
+import { withRetryWorkerLaunchDefaults } from './worker-retry-launch-defaults'
 import {
   coordinatorPaneKey,
   createWorkerReleaseFixture,
@@ -759,5 +769,60 @@ describe('worker-start --retry-of workspace inheritance', () => {
     if (receiptMissing && typeof receiptMissing === 'object' && 'lastError' in receiptMissing) {
       expect(String(receiptMissing.lastError)).not.toContain('no effects were applied')
     }
+  })
+
+  it('resolves the live renamed server name through a real runtime-bound method call', async () => {
+    const db = new OrchestrationDb(':memory:')
+    activeDb = db
+    const runtime = new OrcaRuntimeService(null, undefined, {
+      orchestrationEnvironmentTransport: {
+        resolve: async () => ({
+          environmentId: 'env_renamed',
+          name: 'studio-renamed',
+          peerFingerprint: 'fp_renamed'
+        }),
+        call: async () => {
+          throw new Error('unexpected remote call')
+        }
+      }
+    })
+    runtime.setOrchestrationDb(db)
+    const run = db.createRun({
+      objective: 'Renamed server refusal test',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey
+    })
+    const link = openRemoteRunLink(
+      db,
+      run.id,
+      { environmentId: 'env_renamed', name: 'old-server-name', peerFingerprint: 'fp_renamed' },
+      () => {}
+    )
+    const { task } = reserveRemotePlacement(db, {
+      link,
+      taskId: 'task_renamed_1',
+      requestKey: 'req_renamed_1',
+      creator: { kind: 'terminal', handle: 'term_coord', paneKey: coordinatorPaneKey },
+      create: { spec: 'remote task' }
+    })
+    recordRemoteStart(db, {
+      conversationId: link.conversation_id,
+      taskId: task.id,
+      dispatchId: 'ctx_remote_renamed',
+      requestKey: 'req_renamed_1',
+      worktreeId: WORKER_WORKSPACE
+    })
+
+    // Calls the real OrcaRuntimeService.prototype.resolveOrchestrationWorkerServer (not a spy);
+    // a detached call loses `this`, swallows the TypeError, and falls back to 'old-server-name'.
+    await expect(
+      withRetryWorkerLaunchDefaults(runtime, db, task.id, {
+        retryOf: 'ctx_remote_renamed',
+        agent: 'claude'
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringMatching(/studio-renamed.*--on 'studio-renamed'.*--worktree/)
+    })
   })
 })

@@ -276,13 +276,8 @@ async function inheritRemoteRetryWorktree(
   }
 ): Promise<{ worktree?: string; inheritedWorktree?: true }> {
   if (!on) {
-    const resolve = runtime.resolveOrchestrationWorkerServer
-    const serverName = resolve
-      ? await remoteServerName(
-          { resolveOrchestrationWorkerServer: (id) => resolve(id) },
-          prior.environmentId,
-          prior.recordedName
-        )
+    const serverName = hasServerResolver(runtime)
+      ? await remoteServerName(runtime, prior.environmentId, prior.recordedName)
       : (prior.recordedName ?? prior.environmentId)
     throw retryRemoteHostMismatchError(retryOf, serverName)
   }
@@ -297,6 +292,12 @@ async function inheritRemoteRetryWorktree(
     throw retryWorkspaceGoneError(retryOf)
   }
   return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
+}
+
+function hasServerResolver(
+  runtime: RetryLaunchRuntime
+): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
+  return typeof runtime.resolveOrchestrationWorkerServer === 'function'
 }
 
 function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
