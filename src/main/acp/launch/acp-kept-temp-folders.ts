@@ -215,7 +215,12 @@ export async function adoptAcpKeptTempFolderForRelay(input: {
       currentOwner: () => owner!,
       async updateOwner(patch) {
         owner = { ...owner!, ...patch }
-        await writeFileDurable(durableWriteTempPath(ownerPath), ownerPath, JSON.stringify(owner), 0o600)
+        await writeFileDurable(
+          durableWriteTempPath(ownerPath),
+          ownerPath,
+          JSON.stringify(owner),
+          0o600
+        )
       },
       holdUntilSwept(onSettled) {
         activeFolders.delete(path)

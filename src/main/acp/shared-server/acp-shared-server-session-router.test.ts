@@ -43,9 +43,11 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
     router.routeNotification('session/update', { sessionId: 'sA', n: 1 })
     seq = 11
     const reqPromise = Promise.resolve(
-      router.routeRequest('session/request_permission', { sessionId: 'sA', tool: 'bash' }, {
-        signal: new AbortController().signal
-      })
+      router.routeRequest(
+        'session/request_permission',
+        { sessionId: 'sA', tool: 'bash' },
+        { id: 1, signal: new AbortController().signal }
+      )
     )
     seq = 12
     expect(router.enqueueSettlement('sA', () => events.push('settled:sA'))).toBe(true)
@@ -76,7 +78,7 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
       router.routeRequest(
         'session/request_permission',
         { sessionId: 'never-opened' },
-        { signal: new AbortController().signal }
+        { id: 2, signal: new AbortController().signal }
       )
     )
     seq = 6
@@ -84,7 +86,7 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
       router.routeRequest(
         'custom/unknown',
         { sessionId: 'never-opened' },
-        { signal: new AbortController().signal }
+        { id: 3, signal: new AbortController().signal }
       )
     ).catch((err: unknown) => err)
     router.enqueueSettlement('never-opened', () => {
@@ -111,7 +113,7 @@ describe('AcpSharedServerSessionRouter unrouted frames', () => {
       router.routeRequest(
         'session/request_permission',
         { sessionId: 'oldest' },
-        { signal: new AbortController().signal }
+        { id: 4, signal: new AbortController().signal }
       )
     )
     for (let i = 0; i < 2_000; i += 1) {
@@ -132,7 +134,19 @@ describe('AcpRelayTurns overlapping prompt steering', () => {
       onId(1)
       return first.promise
     })
-    floor.observe(10, JSON.stringify({ method: 'session/update', params: { sessionId: 'sA', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'a' } } } }))
+    floor.observe(
+      10,
+      JSON.stringify({
+        method: 'session/update',
+        params: {
+          sessionId: 'sA',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: { type: 'text', text: 'a' }
+          }
+        }
+      })
+    )
     expect(floor.floor(10)).toBe(10)
 
     const p2 = turns.track((onId) => {
@@ -165,9 +179,9 @@ describe('adoptAcpKeptTempFolderForRelay', () => {
       expect(acpKeptTempFolderActive(created.path)).toBe(false)
       expect(existsSync(created.path)).toBe(true)
 
-      expect(acpSharedRelayAttemptId(`acp-shared:antigravity:${created.attemptId}`, 'antigravity')).toBe(
-        created.attemptId
-      )
+      expect(
+        acpSharedRelayAttemptId(`acp-shared:antigravity:${created.attemptId}`, 'antigravity')
+      ).toBe(created.attemptId)
       const adopted = await adoptAcpKeptTempFolderForRelay({
         dataDirectory: dir,
         agent: 'antigravity',

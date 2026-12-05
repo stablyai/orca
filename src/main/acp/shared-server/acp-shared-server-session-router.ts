@@ -142,10 +142,11 @@ export class AcpSharedServerSessionRouter {
   private holdUnclaimed: (sessionId: string) => boolean = () => false
   private currentSeq: () => number | undefined = () => undefined
   private onNotification: ((params: unknown) => void) | null = null
-  private deliverSettlement: (lease: AcpSharedServerLease, run: () => void, payload: unknown) => void = (
-    _lease,
-    run
-  ) => run()
+  private deliverSettlement: (
+    lease: AcpSharedServerLease,
+    run: () => void,
+    payload: unknown
+  ) => void = (_lease, run) => run()
   readonly unrouted: AcpSharedServerUnrouted
 
   constructor(onUnroutedChanged?: () => void) {

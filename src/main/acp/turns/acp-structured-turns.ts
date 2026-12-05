@@ -224,7 +224,11 @@ export class AcpStructuredTurns {
 
   /** An earlier app's prompt to a kept agent: its answer ends the open turn; its send settles here. */
   adoptEarlier(id: string, answered: () => Promise<PromptResponse>, ...opening: AcpPromptOpening) {
-    if ((!this.running || this.flight.canAdoptSteer()) && !this.ended && !this.steerCancel.is('recycling')) {
+    if (
+      (!this.running || this.flight.canAdoptSteer()) &&
+      !this.ended &&
+      !this.steerCancel.is('recycling')
+    ) {
       this.steers.unsettled.add(id)
       this.flight.adoptEarlier(id, answered, ...opening)
     }

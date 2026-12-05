@@ -156,7 +156,13 @@ export class ProviderRelayKeptState {
   }
 
   /** A client request the spec names, awaited by its id key. */
-  observeRequest(key: string | null, id: unknown, method: string, line: string, sessionId?: string): void {
+  observeRequest(
+    key: string | null,
+    id: unknown,
+    method: string,
+    line: string,
+    sessionId?: string
+  ): void {
     const keep = this.spec?.answers.includes(method) === true
     const outstanding = this.spec?.outstanding.includes(method) === true
     const request = this.spec?.requests?.includes(method) === true
@@ -188,7 +194,12 @@ export class ProviderRelayKeptState {
   }
 
   /** An awaited request's answer: the latest success is kept, a listed one noted answered. */
-  observeAnswer(key: string, succeeded: boolean, record: ProviderRelayRecord, answerSid?: string): void {
+  observeAnswer(
+    key: string,
+    succeeded: boolean,
+    record: ProviderRelayRecord,
+    answerSid?: string
+  ): void {
     const awaited = this.awaited.get(key)
     if (!awaited) {
       return
@@ -210,7 +221,13 @@ export class ProviderRelayKeptState {
           this.answered.delete(oldest)
         }
       }
-      this.answered.set(answerKey, { id, method, ...(sid ? { sessionId: sid } : {}), seq: record.seq, since })
+      this.answered.set(answerKey, {
+        id,
+        method,
+        ...(sid ? { sessionId: sid } : {}),
+        seq: record.seq,
+        since
+      })
     }
     const scoped = this.spec?.perSession ? sid : undefined
     const suffix = scoped ? `:${scoped}` : ''

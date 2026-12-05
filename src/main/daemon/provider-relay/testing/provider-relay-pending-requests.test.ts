@@ -587,12 +587,18 @@ describe('provider relay kept lines', () => {
     client({ id: 1, method: 'authenticate', params: { methodId: 'gemini-api-key' } })
     agent(1, { id: 1, result: {} })
     client({ id: 2, method: 'session/new', params: { cwd: '/a' } })
-    agent(2, { id: 2, result: { sessionId: 'sA', configOptions: [{ id: 'model', currentValue: 'm1' }] } })
+    agent(2, {
+      id: 2,
+      result: { sessionId: 'sA', configOptions: [{ id: 'model', currentValue: 'm1' }] }
+    })
     client({ id: 3, method: 'session/resume', params: { sessionId: 'sB', cwd: '/b' } })
     agent(3, { id: 3, result: { configOptions: [{ id: 'model', currentValue: 'm2' }] } })
     agent(4, {
       method: 'session/update',
-      params: { sessionId: 'sA', update: { sessionUpdate: 'config_option_update', configOptions: [] } }
+      params: {
+        sessionId: 'sA',
+        update: { sessionUpdate: 'config_option_update', configOptions: [] }
+      }
     })
     client({ id: 4, method: 'session/set_model', params: { sessionId: 'sB', modelId: 'm3' } })
     agent(5, { id: 4, result: {} })
