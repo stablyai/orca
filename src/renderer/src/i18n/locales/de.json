@@ -10300,20 +10300,13 @@
           "b0a0c14a1c": "Projektspezifische Anzeigedetails für die Seitenleiste und Tabs.",
           "removeProjectAllHosts": "Dieses Projekt auf allen konfigurierten Hosts aus Orca entfernen.",
           "removeProjectCheckout": "Diesen Checkout aus Orca entfernen. Andere Checkouts dieses Projekts bleiben erhalten.",
-          "removeProjectKeepCheckouts": "Dieses Projekt aus Orca entfernen. Checkouts mit eigenen Einstellungen bleiben erhalten.",
           "ee5a290616": "Als Ordner geöffnet. Git-Funktionen sind für diesen Arbeitsbereich nicht verfügbar.",
           "323debba71": "Typ:",
-          "availableHostsDescription": "Hosts, auf denen dieses Projekt eingerichtet ist.",
-          "availableHostsHelp": "Projektpfade und Worktree-Einstellungen sind hostspezifisch; beim Erstellen eines Arbeitsbereichs kann jede einsatzbereite Einrichtung ausgewählt werden.",
-          "viewingHost": "Angezeigter Host",
-          "currentSetup": "Aktuell",
           "hostSetupStateReady": "Bereit",
           "hostSetupStateNotSetUp": "Nicht eingerichtet",
           "hostSetupStateSettingUp": "Wird eingerichtet",
           "hostSetupStateError": "Fehler",
           "hostSetupStateUnsupported": "Nicht unterstützt",
-          "setupPathPending": "Pfad ausstehend",
-          "openSetup": "Öffnen",
           "removeSetup": "Entfernen",
           "hostSetupBlockedVersion": "Orca-Serverversion ist inkompatibel",
           "hostSetupMissingCapability": "Orca auf diesem Host aktualisieren, um Projekte einzurichten",
@@ -10331,9 +10324,6 @@
           "creatingPendingSetup": "Wird hinzugefügt…",
           "499a437335": "Identität",
           "hostSetupCheckingCapability": "Host-Funktionen werden geprüft",
-          "hostAvailability": "Host-Verfügbarkeit",
-          "hostAvailabilityHelp": "Dieses Projekt auf einem weiteren verbundenen Host hinzufügen.",
-          "addToAnotherHost": "Auf einem weiteren Host hinzufügen",
           "addProjectHost": "Projekt auf einem Host hinzufügen",
           "addProjectHostHelp": "Auswählen, wo dieses Projekt zusätzlich verfügbar sein soll.",
           "closeHostSetup": "Schließen",
@@ -10353,7 +10343,6 @@
           "hostStateUnknown": "Unbekannt",
           "nestedHostLabel": "{{value0}} über {{value1}}",
           "hostStateWorkspaceWindowClosed": "Arbeitsbereichsfenster geschlossen",
-          "hostWorkspaceWindowClosedHelp": "Der Server ist erreichbar, aber sein Orca-Fenster ist geschlossen. Orca auf {{value0}} öffnen, um diese Einrichtung zu verwenden.",
           "externalWorktrees": "Externe Worktrees",
           "externalWorktreesDescription": "Für dieses Projekt abweichend festlegen, ob außerhalb von Orca erstellte Worktrees angezeigt werden.",
           "externalWorktreesInherited": "Globale Einstellung wird verwendet: {{value0}}",
@@ -10366,7 +10355,6 @@
           "04eebebbea": "Projekt entfernen",
           "38df44846b": "Standardbasis für Worktrees",
           "077dc18a4a": "Globale Einstellung verwenden",
-          "82733ff808": "Verfügbare Hosts",
           "5ff7788414": "Worktree-Speicherort",
           "e856e61455": "Projektsymbol"
         },
@@ -20562,6 +20550,7 @@
           "openSettings": "Artefakt-Einstellungen öffnen",
           "sharing": "Wird geteilt…",
           "sharePublicLink": "Link erstellen",
+          "shareAnyway": "Trotzdem teilen",
           "publishedDescription": "Alle mit diesem Link können die geteilte Datei ansehen.",
           "checkingLink": "Vorhandener Link wird gesucht…",
           "checkFailed": "Es konnte nicht geprüft werden, ob bereits ein Link vorhanden ist.",
@@ -21579,7 +21568,11 @@
         "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
         "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
-        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet."
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
+        "compactionTokens": "{{before}} → {{after}} Tokens",
+        "compactionTokensBefore": "von {{before}} Tokens",
+        "compactionTokensAfter": "jetzt {{after}} Tokens",
+        "idleCompaction": "Kontext im Leerlauf komprimiert"
       },
       "composer": {
         "send": "Senden",
@@ -21849,7 +21842,8 @@
         "workedFor": "{{value0}} lang gearbeitet",
         "interruptedAfter": "Nach {{value0}} unterbrochen",
         "failedAfter": "Nach {{value0}} fehlgeschlagen",
-        "toggleDetails": "Details zum Durchgang ein-/ausblenden"
+        "toggleDetails": "Details zum Durchgang ein-/ausblenden",
+        "compacting": "Kontext wird komprimiert…"
       },
       "backgroundTasks": {
         "monitoring": "Hintergrundaufgaben werden überwacht",
@@ -22238,6 +22232,11 @@
         "showLess": "Weniger anzeigen"
       },
       "visualUnavailable": "Visualisierung nicht verfügbar",
+      "visualImageNotFound": "Bild nicht gefunden",
+      "visualImageNotAnImage": "Keine Bilddatei",
+      "visualImageTooLarge": "Bild zu groß",
+      "visualImageUnavailable": "Bild nicht verfügbar",
+      "visualShareImagesLeftOut": "Einige Bilder passen nicht in die geteilte Kopie und werden als Platzhalter angezeigt: {{names}}",
       "visualLoading": "Visualisierung wird geladen",
       "visualOpenInNewTab": "In neuem Tab öffnen",
       "queuedMessages": {
@@ -23759,7 +23758,7 @@
         "composerSpellcheckSearchSpelling": "Rechtschreibprüfung",
         "composerSpellcheckSearchAutocorrect": "Autokorrektur",
         "usageLimitContinueTitle": "Chats automatisch fortsetzen, wenn ein Nutzungslimit zurückgesetzt wird",
-        "usageLimitContinueCopy": "Orca sendet „Continue where you left off.“, wenn das Limit zurückgesetzt wird. Gilt für alle Chats mit bekannter Zurücksetzungszeit.",
+        "usageLimitContinueCopy": "Orca sendet „Continue where you left off. Retry with the same models you were using, including for subagents.“, wenn das Limit zurückgesetzt wird. Gilt für alle Chats mit bekannter Zurücksetzungszeit.",
         "usageLimitContinueSearchLimit": "Nutzungslimit",
         "usageLimitContinueSearchReset": "Zurücksetzen",
         "usageLimitContinueToggleLabel": "Fortsetzen von Chats beim Zurücksetzen eines Nutzungslimits ein-/ausschalten",
@@ -28411,6 +28410,7 @@
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft"
     },
     "new": {
+      "agentAskedUnavailable": "{{bot}} hat {{agent}} angefordert. Dieser Computer kann den Agenten nicht ausführen.",
       "agentClaude": "Claude Code",
       "hostUnreachable": "{{host}} nicht erreichbar",
       "hostUpdate": "Orca auf {{host}} aktualisieren",

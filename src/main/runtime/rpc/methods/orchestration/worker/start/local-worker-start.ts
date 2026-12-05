@@ -1,4 +1,4 @@
-import { admitLocalWorkspaceWorker } from './local-worker-start-dispatch'
+import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -113,9 +113,10 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-  )
+  let resolvedWorktree: { id: string; repoId: string } | undefined =
+    await refuseUnmatchedWorkerSelector(targetLabel, () =>
+      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+    )
   const usable = { runtime, db, terminal: terminal || null, from: params.from, coordinator }
   await assertExplicitWorkerUsable({ ...usable, resolvedWorktreeId: resolvedWorktree?.id })
   await assertLocalWorktree(runtime, claudeAccount && resolvedWorktree?.id)
@@ -133,14 +134,13 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const { run, started, retained, effects } = await admitLocalWorkspaceWorker(args, {
+  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
     createsWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktree?.id,
-    resolvedWorktree,
-    creationTarget,
+    repoSelector: creationTarget?.repoSelector,
     agent,
     launchReceipt: launch.receipt
   })

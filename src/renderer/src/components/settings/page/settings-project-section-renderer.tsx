@@ -10,8 +10,10 @@ import { SettingsSection } from '../section-layout/SettingsSection'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectHostRepo,
-  getSettingsProjectRemovalScope
+  getSettingsProjectSelectedSetup
 } from '../navigation/settings-project-list'
+import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { RepositoryCheckoutsSection } from '../repository/hosts/RepositoryHostSetupsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsRenderContext } from './settings-render-context'
@@ -47,11 +49,15 @@ export function renderProjectSettingsSections(
       })}
       {model.settingsProjectList.map((settingsProject) => {
         const repoSectionId = `repo-${settingsProject.representativeRepoId}`
-        // Identity edits must follow the selected Available Hosts entry.
         const hostSelection = getSettingsEntryHostSelection(
           settingsProject,
           model.settingsProjectHostSelection,
           model.settingsProjectSetupSelection
+        )
+        const selectedSetup = getSettingsProjectSelectedSetup(
+          settingsProject.setups,
+          hostSelection.hostId,
+          hostSelection.setupId
         )
         const repo = getSettingsProjectHostRepo(
           settingsProject,
@@ -74,12 +80,22 @@ export function renderProjectSettingsSections(
               'auto.components.settings.Settings.3bf149e873',
               'Project Settings > {{value0}}',
               {
-                value0: settingsProject.checkoutLabel ?? project.displayName
+                value0: settingsProject.project.displayName
               }
             )}
             description={repo.path}
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
+            {view.isSectionMounted(repoSectionId) && !isFolderRepo(repo) && selectedSetup ? (
+              <RepositoryCheckoutsSection
+                repo={repo}
+                setups={settingsProject.setups}
+                selectedSetup={selectedSetup}
+                selectionKey={settingsProject.selectionKey}
+                removeCheckout={(setup) => model.removeProjectAllHosts([setup])}
+                searchQuery={model.settingsSearchQuery}
+              />
+            ) : null}
             {view.isSectionMounted(repoSectionId) ? (
               // Re-key by host so same-ID hosts cannot inherit drafts/effects.
               <RepositoryPane
@@ -92,14 +108,6 @@ export function renderProjectSettingsSections(
                 updateRepo={model.updateRepo}
                 removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
                 project={project}
-                selectedProjectSetupId={hostSelection.setupId}
-                settingsSelectionKey={settingsProject.selectionKey}
-                settingsEntryRepoIds={
-                  settingsProject.splitProject
-                    ? new Set(settingsProject.setups.map((setup) => setup.repoId))
-                    : undefined
-                }
-                removalScope={getSettingsProjectRemovalScope(settingsProject)}
                 removalSetups={settingsProject.setups}
                 isLocalWindowsProject={
                   getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&

@@ -11,10 +11,7 @@ import {
   SshHostNotServedError,
   SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE
 } from '../../../providers/ssh-host-not-served-error'
-import {
-  resolveWorktreeRemovalMetadata,
-  type ResolvedWorktreeRemovalOwner
-} from '../../../workspaces/removal/worktree-removal-repo-owner'
+import { resolveWorktreeRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   authorizeUnregisteredWindowsRemoval,
   nativeWindowsMarkerMissing,
@@ -51,8 +48,7 @@ export async function executeWorktreeRemoval(
   repo: Repo,
   repoId: string,
   worktreePath: string,
-  removalHostId: ExecutionHostId,
-  owner?: ResolvedWorktreeRemovalOwner
+  removalHostId: ExecutionHostId
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
   if (isFolderRepo(repo)) {
@@ -67,13 +63,7 @@ export async function executeWorktreeRemoval(
   const registeredWorktrees = hasLocalWorktreeGitOptions
     ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
     : await listGitWorktreesStrict(repo.path)
-  const removedMeta = resolveWorktreeRemovalMetadata(
-    store,
-    repoId,
-    args.worktreeId,
-    removalHostId,
-    owner?.ownerCount
-  )
+  const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
   const removedPushTarget = removedMeta?.pushTarget
   const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
     repo.path,
@@ -93,7 +83,7 @@ export async function executeWorktreeRemoval(
       worktreePath,
       registeredWorktrees,
       localWorktreeGitOptions,
-      () => retryFailedLocalWorktreeRemoval(context, args, removalHostId, owner),
+      () => retryFailedLocalWorktreeRemoval(context, args, removalHostId),
       args.force
     )
   ) {

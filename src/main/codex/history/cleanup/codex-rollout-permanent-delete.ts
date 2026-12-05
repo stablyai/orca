@@ -69,8 +69,10 @@ async function deleteRollout(
   target: RolloutTarget,
   ctx: DeleteRolloutContext
 ): Promise<DeleteOutcome> {
+  ctx.signal?.throwIfAborted()
   const release = await holdCodexRolloutForDeletion(target.filePath)
   try {
+    ctx.signal?.throwIfAborted()
     const listed = await ctx.listHomes()
     const { homes } = listed
     const stem = rolloutStem(homes, target.filePath)
@@ -143,23 +145,20 @@ async function deleteRollout(
       return 'done'
     }
     const removed: NameState[] = []
-    let outcome: Awaited<ReturnType<typeof unlinkVerifiedRolloutNames>>['outcome']
-    try {
-      const unlinked = await unlinkVerifiedRolloutNames({
-        found,
-        versions,
-        protectedRoots,
-        isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
-        ...unlinkGuard,
-        onRemoved: (state) => {
-          removed.push(state)
-          ctx.deletedPaths.push(state.path)
-        }
-      })
-      outcome = unlinked.outcome
-    } finally {
+    const { outcome } = await unlinkVerifiedRolloutNames({
+      found,
+      versions,
+      protectedRoots,
+      isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
+      ...unlinkGuard,
+      signal: ctx.signal,
+      onRemoved: (state) => {
+        removed.push(state)
+        ctx.deletedPaths.push(state.path)
+      }
+    }).finally(() => {
       ctx.result.freedBytes += freedBytesOf(removed)
-    }
+    })
     if (typeof outcome === 'object') {
       return outcome
     }
