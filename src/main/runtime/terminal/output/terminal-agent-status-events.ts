@@ -20,6 +20,8 @@ export type RuntimeTerminalAgentStatusEvent = {
   removesProgramStatusRow?: true
   /** A repeat of the program's live report that renews its row's freshness lease. */
   renewsProgramStatusLease?: true
+  /** The lease tick settled a child hold that no child refreshed in time. */
+  lapsesProgramStatusChildHold?: true
 }
 
 /** A pane's OSC 7501 facet changed. `facet: null` means the program's root record is gone. */

@@ -1,3 +1,6 @@
+import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
 import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
 import {
   persistClientHostedBrowserPages,
@@ -45,7 +48,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   abstract stopTerminalsForWorktree(
     worktreeSelector: string,
-    options?: WorktreeTerminalStopOptions
+    options: WorktreeTerminalStopOptions
   ): Promise<{ stopped: number }>
 
   protected abstract setWorkspaceSessionForWorktree(
@@ -105,7 +108,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
           return !ownerRepoId || liveRepoIds.has(ownerRepoId)
         }
       })
-      for (const page of registry.listPages()) {
+      for (const page of registry.everyPage()) {
         this.persistedClientHostedBrowserWorktreeIds.add(page.workspaceId)
       }
     } catch (error) {
@@ -113,25 +116,44 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     }
   }
 
-  /** Skip session reads for workspaces without client pages on this hot terminal/editor-change seam. */
+  /** Skip session reads for workspaces without client pages on this hot terminal/editor-change seam.
+   *  A Home saves its teammates' own workspaces' pages too, each in their partition. */
   protected persistClientHostedBrowserPagesForWorktree(worktreeId: string): void {
     const registry = getRuntimeBrowserPageRegistry(this)
-    const hasPages = registry.listPages(worktreeId).length > 0
-    if (!hasPages && !this.persistedClientHostedBrowserWorktreeIds.has(worktreeId)) {
+    const lists = new Set([worktreeId])
+    for (const id of [
+      ...this.persistedClientHostedBrowserWorktreeIds,
+      ...registry.everyPage().map((page) => page.workspaceId)
+    ]) {
+      if (toWireWorkspaceId(id) === worktreeId) {
+        lists.add(id)
+      }
+    }
+    for (const list of lists) {
+      this.persistClientHostedBrowserPagesOfList(list, registry.pagesOf(list))
+    }
+  }
+
+  private persistClientHostedBrowserPagesOfList(
+    list: string,
+    pages: readonly RuntimeBrowserClientPage[]
+  ): void {
+    const hasPages = pages.length > 0
+    if (!hasPages && !this.persistedClientHostedBrowserWorktreeIds.has(list)) {
       return
     }
     if (hasPages) {
-      this.persistedClientHostedBrowserWorktreeIds.add(worktreeId)
+      this.persistedClientHostedBrowserWorktreeIds.add(list)
     } else {
-      this.persistedClientHostedBrowserWorktreeIds.delete(worktreeId)
+      this.persistedClientHostedBrowserWorktreeIds.delete(list)
     }
     persistClientHostedBrowserPages(
       {
         getWorkspaceSession: (id) => this.getWorkspaceSessionForWorktree(id),
         setWorkspaceSession: (id, session) => this.setWorkspaceSessionForWorktree(id, session)
       },
-      registry,
-      worktreeId
+      pages,
+      list
     )
   }
 
@@ -140,7 +162,8 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     for (const repo of this.store?.getRepos?.() ?? []) {
       hostIds.add(getRepoExecutionHostId(repo))
     }
-    return [...hostIds].flatMap((hostId) => {
+    // The teammates' partition saves their own workspaces' pages.
+    return [...hostIds, TEAMMATE_HOMES_SESSION_PARTITION].flatMap((hostId) => {
       const session = this.store?.getWorkspaceSession?.(hostId)
       return session ? [session] : []
     })

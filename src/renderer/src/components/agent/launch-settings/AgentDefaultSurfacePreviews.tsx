@@ -9,10 +9,7 @@ import {
 } from '@/components/feature-tips/chat-ui-here-feature-tip-demo'
 import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
 import { nativeChatToolRowVerb } from '@/components/native-chat/tools/lines/native-chat-tool-line-label'
-import {
-  ACTIVE_TAB_INDICATOR_CLASSES,
-  getTabRootStateClasses
-} from '@/components/tab-bar/strip/drop-indicator'
+import { getTabRootStateClasses } from '@/components/tab-bar/strip/drop-indicator'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -46,10 +43,10 @@ function MiniWindow({
         className
       )}
     >
-      <div className="flex h-7 shrink-0 items-stretch border-b border-border bg-card">
+      <div className="flex h-7 shrink-0 items-center border-b border-strip-border bg-tab-bar px-tab-strip-inset">
         <span
           className={cn(
-            'relative flex max-w-[150px] min-w-0 shrink-0 items-center border-r border-border pr-1.5 pl-3 text-[10.5px]',
+            'relative flex h-[calc(var(--pill-height)_-_4px)] max-w-[150px] min-w-0 shrink-0 items-center px-2 text-[10.5px]',
             getTabRootStateClasses(true)
           )}
         >
@@ -58,9 +55,8 @@ function MiniWindow({
           </span>
           <span className="mr-1.5 min-w-0 truncate">{title}</span>
           <X className="size-2.5 shrink-0 text-muted-foreground" />
-          <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />
         </span>
-        <span className="ml-1.5 flex size-6 items-center justify-center self-center text-muted-foreground">
+        <span className="ml-1 flex size-5 items-center justify-center self-center text-muted-foreground">
           <Plus className="size-3" />
         </span>
       </div>
@@ -191,8 +187,6 @@ export function TerminalSurfacePreview({ settings }: { settings: GlobalSettings 
       settings.terminalThemeDark,
       settings.terminalThemeLight,
       settings.terminalUseSeparateLightTheme,
-      settings.terminalDividerColorDark,
-      settings.terminalDividerColorLight,
       customThemes,
       pluginPalettes,
       colorOverrides,

@@ -9,6 +9,7 @@ import {
   getOptionalNumberFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { getFlagOrStdinPayload } from '../arguments/flag-or-stdin-payload'
@@ -86,8 +87,7 @@ export function getComputerClickActionFlags(flags: Map<string, string | boolean>
   mouseButton?: string
   modifiers?: string
 } {
-  const rawModifiers = flags.get('modifiers')
-  const modifiers = typeof rawModifiers === 'string' ? rawModifiers : undefined
+  const modifiers = getOptionalStringFlagAllowingEmpty(flags, 'modifiers')
   const result = {
     elementIndex: getOptionalNonNegativeIntegerFlag(flags, 'element-index'),
     x: getOptionalNumberFlag(flags, 'x'),
