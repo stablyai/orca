@@ -63,7 +63,8 @@ export function TaskPageGitHubRows({
     githubTaskGridClass,
     ensurePRChecksLoaded,
     handleUseWorkItem,
-    handleOpenOrUseGitHubWorkItem
+    handleOpenOrUseGitHubWorkItem,
+    applyPRFilterChange
   } = model
   return (
     <div className="divide-y divide-border/40">
@@ -197,12 +198,32 @@ export function TaskPageGitHubRows({
                     </span>
                   ) : null}
                   {item.labels.slice(0, 3).map((label) => (
-                    <span
+                    <button
                       key={label}
-                      className="rounded-full border border-border/40 bg-muted/30 px-1.5 py-0 text-[10px] text-muted-foreground"
+                      type="button"
+                      aria-label={t(
+                        'auto.components.TaskPage.filterByLabel',
+                        'Filter by label {{label}}',
+                        {
+                          label
+                        }
+                      )}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        applyPRFilterChange({
+                          selection: { qualifier: 'labels', value: label, selected: true }
+                        })
+                      }}
+                      onKeyDown={(event) => {
+                        // Why: the row opens the issue on Enter/Space; keep those keys on the chip.
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.stopPropagation()
+                        }
+                      }}
+                      className="rounded-full border border-border/40 bg-muted/30 px-1.5 py-0 text-3xs text-muted-foreground transition-colors hover:border-border hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       {label}
-                    </span>
+                    </button>
                   ))}
                 </div>
               </div>

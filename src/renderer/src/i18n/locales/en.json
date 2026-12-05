@@ -5080,6 +5080,7 @@
         "draftPullRequestNumber": "Draft pull request #{{number}}",
         "pullRequestNumber": "Pull request #{{number}}",
         "issueNumber": "Issue #{{number}}",
+        "filterByLabel": "Filter by label {{label}}",
         "loadGitHubWorkFailed": "Failed to load GitHub work.",
         "gitlabViewIssues": "Issues",
         "gitlabViewMrs": "MRs",
