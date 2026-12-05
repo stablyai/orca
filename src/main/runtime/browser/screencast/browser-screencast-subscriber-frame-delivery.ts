@@ -14,6 +14,9 @@ export function deliverScreencastSubscriberFrame(
   subscriber: ActiveBrowserScreencastSubscriber,
   bytes: Uint8Array<ArrayBufferLike>
 ): void {
+  if (dropWithheldFrame(subscriber, bytes)) {
+    return
+  }
   // Held for credit, not refused: the viewer's ack or the stall probe sends the newest held frame.
   if (subscriber.frameCredit && !subscriber.frameCredit.credit.canSend()) {
     subscriber.pendingFrame = bytes
@@ -69,7 +72,25 @@ function sendSubscriberFrame(
   return outcome
 }
 
+/**
+ * Dropped, not held: a frame drawn while a filled password blocks the page must never reach an
+ * agent, not even after the page moves on. After a block, frames wait for one captured after it.
+ */
+function dropWithheldFrame(
+  subscriber: ActiveBrowserScreencastSubscriber,
+  bytes: Uint8Array<ArrayBufferLike> | null
+): boolean {
+  if (!bytes || !subscriber.withholdFrames?.(bytes)) {
+    return false
+  }
+  subscriber.pendingFrame = null
+  return true
+}
+
 function retryPendingFrame(subscriber: ActiveBrowserScreencastSubscriber): void {
+  if (dropWithheldFrame(subscriber, subscriber.pendingFrame)) {
+    return
+  }
   const bytes = subscriber.pendingFrame
   if (!bytes || (subscriber.frameCredit && !subscriber.frameCredit.credit.canSend())) {
     return

@@ -34,6 +34,7 @@ import type {
 } from './browser-screencast-contracts'
 import { BrowserScreencastGuestReplacements } from './browser-screencast-guest-replacement'
 import { holdScreencastWindowHost } from './browser-screencast-window-host'
+import { browserScreencastPasswordGate } from './browser-screencast-password-gate'
 import { watchScreencastViewerPageEvents } from './browser-screencast-viewer-page-events'
 import { startScreencastViewerEvents } from './browser-screencast-viewer-events'
 import {
@@ -81,6 +82,8 @@ export class RuntimeBrowserScreencasts {
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
+      // The caller is an agent's CLI, not a person's viewer.
+      agent?: boolean
     }
   ): Promise<BrowserScreencastStartResult> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {
@@ -99,10 +102,8 @@ export class RuntimeBrowserScreencasts {
     const subscriptionId = mintBrowserScreencastSubscriptionId(browserPageId, randomUUID())
     const viewport = normalizeScreencastViewport(params)
     const budget = normalizeScreencastFrameBudget(params)
-    let resolveSubscriberDone!: () => void
-    const subscriberDone = new Promise<void>((resolve) => {
-      resolveSubscriberDone = resolve
-    })
+    const { promise: subscriberDone, resolve: resolveSubscriberDone } =
+      Promise.withResolvers<void>()
     let createdPageStream = false
     await this.guestSwaps.settle(browserPageId)
     let active = this.activeScreencastsByPageId.get(browserPageId)
@@ -111,6 +112,9 @@ export class RuntimeBrowserScreencasts {
       target.worktreeId,
       browserPageId
     )
+    // A guest swap ends this stream; a viewer that comes back subscribes to the new guest.
+    const requestCleanFrame = () => this.emitCleanFrame(browserPageId)
+    const withholdFrames = browserScreencastPasswordGate(guest.id, stream.agent, requestCleanFrame)
     if (!active) {
       createdPageStream = true
       const subscribers = new Map<string, ActiveBrowserScreencastSubscriber>()
@@ -206,7 +210,8 @@ export class RuntimeBrowserScreencasts {
       pointerEvents: params.pointerEvents === 1,
       contextMenus: params.contextMenus === 1,
       stopViewerEvents: null,
-      stopBinaryControl: null
+      stopBinaryControl: null,
+      ...(withholdFrames ? { withholdFrames } : {})
     }
     if (params.frameAck === 1) {
       const credit = createBrowserScreencastFrameCredit({
