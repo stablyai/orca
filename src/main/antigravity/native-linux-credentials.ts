@@ -35,14 +35,22 @@ async function run(
   program: 'gdbus' | 'secret-tool',
   args: string[],
   input?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  beforeSpawn?: () => void
 ) {
+  let env: NodeJS.ProcessEnv
+  try {
+    env = await secretServiceProcessEnvironment()
+  } catch {
+    throw new Error('The Antigravity Linux keyring could not be accessed.')
+  }
+  beforeSpawn?.()
   try {
     return await runProcess({
       program,
       args,
       input,
-      env: await secretServiceProcessEnvironment(),
+      env,
       timeoutMs: 10_000,
       maxOutputBytes: 64 * 1024,
       signal
@@ -203,12 +211,13 @@ export async function writeAntigravityLinuxCredential(
   if (!collection) {
     throw new Error('The Antigravity Linux keyring is unavailable.')
   }
-  beforeWrite?.()
   // Same attributes and collection as go-keyring, so the store replaces agy's item in place.
   const result = await run(
     'secret-tool',
     ['store', `--collection=${collection}`, `--label=${ITEM_LABEL}`, ...ITEM_ATTRIBUTES],
-    contents
+    contents,
+    undefined,
+    beforeWrite
   )
   if (result.code !== 0 || result.timedOut || result.signal || result.outputTruncated) {
     throw new Error('The Antigravity Linux keyring could not be updated.')
