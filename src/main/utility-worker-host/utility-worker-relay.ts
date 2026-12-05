@@ -50,7 +50,8 @@ export function createUtilityWorkerRelay(options?: {
 }) {
   const workers = new Map<number, Worker>()
   const ports = new Map<number, UtilityWorkerRelayPort>()
-  let stopping = false
+  let isStopping = false
+  let stopping: Promise<void> | undefined
   const send = (port: UtilityWorkerRelayPort, event: UtilityWorkerPortEvent): void =>
     port.postMessage(event)
   const relay = (id: number, bytes: Uint8Array, seq?: number): void => {
@@ -91,7 +92,7 @@ export function createUtilityWorkerRelay(options?: {
     ack: (seq: number): void => budget.ack(seq),
     ackBatch: (seqs: readonly number[]): void => budget.ackBatch(seqs),
     host(request: UtilityWorkerSpawnRequest, port: UtilityWorkerRelayPort): void {
-      if (stopping) {
+      if (isStopping) {
         send(port, {
           type: 'error',
           error: { name: 'Error', message: 'Worker relay is stopping.' }
@@ -146,33 +147,39 @@ export function createUtilityWorkerRelay(options?: {
         if (ports.delete(id)) {
           budget.release(id)
         }
-        if (!stopping) {
+        if (!isStopping) {
           void worker.terminate()
         }
       })
       port.start()
     },
-    async stopAll(timeoutMs = 2_000): Promise<void> {
-      stopping = true
-      const live = Array.from(workers.values())
-      workers.clear()
-      for (const [id, port] of Array.from(ports.entries())) {
-        ports.delete(id)
-        budget.release(id)
-        port.close()
-      }
-      if (live.length === 0) {
-        return
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined
-      await Promise.race([
-        Promise.allSettled(live.map((worker) => worker.terminate())),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, timeoutMs)
-          timer.unref?.()
-        })
-      ])
-      clearTimeout(timer)
+    stopAll(timeoutMs = 2_000): Promise<void> {
+      isStopping = true
+      stopping ??= (async () => {
+        const live = Array.from(workers.values())
+        workers.clear()
+        if (live.length > 0) {
+          options?.onWorkersChanged?.()
+        }
+        for (const [id, port] of Array.from(ports.entries())) {
+          ports.delete(id)
+          budget.release(id)
+          port.close()
+        }
+        if (live.length === 0) {
+          return
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([
+          Promise.allSettled(live.map((worker) => worker.terminate())),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, timeoutMs)
+            timer.unref?.()
+          })
+        ])
+        clearTimeout(timer)
+      })()
+      return stopping
     }
   }
 }

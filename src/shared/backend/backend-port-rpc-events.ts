@@ -131,7 +131,7 @@ export class BackendPortRpcEvents {
         await pending
       } catch (error) {
         set.delete(listener)
-        if (set.size === 0) {
+        if (set.size === 0 && this.listeners.get(key) === set) {
           this.listeners.delete(key)
         }
         throw error
@@ -153,6 +153,7 @@ export class BackendPortRpcEvents {
       return
     }
     this.listeners.delete(key)
+    this.subscribing.delete(key)
     this.lastSeq.delete(key)
     if (!this.isClosed()) {
       void this.call(`${channel}.unsubscribe`, { event }).catch(() => {})
@@ -192,8 +193,8 @@ export class BackendPortRpcEvents {
     if (
       !message ||
       typeof message !== 'object' ||
-      !('event' in message) ||
-      !('channel' in message)
+      !Object.hasOwn(message, 'event') ||
+      !Object.hasOwn(message, 'channel')
     ) {
       return false
     }

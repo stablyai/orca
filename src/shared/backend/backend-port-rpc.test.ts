@@ -267,4 +267,43 @@ describe('BackendPortRpc', () => {
     })
     server.close()
   })
+
+  it('resubscribes cleanly when unsubscribe runs while an earlier subscribe RPC is still in flight', async () => {
+    const [clientPort, serverPort] = createLinkedPorts()
+    const calls: string[] = []
+    let releaseFirstSubscribe: (() => void) | undefined
+    const server = new BackendPortRpc(serverPort, 'inc-1', async (method) => {
+      calls.push(method)
+      if (calls.length === 1 && method === 'catalog.subscribe') {
+        await new Promise<void>((resolve) => {
+          releaseFirstSubscribe = resolve
+        })
+      }
+      return null
+    })
+    const client = new BackendPortRpc(clientPort, 'desktop', async () => null, undefined, 'inc-1')
+
+    const fnA = vi.fn()
+    const subA = client.subscribe('catalog', 'changed', fnA)
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(calls).toEqual(['catalog.subscribe'])
+
+    // Unsubscribe A while its subscribe RPC is still in flight, then subscribe B immediately.
+    client.unsubscribe('catalog', 'changed', fnA)
+    const seenB: unknown[] = []
+    const subB = client.subscribe('catalog', 'changed', (data) => seenB.push(data))
+    releaseFirstSubscribe?.()
+    const [unsubA, unsubB] = await Promise.all([subA, subB])
+    expect(calls).toEqual(['catalog.subscribe', 'catalog.unsubscribe', 'catalog.subscribe'])
+
+    server.emitEvent('catalog', 'changed', { rev: 1 })
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(fnA).not.toHaveBeenCalled()
+    expect(seenB).toEqual([{ rev: 1 }])
+
+    unsubA()
+    unsubB()
+    client.close()
+    server.close()
+  })
 })
