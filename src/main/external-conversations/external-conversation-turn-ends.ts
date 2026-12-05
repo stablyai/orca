@@ -4,7 +4,7 @@ import { answersThroughOutbox } from '../../shared/agent-session/journal/journal
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { ChatNews } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
-import { connectorFailure, pausedBeforeAgent } from './external-conversation-failure'
+import { connectorFailure } from './external-conversation-failure'
 import type { SlackMirrorTurn } from './slack-mirror'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type {
@@ -61,7 +61,7 @@ export function endAdoptedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       origin: 'local',
-      ...(failed ? { failure: connectorFailure(turn.failure, end.agent) } : {})
+      ...(failed ? { failure: connectorFailure(endFailure(end, turn), end.agent) } : {})
     })
   })
 }
@@ -144,13 +144,7 @@ export async function endRepliedTurn(
   // A send paused before it reached the agent ran no turn, and its rows closed not_found in its
   // rejection's transaction: it ends nothing the thread was told of, such as a turn it was steered
   // into, and never puts its failure on a turn end.
-  if (
-    end.news.outcome === 'failure' &&
-    turn.failure &&
-    pausedBeforeAgent({ rejection: turn.failure }) &&
-    answersThroughOutbox(link.source) &&
-    stampsName(turn, link)
-  ) {
+  if (end.news.pausedBeforeAgent && answersThroughOutbox(link.source) && stampsName(turn, link)) {
     end.leave.settle()
     return 'told'
   }
@@ -239,12 +233,18 @@ export function legacyTurnWords(
 }
 
 /** A failed turn's reason, as its end carries it. */
+/** Why the ended request failed: its completion's own fact, else (an older host) the latest in its
+ *  window, which a later refused steer could otherwise be. */
+function endFailure(end: Pick<ChatTurnEnd, 'news'>, turn: EndedChatTurn) {
+  return end.news.failure ?? turn.failure
+}
+
 export function turnFailure(
   end: ChatTurnEnd,
   turn: EndedChatTurn
 ): { failure?: ReturnType<typeof connectorFailure> } {
   return end.news.outcome === 'failure'
-    ? { failure: connectorFailure(turn.failure, end.agent) }
+    ? { failure: connectorFailure(endFailure(end, turn), end.agent) }
     : {}
 }
 

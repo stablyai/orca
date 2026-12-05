@@ -5,6 +5,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
+import { journalSqlPausedWithinTurn } from './journal-sql-paused-steer'
 import { usageLimitStopWithdrawal } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   orcaStopCauseOfRow,
@@ -78,6 +79,9 @@ function latestCutTurn(
     ({ item }) =>
       isStructuredAgentSessionNonRequestRow(item, commands) ||
       returnedToCard(state, item) ||
+      (item.body.kind === 'message' &&
+        item.body.role === 'user' &&
+        journalSqlPausedWithinTurn(state, floor, state.inputForItem(item.itemId))) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )

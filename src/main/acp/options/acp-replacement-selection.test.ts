@@ -12,6 +12,7 @@ import { completeAcpHandshakeLink } from './acp-resume-cursor-sync'
 import { writeAcpSessionOption } from './acp-session-option-write'
 import {
   confirmReplacementSelection,
+  replacementEffortPause,
   noteReplacementPick,
   settleReplacementDispatch
 } from './acp-replacement-selection'
@@ -555,5 +556,33 @@ describe('self-review', () => {
         owed ? { model: 'gemini-4-neon' } : undefined
       )
     }
+  })
+})
+
+describe('code review C4: an effort the new sign-in lacks, with nothing owed (B2)', () => {
+  const MEDIUM_ONLY = {
+    families: ['gemini-4-neon', 'gemini-3.1-pro'],
+    efforts: ['low', 'medium'],
+    model: 'gemini-4-neon',
+    effort: 'medium'
+  }
+
+  it('judges an effort-only send on the running model, and its Retry pauses again until a pick', async () => {
+    const chat = replacedSession(MEDIUM_ONLY)
+    expect(await pauseOf(chat.send({ effort: 'high' }))).toMatchObject({
+      selection: { which: 'effort', model: 'Gemini 4 Neon', effort: 'High' }
+    })
+    expect(chat.writes).toEqual([])
+    // The card keeps no effort: its Retry sends none, and the owed effort still pauses it.
+    expect(await pauseOf(chat.send(undefined))).toMatchObject({ selection: { which: 'effort' } })
+    chat.pick('effort', 'low')
+    await chat.send(undefined)
+    expect(chat.writes).toContain('thought_level=low')
+  })
+
+  it('keeps an intent when an effort refusal pauses with nothing owed', () => {
+    const chat = replacedSession(MEDIUM_ONLY)
+    replacementEffortPause(chat.session, 'high')
+    expect(chat.options.intendedModel).toEqual({ model: 'gemini-4-neon', effort: 'high' })
   })
 })

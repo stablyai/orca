@@ -81,7 +81,10 @@ function replacementIntentFor(
   }
   const owed = options.intendedModel ?? options.replacementIntent
   if (!owed) {
-    return undefined
+    // An effort alone is judged on the model running now, so one the new sign-in lacks pauses
+    // rather than being skipped for whatever effort the agent has.
+    const running = options.read().current.model
+    return requested?.effort && running ? { model: running, effort: requested.effort } : undefined
   }
   const effort = requested?.effort ?? owed.effort
   return { model: owed.model, ...(effort ? { effort } : {}) }
@@ -180,8 +183,11 @@ export function replacementEffortPause(
   const listed = session.options.read().models
   const current = session.options.read().current.model
   const model = send?.label ?? listed.find(({ id }) => id === current)?.label ?? current ?? effort
-  if (send) {
-    keepIntent(session, send.intent)
+  // Owed until a pick or a confirmed send, so a Retry (its card keeps no effort) pauses again
+  // instead of running whatever effort the agent has now.
+  const owed = send?.intent ?? (current ? { model: current, effort } : undefined)
+  if (owed) {
+    keepIntent(session, owed)
   }
   return replacementSelectionPause('effort', model, effortLabelOf(listed, undefined, effort))
 }

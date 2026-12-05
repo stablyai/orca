@@ -8,10 +8,16 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
-import { chatPaneKey, watchChatNews, type ConversationChatHost } from './external-conversation-chat'
+import {
+  chatPaneKey,
+  watchChatNews,
+  type ConversationChat,
+  type ConversationChatHost
+} from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
+import { pausedBeforeAgent } from './external-conversation-failure'
 
 /** A native chat a conversation links to; chats run only on this host. */
 export type LinkableChat = {
@@ -86,6 +92,31 @@ export class ChatDeliveries {
       // Unwatched, a held end isn't taken: the watch that comes back hears that turn's end.
       false
     )
+  }
+
+  /**
+   * A send ACKed while pending that the pause had already refused (its end came before this mark):
+   * it ran no turn, so the chat keeps no mark or admission a later local turn would answer under.
+   * A send still pending here is refused later, and its own end takes the mark then.
+   */
+  private async dropIfPaused(
+    host: Pick<ConversationChat, 'journalReads'>,
+    sessionId: string,
+    clientMessageId: string,
+    unadmit: () => void
+  ): Promise<void> {
+    const send = await host
+      .journalReads(sessionId)
+      .then((reads) => reads.submission(clientMessageId))
+      .catch(() => undefined)
+    if (
+      send?.dispatchState === 'rejected' &&
+      pausedBeforeAgent(send) &&
+      !this.sending.get(sessionId)?.size
+    ) {
+      this.delivered.delete(sessionId)
+      unadmit()
+    }
   }
 
   /** A watch hears turn ends again, or the seam is gone. */
@@ -208,7 +239,8 @@ export class ChatDeliveries {
         sent = undefined
       }
     }
-    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
+    const host = (await chats?.ensure()) ?? null
+    const outcome = await deliverToChat(host, chatLink(key, chat), {
       ...delivery,
       admitted
     }).finally(() => {
@@ -218,7 +250,7 @@ export class ChatDeliveries {
       }
     })
     const ranNoTurn = 'ranNoTurn' in outcome
-    const ack: Delivery = ranNoTurn ? { outcome: 'accepted' } : outcome
+    const ack: Delivery = ranNoTurn || 'pendingSend' in outcome ? { outcome: 'accepted' } : outcome
     if (!current()) {
       return ack
     }
@@ -232,6 +264,14 @@ export class ChatDeliveries {
     // Marked first, so a turn the link joins is the delivery's.
     this.delivered.add(chat.sessionId)
     this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
+    if ('pendingSend' in outcome && host) {
+      const admittedHere = sent
+      void this.dropIfPaused(host, chat.sessionId, outcome.pendingSend, () => {
+        if (admittedHere && current()) {
+          this.unadmit(chat.sessionId, admittedHere)
+        }
+      })
+    }
     return ack
   }
 }

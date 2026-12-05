@@ -22,6 +22,7 @@ import {
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { codexBrowserCompletionTitle } from '../../../shared/agent-session/journal/codex-browser-completion'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { journalSqlPausedWithinTurn } from './journal-sql-paused-steer'
 import {
   compareJournalStatusPositions,
   type JournalStatusItem,
@@ -102,7 +103,7 @@ export function readJournalSqlRequestStatus(
     const current =
       submission && (!floor || (submission.acceptedSequence ?? 0) > floor) ? submission : undefined
     const displayed = state.displayed(item.itemId)
-    if (!displayed) {
+    if (!displayed || journalSqlPausedWithinTurn(state, floor, current)) {
       continue
     }
     const candidate = structuredAgentSessionRequestFromItem(

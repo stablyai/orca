@@ -31,7 +31,11 @@ afterEach(async () => {
   }
 })
 
-function configFor(currentValue: string, models: readonly string[]) {
+function configFor(
+  currentValue: string,
+  models: readonly string[],
+  effort?: { current: string; values: readonly string[] }
+) {
   return [
     {
       id: 'mode',
@@ -48,7 +52,19 @@ function configFor(currentValue: string, models: readonly string[]) {
       type: 'select' as const,
       currentValue,
       options: models.map((value) => ({ value, name: value }))
-    }
+    },
+    ...(effort
+      ? [
+          {
+            id: 'thought_level',
+            category: 'thought_level',
+            name: 'Effort',
+            type: 'select' as const,
+            currentValue: effort.current,
+            options: effort.values.map((value) => ({ value, name: value }))
+          }
+        ]
+      : [])
   ]
 }
 
@@ -60,6 +76,8 @@ type Reopen = {
   ignoresModelWrites?: boolean
   /** The agent refuses a model write in its own words. */
   refusesModelWrites?: boolean
+  /** The efforts each reopened agent offers, the first one running; agent 0 offered these plus high. */
+  efforts?: readonly string[]
 }
 
 /** Agent 0 opens the chat on Neon; every later agent reopens it on a replaced backend listing `later`. */
@@ -133,6 +151,14 @@ async function chatReplacedOnto(later: readonly string[], reopen: Reopen = {}) {
       // Agent 0 runs Neon; a replaced backend starts on its own default, Pro.
       const listed = index === 0 ? [NEON, PRO] : later
       let current = index === 0 ? NEON : PRO
+      const efforts = reopen.efforts && (index === 0 ? [...reopen.efforts, 'high'] : reopen.efforts)
+      let effortNow = index === 0 ? 'high' : reopen.efforts?.[0]
+      const config = () =>
+        configFor(
+          current,
+          listed,
+          efforts && effortNow ? { current: effortNow, values: efforts } : undefined
+        )
       agent.on('initialize', (req) =>
         agent.reply(req, {
           protocolVersion: 1,
@@ -144,12 +170,10 @@ async function chatReplacedOnto(later: readonly string[], reopen: Reopen = {}) {
       agent.on('session/new', (frame) =>
         agent.reply(frame, {
           sessionId: index === 0 ? SESSION : `${SESSION}-${index}`,
-          configOptions: configFor(current, listed)
+          configOptions: config()
         })
       )
-      agent.on('session/resume', (frame) =>
-        agent.reply(frame, { configOptions: configFor(current, listed) })
-      )
+      agent.on('session/resume', (frame) => agent.reply(frame, { configOptions: config() }))
       agent.on('session/set_config_option', (frame) => {
         const { params } = frame
         const write = typeof params === 'object' && params !== null ? params : {}
@@ -164,6 +188,9 @@ async function chatReplacedOnto(later: readonly string[], reopen: Reopen = {}) {
           })
           return
         }
+        if ('configId' in write && write.configId === 'thought_level' && 'value' in write) {
+          effortNow = String(write.value)
+        }
         if (
           'configId' in write &&
           write.configId === 'model' &&
@@ -172,7 +199,7 @@ async function chatReplacedOnto(later: readonly string[], reopen: Reopen = {}) {
         ) {
           current = String(write.value)
         }
-        agent.reply(frame, { configOptions: configFor(current, listed) })
+        agent.reply(frame, { configOptions: config() })
       })
       agents.push(agent)
       return new FakeAcpChild(input, options, agent)
@@ -208,8 +235,11 @@ async function chatReplacedOnto(later: readonly string[], reopen: Reopen = {}) {
     agents.forEach((agent) => agent.close())
   })
   const fence = () => rig!.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
-  const send = (text: string, model?: string) =>
-    rig!.send(text, undefined, { carried: model ? { model } : {}, fence: fence() })
+  const send = (text: string, model?: string, effort?: string) =>
+    rig!.send(text, undefined, {
+      carried: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) },
+      fence: fence()
+    })
   const prompts = (agent: AcpScriptedAgent) =>
     agent.frames.filter((frame) => frame.method === PROMPT)
 
@@ -369,5 +399,64 @@ describe('a chat Orca replaces after its Antigravity sign-in changed, through th
       })
     })
     expect(chat.prompts(chat.agents[1]!)).toHaveLength(0)
+  })
+})
+
+describe('an effort the new sign-in lacks, on a chat that owes nothing (B2)', () => {
+  it('pauses an effort-only send, and its Retry pauses again until a pick', async () => {
+    const chat = await chatReplacedOnto([NEON, PRO], {
+      replacing: true,
+      efforts: ['low', 'medium']
+    })
+    const reopened = () => chat.agents[1]!
+    // Settled on the replaced backend: the owed Neon is written back and the send runs, so nothing
+    // is owed. (Each send also carries the chat's saved model, from its record.)
+    const settled = chat.send('Continue.')
+    await vi.waitFor(() => expect(chat.prompts(reopened())).toHaveLength(1))
+    reopened().reply(chat.prompts(reopened())[0]!, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.rig.submission(settled.id)).toMatchObject({ dispatchState: 'accepted' })
+    })
+    await eventually(async () => expect(chat.owed()).toBeUndefined())
+    // The chat's effort, which the new sign-in does not offer for Neon.
+    const paused = chat.send('Make it thorough.', undefined, 'high')
+    await eventually(async () => {
+      expect(await chat.rig.submission(paused.id)).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: {
+          kind: 'selectionUnavailableAfterSignInChange',
+          selection: { which: 'effort', effort: 'High' }
+        }
+      })
+    })
+    expect(chat.prompts(reopened())).toHaveLength(1)
+    await eventually(async () => expect(chat.owed()).toMatchObject({ model: NEON, effort: 'high' }))
+    // Retry without a pick: the card kept no effort, and it still pauses instead of running medium.
+    const retried = await chat.rig.sendNow(paused.id)
+    const retryId = retried.ok ? retried.value.clientMessageId : ''
+    await eventually(async () => {
+      expect(await chat.rig.submission(retryId)).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: { kind: 'selectionUnavailableAfterSignInChange', selection: { which: 'effort' } }
+      })
+    })
+    const { journal } = await chat.rig.host.conversation(HOST_TEST_SESSION)
+    await eventually(async () => {
+      const returned = await journal.queuedMessages.returned()
+      expect(returned.map(({ card }) => card.messageId)).toContain(paused.id)
+      expect(
+        returned.find(({ card }) => card.messageId === paused.id)?.card.returnedRejection?.kind
+      ).toBe('selectionUnavailableAfterSignInChange')
+    })
+    expect(chat.prompts(reopened())).toHaveLength(1)
+    const efforts = reopened().frames.filter(
+      ({ method, params }) =>
+        method === 'session/set_config_option' &&
+        typeof params === 'object' &&
+        params !== null &&
+        'configId' in params &&
+        params.configId === 'thought_level'
+    )
+    expect(efforts).toEqual([])
   })
 })

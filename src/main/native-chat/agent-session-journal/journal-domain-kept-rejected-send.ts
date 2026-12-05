@@ -17,10 +17,11 @@ type RejectedDispatch = Pick<
   'clientMessageId' | 'reason' | 'rejection'
 >
 
-/** The paused send's card keeps no reply-outbox key: its delivery already failed with its reason,
- *  so a later Retry answers in the chat only and never a second time in the thread. */
+/** The paused send's card keeps no reply-outbox key and no claim on a cut: its requests already
+ *  closed with their outcome, so a later Retry answers in the chat only, never as the thread's
+ *  continuation (chatTurnFacts reads a running turn's claim as the conversation's). */
 function pausedCardBody(body: AgentJournalMessageItem): AgentJournalMessageItem {
-  const { connectorDelivery: _answered, ...rest } = body
+  const { connectorDelivery: _answered, connectorClaim: _continued, ...rest } = body
   return rest
 }
 

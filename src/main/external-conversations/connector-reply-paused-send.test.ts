@@ -79,7 +79,7 @@ async function refusedEnd(messageId: string, steeredInto: number | null) {
   const settle = vi.fn()
   const end = {
     ended: { kind: 'turn-ended', turnId: steeredInto, at: NOW + 2 },
-    news: { sessionId: 'chat-1', outcome: 'failure' },
+    news: { sessionId: 'chat-1', outcome: 'failure', failure: PAUSED, pausedBeforeAgent: true },
     agent: 'antigravity',
     emit,
     turnFor: () => (steeredInto === null ? {} : { turnId: steeredInto }),
@@ -247,5 +247,45 @@ describe('a hidden empty-turn retry the pause refused', () => {
     p.show([...p.items(), p.message('r1')], [pausedSubmission('r1')])
     await p.recovery.boot()
     expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Here it is.', head: 'd1' } })
+  })
+})
+
+describe('a person’s Continue the pause refused (B3)', () => {
+  it('keeps its card with no claim, so a Retry claims nothing and is never the thread’s', async () => {
+    const p = start({
+      continuationsSettled: Promise.resolve(),
+      usageLimitDisposition: async () => 'pending'
+    })
+    admit(p.db, 'm1', asked('d1'))
+    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'failed')])
+    await p.limited('item:t1', 'm1', [stampOf('d1')])
+    const claim = await p.recovery.claimFor('chat-1', { turnId: 'item:t1', kind: 'usage_limit' })
+    // The person's Continue (a personal send, so its card is kept), paused before it ran.
+    admit(p.db, 'c1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: claim!
+    })
+    rejectPaused(p.db, 'c1')
+    expect(p.outcomes()).toEqual({ d1: { outcome: 'not_found', head: 'd1' } })
+    const card = journalDomainQueueRow(p.db, target, 'c1')!.card
+    expect(card.state).toBe('returned')
+    expect(card.body.connectorClaim).toBeUndefined()
+    expect(card.body.connectorDelivery).toBeUndefined()
+    // A cold restart: recovery reads the same closed request and the same claimless card.
+    p.db.close()
+    const after = start({ continuationsSettled: Promise.resolve() })
+    after.show([after.message('m1'), after.message('c1')], [pausedSubmission('c1')])
+    await after.recovery.boot()
+    expect(after.outcomes()).toEqual({ d1: { outcome: 'not_found', head: 'd1' } })
+    // Its Retry: no claim, so no row is claimed or filled by it, and its running turn is not the
+    // conversation's (chatTurnFacts reads only a running opener's claim), so nothing is told.
+    admit(after.db, 'retry-1', journalDomainQueueRow(after.db, target, 'c1')!.card.body)
+    await after.recovery.boot()
+    expect(
+      readJournalConnectorReplies(after.db).filter((row) => row.claimMessageId === 'retry-1')
+    ).toEqual([])
+    expect(after.outcomes()).toEqual({ d1: { outcome: 'not_found', head: 'd1' } })
   })
 })

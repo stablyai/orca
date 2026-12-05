@@ -80,3 +80,65 @@ it('still refuses one with no outbox row, and never with model_unavailable', asy
   expect(refusedAck).toMatchObject({ outcome: 'refused' })
   expect(JSON.stringify(refusedAck)).not.toContain('model_unavailable')
 })
+
+// The stale pending receipt: the ACK found the send pending, and the pause refused it (its end
+// already heard) before the chat marked the delivery. Once marked, the chat reads the send and
+// drops the mark, so no later local turn is told as this delivery's answer.
+it.each([
+  ['already refused by the pause', 'rejected' as const, false],
+  ['still pending', 'pending' as const, true]
+])(
+  'a delivery ACKed while its send was pending and %s keeps a mark only if still pending',
+  async (_c, state, marked) => {
+    const pending = {
+      clientMessageId: 'm1',
+      fence: 1,
+      payloadFingerprint: 'm1',
+      dispatchState: 'pending' as const,
+      providerItemId: null,
+      reason: null,
+      submittedAt: 1,
+      resolvedAt: null
+    }
+    vi.mocked(sendAgentTurn).mockResolvedValue({ kind: 'sent', submission: pending })
+    const stored =
+      state === 'rejected'
+        ? {
+            ...pending,
+            dispatchState: 'rejected' as const,
+            ...agentSessionFailureWords(PAUSED, { surface: 'rejection' }),
+            resolvedAt: 2
+          }
+        : pending
+    const submission = vi.fn(async () => stored)
+    const host = {
+      deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+      journalReads: async () => ({ submission })
+    }
+    const deliveries = new ChatDeliveries(vi.fn())
+    const chats = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads only the store and the send's journal row.
+      current: () => host as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+      ensure: async () => host as never,
+      onChanged: () => () => {}
+    }
+    expect(
+      await deliveries.deliver(
+        chats,
+        { source: 'slack', externalId: 'T1:C1:1.2:UBOT' },
+        { worktreeId: 'home', sessionId: 'chat-1', agent: 'antigravity' },
+        {
+          text: 'fix it',
+          deliveryId: 'd1',
+          reply: { account: 'account-a' },
+          signal: new AbortController().signal
+        }
+      )
+    ).toEqual({ outcome: 'accepted' })
+    // The chat read the send once marked; what it found decides the mark.
+    await vi.waitFor(() => expect(submission).toHaveBeenCalledTimes(1))
+    await submission.mock.results[0]!.value
+    await vi.waitFor(() => expect(deliveries.pending('chat-1')).toBe(marked))
+  }
+)

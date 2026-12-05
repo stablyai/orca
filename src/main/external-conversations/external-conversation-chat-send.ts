@@ -22,7 +22,11 @@ import { refused, type ConnectorMessage, type Delivery } from './external-conver
 
 /** Accepted with no turn to come (paused before it reached the agent): its outbox row tells the
  *  thread, so the chat keeps no delivery mark that a later local turn would answer under. */
-export type PausedDelivery = { outcome: 'accepted'; ranNoTurn: true }
+export type PausedDelivery =
+  | { outcome: 'accepted'; ranNoTurn: true }
+  /** Accepted while its dispatch is still pending: the chat checks it once marked, as the pause may
+   *  already have refused it (its end then came before the mark). */
+  | { outcome: 'accepted'; pendingSend: string }
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
  *  labelled with who asked, where and what came before; the chat shows the message alone. Its
@@ -103,6 +107,9 @@ export async function deliverToChat(
           link,
           outcome.kind === 'sent' ? outcome.submission : null
         )
+      }
+      if (dispatched === 'pending' && outcome.kind === 'sent' && outcome.submission) {
+        return { outcome: 'accepted', pendingSend: outcome.submission.clientMessageId }
       }
       return dispatched === 'unknown'
         ? { outcome: 'unknown', reason: 'writer_failed' }
