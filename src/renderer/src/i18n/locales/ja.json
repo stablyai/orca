@@ -20768,7 +20768,8 @@
         "workedFor": "{{value0}} で完了",
         "interruptedAfter": "{{value0}} 後に中断",
         "failedAfter": "{{value0}} 後に失敗",
-        "toggleDetails": "ターンの詳細を切り替えます"
+        "toggleDetails": "ターンの詳細を切り替えます",
+        "compacting": "コンテキストを圧縮中…"
       },
       "jumpToLatest": "最新にジャンプ",
       "newRowsAnnouncement": "離れている間に新しいメッセージが届きました",
@@ -20979,7 +20980,11 @@
         "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
         "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
-        "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。"
+        "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
+        "compactionTokens": "{{before}} → {{after}} トークン",
+        "compactionTokensBefore": "{{before}} トークンから",
+        "compactionTokensAfter": "現在 {{after}} トークン",
+        "idleCompaction": "アイドル中にコンテキストを圧縮しました"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト"

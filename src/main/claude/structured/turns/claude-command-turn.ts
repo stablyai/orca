@@ -18,7 +18,11 @@ import { isRootClaudeFrame } from './claude-turn-opening'
 import type { ClaudeOpenTurn } from './claude-open-turn'
 import type { ClaudeUsageLimits } from '../journal/claude-usage-limits'
 import type { ClaudeAssistantFailures } from '../journal/claude-assistant-failures'
-import { claudeCompactionIdentity } from '../journal/claude-journal-compactions'
+import {
+  claudeCompactionIdentity,
+  claudeCompactionRow
+} from '../journal/claude-journal-compactions'
+import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 export type ClaudeCommandTurn = {
   identity: AgentJournalItemIdentity
@@ -26,6 +30,8 @@ export type ClaudeCommandTurn = {
   sentUuid: string
   compacted: AgentJournalItemIdentity | null
   interruptRequested: boolean
+  /** The boundary's row, with the sizes Claude reported. */
+  compactedRow: AgentJournalItemBody | null
   failed: { detail?: ProviderDiagnostic } | null
   /** Limits that rejected this command while it ran; older account rejections cannot explain it. */
   rejections: Set<string>
@@ -53,6 +59,7 @@ export function claudeCommandCurrentTurn(start: ClaudeCommandStart): ClaudeCurre
       sentUuid: start.sentUuid,
       compacted: null,
       interruptRequested: false,
+      compactedRow: null,
       failed: null,
       rejections: new Set(),
       notice: null,
@@ -73,6 +80,7 @@ export function observeClaudeCommandFrame(
     // A success status precedes compaction; only the boundary confirms history replacement.
     if (message.subtype === 'compact_boundary') {
       command.compacted ??= claudeCompactionIdentity(message)
+      command.compactedRow ??= claudeCompactionRow(message)
     } else if (message.compact_result === 'failed') {
       const words = claudeText(message.compact_error)
       const detail = words === null ? undefined : providerDiagnostic(words, 'person')
@@ -144,14 +152,13 @@ export function claudeCommandEnd(
       : {})
   }
   if (verdict.outcome === 'success') {
+    const row = command.compactedRow ?? agentSessionCompactionRow()
     return {
       end,
-      row: {
-        kind: 'status',
-        text: 'Context compacted',
-        presentation: 'compaction',
-        ...(command.idle ? { compaction: { idle: true } } : {})
-      }
+      row:
+        command.idle && row.kind === 'status'
+          ? { ...row, compaction: { ...row.compaction, idle: true } }
+          : row
     }
   }
   // Provider fallback already renders error results.
