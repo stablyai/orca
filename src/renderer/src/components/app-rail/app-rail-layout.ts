@@ -31,6 +31,7 @@ export const APP_RAIL_DESTINATION_IDS = [
   'automations',
   'artifacts',
   'skills',
+  'ai-memory',
   'plugins',
   'mobile'
 ] as const

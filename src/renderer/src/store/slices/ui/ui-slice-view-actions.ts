@@ -155,6 +155,16 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
+    openAiMemoryPage: () =>
+      set((state) => ({
+        activeView: 'ai-memory',
+        previousViewBeforeAiMemory:
+          state.activeView === 'ai-memory' ? state.previousViewBeforeAiMemory : state.activeView
+      })),
+    closeAiMemoryPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeAiMemory
+      })),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }
