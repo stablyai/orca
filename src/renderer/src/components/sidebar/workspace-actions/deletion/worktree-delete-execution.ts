@@ -21,6 +21,7 @@ import type { PreservedBranchCleanup } from '../../../../../../shared/git/branch
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/leave-active-worktree-being-deleted'
 
 function isStrictDescendantPath(parentPath: string, childPath: string): boolean {
   return (
@@ -53,6 +54,8 @@ export async function runWorktreeDeletesInParallel(
   useAppStore
     .getState()
     .markWorktreesDeleting(uniqueTargets.map((target) => (target.hostId ? target : target.id)))
+  // Switch away now so the user never watches the active workspace's terminals being killed.
+  leaveActiveWorktreeBeingDeleted(uniqueTargets)
   // Directory dependencies cross repositories, but never execution hosts.
   const groups = new Map<string, (typeof uniqueTargets)[number][]>()
   for (const target of uniqueTargets) {
