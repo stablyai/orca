@@ -28,7 +28,6 @@ import {
   claimNewWindow,
   closeWindowByKey,
   createTerminalTabAndEcho,
-  splitTerminalInTabWindow,
   waitForTabWindowPage
 } from './helpers/multi-window-golden-steps'
 import {
@@ -38,7 +37,11 @@ import {
   ensureTerminalAndTypeMarker,
   startInFlightTerminalSequence
 } from './helpers/multi-window-golden-terminal-probes'
-import { assertRestoredTabWindowJourneyState } from './helpers/multi-window-tab-restore-assertions'
+import {
+  assertRestoredTabWindowJourneyState,
+  closeSplitTabAndWaitRetired,
+  splitTerminalInTabWindow
+} from './helpers/multi-window-tab-restore-assertions'
 import {
   activateBrowserTabInWorkspace,
   activateSimulatorTabInWorkspace,
@@ -498,33 +501,14 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
     })
 
     // 5. Close the split tab inside the tab window, then close the tab window so tabB returns to its old strip and place (S8).
-    await tabPage.evaluate((tabId) => {
-      window.__store!.getState().closeUnifiedTab(tabId)
-    }, splitTab.unifiedTabId)
-    await expect
-      .poll(
-        () =>
-          tabPage.evaluate(
-            async ({ ws, identity, winKey, closedPtyId }) => {
-              const groups = window.__store?.getState().groupsByWorktree[ws] ?? []
-              if (groups.length !== 1) {
-                return false
-              }
-              const snapshot = await window.api.ownership?.get?.()
-              const splitEntry = snapshot?.splitByWorkspace?.[identity]?.find(
-                (entry) => entry.windowKey === winKey
-              )
-              if (!splitEntry || splitEntry.tabIds.length !== 1) {
-                return false
-              }
-              const sessions = await window.api.pty.listSessions()
-              return !sessions.some((session) => session.id === closedPtyId && !session.exiting)
-            },
-            { ws: wt1, identity: wt1Identity, winKey: tabWindowKey, closedPtyId: splitTab.ptyId }
-          ),
-        { timeout: 15_000, message: 'Closing split tab did not leave 1 group and retire its PTY' }
-      )
-      .toBe(true)
+    await closeSplitTabAndWaitRetired({
+      tabPage,
+      worktreeId: wt1,
+      workspaceIdentity: wt1Identity,
+      windowKey: tabWindowKey,
+      unifiedTabId: splitTab.unifiedTabId,
+      ptyId: splitTab.ptyId
+    })
 
     await startInFlightTerminalSequence({
       page: tabPage,
@@ -587,17 +571,21 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       tabId: tabB.unifiedTabId
     })
     const restoreTabWin1Page = await waitForTabWindowPage(currentApp, restoreTabWin1Key)
+    await activateTerminalTabInWorkspace(restoreTabWin1Page, wt1, tabB.terminalTabId)
+    await waitForActiveTerminalManager(restoreTabWin1Page, 30_000)
+    expect(await waitForActivePanePtyId(restoreTabWin1Page, 30_000)).toBe(tabB.ptyId)
     const restoreSplitTab = await splitTerminalInTabWindow(
       restoreTabWin1Page,
       wt1,
       tabB.unifiedTabId
     )
+    await activateTerminalTabInWorkspace(restoreTabWin1Page, wt1, restoreSplitTab.terminalTabId)
     await execInTerminal(
       restoreTabWin1Page,
       restoreSplitTab.ptyId,
       splitMarkerEchoCommand('mw-t3-rs', '-ok')
     )
-    await waitForTerminalOutput(restoreTabWin1Page, 'mw-t3-rs-ok')
+    await waitForTerminalOutput(restoreTabWin1Page, 'mw-t3-rs-ok', 20_000)
 
     const restoreTabWin2Key = await claimNewWindow(mainPage, {
       kind: 'tab',

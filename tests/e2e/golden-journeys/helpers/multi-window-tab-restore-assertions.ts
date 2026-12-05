@@ -1,9 +1,11 @@
-import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { waitForPtyShellEcho } from '../../terminal/lifecycle/terminal-pty-readiness'
 import { assertNothingShownTwice } from './multi-window-golden-assertions'
 import {
   assertRestoredTerminalMarkersAndEcho,
   assertWindowGroupsAndTabs
 } from './multi-window-golden-terminal-probes'
+import { activateTerminalTabInWorkspace } from './multi-window-pane-move-probes'
 
 type TabRef = { readonly unifiedTabId: string; readonly terminalTabId: string }
 
@@ -80,4 +82,122 @@ export async function assertRestoredTabWindowJourneyState(args: {
     label: 'restored main tabC'
   })
   await assertNothingShownTwice(args.app, 3, 'after verifying all restored tab windows')
+}
+
+export async function splitTerminalInTabWindow(
+  tabPage: Page,
+  worktreeId: string,
+  existingUnifiedTabId: string
+): Promise<{ unifiedTabId: string; terminalTabId: string; ptyId: string }> {
+  const besideGroupId = await tabPage.evaluate(
+    (id) => window.__store?.getState().groupsByWorktree[id]?.[0]?.id ?? null,
+    worktreeId
+  )
+  expect(besideGroupId).toBeTruthy()
+  const reply = await tabPage.evaluate(
+    async ({ ws, groupId }) => {
+      const response = await window.api.runtime.call({
+        method: 'layout.apply',
+        params: {
+          command: {
+            type: 'createTerminalTab',
+            workspace: ws,
+            tabId: crypto.randomUUID(),
+            leafId: crypto.randomUUID(),
+            groupId: crypto.randomUUID(),
+            split: { besideGroupId: groupId, direction: 'right' }
+          }
+        }
+      })
+      const result =
+        response && typeof response === 'object' && 'result' in response ? response.result : null
+      return result && typeof result === 'object' ? result : null
+    },
+    { ws: worktreeId, groupId: besideGroupId! }
+  )
+  expect(reply && 'ok' in reply && reply.ok === true).toBe(true)
+
+  let created: { unifiedTabId: string; terminalTabId: string } | null = null
+  await expect
+    .poll(
+      async () => {
+        created = await tabPage.evaluate(
+          ({ ws, existingId }) => {
+            const state = window.__store?.getState()
+            if ((state?.groupsByWorktree[ws] ?? []).length !== 2) {
+              return null
+            }
+            const tab = (state?.unifiedTabsByWorktree[ws] ?? []).find(
+              (entry) => entry.contentType === 'terminal' && entry.id !== existingId
+            )
+            return tab ? { unifiedTabId: tab.id, terminalTabId: tab.entityId } : null
+          },
+          { ws: worktreeId, existingId: existingUnifiedTabId }
+        )
+        return created
+      },
+      { timeout: 20_000, message: 'Split group inside tab window did not materialize' }
+    )
+    .not.toBeNull()
+
+  await activateTerminalTabInWorkspace(tabPage, worktreeId, created!.terminalTabId)
+  let ptyId: string | null = null
+  await expect
+    .poll(
+      async () => {
+        ptyId = await tabPage.evaluate((termTabId) => {
+          const manager = window.__paneManagers?.get(termTabId)
+          const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0] ?? null
+          return pane?.container?.dataset?.ptyId ?? null
+        }, created!.terminalTabId)
+        return ptyId
+      },
+      { timeout: 30_000, message: 'Split tab terminal pane did not receive a PTY binding' }
+    )
+    .not.toBeNull()
+  await activateTerminalTabInWorkspace(tabPage, worktreeId, created!.terminalTabId)
+  await waitForPtyShellEcho(tabPage, ptyId!, 20_000)
+  return { ...created!, ptyId: ptyId! }
+}
+
+export async function closeSplitTabAndWaitRetired(args: {
+  tabPage: Page
+  worktreeId: string
+  workspaceIdentity: string
+  windowKey: string
+  unifiedTabId: string
+  ptyId: string
+}): Promise<void> {
+  await args.tabPage.evaluate((tabId) => {
+    window.__store!.getState().closeUnifiedTab(tabId)
+  }, args.unifiedTabId)
+  await expect
+    .poll(
+      () =>
+        args.tabPage.evaluate(
+          async ({ ws, identity, winKey, closedPtyId }) => {
+            const groups = window.__store?.getState().groupsByWorktree[ws] ?? []
+            if (groups.length !== 1) {
+              return false
+            }
+            const snapshot = await window.api.ownership?.get?.()
+            const splitEntry = snapshot?.splitByWorkspace?.[identity]?.find(
+              (entry) => entry.windowKey === winKey
+            )
+            if (!splitEntry || splitEntry.tabIds.length !== 1) {
+              return false
+            }
+            const sessions = await window.api.pty.listSessions()
+            return !sessions.some((session) => session.id === closedPtyId && !session.exiting)
+          },
+          {
+            ws: args.worktreeId,
+            identity: args.workspaceIdentity,
+            winKey: args.windowKey,
+            closedPtyId: args.ptyId
+          }
+        ),
+      { timeout: 15_000, message: 'Closing split tab did not leave 1 group and retire its PTY' }
+    )
+    .toBe(true)
 }
