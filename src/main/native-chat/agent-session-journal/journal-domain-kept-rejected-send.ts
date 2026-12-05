@@ -24,20 +24,39 @@ function pausedCardBody(body: AgentJournalMessageItem): AgentJournalMessageItem 
   return rest
 }
 
+/** A paused send's card forgets the model and effort it asked for: Retry runs on what the person
+ *  picks in the chat since, or on the model the chat still owes, never on the refused one again. */
+function cardOptions(
+  options: QueuedMessageRow['options'],
+  shape: 'as-sent' | 'paused'
+): { options?: NonNullable<QueuedMessageRow['options']> } {
+  if (!options) {
+    return {}
+  }
+  if (shape === 'as-sent') {
+    return { options }
+  }
+  const { model: _model, effort: _effort, ...rest } = options
+  return Object.keys(rest).length ? { options: rest } : {}
+}
+
 /** A queued card a paused send consumed, kept the same way as a paused direct send's. */
 export function pausedConsumedCard(
   sessionId: string,
   card: QueuedMessageRow,
   send: { rejection?: { kind: string } }
 ): QueuedMessageRow {
-  if (
-    send.rejection?.kind !== 'selectionUnavailableAfterSignInChange' ||
-    !card.body.connectorDelivery
-  ) {
+  if (send.rejection?.kind !== 'selectionUnavailableAfterSignInChange') {
     return card
   }
+  const { options: _asked, ...rest } = card
   const body = pausedCardBody(card.body)
-  return { ...card, body, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }
+  return {
+    ...rest,
+    ...cardOptions(card.options ?? undefined, 'paused'),
+    body,
+    fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
+  }
 }
 
 /**
@@ -82,7 +101,7 @@ export function keepRejectedSendAsReturnedCard(
     queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
     deliveryMode: 'queue' as const,
     unattended: !attempt.admittedPersonal,
-    ...(attempt.admission.options ? { options: attempt.admission.options } : {})
+    ...cardOptions(attempt.admission.options ?? undefined, shape)
   }
   insertJournalDomainQueueRow(db, target, card)
   const sequence = input.cursorSequence + 1

@@ -3,9 +3,9 @@
 
 import {
   agentSessionFailureFact,
-  providerDiagnostic,
-  withProviderDiagnostic
+  providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { ProviderDiagnostic } from '../../../shared/agent-session/failures/agent-session-provider-diagnostic'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
@@ -23,14 +23,17 @@ import {
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 
 /** The pause, before the message reaches the agent: it stays in the chat for an explicit retry.
- *  `model` and `effort` are as the chat lists them, for the words. */
+ *  `model` and `effort` are as the chat lists them, for the words; `detail` is the agent's own
+ *  refusal, which the fact carries to every surface's Details. */
 export function replacementSelectionPause(
   which: AgentSessionSelectionPart,
   model: string,
   effort: string | undefined,
-  resetsAt?: number
+  resetsAt?: number,
+  detail?: ProviderDiagnostic
 ): AgentSessionOptionRejectedError {
   const fact = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+    ...(detail ? { detail } : {}),
     selection: {
       which,
       model,
@@ -118,6 +121,7 @@ export function replacementSelectionRequest(
   options.replacementSend = {
     intent,
     written,
+    owed: Boolean(options.intendedModel ?? options.replacementIntent),
     label: judged.kind === 'apply' ? judged.label : intent.model,
     ...(judged.kind === 'apply' && judged.effortLabel ? { effortLabel: judged.effortLabel } : {})
   }
@@ -154,15 +158,15 @@ export function replacementWriteRefusal(
   session.options.replacementSend = undefined
   keepIntent(session, send.intent)
   const effort = send.written.effort
-  // Details keeps the agent's own words beside Orca's.
-  return withProviderDiagnostic(
-    replacementSelectionPause(
-      key === 'effort' ? 'effort' : 'model',
-      send.label,
-      send.effortLabel ??
-        (effort ? effortLabelOf(session.options.read().models, undefined, effort) : undefined),
-      resetsAt
-    ),
+  const effortLabel =
+    send.effortLabel ??
+    (effort ? effortLabelOf(session.options.read().models, undefined, effort) : undefined)
+  // An effort refusal with no effort to name reads as the model's.
+  return replacementSelectionPause(
+    key === 'effort' && effortLabel ? 'effort' : 'model',
+    send.label,
+    effortLabel,
+    resetsAt,
     providerDiagnostic(acpPromptErrorDetail(session.spec.dialect, error), 'person')
   )
 }
@@ -174,7 +178,8 @@ export function replacementEffortPause(
 ): AgentSessionOptionRejectedError {
   const send = session.options.replacementSend
   const listed = session.options.read().models
-  const model = send?.label ?? session.options.read().current.model ?? effort
+  const current = session.options.read().current.model
+  const model = send?.label ?? listed.find(({ id }) => id === current)?.label ?? current ?? effort
   if (send) {
     keepIntent(session, send.intent)
   }
@@ -282,7 +287,8 @@ export function confirmReplacementSelection(session: NoticeSession): boolean {
       )
     )
   }
-  if (readBack.kind === 'unconfirmed') {
+  // Unconfirmed keeps only a model already owed; a settled chat's send never starts owing one.
+  if (readBack.kind === 'unconfirmed' && send.owed) {
     keepIntent(session, send.intent)
   }
   noteTransition(session, readBack.kind === 'confirmed')

@@ -11,15 +11,11 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { useTranslate } from '@/i18n/use-translate'
 import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
 import {
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
-  queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { NativeChatAgentMessageSenders } from '@/components/native-chat/messages/agent-senders/NativeChatAgentMessageSenders'
@@ -43,9 +39,12 @@ import {
 } from '@/components/native-chat/queue/NativeChatQueuedMessageRowTools'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import {
+  QUEUED_PAUSED_REASON_NARROW,
   queuedMessagePausedAction,
+  queuedMessagePausedDetail,
   queuedMessagePausedPresentation
 } from './native-chat-queued-paused-card'
+import { NativeChatDetailsDisclosure } from '../messages/diagnostics/NativeChatProviderDetails'
 import {
   NativeChatQueuedMessageComposer,
   type QueuedEditAttachTarget
@@ -54,55 +53,7 @@ import type { QueuedMessageInlineEditor } from '@/components/native-chat/queue/e
 import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
 import { QueuedMessageFullText } from '@/components/native-chat/queue/NativeChatQueuedMessageFullText'
 import { QueuedMessageExpandToggle } from '@/components/native-chat/queue/NativeChatQueuedMessageExpandToggle'
-import { readerUsageLimitResetWords } from '../messages/notices/agent-session-reader-reset-words'
-
-/** The visible caption under the text; the default waiting hold needs none. `reason` is why it
- *  waits, where a paused card's caption says what sends it instead. */
-export function queuedMessageCardCaption(
-  card: QueuedMessageCard,
-  agentName?: string,
-  statedFailures: readonly AgentSessionFailureFact[] = [],
-  t: Translate = translate,
-  form: 'caption' | 'reason' = 'caption'
-): string | null {
-  switch (card.hold) {
-    case 'returned': {
-      const action = form === 'caption' ? queuedMessagePausedAction(card, t) : null
-      if (action) {
-        return action
-      }
-      const notice = queuedMessageReturnedNotice(
-        card,
-        agentName,
-        statedFailures,
-        readerUsageLimitResetWords
-      )
-      if (notice === null) {
-        return null
-      }
-      return notice === 'withdrawn'
-        ? t('components.native-chat.queuedMessages.withdrawnHold', 'Stopped before it was sent')
-        : agentSessionWriteNoticeText(notice)
-    }
-    case 'paused':
-      // Localize known pause markers; unknown newer-host markers fall back to a plain pause.
-      if (card.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
-        // Its Send shows only while the agent is idle; the words match what is on the card.
-        return card.waitsForAgent
-          ? t(
-              'components.native-chat.queuedMessages.pausedSendFailedWaiting',
-              "Couldn't send — press Send to retry once the agent finishes."
-            )
-          : t('components.native-chat.queuedMessages.couldNotSend', "Couldn't send")
-      }
-      return t('components.native-chat.queuedMessages.paused', 'Paused')
-    case 'sending':
-    case 'turn':
-    case 'queue-paused':
-      // Plainly queued; a paused queue's header row carries the why.
-      return null
-  }
-}
+import { queuedMessageCardCaption } from './native-chat-queued-card-caption'
 
 export function NativeChatQueuedMessageCard({
   card,
@@ -163,9 +114,11 @@ export function NativeChatQueuedMessageCard({
   const sendNow = queuedMessageCardSendNow(card, agentWorking, steerInterrupts, t)
   // A retry that would cancel the running turn says so instead of reading Retry.
   const retries = failed && sendNow.action !== 'interrupt'
+  const pausedAction = queuedMessagePausedAction(card)
+  const pausedDetail = queuedMessagePausedDetail(card)
   const paused = queuedMessagePausedPresentation({
     reason,
-    pausedAction: queuedMessagePausedAction(card, t),
+    pausedAction,
     retries,
     waitsForAgent: Boolean(card.waitsForAgent)
   })
@@ -243,7 +196,13 @@ export function NativeChatQueuedMessageCard({
         />
       ) : null}
       <div className={cn('flex gap-1', expanded ? 'items-start' : 'items-center')}>
-        <span className="relative flex size-3.5 shrink-0 items-center justify-center">
+        {/* Opened, the icon sits on the full text's first line. */}
+        <span
+          className={cn(
+            'relative flex w-3.5 shrink-0 items-center justify-center',
+            expanded ? 'mt-1 h-5' : 'h-3.5'
+          )}
+        >
           {attention && !drag?.grip ? (
             <AlertCircle className="size-3.5 text-destructive" aria-hidden />
           ) : (
@@ -262,8 +221,9 @@ export function NativeChatQueuedMessageCard({
           className={cn(
             'min-w-0 flex-1',
             // The line fades out under the revealed tools; shown while acting, so a pressed tool never vanishes.
+            // An opened paused card keeps the full width for its reason, fading under the tools instead.
             toolCount > 0 &&
-              (expanded
+              (expanded && !pausedAction
                 ? '[padding-right:var(--queued-tools-width)]'
                 : busy
                   ? '[mask-image:var(--queued-tools-mask)]'
@@ -290,11 +250,11 @@ export function NativeChatQueuedMessageCard({
               ) : null}
             </>
           )}
-          {caption ? (
+          {caption && !(expanded && pausedAction) ? (
             <p
               className={cn(
                 'text-xs',
-                paused.captionWraps ? '[overflow-wrap:anywhere]' : 'truncate',
+                pausedAction ? '[overflow-wrap:anywhere]' : 'truncate',
                 returned ? 'text-destructive' : 'text-muted-foreground',
                 paused.captionYieldsWhenNarrow && 'can-hover:pointer-fine:@max-[400px]:sr-only'
               )}
@@ -305,12 +265,16 @@ export function NativeChatQueuedMessageCard({
                   aria-hidden
                 />
               ) : null}
-              {caption}
-            </p>
-          ) : null}
-          {expanded && paused.expandedReason ? (
-            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-              {paused.expandedReason}
+              {pausedAction ? (
+                <>
+                  {reason ? (
+                    <span className={QUEUED_PAUSED_REASON_NARROW}>{`${reason} `}</span>
+                  ) : null}
+                  {pausedAction}
+                </>
+              ) : (
+                caption
+              )}
             </p>
           ) : null}
         </div>
@@ -357,7 +321,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {expanded ||
           clipped ||
-          paused.expandedReason ||
+          pausedAction ||
           (replyQuote && (quoteClipped || nativeChatReplySummaryOmits(replyQuote))) ? (
             <QueuedMessageExpandToggle
               expanded={expanded}
@@ -403,6 +367,22 @@ export function NativeChatQueuedMessageCard({
           ) : null}
         </div>
       </div>
+      {/* Opened, a paused card says why at the row's full width, under its tools, with the agent's
+          own words behind Details. */}
+      {expanded && pausedAction ? (
+        <div className="mt-1 space-y-1 pl-[calc(var(--spacing)*4.5)]">
+          <p className="text-xs text-destructive [overflow-wrap:anywhere]">
+            {reason ? `${reason} ${pausedAction}` : pausedAction}
+          </p>
+          {pausedDetail ? (
+            <NativeChatDetailsDisclosure
+              summary={t('components.native-chat.notices.details', 'Details')}
+            >
+              {pausedDetail}
+            </NativeChatDetailsDisclosure>
+          ) : null}
+        </div>
+      ) : null}
     </li>
   )
 }

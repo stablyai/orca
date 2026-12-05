@@ -198,3 +198,11 @@ it('keeps the model a paused chat owes through every cursor rewrite until cleare
   // One the strict schema would refuse is never written, so the cursor stays readable.
   expect(backend.withIntendedModel?.(base, { model: 'x'.repeat(257) })).toBeUndefined()
 })
+
+it('drops an owed model it cannot store rather than keep an older one', () => {
+  const backend = AGY_CONVERSATION_BACKEND
+  const base = '{"v":1,"auth":"gemini-api-key","model":"gemini-3.1-pro-high"}'
+  const owed = backend.withIntendedModel?.(base, { model: 'gemini-4-neon' })
+  const tooLong = backend.withIntendedModel?.(owed, { model: 'x'.repeat(300) })
+  expect(backend.recordedSelection?.(tooLong).intended).toBeUndefined()
+})

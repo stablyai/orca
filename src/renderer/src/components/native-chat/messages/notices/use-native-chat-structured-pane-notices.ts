@@ -1,3 +1,4 @@
+import { nativeChatSelectionPickerOpens } from '../rows/native-chat-selection-pause'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -181,9 +182,14 @@ export function useNativeChatStructuredPaneNotices({
     install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
+  const pickerOpens = nativeChatSelectionPickerOpens(
+    controller.optionSnapshot,
+    controller.isWorking
+  )
+  const opener = pickerOpens ? openOptionPicker : undefined
   const rowSetup = useMemo(
-    () => ({ ...setup, signInInComposer, ...(openOptionPicker ? { openOptionPicker } : {}) }),
-    [setup, signInInComposer, openOptionPicker]
+    () => ({ ...setup, signInInComposer, ...(opener ? { openOptionPicker: opener } : {}) }),
+    [setup, signInInComposer, opener]
   )
   return { setup: rowSetup, notices: shown }
 }

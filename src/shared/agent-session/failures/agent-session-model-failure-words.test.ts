@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { agentSessionFailureFact } from './agent-session-failure'
 import { agentSessionFailureSentence } from './agent-session-failure-words'
 import { formatUsageLimitResetClock } from './agent-session-usage-limit'
+import { structuredAgentSessionRejectionParts } from './structured-agent-session-rejection-words'
 
 const RESETS_AT = Date.UTC(2026, 11, 8, 6, 43)
 const paused = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
@@ -45,4 +46,16 @@ it('names the reset an effort refusal gave, in the reader’s clock', () => {
   expect(agentSessionFailureSentence(effort, 'rejection', { usageLimitReset: reader })).toBe(
     `High effort for Gemini 4 Neon is unavailable until at reader time ${RESETS_AT}.`
   )
+})
+
+// Every surface without a picker button (the phone, a chat with no picker) says how a paused send sends.
+it('a paused send’s words end with its way out', () => {
+  const effort = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+    selection: { which: 'effort', model: 'Gemini 4 Neon', effort: 'High' }
+  })
+  expect(structuredAgentSessionRejectionParts(null, 'send', paused).at(-1)).toBe('pickModelToSend')
+  expect(structuredAgentSessionRejectionParts(null, 'send', effort).at(-1)).toBe('pickEffortToSend')
+  expect(
+    structuredAgentSessionRejectionParts(null, 'send', agentSessionFailureFact('modelUnavailable'))
+  ).not.toContain('pickModelToSend')
 })

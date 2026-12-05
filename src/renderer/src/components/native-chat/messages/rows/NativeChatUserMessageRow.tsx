@@ -39,7 +39,10 @@ import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAcce
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
-import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
+import {
+  isNativeChatFailureRowResolved,
+  useNativeChatHostSetupView
+} from '../../host-access/native-chat-host-setup'
 import {
   nativeChatSelectionPauseButton,
   type NativeChatSelectionPick
@@ -255,10 +258,10 @@ export function NativeChatUserMessageRow({
           className="max-w-[85%]"
           fallback={() => <NativeChatDeliveryLine notice={deliveryNotice} rowId={message.id} />}
         />
-      ) : deliveryNotice?.text !== undefined && deliveryNotice.selectionPick ? (
+      ) : deliveryNotice?.text !== undefined && deliveryNotice.selectionPause ? (
         <NativeChatSelectionPauseLine
           notice={deliveryNotice}
-          pick={deliveryNotice.selectionPick}
+          pause={deliveryNotice.selectionPause}
           rowId={message.id}
         />
       ) : deliveryNotice?.text !== undefined ? (
@@ -277,22 +280,35 @@ export function NativeChatUserMessageRow({
   )
 }
 
-/** A send paused after the agent's sign-in changed: Sign in's line, with the picker as its button. */
+/** A send paused after the agent's sign-in changed: Sign in's line, with the picker as its button.
+ *  Once a later turn resolved it, the line is history and offers nothing; with no picker to open,
+ *  the plain line says the way out in words. */
 function NativeChatSelectionPauseLine({
   notice,
-  pick,
+  pause,
   rowId
 }: {
   notice: Extract<NativeChatDeliveryNotice, { text: string }>
-  pick: NativeChatSelectionPick
+  pause: { pick: NativeChatSelectionPick; reason: string }
   rowId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const open = useNativeChatHostSetupView()?.openOptionPicker
+  const setup = useNativeChatHostSetupView()
+  const open = setup?.openOptionPicker
+  if (isNativeChatFailureRowResolved(setup, rowId)) {
+    return (
+      <NativeChatSignInRow
+        view={{ signedIn: false, button: null }}
+        sentence={pause.reason}
+        surface="transcript"
+        className="max-w-[85%]"
+      />
+    )
+  }
   return open ? (
     <NativeChatSignInRow
-      view={{ signedIn: false, button: nativeChatSelectionPauseButton(pick, open, t) }}
-      sentence={notice.text}
+      view={{ signedIn: false, button: nativeChatSelectionPauseButton(pause.pick, open, t) }}
+      sentence={pause.reason}
       surface="transcript"
       className="max-w-[85%]"
     />

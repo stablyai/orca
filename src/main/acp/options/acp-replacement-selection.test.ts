@@ -520,7 +520,11 @@ describe('code review C2', () => {
       () => null,
       (caught: unknown) => caught
     )
-    expect(error).toMatchObject({ providerDiagnostic: { audience: 'person' } })
+    expect(error).toMatchObject({
+      rejection: {
+        detail: { audience: 'person', text: expect.stringContaining('Model not available') }
+      }
+    })
   })
 
   it('C2-5: once settled, a later effort pick does not revive the old model', async () => {
@@ -530,5 +534,26 @@ describe('code review C2', () => {
     chat.pick('effort', 'low')
     expect(chat.options.intendedModel ?? null).toBeNull()
     expect(chat.options.replacementIntent).toBeUndefined()
+  })
+})
+
+describe('self-review', () => {
+  it('an unconfirmed read-back keeps only a model already owed', () => {
+    for (const owed of [false, true]) {
+      const chat = replacedSession(NEON_ONLY)
+      const read = chat.options.read.bind(chat.options)
+      // The agent reports no running model after the write.
+      chat.options.read = () => ({ ...read(), current: {} })
+      chat.options.replacementSend = {
+        intent: { model: 'gemini-4-neon' },
+        written: { model: 'gemini-4-neon' },
+        label: 'Gemini 4 Neon',
+        owed
+      }
+      expect(confirmReplacementSelection(chat.session)).toBe(false)
+      expect(chat.options.intendedModel ?? undefined).toEqual(
+        owed ? { model: 'gemini-4-neon' } : undefined
+      )
+    }
   })
 })

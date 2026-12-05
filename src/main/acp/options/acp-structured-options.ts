@@ -61,6 +61,8 @@ export class AcpStructuredOptions {
         /** The written model and effort as the chat lists them, for a pause's words. */
         label: string
         effortLabel?: string
+        /** A model was owed before this send, so an unconfirmed read-back keeps owing it. */
+        owed: boolean
       }
     | undefined = undefined
   /** The intent the cursor keeps across restarts: set while paused or unconfirmed, null clears it. */

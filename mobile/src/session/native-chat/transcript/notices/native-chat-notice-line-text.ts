@@ -9,6 +9,9 @@ import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'
 import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
+import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
+import { selectionPauseWayOut } from '../../../../../../src/shared/agent-session/failures/structured-agent-session-rejection-words'
+import { joinSentences } from '../../../../../../src/shared/text/sentence-joining'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotContextChange } from '../../../../../../src/shared/bots/bot-context-note'
 import {
@@ -92,7 +95,18 @@ export function noticeLineText(
         failure && mobileSignInChangeKind(failure.kind)
         ? 'row'
         : undefined
-  return failure && surface
-    ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
-    : (nativeChatRestartNoteText(notice.text, t) ?? notice.text)
+  if (!failure || !surface) {
+    return nativeChatRestartNoteText(notice.text, t) ?? notice.text
+  }
+  const sentence = agentSessionFailureSentence(
+    failure,
+    surface,
+    context,
+    mobileAgentSessionFailureSay(t)
+  )
+  // The phone has no picker button on the line, so a paused send's line says how it sends.
+  const wayOut = selectionPauseWayOut(failure)
+  return wayOut
+    ? joinSentences([sentence, mobileAgentSessionWriteNoticeText([wayOut], t)])
+    : sentence
 }

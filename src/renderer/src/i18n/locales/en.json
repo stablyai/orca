@@ -22367,6 +22367,8 @@
         "chatNotFound": "Orca can't find this chat.",
         "startNewChat": "Start a new chat to continue.",
         "tryAgain": "Try again.",
+        "pickModelToSend": "Pick another model to send.",
+        "pickEffortToSend": "Pick another effort to send.",
         "agentStillWorking": "The agent is still working.",
         "runClearWhenDone": "Run /clear when it's done.",
         "clearAfterAnswer": "Answer the agent's question or approval, then run /clear.",
@@ -23233,9 +23235,7 @@
         "showLessRows": "Show less",
         "moreRows": "+{{value0}} more",
         "tooLongToSave": "Too long to save. Shorten it.",
-        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote.",
-        "pickEffortToSend": "Pick another effort to send.",
-        "pickModelToSend": "Pick another model to send."
+        "tooLongToSaveQuoted": "Too long to save. Shorten it or remove the quote."
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",

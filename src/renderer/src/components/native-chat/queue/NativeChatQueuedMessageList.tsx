@@ -2,10 +2,8 @@ import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import {
-  NativeChatQueuedMessageCard,
-  queuedMessageCardCaption
-} from './NativeChatQueuedMessageCard'
+import { NativeChatQueuedMessageCard } from './NativeChatQueuedMessageCard'
+import { queuedMessageHeaderCaption } from './native-chat-queued-card-caption'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
@@ -108,7 +106,7 @@ export function NativeChatQueuedMessageList({
     ? null
     : (cards
         .filter(queuedMessageCardNeedsAttention)
-        .map((card) => queuedMessageCardCaption(card, agentName, statedFailures, t))
+        .map((card) => queuedMessageHeaderCaption(card, agentName, statedFailures, t))
         .find((caption) => caption !== null) ?? null)
   const newestIsPersons = newest !== undefined && !newest.from
   const shownIds = useRef<ReadonlySet<string> | null>(null)

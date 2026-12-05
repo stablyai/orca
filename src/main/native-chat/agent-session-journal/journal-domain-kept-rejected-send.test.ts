@@ -227,6 +227,8 @@ it.each([
   expect(settled?.body.connectorDelivery !== undefined).toBe(keeps)
 })
 
+// The batch as admitJournalQueueBatch builds it (its queue-batch family id and fallback row), written
+// as journal-sql-command-dispatch.ts writes a queue-batch operation.
 it('a paused batch returns each card it consumed, without reply keys, and adds none of its own', () => {
   for (const id of ['card-1', 'card-2']) {
     const body = fromSlack(`${id}-delivery`)
@@ -263,7 +265,8 @@ it('a paused batch returns each card it consumed, without reply keys, and adds n
           fence: 1,
           handoverRecorded: true,
           origin: 'client',
-          source: { kind: 'user' }
+          source: { kind: 'user' },
+          queuedMessageId: 'queue-batch:batch-1'
         }
       },
       {
@@ -279,12 +282,54 @@ it('a paused batch returns each card it consumed, without reply keys, and adds n
       rows
     )
   )
+  const admitted = db
+    .prepare('SELECT message_id FROM journal_queue_cards ORDER BY message_id')
+    .all()
+  expect(admitted.map((row) => row.message_id)).toContain('queue-batch:batch-1')
   rejectLive('batch-1', paused)
   const cards = db.prepare('SELECT message_id FROM journal_queue_cards ORDER BY message_id').all()
+  // Exactly the two consumed cards: no card of the batch’s own, and its queue-batch row is gone.
   expect(cards.map((row) => row.message_id)).toEqual(['card-1', 'card-2'])
   for (const id of ['card-1', 'card-2']) {
     expect(card(id)?.state).toBe('returned')
     expect(card(id)?.returnedRejection?.kind).toBe('selectionUnavailableAfterSignInChange')
     expect(card(id)?.body.connectorDelivery).toBeUndefined()
   }
+})
+
+// Retry runs on what the person picks after the pause, never on the refused model again.
+it('a paused card keeps no model or effort, and keeps its other choices', () => {
+  const body = fromSlack('d1')
+  inWriter(() =>
+    applyJournalDomainSubmission(
+      db,
+      dir,
+      target,
+      {
+        kind: 'submission',
+        input: {
+          clientMessageId: 'd1',
+          body,
+          payloadFingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+          fence: 1,
+          handoverRecorded: true,
+          origin: 'client',
+          source: { kind: 'user' },
+          options: { model: 'gemini-4-neon', effort: 'high', interactionMode: 'plan' }
+        }
+      },
+      {
+        identity: {
+          ...target,
+          workspaceId: 'workspace',
+          hostId: 'host',
+          agent: 'antigravity',
+          providerHandle: null
+        }
+      },
+      NOW
+    )
+  )
+  rejectLive('d1', paused)
+  expect(card('d1')?.options).toEqual({ interactionMode: 'plan' })
 })

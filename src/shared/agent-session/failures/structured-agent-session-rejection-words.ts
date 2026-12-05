@@ -69,9 +69,25 @@ function rejectionFactParts(
     return ['unreachable', ...agentSessionWriteNotDoneParts(write)]
   }
   // A fact this build cannot place proves only that the message did not happen.
-  return kind
-    ? [{ failure: { ...fact, kind }, surface: 'rejection', context }]
-    : agentSessionWriteNotDoneParts(write)
+  if (!kind) {
+    return agentSessionWriteNotDoneParts(write)
+  }
+  const wayOut = selectionPauseWayOut(fact)
+  return [
+    { failure: { ...fact, kind }, surface: 'rejection', context },
+    ...(wayOut ? [wayOut] : [])
+  ]
+}
+
+/** A send paused after the agent's sign-in changed says how it sends: a surface with its own picker
+ *  button drops this sentence, every other one keeps it. */
+export function selectionPauseWayOut(
+  fact: AgentSessionFailureFact | null | undefined
+): 'pickModelToSend' | 'pickEffortToSend' | null {
+  if (fact?.kind !== 'selectionUnavailableAfterSignInChange') {
+    return null
+  }
+  return fact.selection?.which === 'effort' ? 'pickEffortToSend' : 'pickModelToSend'
 }
 
 /** What a returned queue card says about why the host rejected its message. */

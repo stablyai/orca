@@ -2,6 +2,7 @@
 // picker. The message then waits for Send, as a sign-in's does.
 import { translate } from '@/i18n/i18n'
 import type { NativeChatSignInButton } from '../../host-access/native-chat-sign-in-notice'
+import type { SessionOptionDescriptor } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 
 export type NativeChatSelectionPick = 'model' | 'effort'
 
@@ -30,4 +31,19 @@ export function nativeChatSelectionPauseButton(
         busy: false,
         onClick: () => open('model')
       }
+}
+
+/** Whether the chat's picker opens for a pause's button, by the picker's own rule: a model to show,
+ *  and an option it may set now. When not, the line says the way out in words instead. */
+export function nativeChatSelectionPickerOpens(
+  snapshot: readonly Pick<SessionOptionDescriptor, 'category' | 'settable' | 'transport'>[],
+  isWorking: boolean
+): boolean {
+  return (
+    snapshot.some((descriptor) => descriptor.category === 'model') &&
+    snapshot.some(
+      (descriptor) =>
+        descriptor.settable && (!isWorking || descriptor.transport === 'agent-session')
+    )
+  )
 }

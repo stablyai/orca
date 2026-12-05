@@ -58,6 +58,8 @@ type Reopen = {
   replacing?: boolean
   /** The agent answers a model write by keeping its own default. */
   ignoresModelWrites?: boolean
+  /** The agent refuses a model write in its own words. */
+  refusesModelWrites?: boolean
 }
 
 /** Agent 0 opens the chat on Neon; every later agent reopens it on a replaced backend listing `later`. */
@@ -151,6 +153,17 @@ async function chatReplacedOnto(later: readonly string[], reopen: Reopen = {}) {
       agent.on('session/set_config_option', (frame) => {
         const { params } = frame
         const write = typeof params === 'object' && params !== null ? params : {}
+        if (
+          reopen.refusesModelWrites &&
+          index > 0 &&
+          'configId' in write &&
+          write.configId === 'model'
+        ) {
+          agent.fail(frame, -32602, 'Invalid params', {
+            details: 'Model not available on this key'
+          })
+          return
+        }
         if (
           'configId' in write &&
           write.configId === 'model' &&
@@ -341,5 +354,20 @@ describe('a chat Orca replaces after its Antigravity sign-in changed, through th
       fence: chat.fence()
     })
     await eventually(async () => expect(chat.owed()).toBeUndefined())
+  })
+
+  it('records the agent’s own refusal on the paused send, for its Details', async () => {
+    const chat = await chatReplacedOnto([NEON, PRO], { replacing: true, refusesModelWrites: true })
+    const paused = chat.send('Continue with Neon.', NEON)
+    await eventually(async () => {
+      expect(await chat.rig.submission(paused.id)).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: {
+          kind: 'selectionUnavailableAfterSignInChange',
+          detail: { audience: 'person', text: expect.stringContaining('Model not available') }
+        }
+      })
+    })
+    expect(chat.prompts(chat.agents[1]!)).toHaveLength(0)
   })
 })

@@ -193,9 +193,10 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     if (!intended) {
       return kept ? JSON.stringify(rest) : undefined
     }
-    // One the schema would refuse would drop the whole cursor on its next read.
+    // One the schema would refuse would drop the whole cursor on its next read; an older one would
+    // name a model no longer owed, so neither is kept.
     if (intended.model.length > 256 || (intended.effort?.length ?? 0) > 32) {
-      return undefined
+      return kept ? JSON.stringify(rest) : undefined
     }
     const next = {
       model: intended.model,

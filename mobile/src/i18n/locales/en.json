@@ -3401,7 +3401,9 @@
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
       "tryAgain": "Try again.",
-      "requestLimit": "Orca hit a request limit."
+      "requestLimit": "Orca hit a request limit.",
+      "pickModelToSend": "Pick another model to send.",
+      "pickEffortToSend": "Pick another effort to send."
     },
     "workerAutoClose": {
       "keepOpen": "Keep open",
