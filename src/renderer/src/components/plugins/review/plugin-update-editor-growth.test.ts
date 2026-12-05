@@ -147,7 +147,12 @@ describe('custom editor lines in the plugin update review', () => {
     expect(review(null, [editor({ contentKind: 'bytes' })]).lines).toEqual([FILES_CHANGED])
     // Why direct: the manifest schema refuses an editor without an id before main compares it.
     const held = { contributes: { customEditors: [editor()] } }
-    const unnamed = { contributes: { customEditors: [editor({ id: undefined })] } }
-    expect(editorGrowth(held, unnamed).other).toBe(true)
+    // Why unheld selectors: held ones already flag `other`, so only the id guard can flag these.
+    const unnamed = {
+      contributes: {
+        customEditors: [editor({ id: undefined, extensions: ['.grid'], filenames: [] })]
+      }
+    }
+    expect(editorGrowth(held, unnamed)).toMatchObject({ files: ['.grid'], other: true })
   })
 })
