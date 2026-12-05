@@ -20036,7 +20036,15 @@
           "createdByPluginTitle": "Plugin {{plugin}}",
           "createdByEnded": "Plugin removed or disabled; it must ask before changing this automation",
           "active": "Active",
-          "runNowStarting": "Starting…"
+          "runNowStarting": "Starting…",
+          "needsWorkspace": "Needs workspace",
+          "needsProject": "Needs project",
+          "chooseProject": "Choose project",
+          "chooseWorkspace": "Choose workspace",
+          "loadingTarget": "Loading workspace availability…",
+          "disconnectedTarget": "Connect this host to check workspace availability.",
+          "failedTarget": "Could not refresh workspace availability.",
+          "unknownTarget": "Workspace availability could not be verified."
         },
         "AutomationEditorDialog": {
           "fb1896a5e7": "Cancel",
@@ -20180,7 +20188,9 @@
           "deleteAutomationDescription": "Delete <name/> and its run history. Workspaces created by previous runs are not deleted.",
           "deleteExternalAutomationDescription": "Delete <name/> from <provider/> on <host/>.",
           "runUsageSummaryTokens_one": "{{cost}} est. · {{tokens}} token",
-          "runUsageSummaryTokens_other": "{{cost}} est. · {{tokens}} tokens"
+          "runUsageSummaryTokens_other": "{{cost}} est. · {{tokens}} tokens",
+          "loadingWorkspace": "Loading…",
+          "unavailableWorkspace": "Unavailable"
         },
         "AutomationsPageSkeleton": {
           "55527b7bcf": "Loading automations"
@@ -20216,7 +20226,9 @@
         "WorkspaceCombobox": {
           "ee5b280eba": "No workspaces found.",
           "8e9c8cc6b5": "Search workspaces...",
-          "66a0cd9628": "Select workspace"
+          "66a0cd9628": "Select workspace",
+          "deletedPlaceholder": "Deleted workspace — select another",
+          "loadingPlaceholder": "Loading workspaces…"
         },
         "automation": {
           "templates": {
@@ -20579,6 +20591,17 @@
           "attention": "Needs attention",
           "active": "Active",
           "paused": "Paused"
+        },
+        "AutomationWorkspaceField": {
+          "deletedHint": "Previous workspace was deleted. Choose another workspace or switch to New run.",
+          "deletedEmptyHint": "Previous workspace was deleted and this project has no workspaces. Switch to New run or pick another project.",
+          "loadErrorHint": "Could not load workspaces for this host."
+        },
+        "AutomationList": {
+          "projectMissing": "Project missing",
+          "workspaceMissing": "Workspace missing",
+          "projectMissingTitle": "The target project is no longer available. Edit this automation to choose another project.",
+          "workspaceMissingTitle": "The target workspace is no longer available. Edit this automation to choose another workspace."
         }
       },
       "agent": {
@@ -28317,6 +28340,7 @@
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
       "targetUnavailable": "Automation run target is no longer available.",
+      "workspaceUnavailable": "The target workspace is no longer available. Edit this automation to choose another workspace.",
       "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Orca client yet. Run this automation on the remote server or update Orca when durable remote scheduling is available.",
       "projectSetupMissing": "Project is not set up on the selected automation host anymore.",
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",

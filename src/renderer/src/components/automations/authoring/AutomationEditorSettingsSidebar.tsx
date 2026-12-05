@@ -17,6 +17,7 @@ import { AutomationSchedulePicker } from './AutomationSchedulePicker'
 import { AutomationSessionField } from './AutomationSessionField'
 import { AutomationSetupDecisionField } from './AutomationSetupDecisionField'
 import { AutomationWorkspaceField } from './AutomationWorkspaceField'
+import type { AutomationWorkspaceStatus } from './automation-workspace-availability'
 import { AutomationDestinationField } from './AutomationDestinationField'
 import type { AutomationCreateDestinationControl } from './use-automation-create-destination'
 import type { AutomationDraft } from './AutomationEditorDialog'
@@ -56,6 +57,7 @@ type AutomationEditorSettingsSidebarProps = {
   /** Bots this computer can run an automation as. */
   bots: readonly Bot[]
   isEditing: boolean
+  workspaceStatus?: AutomationWorkspaceStatus
   onClose: () => void
   onManageProjects?: (repoId: string | null) => void
 }
@@ -83,6 +85,7 @@ export function AutomationEditorSettingsSidebar({
   onSetupDecisionTouched,
   bots,
   isEditing,
+  workspaceStatus = 'present',
   onClose,
   onManageProjects
 }: AutomationEditorSettingsSidebarProps): React.JSX.Element {
@@ -268,6 +271,7 @@ export function AutomationEditorSettingsSidebar({
             draft={draft}
             worktrees={worktrees}
             repoMap={repoMap}
+            workspaceStatus={workspaceStatus}
             pickerTriggerClassName={pickerTriggerClassName}
             onDraftChange={onDraftChange}
           />

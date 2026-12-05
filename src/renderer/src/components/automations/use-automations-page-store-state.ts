@@ -17,6 +17,7 @@ import {
   type AutomationListRow
 } from './listing/automation-list-row-identity'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -29,6 +30,12 @@ export function useAutomationsPageStoreState() {
   const projectGroups = useAppStore((s) => s.projectGroups)
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
+  const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
+  const worktreeCatalogAuthorityByRepoHost = useAppStore(
+    (s) => s.worktreeCatalogAuthorityByRepoHost
+  )
+  const repoCatalogByHost = useAppStore((s) => s.repoCatalogByHost)
+  const folderWorkspaceCatalogByHost = useAppStore((s) => s.folderWorkspaceCatalogByHost)
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const unifiedTabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
   const terminalLayoutsByTabId = useAppStore((s) => s.terminalLayoutsByTabId)
@@ -47,6 +54,7 @@ export function useAutomationsPageStoreState() {
   const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const removedRuntimeEnvironmentIds = useAppStore((s) => s.removedRuntimeEnvironmentIds)
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const settings = useAppStore((s) => s.settings)
   const selectedId = useAppStore((s) => s.selectedAutomationId)
@@ -84,6 +92,11 @@ export function useAutomationsPageStoreState() {
     projectGroups,
     projectHostSetups,
     worktreesByRepo,
+    detectedWorktreesByRepo,
+    worktreeCatalogAuthorityByRepoHost,
+    repoCatalogByHost,
+    folderWorkspaceCatalogByHost,
+    folderWorkspaces,
     unifiedTabsByWorktree,
     terminalLayoutsByTabId,
     ptyIdsByTabId,
@@ -101,6 +114,7 @@ export function useAutomationsPageStoreState() {
     sshStateByEnvironment,
     sshTargetLabels,
     runtimeEnvironments,
+    removedRuntimeEnvironmentIds,
     runtimeStatusByEnvironmentId,
     settings,
     selectedId,

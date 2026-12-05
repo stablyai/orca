@@ -102,6 +102,10 @@ async function reusedChatService() {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse reads only these before its send
   const runtime = {
+    resolveManagedTerminalWorkspaceTarget: async () => ({
+      scope: {},
+      managedWorktree: { id: 'r1::wt1', hostId: 'local' }
+    }),
     openAgentSessionRecordStore: async () => ({
       readOnly: false,
       selectWritableRecord: () => ({ kind: 'writable' }),

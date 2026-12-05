@@ -5,6 +5,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { PortalContainerContext } from '../../ui/portal-container-context'
 import { AutomationEditorDialog, type AutomationDraft } from './AutomationEditorDialog'
+import type { AutomationWorkspaceStatus } from './automation-workspace-availability'
 
 const REPO: Repo = {
   id: 'repo-1',
@@ -41,10 +42,12 @@ const DRAFT: AutomationDraft = {
 // dialog takes the same 2rem inset from it.
 function Stage({
   windowWidth,
-  draft
+  draft,
+  workspaceStatus = 'present'
 }: {
   windowWidth: number
   draft: AutomationDraft
+  workspaceStatus?: AutomationWorkspaceStatus
 }): React.JSX.Element {
   const [box, setBox] = useState<HTMLElement | null>(null)
   return (
@@ -66,6 +69,7 @@ function Stage({
             getAutomationHooksCacheKey={(repoId) => repoId}
             repoMap={new Map([[REPO.id, REPO]])}
             worktrees={[]}
+            workspaceStatus={workspaceStatus}
             settings={getDefaultSettings('/tmp')}
             draft={draft}
             bots={[]}
@@ -82,11 +86,17 @@ function Stage({
   )
 }
 
-function editorFixture(windowWidth: number, draft: AutomationDraft = DRAFT) {
+function editorFixture(
+  windowWidth: number,
+  draft: AutomationDraft = DRAFT,
+  workspaceStatus: AutomationWorkspaceStatus = 'present'
+) {
   return defineFixture({
     width: windowWidth,
     setup: () => stubBots([]),
-    render: () => <Stage windowWidth={windowWidth} draft={draft} />
+    render: () => (
+      <Stage windowWidth={windowWidth} draft={draft} workspaceStatus={workspaceStatus} />
+    )
   })
 }
 
@@ -105,3 +115,14 @@ export const narrowLongName = editorFixture(360, {
 
 /** The default 1080px dialog keeps its two columns. */
 export const wide = editorFixture(1112)
+
+/** Editing an automation whose saved workspace was deleted prompts retargeting inline. */
+export const missingWorkspace = editorFixture(
+  1112,
+  {
+    ...DRAFT,
+    workspaceMode: 'existing',
+    workspaceId: 'repo-1::/tmp/deleted-workspace'
+  },
+  'confirmed-absent'
+)

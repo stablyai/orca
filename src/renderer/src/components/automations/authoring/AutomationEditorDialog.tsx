@@ -42,6 +42,7 @@ import { AutomationEditorDialogHeader } from './AutomationEditorDialogHeader'
 import { getAutomationPromptEditorRoot } from './AutomationEditorPromptEditor'
 import { AutomationEditorPromptSection } from './AutomationEditorPromptSection'
 import { AutomationEditorSettingsSidebar } from './AutomationEditorSettingsSidebar'
+import type { AutomationWorkspaceStatus } from './automation-workspace-availability'
 import { getAutomationTemplates, type AutomationTemplate } from './automation-templates'
 
 export const AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS =
@@ -103,6 +104,7 @@ type AutomationEditorDialogProps = {
   getAutomationHooksCacheKey: (repoId: string) => string
   repoMap: Map<string, Repo>
   worktrees: Worktree[]
+  workspaceStatus?: AutomationWorkspaceStatus
   settings: GlobalSettings | null
   draft: AutomationDraft
   bots: readonly Bot[]
@@ -136,6 +138,7 @@ export function AutomationEditorDialog({
   getAutomationHooksCacheKey,
   repoMap,
   worktrees,
+  workspaceStatus = 'present',
   settings,
   draft,
   bots,
@@ -277,6 +280,7 @@ export function AutomationEditorDialog({
             onSetupDecisionTouched={onSetupDecisionTouched}
             bots={bots}
             isEditing={isEditing}
+            workspaceStatus={workspaceStatus}
             onClose={() => onOpenChange(false)}
             onManageProjects={handleManageProjects}
           />

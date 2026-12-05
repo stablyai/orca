@@ -57,6 +57,8 @@ const COPY: Record<
   legacyTwinHosts: () => translate('automations.runFailures.legacyTwinHosts', EN.legacyTwinHosts),
   targetUnavailable: () =>
     translate('automations.runFailures.targetUnavailable', EN.targetUnavailable),
+  workspaceUnavailable: () =>
+    translate('automations.runFailures.workspaceUnavailable', EN.workspaceUnavailable),
   remoteSchedulingUnavailable: () =>
     translate(
       'automations.runFailures.remoteSchedulingUnavailable',

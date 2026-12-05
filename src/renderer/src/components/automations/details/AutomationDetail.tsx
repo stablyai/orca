@@ -3,17 +3,15 @@ import { botAutomationWhen } from '../../bots/bot-automation-when'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
 import React from 'react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { formatUiAutomationSchedule } from './automation-schedule-label'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
-import {
-  AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
-  AutomationRunErrorNotice
-} from '../automation-page-parts'
+import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS } from '../automation-page-parts'
+import { AutomationDetailNotices } from './AutomationDetailNotices'
+import type { AutomationTargetAbsenceStatus } from '../authoring/automation-workspace-availability'
 import { indexLatestAutomationRuns } from '../../../../../shared/automation-last-run'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
@@ -40,12 +38,15 @@ type AutomationDetailProps = {
   hostEntry?: AutomationHostCatalogEntry | null
   hostLabelById?: ReadonlyMap<string, string>
   runNowAvailability: AutomationTargetAvailability | null
+  /** Shared host-qualified absence status (confirmed-absent, loading, disconnected, failed, unknown). */
+  targetAbsenceStatus?: AutomationTargetAbsenceStatus
   now: number
   /** Set when the history read failed; `runs` is then unknown, not empty. */
   runsNotice?: AutomationActionNotice | null
   onRecoverHistory?: (action: AutomationHostRecoveryAction) => void
   onOpenRun: (run: AutomationRun) => void
   onShowAllRuns: () => void
+  onEdit?: (automation: Automation) => void
   /** Moves a row its host's Orca server now serves onto that server. */
   onMigrate?: (automation: Automation) => void
   isMigrating?: boolean
@@ -109,14 +110,6 @@ function formatGrace(minutes: number, t: Translate = translate): string {
 
 const NO_HISTORY_RECOVERY = (): void => {}
 
-function DetailNotice({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-border/50 bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
-      {children}
-    </div>
-  )
-}
-
 export function AutomationDetail({
   automation,
   runs,
@@ -126,11 +119,13 @@ export function AutomationDetail({
   hostEntry,
   hostLabelById,
   runNowAvailability,
+  targetAbsenceStatus,
   now,
   runsNotice = null,
   onRecoverHistory = NO_HISTORY_RECOVERY,
   onOpenRun,
   onShowAllRuns,
+  onEdit,
   onMigrate,
   isMigrating
 }: AutomationDetailProps): React.JSX.Element {
@@ -163,6 +158,18 @@ export function AutomationDetail({
     hostLabelById
   })
   const needsMigration = Boolean(hostEntry?.servedBy)
+  const effectiveAbsenceStatus: AutomationTargetAbsenceStatus = needsMigration
+    ? { kind: 'available' }
+    : (targetAbsenceStatus ??
+      (runNowAvailability?.canRunNow === false
+        ? runNowAvailability.reason === 'missing-workspace'
+          ? { kind: 'confirmed-absent', target: 'workspace' }
+          : runNowAvailability.reason === 'missing-project'
+            ? { kind: 'confirmed-absent', target: 'project' }
+            : { kind: 'available' }
+        : { kind: 'available' }))
+  const missingTarget =
+    effectiveAbsenceStatus.kind === 'confirmed-absent' ? effectiveAbsenceStatus.target : null
   const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
   const latestRunError =
     latestRun?.status === 'dispatch_failed'
@@ -174,7 +181,11 @@ export function AutomationDetail({
     ? t('auto.components.automations.enablement.paused', 'Paused')
     : needsMigration
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
-      : t('auto.components.automations.AutomationDetail.active', 'Active')
+      : missingTarget === 'workspace'
+        ? t('auto.components.automations.AutomationDetail.needsWorkspace', 'Needs workspace')
+        : missingTarget === 'project'
+          ? t('auto.components.automations.AutomationDetail.needsProject', 'Needs project')
+          : t('auto.components.automations.AutomationDetail.active', 'Active')
   const metaParts = [
     { key: 'schedule', value: automation.bot ? botAutomationWhen(automation) : scheduleLabel },
     { key: 'project', value: projectName },
@@ -235,7 +246,12 @@ export function AutomationDetail({
         automation.workspaceMode === 'new_per_run'
           ? t('auto.components.automations.AutomationDetail.2f8baf5360', 'Create from')
           : t('auto.components.automations.AutomationDetail.5405a09b1f', 'Run location'),
-      value: runLocationLabel,
+      value:
+        missingTarget === 'workspace' && automation.workspaceMode === 'existing' ? (
+          <span className="text-status-warning-text">{runLocationLabel}</span>
+        ) : (
+          runLocationLabel
+        ),
       mono: automation.workspaceMode === 'new_per_run'
     },
     {
@@ -305,7 +321,7 @@ export function AutomationDetail({
         <div className="flex min-w-0 items-center gap-2.5">
           <AutomationsPageTitle title={automation.name}>{automation.name}</AutomationsPageTitle>
           <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
-            {automation.enabled && !needsMigration ? (
+            {automation.enabled && !needsMigration && !missingTarget ? (
               <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
             ) : null}
             {statusLabel}
@@ -322,47 +338,17 @@ export function AutomationDetail({
       </header>
 
       {automation.bot ? <AutomationWontFireNote automation={automation} /> : null}
-      {needsMigration ? (
-        <DetailNotice>
-          <span className="min-w-0">
-            {t(
-              'auto.components.automations.AutomationDetail.migrateNotice',
-              '{{host}} was upgraded to a new remote host. Migrate this automation to keep it running.',
-              { host: hostEntry?.label }
-            )}
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="shrink-0"
-            disabled={isMigrating}
-            onClick={() => onMigrate?.(automation)}
-          >
-            {t('auto.components.automations.AutomationDetail.migrate', 'Migrate')}
-          </Button>
-        </DetailNotice>
-      ) : automation.executionTargetType === 'ssh' ? (
-        <DetailNotice>
-          {t(
-            'auto.components.automations.AutomationDetail.dbef8dc110',
-            'This SSH automation runs only while Orca can reach the SSH host. If reconnect needs interactive credentials or the host is unavailable, the run is recorded as skipped.'
-          )}
-        </DetailNotice>
-      ) : null}
-
-      {runNowAvailability?.canRunNow === false && !needsMigration ? (
-        <DetailNotice>{runNowAvailability.message}</DetailNotice>
-      ) : null}
-
-      {latestRunError ? (
-        <AutomationRunErrorNotice
-          label={t(
-            'auto.components.automations.AutomationDetail.lastRunFailed',
-            'Last run failed.'
-          )}
-          error={latestRunError}
-        />
-      ) : null}
+      <AutomationDetailNotices
+        automation={automation}
+        hostEntry={hostEntry}
+        needsMigration={needsMigration}
+        targetAbsenceStatus={effectiveAbsenceStatus}
+        runNowAvailability={runNowAvailability}
+        latestRunError={latestRunError}
+        isMigrating={isMigrating}
+        onEdit={onEdit}
+        onMigrate={onMigrate}
+      />
 
       <AutomationDetailHealth
         automation={automation}

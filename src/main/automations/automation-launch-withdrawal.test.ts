@@ -243,6 +243,10 @@ describe('a launch step that timed out is withdrawn', () => {
     >[0])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse reads only these before its send
     const runtime = {
+      resolveManagedTerminalWorkspaceTarget: async () => ({
+        scope: {},
+        managedWorktree: { id: 'r1::wt1', hostId: 'local' }
+      }),
       openAgentSessionRecordStore: () => opened.held,
       ensureStructuredAgentSessionHost: async () => {}
     } as unknown as OrcaRuntimeService
@@ -657,6 +661,10 @@ describe('a launch step that timed out is withdrawn', () => {
     setStructuredAgentSessionHost(reuseHost)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse reads only these before its send
     const runtime = {
+      resolveManagedTerminalWorkspaceTarget: async () => ({
+        scope: {},
+        managedWorktree: { id: 'r1::wt1', hostId: 'local' }
+      }),
       openAgentSessionRecordStore: async () => ({
         readOnly: false,
         selectWritableRecord: () => ({ kind: 'writable' }),

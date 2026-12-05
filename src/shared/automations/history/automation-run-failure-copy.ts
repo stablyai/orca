@@ -19,6 +19,8 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   legacyTwinHosts:
     'This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.',
   targetUnavailable: 'Automation run target is no longer available.',
+  workspaceUnavailable:
+    'The target workspace is no longer available. Edit this automation to choose another workspace.',
   remoteSchedulingUnavailable:
     'Remote-server automation scheduling is not available from this Orca client yet. Run this automation on the remote server or update Orca when durable remote scheduling is available.',
   projectSetupMissing: 'Project is not set up on the selected automation host anymore.',
