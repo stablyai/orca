@@ -289,7 +289,8 @@ export function useBotTools(
           check === 'check' && own.length > 0
             ? 'all'
             : // An app Orca signs in to is checked too: its name can be taken in the agent's config.
-              check === 'apps' && own.some(isBotAppTool)
+              // One whose key is missing isn't: its state is already known.
+              check === 'apps' && own.some((tool) => isBotAppTool(tool) && !tool.keyMissing)
               ? 'remote'
               : null
         if (!scope) {
