@@ -28725,6 +28725,16 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "connectorBrowser": {
+      "openIn": "Open in…",
+      "regularBrowser": "Regular browser on this computer",
+      "regularSignIn": "{{service}} sign-in in your regular browser.",
+      "defaultBrowser": "Default",
+      "localOrcaBrowser": "Orca browser on this computer",
+      "localOrcaSignIn": "{{service}} sign-in in Orca on this computer.",
+      "pairedOrcaBrowser": "Orca browser on {{host}}",
+      "pairedOrcaSignIn": "{{service}} sign-in in Orca for {{host}}."
+    },
     "row": {
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
@@ -28962,14 +28972,6 @@
       },
       "token": {
         "open": "Get config token",
-        "openIn": "Open in…",
-        "regularBrowser": "Regular browser on this computer",
-        "regularSignIn": "Slack sign-in in your regular browser.",
-        "defaultBrowser": "Default",
-        "localOrcaBrowser": "Orca browser on this computer",
-        "localOrcaSignIn": "Slack sign-in in Orca on this computer.",
-        "pairedOrcaBrowser": "Orca browser on {{host}}",
-        "pairedOrcaSignIn": "Slack sign-in in Orca for {{host}}.",
         "step1": "In Slack app settings, find “Your App Configuration Tokens” and choose Generate Token.",
         "step2": "Select the workspace for your bot.",
         "step3": "Copy the Refresh Token and paste it below.",
