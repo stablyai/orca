@@ -10,6 +10,7 @@ type ProjectEnvVarRowProps = {
   value: string
   isEditing: boolean
   isSaving: boolean
+  anySaving: boolean
   editingValue: string
   onEditingValueChange: (next: string) => void
   onStartEdit: () => void
@@ -23,6 +24,7 @@ export function ProjectEnvVarRow({
   value,
   isEditing,
   isSaving,
+  anySaving,
   editingValue,
   onEditingValueChange,
   onStartEdit,
@@ -46,11 +48,17 @@ export function ProjectEnvVarRow({
             disabled={isSaving}
             autoFocus
             onChange={(e) => onEditingValueChange(e.target.value)}
-            onBlur={onSaveEdit}
+            onBlur={() => {
+              if (!isSaving) {
+                onSaveEdit()
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                onSaveEdit()
+                if (!isSaving) {
+                  onSaveEdit()
+                }
               } else if (e.key === 'Escape') {
                 e.preventDefault()
                 onCancelEdit()
@@ -63,9 +71,10 @@ export function ProjectEnvVarRow({
         ) : (
           <button
             type="button"
+            disabled={anySaving}
             onClick={onStartEdit}
             title={value || undefined}
-            className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground ${
+            className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 ${
               value ? 'font-mono' : ''
             }`}
           >
@@ -107,6 +116,7 @@ export function ProjectEnvVarRow({
                   type="button"
                   size="icon-xs"
                   variant="ghost-muted"
+                  disabled={anySaving}
                   aria-label={t('settings.project.env.editValue', 'Edit value')}
                   onClick={onStartEdit}
                 >
@@ -123,6 +133,7 @@ export function ProjectEnvVarRow({
                   type="button"
                   size="icon-xs"
                   variant="ghost-muted-destructive"
+                  disabled={anySaving}
                   aria-label={t('settings.project.env.remove', 'Remove environment variable')}
                   onClick={onRemove}
                 >

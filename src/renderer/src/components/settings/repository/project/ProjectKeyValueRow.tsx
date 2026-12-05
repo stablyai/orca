@@ -20,7 +20,7 @@ export function ProjectKeyValueRow({
   return (
     <div data-settings-row="" className={cn('py-[9px]', className)}>
       <div className="flex min-h-[26px] items-center gap-4">
-        <div className="w-56 shrink-0">{label}</div>
+        <div className="w-36 shrink-0 sm:w-56">{label}</div>
         <div className="min-w-0 flex-1">{value}</div>
         {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
       </div>

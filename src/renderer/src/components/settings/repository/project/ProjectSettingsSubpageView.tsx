@@ -140,8 +140,14 @@ export function ProjectSettingsSubpageView(
     case 'secrets':
       content = (
         <>
-          <ProjectEnvVarsSection project={project} updateProject={updateProject} forceVisible />
+          <ProjectEnvVarsSection
+            key={`env:${project?.id ?? 'none'}`}
+            project={project}
+            updateProject={updateProject}
+            forceVisible
+          />
           <ProjectSecretsSection
+            key={`secrets:${project?.id ?? 'none'}`}
             project={project}
             yamlHooks={yamlHooks}
             updateProject={updateProject}
@@ -149,6 +155,7 @@ export function ProjectSettingsSubpageView(
             forceVisible
           />
           <ProjectSecretConnectorsSection
+            key={`providers:${project?.id ?? 'none'}`}
             project={project}
             updateProject={updateProject}
             openProvider={openProviderDialog}

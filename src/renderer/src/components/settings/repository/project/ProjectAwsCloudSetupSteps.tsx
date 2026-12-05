@@ -197,7 +197,7 @@ export function ProjectAwsCloudSetupSteps({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">
           {t('settings.project.connectors.oidcSetupMethod', 'Setup method')}
         </span>
@@ -236,7 +236,7 @@ export function ProjectAwsCloudSetupSteps({
           </li>
 
           <li className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <StepNumber index={2} />
                 <span className="text-sm font-medium text-foreground">

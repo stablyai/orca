@@ -114,6 +114,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         return
       }
       setBindings(list)
+      setCheckError(null)
     } catch (error) {
       if (bindingsSeqRef.current !== seq) {
         return
@@ -134,6 +135,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     }
     readinessSeqRef.current += 1
     setSelectedHostIdOverride(matched.id)
+    setBindings([])
     setReadinessByName({})
     setCheckingReadiness(false)
     setCheckError(null)
@@ -151,9 +153,13 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     if (!project) {
       return
     }
-    await deleteProjectSecretBinding(project.id, name, activeHostId)
-    clearReadinessFor(name)
-    await loadBindings()
+    try {
+      await deleteProjectSecretBinding(project.id, name, activeHostId)
+      clearReadinessFor(name)
+      await loadBindings()
+    } catch (error) {
+      setCheckError(error instanceof Error ? error.message : String(error))
+    }
   }
 
   const clearValueOnAllHosts = async (name: string): Promise<void> => {

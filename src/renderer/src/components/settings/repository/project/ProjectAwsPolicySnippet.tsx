@@ -23,7 +23,7 @@ export function ProjectAwsPolicySnippet({
     <div className="space-y-1.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <DialogDisclosure variant="code" label={label} defaultOpen={defaultOpen}>
+          <DialogDisclosure variant="code" status="muted" label={label} defaultOpen={defaultOpen}>
             <pre className="whitespace-pre-wrap break-all font-mono text-2xs leading-relaxed text-foreground">
               {json}
             </pre>

@@ -75,24 +75,13 @@ export function ProjectAwsProviderDialog({
     }
     if (trimmedArn && !extractAwsAccountIdFromRoleArn(trimmedArn)) {
       setActiveTab('cloud')
-      setErrorText(
-        t(
-          'settings.project.connectors.awsRoleArnInvalid',
-          'Enter a valid IAM role ARN (arn:aws:iam::<account>:role/<name>).'
-        )
-      )
+      requestAnimationFrame(() => document.getElementById('aws-role-arn')?.focus())
       return
     }
     const arnAccount = extractAwsAccountIdFromRoleArn(trimmedArn)
     if (arnAccount && isValidAwsAccountId(accountId) && arnAccount !== accountId.trim()) {
       setActiveTab('cloud')
-      setErrorText(
-        t(
-          'settings.project.connectors.awsRoleArnMismatch',
-          'Account {{arnAccount}} does not match the account above.',
-          { arnAccount }
-        )
-      )
+      requestAnimationFrame(() => document.getElementById('aws-role-arn')?.focus())
       return
     }
 
@@ -210,6 +199,7 @@ export function ProjectAwsProviderDialog({
 
                 <DialogDisclosure
                   variant="plain"
+                  status="muted"
                   label={t('settings.project.connectors.verifyCliLabel', 'Verify CLI connection')}
                 >
                   <div className="space-y-1.5">
@@ -245,9 +235,19 @@ export function ProjectAwsProviderDialog({
                 roleArn={roleArn}
                 includeKmsDecrypt={includeKmsDecrypt}
                 disabled={saving}
-                onAccountIdChange={setAccountId}
+                onAccountIdChange={(v) => {
+                  setAccountId(v)
+                  if (errorText) {
+                    setErrorText(null)
+                  }
+                }}
                 onOrgIdChange={setOrgId}
-                onRoleArnChange={setRoleArn}
+                onRoleArnChange={(v) => {
+                  setRoleArn(v)
+                  if (errorText) {
+                    setErrorText(null)
+                  }
+                }}
                 onIncludeKmsDecryptChange={setIncludeKmsDecrypt}
               />
             </TabsContent>

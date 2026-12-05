@@ -174,6 +174,7 @@ export function ProjectOnePasswordProviderDialog({
 
                 <DialogDisclosure
                   variant="plain"
+                  status="muted"
                   label={t('settings.project.connectors.verifyCliLabel', 'Verify CLI connection')}
                 >
                   <div className="space-y-1.5">

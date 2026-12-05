@@ -43,9 +43,6 @@ export function ProjectSecretRow({
   const t = useTranslate()
 
   const sourceCell = (() => {
-    if (readiness && readiness.status !== 'resolved' && readiness.error) {
-      return <p className="line-clamp-2 text-xs text-destructive">{readiness.error}</p>
-    }
     if (!summary) {
       return (
         <span className="text-xs text-muted-foreground">
@@ -188,6 +185,13 @@ export function ProjectSecretRow({
             </DropdownMenuContent>
           </DropdownMenu>
         </>
+      }
+      below={
+        readiness && readiness.status !== 'resolved' && readiness.error ? (
+          <p title={readiness.error} className="line-clamp-2 text-xs text-destructive">
+            {readiness.error}
+          </p>
+        ) : null
       }
     />
   )

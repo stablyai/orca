@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { Check, KeyRound, Plus, RefreshCw, X } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { KeyRound, Plus, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
-import { Input } from '../../../ui/input'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { HostCombobox } from '@/components/host-picker/HostCombobox'
 import {
@@ -13,8 +13,6 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { PROJECT_ENV_NAME_RE } from './parse-dotenv-block'
-import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import {
   ProjectSecretBindingDialog,
   type SecretBindingSaveInput
@@ -33,6 +31,11 @@ type ProjectSecretsSectionProps = {
   forceVisible?: boolean
 }
 
+type SecretDialogState =
+  | { sessionId: number; mode: 'create' }
+  | { sessionId: number; mode: 'edit'; name: string }
+  | null
+
 export function ProjectSecretsSection({
   project,
   yamlHooks,
@@ -41,66 +44,75 @@ export function ProjectSecretsSection({
   forceVisible = false
 }: ProjectSecretsSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const [adding, setAdding] = useState(false)
-  const [newSecretName, setNewSecretName] = useState('')
-  const [fieldError, setFieldError] = useState<string | null>(null)
-  const [editingSecret, setEditingSecret] = useState<string | null>(null)
+  const [dialogState, setDialogState] = useState<SecretDialogState>(null)
+  const sessionSeqRef = useRef(0)
 
   const state = useProjectSecretsState(project, yamlHooks)
+  const existingNames = useMemo(
+    () => new Set(state.declarations.map((decl) => decl.name)),
+    [state.declarations]
+  )
 
   if (!project || !updateProject) {
     return null
   }
 
+  const openCreateDialog = (): void => {
+    setDialogState({ sessionId: ++sessionSeqRef.current, mode: 'create' })
+  }
+  const openEditDialog = (name: string): void => {
+    setDialogState({ sessionId: ++sessionSeqRef.current, mode: 'edit', name })
+  }
+
   const bindingByName = new Map(state.bindings.map((b) => [b.name, b]))
-  const checkedEntries = Object.values(state.readinessByName)
+  const checkedEntries = state.declarations
+    .map((decl) => state.readinessByName[decl.name])
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
   const readyCount = checkedEntries.filter((entry) => entry.status === 'resolved').length
   const hasChecked = checkedEntries.length > 0
-
-  const handleAddSecret = async (): Promise<void> => {
-    const normalized = newSecretName.trim().toUpperCase()
-    if (!PROJECT_ENV_NAME_RE.test(normalized)) {
-      setFieldError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
-      return
-    }
-    if (state.declarations.some((d) => d.name === normalized)) {
-      setFieldError(
-        t('settings.project.secrets.duplicateName', '{{name}} already exists', {
-          name: normalized
-        })
-      )
-      return
-    }
-    setFieldError(null)
-    const existing = project.config?.secretDeclarations ?? []
-    await updateProject(project.id, {
-      config: {
-        ...project.config,
-        secretDeclarations: [...existing, { name: normalized, required: true }]
-      }
-    })
-    setNewSecretName('')
-    setAdding(false)
-    setEditingSecret(normalized)
-  }
 
   const handleRemoveSecret = async (name: string): Promise<void> => {
     if (state.yamlSecretNames.has(name)) {
       return
     }
-    const existing = project.config?.secretDeclarations ?? []
-    await updateProject(project.id, {
-      config: {
-        ...project.config,
-        secretDeclarations: existing.filter((d) => d.name !== name)
-      }
-    })
-    await state.clearValueOnAllHosts(name)
+    try {
+      const existing = project.config?.secretDeclarations ?? []
+      await updateProject(project.id, {
+        config: {
+          ...project.config,
+          secretDeclarations: existing.filter((d) => d.name !== name)
+        }
+      })
+      await state.clearValueOnAllHosts(name)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
   }
 
-  const handleSaveBinding = async (input: SecretBindingSaveInput): Promise<void> => {
-    await state.saveBinding(input)
-    setEditingSecret(null)
+  const handleDialogSave = async ({
+    name,
+    binding
+  }: {
+    name: string
+    binding: SecretBindingSaveInput | null
+  }): Promise<void> => {
+    if (dialogState?.mode === 'create') {
+      const existing = project.config?.secretDeclarations ?? []
+      if (!existing.some((d) => d.name === name)) {
+        await updateProject(project.id, {
+          config: {
+            ...project.config,
+            secretDeclarations: [...existing, { name, required: true }]
+          }
+        })
+      }
+      // Keep the same sessionId so if saveBinding fails, retrying doesn't trip duplicate-name validation.
+      setDialogState({ sessionId: dialogState.sessionId, mode: 'edit', name })
+    }
+    if (binding) {
+      await state.saveBinding(binding)
+    }
+    setDialogState(null)
   }
 
   const sectionTitle = t('settings.project.secrets.secretsTitle', 'Secrets')
@@ -108,7 +120,8 @@ export function ProjectSecretsSection({
     'settings.project.secrets.descriptionShort',
     'Resolved on each host when a terminal or agent starts.'
   )
-  const editingSummary = editingSecret ? bindingByName.get(editingSecret) : undefined
+  const editingName = dialogState?.mode === 'edit' ? dialogState.name : undefined
+  const editingSummary = editingName ? bindingByName.get(editingName) : undefined
   const showHostPicker = state.bindingTargets.length > 1 || Boolean(state.activeTarget?.isRemote)
 
   return (
@@ -151,7 +164,7 @@ export function ProjectSecretsSection({
                     options={state.bindingTargets}
                     onChange={(nextId) => {
                       state.switchHost(nextId)
-                      setEditingSecret(null)
+                      setDialogState(null)
                     }}
                     ariaLabel={t('settings.project.secrets.targetHost', 'Bindings on host')}
                   />
@@ -177,20 +190,12 @@ export function ProjectSecretsSection({
           ) : null
         }
       >
-        {state.declarations.length === 0 && !adding ? (
+        {state.declarations.length === 0 ? (
           <div data-settings-row="" className="flex flex-col items-center gap-2 py-6 text-center">
             <p className="text-sm text-muted-foreground">
               {t('settings.project.secrets.emptyState', 'No secrets yet')}
             </p>
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => {
-                setAdding(true)
-                setFieldError(null)
-              }}
-            >
+            <Button type="button" size="xs" variant="outline" onClick={openCreateDialog}>
               <Plus className="size-3.5" />
               {t('settings.project.secrets.addSecret', 'Add secret')}
             </Button>
@@ -208,92 +213,23 @@ export function ProjectSecretsSection({
                   isYamlDeclared={state.yamlSecretNames.has(decl.name)}
                   isRemoteHost={Boolean(state.activeTarget?.isRemote)}
                   activeHostLabel={state.activeHostLabel}
-                  onEdit={() => setEditingSecret(decl.name)}
+                  onEdit={() => openEditDialog(decl.name)}
                   onClearValue={() => void state.clearValueOnActiveHost(decl.name)}
                   onRemoveSecret={() => void handleRemoveSecret(decl.name)}
                 />
               ))}
             </SettingsGroupScrollRows>
 
-            {adding ? (
-              <ProjectKeyValueRow
-                label={
-                  <Input
-                    value={newSecretName}
-                    autoFocus
-                    aria-invalid={Boolean(fieldError)}
-                    onChange={(e) => {
-                      setNewSecretName(e.target.value.toUpperCase())
-                      if (fieldError) {
-                        setFieldError(null)
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        void handleAddSecret()
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault()
-                        setAdding(false)
-                        setNewSecretName('')
-                        setFieldError(null)
-                      }
-                    }}
-                    placeholder={t('settings.project.secrets.addPlaceholder', 'DATABASE_URL')}
-                    variant="code"
-                    density="compact"
-                  />
-                }
-                value={
-                  <span className="text-xs text-muted-foreground">
-                    {t('settings.project.secrets.addEnterHint', 'Press Enter to set its value')}
-                  </span>
-                }
-                actions={
-                  <>
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t('common.save', 'Save')}
-                      onClick={() => void handleAddSecret()}
-                    >
-                      <Check className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t('common.cancel', 'Cancel')}
-                      onClick={() => {
-                        setAdding(false)
-                        setNewSecretName('')
-                        setFieldError(null)
-                      }}
-                    >
-                      <X className="size-3.5" />
-                    </Button>
-                  </>
-                }
-                below={
-                  fieldError ? <p className="text-2xs text-destructive">{fieldError}</p> : null
-                }
-              />
-            ) : (
-              <div data-settings-row="" className={SETTINGS_GROUP_ROW_BLEED_CLASS}>
-                <button
-                  type="button"
-                  className="flex h-11 w-full items-center gap-1.5 px-5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
-                  onClick={() => {
-                    setAdding(true)
-                    setFieldError(null)
-                  }}
-                >
-                  <Plus className="size-3.5" />
-                  {t('settings.project.secrets.addSecret', 'Add secret')}
-                </button>
-              </div>
-            )}
+            <button
+              type="button"
+              data-settings-row=""
+              data-settings-row-hover=""
+              className={`${SETTINGS_GROUP_ROW_BLEED_CLASS} flex w-[calc(100%+2.5rem)] items-center gap-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground`}
+              onClick={openCreateDialog}
+            >
+              <Plus className="size-3.5" />
+              {t('settings.project.secrets.addSecret', 'Add secret')}
+            </button>
           </>
         )}
 
@@ -304,22 +240,25 @@ export function ProjectSecretsSection({
         ) : null}
       </SettingsGroup>
 
-      {editingSecret ? (
+      {dialogState ? (
         <ProjectSecretBindingDialog
-          key={`${project.id}:${state.activeHostId}:${editingSecret}`}
+          key={`${project.id}:${state.activeHostId}:${dialogState.sessionId}`}
           open
+          mode={dialogState.mode}
           projectId={project.id}
-          secretName={editingSecret}
+          secretName={editingName}
+          existingNames={existingNames}
           hostLabel={state.activeHostLabel}
           hasExistingBinding={Boolean(editingSummary)}
           connectors={project.config?.secretConnectors}
           initialKind={editingSummary?.kind}
+          initialReference={editingSummary?.referenceDisplay}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) {
-              setEditingSecret(null)
+              setDialogState(null)
             }
           }}
-          onSave={handleSaveBinding}
+          onSave={handleDialogSave}
           onRequestProviderSetup={(provider) => {
             onRequestProviderSetup?.(provider)
           }}
