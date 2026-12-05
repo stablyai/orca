@@ -984,6 +984,9 @@
         "german": "Deutsch"
       },
       "statusBar": {
+        "showTitle": "Show status bar",
+        "showDescription": "Show the status bar at the bottom of the window.",
+        "showKeywordHide": "hide",
         "claudeToggleDescription": "Show Claude token and cost usage for the active workspace.",
         "codexToggleDescription": "Show Codex token and cost usage for the active workspace.",
         "opencodeGoToggleDescription": "Show OpenCode Go token and cost usage for the active workspace.",
