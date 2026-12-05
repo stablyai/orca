@@ -25,9 +25,9 @@ import {
   noteProviderRelayReattachedFromLastRun
 } from '../../../provider-relay/provider-relay-launch-inventory'
 import { codexSharedRelayChatKey, onCodexSharedRelayChats } from './codex-shared-server-relay'
-import { codexPooledRunOf, type CodexPooledRun } from './codex-shared-server-kept-runs'
+import { codexPooledRunOf } from './codex-shared-server-kept-runs'
 import { CodexKeptServers } from './codex-shared-server-kept-servers'
-import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
+import { stopKeptCodexChat, type CodexKeptChatDelete } from './codex-shared-server-kept-delete'
 
 /** A server with no chats waits this long for the next one before it stops. */
 const IDLE_SERVER_STOP_MS = 60_000
@@ -166,21 +166,11 @@ export class CodexSharedServerPool {
   }
 
   /** Stops an unopened kept chat's threads on its shared server (or confirms the server is gone). */
-  async stopKeptChat(input: {
-    sessionId: string
-    run: CodexPooledRun
-    rootThreadIds: readonly string[]
-  }): Promise<boolean> {
-    const resolved = await this.kept.serverForDelete(input.sessionId, input.run)
-    if (resolved.kind !== 'server') {
-      return resolved.kind === 'ended'
-    }
-    this.cancelIdleStop(resolved.server)
-    return stopUnopenedKeptCodexChat(resolved.server, {
-      sessionId: input.sessionId,
-      workload: input.run.workload,
-      rootThreadIds: input.rootThreadIds
-    })
+  stopKeptChat(input: CodexKeptChatDelete): Promise<boolean> {
+    return stopKeptCodexChat(
+      { owner: this, kept: this.kept, cancelIdleStop: (server) => this.cancelIdleStop(server) },
+      input
+    )
   }
 
   private allServers(): CodexSharedServer[] {

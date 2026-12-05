@@ -99,6 +99,17 @@ afterEach(() => {
   forgetListedProviderRelayChat('chat-restarted-close')
 })
 
+/** The chat's record names its relayed run on daemon start `d1` (the start the fake client answers for). */
+function recordRun(chatKey: string, relayId: string): void {
+  installProviderRelayRecords({
+    get: (id) =>
+      id === chatKey
+        ? ({ ...chat({ ...relayed(1, 2, 'd1'), relayId }), sessionId: chatKey } as never)
+        : null,
+    list: () => []
+  })
+}
+
 describe('stopListedDedicatedProviderRelay', () => {
   it('discovers, closes, and proves stop for a newly discovered dedicated kept relay on the first attempt', async () => {
     const chatKey = 'chat-first-attempt'
@@ -196,6 +207,7 @@ describe('stopListedDedicatedProviderRelay', () => {
       info,
       daemonInstance: 'd1'
     })
+    recordRun(chatKey, info.relayId)
     installProviderRelayRunGate(async () => 'gone')
 
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
@@ -215,6 +227,7 @@ describe('stopListedDedicatedProviderRelay', () => {
       info,
       daemonInstance: 'd1'
     })
+    recordRun(chatKey, info.relayId)
 
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
   })
@@ -242,6 +255,7 @@ describe('stopListedDedicatedProviderRelay', () => {
       info,
       daemonInstance: 'd1'
     })
+    recordRun(chatKey, info.relayId)
     installProviderRelayRunGate(async () => 'unknown')
 
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)

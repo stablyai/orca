@@ -8,8 +8,10 @@ import {
 import { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
+import type { ProviderRelayDeleteRun } from '../../../provider-relay/provider-relay-delete-proof'
 import {
   codexPooledRunGate,
+  codexPooledRunGateForDelete,
   codexSharedRelayServerKey,
   type CodexPooledRun,
   type CodexPooledServerPlacement
@@ -95,10 +97,12 @@ export class CodexKeptServers {
     return server
   }
 
-  /** Finds or reattaches the kept server for deleting an unopened chat; never spawns a new server. */
+  /** Finds or reattaches the kept server for deleting an unopened chat; never spawns a new server.
+   *  `captured`: the record's run when the delete began, which every daemon answer must be about. */
   async serverForDelete(
     sessionId: string,
-    run: CodexPooledRun
+    run: CodexPooledRun,
+    captured: ProviderRelayDeleteRun
   ): Promise<{ kind: 'server'; server: CodexSharedServer } | { kind: 'ended' | 'unreachable' }> {
     await this.handing.get(run.relayId)
     let server = this.byRelay.get(run.relayId)
@@ -114,7 +118,7 @@ export class CodexKeptServers {
       }
       let relay: KeptProviderRelay | null
       try {
-        relay = await codexPooledRunGate(sessionId)
+        relay = await codexPooledRunGateForDelete(sessionId, captured)
       } catch {
         return { kind: 'unreachable' }
       }
