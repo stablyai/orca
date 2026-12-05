@@ -43,7 +43,7 @@ function isWindowTerminalPaneSelected(target: TerminalPaneRevealTarget): boolean
 
 async function revealWindowTerminalPane(request: TerminalPaneRevealTarget): Promise<boolean> {
   const target = { ...request, tabId: toWindowTabId(request) }
-  const reveal = beginTerminalPaneReveal(target)
+  const reveal = beginTerminalPaneReveal(target, { collapseExpandedPane: true })
   if (!reveal) {
     return false
   }

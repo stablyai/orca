@@ -9,7 +9,8 @@ export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
 }
 
 export function beginTerminalPaneReveal(
-  target: TerminalPaneRevealTarget
+  target: TerminalPaneRevealTarget,
+  options?: { collapseExpandedPane?: boolean }
 ): { focusPendingPane?: () => void } | null {
   const activated = activateAndRevealWorkspace(
     target.worktreeId,
@@ -19,7 +20,8 @@ export function beginTerminalPaneReveal(
     return null
   }
   const focusPendingPane = activateTabAndFocusPane(target.tabId, target.leafId, {
-    flashFocusedPane: true
+    flashFocusedPane: true,
+    ...options
   })
   activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
   return { focusPendingPane }
