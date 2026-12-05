@@ -67,7 +67,7 @@ async function admit(mid: string, outcome: 'answered' | 'no_answer' | 'failed' =
     fill: { outcome, answerDeliveryId: mid, filledAt: 1 }
   })
 }
-const drain = (beforeSettle: (mid: string) => void = () => {}) =>
+const drain = (beforeSettle: (mid: string) => void = () => {}, activeBinding = binding) =>
   drainFeishuOutbox(
     api,
     {
@@ -81,7 +81,7 @@ const drain = (beforeSettle: (mid: string) => void = () => {}) =>
       }
     },
     inbox,
-    binding,
+    activeBinding,
     new AbortController().signal,
     () => true,
     changed
@@ -339,4 +339,41 @@ it('keeps the legacy uuid for a single-part final reply', async () => {
     .digest('hex')
     .slice(0, 48)
   expect(api.reply.mock.calls[0][3]).toBe(uuid)
+})
+
+it('does not send a queued group reply after its sender is removed from the rules', async () => {
+  const group: FeishuGroupMessage = {
+    chat_type: 'topic_group',
+    message_type: 'text',
+    sender_id: 'ou_member',
+    chat_id: 'oc_group',
+    message_id: 'om_queued',
+    event_id: 'e_queued',
+    create_time: '1800000000001',
+    content: 'queued',
+    group: {
+      chatId: 'oc_group',
+      tenant: 'tenant',
+      rootId: 'om_root',
+      inThread: true,
+      sender: 'ou_member'
+    }
+  }
+  await inbox.accept(binding, group)
+  await inbox.admitted(binding.account, group.message_id)
+  owed.push({
+    account: binding.account,
+    conversation: groupKey(binding, group.group),
+    deliveryId: group.message_id,
+    sessionId: 'topic-session',
+    epoch: 'one',
+    messageId: group.message_id,
+    queued: false,
+    fill: { outcome: 'answered', answerDeliveryId: group.message_id, filledAt: 1, prose: 'Answer' }
+  })
+  await inbox.updateRules(binding.account, [], { chatIds: ['oc_group'], senders: [] })
+  const [cleared] = await inbox.bindings('scope')
+  await drain(undefined, cleared)
+  expect(api.reply).not.toHaveBeenCalled()
+  expect(owed).toHaveLength(1)
 })
