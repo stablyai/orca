@@ -21,7 +21,8 @@ describe('bots.items.set --status waiting', () => {
   async function setWaiting(
     links: BotItemLinkView[],
     eventId: string | null = 'e2',
-    watched = false
+    watched = false,
+    before: 'working' | 'waiting' = 'working'
   ) {
     shown.links = links
     shown.eventId = eventId
@@ -37,6 +38,9 @@ describe('bots.items.set --status waiting', () => {
       },
       BOT
     )
+    if (before === 'waiting') {
+      store.set(uid, { status: 'waiting', note: 'CI' }, BOT)
+    }
     if (watched) {
       store.prWatchArm({
         botId: BOT.botId,
@@ -76,6 +80,10 @@ describe('bots.items.set --status waiting', () => {
 
   it('says nothing when a PR watch on the item will wake the bot', async () => {
     expect((await setWaiting([], 'e2', true)).warning).toBeUndefined()
+  })
+
+  it('says nothing when the item was already Waiting', async () => {
+    expect((await setWaiting([], 'e2', false, 'waiting')).warning).toBeUndefined()
   })
 
   it('says nothing when the write changed nothing', async () => {

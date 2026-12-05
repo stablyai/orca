@@ -122,6 +122,7 @@ const SET = defineMethod({
     // write is done, so a failed PR-watch read only drops the warning.
     const warning =
       status === 'waiting' &&
+      item.status !== 'waiting' &&
       result.eventId !== null &&
       !botItemHasWake(result.item) &&
       (await store.prWatchedItemUids([item.uid]).catch(() => [item.uid])).length === 0

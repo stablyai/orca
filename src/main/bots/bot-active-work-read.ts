@@ -1,14 +1,10 @@
 // Reads a bot's live work for any of its turns: open items and the work record, cached for a few
 // seconds per bot, since the work record checks each worker it lists.
-import {
-  BOT_ITEM_WAITING_IDLE_MS,
-  type BotItem,
-  isBotItemSnoozed
-} from '../../shared/bots/bot-items'
+import type { BotItem } from '../../shared/bots/bot-items'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
-import { botItemNothingRuns } from './bot-item-waiting-wake'
+import { createIdleWaitingReader } from './bot-idle-waiting-read'
 import type { BotItemRecord } from './bot-items-schema'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
 
@@ -38,90 +34,12 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
 
 type Cached = { at: number; section: Promise<BotActiveWorkSection>; pending: boolean }
 
-/** The idle-only read's bound: pages of the oldest Waiting items, and idle ones found. It runs apart
- *  from the section's read and is reused this long, so it never holds the rows back. */
-const IDLE_PAGES = 3
-const IDLE_FOUND = 48
-const IDLE_FRESH_MS = 60_000
-
-type IdleRead = { items: Shown[]; read: readonly Listed[] }
-const NO_IDLE: IdleRead = { items: [], read: [] }
-
-/** Waiting items untouched for a day with nothing to wake them, oldest first, past `newest` (the
- *  rows' read): a page at a time, with light views, until enough are found or none are a day old. */
-async function readIdleWaiting<R extends Listed>(
-  reads: BotActiveWorkReads<R>,
-  newest: readonly R[],
-  now: number
-): Promise<IdleRead> {
-  const skip = new Set(newest.map(({ number }) => number))
-  const cutoff = now - BOT_ITEM_WAITING_IDLE_MS
-  const items: Shown[] = []
-  const read: R[] = []
-  let cursor: { at: number; number: number } | undefined
-  for (let pages = 0; pages < IDLE_PAGES && items.length < IDLE_FOUND; pages += 1) {
-    const page = await reads.items('waiting', PAGE, cursor, true)
-    const dayOld = page.items.filter(
-      ({ number, lastActivityAt }) => !skip.has(number) && lastActivityAt <= cutoff
-    )
-    const [views, watched] = await Promise.all([
-      (reads.wakeViews ?? reads.views)(dayOld),
-      reads.prWatched?.(dayOld) ?? []
-    ])
-    const watchedSet = new Set(watched)
-    read.push(...dayOld)
-    // An item that moved on between the list and its view is left to the next turn.
-    items.push(
-      ...views.filter(
-        (item) =>
-          item.status === 'waiting' &&
-          !isBotItemSnoozed(item, now) &&
-          botItemNothingRuns(item, now, watchedSet)
-      )
-    )
-    const last = page.items.at(-1)
-    if (!last || page.items.length < PAGE || last.lastActivityAt > cutoff) {
-      break
-    }
-    cursor = { at: last.lastActivityAt, number: last.number }
-  }
-  return { items: items.slice(0, IDLE_FOUND), read }
-}
-
 /** A reader of the section, which rejects on a failure so the turn keeps what it last had.
  *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
  *  turn-note timeout never stacks overlapping scans. */
 export function createBotActiveWorkReader() {
   const cache = new Map<string, Cached>()
-  const idleReads = new Map<string, { at: number; value: IdleRead; pending: boolean }>()
-  /** The last idle-only read for `key`, starting a fresh one in the background when it is old. */
-  const idleWaiting = <R extends Listed>(
-    key: string,
-    reads: BotActiveWorkReads<R>,
-    waiting: Awaited<ReturnType<BotActiveWorkReads<R>['items']>>,
-    now: number
-  ): IdleRead => {
-    // The rows' read already has every Waiting item.
-    if (waiting.items.length >= (waiting.counts.waiting ?? 0)) {
-      idleReads.delete(key)
-      return NO_IDLE
-    }
-    const last = idleReads.get(key)
-    if (!last || (!last.pending && now - last.at >= IDLE_FRESH_MS)) {
-      const next = { at: now, value: last?.value ?? NO_IDLE, pending: true }
-      idleReads.set(key, next)
-      void readIdleWaiting(reads, waiting.items, now).then(
-        (value) => {
-          next.value = value
-          next.pending = false
-        },
-        () => {
-          next.pending = false
-        }
-      )
-    }
-    return idleReads.get(key)!.value
-  }
+  const idleWaiting = createIdleWaitingReader()
   return async <R extends Listed>(
     /** The bot and the scope its reads cover: one cache entry each. */
     key: string,
@@ -152,10 +70,12 @@ export function createBotActiveWorkReader() {
         reads.workers()
       ])
       // Past the newest read, the oldest Waiting items, only for the idle note.
-      const idle = idleWaiting(key, reads, waiting, startedAt)
-      const [items, rowsWatched] = await Promise.all([
+      const [items, rowsWatched, idle] = await Promise.all([
         reads.views([...needsYou, ...working.items, ...waiting.items]),
-        reads.prWatched?.(waiting.items) ?? []
+        // A failed PR-watch read counts each item as watched: only the idle note is lost.
+        reads.prWatched?.(waiting.items).catch(() => waiting.items.map(({ number }) => number)) ??
+          [],
+        idleWaiting(key, reads, waiting, startedAt)
       ])
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".

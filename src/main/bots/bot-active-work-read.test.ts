@@ -41,20 +41,13 @@ it('finds a Waiting item idle a day behind newer waits, without listing it as a 
   expect(moved.idle).toEqual([])
 })
 
-/** The section a turn gets once the idle-only read, started by the turn before, has finished. */
-async function readWaiting(
+function readWaiting(
   waiting: readonly BotItem[],
   now: number,
   view = (item: BotItem) => item,
   light: number[] = []
 ) {
-  const reader = createBotActiveWorkReader()
-  const first = await read(reader, waiting, now, view, light)
-  expect(
-    first.idle?.some(({ number }) => !waiting.slice(0, 12).some((item) => item.number === number))
-  ).toBe(false)
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  return read(reader, waiting, now + 16_000, view, light)
+  return read(createBotActiveWorkReader(), waiting, now, view, light)
 }
 
 function read(
@@ -117,4 +110,20 @@ it('reads the oldest past the rows a page at a time, within its bound', async ()
     ...Array.from({ length: 12 }, (_, i) => i + 1),
     ...Array.from({ length: 48 }, (_, i) => 212 - i)
   ])
+})
+
+it('resumes where the last idle read stopped, so later idle items come up too', async () => {
+  const now = 100 * DAY
+  const waiting = Array.from({ length: 72 }, (_, i) =>
+    makeTestBotItem(i + 1, { status: 'waiting', lastActivityAt: now - (2 + i) * DAY })
+  )
+  const reader = createBotActiveWorkReader()
+  const idleOnly = async (at: number) =>
+    (await read(reader, waiting, at, (item) => item, []))
+      .idle!.map(({ number }) => number)
+      .filter((number) => number > 12)
+  // 60 past the rows: the oldest 48, then the 12 after them, then from the oldest again.
+  expect(await idleOnly(now)).toEqual(Array.from({ length: 48 }, (_, i) => 72 - i))
+  expect(await idleOnly(now + 61_000)).toEqual(Array.from({ length: 12 }, (_, i) => 24 - i))
+  expect(await idleOnly(now + 122_000)).toEqual(Array.from({ length: 48 }, (_, i) => 72 - i))
 })
