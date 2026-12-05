@@ -76,13 +76,14 @@ export class RewindCheckpointService {
     itemId: string
     cwd: string
     wslDistro: string | null
+    workspaceId?: string
     signal?: AbortSignal
   }): Promise<void> {
-    const { sessionId, itemId, cwd, wslDistro, signal } = input
+    const { sessionId, itemId, cwd, wslDistro, workspaceId, signal } = input
     if (signal?.aborted) {
       return
     }
-    await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId)
+    await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId)
     if (this.storage.readOnly || this.storage.isClosed || signal?.aborted) {
       return
     }
@@ -209,7 +210,7 @@ export class RewindCheckpointService {
       budget.cleanup()
       // Re-fence on every non-aborted exit (cap, backoff, timeout, or capture) against restores started mid-flight.
       if (!signal?.aborted) {
-        await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId)
+        await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId)
       }
     }
   }

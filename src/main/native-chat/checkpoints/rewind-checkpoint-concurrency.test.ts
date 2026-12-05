@@ -181,7 +181,15 @@ describe('RewindCheckpointService restore concurrency fence (STA-23198)', () => 
     const repo = await createRepo()
     const { db, storage } = createSqliteStorage()
     let clock = 1_000_000
-    let stallCountReads = false
+    let stallCapturingWrites = false
+    const warnings: string[] = []
+    const recordingLogger = {
+      info: () => {},
+      warn: (message: string) => {
+        warnings.push(message)
+      },
+      error: () => {}
+    }
     const wrappedStorage: RewindCheckpointStorage = {
       get readOnly() {
         return storage.readOnly
@@ -189,17 +197,19 @@ describe('RewindCheckpointService restore concurrency fence (STA-23198)', () => 
       get isClosed() {
         return storage.isClosed
       },
-      read: (operation, signal) => {
-        if (stallCountReads && operation.kind === 'count-session') {
-          return new Promise((_, reject) => {
-            signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
-          })
+      read: (operation, signal) => storage.read(operation, signal),
+      write: (operation) => {
+        if (
+          stallCapturingWrites &&
+          operation.kind === 'upsert' &&
+          operation.row.status === 'capturing'
+        ) {
+          return new Promise<never>(() => {})
         }
-        return storage.read(operation, signal)
-      },
-      write: (operation) => storage.write(operation)
+        return storage.write(operation)
+      }
     }
-    const service = new RewindCheckpointService(wrappedStorage, silentLogger, () => clock)
+    const service = new RewindCheckpointService(wrappedStorage, recordingLogger, () => clock)
 
     await service.captureTurnBaseline({
       sessionId: 'sess-rewind',
@@ -221,7 +231,7 @@ describe('RewindCheckpointService restore concurrency fence (STA-23198)', () => 
     vi.useFakeTimers()
 
     // Trip timeout backoff on `repo` BEFORE restore starts (TIMEOUT_STREAK_SKIP_THRESHOLD timeouts)
-    stallCountReads = true
+    stallCapturingWrites = true
     for (let i = 0; i < TIMEOUT_STREAK_SKIP_THRESHOLD; i++) {
       const p = service.captureTurnBaseline({
         sessionId: 'sess-backoff',
@@ -232,7 +242,7 @@ describe('RewindCheckpointService restore concurrency fence (STA-23198)', () => 
       await vi.advanceTimersByTimeAsync(BASELINE_CAPTURE_BUDGET_MS + 1)
       await p
     }
-    stallCountReads = false
+    stallCapturingWrites = false
 
     const restoreEntered = Promise.withResolvers<void>()
     const releaseRestore = Promise.withResolvers<void>()
@@ -287,6 +297,7 @@ describe('RewindCheckpointService restore concurrency fence (STA-23198)', () => 
     expect(normalDone).toBe(false)
     expect(cappedDone).toBe(false)
     expect(backoffDone).toBe(false)
+    expect(warnings).not.toContain('skipping rewind baseline after repeated capture timeouts')
 
     // Abort signal unblocks a waiting sibling cleanly without hanging
     const abortController = new AbortController()
@@ -315,6 +326,7 @@ describe('RewindCheckpointService restore concurrency fence (STA-23198)', () => 
     expect(normalDone).toBe(true)
     expect(cappedDone).toBe(true)
     expect(backoffDone).toBe(true)
+    expect(warnings).toContain('skipping rewind baseline after repeated capture timeouts')
   })
 
   it('fences overlapping WSL ancestor/descendant paths case-insensitively by distro without blocking other distros', async () => {

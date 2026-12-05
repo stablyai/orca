@@ -137,9 +137,13 @@ export function createStructuredAgentSessionRewindCheckpoints(
         } else {
           targetScope ??= await resolveWorkspaceScope(cwd, wslDistro, {
             resolveWslTopLevel: true,
+            resolveWslRealPath: true,
             ...(signal ? { signal } : {})
           })
-          const otherScope = await resolveWorkspaceScope(otherDir.cwd, otherDir.wslDistro)
+          const otherScope = await resolveWorkspaceScope(otherDir.cwd, otherDir.wslDistro, {
+            resolveWslRealPath: true,
+            ...(signal ? { signal } : {})
+          })
           overlaps = workspaceScopesOverlap(targetScope, otherScope)
         }
       }
@@ -198,6 +202,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         itemId: agentJournalSubmissionKey(clientMessageId),
         cwd: dir.cwd,
         wslDistro: dir.wslDistro,
+        ...(workspaceId !== undefined ? { workspaceId } : {}),
         signal
       })
     },

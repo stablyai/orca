@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { parseWslPath, resolveWslGuestRealDirAsync } from '../../wsl/filesystem/unc-path-access'
 import { runCheckpointGit } from './git-checkpoint-env'
 import { resolveLocalGitTopLevel } from './git-checkpoint-repo-probe'
 
@@ -49,18 +49,25 @@ export function normalizeWorkspaceWslDistro(cwd: string, wslDistro: string | nul
 export async function resolveWorkspaceScope(
   cwd: string,
   wslDistro: string | null,
-  options?: { resolveWslTopLevel?: boolean; signal?: AbortSignal }
+  options?: { resolveWslTopLevel?: boolean; resolveWslRealPath?: boolean; signal?: AbortSignal }
 ): Promise<WorkspaceScope> {
   const parsedWsl = parseWslPath(cwd)
   const effectiveDistro = (parsedWsl?.distro ?? wslDistro)?.toLowerCase() ?? null
   if (effectiveDistro !== null) {
-    const linuxCwd = normalizePosixPath(parsedWsl ? parsedWsl.linuxPath : cwd)
+    const rawDistro = parsedWsl?.distro ?? wslDistro ?? effectiveDistro
+    let linuxCwd = normalizePosixPath(parsedWsl ? parsedWsl.linuxPath : cwd)
+    if (options?.resolveWslRealPath && process.platform === 'win32' && !options.signal?.aborted) {
+      const realGuest = await resolveWslGuestRealDirAsync(rawDistro, linuxCwd).catch(() => null)
+      if (realGuest) {
+        linuxCwd = normalizePosixPath(realGuest)
+      }
+    }
     let root = linuxCwd
     if (options?.resolveWslTopLevel && !options.signal?.aborted) {
       const result = await runCheckpointGit(
         {
           cwd,
-          wslDistro: parsedWsl?.distro ?? wslDistro,
+          wslDistro: rawDistro,
           ...(options.signal ? { signal: options.signal } : {}),
           timeoutMs: WSL_TOP_LEVEL_PROBE_TIMEOUT_MS
         },
@@ -116,7 +123,7 @@ export class WorkspaceLockMap {
     if (this.activeRestores.size === 0) {
       return false
     }
-    const scope = await resolveWorkspaceScope(cwd, wslDistro)
+    const scope = await resolveWorkspaceScope(cwd, wslDistro, { resolveWslRealPath: true })
     for (const entry of this.activeRestores) {
       if (excludingSessionId !== undefined && entry.sessionId === excludingSessionId) {
         continue
@@ -141,9 +148,11 @@ export class WorkspaceLockMap {
     let scope: WorkspaceScope | null = null
     if (cwd !== null) {
       try {
-        scope = await (signal
-          ? waitForPromiseWithSignal(resolveWorkspaceScope(cwd, wslDistro), signal)
-          : resolveWorkspaceScope(cwd, wslDistro))
+        const resolve = resolveWorkspaceScope(cwd, wslDistro, {
+          resolveWslRealPath: true,
+          ...(signal ? { signal } : {})
+        })
+        scope = await (signal ? waitForPromiseWithSignal(resolve, signal) : resolve)
       } catch (error) {
         if (signal?.aborted) {
           return
@@ -193,7 +202,10 @@ export class WorkspaceLockMap {
     task: () => Promise<T>,
     options?: { sessionId?: string; workspaceId?: string }
   ): Promise<T> {
-    const scope = await resolveWorkspaceScope(cwd, wslDistro, { resolveWslTopLevel: true })
+    const scope = await resolveWorkspaceScope(cwd, wslDistro, {
+      resolveWslTopLevel: true,
+      resolveWslRealPath: true
+    })
     const deferred = Promise.withResolvers<void>()
     const entry: ActiveWorkspaceRestore = {
       scope,
