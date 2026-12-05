@@ -74,7 +74,7 @@ function MobileAgentSessionHistoryPanelContent({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
-  const { client, state: connState } = useWorkspaceClient(hostId)
+  const { client, state: connState, pairedHostClient } = useWorkspaceClient(hostId)
   const claimResumeOwnership = useMobileResumeOperationOwnership(
     hostId,
     worktreeId,
@@ -95,7 +95,8 @@ function MobileAgentSessionHistoryPanelContent({
   const pickingHandoff = origin === 'handoff'
   const [actionSession, setActionSession] = useState<AiVault.AiVaultSession | null>(null)
 
-  const bookmarks = useMobileAgentHistoryBookmarks(client)
+  // Bookmarks live on the paired desktop, even when a workspace server runs this workspace.
+  const bookmarks = useMobileAgentHistoryBookmarks(pairedHostClient)
   const {
     scope,
     screenState,
