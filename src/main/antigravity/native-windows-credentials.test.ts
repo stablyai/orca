@@ -107,3 +107,22 @@ it('still reports a missing item as no login, without a retry', async () => {
   await expect(readAntigravityWindowsCredential(TARGET)).resolves.toBeNull()
   expect(reads).toHaveBeenCalledTimes(1)
 })
+
+it('retries the backend read an account move uses, not just the standalone read', async () => {
+  let attempts = 0
+  const reads = setup(() => {
+    attempts++
+    if (attempts < 3) {
+      throw new FakeCredReadFailure(5)
+    }
+    return credential.bytes
+  })
+  const { createAntigravityWindowsCredentialBackend } = await import('./native-windows-credentials')
+  const backend = createAntigravityWindowsCredentialBackend('/home/u', () => false)
+
+  const pending = backend.read()
+  await vi.runAllTimersAsync()
+
+  await expect(pending).resolves.toMatchObject({ contents: expect.any(String) })
+  expect(reads).toHaveBeenCalledTimes(3)
+})

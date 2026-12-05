@@ -47,7 +47,18 @@ const READ_RETRY_DELAYS_MS = [40, 120]
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function readNativeBytes(target: string): Promise<Uint8Array | null> {
-  const addon = await security()
+  return readNativeBytesRetrying(await security(), target)
+}
+
+/** Whether Credential Manager holds agy's login; loads the addon without blocking, never prompts. */
+export async function hasAntigravityWindowsCredential(target = nativeTarget): Promise<boolean> {
+  return (await readNativeBytes(target)) !== null
+}
+
+async function readNativeBytesRetrying(
+  addon: Pick<WindowsSecurityAddon, 'readGenericCredential'>,
+  target: string
+): Promise<Uint8Array | null> {
   for (let attempt = 0; ; attempt++) {
     try {
       return readNativeBytesWith(addon, target)
@@ -63,11 +74,6 @@ async function readNativeBytes(target: string): Promise<Uint8Array | null> {
       throw error
     }
   }
-}
-
-/** Whether Credential Manager holds agy's login; loads the addon without blocking, never prompts. */
-export async function hasAntigravityWindowsCredential(target = nativeTarget): Promise<boolean> {
-  return (await readNativeBytes(target)) !== null
 }
 
 function readNativeBytesWith(
@@ -186,10 +192,10 @@ export function createAntigravityWindowsCredentialBackend(
     join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
     parseAntigravityWindowsSnapshot
   )
-  function readNativeEffective(addon: Pick<WindowsSecurityAddon, 'readGenericCredential'>) {
+  async function readNativeEffective(addon: Pick<WindowsSecurityAddon, 'readGenericCredential'>) {
     let nativeError: unknown
     try {
-      const bytes = readNativeBytesWith(addon, nativeTarget)
+      const bytes = await readNativeBytesRetrying(addon, nativeTarget)
       if (bytes !== null) {
         const decoded = decodeAntigravityWindowsToken(bytes)
         if (decoded) {
@@ -223,7 +229,7 @@ export function createAntigravityWindowsCredentialBackend(
     if (fileHost) {
       return { current: await file.read(), file: true }
     }
-    const native = readNativeEffective(addon ?? (await security()))
+    const native = await readNativeEffective(addon ?? (await security()))
     return native.ok
       ? { current: native.current, file: false }
       : effectiveFileFallback(native.nativeError)
@@ -246,7 +252,7 @@ export function createAntigravityWindowsCredentialBackend(
         await file.write(contents, expected, beforeWrite)
       } else {
         addon = await security()
-        const native = readNativeEffective(addon)
+        const native = await readNativeEffective(addon)
         const route = native.ok
           ? { current: native.current, file: false }
           : await effectiveFileFallback(native.nativeError)
