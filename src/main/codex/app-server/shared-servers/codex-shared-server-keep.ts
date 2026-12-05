@@ -83,11 +83,8 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
    *  or it handed to its daemon). */
   private exitUnproven: boolean | null = null
 
-  /** Read at its first exit only: a later one (a lost relay's) is dropped. */
+  /** Read once, at the server's first exit: `exitedWith` drops any later one (a lost relay's). */
   exited(error: Error): void {
-    if (this.exitUnproven !== null) {
-      return
-    }
     this.exitUnproven =
       providerOutcomeLost(error) ||
       this.toDaemon ||

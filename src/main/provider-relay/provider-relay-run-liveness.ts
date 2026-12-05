@@ -260,8 +260,9 @@ async function decide(
 }
 
 /**
- * No route here (serve, Windows): no daemon start can be asked, so a local relayed last run is
- * over only once its agent is proven gone. Never `kept`: nothing here can attach it.
+ * No route here (a Windows or WSL headless host): no daemon start can be asked, so a local
+ * relayed last run is over only once its agent is proven gone. Never `kept`: nothing here can
+ * attach it.
  */
 export async function unroutedProviderRelayRunLiveness(
   record: ProviderRelayRunRecord,
