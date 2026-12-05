@@ -15,7 +15,7 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { appWindowByKey } from '../app-window-registry'
-import { ownerOf, ownerOfTab } from '../app-window-routing'
+import { ownerOfTab } from '../app-window-routing'
 
 export type SelectWorkspaceMainWindowOpener = {
   canOpen: () => boolean
@@ -105,7 +105,7 @@ export async function selectWorkspace(
   ws: WorkspaceIdentity,
   options: SelectWorkspaceOptions = {}
 ): Promise<boolean> {
-  const ownerKey = options.tabId ? ownerOfTab(ws, options.tabId) : ownerOf(ws)
+  const ownerKey = ownerOfTab(ws, options.tabId)
   const resolved = await resolveOrCreateOwnerWindow(ownerKey)
   if (!resolved) {
     return false

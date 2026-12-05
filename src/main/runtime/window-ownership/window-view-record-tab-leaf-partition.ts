@@ -16,7 +16,6 @@ import {
 import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { isOwnedBySender, type WorkspaceOwnerLookup } from './window-view-record-fence'
 
 export function addStoredTabsAndLeaves(
   stored: WorkspaceSessionState,
@@ -51,8 +50,7 @@ export function addStoredTabsAndLeaves(
 export function collectPartitionedTabAndLeafIds(
   stored: WorkspaceSessionState,
   record: WindowViewRecord,
-  ownerOf: WorkspaceOwnerLookup,
-  senderWindowKey: string,
+  isOwned: (workspaceKey: string) => boolean,
   partition: ExecutionHostId
 ): {
   ownedTabIds: Set<string>
@@ -78,7 +76,7 @@ export function collectPartitionedTabAndLeafIds(
   const sliced = tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true }) : null
   const loaded = sliced?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, ctx)
   for (const [workspaceKey, workspace] of Object.entries(loaded.layout.workspaces)) {
-    const owned = isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)
+    const owned = isOwned(workspaceKey)
     const tabSet = owned ? ownedTabIds : foreignTabIds
     const leafSet = owned ? ownedLeafIds : foreignLeafIds
     for (const tab of workspace.tabs) {
@@ -93,7 +91,7 @@ export function collectPartitionedTabAndLeafIds(
   }
   const storedTabs = sliced ? sliced.slice.tabsByWorktree : stored.tabsByWorktree
   for (const [workspaceKey, tabs] of Object.entries(storedTabs ?? {})) {
-    const owned = isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)
+    const owned = isOwned(workspaceKey)
     addStoredTabsAndLeaves(
       stored,
       tabs,

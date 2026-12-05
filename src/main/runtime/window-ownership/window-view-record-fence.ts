@@ -173,7 +173,7 @@ export function fenceWindowViewRecordByWorkspace(
     return record
   }
   const { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds } =
-    collectPartitionedTabAndLeafIds(stored, record, ownerOf, senderWindowKey, partition)
+    collectPartitionedTabAndLeafIds(stored, record, ownsWorkspace, partition)
   const allowWindowOnly = allRecordWorkspacesOwned && ownedWorkspaces.length > 0
   const ownsTab = (tabId: string): boolean =>
     ownedTabIds.has(tabId) || (allowWindowOnly && !foreignTabIds.has(tabId))
