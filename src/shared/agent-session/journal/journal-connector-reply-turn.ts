@@ -96,7 +96,7 @@ export function connectorReplyStampsOf(
   for (const item of answered) {
     const body = item.body.kind === 'message' ? item.body : null
     if (body?.connectorDelivery) {
-      const ownerAsked = body.asker?.role === 'owner' && !body.asker.app
+      const ownerAsked = body.asker?.role === 'owner'
       addStamp({ ...body.connectorDelivery, ...(ownerAsked ? { ownerAsked: true as const } : {}) })
     }
   }

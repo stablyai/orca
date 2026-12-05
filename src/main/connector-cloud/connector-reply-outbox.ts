@@ -8,8 +8,6 @@ import {
   type ConnectorEvent,
   type ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
-import { isSlackDirectMessageConversation } from '../../shared/connectors/slack-direct-message'
-import { markOwnerDmEvent } from './connector-slack-text'
 import type {
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
@@ -115,14 +113,11 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
     }
     const { answerDeliveryId, outcome, prose, failure, links, tookMs, turnStartedAt, toolsRan } =
       first.fill
-    const isOwnerDm =
-      isSlackDirectMessageConversation(conversation) &&
-      group.every((row) => row.ownerAsked === true)
     // Each event names the answer's own delivery among its ids.
     const others = group.map((row) => row.deliveryId).filter((id) => id !== answerDeliveryId)
     const room = CONNECTOR_CLIENT_LIMITS.maxReplyDeliveryIds - 1
     for (let start = 0; start === 0 || start < others.length; start += room) {
-      const event: ConnectorReplyEvent = {
+      events.push({
         kind: 'reply',
         conversation,
         deliveryIds: [answerDeliveryId, ...others.slice(start, start + room)],
@@ -134,11 +129,7 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
         ...(outcome === 'answered' && tookMs ? { tookMs } : {}),
         ...(turnStartedAt === undefined ? {} : { turnId: turnStartedAt }),
         ...(outcome === 'no_answer' && toolsRan ? { toolsRan } : {})
-      }
-      if (isOwnerDm) {
-        markOwnerDmEvent(event)
-      }
-      events.push(event)
+      })
     }
   }
   return events
@@ -312,9 +303,6 @@ export class ConnectorReplyOutbox {
             outcome === 'answered' && prose
               ? prose
               : outcomeSentence(outcome, client.hostName(), toolsRan),
-          ...(row.ownerAsked && isSlackDirectMessageConversation(conversation)
-            ? { ownerDm: true as const }
-            : {}),
           answerDeliveryId
         })
         if (this.retired) {

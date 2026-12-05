@@ -27,40 +27,15 @@ it('reads a row an older build left as the older quiet rule, and records new row
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text: 'fix it' }],
-    asker: {
-      source: 'slack',
-      userId: 'U_OWNER',
-      name: 'Owner',
-      role: 'owner',
-      place: { kind: 'direct_message', id: 'D1' }
-    },
     connectorDelivery: {
       account: 'a',
-      conversation: { source: 'slack', externalId: 'T1:D1:D1:UBOT' },
+      conversation: { source: 'slack', externalId: 'slack:T1:C1:1.2' },
       deliveryId: 'new'
     }
   })
-  recordJournalConnectorReplies(db, { sessionId: 'chat-1', epoch: 'e' }, 'm2', false, {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: 'check' }],
-    asker: {
-      source: 'slack',
-      userId: 'U_MEMBER',
-      name: 'Member',
-      role: 'member',
-      place: { kind: 'direct_message', id: 'D2' }
-    },
-    connectorDelivery: {
-      account: 'a',
-      conversation: { source: 'slack', externalId: 'T1:D2:D2:UBOT' },
-      deliveryId: 'member'
-    }
-  })
-  const rows = readJournalConnectorReplies(db)
-  const rules = Object.fromEntries(rows.map((row) => [row.deliveryId, row.quietRule ?? null]))
-  const owners = Object.fromEntries(rows.map((row) => [row.deliveryId, row.ownerAsked ?? false]))
+  const rules = Object.fromEntries(
+    readJournalConnectorReplies(db).map((row) => [row.deliveryId, row.quietRule ?? null])
+  )
   db.close()
-  expect(rules).toEqual({ old: null, new: 'trailing', member: 'trailing' })
-  expect(owners).toEqual({ old: false, new: true, member: false })
+  expect(rules).toEqual({ old: null, new: 'trailing' })
 })

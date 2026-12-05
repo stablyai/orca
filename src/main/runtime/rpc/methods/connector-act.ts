@@ -258,7 +258,6 @@ export async function actAsBot(
     )
   }
   const toSlack = actionGoesToSlack({ verb, ref, title: args.title, conversation })
-  const preserveLocalPaths = verb === 'reply' && target?.ownerDm === true
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
   const staging = args.upload !== undefined || args.stage === true
@@ -276,7 +275,7 @@ export async function actAsBot(
       botId: bot.id,
       verb,
       ...(place ? { ref: place } : {}),
-      args: toSlack ? slackActionArgs(args, { preserveLocalPaths }) : args,
+      args: toSlack ? slackActionArgs(args) : args,
       ...(conversation ? { conversation } : {}),
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
       ...(turnFor ? { turnFor } : {})

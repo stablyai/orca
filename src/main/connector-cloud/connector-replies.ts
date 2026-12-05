@@ -33,8 +33,6 @@ export type ConnectorReplyBody = {
   turnFor?: ConnectorTurnFor
   /** The delivery whose answer this is, sent only to a cloud that lists replies.outbox. */
   answerDeliveryId?: string
-  /** Host-internal: recipient is verified as the bot owner's Slack DM (stripped before wire send). */
-  ownerDm?: true
 }
 
 /** For a cloud that takes no review; Slack's notes are scrubbed before they join the text. */
@@ -78,12 +76,11 @@ export function postConnectorReply(
   random: () => number,
   proceed?: () => boolean
 ): Promise<ConnectorResult<ConnectorReplyResponse>> {
-  const { ownerDm: _ownerDm, ...wire } = slackReplyBody(body)
   return postWithRetries(
     transport,
     {
       path: CONNECTOR_PATHS.replies,
-      body: { v: 1, ...wire },
+      body: { v: 1, ...slackReplyBody(body) },
       schema: ConnectorReplyResponse
     },
     signal,
@@ -98,8 +95,7 @@ export function postConnectorOutboxReply(
   transport: ConnectorTransport,
   body: ConnectorReplyBody
 ): Promise<ConnectorResult<ConnectorReplyResponse>> {
-  const { ownerDm: _ownerDm, ...wire } = body
-  return transport.call(CONNECTOR_PATHS.replies, { v: 1, ...wire }, ConnectorReplyResponse)
+  return transport.call(CONNECTOR_PATHS.replies, { v: 1, ...body }, ConnectorReplyResponse)
 }
 
 /** A message a bot posts on its own, in a Slack channel or as a Linear issue comment; one postId posts once. */

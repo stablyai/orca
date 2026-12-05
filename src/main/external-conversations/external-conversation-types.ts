@@ -1,5 +1,3 @@
-import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ConnectorMessageTiming } from '../../shared/connector-asker-prompt'
 import {
@@ -10,11 +8,8 @@ import {
 } from '../../shared/connectors/external-conversation-link'
 import type {
   ConnectorAsker,
-  ConnectorFailure,
-  ConnectorTurnFor,
-  ConnectorTurnOrigin
+  ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
-import { isSlackDirectMessageConversation } from '../../shared/connectors/slack-direct-message'
 
 export type ConversationKey = { source: ConnectorSource; externalId: string }
 
@@ -22,33 +17,6 @@ export type ConversationPane = {
   conversation: ConversationKey
   worktreeId: string
   paneKey: string
-}
-
-export type ConversationTurnEndedEvent = ConversationPane & {
-  kind: 'turn-ended'
-  /** The ended turn's turn-started `at`; null when its start predates this watch. The cloud ends
-   *  its open turn when that is no newer, so a restart's end can name this start as a fence. */
-  turnId: number | null
-  /** Host verdict; null means none was recorded. */
-  stopReason: AgentTurnOutcome | null
-  lastAssistantMessage?: string
-  at: number
-  /** Whether a connector delivery or someone in Orca asked for the turn. */
-  origin?: ConnectorTurnOrigin
-  /** Why a failed turn failed. */
-  failure?: ConnectorFailure
-  /** Pull requests the conversation's bot work opened. */
-  links?: ConnectorWorkLink[]
-  /** An Orca-typed turn whose owner's words posted to the Slack thread: its reply posts too. */
-  mirror?: true
-  /** Whom a turn no delivery started acts for, so its final post counts as them on Slack. */
-  turnFor?: ConnectorTurnFor
-  /** Host-internal: recipient is verified as the bot owner's own Slack DM (never sent on wire). */
-  ownerDm?: true
-  /** The thread's turn state only: its answer goes through the reply outbox. */
-  stateOnly?: true
-  /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
-  resumes?: true
 }
 
 export function conversationPane(
@@ -72,33 +40,6 @@ export type ReplyTarget = {
   place: string
   /** The delivery whose answer the running turn owes this conversation: its opener's stamp. */
   answerDeliveryId?: string
-  /** True only when the Slack DM recipient is verified as the bot owner (never inferred from turnFor). */
-  ownerDm?: true
-}
-
-/** Whether `link` (or `opener` when a shared `bot-chat` answers a DM delivery) proves the Slack DM
- *  recipient is the bot's owner. */
-export function isOwnerSlackDmLink(
-  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'opener'>,
-  opener?: AgentJournalRenderItem | null
-): boolean {
-  if (!isSlackDirectMessageConversation(link)) {
-    return false
-  }
-  if (link.opener?.role === 'owner' && link.opener.dm === true) {
-    return true
-  }
-  const body = opener?.body.kind === 'message' ? opener.body : undefined
-  if (body?.origin !== 'connector' || body.asker?.role !== 'owner' || body.asker.app) {
-    return false
-  }
-  const matches = (conv: { source: string; externalId: string } | undefined) =>
-    conv?.source === link.source && conv.externalId === link.externalId
-  return (
-    matches(body.connectorConversation) ||
-    matches(body.connectorDelivery?.conversation) ||
-    (body.connectorClaim?.origin.some((entry) => matches(entry.conversation)) ?? false)
-  )
 }
 
 export function replyTargetOf(
@@ -118,7 +59,6 @@ export function replyTargetOf(
   )
   return {
     ...(stamp ? { answerDeliveryId: stamp.deliveryId } : {}),
-    ...(isOwnerSlackDmLink(link, opener) ? { ownerDm: true as const } : {}),
     key: { source: link.source, externalId: link.externalId },
     turnId,
     worktreeId: workspace.worktreeId,

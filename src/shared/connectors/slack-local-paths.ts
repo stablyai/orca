@@ -1,4 +1,5 @@
-// Slack readers cannot open private host paths; reduce recognized targets without file I/O.
+// Fold user home prefixes to `~/` so Slack keeps copyable paths without exposing OS usernames,
+// and reduce non-home private/temp paths to basenames or labels without file I/O.
 import { findCodeRanges, type CodeRange } from './markdown-code-ranges'
 import {
   escapedAt,
@@ -10,6 +11,7 @@ import {
 import {
   decodedPathOf,
   displayPathOf,
+  escapeDisplayLineBreaks,
   FILE_URL_PREFIX,
   formatLocalReference,
   WSL_FILE_URL
@@ -40,7 +42,8 @@ const REFERENCE = new RegExp(
   'gu'
 )
 const STARTS_LOCAL = new RegExp(String.raw`^${ROOT}`, 'u')
-const HOME_PREFIX = new RegExp(String.raw`^${HOME}(?=[\\/]|$)`)
+const HOME_PREFIX = new RegExp(String.raw`^${HOME}${END}`, 'u')
+const WSL_HOME_PREFIX = /^\/\/wsl(?:\$|\.localhost)\/[^/]+\/(?:home\/[^/]+|root)(?=\/|$)/i
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/
 
 function targetOf(raw: string): string {
@@ -48,11 +51,27 @@ function targetOf(raw: string): string {
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 
-/** A local path's file name; the home folder itself is `~`. Never empty. */
+/** Folds a user home directory prefix to `~` (e.g. `/Users/ada/a.conf` -> `~/a.conf`); null if not under home. */
+function foldHomePath(target: string): string | null {
+  const isFileUrl = FILE_URL_PREFIX.test(target)
+  const decoded = isFileUrl ? decodedPathOf(target) : target
+  const home = HOME_PREFIX.exec(decoded)?.[0] ?? WSL_HOME_PREFIX.exec(decoded)?.[0]
+  if (home === undefined) {
+    return null
+  }
+  const rest = decoded.slice(home.length)
+  if (/^[\\/]*$/.test(rest)) {
+    return '~'
+  }
+  const folded = `~${rest}`
+  return isFileUrl ? escapeDisplayLineBreaks(folded) : folded
+}
+
+/** A non-home local path's file name; a bare home folder is `~`. Never empty. */
 function nameOf(path: string): string {
   const local = FILE_URL_PREFIX.test(path) ? displayPathOf(path) : path
   const decoded = FILE_URL_PREFIX.test(path) ? decodedPathOf(path) : path
-  const home = HOME_PREFIX.exec(decoded)?.[0]
+  const home = HOME_PREFIX.exec(decoded)?.[0] ?? WSL_HOME_PREFIX.exec(decoded)?.[0]
   if (home !== undefined && /^[\\/]*$/.test(decoded.slice(home.length))) {
     return '~'
   }
@@ -70,62 +89,73 @@ const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).sli
 function localReferenceText(
   whole: string,
   groups: Record<string, string | undefined>,
-  options: { preserveLocalPaths: boolean; inCode: boolean; escaped: boolean }
+  options: { inCode: boolean; escaped: boolean }
 ): string {
-  const { preserveLocalPaths, inCode, escaped } = options
+  const { inCode, escaped } = options
   const mdTarget = groups.image ?? groups.link
   if (mdTarget !== undefined) {
     const isImage = groups.image !== undefined
     const target = targetOf(mdTarget)
     const text = (isImage ? groups.alt : groups.label) ?? ''
-    const local = isLocal(target)
-    const fileUrl = FILE_URL_PREFIX.test(target)
-    if (preserveLocalPaths) {
-      return (local || fileUrl) && !inCode && !escaped ? formatLocalReference(target, text) : whole
+    if (escaped) {
+      return `${isImage ? '!' : ''}[${redactLabel(text)}](${redactLocalPaths(mdTarget)})`
     }
-    if (local) {
+    const home = foldHomePath(target)
+    if (home !== null) {
+      const safePath = /\s/.test(home) ? redactLocalPaths(home) : home
+      return formatLocalReference(safePath, redactLocalPaths(text), {
+        rawTarget: target,
+        wrapCode: !inCode
+      })
+    }
+    if (isLocal(target)) {
       return redactLocalPaths(text).trim() || nameOf(target)
     }
-    if (fileUrl && !inCode && !escaped) {
-      return formatLocalReference(target, redactLocalPaths(text), redactLocalPaths)
+    if (FILE_URL_PREFIX.test(target) && !inCode) {
+      return formatLocalReference(redactLocalPaths(displayPathOf(target)), redactLocalPaths(text), {
+        rawTarget: target
+      })
     }
     return `${isImage ? '!' : ''}[${redactLabel(text)}](${redactLocalPaths(mdTarget)})`
   }
   if (groups.slack !== undefined) {
     const target = groups.slack.trim()
-    const local = isLocal(target)
-    const fileUrl = FILE_URL_PREFIX.test(target)
-    if (preserveLocalPaths) {
-      return (local || fileUrl) && !inCode ? formatLocalReference(target, groups.slackLabel) : whole
-    }
     const label = groups.slackLabel === undefined ? undefined : redactLocalPaths(groups.slackLabel)
-    if (local) {
+    const home = foldHomePath(target)
+    if (home !== null) {
+      const safePath = /\s/.test(home) ? redactLocalPaths(home) : home
+      return formatLocalReference(safePath, label, { rawTarget: target, wrapCode: !inCode })
+    }
+    if (isLocal(target)) {
       return label?.trim() || nameOf(target)
     }
-    if (fileUrl && !inCode) {
-      return formatLocalReference(target, label, redactLocalPaths)
+    if (FILE_URL_PREFIX.test(target) && !inCode) {
+      return formatLocalReference(redactLocalPaths(displayPathOf(target)), label, {
+        rawTarget: target
+      })
     }
     return label === undefined ? whole : `<${groups.slack}|${label}>`
   }
   if (groups.bareFile !== undefined) {
     const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
     const url = whole.slice(0, whole.length - trailing.length)
-    if (preserveLocalPaths) {
-      return inCode ? whole : displayPathOf(url) + trailing
+    const home = foldHomePath(url)
+    if (home !== null) {
+      return home + trailing
     }
     return isLocal(url) ? nameOf(url) + trailing : whole
   }
   if (groups.bare !== undefined) {
-    if (preserveLocalPaths) {
-      return whole
-    }
     const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
-    return nameOf(whole.slice(0, whole.length - trailing.length)) + trailing
+    const path = whole.slice(0, whole.length - trailing.length)
+    const home = foldHomePath(path)
+    return (home ?? nameOf(path)) + trailing
   }
   return whole
 }
 
-function transformSlackLocalPaths(text: string, preserveLocalPaths: boolean): string {
+/** Folds home prefixes to `~/` (formatting `file://` links for Slack) and redacts non-home temp paths. */
+export function redactLocalPaths(text: string): string {
   if (!text) {
     return text
   }
@@ -147,12 +177,10 @@ function transformSlackLocalPaths(text: string, preserveLocalPaths: boolean): st
     if (groups.markdown !== undefined) {
       const label = groups.markdownLabel ?? ''
       const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)
-      if (!preserveLocalPaths) {
-        const replacement = redactLabel(label)
-        if (replacement !== label) {
-          parts.push(text.slice(copied, labelStart), replacement)
-          copied = labelStart + label.length
-        }
+      const replacement = redactLabel(label)
+      if (replacement !== label) {
+        parts.push(text.slice(copied, labelStart), replacement)
+        copied = labelStart + label.length
       }
       const reference =
         escapedAt(text, labelStart - 1) || escapedAt(label, label.length)
@@ -163,7 +191,7 @@ function transformSlackLocalPaths(text: string, preserveLocalPaths: boolean): st
               scan.lastIndex - (groups.markdownScheme?.length ?? 0),
               validation
             )
-      if (!preserveLocalPaths && reference?.titleStart !== undefined) {
+      if (reference?.titleStart !== undefined) {
         const title = text.slice(reference.titleStart, reference.end)
         const redactedTitle = redactLocalPaths(title)
         if (title !== redactedTitle) {
@@ -180,7 +208,6 @@ function transformSlackLocalPaths(text: string, preserveLocalPaths: boolean): st
     }
     let end = scan.lastIndex
     if (
-      !preserveLocalPaths &&
       (groups.bare !== undefined || groups.bareFile !== undefined) &&
       text[end - 1] === '\\' &&
       isMarkdownEscape(text, end - 1)
@@ -191,13 +218,8 @@ function transformSlackLocalPaths(text: string, preserveLocalPaths: boolean): st
     }
     const whole = text.slice(match.index, end)
     const needsCodeCheck =
-      preserveLocalPaths ||
-      groups.image !== undefined ||
-      groups.link !== undefined ||
-      groups.slack !== undefined ||
-      groups.bareFile !== undefined
+      groups.image !== undefined || groups.link !== undefined || groups.slack !== undefined
     const replacement = localReferenceText(whole, groups, {
-      preserveLocalPaths,
       inCode: needsCodeCheck ? isInCode(match.index) : false,
       escaped: escapedAt(text, match.index)
     })
@@ -207,14 +229,4 @@ function transformSlackLocalPaths(text: string, preserveLocalPaths: boolean): st
     }
   }
   return copied === 0 ? text : parts.join('') + text.slice(copied)
-}
-
-/** Recognized local targets become names or labels; non-private `file://` links render as readable paths. */
-export function redactLocalPaths(text: string): string {
-  return transformSlackLocalPaths(text, false)
-}
-
-/** For the host owner's own Slack DM: keeps local paths whole and renders `file://` and local links as readable paths. */
-export function formatOwnerSlackLocalPaths(text: string): string {
-  return transformSlackLocalPaths(text, true)
 }

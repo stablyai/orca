@@ -1,5 +1,5 @@
-// What a bot's host sends toward Slack: private local paths are reduced to file names in shared
-// places and non-owner DMs, while the host owner's own DM keeps full paths and formats `file://` links.
+// What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
+// Files, ids and every other field stay as they are; other sources get the text untouched.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import {
   SLACK_CARD_LIMITS,
@@ -7,42 +7,20 @@ import {
   type SlackCardBlock
 } from '../../shared/connector-slack-card'
 import type { ConnectorReview } from '../../shared/connector-review-contract'
-import type { ConnectorEvent } from '../../shared/connectors/connector-cloud-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
-import { isSlackDirectMessageConversation } from '../../shared/connectors/slack-direct-message'
-import {
-  formatOwnerSlackLocalPaths,
-  redactLocalPaths
-} from '../../shared/connectors/slack-local-paths'
+import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
 
 export const isSlackConversation = (conversation: { source: string } | null | undefined): boolean =>
   conversation?.source === 'slack'
 
-export const isOwnerSlackDirectMessage = (input: {
-  conversation?: { source: string; externalId?: string } | null
-  ownerDm?: boolean
-}): boolean => input.ownerDm === true && isSlackDirectMessageConversation(input.conversation)
-
-const ownerDmEvents = new WeakSet<ConnectorEvent>()
-
-export function markOwnerDmEvent(event: ConnectorEvent): void {
-  ownerDmEvents.add(event)
-}
-
-export const isOwnerDmEvent = (event: ConnectorEvent): boolean =>
-  (event.kind === 'reply' || event.kind === 'turn-ended') && ownerDmEvents.has(event)
-
-export const slackText = (text: string, preserveLocalPaths = false): string =>
-  preserveLocalPaths ? formatOwnerSlackLocalPaths(text) : redactLocalPaths(text)
-
 /** A review's notes as Slack shows them; their paths are repo paths, which stay. */
-export function slackReview(review: ConnectorReview, preserveLocalPaths = false): ConnectorReview {
+export function slackReview(review: ConnectorReview): ConnectorReview {
   return {
     ...review,
     comments: review.comments.map((note) => ({
       ...note,
-      path: slackText(note.path, preserveLocalPaths),
-      body: slackText(note.body, preserveLocalPaths)
+      path: redactLocalPaths(note.path),
+      body: redactLocalPaths(note.body)
     }))
   }
 }
@@ -51,10 +29,7 @@ const WSL_UNC_OR_URL =
   /(?<url>(?<![\w.+-])[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s<>[\]{}`"'|*]+)|(?<wsl>(?<![\w./:~$%-])(?:\\\\|\/\/)wsl(?:\$|\.localhost)(?:[\\/][^\s,<>[\]{}`"'|*]+(?:\s+(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s,<>[\]{}`"'|*]+(?=[\\/]))*)+)/gi
 
 /** Redacts local paths, including Windows WSL UNC paths (`\\wsl$\...`, `\\wsl.localhost\...`). */
-function redactCardText(text: string, preserveLocalPaths = false): string {
-  if (preserveLocalPaths) {
-    return formatOwnerSlackLocalPaths(text)
-  }
+function redactCardText(text: string): string {
   const withoutWslUnc = text.replace(WSL_UNC_OR_URL, (match, ...args) => {
     const groups = args.at(-1)
     if (groups && typeof groups === 'object' && 'url' in groups && groups.url !== undefined) {
@@ -66,10 +41,10 @@ function redactCardText(text: string, preserveLocalPaths = false): string {
 }
 
 /** Redacts chart keys while preserving uniqueness and the 20-code-point limit if two paths collide. */
-function redactUniqueChartLabels(labels: readonly string[], preserveLocalPaths = false): string[] {
+function redactUniqueChartLabels(labels: readonly string[]): string[] {
   const used = new Set<string>()
   return labels.map((raw) => {
-    const base = redactCardText(raw, preserveLocalPaths)
+    const base = redactCardText(raw)
     if (!used.has(base)) {
       used.add(base)
       return base
@@ -88,38 +63,33 @@ function redactUniqueChartLabels(labels: readonly string[], preserveLocalPaths =
   })
 }
 
-function slackCardBlock(block: SlackCardBlock, preserveLocalPaths = false): SlackCardBlock {
+function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
   switch (block.type) {
     case 'text':
-      return { ...block, text: redactCardText(block.text, preserveLocalPaths) }
+      return { ...block, text: redactCardText(block.text) }
     case 'fields':
       return {
         ...block,
         fields: block.fields.map((field) => ({
-          label: redactCardText(field.label, preserveLocalPaths),
-          value: redactCardText(field.value, preserveLocalPaths)
+          label: redactCardText(field.label),
+          value: redactCardText(field.value)
         }))
       }
     case 'table':
       return {
         ...block,
-        caption: redactCardText(block.caption, preserveLocalPaths),
-        columns: block.columns.map((column) => redactCardText(column, preserveLocalPaths)),
+        caption: redactCardText(block.caption),
+        columns: block.columns.map((column) => redactCardText(column)),
         rows: block.rows.map((row) =>
-          row.map((cell) =>
-            typeof cell === 'string' ? redactCardText(cell, preserveLocalPaths) : cell
-          )
+          row.map((cell) => (typeof cell === 'string' ? redactCardText(cell) : cell))
         )
       }
     case 'chart': {
       if (block.chart.kind === 'pie') {
-        const labels = redactUniqueChartLabels(
-          block.chart.segments.map((segment) => segment.label),
-          preserveLocalPaths
-        )
+        const labels = redactUniqueChartLabels(block.chart.segments.map((segment) => segment.label))
         return {
           ...block,
-          title: redactCardText(block.title, preserveLocalPaths),
+          title: redactCardText(block.title),
           chart: {
             ...block.chart,
             segments: block.chart.segments.map((segment, index) => ({
@@ -129,14 +99,11 @@ function slackCardBlock(block: SlackCardBlock, preserveLocalPaths = false): Slac
           }
         }
       }
-      const categories = redactUniqueChartLabels(block.chart.categories, preserveLocalPaths)
-      const names = redactUniqueChartLabels(
-        block.chart.series.map((series) => series.name),
-        preserveLocalPaths
-      )
+      const categories = redactUniqueChartLabels(block.chart.categories)
+      const names = redactUniqueChartLabels(block.chart.series.map((series) => series.name))
       return {
         ...block,
-        title: redactCardText(block.title, preserveLocalPaths),
+        title: redactCardText(block.title),
         chart: {
           ...block.chart,
           categories,
@@ -146,78 +113,60 @@ function slackCardBlock(block: SlackCardBlock, preserveLocalPaths = false): Slac
           })),
           ...(block.chart.xLabel === undefined
             ? {}
-            : { xLabel: redactCardText(block.chart.xLabel, preserveLocalPaths) }),
+            : { xLabel: redactCardText(block.chart.xLabel) }),
           ...(block.chart.yLabel === undefined
             ? {}
-            : { yLabel: redactCardText(block.chart.yLabel, preserveLocalPaths) })
+            : { yLabel: redactCardText(block.chart.yLabel) })
         }
       }
     }
     case 'image':
-      return { ...block, alt: redactCardText(block.alt, preserveLocalPaths) }
+      return { ...block, alt: redactCardText(block.alt) }
     case 'divider':
       return block
     case 'links':
       return {
         ...block,
-        links: block.links.map((link) => ({
-          ...link,
-          label: redactCardText(link.label, preserveLocalPaths)
-        }))
+        links: block.links.map((link) => ({ ...link, label: redactCardText(link.label) }))
       }
   }
 }
 
-function slackCard(card: SlackCard, preserveLocalPaths = false): SlackCard {
+function slackCard(card: SlackCard): SlackCard {
   return {
-    title: redactCardText(card.title, preserveLocalPaths),
-    ...(card.subtitle === undefined
-      ? {}
-      : { subtitle: redactCardText(card.subtitle, preserveLocalPaths) }),
-    blocks: card.blocks.map((block) => slackCardBlock(block, preserveLocalPaths))
+    title: redactCardText(card.title),
+    ...(card.subtitle === undefined ? {} : { subtitle: redactCardText(card.subtitle) }),
+    blocks: card.blocks.map(slackCardBlock)
   }
 }
 
 /** A Slack action's words: its text, title, list items, choices and card display strings. */
-export function slackActionArgs(
-  args: ConnectorActionArgs,
-  options?: { preserveLocalPaths?: boolean }
-): ConnectorActionArgs {
-  const preserve = options?.preserveLocalPaths ?? false
+export function slackActionArgs(args: ConnectorActionArgs): ConnectorActionArgs {
   return {
     ...args,
-    ...(args.text === undefined ? {} : { text: slackText(args.text, preserve) }),
-    ...(args.title === undefined ? {} : { title: slackText(args.title, preserve) }),
+    ...(args.text === undefined ? {} : { text: redactLocalPaths(args.text) }),
+    ...(args.title === undefined ? {} : { title: redactLocalPaths(args.title) }),
     ...(args.items === undefined
       ? {}
-      : { items: args.items.map((item) => slackText(item, preserve)) }),
+      : { items: args.items.map((item) => redactLocalPaths(item)) }),
     ...(args.choices === undefined
       ? {}
-      : { choices: args.choices.map((choice) => slackText(choice, preserve)) }),
-    ...(args.card === undefined ? {} : { card: slackCard(args.card, preserve) })
+      : { choices: args.choices.map((choice) => redactLocalPaths(choice)) }),
+    ...(args.card === undefined ? {} : { card: slackCard(args.card) })
   }
 }
 
 /** A reply as it goes to its conversation: scrubbed, notes too, before any folding, when that is Slack. */
 export function slackReplyBody<
-  T extends {
-    conversation: { source: string; externalId?: string }
-    text: string
-    review?: ConnectorReview
-    ownerDm?: boolean
-  }
+  T extends { conversation: { source: string }; text: string; review?: ConnectorReview }
 >(body: T): T {
   if (!isSlackConversation(body.conversation)) {
     return body
   }
-  const preserve = isOwnerSlackDirectMessage({
-    conversation: body.conversation,
-    ownerDm: body.ownerDm
-  })
   return {
     ...body,
-    text: slackText(body.text, preserve),
-    ...(body.review ? { review: slackReview(body.review, preserve) } : {})
+    text: redactLocalPaths(body.text),
+    ...(body.review ? { review: slackReview(body.review) } : {})
   }
 }
 

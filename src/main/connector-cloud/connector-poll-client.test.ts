@@ -696,17 +696,18 @@ describe('Slack-bound words from the client', () => {
     comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at /Users/ada/shots/a.png' }]
   }
 
-  it('sends a Slack reply and its notes with no path on this machine, folded or not', async () => {
+  it('sends a Slack reply and its notes with home prefixes folded to ~/ and no OS username', async () => {
     const { client, machine } = startClient()
     await settle()
-    const text = 'Report: ![side by side](~/.orca/reports/r/side.png)'
+    const text =
+      'Report: ![side by side](~/.orca/reports/r/side.png) and [ov.conf](file:///Users/stometa/.openviking/server/ov.conf)'
     await client.reply({ replyId: 'r1', conversation, turnId: 7, text, review })
     expect(h.fake.replies.get('r1')).toEqual({
       v: 1,
       replyId: 'r1',
       conversation,
       turnId: 7,
-      text: 'Report: side by side\n\nsrc/a.ts:3: Screenshot at a.png'
+      text: 'Report: side by side (`~/.orca/reports/r/side.png`) and `~/.openviking/server/ov.conf`\n\nsrc/a.ts:3: Screenshot at ~/shots/a.png'
     })
 
     h.fake.features = ['review']
@@ -719,8 +720,8 @@ describe('Slack-bound words from the client', () => {
       replyId: 'r2',
       conversation,
       turnId: 7,
-      text: 'Report: side by side',
-      review: { comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at a.png' }] }
+      text: 'Report: side by side (`~/.orca/reports/r/side.png`) and `~/.openviking/server/ov.conf`',
+      review: { comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at ~/shots/a.png' }] }
     })
     client.stop()
   })
@@ -758,68 +759,18 @@ describe('Slack-bound words from the client', () => {
     client.stop()
   })
 
-  it("scrubs a bot's own Slack post but not its Linear comment", async () => {
+  it("folds home paths in a bot's own Slack post but leaves its Linear comment untouched", async () => {
     const { client } = startClient()
     await settle()
     const text = 'Weekly report: /Users/ada/r/weekly.html'
     await client.postAsBot('b1', { postId: 'p1', channelId: 'C9', text })
     await client.postAsBot('b1', { postId: 'p2', issue: 'ENG-1', text })
     expect(h.fake.requestsTo(`${CONNECTOR_PATHS.bots}/b1/posts`).map((r) => r.body)).toEqual([
-      { v: 1, postId: 'p1', channelId: 'C9', text: 'Weekly report: weekly.html' }
+      { v: 1, postId: 'p1', channelId: 'C9', text: 'Weekly report: ~/r/weekly.html' }
     ])
     expect(
       h.fake.requestsTo(`${CONNECTOR_PATHS.bots}/b1/linear/comments`).map((r) => r.body)
     ).toEqual([{ v: 1, postId: 'p2', issue: 'ENG-1', text }])
-    client.stop()
-  })
-
-  it('preserves full file:// paths only for verified owner Slack DMs and DM threads, never from turnFor alone', async () => {
-    const { client } = startClient()
-    await settle()
-    const dm = { source: 'slack', externalId: 'T1:D1:D1:UBOT' } as const
-    const dmThread = { source: 'slack', externalId: 'T1:D1:1712.1:UBOT' } as const
-    const text = 'Config: [ov.conf](file:///Users/stometa/.openviking/server/ov.conf)'
-    await client.reply({
-      replyId: 'owner-dm',
-      conversation: dm,
-      turnId: 7,
-      text,
-      turnFor: 'owner',
-      ownerDm: true
-    })
-    await client.reply({
-      replyId: 'owner-dm-thread',
-      conversation: dmThread,
-      turnId: 7,
-      text,
-      turnFor: 'owner',
-      ownerDm: true
-    })
-    // Owner-typed reply into another person's DM has turnFor='owner' but ownerDm is absent: must redact.
-    await client.reply({
-      replyId: 'other-dm-owner-typed',
-      conversation: dm,
-      turnId: 7,
-      text,
-      turnFor: 'owner'
-    })
-    await client.reply({
-      replyId: 'owner-channel',
-      conversation,
-      turnId: 7,
-      text,
-      turnFor: 'owner',
-      ownerDm: true
-    })
-    expect(h.fake.replies.get('owner-dm')).toMatchObject({
-      text: 'Config: `/Users/stometa/.openviking/server/ov.conf`'
-    })
-    expect(h.fake.replies.get('owner-dm')).not.toHaveProperty('ownerDm')
-    expect(h.fake.replies.get('owner-dm-thread')).toMatchObject({
-      text: 'Config: `/Users/stometa/.openviking/server/ov.conf`'
-    })
-    expect(h.fake.replies.get('other-dm-owner-typed')).toMatchObject({ text: 'Config: ov.conf' })
-    expect(h.fake.replies.get('owner-channel')).toMatchObject({ text: 'Config: ov.conf' })
     client.stop()
   })
 })

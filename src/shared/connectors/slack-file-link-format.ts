@@ -21,7 +21,12 @@ function decodePercentSequences(value: string): string {
   }
 }
 
-/** Fully decoded filesystem path from a `file://` URL, used for private-root classification. */
+/** Keeps line breaks escaped so single-line display text cannot inject newlines. */
+export function escapeDisplayLineBreaks(path: string): string {
+  return path.replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+}
+
+/** Fully decoded filesystem path from a `file://` URL, used for root classification. */
 export function decodedPathOf(target: string): string {
   if (!FILE_URL_PREFIX.test(target)) {
     return target
@@ -38,7 +43,7 @@ export function displayPathOf(target: string): string {
   if (!FILE_URL_PREFIX.test(target)) {
     return target
   }
-  return decodedPathOf(target).replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+  return escapeDisplayLineBreaks(decodedPathOf(target))
 }
 
 function basenameOfPath(path: string): string {
@@ -46,19 +51,18 @@ function basenameOfPath(path: string): string {
   return withoutFragment.split(/[\\/]+/).findLast(Boolean) ?? path
 }
 
-function formatInlinePath(path: string): string {
-  return path.includes('`') || /[\r\n]/.test(path) ? path : `\`${path}\``
+function formatInlinePath(path: string, wrapCode: boolean): string {
+  return !wrapCode || path.includes('`') || /[\r\n]/.test(path) ? path : `\`${path}\``
 }
 
-/** Renders a `file://` or local link for Slack so the full path stays visible instead of dropping. */
+/** Renders a `file://` or folded home link for Slack so the path stays visible instead of dropping. */
 export function formatLocalReference(
-  target: string,
+  path: string,
   rawLabel?: string,
-  transformPath?: (path: string) => string
+  options?: { rawTarget?: string; wrapCode?: boolean }
 ): string {
-  const rawPath = displayPathOf(target)
-  const path = transformPath ? transformPath(rawPath) : rawPath
-  const codePath = formatInlinePath(path)
+  const wrapCode = options?.wrapCode ?? true
+  const codePath = formatInlinePath(path, wrapCode)
   const label = rawLabel?.trim() ?? ''
   if (!label) {
     return codePath
@@ -67,7 +71,7 @@ export function formatLocalReference(
   if (
     !plainLabel ||
     plainLabel === path ||
-    plainLabel === target ||
+    plainLabel === options?.rawTarget ||
     plainLabel === basenameOfPath(path)
   ) {
     return codePath
