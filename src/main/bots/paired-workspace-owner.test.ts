@@ -28,6 +28,8 @@ const INST_ALPHA = 'inst-alpha'
 const INST_BETA = 'inst-beta'
 const BOT_NOVA_ID = 'bot-nova'
 const HOME_NOVA = 'folder-home-nova'
+// An unnamed start only pins a repo that resolves; this one stays as given.
+const repoNotFound = () => Promise.reject(new Error('repo_not_found'))
 
 function stub<T>(value: unknown): T {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the members exercised by the unit under test.
@@ -187,7 +189,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
 
     expect(
       await resolveWorkerWorktreeCreationTarget({
-        runtime: stub({ showManagedWorktree: vi.fn() }),
+        runtime: stub({ showManagedWorktree: vi.fn(), showRepo: repoNotFound }),
         requestedWorktree: 'new-top-level',
         repo: 'repo-demo',
         callerWorktreeId: 'peer',
@@ -197,7 +199,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
 
     expect(
       await resolveWorkerWorktreeCreationTarget({
-        runtime: stub({ showManagedWorktree: vi.fn() }),
+        runtime: stub({ showManagedWorktree: vi.fn(), showRepo: repoNotFound }),
         requestedWorktree: 'new-child',
         repo: 'repo-demo',
         callerWorktreeId: 'peer',

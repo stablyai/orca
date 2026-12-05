@@ -13,6 +13,8 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+import type { WorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
+import { refuseWorkerNameInUse } from '../../../../../orchestration/db/worker-dispatch/worker-name-claim'
 
 export function createLocalWorkerStartDispatch(
   {
@@ -35,7 +37,7 @@ export function createLocalWorkerStartDispatch(
     createsWorktree,
     mode,
     resolvedWorktreeId,
-    repoSelector,
+    creationTarget,
     agent,
     launchReceipt
   }: {
@@ -44,11 +46,16 @@ export function createLocalWorkerStartDispatch(
     createsWorktree: boolean
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
-    repoSelector: string | undefined
+    creationTarget: WorkerWorktreeCreationTarget | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
+  const repoId = creationTarget?.repoId
+  const nameClaim =
+    params.name && repoId && !params.allowDuplicate ? { name: params.name, repoId } : undefined
+  // Early so a refused start binds no new Run; the Dispatch insert checks again atomically.
+  refuseWorkerNameInUse(db.db, nameClaim)
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -90,7 +97,8 @@ export function createLocalWorkerStartDispatch(
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
     name: params.name ?? null,
-    repo: repoSelector ?? params.repo ?? null,
+    repo: creationTarget?.repoSelector ?? params.repo ?? null,
+    ...(repoId ? { repoId } : {}),
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
@@ -148,7 +156,8 @@ export function createLocalWorkerStartDispatch(
     takesMailOf: followUp?.takesMailOf,
     ...(params.origin ? { originRef: params.origin } : {}),
     ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
-    ...(chatLineage ? { chatLineage } : {})
+    ...(chatLineage ? { chatLineage } : {}),
+    ...(nameClaim ? { nameClaim } : {})
   })
   return { run, started, retained, effects }
 }
