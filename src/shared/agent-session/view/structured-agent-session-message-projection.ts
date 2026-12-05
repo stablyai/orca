@@ -10,11 +10,7 @@ import {
   agentJournalSubmissionReturnedToCard,
   isQueuedAgentJournalSubmission
 } from '../requests/agent-session-queued-submission'
-import {
-  collapseProviderRetryRuns,
-  liveActivityCoveredProviderRetryItemIds,
-  type NativeChatProviderRetryVisibility
-} from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
+import { collapseProviderRetryRuns } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
 import {
   keepStoppedSendsInSendOrder,
   placeStoppedSends,
@@ -151,16 +147,10 @@ export function projectStructuredAgentSessionMessages(
   items: readonly AgentJournalRenderItem[],
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
   submissions: readonly AgentJournalSubmission[],
-  projectItems = projectStructuredItemsToNativeChat,
-  retryVisibility?: NativeChatProviderRetryVisibility
+  projectItems = projectStructuredItemsToNativeChat
 ): NativeChatMessage[] {
-  return projectStructuredAgentSessionMessageRows(
-    items,
-    optimistic,
-    submissions,
-    projectItems,
-    retryVisibility
-  ).output
+  return projectStructuredAgentSessionMessageRows(items, optimistic, submissions, projectItems)
+    .output
 }
 
 export type StructuredAgentSessionItemProjector = (
@@ -178,8 +168,7 @@ export function projectStructuredAgentSessionMessageRows(
   items: readonly AgentJournalRenderItem[],
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
   submissions: readonly AgentJournalSubmission[],
-  projectItems: StructuredAgentSessionItemProjector,
-  retryVisibility?: NativeChatProviderRetryVisibility
+  projectItems: StructuredAgentSessionItemProjector
 ): StructuredAgentSessionMessageRows {
   // Keep stopped-before-start sends in conversation history; queued handoffs stay in their cards.
   const stoppedBeforeStart = new Map(
@@ -264,12 +253,9 @@ export function projectStructuredAgentSessionMessageRows(
   if (shownStopped.size > 0) {
     moved = keepStoppedSendsInSendOrder(delivered, stoppedBeforeStart, shownStopped) || moved
   }
-  const omittedRetryItemIds = liveActivityCoveredProviderRetryItemIds(visibleItems, retryVisibility)
   const ordered = moved
-    ? Array.from(collapseProviderRetryRuns(delivered, omittedRetryItemIds)).sort(
-        compareNativeChatTranscriptMessages
-      )
-    : collapseProviderRetryRuns(delivered, omittedRetryItemIds)
+    ? Array.from(collapseProviderRetryRuns(delivered)).sort(compareNativeChatTranscriptMessages)
+    : collapseProviderRetryRuns(delivered)
   const conversation =
     shownStopped.size > 0 ? withStopRowsAfterStoppedSends(ordered, shownStopped) : ordered
   // Merge unsent rows at journal positions after stop grouping so each run retains one stop notice.

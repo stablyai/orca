@@ -1,10 +1,7 @@
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
-import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../lifecycle/records/agent-session-turn-record'
 import type { AgentSessionSubscribeEvent, AgentSessionTurnActivity } from '../../agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../background-tasks/agent-session-background-task-wire'
 import { backgroundTaskStatesEqual } from '../../background-tasks/agent-session-background-task-state-equality'
-import { admitAgentSessionBackgroundTaskState } from '../../background-tasks/agent-session-background-task-state-admission'
 import { isAgentSessionContextClear } from '../../conversation-context/agent-session-context-clear'
 import {
   sameAgentSessionContextUsage,
@@ -61,86 +58,6 @@ export function liveContextUsageAfterSnapshot(
     (item) => item.sequence > appliedSeq && isAgentSessionContextClear(item.body)
   )
   return cleared ? null : state.liveContextUsage
-}
-
-const MAX_RETAINED_RETRY_TURN_IDS = 64
-
-/** Record turn IDs whose live activity carried structured retry info so their root retry rows stay hidden after recovery. */
-export function recordRetryActivityTurnIds(
-  current: readonly string[] | undefined,
-  activity: AgentSessionTurnActivity | null | undefined
-): readonly string[] | undefined {
-  if (!activity?.retry) {
-    return current
-  }
-  if (current?.includes(activity.turnId)) {
-    return current
-  }
-  const next = current ? [...current, activity.turnId] : [activity.turnId]
-  return next.length > MAX_RETAINED_RETRY_TURN_IDS
-    ? next.slice(next.length - MAX_RETAINED_RETRY_TURN_IDS)
-    : next
-}
-
-export function backgroundTasksAfterBatch(
-  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-  current: AgentSessionBackgroundTaskState | null | undefined,
-  opensSubscription: boolean
-): AgentSessionBackgroundTaskState | null | undefined {
-  if (event.backgroundTasks !== undefined) {
-    return admitAgentSessionBackgroundTaskState(event.backgroundTasks, current)
-  }
-  return opensSubscription ? undefined : current
-}
-
-function retryActivityTurnIdsField(ids: readonly string[] | undefined): {
-  retryActivityTurnIds?: readonly string[]
-} {
-  return ids ? { retryActivityTurnIds: ids } : {}
-}
-
-export function retryActivityTurnIdsAfterBatch(
-  current: readonly string[] | undefined,
-  activity: AgentSessionTurnActivity | null | undefined
-): { retryActivityTurnIds?: readonly string[] } {
-  return retryActivityTurnIdsField(recordRetryActivityTurnIds(current, activity))
-}
-
-export function retryActivityTurnIdsAfterHistoryPage(
-  state: StructuredAgentSessionState,
-  pageEpoch: string
-): { retryActivityTurnIds?: readonly string[] } {
-  return state.epoch !== null && pageEpoch === state.epoch
-    ? retryActivityTurnIdsField(state.retryActivityTurnIds)
-    : {}
-}
-
-export function retryActivityTurnIdsAfterSnapshot(
-  state: StructuredAgentSessionState,
-  event: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>
-): { retryActivityTurnIds?: readonly string[] } {
-  const carried =
-    event.type === 'snapshot' && state.epoch !== null && event.page.epoch === state.epoch
-      ? state.retryActivityTurnIds
-      : undefined
-  return retryActivityTurnIdsField(recordRetryActivityTurnIds(carried, event.activity))
-}
-
-export function batchDroppedTurnRowOutsideWindow(
-  batchItems: readonly AgentJournalRenderItem[],
-  liveItems: readonly AgentJournalRenderItem[],
-  merged: readonly AgentJournalRenderItem[],
-  retained: readonly AgentJournalRenderItem[]
-): boolean {
-  const droppedFromBatch =
-    liveItems.length < batchItems.length
-      ? batchItems.filter((item) => !liveItems.includes(item))
-      : []
-  const trimmedFromHead = merged.slice(0, merged.length - retained.length)
-  return (
-    droppedFromBatch.some((item) => readAgentJournalTurn(item.body) !== null) ||
-    trimmedFromHead.some((item) => readAgentJournalTurn(item.body) !== null)
-  )
 }
 
 function sameAgentSessionTurnActivity(

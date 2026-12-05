@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import type { AgentSessionLatestTurn } from '../../../../../../shared/agent-session/agent-session-wire'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -39,8 +38,6 @@ export function useStructuredAgentSessionTranscript({
     chat: PendingInputs[0] & {
       journalItems: readonly AgentJournalRenderItem[]
       submissions: AgentJournalSubmission[]
-      retryActivityTurnIds?: readonly string[]
-      latestTurn?: AgentSessionLatestTurn | null
     }
     sends: PendingInputs[1]
     isWorking: boolean
@@ -67,10 +64,7 @@ export function useStructuredAgentSessionTranscript({
   const messages = useStructuredAgentSessionMessages(
     transcriptItems,
     shown ? NO_PENDING : pending,
-    submissions,
-    shown
-      ? undefined
-      : { retryActivityTurnIds: chat.retryActivityTurnIds, latestTurn: chat.latestTurn }
+    submissions
   )
   const paging: Paging = shown
     ? {

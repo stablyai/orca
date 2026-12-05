@@ -12,10 +12,16 @@ import {
 } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { createStructuredAgentSessionMessageProjection } from '../../../../shared/agent-session/view/structured-agent-session-message-stream'
 import { selectStructuredAgentTurnActivity } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
-import { claudeApiRetryRowBody } from '../../../claude/structured/journal/claude-api-retry-row'
+import { isAdmissibleAgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import {
+  CLAUDE_API_RETRY_FRAME_KIND,
+  claudeApiRetryRowBody
+} from '../../../claude/structured/journal/claude-api-retry-row'
+import { createClaudeProviderFrameFallback } from '../../../claude/structured/launch/claude-structured-provider-fallback'
 import { ClaudeOpenTurn } from '../../../claude/structured/turns/claude-open-turn'
 import { createClaudeTurnActivityPublisher } from '../../../claude/structured/turns/claude-turn-activity'
 import { codexProviderRetryRowBody } from '../../../codex/structured/journal/codex-provider-retry-row'
+import { createCodexJournalTranslator } from '../../../codex/structured/journal/codex-structured-journal-translation'
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import {
   claudeProviderFrameActivity,
@@ -27,17 +33,22 @@ const BASE_TIME = 1_700_000_000_000
 function createRecordingSink(): {
   sink: StructuredAgentSessionEventSink
   activities: (AgentSessionTurnActivity | null)[]
+  written: unknown[]
 } {
   const activities: (AgentSessionTurnActivity | null)[] = []
+  const written: unknown[] = []
   const sink: StructuredAgentSessionEventSink = {
-    appendItem: () => true,
+    appendItem: (_id, body) => {
+      written.push(body)
+      return true
+    },
     appendTombstone: () => true,
     publish: () => {},
     setActivity: (activity) => {
       activities.push(activity)
     }
   }
-  return { sink, activities }
+  return { sink, activities, written }
 }
 
 describe('provider retry activity mapping and clearing', () => {
@@ -239,6 +250,8 @@ describe('provider retry activity mapping and clearing', () => {
       observedAt: BASE_TIME + 200,
       message: { type: 'assistant', message: { role: 'assistant', content: [] } }
     })
+    // Stream and assistant frames must leave compaction untouched before status: null arrives.
+    expect(activities).toEqual([{ turnId: 'turn-claude-1', text: 'Compacting the conversation' }])
     publisher.publish({
       type: 'message',
       sessionId: 'claude-session-1',
@@ -310,7 +323,7 @@ describe('provider retry activity mapping and clearing', () => {
     ])
   })
 
-  it('admits retryAt updates in the session reducer, remembers retry turns across recovery, and corrects remote host clock skew', () => {
+  it('admits retryAt updates in the session reducer and corrects remote host clock skew', () => {
     const turnId = 'turn-remote-1'
     const first = claudeProviderFrameActivity(
       'message:system:api_retry',
@@ -366,7 +379,6 @@ describe('provider retry activity mapping and clearing', () => {
       { type: 'event', event: snapshot },
       BASE_TIME
     )
-    expect(state1.retryActivityTurnIds).toEqual([turnId])
     const selected1 = selectStructuredAgentTurnActivity(
       state1.items,
       turnId,
@@ -404,33 +416,80 @@ describe('provider retry activity mapping and clearing', () => {
       state2.hostClock
     )
     expect(selected2?.retry?.retryAt).toBe(BASE_TIME + 17_000)
-
-    // Clearing activity on recovery retains retryActivityTurnIds so hidden root retry rows never reappear.
-    const clearedBatch: AgentSessionSubscribeEvent = {
-      type: 'batch',
-      sessionId: 's1',
-      fence: 1,
-      hostNow: BASE_TIME + 70_000,
-      activity: null,
-      batch: {
-        cursor: { epoch: 'e1', sequence: 1 },
-        items: [],
-        removedItemIds: [],
-        submissions: []
-      }
-    }
-    const state3 = reduceStructuredAgentSession(
-      state2,
-      { type: 'event', event: clearedBatch },
-      BASE_TIME + 10_000
-    )
-    expect(state3.activity).toBeNull()
-    expect(state3.retryActivityTurnIds).toEqual([turnId])
   })
 
-  it('hides root providerRetrying rows only for turns with live retry info, keeping older-host, subagent, and terminal failure rows', () => {
-    const project = createStructuredAgentSessionMessageProjection()
-    const items: AgentJournalRenderItem[] = [
+  it('stamps liveRetryShown on root retries and keeps them hidden on reopen after recovery, while keeping older-host, subagent, and terminal failure rows', () => {
+    // Claude host fallback stamps liveRetryShown only on root retries with an open turn, never on subagents.
+    const claudeSink = createRecordingSink()
+    const claudeFallback = createClaudeProviderFrameFallback(claudeSink.sink, 'acq-1', () => ({
+      kind: 'turn',
+      turnItemId: 'turn-item-1'
+    }))
+    const claudeRetryPayload = {
+      type: 'system',
+      subtype: 'api_retry',
+      attempt: 1,
+      max_retries: 10,
+      retry_delay_ms: 12_000,
+      error_status: 429,
+      error: 'rate_limit'
+    }
+    claudeFallback.append(CLAUDE_API_RETRY_FRAME_KIND, claudeRetryPayload)
+    claudeFallback.append(
+      CLAUDE_API_RETRY_FRAME_KIND,
+      claudeRetryPayload,
+      undefined,
+      undefined,
+      undefined,
+      () => ({
+        agentId: 'sub-1',
+        producerKind: 'agent',
+        turnScope: { kind: 'turn', turnItemId: 'turn-item-1' }
+      })
+    )
+    expect(claudeSink.written).toHaveLength(2)
+    expect(claudeSink.written[0]).toMatchObject({ kind: 'status', liveRetryShown: true })
+    expect(isAdmissibleAgentJournalItemBody(claudeSink.written[0])).toBe(true)
+    expect(claudeSink.written[1]).not.toHaveProperty('liveRetryShown')
+
+    // Codex translator stamps liveRetryShown only on primary-thread retries with an active turn.
+    const codexSink = createRecordingSink()
+    const codexTranslator = createCodexJournalTranslator({
+      sink: codexSink.sink,
+      sessionId: 's-codex',
+      primaryThreadId: () => 'thread-root'
+    })
+    const codexRetryParams = {
+      turnId: 'turn-codex-1',
+      error: {
+        message: 'Reconnecting... 2/5',
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 429 } },
+        additionalDetails: '429 Too Many Requests'
+      },
+      willRetry: true
+    }
+    codexTranslator.handle({
+      type: 'notification',
+      sessionId: 's-codex',
+      threadId: 'thread-root',
+      method: 'error',
+      params: codexRetryParams,
+      observedAt: BASE_TIME + 1_000
+    })
+    codexTranslator.handle({
+      type: 'notification',
+      sessionId: 's-codex',
+      threadId: 'thread-subagent',
+      method: 'error',
+      params: codexRetryParams,
+      observedAt: BASE_TIME + 1_100
+    })
+    expect(codexSink.written).toHaveLength(2)
+    expect(codexSink.written[0]).toMatchObject({ kind: 'status', liveRetryShown: true })
+    expect(isAdmissibleAgentJournalItemBody(codexSink.written[0])).toBe(true)
+    expect(codexSink.written[1]).not.toHaveProperty('liveRetryShown')
+
+    const makeItems = (liveRetryShown: boolean): AgentJournalRenderItem[] => [
       {
         itemId: 'user-1',
         sequence: 1,
@@ -448,8 +507,9 @@ describe('provider retry activity mapping and clearing', () => {
           text: '',
           turnLifecycle: {
             turnId: 'turn-1',
-            state: 'running',
-            startedAt: BASE_TIME + 100
+            state: 'completed',
+            startedAt: BASE_TIME + 100,
+            completedAt: BASE_TIME + 3_000
           }
         }
       },
@@ -459,15 +519,7 @@ describe('provider retry activity mapping and clearing', () => {
         revision: 1,
         observedAt: BASE_TIME + 500,
         turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
-        body: claudeApiRetryRowBody({
-          type: 'system',
-          subtype: 'api_retry',
-          attempt: 1,
-          max_retries: 10,
-          retry_delay_ms: 12_000,
-          error_status: 429,
-          error: 'rate_limit'
-        })
+        body: claudeApiRetryRowBody(claudeRetryPayload, { liveRetryShown })
       },
       {
         itemId: 'codex-retry-root',
@@ -475,14 +527,7 @@ describe('provider retry activity mapping and clearing', () => {
         revision: 1,
         observedAt: BASE_TIME + 1_000,
         turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
-        body: codexProviderRetryRowBody({
-          error: {
-            message: 'Reconnecting... 2/5',
-            codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 429 } },
-            additionalDetails: '429 Too Many Requests'
-          },
-          willRetry: true
-        })
+        body: codexProviderRetryRowBody(codexRetryParams, { liveRetryShown })
       },
       {
         itemId: 'subagent-retry',
@@ -492,21 +537,21 @@ describe('provider retry activity mapping and clearing', () => {
         turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
         agentId: 'sub-1',
         producerKind: 'agent',
-        body: claudeApiRetryRowBody({
-          type: 'system',
-          subtype: 'api_retry',
-          attempt: 1,
-          max_retries: 5,
-          retry_delay_ms: 3_000,
-          error_status: 429,
-          error: 'rate_limit'
-        })
+        body: claudeApiRetryRowBody(claudeRetryPayload)
       },
       {
-        itemId: 'terminal-failure',
+        itemId: 'assistant-1',
         sequence: 6,
         revision: 1,
         observedAt: BASE_TIME + 2_000,
+        turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
+        body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Recovered.' }] }
+      },
+      {
+        itemId: 'terminal-failure',
+        sequence: 7,
+        revision: 1,
+        observedAt: BASE_TIME + 2_500,
         turnScope: { kind: 'turn', turnItemId: 'turn-item-1' },
         body: {
           kind: 'status',
@@ -520,20 +565,57 @@ describe('provider retry activity mapping and clearing', () => {
       }
     ]
 
-    // Older host (no live retryActivityTurnIds): keeps the collapsed root retry row plus subagent and terminal rows.
-    const olderHostRows = project(items, [], [])
-    expect(olderHostRows.map((row) => row.id)).toEqual([
+    const reopenAndProject = (items: AgentJournalRenderItem[], epoch: string) => {
+      const reopened = reduceStructuredAgentSession(
+        EMPTY_STRUCTURED_AGENT_SESSION,
+        {
+          type: 'event',
+          event: {
+            type: 'snapshot',
+            sessionId: 's-reopen',
+            fence: 2,
+            activity: null,
+            page: {
+              sessionId: 's-reopen',
+              epoch,
+              direction: 'tail',
+              items,
+              removedItemIds: [],
+              submissions: [],
+              window: {
+                oldest: { epoch, sequence: 1 },
+                newest: { epoch, sequence: items.length },
+                nextCursor: { epoch, sequence: items.length }
+              },
+              liveCursor: { epoch, sequence: items.length },
+              hasOlder: false,
+              hasNewer: false
+            }
+          }
+        },
+        BASE_TIME + 10_000
+      )
+      return createStructuredAgentSessionMessageProjection()(
+        reopened.items,
+        [],
+        reopened.submissions
+      )
+    }
+
+    // Older host / old saved chat (no liveRetryShown flag): keeps the collapsed root retry row plus subagent, reply, and terminal failure.
+    expect(reopenAndProject(makeItems(false), 'e1').map((row) => row.id)).toEqual([
       'user-1',
       'codex-retry-root',
       'subagent-retry',
+      'assistant-1',
       'terminal-failure'
     ])
 
-    // Current host (turn-1 live activity carried retry): omits root retry rows, keeps subagent retry and terminal failure.
-    const liveHostRows = project(items, [], [], { retryActivityTurnIds: ['turn-1'] })
-    expect(liveHostRows.map((row) => row.id)).toEqual([
+    // Reopen after recovery on a fresh client / new epoch: stamped root retry rows stay hidden while subagent retry, reply, and terminal failure render.
+    expect(reopenAndProject(makeItems(true), 'e2').map((row) => row.id)).toEqual([
       'user-1',
       'subagent-retry',
+      'assistant-1',
       'terminal-failure'
     ])
   })

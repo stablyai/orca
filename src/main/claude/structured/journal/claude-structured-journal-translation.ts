@@ -220,7 +220,7 @@ export function createClaudeJournalTranslator(
           event.message,
           undefined,
           undefined,
-          undefined,
+          event.startedSend ? { liveRetryShown: true } : undefined,
           corrections.stampFor(claudeFrameParentRef(event.message))
         )
       }

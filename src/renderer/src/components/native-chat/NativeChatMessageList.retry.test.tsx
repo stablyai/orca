@@ -247,14 +247,14 @@ describe('NativeChatMessageList provider retry activity line', () => {
     expect(activityElement()?.textContent).toBe('Drafting a response')
   })
 
-  it('hides root retry rows only when the host sent live retry info, keeping older-host retry rows and terminal failure notices', () => {
+  it('hides root retry rows stamped with liveRetryShown even after reopen, keeping older-host retry rows and terminal failure notices', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 800, 600)
     )
     const project = createStructuredAgentSessionMessageProjection()
-    const items: AgentJournalRenderItem[] = [
+    const makeItems = (liveRetryShown: boolean): AgentJournalRenderItem[] => [
       {
         itemId: 'user-1',
         sequence: 1,
@@ -274,7 +274,7 @@ describe('NativeChatMessageList provider retry activity line', () => {
         body: {
           kind: 'status',
           text: '',
-          turnLifecycle: { turnId: TURN_ID, state: 'running', startedAt: BASE_TIME + 100 }
+          turnLifecycle: { turnId: TURN_ID, state: 'completed', startedAt: BASE_TIME + 100 }
         }
       },
       {
@@ -286,6 +286,7 @@ describe('NativeChatMessageList provider retry activity line', () => {
         body: {
           kind: 'status',
           tone: 'warning',
+          ...(liveRetryShown ? { liveRetryShown: true as const } : {}),
           ...agentSessionFailureWords(
             agentSessionFailureFact('providerRetrying', {
               retry: { error: 'rate_limit', status: 429, attempt: 1, maxRetries: 10 }
@@ -312,15 +313,63 @@ describe('NativeChatMessageList provider retry activity line', () => {
       }
     ]
 
-    // Older host without live retry info: keeps the warning retry notice row rendered.
-    const olderHostProjected = project(items, [], [])
-    const view = render(renderList('codex', olderHostProjected, null))
+    // Older host / old saved chat (no liveRetryShown): keeps the warning retry notice row rendered.
+    const olderHostState = reduceStructuredAgentSession(
+      EMPTY_STRUCTURED_AGENT_SESSION,
+      {
+        type: 'event',
+        event: {
+          type: 'snapshot',
+          sessionId: 's-older',
+          fence: 1,
+          activity: null,
+          page: {
+            sessionId: 's-older',
+            epoch: 'e1',
+            direction: 'tail',
+            items: makeItems(false),
+            removedItemIds: [],
+            submissions: [],
+            window: { oldest: null, newest: null, nextCursor: { epoch: 'e1', sequence: 4 } },
+            liveCursor: { epoch: 'e1', sequence: 4 },
+            hasOlder: false,
+            hasNewer: false
+          }
+        }
+      },
+      BASE_TIME + 5_000
+    )
+    const view = render(renderList('codex', project(olderHostState.items, [], []), null))
     expect(screen.getByText(/Claude is rate-limited and retrying/i)).toBeTruthy()
     expect(screen.getByText(/Codex couldn't respond because the service is busy/i)).toBeTruthy()
 
-    // Host that sent live retry info for this turn: hides the retry notice row, keeps terminal failure.
-    const liveHostProjected = project(items, [], [], { retryActivityTurnIds: [TURN_ID] })
-    view.rerender(renderList('codex', liveHostProjected, null))
+    // Current host reopened after recovery (fresh state, activity: null): hides stamped root retry row, keeps terminal failure.
+    const reopenedState = reduceStructuredAgentSession(
+      EMPTY_STRUCTURED_AGENT_SESSION,
+      {
+        type: 'event',
+        event: {
+          type: 'snapshot',
+          sessionId: 's-reopen',
+          fence: 2,
+          activity: null,
+          page: {
+            sessionId: 's-reopen',
+            epoch: 'e2',
+            direction: 'tail',
+            items: makeItems(true),
+            removedItemIds: [],
+            submissions: [],
+            window: { oldest: null, newest: null, nextCursor: { epoch: 'e2', sequence: 4 } },
+            liveCursor: { epoch: 'e2', sequence: 4 },
+            hasOlder: false,
+            hasNewer: false
+          }
+        }
+      },
+      BASE_TIME + 10_000
+    )
+    view.rerender(renderList('codex', project(reopenedState.items, [], []), null))
     expect(screen.queryByText(/Claude is rate-limited and retrying/i)).toBeNull()
     expect(screen.getByText(/Codex couldn't respond because the service is busy/i)).toBeTruthy()
   })
