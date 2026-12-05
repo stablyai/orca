@@ -48,8 +48,9 @@ export async function runReleaseWindowClaims(params: {
     return
   }
   const closesWindow = preview.windowsToClose.includes(windowKey)
+  const isBotWindow = claims.some((claim) => claim.kind === 'bot')
   const closedItem = closesWindow ? cloneWindowClaim(claims[0]) : undefined
-  const boundsBeforeClose = closesWindow ? ports.windows.getBounds(windowKey) : null
+  const boundsBeforeClose = closesWindow && !isBotWindow ? ports.windows.getBounds(windowKey) : null
   // Reopen a closed main window and wait until its renderer is subscribed so Move back never leaves zero windows or drops the toast (F1/F8).
   if (
     closesWindow &&
@@ -76,7 +77,8 @@ export async function runReleaseWindowClaims(params: {
     ...(closedItem ? { closedItem, closingFromWindowKey: windowKey } : {})
   })
   // Only record lastClosedWindow after commit succeeds so a failed release never points Reopen at a live window (F6).
-  if (committed && closesWindow && !state.frozenForQuit) {
+  // Bot windows are never recorded for Reopen Closed Window.
+  if (committed && closesWindow && !state.frozenForQuit && !isBotWindow) {
     state.rememberClosedWindow(claims, boundsBeforeClose, windowKey)
   }
 }
@@ -100,8 +102,10 @@ export async function runWindowClosedTransfer(params: {
     await params.groups.releaseNow(windowKey, undefined, 'window-closed', skipQuiesce)
     return
   }
+  const isBotWindow = claims.some((claim) => claim.kind === 'bot')
   const closedItem = cloneWindowClaim(claims[0])
-  const resolvedBounds = skipQuiesce ? bounds : (bounds ?? ports.windows.getBounds(windowKey))
+  const resolvedBounds =
+    skipQuiesce || isBotWindow ? bounds : (bounds ?? ports.windows.getBounds(windowKey))
   const committed = await executeClaimMutationReconcile({
     state,
     ports,
@@ -113,7 +117,8 @@ export async function runWindowClosedTransfer(params: {
     closedItem,
     closingFromWindowKey: windowKey
   })
-  if (committed && !state.frozenForQuit) {
+  // Bot windows are never recorded for Reopen Closed Window.
+  if (committed && !state.frozenForQuit && !isBotWindow) {
     state.rememberClosedWindow(claims, resolvedBounds, windowKey)
   }
 }

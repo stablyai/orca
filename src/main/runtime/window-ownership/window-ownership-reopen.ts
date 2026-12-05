@@ -38,7 +38,7 @@ export async function runReopenLastClosedWindow(params: {
   const { state, expectedWindowKey, claim } = params
   const record = state.takeLastClosedWindow(expectedWindowKey)
   const primary = record?.claims[0]
-  if (!record || !primary) {
+  if (!record || !primary || primary.kind === 'bot') {
     return null
   }
   const firstResult =
