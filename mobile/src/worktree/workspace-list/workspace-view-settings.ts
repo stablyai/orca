@@ -37,6 +37,7 @@ export type WorkspaceViewSettings = {
     | (typeof WORKSPACE_VIEW_UI_FIELDS)[number]
     // Written with the card properties only: whether they are a Card layout preset.
     | '_worktreeCardModeDefaulted'
+    | 'defaultBranchHiddenNoticeSeen'
   >
 >
 
@@ -57,6 +58,8 @@ export type MobileViewState = {
   /** Desktop settings, not UI state: read with settings.get; Card layout writes the first. */
   compactWorktreeCards: boolean
   newCardStyle: boolean
+  /** The desktop's one-time default-branch notice answered; null from a host that does not share it. */
+  defaultBranchNoticeSeen: boolean | null
 }
 
 export const INITIAL_MOBILE_VIEW: MobileViewState = {
@@ -70,12 +73,16 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
   agentActivityDisplayMode: 'compact',
   sharesOtherClientFilter: null,
   compactWorktreeCards: false,
-  newCardStyle: false
+  newCardStyle: false,
+  defaultBranchNoticeSeen: null
 }
 
 // Patch only touched fields; compactWorktreeCards is written as a setting after host acceptance.
 export type MobileViewPatch = Partial<
-  Omit<MobileViewState, 'filters' | 'sharesOtherClientFilter' | 'newCardStyle'>
+  Omit<
+    MobileViewState,
+    'filters' | 'sharesOtherClientFilter' | 'newCardStyle' | 'defaultBranchNoticeSeen'
+  >
 > & {
   filters?: Partial<FilterState>
 }
@@ -178,6 +185,8 @@ export function applyDesktopViewSettings(
     // Each ui.get is the desktop's whole state, so the field's absence means it keeps the filter.
     sharesOtherClientFilter: settings.hideWorkspacesFromOtherDevices !== undefined,
     compactWorktreeCards: current.compactWorktreeCards,
-    newCardStyle: current.newCardStyle
+    newCardStyle: current.newCardStyle,
+    defaultBranchNoticeSeen:
+      settings.defaultBranchHiddenNoticeSeen ?? current.defaultBranchNoticeSeen
   }
 }

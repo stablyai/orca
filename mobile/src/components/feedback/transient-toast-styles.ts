@@ -41,5 +41,40 @@ export const transientToastStylesSheet = themedStyleSheet((colors) => ({
     marginHorizontal: -spacing.sm
   },
   action: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  // One line: a name in the message clips before the words around it.
+  messageLine: { flexDirection: 'row', flexShrink: 1, minWidth: 0 },
+  // minWidth 0: on the page a flex item otherwise keeps its whole text and pushes Show off screen.
+  messageName: { flexShrink: 1, minWidth: 0 },
+  messageFixed: { flexShrink: 0 },
+  // About one space at 13 pt.
+  messageSpaceAfter: { marginRight: spacing.xs },
+  messageSpaceBefore: { marginLeft: spacing.xs },
+  // On the page a centred child grows to its content; the screen's width caps the notice instead.
+  noticeMotion: { maxWidth: '100%' },
+  // A notice kept up until answered: 44 pt tall so Show and the X are whole targets inside it.
+  notice: {
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: ACTION_TARGET,
+    paddingVertical: 0,
+    paddingRight: 0
+  },
+  noticeAnswered: { paddingRight: spacing.sm },
+  noticeAction: {
+    flexShrink: 0,
+    height: ACTION_TARGET,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    marginLeft: spacing.xs
+  },
+  noticeDismiss: {
+    flexShrink: 0,
+    width: ACTION_TARGET,
+    height: ACTION_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: spacing.xs
+  },
   actionPressed: { opacity: feedback.pressedOpacity }
 }))

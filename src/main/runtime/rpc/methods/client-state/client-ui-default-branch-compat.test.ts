@@ -42,6 +42,8 @@ describe('uiForCaller default-branch hide compatibility (STA-21382, R4, R6)', ()
       clientCapabilities: remoteRuntimeClientCapabilities()
     })
     expect(capablePhone.hideDefaultBranchWorkspace).toBe(true)
+    // The phone shows its notice only when the host sends this key (R1).
+    expect(capablePhone.defaultBranchHiddenNoticeSeen).toBe(false)
 
     const localCaller = uiForCaller(newProfileState, {
       clientKind: undefined,

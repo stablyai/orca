@@ -30,6 +30,7 @@ import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostSectionHeader } from './host-section-header'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
+import { useDefaultBranchNotice } from './default-branch-notice'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
@@ -121,6 +122,18 @@ export function HostWorkspaceList({
     noticeParam,
     setDismissedNotice
   ])
+  const { setFilter, markDefaultBranchNoticeSeen } = settings
+  const setDefaultBranchHidden = useCallback(
+    (hidden: boolean) => setFilter('hideDefaultBranchWorkspace', hidden),
+    [setFilter]
+  )
+  const defaultBranchNotice = useDefaultBranchNotice({
+    connected: connState === 'connected',
+    view: state.view,
+    hiddenDefaultBranchRows: sectionsResult.hiddenDefaultBranchRows,
+    setHidden: setDefaultBranchHidden,
+    markSeen: markDefaultBranchNoticeSeen
+  })
   const renameDrafts = useHostMutationDrafts()
   const resetTitle = pageTitle?.collapsing.reset
   useEffect(() => {
@@ -346,7 +359,12 @@ export function HostWorkspaceList({
           contentContainerStyle={[
             styles.list,
             // Before the bar measures, the safe area still keeps the last row off the home indicator.
-            { paddingBottom: Math.max(bottomBarHeight, insets.bottom) + spacing.sm },
+            {
+              paddingBottom:
+                Math.max(bottomBarHeight, insets.bottom) +
+                spacing.sm +
+                defaultBranchNotice.listClearance
+            },
             isWideLayout &&
               !embedded && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
@@ -366,7 +384,8 @@ export function HostWorkspaceList({
         />
       )}
       {bots.sheets}
-      <TransientToast message={notice} bottomInset={bottomBarHeight} />
+      {/* A passing notice takes the one toast; the default-branch notice returns after it. */}
+      <TransientToast message={notice ?? defaultBranchNotice.toast} bottomInset={bottomBarHeight} />
     </>
   )
 }

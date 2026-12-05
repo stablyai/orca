@@ -75,6 +75,8 @@ export type HostListSections = {
   repoById: ReadonlyMap<string, SectionRepo>
   collapsedGroups: Set<string>
   projectOrderBy: ProjectOrderBy
+  /** The rows the default-branch hide alone keeps out of this list, for its one-time notice. */
+  hiddenDefaultBranchRows: () => readonly Worktree[]
   /** A search's paused bots the Bot options hide, when they are its only bot matches. */
   pausedBotMatches?: number
   /** Lists those paused bots for this search. */
@@ -144,6 +146,9 @@ function useLegacyHostListSections({
 }
 
 const NO_SECTIONS: Section[] = []
+const NO_ROWS: readonly Worktree[] = []
+// Only electron-vite builds list through the feed; the desktop's own sidebar carries the notice.
+const noHiddenDefaultBranchRows = () => NO_ROWS
 const PHONE_FEED_LINEAGE = { acceptLegacyLineage: true }
 
 function useFeedHostListSections({
@@ -244,7 +249,8 @@ function useFeedHostListSections({
       repoById,
       collapsedGroups,
       projectOrderBy,
-      hiddenProjects
+      hiddenProjects,
+      hiddenDefaultBranchRows: noHiddenDefaultBranchRows
     }),
     [sections, uniqueRepos, repoById, collapsedGroups, projectOrderBy, hiddenProjects]
   )

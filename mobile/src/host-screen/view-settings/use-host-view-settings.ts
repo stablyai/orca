@@ -150,6 +150,20 @@ export function useHostViewSettings(args: {
     [client, applyViewState, pendingChanges, refused]
   )
 
+  // The desktop's own notice-seen flag, so an answer on either device holds on both.
+  const markDefaultBranchNoticeSeen = useCallback(() => {
+    if (viewRef.current.defaultBranchNoticeSeen === true) {
+      return
+    }
+    localEditsRef.current += 1
+    applyViewState({ ...viewRef.current, defaultBranchNoticeSeen: true })
+    if (client) {
+      void hostViewSettingsWrite
+        .request(client, { defaultBranchHiddenNoticeSeen: true })
+        .catch(() => {})
+    }
+  }, [client, applyViewState])
+
   const handleSortChange = useCallback(
     (value: MobileViewState['sortBy']) => {
       persistViewSettings({ sortBy: value })
@@ -280,6 +294,7 @@ export function useHostViewSettings(args: {
     toggleCardProperty,
     handleGroupChange,
     handleSortChange,
+    markDefaultBranchNoticeSeen,
     syncViewSettingsFromDesktop,
     toggleCollapsed,
     setFilter,

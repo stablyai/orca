@@ -47,6 +47,7 @@ export function useWorkspaceSections(args: {
   rawSections: Section[]
   uniqueRepos: WorkspaceSectionRepo[]
   repoById: ReadonlyMap<string, SectionRepo>
+  hiddenDefaultBranchRows: () => readonly Worktree[]
 } {
   const t = useMobileTranslation()
   const {
@@ -125,5 +126,11 @@ export function useWorkspaceSections(args: {
     [rawSections, collapsedGroups]
   )
 
-  return { sections, rawSections, uniqueRepos, repoById }
+  return {
+    sections,
+    rawSections,
+    uniqueRepos,
+    repoById,
+    hiddenDefaultBranchRows: plan.hiddenDefaultBranchRows
+  }
 }

@@ -73,7 +73,12 @@ export function uiForCaller(
     const { defaultBranchHidden: _omitted, ...legacyUi } = ui
     projected = { ...legacyUi, hideDefaultBranchWorkspace: false }
   } else {
-    projected = { ...ui, hideDefaultBranchWorkspace: effectiveHide }
+    projected = {
+      ...ui,
+      hideDefaultBranchWorkspace: effectiveHide,
+      // Always present, read as the desktop reads it, so a phone tells this host from one that cannot save it.
+      defaultBranchHiddenNoticeSeen: state.defaultBranchHiddenNoticeSeen === true
+    }
   }
   // Presence tells the phone this host shares the filter; older hosts omit it, preserving the phone's local value.
   return isHostOwnPhone(context)

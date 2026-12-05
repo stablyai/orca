@@ -148,6 +148,8 @@ export const hostViewSettingsSchema = z
         z.boolean()
       ),
       filterRepoIds: salvagedOptional('filterRepoIds', z.array(z.string())),
+      // Sent by hosts that share the desktop's one-time notice; absent, the phone never shows it.
+      defaultBranchHiddenNoticeSeen: salvagedOptional('defaultBranchHiddenNoticeSeen', z.boolean()),
       collapsedGroups: salvagedOptional('collapsedGroups', z.array(z.string())),
       workspaceStatuses: salvagedOptional(
         'workspaceStatuses',
