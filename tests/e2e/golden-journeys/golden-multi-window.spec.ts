@@ -32,10 +32,13 @@ import {
   waitForTabWindowPage
 } from './helpers/multi-window-golden-steps'
 import {
+  assertInFlightSequenceIntact,
   assertReadmeDraftInStoreAndEditor,
   assertRestoredTerminal,
-  ensureTerminalAndTypeMarker
+  ensureTerminalAndTypeMarker,
+  startInFlightTerminalSequence
 } from './helpers/multi-window-golden-terminal-probes'
+import { assertRestoredTabWindowJourneyState } from './helpers/multi-window-tab-restore-assertions'
 import {
   activateBrowserTabInWorkspace,
   activateSimulatorTabInWorkspace,
@@ -347,7 +350,16 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       initialOrder!.indexOf(tabB.unifiedTabId)
     )
 
-    // 1. Pop tabB out of the popped-out workspace into a tab window (N4).
+    // 1. Pop tabB out of the popped-out workspace into a tab window while tabB streams output (N4).
+    await startInFlightTerminalSequence({
+      page: wsPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      ptyId: tabB.ptyId,
+      prefix: 'mw-t3-pop',
+      count: 100,
+      intervalMs: 40
+    })
     const tabWindowKey = await claimNewWindow(wsPage, {
       kind: 'tab',
       hostId: 'local',
@@ -356,6 +368,14 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
     })
     const tabPage = await waitForTabWindowPage(currentApp, tabWindowKey)
     await assertNothingShownTwice(currentApp, 3, 'after popping tabB out of workspace window')
+    await assertInFlightSequenceIntact({
+      page: tabPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      prefix: 'mw-t3-pop',
+      count: 100,
+      label: 'tabB mid-pop-out stream'
+    })
 
     // Cross-window overview reports tabB to the workspace window and tabA/tabC to the tab window.
     const hiddenFromWs = await wsPage.evaluate(
@@ -407,7 +427,16 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
     await assertTerminalMarkersExactlyOnce(tabPage, ['mw-t3-s1-ok'], 'split tab inside tab window')
     await assertNothingShownTwice(currentApp, 3, 'after splitting inside tab window')
 
-    // 3. Move the workspace back to main while the tab window stays open (N5).
+    // 3. Move the workspace back to main while the tab window stays open and tabA streams output (N5).
+    await startInFlightTerminalSequence({
+      page: wsPage,
+      worktreeId: wt1,
+      terminalTabId: tabA.terminalTabId,
+      ptyId: tabA.ptyId,
+      prefix: 'mw-t3-wsb',
+      count: 100,
+      intervalMs: 40
+    })
     await wsPage.getByTestId('workspace-window-move-back').click()
     const ownershipAfterWsBack = await assertNothingShownTwice(
       currentApp,
@@ -421,6 +450,14 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
         (entry) => entry.windowKey === tabWindowKey
       )
     ).toBe(true)
+    await assertInFlightSequenceIntact({
+      page: mainPage,
+      worktreeId: wt1,
+      terminalTabId: tabA.terminalTabId,
+      prefix: 'mw-t3-wsb',
+      count: 100,
+      label: 'tabA mid-workspace-move-back stream'
+    })
 
     // 4. Type into terminals in both the tab window and main after workspace move-back.
     await assertTabLiveAndEcho({
@@ -481,8 +518,25 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       )
       .toBe(1)
 
+    await startInFlightTerminalSequence({
+      page: tabPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      ptyId: tabB.ptyId,
+      prefix: 'mw-t3-cls',
+      count: 80,
+      intervalMs: 40
+    })
     await closeWindowByKey(currentApp, tabWindowKey)
     await assertNothingShownTwice(currentApp, 1, 'after closing tab window back to main')
+    await assertInFlightSequenceIntact({
+      page: mainPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      prefix: 'mw-t3-cls',
+      count: 80,
+      label: 'tabB mid-close-return stream'
+    })
 
     await expect
       .poll(
@@ -558,27 +612,21 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
     const restoredTabWin2Page = await waitForTabWindowPage(currentApp, restoreTabWin2Key, 45_000)
     await assertNothingShownTwice(currentApp, 3, 'after relaunching with two restored tab windows')
 
-    await expect
-      .poll(
-        () =>
-          restoredTabWin1Page.evaluate(
-            (ws) => (window.__store?.getState().groupsByWorktree[ws] ?? []).length,
-            wt1
-          ),
-        { timeout: 20_000, message: 'Restored split tab window did not keep 2 groups' }
-      )
-      .toBe(2)
-
-    await assertRestoredTerminal(restoredTabWin1Page, wt1, tabB.terminalTabId, 'mw-t3-b3-ok')
-    await assertRestoredTerminal(
+    // Assert exact restored group/tab placement, scrollback integrity, and live typing after relaunch (J1, J2, J6).
+    await assertRestoredTabWindowJourneyState({
+      app: currentApp,
+      restoredMainPage,
       restoredTabWin1Page,
+      restoredTabWin2Page,
       wt1,
-      restoreSplitTab.terminalTabId,
-      'mw-t3-rs-ok'
-    )
-    await assertRestoredTerminal(restoredTabWin2Page, wt2, wt2Tab.terminalTabId, 'mw-t3-wt2-ok')
-    await assertRestoredTerminal(restoredMainPage, wt1, tabA.terminalTabId, 'mw-t3-a2-ok')
-    await assertNothingShownTwice(currentApp, 3, 'after verifying all restored tab windows')
+      wt2,
+      expectedMainWt1Order: initialOrder!.filter((id) => id !== tabB.unifiedTabId),
+      tabA,
+      tabB,
+      tabC,
+      restoreSplitTab,
+      wt2Tab
+    })
   } finally {
     await session.dispose(currentApp)
     cleanupTestRepository(repoPath)

@@ -19,7 +19,10 @@ import {
   isCreatedWorkspaceOwnedElsewhere,
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { framesDrawWorkspace } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
+import {
+  framesDrawWorkspace,
+  onWorkspaceStartsDrawing
+} from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
 import { createSetActiveWorktree } from '@/store/slices/worktrees/session/set-active-worktree'
 import { createSetActiveFolderWorkspace } from '@/store/slices/worktrees/session/set-active-folder-workspace'
 import {
@@ -455,12 +458,25 @@ describe('O1 renderer follow-ups: guard bypass and created-elsewhere (REVIEW-557
     expect(select).not.toHaveBeenCalled()
     expect(state.activeWorktreeId).toBe(wsKey)
 
-    // Even before projected tabs arrive, the active workspace is eligible to receive layout frames.
+    // Even before projected tabs arrive, the active workspace is eligible to receive layout frames,
+    // and onWorkspaceStartsDrawing triggers when a tab window activates its claimed workspace.
     const prevActive = useAppStore.getState().activeWorktreeId
-    useAppStore.setState({ activeWorktreeId: wsKey })
+    useAppStore.setState({ activeWorktreeId: null })
+    let drawnCalls = 0
+    const stop = onWorkspaceStartsDrawing(
+      useAppStore,
+      framesDrawWorkspace,
+      () => [wsKey],
+      () => {
+        drawnCalls += 1
+      }
+    )
     try {
+      useAppStore.setState({ activeWorktreeId: wsKey })
       expect(framesDrawWorkspace(useAppStore.getState())(wsKey)).toBe(true)
+      expect(drawnCalls).toBe(1)
     } finally {
+      stop()
       useAppStore.setState({ activeWorktreeId: prevActive })
     }
   })

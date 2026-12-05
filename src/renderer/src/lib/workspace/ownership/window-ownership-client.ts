@@ -1,8 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -10,17 +7,19 @@ import {
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef,
-  type WorkspaceIdentity,
   type WorkspaceSplitWindow
 } from '../../../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity,
-  isWorktreeHostIdentity,
-  parseWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+  ownerWindowKeyOfProject as resolveProjectOwnerKey,
+  ownerWindowKeyOfTab as resolveTabOwnerKey,
+  ownerWindowKeyOfWorkspace as resolveWorkspaceOwnerKey,
+  workspaceIdentityForRenderer,
+  workspaceRefForRenderer
+} from './window-ownership-snapshot-queries'
+
+export { workspaceIdentityForRenderer, workspaceRefForRenderer }
 
 export {
   MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
@@ -210,44 +209,7 @@ export function ownerWindowKeyOfProject(
   repoId: string,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): string {
-  for (const entry of snapshot.claims) {
-    for (const claim of entry.claims) {
-      if (claim.kind === 'project' && claim.hostId === hostId && claim.repoId === repoId) {
-        return entry.windowKey
-      }
-    }
-  }
-  return MAIN_WINDOW_KEY
-}
-
-export function workspaceRefForRenderer(
-  workspaceKey: string,
-  executionHostId?: ExecutionHostId | null
-): WindowWorkspaceRef {
-  if (isWorktreeHostIdentity(workspaceKey)) {
-    const parsed = parseWorktreeHostIdentity(workspaceKey)
-    if (parsed) {
-      return {
-        hostId:
-          getExecutionHostIdFromWorktreeHostIdentity(parsed) ??
-          executionHostId ??
-          LOCAL_EXECUTION_HOST_ID,
-        workspaceKey: getWorktreeIdFromHostIdentity(parsed)
-      }
-    }
-  }
-  return {
-    hostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID,
-    workspaceKey
-  }
-}
-
-export function workspaceIdentityForRenderer(
-  workspaceKey: string,
-  executionHostId?: ExecutionHostId | null
-): WorkspaceIdentity {
-  const ref = workspaceRefForRenderer(workspaceKey, executionHostId)
-  return workspaceIdentityOf(ref.hostId, ref.workspaceKey)
+  return resolveProjectOwnerKey(hostId, repoId, snapshot)
 }
 
 export function ownerWindowKeyOfWorkspace(
@@ -255,9 +217,25 @@ export function ownerWindowKeyOfWorkspace(
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): string {
-  const owners = snapshot.ownerByWorkspace
-  const identity = workspaceIdentityForRenderer(workspaceKey, executionHostId)
-  return owners[identity] ?? MAIN_WINDOW_KEY
+  return resolveWorkspaceOwnerKey(workspaceKey, executionHostId, snapshot)
+}
+
+export function ownerWindowKeyOfTab(
+  workspaceKey: string,
+  tabId: string | null | undefined,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): string {
+  return resolveTabOwnerKey(workspaceKey, tabId, executionHostId, snapshot)
+}
+
+export function isTabOwnedByThisWindow(
+  workspaceKey: string,
+  tabId: string | null | undefined,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): boolean {
+  return ownerWindowKeyOfTab(workspaceKey, tabId, executionHostId, snapshot) === currentWindowKey()
 }
 
 /** True when this is a tab window and `workspaceKey` is the workspace its group claims belong to. */

@@ -2,8 +2,10 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { useAppStore } from '@/store/index'
 
-/** Select and focus a specific tab inside a window after cross-window routing (Cmd+J, S10). */
-export function selectRevealedTabInWorktree(worktreeId: string, tabId: string): boolean {
+const DEFERRED_REVEAL_TIMEOUT_MS = 5_000
+let cancelPendingReveal: (() => void) | null = null
+
+function trySelectRevealedTab(worktreeId: string, tabId: string): boolean {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
     (candidate) => candidate.id === tabId
@@ -21,4 +23,32 @@ export function selectRevealedTabInWorktree(worktreeId: string, tabId: string): 
     focusTerminalTabSurface(tab.entityId, activeLeafId)
   }
   return true
+}
+
+/** Select and focus a specific tab after cross-window routing (Cmd+J, S10), waiting briefly if frames hydrate later. */
+export function selectRevealedTabInWorktree(worktreeId: string, tabId: string): boolean {
+  cancelPendingReveal?.()
+  cancelPendingReveal = null
+  if (trySelectRevealedTab(worktreeId, tabId)) {
+    return true
+  }
+  const unsubscribe = useAppStore.subscribe((state) => {
+    if (state.activeWorktreeId !== worktreeId) {
+      cleanup()
+      return
+    }
+    if (trySelectRevealedTab(worktreeId, tabId)) {
+      cleanup()
+    }
+  })
+  const timer = setTimeout(() => cleanup(), DEFERRED_REVEAL_TIMEOUT_MS)
+  const cleanup = (): void => {
+    clearTimeout(timer)
+    unsubscribe()
+    if (cancelPendingReveal === cleanup) {
+      cancelPendingReveal = null
+    }
+  }
+  cancelPendingReveal = cleanup
+  return false
 }

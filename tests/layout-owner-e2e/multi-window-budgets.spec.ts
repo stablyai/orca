@@ -28,6 +28,7 @@ import { sampleProcessMemory, type MemorySnapshot } from './helpers/multi-window
 // - Main event-loop lag p95 with 3 windows <= single-window p95 + 5 ms
 // - Main event-loop boot lag p99 median (3 warm reopens) <= 85 ms CI guard (~1.4x measured CI medians of 57-61 ms)
 // - 0 long frames (> 50 ms) in a pop-out while the primary streams 1 MB/s
+// - Tab pop-out warm open median <= 2000 ms CI guard (1.0 s desktop target) and boot lag p99 <= 85 ms CI guard
 
 const POPOUT_RENDERER_FOOTPRINT_BUDGET_MB = 200
 const APP_INCREMENT_PER_WINDOW_BUDGET_MB = 300
