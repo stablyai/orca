@@ -105,6 +105,7 @@ export function BrowserGuestAnnotateOverlays({
     handleAnnotationTraySendOpenChange,
     activeGroupId,
     browserAnnotationsPrompt,
+    sendableImagePaths,
     includePageDetails,
     handleIncludePageDetailsChange,
     handleBrowserAnnotationsSentToAgent,
@@ -251,6 +252,7 @@ export function BrowserGuestAnnotateOverlays({
                         worktreeId={worktreeId}
                         groupId={activeGroupId ?? worktreeId}
                         prompt={browserAnnotationsPrompt}
+                        imagePaths={sendableImagePaths}
                         includePageDetails={includePageDetails}
                         onIncludePageDetailsChange={handleIncludePageDetailsChange}
                         onPromptDelivered={handleBrowserAnnotationsSentToAgent}
@@ -350,6 +352,7 @@ export function BrowserGuestAnnotateOverlays({
           worktreeId={worktreeId}
           activeGroupId={activeGroupId}
           browserAnnotationsPrompt={browserAnnotationsPrompt}
+          sendableImagePaths={sendableImagePaths}
           includePageDetails={includePageDetails}
           handleIncludePageDetailsChange={handleIncludePageDetailsChange}
           handleBrowserAnnotationsSentToAgent={handleBrowserAnnotationsSentToAgent}

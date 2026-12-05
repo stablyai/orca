@@ -14,6 +14,7 @@ export type BrowserAnnotationSendMenuContentProps = {
   worktreeId: string
   groupId: string
   prompt: string
+  imagePaths?: readonly string[]
   includePageDetails: boolean
   onIncludePageDetailsChange: (include: boolean) => void
   onPromptDelivered?: () => void
@@ -41,6 +42,7 @@ export function BrowserAnnotationSendMenuContent({
   worktreeId,
   groupId,
   prompt,
+  imagePaths,
   includePageDetails,
   onIncludePageDetailsChange,
   onPromptDelivered,
@@ -55,6 +57,7 @@ export function BrowserAnnotationSendMenuContent({
           worktreeId={worktreeId}
           groupId={groupId}
           prompt={prompt}
+          imagePaths={imagePaths}
           // Keep annotation delivery and telemetry stable when shared menu defaults change.
           promptDelivery="submit-after-ready"
           launchSource="notes_send"

@@ -143,6 +143,8 @@ export type BotItemLinkView =
       report: { subject: string; body: string | null } | null
       /** Why it ended, as the chat's worker strip shows it. Absent from older hosts. */
       reason?: string | null
+      /** The workspace the worker runs in, when known; absent from older hosts. */
+      worktreeId?: string | null
       pr: BotItemPullRequest | null
     }
   | { kind: 'pr'; ref: string; pr: BotItemPullRequest | null }

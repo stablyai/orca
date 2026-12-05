@@ -28,6 +28,7 @@ export function BrowserGuestGrabBanner({
     handleAnnotationBannerSendOpenChange,
     activeGroupId,
     browserAnnotationsPrompt,
+    sendableImagePaths,
     includePageDetails,
     handleIncludePageDetailsChange,
     handleBrowserAnnotationsSentToAgent,
@@ -108,6 +109,7 @@ export function BrowserGuestGrabBanner({
             worktreeId={worktreeId}
             groupId={activeGroupId ?? worktreeId}
             prompt={browserAnnotationsPrompt}
+            imagePaths={sendableImagePaths}
             includePageDetails={includePageDetails}
             onIncludePageDetailsChange={handleIncludePageDetailsChange}
             onPromptDelivered={handleBrowserAnnotationsSentToAgent}
