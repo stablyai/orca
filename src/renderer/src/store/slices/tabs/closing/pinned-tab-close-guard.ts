@@ -1,9 +1,6 @@
 import { useAppStore } from '@/store'
-import {
-  applyPlainShellDisambiguation,
-  disambiguatePlainShellTabTitles,
-  resolveUnifiedTabLabel
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { resolveUnifiedTabLabel } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../types'
 
@@ -23,23 +20,13 @@ export function resolvePinnedTabLabel(
     const worktreeTerminalTabs = state.tabsByWorktree?.[worktreeId] ?? []
     const terminalTab = worktreeTerminalTabs.find((candidate) => candidate.id === tab.entityId)
     if (terminalTab) {
-      const disambiguated = disambiguatePlainShellTabTitles(
+      return resolveTerminalDisplayLabel({
+        tab,
         worktreeTerminalTabs,
-        generatedTitlesEnabled
-      ).get(terminalTab.id)
-      return applyPlainShellDisambiguation(
-        {
-          ...terminalTab,
-          title: tab.label || terminalTab.title,
-          customTitle: tab.customLabel ?? terminalTab.customTitle,
-          quickCommandLabel: tab.quickCommandLabel ?? terminalTab.quickCommandLabel,
-          aiVaultTitle: tab.aiVaultTitle ?? terminalTab.aiVaultTitle,
-          generatedTitle: tab.generatedLabel ?? terminalTab.generatedTitle
-        },
+        terminalTab,
         generatedTitlesEnabled,
-        disambiguated,
-        tab.label
-      )
+        fallback: tab.label
+      })
     }
   }
   return resolveUnifiedTabLabel(tab, generatedTitlesEnabled)

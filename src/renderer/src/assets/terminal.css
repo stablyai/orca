@@ -137,6 +137,31 @@
   border-color: transparent;
 }
 
+/* Forced colors collapse border tints to one color, so distinguish the focused pane card with Highlight. */
+@media (forced-colors: active) {
+  .pane-card[data-active-pane],
+  .terminal-pane-root:not([data-pane-zoomed]) .pane[data-active-pane] {
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  [data-unfocused-split-group]
+    :is(.pane-card, .terminal-pane-root:not([data-pane-zoomed]) .pane)[data-active-pane] {
+    border-color: CanvasText;
+    outline: none;
+  }
+
+  [data-hide-single-pane-border]
+    :is(
+      .pane-card,
+      .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes) .pane
+    )[data-active-pane] {
+    border-color: transparent;
+    outline: none;
+  }
+}
+
 /* A lone group's borderless card overhangs its clip by its border on the workspace's right, bottom and
    left edges. Split groups and split terminals keep the card inside its clip so the outline shows on every
    side. Against the open left sidebar the left side stays put (rounded content corners). */
@@ -374,7 +399,7 @@
   font-weight: 500;
   letter-spacing: 0.01em;
   font-family: var(--font-sans);
-  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.36));
+  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.49));
   pointer-events: auto;
   user-select: none;
   /* Narrow panes drop the sub-label and actions first, then the title (kept in its tooltip). */

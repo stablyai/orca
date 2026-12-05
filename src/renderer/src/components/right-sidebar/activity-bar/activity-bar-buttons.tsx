@@ -237,10 +237,10 @@ export function ActivityBarButton({
         RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME,
         isPill
           ? cn(
-              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!',
               showLabel ? 'min-w-0 shrink gap-1.5 px-2' : 'w-7 shrink-0',
               active
-                ? 'bg-pill-active-bg text-tab-active-foreground'
+                ? 'bg-pill-active-bg text-tab-active-foreground forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
                 : 'bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
             )
           : cn(
@@ -272,8 +272,10 @@ export function ActivityBarButton({
       ) : (
         <span
           className={cn(
-            'flex size-7 items-center justify-center rounded-md border border-transparent transition-colors group-focus-visible:ring-1 group-focus-visible:ring-ring',
-            active ? 'bg-pill-active-bg' : 'bg-pill-bg group-hover:bg-pill-hover-bg'
+            'flex size-7 items-center justify-center rounded-md border border-transparent transition-colors group-focus-visible:ring-1 group-focus-visible:ring-ring forced-colors:group-focus-visible:outline-solid! forced-colors:group-focus-visible:outline-2! forced-colors:group-focus-visible:outline-offset-1! forced-colors:group-focus-visible:outline-[Highlight]!',
+            active
+              ? 'bg-pill-active-bg forced-colors:border-[Highlight] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+              : 'bg-pill-bg group-hover:bg-pill-hover-bg'
           )}
         >
           <Icon size={isTop ? 16 : 18} />

@@ -1,8 +1,5 @@
-import {
-  applyPlainShellDisambiguation,
-  disambiguatePlainShellTabTitles,
-  resolveUnifiedTabLabel
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { disambiguatePlainShellTabTitles } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
 import {
   getPaletteWorktreeIdentity,
@@ -157,22 +154,14 @@ export function buildWorktreeTabEntries(
         ? readLiveTerminalTabTitle(terminalTab.id, terminalTab.title)
         : undefined
       const liveLabel = readLiveTabLabel(tab.id, tab.label)
-      const disambiguated = terminalTab ? disambiguatedTerminals.get(terminalTab.id) : undefined
-      const title = terminalTab
-        ? applyPlainShellDisambiguation(
-            {
-              ...terminalTab,
-              title: liveTerminalTitle ?? liveLabel,
-              customTitle: tab.customLabel ?? terminalTab.customTitle ?? null,
-              quickCommandLabel: tab.quickCommandLabel ?? terminalTab.quickCommandLabel,
-              aiVaultTitle: tab.aiVaultTitle ?? terminalTab.aiVaultTitle,
-              generatedTitle: tab.generatedLabel ?? terminalTab.generatedTitle
-            },
-            generatedTitlesEnabled,
-            disambiguated,
-            'Terminal'
-          )
-        : resolveUnifiedTabLabel({ ...tab, label: liveLabel }, generatedTitlesEnabled, 'Terminal')
+      const title = resolveTerminalDisplayLabel({
+        tab: { ...tab, label: liveLabel },
+        terminalTab: terminalTab ?? null,
+        generatedTitlesEnabled,
+        disambiguatedTitles: disambiguatedTerminals,
+        liveTitle: liveTerminalTitle ?? liveLabel,
+        fallback: 'Terminal'
+      })
       const defaultTitle = terminalTab?.defaultTitle?.trim()
       const defaultTitleAlias =
         defaultTitle && defaultTitle.toLowerCase() !== title.toLowerCase() ? [defaultTitle] : []

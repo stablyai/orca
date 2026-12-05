@@ -29,7 +29,6 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
     dark: { mixForeground: 6, into: '--tab-bar' }
   },
   '--tab-active-foreground': ['--foreground'],
-  '--tab-active-indicator': ['--foreground'],
   '--tab-inactive': ['--tab-bar'],
   '--tab-inactive-foreground': ['--muted-foreground'],
   '--worktree-sidebar-active': tint('--worktree-sidebar-foreground', 8, 10),
