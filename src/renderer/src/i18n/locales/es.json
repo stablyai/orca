@@ -9472,7 +9472,8 @@
           "workerAutoReleaseKeywordClose": "cerrar",
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que los coordinadores aprueben las solicitudes de permiso de los trabajadores",
-          "coordinatorApprovalsDescription": "Un agente coordinador puede autorizar una solicitud de permiso de un trabajador, indicando un motivo. Sigues viendo Permitir y Denegar, y se aplica la primera respuesta. Se aplica a los trabajadores que se ejecutan en este equipo.",
+          "coordinatorApprovalsDescription": "Un agente coordinador puede autorizar una solicitud de permiso de un trabajador, indicando un motivo. Sigues viendo Permitir y Denegar, y se aplica la primera respuesta.",
+          "coordinatorApprovalsDescriptionOnHost": "Un agente coordinador puede autorizar una solicitud de permiso de un trabajador, indicando un motivo. Sigues viendo Permitir y Denegar, y se aplica la primera respuesta. Se aplica a los trabajadores que se ejecutan en {{host}}.",
           "coordinatorApprovalsKeywordApprove": "aprobar",
           "coordinatorApprovalsKeywordPermission": "permiso",
           "8a94078d05": "Orquestación de agentes"
