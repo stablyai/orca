@@ -19,6 +19,7 @@ import {
   isNearBottom,
   NATIVE_CHAT_FOLLOW_REARM_PX
 } from '../../viewport/scroll/native-chat-autoscroll'
+import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -253,6 +254,8 @@ export function NativeChatRawPanel({
   const scrollRef = useRef<HTMLElement>(null)
   // Open at the newest entry, and follow new ones until the reader scrolls up.
   const followingRef = useRef(true)
+  // Where the focus effect's own scroll landed; its scroll event must not start the follow again.
+  const markedTopRef = useRef<number | null>(null)
   useLayoutEffect(() => {
     const panel = scrollRef.current
     if (panel && followingRef.current) {
@@ -271,21 +274,24 @@ export function NativeChatRawPanel({
       followingRef.current = false
       panel.focus({ preventScroll: true })
       panel.querySelector('[data-current]')?.scrollIntoView({ block: 'start' })
+      markedTopRef.current = panel.scrollTop
     }
   }, [focus])
   return (
     <section
       ref={scrollRef}
       onScroll={(event) => {
-        followingRef.current = isNearBottom(
-          geometryOf(event.currentTarget),
-          NATIVE_CHAT_FOLLOW_REARM_PX
-        )
+        const panel = event.currentTarget
+        const marked = markedTopRef.current === panel.scrollTop
+        markedTopRef.current = null
+        if (!marked) {
+          followingRef.current = isNearBottom(geometryOf(panel), NATIVE_CHAT_FOLLOW_REARM_PX)
+        }
       }}
       data-native-chat-raw-panel
       tabIndex={0}
       aria-label={t('components.native-chat.rawPanel.label', 'Raw messages')}
-      className="scrollbar-sleek w-2/5 min-w-64 max-w-2xl shrink-0 overflow-auto border-l border-border p-2 font-mono text-xs"
+      className="scrollbar-sleek w-2/5 max-w-2xl shrink-0 overflow-auto border-l border-border p-2 font-mono text-xs"
     >
       <ol className="flex flex-col gap-3">
         {ordered.map((item) => (
@@ -300,10 +306,13 @@ export function NativeChatRawPanel({
 export function NativeChatRawFrame({
   tabId,
   items,
+  enabled = true,
   children
 }: {
   tabId: string
   items: readonly AgentJournalRenderItem[]
+  /** False where the pane has no title bar, so no toggle: then no {} links and no panel. */
+  enabled?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const { open } = useNativeChatRawPanel(tabId)
@@ -318,23 +327,29 @@ export function NativeChatRawFrame({
   }, [tabId, items])
   return (
     <div className="flex min-h-0 flex-1">
-      <NativeChatRawLinkContext.Provider value={tabId}>
+      <NativeChatRawLinkContext.Provider value={enabled ? tabId : undefined}>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
       </NativeChatRawLinkContext.Provider>
-      {open ? <NativeChatRawPanel items={items} focus={focus} /> : null}
+      {enabled && open ? <NativeChatRawPanel key={tabId} items={items} focus={focus} /> : null}
     </div>
   )
 }
 
-/** The chat's dock transcript with the raw panel beside it. */
-export function NativeChatRawDockTranscript(props: {
-  tabId: string
+/** The chat's dock transcript with the raw panel beside it. A pane without a title bar gets neither. */
+export function NativeChatRawDockTranscript({
+  pane,
+  items,
+  children
+}: {
+  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'contextMenuActions'>
   items: readonly AgentJournalRenderItem[]
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <NativeChatDockTranscript>
-      <NativeChatRawFrame {...props} />
+      <NativeChatRawFrame tabId={pane.tabId} items={items} enabled={!pane.contextMenuActions}>
+        {children}
+      </NativeChatRawFrame>
     </NativeChatDockTranscript>
   )
 }
