@@ -32531,8 +32531,7 @@
       "moveFailedTitle": "Could not move workspace to window",
       "reparentedTitle": "{{name}} moved to {{window}} with its parent",
       "moveFailedNoActiveWorkspace": "Select a workspace before moving it to a new window",
-      "moveFailedArchived": "Archived workspaces cannot be opened in a new window",
-      "tabCount": "{{count}} tabs"
+      "moveFailedArchived": "Archived workspaces cannot be opened in a new window"
     }
   },
   "ownership": {

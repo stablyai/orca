@@ -53,7 +53,13 @@ function resolveMovedTabsLabel(notice: OwnershipMovedNotice): string | null {
   const label = tab
     ? resolveUnifiedTabLabel(tab, state.settings?.tabAutoGenerateTitle === true)
     : ''
-  return label || translate('window.ownership.tabCount', '{{count}} tabs', { count: tabIds.length })
+  return (
+    label ||
+    translate('window.ownership.tabCount', '{{count}} tabs', {
+      count: tabIds.length,
+      defaultValue_one: '{{count}} tab'
+    })
+  )
 }
 
 export function resolveMovedItemLabel(notice: OwnershipMovedNotice): string {
