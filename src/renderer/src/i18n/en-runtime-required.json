@@ -3678,7 +3678,6 @@
   "resourceManager": {
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
-    "memoryUnavailable": "Memory unavailable",
     "pty": {
       "count_one": "{{count}} PTY",
       "count_other": "{{count}} PTYs",
