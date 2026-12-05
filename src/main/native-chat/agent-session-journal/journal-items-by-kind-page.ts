@@ -22,14 +22,16 @@ import {
 export const ITEMS_BY_KIND_PAGE_JSON_BUDGET = 2 * 2 ** 20
 
 /**
- * A preview page's items, as UTF-8 JSON, stay within the reply size less an envelope reserve. This
- * bounds bytes only: item count or depth can still mark a send's shape as large, and a two-byte
- * serialization can reach about twice this (~3 MiB, under the 4 MiB large-send threshold). Smaller
- * pages mean more per-kind header queries.
+ * A preview page's items, as UTF-8 JSON, stay within the reply size less an envelope reserve
+ * (1,507,328 B), except a row whose identifiers alone pass `JOURNAL_PREVIEW_ITEM_MAX_BYTES`: it
+ * goes alone on its page, with one warning, and can pass this budget too. This bounds bytes only:
+ * item count or depth can still mark a send's shape as large, and a two-byte serialization can
+ * reach about twice this (~3 MiB, under the 4 MiB large-send threshold). Smaller pages mean more
+ * per-kind header queries.
  */
-export const ITEMS_BY_KIND_PREVIEW_REPLY_BYTES = 1.5 * 2 ** 20
-export const ITEMS_BY_KIND_PREVIEW_ENVELOPE_RESERVE_BYTES = 64 * 1024
-export const ITEMS_BY_KIND_PREVIEW_ITEMS_BYTES =
+const ITEMS_BY_KIND_PREVIEW_REPLY_BYTES = 1.5 * 2 ** 20
+const ITEMS_BY_KIND_PREVIEW_ENVELOPE_RESERVE_BYTES = 64 * 1024
+const ITEMS_BY_KIND_PREVIEW_ITEMS_BYTES =
   ITEMS_BY_KIND_PREVIEW_REPLY_BYTES - ITEMS_BY_KIND_PREVIEW_ENVELOPE_RESERVE_BYTES
 
 /** A row's decoded JSON length, and its item, decoded only once the row fits the page. `alone`:
@@ -57,8 +59,11 @@ export function budgetItemsByKindPage(
   let lastKept = -1
   let closed = false
   for (const row of rows) {
+    if (closed) {
+      return { items, nextOrdinal: lastKept }
+    }
     const { bytes, item, alone } = read(row)
-    if (items.length > 0 && (closed || alone || used + bytes > budget)) {
+    if (items.length > 0 && (alone || used + bytes > budget)) {
       return { items, nextOrdinal: lastKept }
     }
     used += bytes
@@ -126,7 +131,7 @@ const PREVIEW_PAYLOAD_JSON = boundedStoredJsonSql('payload_json', 'payload_json'
 })
 
 // A preview page never reads a blob or optional owner metadata: compressed outputs stay as their previews.
-export const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PREVIEW_PAYLOAD_JSON},ordinal FROM journal_items
+const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PREVIEW_PAYLOAD_JSON},ordinal FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 /** Each chosen item's row, in order, read only as the page budget asks for it. */
@@ -147,7 +152,20 @@ function readPreviewRow(row: Record<string, unknown>): ItemsByKindRowRead {
   const { item, bytes, alone } = projectJournalPreviewRow(
     String(boundedStoredJson(row, 'payload_json'))
   )
-  return { bytes: bytes + 1, item: () => item, ...(alone ? { alone } : {}) }
+  if (!alone) {
+    return { bytes: bytes + 1, item: () => item }
+  }
+  return {
+    bytes: bytes + 1,
+    alone,
+    // Warned only once a page takes it: a page it would join ends before it.
+    item: () => {
+      console.warn(
+        `[agent-session-journal] preview of ${item.body.kind} row is ${bytes} bytes of identifiers; sent alone`
+      )
+      return item
+    }
+  }
 }
 
 /** One budgeted page of the chosen items, stored outputs restored and counted at full size, or as previews. */

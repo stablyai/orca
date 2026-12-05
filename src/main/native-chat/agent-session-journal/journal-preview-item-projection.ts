@@ -35,7 +35,8 @@ type JournalPreviewBody = Extract<AgentJournalItemBody, { kind: JournalPreviewKi
  * NON-CANONICAL. A row within `JOURNAL_PREVIEW_ITEM_MAX_BYTES` comes whole but for stored-output
  * markers (read as their inline previews) and any unjoined text tail, without `shortened`. Every
  * larger row is a `shortened: true` skeleton keeping ids, kinds, linkage, position and turn facts;
- * optional ids it does not need may be dropped. Never use a preview's revision or body as a commit
+ * optional ids it does not need may be dropped. A skeleton whose required identifiers alone pass
+ * the ceiling keeps them all and stays past it. Never use a preview's revision or body as a commit
  * dependency, an expected item, or a copied or saved body: read the item whole for those.
  */
 export type JournalPreviewItem = AgentJournalRenderItem
@@ -44,7 +45,8 @@ export type JournalPreviewProjection = {
   item: JournalPreviewItem
   /** UTF-8 length of `JSON.stringify(item)`. */
   bytes: number
-  /** Over the ceiling even as a skeleton (its identifiers alone are that long): its page holds only it. */
+  /** Over the ceiling even as a skeleton (its identifiers alone are that long): its page holds
+   *  only it, and the page reading it warns. */
   alone: boolean
 }
 
@@ -57,10 +59,11 @@ function utf8JsonBytes(value: unknown): number {
 }
 
 /**
- * One stored row as a preview of at most `JOURNAL_PREVIEW_ITEM_MAX_BYTES`. A row that fits comes back
- * whole, stored-output markers stripped (no `shortened`). A larger one becomes a structural skeleton
- * marked `shortened: true`: every text is emptied and only required structural fields stay, so
- * optional ids (a tool's `callId`, a block's `parentToolUseId`) may be dropped.
+ * One stored row as a preview of at most `JOURNAL_PREVIEW_ITEM_MAX_BYTES` (98,304 B). A row that fits
+ * comes back whole, stored-output markers stripped (no `shortened`). A larger one becomes a
+ * structural skeleton marked `shortened: true`: every text is emptied and only required structural
+ * fields stay, so optional ids (a tool's `callId`, a block's `parentToolUseId`) may be dropped. The
+ * exception: a skeleton whose required identifiers alone pass the ceiling comes back `alone`, past it.
  */
 export function projectJournalPreviewRow(json: string): JournalPreviewProjection {
   const item: AgentJournalRenderItem = JSON.parse(json)
@@ -106,9 +109,6 @@ function skeletonProjection(
     return { item: narrowed, bytes: narrowedBytes, alone: false }
   }
   // Refusing would fail every visit of the chat; identifiers are never cut, so it goes alone.
-  console.warn(
-    `[agent-session-journal] preview of ${body.kind} row is ${narrowedBytes} bytes of identifiers; sent alone`
-  )
   return { item: narrowed, bytes: narrowedBytes, alone: true }
 }
 

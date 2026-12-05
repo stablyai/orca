@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type Database from '../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
@@ -29,7 +29,6 @@ const MAX = JOURNAL_PREVIEW_ITEM_MAX_BYTES
 const MiB = 2 ** 20
 const databases: Database.Database[] = []
 afterEach(() => {
-  vi.restoreAllMocks()
   for (const db of databases.splice(0)) {
     db.close()
   }
@@ -332,12 +331,10 @@ it('fits a status row keyed by three maximum-length identifiers', () => {
     },
     { itemId: key, turnScope: { kind: 'turn', turnItemId: key } }
   )
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const projection = projectJournalPreviewRow(JSON.stringify(original))
   expect(projection.bytes).toBeLessThanOrEqual(MAX)
   expect(projection.alone).toBe(false)
   expectStructuralFacts(original, projection.item)
-  expect(warn).not.toHaveBeenCalled()
 })
 
 it('keeps only the own background task when the others outgrow the ceiling', () => {
@@ -358,8 +355,7 @@ it('keeps only the own background task when the others outgrow the ceiling', () 
   expect(agentJournalItemSubagentId(projection.item)).toBe('helper-1')
 })
 
-it('sends a row whose identifiers alone outgrow the ceiling alone, uncut, with one warning', () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+it('marks a row whose identifiers alone outgrow the ceiling to go alone, uncut', () => {
   const turnId = 't'.repeat(120 * 1024)
   const turn = item({ kind: 'turn', turnId, state: 'running', userItemId: 'user-1' })
   const projection = projectJournalPreviewRow(JSON.stringify(turn))
@@ -367,7 +363,6 @@ it('sends a row whose identifiers alone outgrow the ceiling alone, uncut, with o
   expect(projection.item.shortened).toBe(true)
   expect(projection.bytes).toBeGreaterThan(MAX)
   expectStructuralFacts(turn, projection.item)
-  expect(warn).toHaveBeenCalledTimes(1)
 
   const subagents = Array.from({ length: 1000 }, (_, i): NativeChatBlock => ({
     type: 'subagent',
@@ -388,30 +383,6 @@ it('sends a row whose identifiers alone outgrow the ceiling alone, uncut, with o
     subagentFacts(item({ kind: 'message', role: 'assistant', blocks: [...subagents, ownTask] }))
   )
   expect(agentJournalItemSubagentId(crowded.item)).toBe('helper-1')
-  expect(warn).toHaveBeenCalledTimes(2)
-
-  const db = previewJournalDatabase()
-  databases.push(db)
-  const small = item({ kind: 'turn', turnId: 'small', state: 'completed' })
-  insertPreviewRow(db, { ...small, itemId: 'before', sequence: 1 })
-  insertPreviewRow(db, { ...turn, itemId: 'huge', sequence: 2 })
-  insertPreviewRow(db, { ...small, itemId: 'after', sequence: 3 })
-  const pages: string[][] = []
-  for (let afterOrdinal: number | null = -1; afterOrdinal !== null;) {
-    const page = readJournalDomainItems(db, PREVIEW_TARGET, {
-      kind: 'items-by-kind',
-      kinds: ['turn'],
-      afterOrdinal,
-      limit: 10,
-      outputs: 'preview'
-    })
-    if (page.kind !== 'items-by-kind') {
-      throw new Error('expected items-by-kind')
-    }
-    pages.push(page.items.map((entry) => entry.itemId))
-    afterOrdinal = page.nextOrdinal ?? null
-  }
-  expect(pages).toEqual([['before'], ['huge'], ['after']])
 })
 
 it('previews a stored output it cannot read, while a fork copy keeps the whole input', () => {

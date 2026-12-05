@@ -1,8 +1,7 @@
 import { serialize } from 'node:v8'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { ITEMS_BY_KIND_PREVIEW_ITEMS_BYTES } from './journal-items-by-kind-page'
 import type { JournalSqlPointReadResult } from './journal-sql-point-read'
 import {
   PREVIEW_TARGET,
@@ -14,6 +13,7 @@ import {
 
 const databases: Database.Database[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const db of databases.splice(0)) {
     db.close()
   }
@@ -63,9 +63,8 @@ it('pages previews within the reply budget, every row once in order, joining no 
       throw new Error(`unexpected ${reply.kind} reply`)
     }
     expect(reply.items.length).toBeGreaterThan(0)
-    expect(Buffer.byteLength(JSON.stringify(reply.items), 'utf8')).toBeLessThanOrEqual(
-      ITEMS_BY_KIND_PREVIEW_ITEMS_BYTES
-    )
+    // 1.5 MiB less a 64 KiB envelope reserve.
+    expect(Buffer.byteLength(JSON.stringify(reply.items), 'utf8')).toBeLessThanOrEqual(1_507_328)
     expect(serialize({ type: 'point', id: 1, result: reply }).byteLength).toBeLessThanOrEqual(
       4 * 2 ** 20
     )
@@ -85,4 +84,33 @@ it('pages previews within the reply budget, every row once in order, joining no 
     revision: 2,
     body: { blocks: [{ type: 'text', text: 'saved text and its tail' }] }
   })
+})
+
+it('sends a row whose identifiers alone outgrow the ceiling on its own page, warning once', async () => {
+  const db = previewJournalDatabase()
+  databases.push(db)
+  const turn = (itemId: string, sequence: number, turnId: string) => {
+    const item: AgentJournalRenderItem = {
+      itemId,
+      revision: 1,
+      sequence,
+      observedAt: sequence,
+      body: { kind: 'turn', turnId, state: 'completed' }
+    }
+    return item
+  }
+  insertPreviewRow(db, turn('before', 1, 'small'))
+  insertPreviewRow(db, turn('huge', 2, 't'.repeat(120 * 1024)))
+  insertPreviewRow(db, turn('after', 3, 'small'))
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const pages: string[][] = []
+  const reads = previewJournalReads(db, (reply) => {
+    if (reply.kind === 'items-by-kind') {
+      pages.push(reply.items.map((item) => item.itemId))
+    }
+  })
+  await reads.visitItems({ kinds: ['turn'], outputs: 'preview' }, () => {})
+  expect(pages).toEqual([['before'], ['huge'], ['after']])
+  expect(warn).toHaveBeenCalledTimes(1)
+  expect(warn.mock.calls[0]?.[0]).toMatch(/preview of turn row is \d+ bytes of identifiers/)
 })

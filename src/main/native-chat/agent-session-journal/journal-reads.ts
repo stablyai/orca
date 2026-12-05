@@ -42,10 +42,11 @@ export type JournalItemKindsSelection =
       kinds: readonly JournalPreviewKind[]
       /**
        * For visitors that read only ids, kinds, linkage, position and turn facts. Each item comes
-       * back as a NON-CANONICAL `JournalPreviewItem` of at most `JOURNAL_PREVIEW_ITEM_MAX_BYTES`:
-       * stored outputs as their inline previews, no text tail joined, and a larger row as a
-       * `shortened: true` skeleton. Never use its revision or body as a commit dependency, an
-       * expected item, or a copied or saved body.
+       * back as a NON-CANONICAL `JournalPreviewItem` of at most `JOURNAL_PREVIEW_ITEM_MAX_BYTES`
+       * (98,304 B): stored outputs as their inline previews, no text tail joined, and a larger row
+       * as a `shortened: true` skeleton. A skeleton whose identifiers alone pass that comes alone
+       * on its page, with one warning, past both that ceiling and the page budget. Never use its
+       * revision or body as a commit dependency, an expected item, or a copied or saved body.
        */
       outputs: 'preview'
     }
