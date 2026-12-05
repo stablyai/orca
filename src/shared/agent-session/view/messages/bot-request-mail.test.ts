@@ -159,8 +159,20 @@ describe('botRequestMail', () => {
   it('keeps the full text, notes included, for Copy', () => {
     const message = botRequestMailFixture()
     expect(agentMessageTranscriptText(message.blocks, message.from)).toContain(
-      'orca orchestration reply --id msg_bot_request --body \\"<your answer>\\"'
+      "orca orchestration reply --id msg_bot_request --body '<your answer>'"
     )
+  })
+
+  it('reads mail Orca wrote before it single-quoted the reply example', () => {
+    const message = botRequestMailFixture()
+    const block = message.blocks[0]
+    if (block?.type !== 'text') {
+      throw new Error('fixture')
+    }
+    // The reply line after the notes, as Orca wrote it then; the notes' ranges still hold.
+    const older = block.text.replace("--body '...']", '--body "..."]')
+    expect(older).not.toBe(block.text)
+    expect(botRequestMail([{ type: 'text', text: older }], message.from)?.purpose).toBe('question')
   })
 })
 

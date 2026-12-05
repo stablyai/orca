@@ -1,8 +1,6 @@
 // How a bot request named by a card in the chat that sent it has ended, and its answer, from Orca's record.
 import { BotRequestOutcomeParams } from '../../../../shared/rpc-contract/bots-look-around-params'
 import type { BotRequestCardReading } from '../../../../shared/bots/bot-request-card'
-import type { BotRequestMailHostReading } from '../../../../shared/agent-session/view/messages/bot-request-mail'
-import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { isBotAnswerTo } from './orchestration/messaging/bot-request-outcome'
@@ -44,13 +42,3 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     }
   }
 })
-
-/** What Orca's record says of a request's message, as the reading below says it: for Find, which
- *  counts a request as the chat shows it. */
-export function readBotRequestAdmission(
-  db: OrchestrationDb,
-  messageId: string
-): BotRequestMailHostReading {
-  const request = db.getBotRequest(messageId) ? db.getMessageById(messageId) : undefined
-  return { admitted: request !== undefined, chatId: parseOrcaSessionAddress(request?.to_handle) }
-}

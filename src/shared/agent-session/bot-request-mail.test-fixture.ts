@@ -34,7 +34,7 @@ export function botRequestMailFixture({
   mailbox?: string
 } = {}): NativeChatMessage & { from: AgentMessageSource } {
   const sender = 'Release Captain'
-  const reply = `orca orchestration reply --id ${messageId} --body "<your answer>"`
+  const reply = `orca orchestration reply --id ${messageId} --body '<your answer>'`
   const view =
     purpose === 'status'
       ? {
@@ -73,7 +73,7 @@ export function botRequestMailFixture({
   const text = [
     ...lines,
     // A Run's or Dispatch's mailbox names no `--from`; the reply goes from it on its own.
-    `[Reply: orca orchestration reply --id ${messageId}${/^(?:run|dispatch):/.test(mailbox) ? '' : ` --from ${mailbox}`} --body "..."]`,
+    `[Reply: orca orchestration reply --id ${messageId}${/^(?:run|dispatch):/.test(mailbox) ? '' : ` --from ${mailbox}`} --body '...']`,
     '─'.repeat(60),
     ...(note ? ['', note] : [])
   ].join('\n')

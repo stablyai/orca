@@ -217,18 +217,13 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: FindParams,
     handler: async ({ sessionId, ...input }, ctx) => {
       const host = await requireInstalledHost(ctx, sessionId)
-      const [
-        { findInStructuredAgentSession },
-        { findBotRequestsAsShown },
-        { readBotRequestAdmission }
-      ] = await Promise.all([
+      const [{ findInStructuredAgentSession }, { findBotRequestsAsRecorded }] = await Promise.all([
         import('../../../../native-chat/transcript-find/structured-agent-session-find'),
-        import('../../../../native-chat/transcript-find/bot-request-find-texts'),
-        import('../bots-request-outcome')
+        import('../../../../native-chat/transcript-find/bot-request-find-texts')
       ])
       // A request another bot sent counts as the chat shows it: without Orca's notes once confirmed.
-      const reads = findBotRequestsAsShown(await host.journalReads(sessionId), sessionId, (id) =>
-        readBotRequestAdmission(ctx.runtime.getOrchestrationDb(), id)
+      const reads = findBotRequestsAsRecorded(await host.journalReads(sessionId), sessionId, () =>
+        ctx.runtime.getOrchestrationDb()
       )
       return findInStructuredAgentSession(reads, sessionId, input, ctx.signal)
     }
