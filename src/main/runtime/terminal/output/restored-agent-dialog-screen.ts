@@ -11,6 +11,7 @@ import {
   isAntigravityMailGuardTarget,
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
+import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
@@ -151,6 +152,18 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       providerSnapshotPreferred: this.providerSnapshotPreferredPtys.has(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending'
     })
+  }
+
+  protected providerScreenHasComposerDraft(ptyId: string): boolean {
+    if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
+      return false
+    }
+    const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
+    return providerVisibleScreenHasComposerDraft(
+      this.readCurrentProviderVisibleState(ptyId),
+      isAntigravity,
+      isAntigravity || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null
+    )
   }
 
   private readCurrentDialogScreenWithoutRead(ptyId: string): readonly string[] | null {
