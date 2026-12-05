@@ -187,19 +187,14 @@ function beginAccountSwitch(
           })
           if (moved) {
             skipped.delete(provider)
-          } else if (failed) {
-            if (auto.isAccountMutationIdle?.(provider) !== false) {
-              skipped.set(provider, { stamp, until: now + FAILURE_SKIP_MS })
-            }
           } else if (
             auto.isAccountMutationIdle?.(provider) !== false &&
-            (auto.automaticSwitchAfter?.(provider) ?? Infinity) === currentAfter &&
-            (auto.automaticSwitchStateKey?.(provider, now) ??
-              auto.accountWitness?.(provider) ??
-              '') === stateKey &&
-            candidates.every(isCurrent)
+            (failed || (auto.automaticSwitchAfter?.(provider) ?? Infinity) === currentAfter)
           ) {
-            skipped.set(provider, { stamp, until: now + UNCHANGED_SKIP_MS })
+            skipped.set(provider, {
+              stamp,
+              until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
+            })
           }
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {
             const { id, cut } = moved
