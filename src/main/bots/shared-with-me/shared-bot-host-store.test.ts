@@ -69,7 +69,7 @@ describe('the shared agents file a newer Orca wrote', () => {
       declined: [{ shareId: 'share-8', declinedAt: 5 }, declinedLater]
     })
 
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     expect(store.readEveryShare()).toBe(false)
     store.put({ ...store.get('share-1')!, botName: 'Renamed' })
@@ -79,12 +79,13 @@ describe('the shared agents file a newer Orca wrote', () => {
     expect(read(dir)).toEqual({
       v: 1,
       futureTopLevel: ['kept'],
-      shares: [{ ...newer, botName: 'Renamed' }, unreadable],
+      shares: [{ ...newer, accountId: 'ada', botName: 'Renamed' }, unreadable],
       declined: [
-        { shareId: 'share-8', declinedAt: 5 },
-        { shareId: 'share-3', declinedAt: 7 },
+        { shareId: 'share-8', accountId: 'ada', declinedAt: 5 },
+        { shareId: 'share-3', accountId: 'ada', declinedAt: 7 },
         declinedLater
-      ]
+      ],
+      unreadOwners: { 'share-2': 'ada' }
     })
   })
 
@@ -116,19 +117,20 @@ describe('the shared agents file a newer Orca wrote', () => {
     }
     const declined = Array.from({ length: 1200 }, (_, index) => ({
       shareId: `declined-${index}`,
+      accountId: 'ada',
       declinedAt: index,
       futureDeclinedField: index
     }))
-    const dir = fileIn({ v: 1, shares: [{ ...known, offer }], declined })
+    const dir = fileIn({ v: 1, shares: [{ ...known, accountId: 'ada', offer }], declined })
 
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     store.put({ ...store.get('share-1')!, botName: 'Renamed' })
     await store.flushed()
 
     expect(read(dir)).toEqual({
       v: 1,
-      shares: [{ ...known, offer, botName: 'Renamed' }],
+      shares: [{ ...known, accountId: 'ada', offer, botName: 'Renamed' }],
       declined
     })
   })
@@ -141,7 +143,7 @@ describe('the shared agents file a newer Orca wrote', () => {
       sealKey: { publicKeyB64: 'spk2', secretKeyB64: 'ssk2' }
     }
     const dir = fileIn({ v: 1, shares: [unreadable], declined: [] })
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     const listed: MineShare = {
       shareId: 'share-2',
@@ -161,7 +163,12 @@ describe('the shared agents file a newer Orca wrote', () => {
     store.put(newSharedBotHostEntry(listed))
     await store.flushed()
 
-    expect(read(dir)).toEqual({ v: 1, shares: [unreadable], declined: [] })
+    expect(read(dir)).toEqual({
+      v: 1,
+      shares: [unreadable],
+      declined: [],
+      unreadOwners: { 'share-2': 'ada' }
+    })
     expect(
       sharedBotRequests(
         store,
@@ -173,7 +180,7 @@ describe('the shared agents file a newer Orca wrote', () => {
   it('never writes over a file whose shape this build does not know', async () => {
     const contents = { v: 2, everything: 'else' }
     const dir = fileIn(contents)
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     store.put(newSharedBotHostEntry({ shareId: 's', botId: 'b', botName: 'n', ownerName: 'o' }))
     await store.flushed()

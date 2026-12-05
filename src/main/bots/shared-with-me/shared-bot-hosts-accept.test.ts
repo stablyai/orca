@@ -275,7 +275,7 @@ describe('a share offered to this account', () => {
 
   it('stays accepted when this computer accepted it before Accept existed', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'shared-bot-accept-'))
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     store.put({ ...newSharedBotHostEntry(offered), acceptedAt: 500 })
     await store.flushed()

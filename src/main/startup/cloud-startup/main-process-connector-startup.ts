@@ -42,7 +42,11 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   })
   if (serve) {
     // Its profile's kept shares, read only, so their mail is never taken for a share that ended.
-    const kept = new SharedBotHostStore(userDataPath)
+    const kept = new SharedBotHostStore(userDataPath, {
+      account: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
+      canClaim: teamSharingOn,
+      readOnly: true
+    })
     const loaded = kept.load()
     setSharedHosts(
       keptSharedHostRegistry(

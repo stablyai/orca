@@ -285,7 +285,7 @@ describe('a phone asking its own computer for a key', () => {
 
   it('gets a grant through the computer’s link to the host, and a delegated phone gets nothing', async () => {
     const computer = await teammateComputer()
-    const store = new SharedBotHostStore(userDataPath)
+    const store = new SharedBotHostStore(userDataPath, { account: () => 'acct-alice' })
     store.put({
       shareId: 'share-alice',
       environmentId: 'env-1',

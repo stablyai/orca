@@ -132,7 +132,7 @@ it('is never on by the test switch in a packaged build', () => {
 it('keeps every removed host’s cleanup while off: no kept share is none, and a kept one stays kept', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'team-sharing-kept-'))
   dirs.push(dir)
-  const store = new SharedBotHostStore(dir)
+  const store = new SharedBotHostStore(dir, { account: () => 'acct-ada' })
   await store.load()
   const registry = keptSharedHostRegistry(
     store,
@@ -160,7 +160,7 @@ describe('the agents shared with this account', () => {
   it('off at launch reads and lists nothing and leaves the kept shares as they are; on and off apply live', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'team-sharing-switch-'))
     dirs.push(dir)
-    const kept = new SharedBotHostStore(dir)
+    const kept = new SharedBotHostStore(dir, { account: () => 'acct-ada' })
     const entry = newSharedBotHostEntry({
       shareId: 'share-1',
       botId: 'bot-1',

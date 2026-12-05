@@ -65,7 +65,7 @@ function savedSelection() {
 async function restartWith(
   sharedHostsFile: (entry: ReturnType<typeof newSharedBotHostEntry>) => Promise<void>
 ) {
-  const kept = new SharedBotHostStore(testState.dir)
+  const kept = new SharedBotHostStore(testState.dir, { account: () => 'ada' })
   const entry = newSharedBotHostEntry({
     shareId: 'share_1',
     botId: 'bot-1',
@@ -113,7 +113,7 @@ describe('startup cleanup of removed hosts', () => {
   it("keeps a shared agent's tabs and selection across a restart, like a paired server's", async () => {
     const { shared, session } = await restartWith(async (entry) => {
       // The share has no offer yet: it is kept all the same.
-      const kept = new SharedBotHostStore(testState.dir)
+      const kept = new SharedBotHostStore(testState.dir, { account: () => 'ada' })
       await kept.load()
       kept.put(entry)
       await kept.flushed()
@@ -185,5 +185,118 @@ describe('startup cleanup of removed hosts', () => {
     await hosts.refresh()
     hosts.stop()
     await vi.waitFor(() => expect(store.getWorkspaceSessionHostIds()).not.toContain(shared))
+  })
+
+  it('keeps A’s saved sessions and port forwards across A -> B -> A while retiring B’s ended share', async () => {
+    let account: string | null = 'acct-a'
+    const shareA: MineShare = {
+      shareId: 'share_a',
+      botId: 'bot-a',
+      botName: 'Alpha',
+      ownerName: 'Owner A',
+      hostOnline: false,
+      state: 'ready',
+      held: []
+    }
+    const shareB: MineShare = {
+      shareId: 'share_b',
+      botId: 'bot-b',
+      botName: 'Beta',
+      ownerName: 'Owner B',
+      hostOnline: false,
+      state: 'ready',
+      held: []
+    }
+    const sharesByAccount: Record<string, MineShare[]> = {
+      'acct-a': [shareA],
+      'acct-b': [shareB]
+    }
+    const cloud: SharedBotsCloud = {
+      mine: async () =>
+        account
+          ? { ok: true, value: { v: 1, shares: sharesByAccount[account] ?? [] } }
+          : { ok: false, status: 401, error: 'signed_out', retryAfterMs: null },
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    const hosts = new SharedBotHosts({
+      userDataPath: testState.dir,
+      account: () => account,
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+    hosts.store.onRemoved(() => void retireStateOfEndedSharedHosts())
+    setSharedHosts(
+      keptSharedHostRegistry(
+        hosts.store,
+        () => hosts.listed(),
+        () => hosts.ready()
+      )
+    )
+
+    try {
+      await hosts.refresh()
+      const envA = hosts.views()[0]!.environmentId
+      const keyA = hosts.store.get('share_a')!.deviceKey
+      const hostA = toRuntimeExecutionHostId(envA)
+
+      const store = createStore()
+      const forwardA = {
+        hostKeyFingerprint: 'fp-a',
+        forwards: [{ localPort: 4001, remoteHost: '127.0.0.1', remotePort: 3001 }]
+      }
+      store.setWorkspaceSession(savedSelection(), hostA)
+      store.setPairedPortForwards(envA, forwardA)
+      await registerRuntimeEnvironmentHandlers(store, () => account, Promise.resolve())
+
+      expect(store.getWorkspaceSessionHostIds()).toContain(hostA)
+      expect(store.getPairedPortForwards()[envA]).toEqual(forwardA)
+
+      // Switch A -> B: B gets share_b with its own session and port forward; A's survive.
+      account = 'acct-b'
+      await hosts.refresh()
+      const envB = hosts.views()[0]!.environmentId
+      const hostB = toRuntimeExecutionHostId(envB)
+      const forwardB = {
+        hostKeyFingerprint: 'fp-b',
+        forwards: [{ localPort: 4002, remoteHost: '127.0.0.1', remotePort: 3002 }]
+      }
+      store.setWorkspaceSession(savedSelection(), hostB)
+      store.setPairedPortForwards(envB, forwardB)
+
+      expect(store.getWorkspaceSessionHostIds()).toContain(hostA)
+      expect(store.getPairedPortForwards()[envA]).toEqual(forwardA)
+
+      // B's share ends: B's session and port forward are retired, while A's remain untouched.
+      sharesByAccount['acct-b'] = []
+      await hosts.refresh()
+      await vi.waitFor(() => {
+        expect(store.getWorkspaceSessionHostIds()).not.toContain(hostB)
+        expect(store.getPairedPortForwards()[envB]).toBeUndefined()
+      })
+      expect(store.getWorkspaceSessionHostIds()).toContain(hostA)
+      expect(store.getWorkspaceSession(hostA).activeTabIdByWorktree?.[WORKSPACE]).toBe(SELECTED)
+      expect(store.getPairedPortForwards()[envA]).toEqual(forwardA)
+
+      // Switch back B -> A: A's row, keys, session layout and port forwards are still intact.
+      account = 'acct-a'
+      await hosts.refresh()
+      expect(hosts.store.get('share_a')?.deviceKey).toEqual(keyA)
+      expect(store.getWorkspaceSession(hostA).activeTabIdByWorktree?.[WORKSPACE]).toBe(SELECTED)
+      expect(store.getPairedPortForwards()[envA]).toEqual(forwardA)
+
+      // Sign-out for A retires A's session and port forward as before.
+      account = null
+      await hosts.refresh()
+      await vi.waitFor(() => {
+        expect(store.getWorkspaceSessionHostIds()).not.toContain(hostA)
+        expect(store.getPairedPortForwards()[envA]).toBeUndefined()
+      })
+    } finally {
+      hosts.stop()
+      await hosts.flushed()
+    }
   })
 })

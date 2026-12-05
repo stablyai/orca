@@ -390,7 +390,7 @@ describe('the held queue’s order', () => {
     async () => {
       const dir = mkdtempSync(join(tmpdir(), 'shared-bot-held-'))
       dirs.push(dir)
-      const store = new SharedBotHostStore(dir)
+      const store = new SharedBotHostStore(dir, { account: () => 'ada' })
       await store.load()
       const held = new SharedBotHeldSends({
         store,
@@ -424,7 +424,7 @@ describe('a held message and a cloud read that cross', () => {
     async () => {
       const dir = mkdtempSync(join(tmpdir(), 'shared-bot-cross-'))
       dirs.push(dir)
-      const store = new SharedBotHostStore(dir)
+      const store = new SharedBotHostStore(dir, { account: () => 'ada' })
       await store.load()
       const device = nacl.sign.keyPair()
       store.put(
@@ -500,7 +500,7 @@ describe('a held message and a cloud read that cross', () => {
     await service.refresh()
     service.stop()
     await service.flushed()
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     const settled = store.get('share-1')!
     expect(settled.held).toEqual([])
@@ -524,7 +524,7 @@ describe('the homes an older build kept for shared agents', () => {
     )
     mkdirSync(join(dir, 'shared-agents', 'share-1'), { recursive: true })
     writeFileSync(join(dir, 'shared-agents', 'share-1', 'notes.md'), 'x')
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     const workspaces = ['old-home', 'a-project']
     const deleted: string[] = []
@@ -545,7 +545,7 @@ describe('the homes an older build kept for shared agents', () => {
   it('keeps a home whose delete failed, to try again at the next start', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'shared-bot-home-retry-'))
     dirs.push(dir)
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     store.put(entry({ homeWorkspaceId: 'old-home' }))
     await removeOldSharedBotHomes({
@@ -560,7 +560,7 @@ describe('the homes an older build kept for shared agents', () => {
   it('never writes back a share that ended or changed while its old home was deleted', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'shared-bot-home-race-'))
     dirs.push(dir)
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     store.put(entry({ homeWorkspaceId: 'home-1' }))
     store.put(entry({ shareId: 'share-2', environmentId: 'env-2', homeWorkspaceId: 'home-2' }))
@@ -724,7 +724,7 @@ describe('a new chat the host started from its placeholder id', () => {
     async () => {
       const dir = mkdtempSync(join(tmpdir(), 'shared-bot-started-'))
       dirs.push(dir)
-      const store = new SharedBotHostStore(dir)
+      const store = new SharedBotHostStore(dir, { account: () => 'ada' })
       await store.load()
       const placeholder = entry({
         hostKey: HOST_KEY,

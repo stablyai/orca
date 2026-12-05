@@ -38,7 +38,7 @@ const SIGNED_OUT: MineAnswer = { ok: false, status: 401, error: 'signed_out', re
 async function kept(mine: () => Promise<MineAnswer>, account: () => string | null = () => 'ada') {
   const dir = mkdtempSync(join(tmpdir(), 'shared-bot-quit-'))
   dirs.push(dir)
-  const store = new SharedBotHostStore(dir)
+  const store = new SharedBotHostStore(dir, { account: () => 'ada' })
   await store.load()
   store.put({ ...newSharedBotHostEntry(accepted), acceptedAt: 500 })
   await store.flushed()
@@ -151,7 +151,7 @@ describe('the agents kept on this computer', () => {
     const dir = mkdtempSync(join(tmpdir(), 'shared-bot-legacy-env-'))
     dirs.push(dir)
     const legacyEnvironmentId = '7c730a7f-1111-4222-8333-444444444444'
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, { account: () => 'ada' })
     await store.load()
     store.put({
       ...newSharedBotHostEntry(accepted),
