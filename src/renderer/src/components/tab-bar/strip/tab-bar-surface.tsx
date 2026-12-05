@@ -22,6 +22,8 @@ import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import { launchDefaultAgentTabFromTabBar } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
 import {
@@ -89,10 +91,19 @@ export function renderTabBarSurface(
   },
   t: Translate = translate
 ): React.JSX.Element {
-  const { worktreeId, tabStripChrome = 'default' } = props
+  const { worktreeId, showAgentLaunchItems = true, tabStripChrome = 'default' } = props
   const { resolvedGroupId } = runtime
   const { newTabMenuOpen, setNewTabMenuOpen } = createMenu
   const { activeVisibleTabId } = itemProjection
+  const canLaunchDefaultAgent = showAgentLaunchItems && !bot && !botGroup
+  const isMac = getShortcutPlatform() === 'darwin'
+  const isDefaultAgentClick = (event: React.MouseEvent<HTMLButtonElement>): boolean =>
+    canLaunchDefaultAgent &&
+    event.button === 0 &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
+  const newTabLabel = t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')
   const {
     orderedItems,
     sortableIds,
@@ -230,20 +241,45 @@ export function renderTabBarSurface(
         // Why: modal would disable body pointer events, making the Mobile Emulator "Hide" re-enable toast unclickable.
         modal={false}
       >
-        <DropdownMenuTrigger asChild>
-          {/* Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts). */}
-          <button
-            className={`ml-2 my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground ${newTabButtonHideClassName(
-              strip
-            )}`}
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-            title={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
-            aria-label={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
-            data-contextual-tour-target="tab-create-menu"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        </DropdownMenuTrigger>
+        <Tooltip>
+          <DropdownMenuTrigger asChild>
+            <TooltipTrigger asChild>
+              {/* Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts). */}
+              <button
+                className={`ml-2 my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground ${newTabButtonHideClassName(
+                  strip
+                )}`}
+                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+                aria-label={newTabLabel}
+                data-contextual-tour-target="tab-create-menu"
+                onPointerDown={(event) => {
+                  // Why: Radix opens the menu on pointer down before the click.
+                  if (isDefaultAgentClick(event)) {
+                    event.preventDefault()
+                  }
+                }}
+                onClick={(event) => {
+                  if (event.detail > 0 && isDefaultAgentClick(event)) {
+                    launchDefaultAgentTabFromTabBar(worktreeId, resolvedGroupId)
+                  }
+                }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </TooltipTrigger>
+          </DropdownMenuTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {canLaunchDefaultAgent
+              ? t(
+                  'components.tabBar.newTabWithDefaultAgentHint',
+                  'New tab ({{modifier}}-click for default agent)',
+                  {
+                    modifier: isMac ? '⌘' : 'Ctrl'
+                  }
+                )
+              : newTabLabel}
+          </TooltipContent>
+        </Tooltip>
         <TabBarNewTabMenuContentHost
           props={props}
           runtime={runtime}

@@ -25453,6 +25453,9 @@
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
       }
+    },
+    "tabBar": {
+      "newTabWithDefaultAgentHint": "New tab ({{modifier}}-click for default agent)"
     }
   },
   "dashboardPopout": {
