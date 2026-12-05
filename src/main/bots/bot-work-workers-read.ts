@@ -3,6 +3,7 @@ import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
 import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
+import { readWorkerOnOwningServer } from './bot-work-owner-server-read'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 
@@ -82,9 +83,17 @@ export async function readWorkers(
       () => undefined
     )
     if (remoteWorkers) {
-      for (const [id, worker] of remoteWorkers) {
-        workers.set(id, worker)
-      }
+      // A record still running may lag its server (a follow-up, or a state that never came home):
+      // the server's own word, read in parallel; an unread one keeps the record.
+      await Promise.all(
+        [...remoteWorkers].map(async ([id, worker]) => {
+          const read =
+            worker && worker.state === 'working'
+              ? await readWorkerOnOwningServer(runtime, worker)
+              : undefined
+          workers.set(id, read ?? worker)
+        })
+      )
     }
   }
   return workers

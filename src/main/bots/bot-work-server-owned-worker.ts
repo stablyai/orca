@@ -29,21 +29,46 @@ type ServerOwnedWorkerRow = Pick<
   | 'progress_updated_at'
   | 'created_at'
   | 'updated_at'
+  | 'worktree_id'
 > & {
-  spec: string
+  root: string
+  spec: string | null
   task_title: string | null
   display_name: string | null
   link_state: string | null
   server_name: string | null
 }
 
-const SERVER_OWNED_WORKERS_SQL = `SELECT r.dispatch_id, r.environment_id, r.task_id, r.status,
+// Each asked Dispatch as its newest follow-up there, as far as the server's queue told this Orca, in
+// one query. A follow-up's Task lives only on the server: it keeps the Task of the work it continues.
+const SERVER_OWNED_WORKERS_SQL = `WITH RECURSIVE lineage(root, dispatch_id, depth, seq) AS (
+    SELECT r.dispatch_id, r.dispatch_id, 0, r.rowid FROM remote_dispatches r
+    WHERE r.dispatch_id IN (SELECT value FROM json_each(?))
+    UNION ALL
+    SELECT lineage.root, r.dispatch_id, lineage.depth + 1, r.rowid
+    FROM lineage JOIN remote_dispatches r ON r.follow_up_of = lineage.dispatch_id
+    WHERE lineage.depth < 64
+  ),
+  newest AS (
+    SELECT root, dispatch_id FROM (
+      SELECT root, dispatch_id,
+        ROW_NUMBER() OVER (PARTITION BY root ORDER BY depth DESC, seq DESC) AS position
+      FROM lineage
+    ) WHERE position = 1
+  )
+  SELECT n.root, r.dispatch_id, r.environment_id, r.task_id, r.status,
   r.worker_state, r.agent, r.task_settled_here, r.progress_note, r.progress_updated_at,
-  r.created_at, r.updated_at, t.spec, t.task_title, t.display_name,
+  r.created_at, r.updated_at, r.worktree_id,
+  CASE WHEN t.id IS NULL THEN rt.spec ELSE t.spec END AS spec,
+  CASE WHEN t.id IS NULL THEN rt.task_title ELSE t.task_title END AS task_title,
+  CASE WHEN t.id IS NULL THEN rt.display_name ELSE t.display_name END AS display_name,
   l.state AS link_state, l.server_name
-  FROM remote_dispatches r JOIN tasks t ON t.id = r.task_id
-  LEFT JOIN remote_run_links l ON l.conversation_id = r.conversation_id
-  WHERE r.dispatch_id IN (SELECT value FROM json_each(?))`
+  FROM newest n
+  JOIN remote_dispatches r ON r.dispatch_id = n.dispatch_id
+  JOIN remote_dispatches first ON first.dispatch_id = n.root
+  LEFT JOIN tasks t ON t.id = r.task_id
+  LEFT JOIN tasks rt ON rt.id = first.task_id
+  LEFT JOIN remote_run_links l ON l.conversation_id = r.conversation_id`
 
 function workerState(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state'>,
@@ -80,8 +105,9 @@ function projectServerOwnedWorker(
     record.progress_note
       ? { note: record.progress_note, updatedAt: record.progress_updated_at }
       : null
+  // A follow-up started there has no Task here; its spec is the server's.
   const display = buildOrchestrationTaskDisplayMetadata({
-    spec: record.spec,
+    spec: record.spec ?? '',
     taskTitle: record.task_title,
     displayName: record.display_name
   })
@@ -102,14 +128,15 @@ function projectServerOwnedWorker(
     startFailed: record.worker_state === null && record.status === 'failed',
     host: record.environment_id,
     hostName,
-    // The workspace is the server's; this Orca's record doesn't name it.
-    worktreeId: null,
+    // The server's workspace, as its start's answer or queue named it; read there, never here.
+    worktreeId: record.worktree_id,
     startedAt: epochMs(record.created_at) ?? Date.now(),
     settledAt: state === 'working' || state === 'unverifiable' ? null : epochMs(record.updated_at)
   }
 }
 
-/** Batch-reads server-owned workers in one state-only query without selecting task or report payloads. */
+/** Batch-reads server-owned workers in one state-only query without selecting task or report
+ *  payloads, each as its lineage's newest Dispatch, as a local worker is read. */
 export async function readServerOwnedWorkers(
   runtime: ServerOwnedRuntime,
   dispatchIds: readonly string[]
@@ -124,7 +151,7 @@ export async function readServerOwnedWorkers(
   const rows = db.db
     .prepare(SERVER_OWNED_WORKERS_SQL)
     .all(JSON.stringify(unique)) as ServerOwnedWorkerRow[]
-  const byId = new Map(rows.map((row) => [row.dispatch_id, row]))
+  const byId = new Map(rows.map((row) => [row.root, row]))
   const hostNames = new Map<string, Promise<string | null>>()
   for (const id of unique) {
     const row = byId.get(id)

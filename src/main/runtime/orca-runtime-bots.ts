@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from './orca-runtime'
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
 import { join } from 'node:path'
@@ -176,6 +177,11 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     getOrchestrationDb: () => this.getOrchestrationDb(),
     resolveOrchestrationWorkerServer: (selector) => this.resolveOrchestrationWorkerServer(selector),
     callOrchestrationWorkerServer: (...args) => this.callOrchestrationWorkerServer(...args),
+    readMachineName: () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+      (this as unknown as OrcaRuntimeService).readMachineName(),
+    getRuntimeId: () => this.getRuntimeId(),
+    notifyMessageArrived: (...args) => this.notifyMessageArrived(...args),
     getOrchestrationFleetAgentStatusSnapshot: (...args) =>
       this.getOrchestrationFleetAgentStatusSnapshot(...args),
     ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost(),
