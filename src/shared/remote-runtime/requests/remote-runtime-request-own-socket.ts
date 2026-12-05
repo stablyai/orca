@@ -13,9 +13,9 @@ import {
 } from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
-  remoteRuntimeConnectFailureMessage,
-  remoteRuntimeConnectOptions
-} from '../remote-runtime-connect-bound'
+  createRemoteRuntimeWebSocket,
+  remoteRuntimeSocketConnectFailureMessage
+} from '../remote-runtime-websocket-dial'
 import { REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES } from '../remote-runtime-memory-limits'
 import {
   releaseRemoteRuntimePreparedRequest,
@@ -234,10 +234,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
           return
         }
         try {
-          ws = new WebSocket(
-            connection.endpoint,
-            remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
-          )
+          ws = createRemoteRuntimeWebSocket(connection.endpoint, {
+            maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES
+          })
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           return finishError(
@@ -274,7 +273,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         finishError(
           new RemoteRuntimeClientError(
             'remote_runtime_unavailable',
-            remoteRuntimeConnectFailureMessage(error, connection.endpoint),
+            remoteRuntimeSocketConnectFailureMessage(error, connection.endpoint, ws),
             { pairingStage: router.pairingStage }
           )
         )
