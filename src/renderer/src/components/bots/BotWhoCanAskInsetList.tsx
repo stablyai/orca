@@ -42,6 +42,7 @@ export function BotWhoCanAskInsetList({
     addButtonRef,
     captionRef,
     requestRowRef,
+    reviewButtonRef,
     saving,
     save,
     capped,
@@ -87,6 +88,7 @@ export function BotWhoCanAskInsetList({
                 </span>
                 <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <Button
+                    ref={reviewButtonRef}
                     size="xs"
                     variant="outline"
                     onClick={(event) => review(request, event.currentTarget)}

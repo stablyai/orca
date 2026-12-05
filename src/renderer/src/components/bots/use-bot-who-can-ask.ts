@@ -13,7 +13,7 @@ import {
 } from '@/lib/bot-access-requests'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOnOwnAccount } from '@/lib/bot-host-orca-account'
-import { recoverFocusOnRemoval } from '@/lib/overlay-interaction/focus-return'
+import { inDocumentOrder, recoverFocusOnRemoval } from '@/lib/overlay-interaction/focus-return'
 import {
   BOT_MAX_MEMBERS,
   botMemberSource,
@@ -88,7 +88,22 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const captionRef = useCallback((node: HTMLElement | null) => {
     caption.current = node
   }, [])
-  const focusFallbacks = useCallback(() => [addButtonRef.current, caption.current], [])
+  // Each waiting request's Review button, so answering one moves on to the next.
+  const reviewButtons = useRef(new Set<HTMLElement>())
+  const reviewButtonRef = useCallback((button: HTMLElement | null) => {
+    if (!button) {
+      return undefined
+    }
+    reviewButtons.current.add(button)
+    return () => {
+      reviewButtons.current.delete(button)
+    }
+  }, [])
+  // Never a Decline or Remove: the next request's Review, then Add people, then the caption.
+  const focusFallbacks = useCallback(
+    () => [...inDocumentOrder(reviewButtons.current), addButtonRef.current, caption.current],
+    []
+  )
   const requestRowRef = useCallback(
     (row: HTMLElement | null) => (row ? recoverFocusOnRemoval(row, focusFallbacks) : undefined),
     [focusFallbacks]
@@ -276,6 +291,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     addButtonRef,
     captionRef,
     requestRowRef,
+    reviewButtonRef,
     save,
     saving: save.kind === 'saving',
     cap,
