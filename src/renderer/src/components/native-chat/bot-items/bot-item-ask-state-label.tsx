@@ -36,19 +36,42 @@ export function useBotItemAskState(
       return
     }
     let live = true
-    const read = (): void => {
-      void showBotItem({ hostId, id }, uid, { newest: true })
-        .then((page) => {
-          if (live) {
-            setState({ key, value: botItemAskState(page.item, page.events, askId) })
-          }
-        })
-        .catch((error: unknown) => {
-          console.warn('[bots] items: reading an ask’s item failed', error)
-        })
+    // One read at a time, as an item view reads: a change during it reads once more after, so an
+    // older read never lands over a newer one.
+    let running = false
+    let again = false
+    const read = async (): Promise<void> => {
+      if (running) {
+        again = true
+        return
+      }
+      running = true
+      try {
+        const page = await showBotItem({ hostId, id }, uid, { newest: true })
+        if (live) {
+          setState({ key, value: botItemAskState(page.item, page.events, askId) })
+        }
+      } catch (error) {
+        console.warn('[bots] items: reading an ask’s item failed', error)
+      }
+      running = false
+      if (again && live) {
+        again = false
+        void read()
+      }
     }
-    read()
-    const stop = onBotsChanged(read, hostId, { botId: id, kinds: ['items'] })
+    void read()
+    const stop = onBotsChanged(
+      (_host, scope) => {
+        // A notice naming this bot's changed items re-reads only for this one; others re-read.
+        const named = scope?.itemUids?.[id]
+        if (!named || named.includes(uid)) {
+          void read()
+        }
+      },
+      hostId,
+      { botId: id, kinds: ['items'] }
+    )
     return () => {
       live = false
       stop()

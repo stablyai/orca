@@ -263,8 +263,12 @@ export function botItemAskState(
     // Its event is on an earlier page: only the host's own read can still say it waits.
     return botItemHostWaitingAsk(item) === askId ? 'waiting' : 'past'
   }
-  if (entry.answers.every(Boolean) || entry.ended === 'skipped') {
+  if (entry.answers.every(Boolean)) {
     return 'answered'
+  }
+  if (entry.ended === 'skipped') {
+    // Sent with the rest skipped: answered only when a reply took a line.
+    return entry.answers.some(Boolean) ? 'answered' : 'past'
   }
   return entry.ended === 'replaced' || entry.waiting ? 'replaced' : 'past'
 }
