@@ -4,11 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { PhoneMcpServer } from './mcp-server-operations'
 
+type ClientEvent = { type: string; replayed?: true }
+
 const host = vi.hoisted(() => {
   const state: {
     reads: { requestId: string; resolve: (value: unknown) => void }[]
     cancels: { requestId: string }[]
-    listener: ((event: { type: string }) => void) | null
+    listener: ((event: ClientEvent) => void) | null
   } = { reads: [], cancels: [], listener: null }
   return state
 })
@@ -26,7 +28,7 @@ vi.mock('./mcp-server-operations', () => ({
   }
 }))
 vi.mock('../transport/connection/shared-client-events', () => ({
-  subscribeSharedClientEvents: (_client: unknown, listener: (event: { type: string }) => void) => {
+  subscribeSharedClientEvents: (_client: unknown, listener: (event: ClientEvent) => void) => {
     host.listener = listener
     return () => {
       host.listener = null
@@ -66,6 +68,40 @@ afterEach(() => {
 })
 
 describe('useMcpServerProblems', () => {
+  it.each([false, true])(
+    'rechecks after a replayed ready and rejects the canceled answer (already invalidated: %s)',
+    async (alreadyInvalidated) => {
+      let problems: ReturnType<typeof useMcpServerProblems> = {}
+      function Harness() {
+        problems = useMcpServerProblems('host-1', client, servers, true, 0)
+        return null
+      }
+      await act(async () => {
+        renderer = create(createElement(Harness))
+      })
+      if (alreadyInvalidated) {
+        await act(async () => {
+          host.listener?.({ type: 'mcpServersChanged' })
+        })
+      }
+      await act(async () => {
+        host.listener?.({ type: 'ready', replayed: true })
+      })
+      expect(host.reads).toHaveLength(2)
+      const [old, current] = host.reads
+      expect(current?.requestId).not.toBe(old?.requestId)
+      await act(async () => {
+        old?.resolve({ problems: { 'id-1': { kind: 'failed', detail: 'old' } }, checkBasis: 'a' })
+      })
+      expect(problems).toEqual({})
+      const fresh = { 'id-1': { kind: 'failed', detail: 'current' } }
+      await act(async () => {
+        current?.resolve({ problems: fresh, checkBasis: 'b' })
+      })
+      expect(problems).toEqual(fresh)
+    }
+  )
+
   it('checks again and listens for invalidation after a successful check reconnects', async () => {
     function Harness({ online }: { online: boolean }) {
       useMcpServerProblems('host-1', client, servers, online, 0)
