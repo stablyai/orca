@@ -286,7 +286,9 @@ function withRelayExitProof(
     async close() {
       const isObserved = (): boolean => observed !== null
       const exited = isObserved() || (await proveExit(true).catch(() => false)) || isObserved()
-      if (!exited) {
+      if (exited) {
+        await folder.removeIfProvenExited(true)
+      } else {
         releaseClaim()
         folder.holdUntilSwept(() => void acceptExit())
       }

@@ -678,19 +678,28 @@ describe('acp-kept-temp-folders', () => {
       relayId: 'r-late-live'
     }
     await writeFile(join(lateDir, ACP_KEPT_TEMP_OWNER_FILE), JSON.stringify(lateOwner))
-    const request = vi.fn(async (_type: string, payload?: { relayIds?: string[] }) => ({
-      daemonInstance: 'd-late',
-      spawnFencedThroughMs: 10_000,
-      // Simulate a live relay spawned after the initial full sweep listing snapshot was taken.
-      relays: payload?.relayIds?.includes('r-late-live')
-        ? [
-            relayInfo({
-              relayId: 'r-late-live',
-              chatKey: acpSharedRelayChatKeyForAttempt('antigravity', 'late-live')
-            })
-          ]
-        : []
-    }))
+    const request = vi.fn(async (_type: string, payload?: unknown) => {
+      const relayIds =
+        payload &&
+        typeof payload === 'object' &&
+        'relayIds' in payload &&
+        Array.isArray(payload.relayIds)
+          ? payload.relayIds
+          : undefined
+      return {
+        daemonInstance: 'd-late',
+        spawnFencedThroughMs: 10_000,
+        // Simulate a live relay spawned after the initial full sweep listing snapshot was taken.
+        relays: relayIds?.includes('r-late-live')
+          ? [
+              relayInfo({
+                relayId: 'r-late-live',
+                chatKey: acpSharedRelayChatKeyForAttempt('antigravity', 'late-live')
+              })
+            ]
+          : []
+      }
+    })
     const client = fakeDaemonClient('d-late', 4001, 1_000, request)
     await expect(
       sweepAcpKeptTempRoot(root, { listClients: async () => [client] })
