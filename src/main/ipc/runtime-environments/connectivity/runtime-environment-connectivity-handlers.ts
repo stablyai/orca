@@ -1,4 +1,5 @@
-import { relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
@@ -160,6 +161,10 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
     ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
       if (isTeammateViewSelector(args.selector)) {
         return answerTeammateViewStatus(args.selector, isHostWindowDocument(event))
+      }
+      const relayed = parseRelayedWslHostEnvironmentId(args.selector)
+      if (relayed) {
+        return await connectRelayedWslHost(getUserDataPath(), relayed, args.timeoutMs)
       }
       // An ended share answers as one, before its host is resolved (it no longer resolves).
       const ended = await sharedHostEndedAnswer(args.selector, 'status.get')

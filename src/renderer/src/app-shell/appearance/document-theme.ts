@@ -11,6 +11,7 @@ import {
   type ColorProbe
 } from './plugin-theme-tokens'
 import { CHAT_SELECTION_MIX_TOKEN, chatSelectionMix } from './chat-selection-mix'
+import { chromeSeamBorderTokens } from './chrome-seam-borders'
 import { CHAT_HINT_MIX_TOKEN, chatHintMix } from './chat-hint-mix'
 import { noticeSurfaceTokens } from './notice-surface-tokens'
 import { tabContrastTokens } from './tab-contrast-mix'
@@ -214,13 +215,16 @@ function paintPluginTokens(
     warnUnpaintableTokens(id, tokens)
   }
   setPluginTokens(root, {
+    // Why: plugin themes keep the strip canvas on --card, the surface the tab contrast check judges.
+    '--app-canvas': 'var(--tab-bar, var(--card))',
     ...withFloatingSurfaces(safe),
     [HOST_PILL_OUTLINE_MIX_TOKEN]: `${hostPillOutlineMix(safe, base, builtIns, probe)}%`,
     [CHAT_SELECTION_MIX_TOKEN]: `${chatSelectionMix(safe, base, builtIns, probe)}%`,
     [CHAT_HINT_MIX_TOKEN]: `${chatHintMix(safe, base, builtIns, probe)}%`,
     ...tabContrastTokens(safe, base, builtIns, probe),
     ...noticeSurfaceTokens(safe, base, builtIns, probe),
-    ...themeAccentButtonTokens(safe, builtIns, probe)
+    ...themeAccentButtonTokens(safe, builtIns, probe),
+    ...chromeSeamBorderTokens(safe, base, builtIns, probe)
   })
   return safe
 }
