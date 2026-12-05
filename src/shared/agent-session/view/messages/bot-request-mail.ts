@@ -67,8 +67,9 @@ const REQUIRED_NOTE_KEYS = ['from', 'for', 'kind', 'answer', 'answerAppears']
 const HEADER_PREFIX = '──── From: '
 const SUBJECT_PREFIX = 'Subject: '
 const PAYLOAD_PREFIX = '[Payload: '
+// Orca quotes the example body in single quotes; mail it wrote before that kept double quotes.
 const REPLY_LINE =
-  /^\[Reply: orca(?:-dev|-ide)? orchestration reply --id (\S+)(?: --from \S+)? --body "\.\.\."\]$/
+  /^\[Reply: orca(?:-dev|-ide)? orchestration reply --id (\S+)(?: --from \S+)? --body (?:'\.\.\.'|"\.\.\.")\]$/
 // Orca's closing rule under every mail.
 const CLOSING_RULE = '─'.repeat(60)
 // What Orca adds below that rule as it delivers the mail to a chat (structured-mail-source.ts): its

@@ -4,7 +4,27 @@ import {
   botRequestMailShownHere,
   type BotRequestMailHostReading
 } from '../../../shared/agent-session/view/messages/bot-request-mail'
+import { parseOrcaSessionAddress } from '../../../shared/agent-session/identity/orca-session-address'
 import type { JournalSqlFindReads } from '../agent-session-journal/journal-find-reads'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+
+/** Find's reads, with each request read in the host's orchestration record. */
+export function findBotRequestsAsRecorded(
+  reads: JournalSqlFindReads,
+  sessionId: string,
+  db: () => OrchestrationDb
+): JournalSqlFindReads {
+  return findBotRequestsAsShown(reads, sessionId, (id) => readBotRequestAdmission(db(), id))
+}
+
+/** What Orca's record says of a request's message, as `bots.request.outcome` says it. */
+export function readBotRequestAdmission(
+  db: OrchestrationDb,
+  messageId: string
+): BotRequestMailHostReading {
+  const request = db.getBotRequest(messageId) ? db.getMessageById(messageId) : undefined
+  return { admitted: request !== undefined, chatId: parseOrcaSessionAddress(request?.to_handle) }
+}
 
 export function findBotRequestsAsShown(
   reads: JournalSqlFindReads,
