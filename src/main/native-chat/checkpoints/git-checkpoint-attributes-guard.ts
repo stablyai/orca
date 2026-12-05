@@ -1,4 +1,4 @@
-import { lstat, readlink, realpath, rm } from 'node:fs/promises'
+import { lstat, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
@@ -11,7 +11,7 @@ import {
 } from './git-checkpoint-path-containment'
 import { resolveCheckpointGitCommonDir } from './git-checkpoint-repo-probe'
 
-const MAX_SYMLINK_EXPANSIONS = 40
+export const MAX_SYMLINK_EXPANSIONS = 40
 const PATH_SEP_RE = process.platform === 'win32' ? /[\\/]+/ : /\/+/
 
 export type WorktreeRootBounds = {
@@ -23,6 +23,15 @@ export type SymlinkChainInfo = {
   finalPath: string
   exists: boolean
   symlinkHops: string[]
+  expansions: number
+  entrySegments: string[] | null
+  stoppedAtEntryRoot: boolean
+}
+
+export type InspectSymlinkChainOptions = {
+  entryRoot?: WorktreeRootBounds
+  stopAtEntryRoot?: boolean
+  maxExpansions?: number
 }
 
 export function fsErrorCode(error: unknown): unknown {
@@ -49,6 +58,26 @@ export async function statIfPresent(hostPath: string) {
   }
 }
 
+async function isSameInode(pathA: string, pathB: string): Promise<boolean> {
+  const [infoA, infoB] = await Promise.all([statIfPresent(pathA), statIfPresent(pathB)])
+  return Boolean(
+    infoA && infoB && infoA.ino !== 0n && infoA.dev === infoB.dev && infoA.ino === infoB.ino
+  )
+}
+
+async function isAliasOfGitDir(
+  entryRoot: WorktreeRootBounds,
+  candidateStep: string
+): Promise<boolean> {
+  if (
+    path.dirname(candidateStep) !== entryRoot.realTopLevel ||
+    path.basename(candidateStep) === '.git'
+  ) {
+    return false
+  }
+  return isSameInode(candidateStep, path.join(entryRoot.realTopLevel, '.git'))
+}
+
 /** True for `.gitattributes`, or a case-variant (e.g. `.GitAttributes`) only when both names share the same inode on a case-insensitive filesystem. */
 export async function isEffectiveGitAttributesPath(
   baseDir: string,
@@ -64,15 +93,10 @@ export async function isEffectiveGitAttributesPath(
   const indexPath = canonicalGitAttributesIndexPath(relPath)
   const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
   const canonicalResolved = resolveContainedHostTarget(baseDir, indexPath, wslDistro)
-  if (!resolved || !canonicalResolved) {
-    return false
-  }
-  const [info, canonicalInfo] = await Promise.all([
-    statIfPresent(resolved.hostPath),
-    statIfPresent(canonicalResolved.hostPath)
-  ])
   return Boolean(
-    info && canonicalInfo && info.dev === canonicalInfo.dev && info.ino === canonicalInfo.ino
+    resolved &&
+    canonicalResolved &&
+    (await isSameInode(resolved.hostPath, canonicalResolved.hostPath))
   )
 }
 
@@ -93,76 +117,113 @@ async function canonicalizeParent(hostPath: string): Promise<string> {
 /** Walk path segments hop-by-hop (without lexically collapsing `symlink/..`) so every intermediate symlink hop is inspected. */
 export async function inspectSymlinkChain(
   hostPath: string,
-  wslDistro: string | undefined
+  wslDistro: string | undefined,
+  options: InspectSymlinkChainOptions = {}
 ): Promise<SymlinkChainInfo> {
+  const maxExpansions = options.maxExpansions ?? MAX_SYMLINK_EXPANSIONS
+  const entryRoot = options.entryRoot
+  const stopAtEntryRoot = Boolean(options.stopAtEntryRoot && entryRoot)
   const initial = path.parse(hostPath).root ? hostPath : path.resolve(hostPath)
   const initialParsed = path.parse(initial)
   let root = initialParsed.root
   let resolvedSegments: string[] = []
-  let pending = initial
-    .slice(root.length)
-    .split(PATH_SEP_RE)
-    .filter((segment) => segment.length > 0)
+  let lastResolvedIsDir = true
+  const splitTargetParts = (raw: string, sliceStart: number): string[] => {
+    const parts = raw.slice(sliceStart).split(PATH_SEP_RE).filter(Boolean)
+    const endsWithSep = raw.endsWith('/') || (process.platform === 'win32' && raw.endsWith('\\'))
+    if (endsWithSep && parts.length > 0) {
+      parts.push('.')
+    }
+    return parts
+  }
+  let pending = splitTargetParts(initial, root.length)
   const symlinkHops: string[] = []
   let expansions = 0
+  let entrySegments: string[] | null = null
+  const result = (
+    finalPath: string,
+    exists: boolean,
+    stoppedAtEntryRoot = false
+  ): SymlinkChainInfo => ({
+    finalPath,
+    exists,
+    symlinkHops,
+    expansions,
+    entrySegments,
+    stoppedAtEntryRoot
+  })
 
   while (pending.length > 0) {
     const segment = pending.shift()!
-    if (segment === '.') {
-      continue
-    }
-    if (segment === '..') {
-      resolvedSegments.pop()
+    if (segment === '.' || segment === '..') {
+      if (!lastResolvedIsDir) {
+        return result(
+          path.resolve(path.join(root, ...resolvedSegments), segment, ...pending),
+          false
+        )
+      }
+      if (segment === '..') {
+        resolvedSegments.pop()
+      }
       continue
     }
     const prefix = path.join(root, ...resolvedSegments, segment)
+    if (entryRoot && entrySegments === null) {
+      const candidateStep = path.join(await canonicalizeParent(prefix), segment)
+      if (
+        isPathInAnyMutableWorktree([entryRoot], candidateStep) &&
+        !(await isAliasOfGitDir(entryRoot, candidateStep))
+      ) {
+        const relParts = path
+          .relative(entryRoot.realTopLevel, candidateStep)
+          .split(path.sep)
+          .filter(Boolean)
+        if (relParts.length > 0) {
+          entrySegments = [...relParts, ...pending]
+          if (stopAtEntryRoot) {
+            return result(candidateStep, false, true)
+          }
+        }
+      }
+    }
     let info: Awaited<ReturnType<typeof lstat>>
     try {
       info = await lstat(prefix)
     } catch (error) {
       if (isAbsentFsError(error)) {
-        const existingDir = await canonicalizeParent(prefix)
-        return {
-          finalPath: path.resolve(existingDir, segment, ...pending),
-          exists: false,
-          symlinkHops
-        }
+        return result(path.resolve(await canonicalizeParent(prefix), segment, ...pending), false)
       }
       throw error
     }
     if (info.isSymbolicLink()) {
       expansions++
-      if (expansions > MAX_SYMLINK_EXPANSIONS) {
+      if (expansions > maxExpansions) {
         throw new Error(`Cannot restore checkpoint: too many symbolic links resolving ${hostPath}`)
       }
-      const hopDir = await canonicalizeParent(prefix)
-      symlinkHops.push(path.join(hopDir, segment))
+      symlinkHops.push(path.join(await canonicalizeParent(prefix), segment))
       const rawTarget = await readlink(prefix)
       let targetRoot: string | null = null
       let targetParts: string[]
       if (wslDistro && process.platform === 'win32' && rawTarget.startsWith('/')) {
         assertSafeWslPosixPath(rawTarget, wslDistro, 'attributes symlink target')
         const uncTarget = toWindowsWslUncPath(rawTarget, wslDistro)
-        const parsedTarget = path.parse(uncTarget)
-        targetRoot = parsedTarget.root
-        targetParts = uncTarget.slice(targetRoot.length).split(PATH_SEP_RE).filter(Boolean)
+        targetRoot = path.parse(uncTarget).root
+        targetParts = splitTargetParts(uncTarget, targetRoot.length)
       } else {
         const parsedTarget = path.parse(rawTarget)
-        if (parsedTarget.root) {
-          targetRoot = parsedTarget.root
-          targetParts = rawTarget.slice(targetRoot.length).split(PATH_SEP_RE).filter(Boolean)
-        } else {
-          targetParts = rawTarget.split(PATH_SEP_RE).filter(Boolean)
-        }
+        targetRoot = parsedTarget.root || null
+        targetParts = splitTargetParts(rawTarget, targetRoot ? targetRoot.length : 0)
       }
       if (targetRoot !== null) {
         root = targetRoot
         resolvedSegments = []
+        lastResolvedIsDir = true
       }
       pending = [...targetParts, ...pending]
       continue
     }
     resolvedSegments.push(segment)
+    lastResolvedIsDir = info.isDirectory()
   }
 
   const current = path.join(root, ...resolvedSegments)
@@ -172,7 +233,7 @@ export async function inspectSymlinkChain(
     }
     throw error
   })
-  return { finalPath, exists: true, symlinkHops }
+  return result(finalPath, true)
 }
 
 /** True iff the innermost enclosing boundary across all worktree roots and git dirs is a mutable worktree (not `.git` or a common dir). */
@@ -249,34 +310,4 @@ export async function guardGitInfoAttributes(input: {
   }
   const policyFiles = [...new Set([infoAttrsHost, ...chain.symlinkHops, chain.finalPath])]
   return { realCommonDir, policyFiles }
-}
-
-/** Allocate private per-restore scratch index and attributes snapshot paths with paired host-aware cleanup. */
-export function createRestoreScratchPaths(
-  baseDir: string,
-  token: string,
-  wslDistro: string | undefined
-): {
-  tempIndex: string
-  liveAttrsIndex: string
-  liveCoreAttrsPath: string
-  checkpointCoreAttrsPath: string
-  cleanup: () => Promise<void>
-} {
-  const makePath = (name: string) =>
-    wslDistro ? `/tmp/${name}-${token}` : path.join(baseDir, `${name}-${token}`)
-  const tempIndex = makePath('orca-restore-index')
-  const liveAttrsIndex = makePath('orca-restore-attrs')
-  const liveCoreAttrsPath = makePath('orca-restore-core-attrs')
-  const checkpointCoreAttrsPath = makePath('orca-restore-ckpt-core-attrs')
-  const cleanup = async () => {
-    const host = (filePath: string) => toHostFsPath(filePath, wslDistro)
-    const files = [
-      ...[tempIndex, liveAttrsIndex].flatMap((p) => [host(p), `${host(p)}.lock`]),
-      host(liveCoreAttrsPath),
-      host(checkpointCoreAttrsPath)
-    ]
-    await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => {})))
-  }
-  return { tempIndex, liveAttrsIndex, liveCoreAttrsPath, checkpointCoreAttrsPath, cleanup }
 }
