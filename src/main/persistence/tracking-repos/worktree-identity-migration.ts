@@ -49,15 +49,33 @@ export function worktreeIdentityMigrationTouchesOtherHostSessions(
   state: PersistedState,
   oldWorktreeId: string,
   newWorktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  /** Two spellings of one checkout: another host's "last active workspace" pointer may follow. */
+  allowActivePointers = false
 ): boolean {
   const owned = new Set<ExecutionHostId>(workspaceSessionPartitionIdsForHost(hostId))
   return Object.entries(state.workspaceSessionsByHostId ?? {}).some(
     ([partition, session]) =>
       !owned.has(workspaceSessionPartitionHostId(partition)) &&
       !!session &&
-      migrateWorkspaceSessionWorktreeIdentity(session, oldWorktreeId, newWorktreeId) !== null
+      migrateWorkspaceSessionWorktreeIdentity(
+        allowActivePointers ? withoutActivePointers(session) : session,
+        oldWorktreeId,
+        newWorktreeId
+      ) !== null
   )
+}
+
+/** The fields that only name which workspace was focused; they carry no saved rows. */
+function withoutActivePointers(session: WorkspaceSessionState): WorkspaceSessionState {
+  const {
+    activeWorktreeId: _worktree,
+    activeWorkspaceKey: _workspace,
+    activeWorktreeIdsOnShutdown: _shutdown,
+    lastVisitedAtByWorktreeId: _visited,
+    ...rest
+  } = session
+  return { ...rest, activeWorktreeId: null }
 }
 
 /** Plain records keyed by worktree id; the migration moves and the collision check probes the same list. */

@@ -354,3 +354,31 @@ it('moves C:\\ tabs whose id has no metadata row of its own', async () => {
   // The listed row keeps its sidebar place.
   expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(listedRow.sortOrder)
 })
+
+// #57602 QA profile (gitproj4): the WSL host's session partition still names the local `C:\\`
+// worktree as its last active one; that pointer refused the whole move, stranding the tabs.
+it('moves the tabs when another host partition only points at the old id as last active', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
+  written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 200 })
+  written.setWorktreeMeta(local(forwardId), { lastActivityAt: 100 })
+  written.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
+  })
+  written.setWorkspaceSession(
+    {
+      ...getDefaultWorkspaceSession(),
+      activeWorktreeId: backslashId,
+      activeWorkspaceKey: `worktree:${backslashId}`
+    },
+    'runtime:wsl%3Aorca-qa-login'
+  )
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
+  expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('renamed-main')
+})

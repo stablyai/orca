@@ -68,7 +68,8 @@ export class WorktreeIdentityAdoption {
                       state,
                       target.id,
                       newWorktreeId,
-                      target.hostId
+                      target.hostId,
+                      options.mergeDestination === true
                     )
                   ? 'another host partition names the source'
                   : null
