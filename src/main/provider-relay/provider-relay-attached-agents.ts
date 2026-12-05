@@ -13,6 +13,7 @@ import {
 } from './relayed-provider-child'
 import type { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import {
+  invalidateProviderRelayLookup,
   rememberKeptProviderRelay,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
@@ -46,7 +47,8 @@ let quitting = false
 export function track(
   chatKey: string,
   child: RelayedProviderChild,
-  markers: ProviderRelayWorkMarkers
+  markers: ProviderRelayWorkMarkers,
+  daemonInstance?: string
 ) {
   markersFor.set(child, markers)
   attached.set(chatKey, child)
@@ -63,8 +65,12 @@ export function track(
   })
   if (providerRelayAgentShared(markers.agent)) {
     const owner = Symbol('shared-relay-attachment')
+    const instance = daemonInstance ?? relayOf.get(child)?.daemonInstance
     noteSharedProviderRelayAttached(child.relayId, true, owner)
-    const letGo = (): void => noteSharedProviderRelayAttached(child.relayId, false, owner)
+    const letGo = (): void => {
+      noteSharedProviderRelayAttached(child.relayId, false, owner)
+      invalidateProviderRelayLookup(instance, child.relayId)
+    }
     child.once('exit', letGo)
     child.once(RELAYED_CHILD_DAEMON_DETACHED, letGo)
   }

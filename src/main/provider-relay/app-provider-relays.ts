@@ -292,7 +292,12 @@ async function launchRelayed(
         await endUnattachedProviderRelaySpawn(relay, channel, spawned, spawnedBy)
         return null
       }
-      track(relay.chatKey, child, relay.markers)
+      track(
+        relay.chatKey,
+        child,
+        relay.markers,
+        spawned.daemonInstance ?? prepared.client.getDaemonIdentity()?.launchNonce
+      )
       noteProviderRelayRunPlacement(
         relay.chatKey,
         prepared.client,

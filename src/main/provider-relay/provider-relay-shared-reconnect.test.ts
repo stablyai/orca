@@ -26,6 +26,7 @@ import {
   beginProviderRelayRunAsk,
   forgetListedProviderRelayChat,
   keptProviderRelay,
+  listProviderRelayInstance,
   noteProviderRelayRunVerdict,
   placeKeptProviderRelay
 } from './provider-relay-launch-inventory'
@@ -381,12 +382,15 @@ describe('shared Codex relay reconnect and ownership invariants', () => {
 
     await attachFromGate()
 
-    // Case 2: detach completes on daemon but reply times out -> once another app attaches, daemon omits attachedByCaller
-    // and a fresh run gate MUST clear any previously placed row and refuse (never steal another app's relay).
+    // Case 2a: a full listing cached while attached carries attachedByCaller: true; hand-back must invalidate it
+    // so once another app attaches, even a non-fresh liveness ask queries fresh instead of reusing stale ownership.
+    const cachedListing = await listProviderRelayInstance(client, INSTANCE, true)
+    expect(cachedListing?.get(relayId)).toMatchObject({
+      attached: true,
+      attachedByCaller: true
+    })
     failNextDetachOnce('after', 1)
     await detachProviderRelayToDaemon(poolKey, () => null, { idleStopMs: 60_000, forgettable: [] })
-    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
-    expect(keptProviderRelay(sessionId)?.info.relayId).toBe(relayId)
     await host.attach('other-app', { socket: new PassThrough() }, relayId, 0)
     expect(host.list([relayId], undefined, false, 'client-1').relays[0]).toMatchObject({
       attached: true
@@ -394,14 +398,24 @@ describe('shared Codex relay reconnect and ownership invariants', () => {
     expect(
       host.list([relayId], undefined, false, 'client-1').relays[0].attachedByCaller
     ).toBeUndefined()
+    expect(await providerRelayRunLiveness(record)).toBe('kept')
+    expect(keptProviderRelay(sessionId)).toBeUndefined()
+
+    // Case 2b: if a row was placed while free and another app later attaches, a fresh run gate MUST clear it and refuse.
+    await host.detach('other-app', relayId)
+    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
+    expect(keptProviderRelay(sessionId)?.info.relayId).toBe(relayId)
+    await host.attach('other-app', { socket: new PassThrough() }, relayId, 0)
     await expect(codexPooledRunGate(sessionId)).rejects.toBeInstanceOf(
       KeptProviderRelayUnreachableError
     )
     expect(keptProviderRelay(sessionId)).toBeUndefined()
 
     // Case 3: an older in-flight ask must not republish a stale row after a newer ask observed heldByOther.
+    // Ordering the refusal before placeKeptProviderRelay forces fenceOlderProviderRelayRunPlacements to block it.
     const olderAsk = beginProviderRelayRunAsk(sessionId)
-    const stalePlacement = placeKeptProviderRelay(
+    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
+    await placeKeptProviderRelay(
       sessionId,
       {
         channel: providerRelayChannel(client),
@@ -411,8 +425,6 @@ describe('shared Codex relay reconnect and ownership invariants', () => {
       },
       olderAsk
     )
-    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
-    await stalePlacement
     noteProviderRelayRunVerdict(sessionId, olderAsk, 'kept')
     expect(keptProviderRelay(sessionId)).toBeUndefined()
   })
