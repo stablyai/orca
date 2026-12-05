@@ -106,7 +106,8 @@ const HostOwnedSettingsSchema = z.object({
   artifactSharingEnabled: z.boolean(),
   agentSkillSharingEnabled: z.boolean(),
   nestedWorkerMaxDepth: z.number().int().min(1),
-  orchestrationWorkerAutoReleaseEnabled: z.boolean()
+  orchestrationWorkerAutoReleaseEnabled: z.boolean(),
+  orchestrationCoordinatorApprovalsEnabled: z.boolean()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
@@ -142,7 +143,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
-  orchestrationWorkerAutoReleaseEnabled: true
+  orchestrationWorkerAutoReleaseEnabled: true,
+  orchestrationCoordinatorApprovalsEnabled: false
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
@@ -161,7 +163,8 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'artifactSharingEnabled',
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',
-  'orchestrationWorkerAutoReleaseEnabled'
+  'orchestrationWorkerAutoReleaseEnabled',
+  'orchestrationCoordinatorApprovalsEnabled'
 ]
 
 // COMPAT(host-setting-writes): hosts older than `hostSettingWrites` accept exactly the keys they report from this set.

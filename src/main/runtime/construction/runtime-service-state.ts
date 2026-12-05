@@ -312,7 +312,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     ...hostWorkerTurnStopDeps(() => this.workerTurnStopReportDeps)
   }
 
-  /** This machine's own setting: it runs the worker, so it decides whether an agent may allow its prompts. */
+  /** This host's own setting (host-owned, paired-desktop-only): it runs the worker, so it decides whether an agent may allow its prompts. */
   coordinatorApprovalsEnabled(): boolean {
     return this.store?.getSettings?.()?.orchestrationCoordinatorApprovalsEnabled === true
   }
