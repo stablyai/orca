@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
+import { NO_ACTIVITY_STAMPS } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { walkProjectGroupTree } from '../../../../../shared/sidebar-list/sections/project-group-tree'
 import { getLogicalRepoOrderRankById } from '../../../../../shared/sidebar-list/sections/project-section-order'
@@ -9,6 +11,7 @@ import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 import {
   buildSettingsProjectGroupAncestors,
   buildSettingsProjectTree,
+  collectRepoLastActivityAt,
   getSettingsGroupSectionId,
   getSettingsProjectNavPaddingStart,
   type SettingsProjectTreeNode
@@ -382,6 +385,48 @@ describe('Settings project group tree', () => {
       expect(
         groupNode.children.map((child) => (child.kind === 'repo' ? child.section.id : ''))
       ).toEqual(sidebarIds)
+    }
+  })
+
+  it('ignores hidden-host worktrees sharing a repo ID when collecting recent activity', () => {
+    const repoA = makeRepo({ id: 'shared-id', path: '/tmp/alpha', displayName: 'alpha' })
+    const repoB = makeRepo({ id: 'repo-b', path: '/tmp/beta', displayName: 'beta' })
+    const worktreesByRepo = {
+      'shared-id': [
+        {
+          id: 'wt-local',
+          hostId: 'local' as const,
+          isArchived: false,
+          lastActivityAt: 100
+        },
+        {
+          id: 'wt-hidden',
+          hostId: 'ssh:hidden-peer' as const,
+          isArchived: false,
+          lastActivityAt: 9_999
+        }
+      ],
+      'repo-b': [
+        {
+          id: 'wt-b',
+          hostId: 'local' as const,
+          isArchived: false,
+          lastActivityAt: 500
+        }
+      ]
+    }
+
+    setProjectsHiddenHosts(new Set(['ssh:hidden-peer']))
+    try {
+      const activity = collectRepoLastActivityAt(
+        [repoA, repoB],
+        worktreesByRepo,
+        NO_ACTIVITY_STAMPS
+      )
+      expect(activity.get('shared-id')).toBe(100)
+      expect(activity.get('repo-b')).toBe(500)
+    } finally {
+      setProjectsHiddenHosts(new Set())
     }
   })
 

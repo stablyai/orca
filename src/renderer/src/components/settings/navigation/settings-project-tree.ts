@@ -1,7 +1,10 @@
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ProjectOrderBy } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -226,25 +229,52 @@ export function buildSettingsProjectTree(args: {
   return roots
 }
 
-/** Compute max non-archived worktree activity timestamp per repo from a store snapshot. */
+/** Compute max non-archived visible-host worktree activity timestamp per repo from a store snapshot. */
 export function collectRepoLastActivityAt(
   repos: readonly Repo[],
-  worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>,
+  worktreesByRepo: Readonly<
+    Record<
+      string,
+      readonly Pick<Worktree, 'id' | 'hostId' | 'isArchived' | 'lastActivityAt'>[] | undefined
+    >
+  >,
   worktreeActivityStamps: ActivityStamps
 ): Map<string, number> {
   const activityByRepoId = new Map<string, number>()
+  const visibleHostsByRepoId = new Map<string, Set<ExecutionHostId>>()
   for (const repo of repos) {
-    let max = activityByRepoId.get(repo.id) ?? Number.NEGATIVE_INFINITY
-    for (const worktree of worktreesByRepo[repo.id] ?? []) {
-      if (!worktree.isArchived) {
-        const stamp = selectWorkspaceLastActivityAt(worktreeActivityStamps, worktree)
-        if (stamp > max) {
-          max = stamp
-        }
+    const repoHostId = getRepoExecutionHostId(repo)
+    if (isProjectsHiddenHost(repoHostId)) {
+      continue
+    }
+    let hosts = visibleHostsByRepoId.get(repo.id)
+    if (!hosts) {
+      hosts = new Set()
+      visibleHostsByRepoId.set(repo.id, hosts)
+    }
+    hosts.add(repoHostId)
+  }
+  for (const [repoId, visibleHosts] of visibleHostsByRepoId) {
+    let max = Number.NEGATIVE_INFINITY
+    for (const worktree of worktreesByRepo[repoId] ?? []) {
+      if (worktree.isArchived) {
+        continue
+      }
+      const worktreeHostId = normalizeExecutionHostId(worktree.hostId)
+      if (
+        worktreeHostId !== null
+          ? isProjectsHiddenHost(worktreeHostId) || !visibleHosts.has(worktreeHostId)
+          : !visibleHosts.has(LOCAL_EXECUTION_HOST_ID) && visibleHosts.size !== 1
+      ) {
+        continue
+      }
+      const stamp = selectWorkspaceLastActivityAt(worktreeActivityStamps, worktree)
+      if (stamp > max) {
+        max = stamp
       }
     }
     if (max !== Number.NEGATIVE_INFINITY) {
-      activityByRepoId.set(repo.id, max)
+      activityByRepoId.set(repoId, max)
     }
   }
   return activityByRepoId

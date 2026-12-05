@@ -258,19 +258,26 @@ export function useSettingsNavigationModel(
       ]
     })
   }, [model.repos, model.settingsProjectList, navSections])
+  // Capture one activity snapshot per Settings visit in Recent mode so async nav/skill updates never reorder rows.
+  const recentActivitySnapshot = useMemo(() => {
+    if (model.projectOrderBy !== 'recent') {
+      return null
+    }
+    const state = readAppStoreState()
+    return {
+      repoWorktrees: selectWorktreesByRepo(state),
+      activityStamps: state.worktreeActivityStamps
+    }
+  }, [model.projectOrderBy])
   // Memoize tree derivation on catalog/group inputs so typing in Settings search never rebuilds it.
   const projectTree = useMemo(() => {
-    const repoLastActivityAt =
-      model.projectOrderBy === 'recent'
-        ? (() => {
-            const state = readAppStoreState()
-            return collectRepoLastActivityAt(
-              model.repos,
-              selectWorktreesByRepo(state),
-              state.worktreeActivityStamps
-            )
-          })()
-        : undefined
+    const repoLastActivityAt = recentActivitySnapshot
+      ? collectRepoLastActivityAt(
+          model.repos,
+          recentActivitySnapshot.repoWorktrees,
+          recentActivitySnapshot.activityStamps
+        )
+      : undefined
     return buildSettingsProjectTree({
       repoSections: projectNavSections,
       repos: model.repos,
@@ -284,7 +291,8 @@ export function useSettingsNavigationModel(
     model.projectGroups,
     model.projectOrderBy,
     model.repos,
-    projectNavSections
+    projectNavSections,
+    recentActivitySnapshot
   ])
 
   return {
