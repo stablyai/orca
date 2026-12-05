@@ -16,6 +16,7 @@ import { layoutGroupsVisibility } from '../../../shared/workspace-layout/client-
 import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
 import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/workspace-layout-model'
 import '../../../shared/workspace-layout/persistence/workspace-layout-save'
+import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import {
@@ -34,6 +35,17 @@ type Observation = {
   readonly ownerOfB: string
   readonly groups: number
   readonly holderOfB: string | undefined
+}
+
+/** The runtime's split-workspace entry points over the service (its stream reads are not used here). */
+function runtimeSplitWorkspaces(ownership: WindowOwnershipService): RuntimeSplitWorkspaces {
+  return new RuntimeSplitWorkspaces({
+    ownership,
+    sessionHostOf: () => null,
+    readPartition: () => null,
+    resolveWorkspace: () => WS_ID,
+    apply: async () => ({ ok: false, code: 'invalid_params' })
+  })
 }
 
 /** Fake windows and PTY holders around the real service and real layout commands (the layout port). */
@@ -568,6 +580,61 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(reply).toEqual({ ok: true, result: { tabId: editor } })
     expect(h.layout().tabs).toHaveLength(tabs)
     expect(h.focused.at(-1)).toBe(tabWindow)
+
+    // The CLI, agents and phones send no share; a file or a diff of it opens where it is shown too.
+    const split = runtimeSplitWorkspaces(h.service)
+    h.focused.length = 0
+    const fromCli = await split.route(
+      {
+        type: 'openEditorTab',
+        workspace: WS,
+        tabId: 'cli',
+        fileId: '/w/a.ts',
+        contentType: 'editor',
+        file
+      },
+      undefined
+    )
+    const diff = await split.route(
+      {
+        type: 'openEditorTab',
+        workspace: WS,
+        tabId: 'phone-diff',
+        fileId: 'diff:unstaged:a.ts',
+        contentType: 'diff',
+        view: { view: { mode: 'diff', diffSource: 'unstaged' }, file: { ...file, worktreeId: WS } }
+      },
+      undefined
+    )
+    expect([fromCli, diff]).toEqual([
+      { ok: true, result: { tabId: editor } },
+      { ok: true, result: { tabId: editor } }
+    ])
+    expect(h.layout().tabs).toHaveLength(tabs)
+    expect(h.focused).toEqual([tabWindow, tabWindow])
+  })
+
+  it('routes a tab move from any sender as a transfer; the commit’s own apply is not routed again', async () => {
+    const h = harness()
+    h.service.bindPty('pty-a', WS_ID, h.a)
+    const tabWindow = await h.popOut(h.b)
+    const split = runtimeSplitWorkspaces(h.service)
+    const move = {
+      type: 'moveTab' as const,
+      workspace: WS,
+      tabId: h.a,
+      toGroupId: h.groupOf(h.b),
+      index: 1
+    }
+
+    expect(split.route(move, { onApplied: () => true })).toBeNull()
+    // A phone's move-to-group: no window, no share.
+    const reply = await split.route(move, undefined)
+
+    expect(reply).toMatchObject({ ok: true })
+    expect(h.groupOf(h.a)).toBe(h.groupOf(h.b))
+    expect(h.holders.get('pty-a')).toBe(tabWindow)
+    h.assertInvariants()
   })
 
   it('a move back the origin strip refuses leaves the tabs where they are and drops the claim', async () => {

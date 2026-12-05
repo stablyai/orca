@@ -2,6 +2,7 @@
 
 import {
   isTabWindowClaims,
+  MAIN_WINDOW_KEY,
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
 import type {
@@ -23,7 +24,10 @@ import {
   ownerOfGroup,
   type WorkspaceShare
 } from '../../../shared/window-ownership/window-group-claims'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import {
+  layoutGroupsVisibility,
+  type LayoutClientVisibility
+} from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
@@ -127,6 +131,13 @@ export class WindowGroupOwnership {
     return tabWindowTabsOf(this.state, this.ports(), windowKey)
   }
 
+  private ownerVisibility(ws: WorkspaceIdentity, layout: WorkspaceLayout): LayoutClientVisibility {
+    const share = this.shareOf(this.state.applied.get(ws) ?? MAIN_WINDOW_KEY, ws)
+    return share.kind === 'all'
+      ? { tab: () => true }
+      : layoutGroupsVisibility(layout, share.kind === 'groups' ? share.groupIds : new Set())
+  }
+
   /** True while any tab window is open: its title follows the tab it shows, which view saves change. */
   hasTabWindows(): boolean {
     return this.state.appliedGroups.size > 0
@@ -216,10 +227,11 @@ export class WindowGroupOwnership {
     if (!ws || !layout) {
       return null
     }
-    // S10: a file another window shows is focused there, not opened twice.
+    // S10: a file another window shows is focused there, not opened twice. A sender with no window
+    // (the CLI, agents, phones) opens into the owner's groups, so the owner's share is its view.
     const elsewhere =
-      command.type === 'openEditorTab' && visibility
-        ? fileTabElsewhere(layout, command, visibility.tab)
+      command.type === 'openEditorTab'
+        ? fileTabElsewhere(layout, command, (visibility ?? this.ownerVisibility(ws, layout)).tab)
         : undefined
     if (elsewhere) {
       const owner = this.ownerOfTab(ws, elsewhere)

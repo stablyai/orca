@@ -110,4 +110,38 @@ describe('a tab move between windows (stage 2 group transfer)', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]).toHaveLength(2)
   })
+
+  it('a failed ownership commit vetoes the write: nothing written, the session untouched', () => {
+    const state: TerminalTopologyCommitContext['state'] = {
+      workspaceSession: deepFreeze(fleet()),
+      workspaceSessionsByHostId: {},
+      ui: getDefaultUIState(),
+      sshRemotePtyLeases: []
+    }
+    const context: TerminalTopologyCommitContext = {
+      state,
+      hostIds: () => [LOCAL_EXECUTION_HOST_ID],
+      getSession: () => state.workspaceSession,
+      markDirty: () => {},
+      editorViews: { heldLayouts: new Map<typeof LOCAL_EXECUTION_HOST_ID, PartitionHeldLayout>() }
+    }
+    const before = state.workspaceSession
+    let ran = 0
+
+    const vetoed = commitLayoutCommand(
+      [LOCAL_EXECUTION_HOST_ID],
+      { type: 'createTerminalTab', workspace: key(3) },
+      context,
+      {
+        onApplied: () => {
+          ran += 1
+          return false
+        }
+      }
+    )
+
+    expect(ran).toBe(1)
+    expect(vetoed).toEqual({ value: { ok: false, code: 'group_set_changed' }, persist: false })
+    expect(state.workspaceSession).toBe(before)
+  })
 })
