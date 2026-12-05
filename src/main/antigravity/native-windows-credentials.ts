@@ -39,8 +39,30 @@ class NativeCredentialReadFailure extends Error {
   }
 }
 
+/** Codes a read can hit while agy rewrites its credential item: a denied read or a transient
+ *  resource error that a moment later reads normally. Others (a missing item, a bad handle) do not. */
+const TRANSIENT_READ_CODES = new Set([5, 31, 1312])
+const READ_RETRY_DELAYS_MS = [40, 120]
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
 async function readNativeBytes(target: string): Promise<Uint8Array | null> {
-  return readNativeBytesWith(await security(), target)
+  const addon = await security()
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return readNativeBytesWith(addon, target)
+    } catch (error) {
+      if (
+        attempt < READ_RETRY_DELAYS_MS.length &&
+        error instanceof NativeCredentialReadFailure &&
+        TRANSIENT_READ_CODES.has(error.win32Code)
+      ) {
+        await delay(READ_RETRY_DELAYS_MS[attempt]!)
+        continue
+      }
+      throw error
+    }
+  }
 }
 
 /** Whether Credential Manager holds agy's login; loads the addon without blocking, never prompts. */
