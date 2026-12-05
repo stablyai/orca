@@ -41,6 +41,17 @@ export type MarkdownChunk = { kind: 'markdown' | 'code'; line: number; from: num
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
 const MAX_PARSED_BLOCK = 5_000
+// Emphasis matching grows faster than the text with many delimiters, as does redrawing their runs.
+const MAX_DELIMITERS = 200
+
+function delimiterCount(text: string): number {
+  let count = 0
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at]
+    count += char === '*' || char === '_' || char === '~' || char === '`' ? 1 : 0
+  }
+  return count
+}
 
 /** One parsed block, by its text, so the next read reparses only the blocks that changed. */
 export type MarkdownBlocks = ReadonlyMap<string, Omit<MarkdownSyntax, 'code'>>
@@ -62,7 +73,7 @@ export function readMarkdownSyntax(
       continue
     }
     const source = text.slice(chunk.from, chunk.to)
-    if (source.length > MAX_PARSED_BLOCK) {
+    if (source.length > MAX_PARSED_BLOCK || delimiterCount(source) > MAX_DELIMITERS) {
       continue
     }
     const block = blocks.get(source) ?? previous.get(source) ?? parseBlock(source)

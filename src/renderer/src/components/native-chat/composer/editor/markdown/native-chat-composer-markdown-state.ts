@@ -84,11 +84,11 @@ export function applyStyling(
   const framed = syntax.code.filter((block) => framedCodeLines(index, block) !== null)
   highlights.keep(new Set(framed.map((block) => syntax.code.indexOf(block))))
   // Each line style is a node decoration, and ProseMirror checks every one against the document
-  // on each keystroke; past this many, only inline styling stays.
+  // on each keystroke; past the budget, only inline styling stays.
   const lineCount =
     syntax.lines.length +
     framed.reduce((sum, block) => sum + (framedCodeLines(index, block) ?? 0), 0)
-  const lineStyles = lineCount <= MAX_LINE_STYLES
+  const lineStyles = lineCount * state.doc.childCount <= LINE_STYLE_BUDGET
   const draw = (range: { from: number; to: number }) =>
     chunkDecorations(index, syntax, highlights, range, lineStyles)
   let styles: DecorationSet
@@ -115,7 +115,8 @@ export function applyStyling(
   return { enabled, focused, index, syntax, blocks, chunks, dirty: null, lineStyles, styles }
 }
 
-const MAX_LINE_STYLES = 300
+// Lines styled times lines in the draft: ProseMirror's check per keystroke stays near a millisecond.
+const LINE_STYLE_BUDGET = 200_000
 
 type Positions = { from: number; to: number } | null
 
@@ -173,17 +174,21 @@ export function changedChunks(
   }))
   const range = { from: changeStart, to: changeEnd }
   // Chunks next to the change count, then any chunk the range reaches into pulls it to its end.
-  let first = true
-  for (let grown = true; grown; first = false) {
+  for (const chunk of [...old, ...afterChunks]) {
+    if (chunk.to >= changeStart - 1 && chunk.from <= changeEnd + 1) {
+      range.from = Math.min(range.from, chunk.from)
+      range.to = Math.max(range.to, chunk.to)
+    }
+  }
+  for (let grown = true; grown;) {
     grown = false
     for (const chunk of [...old, ...afterChunks]) {
-      const meets = first
-        ? chunk.to >= range.from - 1 && chunk.from <= range.to + 1
-        : chunk.to > range.from && chunk.from < range.to
-      if (meets && (chunk.from < range.from || chunk.to > range.to)) {
-        range.from = Math.min(range.from, chunk.from)
-        range.to = Math.max(range.to, chunk.to)
-        grown = true
+      if (chunk.to > range.from && chunk.from < range.to) {
+        if (chunk.from < range.from || chunk.to > range.to) {
+          range.from = Math.min(range.from, chunk.from)
+          range.to = Math.max(range.to, chunk.to)
+          grown = true
+        }
       }
     }
   }

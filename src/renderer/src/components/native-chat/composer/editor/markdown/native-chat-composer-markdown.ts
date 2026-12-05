@@ -54,7 +54,7 @@ export function setComposerCodeLanguage(
   const block = styling?.syntax?.code.find(
     (code) => code.open === request.line && code.language === request.language
   )
-  if (view?.editable && styling?.index && block) {
+  if (view?.editable && !view.composing && styling?.index && block) {
     const { index } = styling
     const { tr } = view.state
     view.dispatch(
@@ -196,14 +196,14 @@ function handleStylingClick(
 ): boolean {
   const target = event.target instanceof Element ? event.target : null
   const index = stylingKey.getState(view.state)?.index
-  if (!target || !index || event.button !== 0) {
+  // Mid-composition the drawn boxes and fences may not match the text yet.
+  if (!target || !index || event.button !== 0 || view.composing) {
     return false
   }
   // Read from where the click landed: mapped decorations keep no offsets that could go stale.
   const offset = (element: Element): number => index.offset(view.posAtDOM(element, 0))
   const language = target.closest<HTMLElement>('[data-nc-md-language]')
-  // Mid-composition the drawn fences may not match the text yet.
-  if (language && view.editable && !view.composing) {
+  if (language && view.editable) {
     event.preventDefault()
     settings?.onPickLanguage?.({
       anchor: language.getBoundingClientRect(),

@@ -118,13 +118,16 @@ function codeDecorations(
     const { from, to } = index.paragraph(number)
     decorations.push(Decoration.node(from, to, { class: `nc-md-code-line${fence}${first}${end}` }))
   }
-  decorations.push(
-    Decoration.widget(index.paragraph(block.open).to - 1, () => languageButton(block), {
-      side: 1,
-      ignoreSelection: true,
-      key: `language:${block.language}`
-    })
-  )
+  // The button is placed in its fence line's frame, so without frames it stays out.
+  if (lineStyles) {
+    decorations.push(
+      Decoration.widget(index.paragraph(block.open).to - 1, () => languageButton(block), {
+        side: 1,
+        ignoreSelection: true,
+        key: `language:${block.language}`
+      })
+    )
+  }
   const language = LANGUAGE_ALIASES.get(block.language) ?? block.language
   const code = index.text.slice(block.body.from, block.body.to)
   for (const syntaxLine of highlights.progress(ordinal, language, code)?.lines ?? []) {
