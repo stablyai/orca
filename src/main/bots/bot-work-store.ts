@@ -16,6 +16,13 @@ import {
   text,
   type BotWorkCloseReason
 } from './bot-work-rows'
+import {
+  dropBotWorkRows,
+  exportBotWorkRows,
+  importBotWorkRows,
+  type BotMoveRekey,
+  type BotMoveRow
+} from './moving/bot-move-rows'
 
 /** A connector conversation the work came from: a Slack thread, a Linear issue, a GitHub thread. */
 export type BotConversationAddress = { source: ConnectorSource; externalId: string }
@@ -86,6 +93,21 @@ export class BotWorkStore {
     db.exec(BOT_WORK_SCHEMA)
     hardenSqliteDatabaseFiles(path)
     return new BotWorkStore(db)
+  }
+
+  /** A moving bot's work records, for its package. */
+  exportMoveRows(botId: string): BotMoveRow[] {
+    return exportBotWorkRows(this.db, botId)
+  }
+
+  /** A moved bot's work records, as closed history under its new id. */
+  importMoveRows(rows: BotMoveRow[], rekey: BotMoveRekey): void {
+    importBotWorkRows(this.db, rows, rekey)
+  }
+
+  /** Takes back what importMoveRows wrote, by the ids it gave them. */
+  dropMoveRows(ids: string[]): void {
+    dropBotWorkRows(this.db, ids)
   }
 
   private rows(where: string, ...params: (string | number)[]): BotWorkRow[] {
