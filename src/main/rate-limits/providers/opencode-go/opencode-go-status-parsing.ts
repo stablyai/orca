@@ -9,7 +9,7 @@ const MONTHLY_WINDOW_MINUTES = 43_200
 const MAX_STATUS_PAYLOAD_CHARS = 1_000_000
 
 export type OpenCodeGoUsageWindows = {
-  session: RateLimitWindow
+  session: RateLimitWindow | null
   weekly: RateLimitWindow
   monthly: RateLimitWindow | null
 }
@@ -86,7 +86,7 @@ export function parseOpenCodeGoUsageApiPayload(text: string): OpenCodeGoUsageWin
   }
   const session = percentMeterToWindow(payload.usage.rolling, SESSION_WINDOW_MINUTES)
   const weekly = percentMeterToWindow(payload.usage.weekly, WEEKLY_WINDOW_MINUTES)
-  if (!session || !weekly) {
+  if (!weekly) {
     return null
   }
   return {
@@ -170,7 +170,7 @@ export function parseOpenCodeGoStatusPayload(text: string): OpenCodeGoUsageWindo
   const meters = payload.access.meters
   const session = meterToWindow(meters.fiveHour, SESSION_WINDOW_MINUTES)
   const weekly = meterToWindow(meters.week, WEEKLY_WINDOW_MINUTES)
-  if (!session || !weekly) {
+  if (!weekly) {
     return null
   }
 

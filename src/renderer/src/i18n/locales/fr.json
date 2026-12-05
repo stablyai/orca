@@ -6135,6 +6135,8 @@
             "gotIt": "Compris"
           },
           "UsageRosterPanel": {
+            "modelQuota": "Quota du modèle",
+            "preferWeekly": "Privilégier le quota hebdomadaire",
             "wslUsageNotShown": "L’utilisation de WSL n’est pas encore affichée",
             "title": "Utilisation",
             "openDetails": "Ouvrir les détails d'utilisation",

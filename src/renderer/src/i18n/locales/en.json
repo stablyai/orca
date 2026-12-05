@@ -6826,6 +6826,8 @@
             "gotIt": "Got it"
           },
           "UsageRosterPanel": {
+            "modelQuota": "Model quota",
+            "preferWeekly": "Prefer weekly quota",
             "wslUsageNotShown": "WSL usage isn't shown yet",
             "title": "Usage",
             "openDetails": "Open usage details",

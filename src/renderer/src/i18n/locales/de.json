@@ -6429,6 +6429,8 @@
             "gotIt": "Verstanden"
           },
           "UsageRosterPanel": {
+            "modelQuota": "Modellkontingent",
+            "preferWeekly": "Wöchentliches Kontingent bevorzugen",
             "wslUsageNotShown": "WSL-Nutzung wird noch nicht angezeigt",
             "title": "Nutzung",
             "openDetails": "Nutzungsdetails öffnen",

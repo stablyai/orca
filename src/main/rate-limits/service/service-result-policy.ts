@@ -28,6 +28,7 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
     limits.fableWeekly ||
     limits.monthly ||
     (limits.buckets && limits.buckets.length > 0) ||
+    limits.weeklyBuckets?.length ||
     limits.prepaidBalance
   )
 }
@@ -64,6 +65,7 @@ export function withoutResetWindows(limits: ProviderRateLimits, now: number): Pr
     weekly: current(limits.weekly),
     ...(limits.fableWeekly ? { fableWeekly: current(limits.fableWeekly) } : {}),
     ...(limits.monthly ? { monthly: current(limits.monthly) } : {}),
+    ...(limits.weeklyBuckets ? { weeklyBuckets: limits.weeklyBuckets.filter(isCurrent) } : {}),
     ...(limits.buckets ? { buckets: limits.buckets.filter(isCurrent) } : {})
   }
 }

@@ -8,12 +8,17 @@ import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
-import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import {
+  type WeeklyUsageSection,
+  getUsageHeadlineSection,
+  isScopedUsageWindow
+} from '../usage/usage-headline-sections'
 
 export type StatusBarUsageSection = {
   key: string
   window: RateLimitWindow
   label: string
+  scoped?: boolean
   labelFirst?: boolean
 }
 
@@ -45,10 +50,14 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
-  t: Translate = translate
+  t: Translate = translate,
+  weekly: WeeklyUsageSection | null = null
 ): StatusBarUsageSection[] {
   if (!p || p.status === 'idle' || p.status === 'unavailable') {
     return []
+  }
+  if (weekly) {
+    return [{ key: 'weekly', ...weekly, labelFirst: weekly.scoped }]
   }
   if (mode === 'compact') {
     return getHeadlineSections(p, t)

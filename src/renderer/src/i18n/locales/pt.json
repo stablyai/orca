@@ -5180,6 +5180,8 @@
             "gotIt": "Entendi"
           },
           "UsageRosterPanel": {
+            "modelQuota": "Cota do modelo",
+            "preferWeekly": "Preferir a cota semanal",
             "wslUsageNotShown": "O uso do WSL ainda não é exibido",
             "title": "Uso",
             "openDetails": "Abrir detalhes de uso",

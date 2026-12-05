@@ -6438,6 +6438,8 @@
             "gotIt": "Anladım"
           },
           "UsageRosterPanel": {
+            "modelQuota": "Model kotası",
+            "preferWeekly": "Haftalık kotayı tercih et",
             "title": "Kullanım",
             "openDetails": "Kullanım ayrıntılarını aç",
             "notSignedIn": "oturum açılmadı",

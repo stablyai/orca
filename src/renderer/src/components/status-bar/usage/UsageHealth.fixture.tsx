@@ -1,3 +1,4 @@
+import { base, win, RosterHarness, useFixtureDisplay } from './usage-roster-fixture-frame'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,25 +8,17 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
-import type {
-  ProviderRateLimits,
-  RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchList } from '../accounts/AccountSwitchList'
 import { AccountSwitchRowItem } from '../accounts/AccountSwitchRowItem'
 import { AccountUsageGauge, AccountUsageNotChecked } from '../accounts/AccountUsageGauge'
-import { ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { ProviderSegment } from './StatusBarProviderSegment'
-import { UsageRosterPanel } from './UsageRosterPanel'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageDisplayToggle } from './usage-meter'
-import { useAppStore } from '../../../store'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 
-const NOW = Date.now()
 const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
@@ -40,26 +33,6 @@ const PRESETS = {
   fableOnly: { s5: null, wk: null, fable: 100 },
   fableOnlyLow: { s5: null, wk: null, fable: 40 }
 } satisfies Record<string, Preset>
-
-function win(usedPercent: number, windowMinutes: number, resetsInMs: number): RateLimitWindow {
-  return {
-    usedPercent,
-    windowMinutes,
-    resetsAt: NOW + resetsInMs + 5_000,
-    resetDescription: null
-  }
-}
-
-function base(provider: ProviderRateLimits['provider']): ProviderRateLimits {
-  return {
-    provider,
-    session: null,
-    weekly: null,
-    updatedAt: NOW - 30_000,
-    error: null,
-    status: 'ok'
-  }
-}
 
 function claudeFor(preset: Preset): ProviderRateLimits {
   return {
@@ -90,13 +63,6 @@ function roster(preset: Preset, claudeExtra?: Partial<ProviderRateLimits>): Prov
   ]
 }
 
-const noop = (): void => {}
-
-// Why read the store: the header toggle flips the persisted setting, like the real status bar.
-function useFixtureDisplay(): UsagePercentageDisplay {
-  return normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
-}
-
 // Why: previews follow the live setting so flipping the Used/Left switch updates every number.
 function LiveIdentityCard(
   props: Omit<React.ComponentProps<typeof ProviderIdentityCard>, 'usagePercentageDisplay'>
@@ -114,60 +80,6 @@ function LiveProviderSegment(
   props: Omit<React.ComponentProps<typeof ProviderSegment>, 'display'>
 ): React.JSX.Element {
   return <ProviderSegment {...props} display={useFixtureDisplay()} />
-}
-
-function RosterHarness({
-  providers,
-  mode,
-  width
-}: {
-  providers: ProviderRateLimits[]
-  mode: StatusBarUsageMode
-  width: number
-}): React.JSX.Element {
-  const display = useFixtureDisplay()
-  return (
-    <div className="flex h-[520px] flex-col gap-3 bg-background p-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap rounded border border-border px-2 py-1 text-xs">
-        {providers
-          .filter((p) => p.status !== 'unavailable')
-          .map((p) => (
-            <ProviderSegment key={p.provider} p={p} display={display} mode={mode} />
-          ))}
-      </div>
-      <DropdownMenu defaultOpen modal={false}>
-        <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          variant="picker"
-          className="w-[440px] max-w-[calc(100vw-1rem)]"
-          style={{ maxWidth: width - 24 }}
-        >
-          <UsageRosterPanel
-            providers={providers}
-            display={display}
-            statusBarUsageMode={mode}
-            onStatusBarUsageModeChange={noop}
-            isRefreshing={false}
-            onRefresh={noop}
-            onOpenProvider={noop}
-            onSignIn={noop}
-            canSignIn={() => false}
-            onManageAccounts={noop}
-            onUsageDetails={noop}
-            renderRow={(p, row) => (
-              <ProviderDetailsMenu
-                provider={p}
-                asSubmenu
-                triggerContent={row}
-                ariaLabel="Open usage details"
-              />
-            )}
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  )
 }
 
 function rosterFixture(

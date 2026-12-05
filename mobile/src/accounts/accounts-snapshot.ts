@@ -86,6 +86,7 @@ export const ProviderRateLimitsSchema = z
     buckets: z
       .array(RateLimitWindowSchema.extend({ name: z.string().min(1) }).passthrough())
       .optional(),
+    weeklyBuckets: z.array(RateLimitWindowSchema.extend({ name: z.string().min(1) })).optional(),
     rateLimitResetCredits: RateLimitResetCreditsSchema.nullable().optional(),
     updatedAt: TimestampSchema,
     error: z.string().nullable(),

@@ -185,6 +185,8 @@ export type PersistedUIState = {
   statusBarVisible: boolean
   /** Why: this is client-side presentation, not a provider/account or execution-host setting. */
   usagePercentageDisplay?: UsagePercentageDisplay
+  /** Prefer reported weekly quota per provider, falling back to its automatic display. */
+  statusBarWeeklyOnly?: boolean
   /** Client-side footer presentation; verbose preserves the pre-roster all-window default. */
   statusBarUsageMode?: StatusBarUsageMode
   /** User template for footer usage text; empty template keeps the built-in rendering. */

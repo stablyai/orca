@@ -132,6 +132,12 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     const inherited = previous ? withoutResetWindows(previous, now) : null
     // Statusline posts carry no plan; keep the one read for this same login, with its account.
     const sameLogin = inherited?.usageMetadata?.authProvenance === snapshot.provenance
+    // The status line omits model limits; only carry forward current limits from this login.
+    const weeklyBuckets = sameLogin ? inherited.weeklyBuckets : undefined
+    const fableWeekly = sameLogin ? (inherited.fableWeekly ?? null) : null
+    const sameScopedWeeks =
+      (previous?.weeklyBuckets?.length ?? 0) === (weeklyBuckets?.length ?? 0) &&
+      isSameClaudeUsageWindow(previous?.fableWeekly ?? null, fableWeekly)
     // Partial statusline payloads leave unreported windows unchanged.
     const session = freshSession ?? inherited?.session ?? null
     const weekly = freshWeekly ?? inherited?.weekly ?? null
@@ -142,6 +148,9 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       isSameClaudeUsageWindow(previous?.session ?? null, session) &&
       isSameClaudeUsageWindow(previous?.weekly ?? null, weekly)
     ) {
+      if (sameLogin && !sameScopedWeeks) {
+        this.applyLiveUsage(inherited, 'claude', cacheId, !slot)
+      }
       return
     }
     const readingAccount =
@@ -177,7 +186,8 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       previous.usageMetadata?.source === 'live-session' &&
       (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS) &&
       isSameClaudeUsageWindow(previous.session, session) &&
-      isSameClaudeUsageWindow(previous.weekly, weekly)
+      isSameClaudeUsageWindow(previous.weekly, weekly) &&
+      sameScopedWeeks
     ) {
       return
     }
@@ -186,8 +196,8 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         provider: 'claude',
         session,
         weekly,
-        // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
-        fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
+        fableWeekly,
+        ...(weeklyBuckets ? { weeklyBuckets } : {}),
         extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
         updatedAt: now,

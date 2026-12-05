@@ -6621,6 +6621,8 @@
             "gotIt": "Понятно"
           },
           "UsageRosterPanel": {
+            "modelQuota": "Квота модели",
+            "preferWeekly": "Предпочитать недельную квоту",
             "wslUsageNotShown": "Использование в WSL пока не отображается",
             "title": "Использование",
             "openDetails": "Открыть сведения об использовании",

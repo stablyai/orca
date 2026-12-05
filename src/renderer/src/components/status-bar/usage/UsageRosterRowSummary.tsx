@@ -1,9 +1,11 @@
+import { useAppStore } from '@/store'
 import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import {
+  getPreferredWeeklySection,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
@@ -50,7 +52,9 @@ export function UsageRosterRowSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const headline = getUsageHeadlineSection(p, t)
+  const preferWeekly = useAppStore((state) => state.statusBarWeeklyOnly)
+  const weekly = getPreferredWeeklySection(p, preferWeekly, t)
+  const headline = weekly ?? getUsageHeadlineSection(p, t)
   if (!headline && p.prepaidBalance) {
     return (
       <span
@@ -83,7 +87,7 @@ export function UsageRosterRowSummary({
       </span>
     )
   }
-  const scoped = getUrgentScopedSection(p, t)
+  const scoped = weekly ? null : getUrgentScopedSection(p, t)
   // Why: a nearly spent headline needs its own reset more than a scoped flag the Detailed line repeats.
   const showScoped = scoped !== null && getUsageHealthTone(headline.window.usedPercent) !== 'urgent'
   const resetsAt = validResetAt(headline.window.resetsAt)
@@ -94,7 +98,9 @@ export function UsageRosterRowSummary({
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
-      {showScoped && scoped ? (
+      {weekly?.scoped ? (
+        <span className="text-[11px] text-muted-foreground">{weekly.label}</span>
+      ) : showScoped && scoped ? (
         <ScopedUsageFlag p={p} section={scoped} display={display} />
       ) : resetLabel ? (
         <span

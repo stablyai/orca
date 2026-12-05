@@ -5653,6 +5653,8 @@
             "gotIt": "知道了"
           },
           "UsageRosterPanel": {
+            "modelQuota": "模型额度",
+            "preferWeekly": "优先显示每周额度",
             "wslUsageNotShown": "WSL 使用量暂不显示",
             "title": "使用量",
             "openDetails": "查看使用详情",

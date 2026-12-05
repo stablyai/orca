@@ -6344,6 +6344,8 @@
             "gotIt": "知道了"
           },
           "UsageRosterPanel": {
+            "modelQuota": "模型額度",
+            "preferWeekly": "優先顯示每週額度",
             "wslUsageNotShown": "尚未顯示 WSL 用量",
             "title": "用量",
             "openDetails": "開啟用量詳細資訊",

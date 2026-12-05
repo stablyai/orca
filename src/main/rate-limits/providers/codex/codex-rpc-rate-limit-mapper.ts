@@ -2,13 +2,14 @@ import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-lim
 import {
   classifyCodexRateLimitWindows,
   CODEX_SESSION_WINDOW_MINUTES,
-  CODEX_WEEKLY_WINDOW_MINUTES,
   type CodexRateLimitWindowsSnapshot
 } from './codex-rate-limit-window-classification'
 import { mapCodexCredits } from './codex-credit-balance'
 import {
   mapCodexIndividualLimitWindow,
-  mapCodexRateLimitWindow
+  mapCodexRateLimitWindow,
+  mapCodexWeeklyWindow,
+  mapCodexWeeklyBucket
 } from './codex-rate-limit-window-mapper'
 import {
   mapRpcRateLimitResetCredits,
@@ -17,24 +18,40 @@ import {
 
 export type RpcRateLimitsResponse = {
   rateLimits?: CodexRateLimitWindowsSnapshot | null
+  rateLimitsByLimitId?: Record<string, CodexRateLimitWindowsSnapshot | null> | null
   rateLimitResetCredits?: RpcRateLimitResetCredits
 }
 
 export function mapCodexRpcRateLimits(wrapper: RpcRateLimitsResponse): ProviderRateLimits {
-  const classified = classifyCodexRateLimitWindows(wrapper?.rateLimits)
+  const legacy = wrapper?.rateLimits
+  const byId = wrapper?.rateLimitsByLimitId ?? {}
+  const scopedId = legacy?.limitId && legacy.limitId !== 'codex' ? legacy.limitId : null
+  const account = byId.codex ?? (scopedId ? null : legacy)
+  const snapshots = scopedId && legacy ? { [scopedId]: legacy, ...byId } : byId
+  const weeklyBuckets = Object.entries(snapshots).flatMap(([id, snapshot]) => {
+    if (id === 'codex' || !snapshot) {
+      return []
+    }
+    const name =
+      typeof snapshot.limitName === 'string' && snapshot.limitName.trim()
+        ? snapshot.limitName.trim()
+        : id
+    return mapCodexWeeklyBucket(name, snapshot)
+  })
+  const classified = classifyCodexRateLimitWindows(account)
   const credits = mapRpcRateLimitResetCredits(wrapper?.rateLimitResetCredits)
-  const extraUsage = mapCodexCredits(wrapper?.rateLimits?.credits)
+  const extraUsage = mapCodexCredits(account?.credits)
   const session = mapCodexRateLimitWindow(classified.session, CODEX_SESSION_WINDOW_MINUTES)
-  const weekly = mapCodexRateLimitWindow(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
+  const weekly = mapCodexWeeklyWindow(classified.weekly)
   // Why: workspace seats can report only a spend cap; like Claude's spend limit, show it only when no 5h/7d window exists.
-  const monthly =
-    session || weekly ? null : mapCodexIndividualLimitWindow(wrapper?.rateLimits?.individualLimit)
-  const planType = wrapper?.rateLimits?.planType
+  const monthly = session || weekly ? null : mapCodexIndividualLimitWindow(account?.individualLimit)
+  const planType = account?.planType
   return {
     provider: 'codex',
     session,
     weekly,
     monthly,
+    ...(weeklyBuckets.length ? { weeklyBuckets } : {}),
     ...(credits !== undefined ? { rateLimitResetCredits: credits } : {}),
     ...(extraUsage ? { extraUsage } : {}),
     ...(typeof planType === 'string' ? { planType } : {}),
