@@ -210,7 +210,7 @@ test('floating tabs keep their preferred width and share constrained space befor
     'Another long conversation title'
   )
   await panel.evaluate((element) => {
-    element.style.maxWidth = '420px'
+    element.style.maxWidth = '480px'
   })
   await expect.poll(width).toBeLessThan(singleWidth)
   await expect

@@ -27,7 +27,23 @@ async function activeTabBarRoot(page: Page): Promise<Locator> {
 
 // Unforced so Playwright waits until + is visible, stable and topmost after agent/terminal re-renders.
 export async function openNewTabMenu(page: Page, tabBar?: Locator): Promise<void> {
-  await (tabBar ?? (await activeTabBarRoot(page))).getByRole('button', { name: 'New tab' }).click()
+  const trigger = (tabBar ?? (await activeTabBarRoot(page))).getByRole('button', {
+    name: 'New tab'
+  })
+  const menu = page.getByRole('menu').first()
+  await expect
+    .poll(
+      async () => {
+        if (await menu.isVisible()) {
+          return true
+        }
+        await trigger.click()
+        await menu.waitFor({ state: 'visible', timeout: 500 }).catch(() => {})
+        return menu.isVisible()
+      },
+      { timeout: 10_000, intervals: [250, 500, 1_000] }
+    )
+    .toBe(true)
 }
 
 export async function createTerminalTabFromMenu(page: Page): Promise<string> {

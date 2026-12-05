@@ -34,7 +34,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
     resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
-    apply: (command, run) => this.applyLayoutCommand(command, run)
+    apply: (command, run) => this.applySplitWorkspaceCommand(command, run)
   })
   private ownStoreInstallationId: string | undefined
   private readonly pendingCreatedWorktrees = new Map<WorkspaceIdentity, Worktree>()
@@ -233,7 +233,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
   applyLayoutCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
   ): Promise<LayoutApplyReply> {
     const placed = this.splitWorkspaces.withOwnerPlacement(command, run)
     return (
@@ -243,7 +243,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   protected abstract applyRoutedLayoutCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
   ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {
