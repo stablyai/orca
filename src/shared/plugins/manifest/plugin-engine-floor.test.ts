@@ -109,7 +109,13 @@ describe('pluginEngineFloor for status bar meters', () => {
       version: PLUGIN_STATUS_BAR_METERS_SINCE,
       field: 'meters'
     })
-    expect(floor({ text: '5h', meters: [] })?.version).toBe(PLUGIN_STATUS_BAR_SINCE)
     expect(floor({ text: '5h' })?.version).toBe(PLUGIN_STATUS_BAR_SINCE)
+  })
+
+  it('refuses an empty meters list in a manifest, which the floor would not count', () => {
+    expect(
+      pluginStatusBarItemContributionSchema.safeParse({ id: 'usage', text: '5h', meters: [] })
+        .success
+    ).toBe(false)
   })
 })

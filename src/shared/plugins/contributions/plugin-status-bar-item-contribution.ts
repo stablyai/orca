@@ -58,25 +58,27 @@ export const pluginStatusBarItemDisplayFields = {
     .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning'])),
   tooltip: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
     .optional()
-    .meta(pluginFieldDoc('Shown on hover. Defaults to the plugin name.', SINCE)),
-  meters: lazyZodSchema(() =>
-    z
-      .array(pluginStatusBarMeterSchema)
-      .max(PLUGIN_STATUS_BAR_METER_LIMIT)
-      .optional()
-      .meta(
-        pluginFieldDoc(
-          `Bars shown after the icon and before the text, drawn like the bars of Orca usage items. Each is \`{ value, label? }\`: \`value\` from 0 (empty) to 1 (full), \`label\` names the bar for screen readers and defaults to the tooltip. At most ${PLUGIN_STATUS_BAR_METER_LIMIT}; \`[]\` removes them.`,
-          PLUGIN_STATUS_BAR_METERS_SINCE,
-          [
-            [
-              { value: 0.25, label: '5h window' },
-              { value: 0.9, label: '7d window' }
-            ]
-          ]
-        )
-      )
-  )
+    .meta(pluginFieldDoc('Shown on hover. Defaults to the plugin name.', SINCE))
+}
+
+const METERS_DOC = `Bars shown after the icon and before the text, drawn like the bars of Orca usage items. Each is \`{ value, label? }\`: \`value\` from 0 (empty) to 1 (full), \`label\` names the bar for screen readers and defaults to the tooltip. 1 to ${PLUGIN_STATUS_BAR_METER_LIMIT} in the manifest; \`statusBar.update\` also takes \`[]\`, which removes them.`
+
+// Why a manifest needs one: an older Orca refuses the key even when empty, and the engine floor
+// ignores empty lists, so an empty `meters` would slip past `engines.orca`.
+function pluginStatusBarMetersField(minimum: 0 | 1) {
+  return z
+    .array(pluginStatusBarMeterSchema)
+    .min(minimum)
+    .max(PLUGIN_STATUS_BAR_METER_LIMIT)
+    .optional()
+    .meta(
+      pluginFieldDoc(METERS_DOC, PLUGIN_STATUS_BAR_METERS_SINCE, [
+        [
+          { value: 0.25, label: '5h window' },
+          { value: 0.9, label: '7d window' }
+        ]
+      ])
+    )
 }
 
 export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
@@ -90,6 +92,7 @@ export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
         )
       ),
       ...pluginStatusBarItemDisplayFields,
+      meters: pluginStatusBarMetersField(1),
       command: pluginCommandIdSchema
         .optional()
         .meta(
@@ -116,6 +119,7 @@ export type PluginStatusBarItemContribution = z.infer<typeof pluginStatusBarItem
 export const pluginStatusBarItemPatchSchema = lazyZodSchema(() =>
   z.strictObject({
     ...pluginStatusBarItemDisplayFields,
+    meters: pluginStatusBarMetersField(0),
     visible: z.boolean().optional()
   })
 )
