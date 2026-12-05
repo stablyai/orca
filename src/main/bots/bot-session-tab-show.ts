@@ -4,15 +4,22 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
-/** Publishes `sessionId`'s tab in the bot's home, without focus unless `activate`; publishing records it visible, so it
- *  lists under the bot and comes back after a restart. */
-export function showBotSessionTab(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab'>,
+/** Publishes `sessionId`'s tab in the bot's home, without focus unless `activate`; publishing records it
+ *  visible, so it lists under the bot and comes back after a restart. A chat that is no one's tab (a
+ *  removed teammate's) is not shown. */
+export async function showBotSessionTab(
+  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
   bot: Pick<Bot, 'folderWorkspaceId' | 'agent'>,
   sessionId: string,
   { activate = false }: { activate?: boolean } = {}
 ): Promise<void> {
+  // The agent shows its own chat: the tab is for whom the chat was created.
+  const chatPerson = runtime.chatTabPersonOf(sessionId)
+  if (chatPerson === 'no-one') {
+    return
+  }
   return runtime.publishStructuredAgentSessionTab({
+    person: chatPerson,
     workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
     sessionId,
     agent: bot.agent,

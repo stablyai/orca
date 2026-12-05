@@ -59,8 +59,9 @@ export class AcpAgentTurns {
   }
 
   /** A normal end with calls still running means the agent backgrounded them; after Orca's own
-   *  cancel they were stopped, not backgrounded. In-turn tasks settle on abnormal/cancelled ends
-   *  and leave live child work on normal ends so idle sessions are never pinned busy. */
+   *  cancel they were stopped, not backgrounded. In-turn tasks settle on abnormal/cancelled ends,
+   *  transfer ownership when yielding straight to a concurrent steer, and leave live child work on
+   *  idle ends so idle sessions are never pinned busy. */
   background(turn: string, ending: AcpTurnEnding, thread: string): ProviderTimelineEvent[] {
     const join = { thread, turn }
     if (ending.stopReason !== 'end_turn' || ending.cancel !== undefined) {
@@ -71,11 +72,23 @@ export class AcpAgentTurns {
         join
       )
     }
-    this.demote(turn, ending.at)
+    const { nextTurn } = ending
+    if (nextTurn !== undefined) {
+      this.tools.transferInTurnBackgrounded(turn, nextTurn)
+    } else {
+      this.demote(turn, ending.at)
+    }
     if (!this.dialect.reactiveWakeups) {
       return []
     }
-    const { events, tasks } = this.tools.background(turn, join)
+    const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
+    const { events, tasks } = this.tools.background(
+      turn,
+      join,
+      liveInTurn
+        ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn, at: ending.at }
+        : undefined
+    )
     return [...events, ...this.backgroundTasks.translate(tasks, join)]
   }
 

@@ -120,29 +120,34 @@ function subscribe(listener: () => void): () => void {
 }
 
 // One sequential poll per bot however many surfaces follow it, so slow answers are never all superseded.
-const polls = new Map<string, { followers: number }>()
+const polls = new Map<string, { followers: number; stop: () => void }>()
 
 /** `returnUrl`: where Slack's page sends the browser back, so a landing there or focus reads at once. */
 function follow(bot: BotRef, returnUrl: string | null): () => void {
   const key = botRefKey(bot)
   let poll = polls.get(key)
   if (!poll) {
-    const started = { followers: 0 }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const started = {
+      followers: 0,
+      stop: () => {
+        clearTimeout(timer)
+        returns.stop()
+      }
+    }
     polls.set(key, started)
     const until = Date.now() + INSTALL_POLL_FOR_MS
-    let timer: ReturnType<typeof setTimeout> | undefined
     let reading = false
     let again = false
     const check = (): void => {
       // A poll stopped and restarted meanwhile is a new one; this one ends.
       if (polls.get(key) !== started) {
-        returns.stop()
         return
       }
       // Ended, so a later wait (a surface shown, Set up clicked again) starts a fresh one.
       if (Date.now() >= until) {
         polls.delete(key)
-        returns.stop()
+        started.stop()
         return
       }
       // A return during a read may postdate what that read sees, so it reads again once it ends.
@@ -154,6 +159,9 @@ function follow(bot: BotRef, returnUrl: string | null): () => void {
       reading = true
       void refreshBotSlack(bot, true).then(() => {
         reading = false
+        if (polls.get(key) !== started) {
+          return
+        }
         if (again) {
           again = false
           check()
@@ -172,6 +180,7 @@ function follow(bot: BotRef, returnUrl: string | null): () => void {
     followed.followers -= 1
     if (followed.followers === 0 && polls.get(key) === followed) {
       polls.delete(key)
+      followed.stop()
     }
   }
 }

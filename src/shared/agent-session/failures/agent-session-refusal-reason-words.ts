@@ -103,6 +103,7 @@ const REASON_WORDS = {
     // Name the agent that ended before an answer, with sending a message as the next step.
     promptOwnerEnded: { fact: 'providerExited', action: 'nothingLeft' },
     optionRejected: causeWords('optionRejected', 'retry'),
+    pickDropsApprovals: causeWords('pickDropsApprovals', 'actFirst'),
     providerStarting: AGENT_STARTING,
     goalsUnsupported: causeWords('goalsUnsupported', 'hostFinding'),
     goalsDisabled: causeWords('goalsDisabled', 'actFirst'),

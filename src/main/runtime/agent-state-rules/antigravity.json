@@ -92,7 +92,176 @@
             ]
           },
           { "regex": "^─{8,}$" },
-          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          { "regex": "^─{8,}$" },
+          { "regex": "^\\? for shortcuts", "ignoreCase": true }
+        ],
+        "endsWithinBottom": 4
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
+      "id": "composer_ready_wrapped_mode_hint",
+      "why": "Narrow split panes (down to 20 cols) wrap agy's official `> <mode> mode: ... (shift+tab to cycle)` placeholder onto 2 to 5 rows between the composer rules (including 20-col `> request-review` wrapping before `mode:`). Require a known Antigravity mode prefix, non-caret continuation rows ending with `(shift+tab to cycle)` or a `...to cycle)` split suffix, and `? for shortcuts` via `endsWithinBottom: 4` so wrapped user drafts never match.",
+      "priority": 495,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "none": [
+              {
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          { "regex": "^─{8,}$" },
+          {
+            "regex": "^>\\s+(?:(?:auto|accept-edits|plan|request-review|best-of-n)\\s+mode:(?:\\s|$)|request-review(?:\\s+mode?)?$)",
+            "ignoreCase": true
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+            }
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+            }
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+            }
+          },
+          {
+            "all": [
+              {
+                "regex": "(?:\\(shift\\+tab to cycle|^(?:(?:shift\\+tab|hift\\+tab|ift\\+tab|ft\\+tab|t\\+tab|\\+tab|tab|ab|b) )?to cycle)\\)$",
+                "ignoreCase": true
+              }
+            ],
+            "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+          },
+          { "regex": "^─{8,}$" },
+          { "regex": "^\\? for shortcuts", "ignoreCase": true }
+        ],
+        "endsWithinBottom": 4
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
+      "id": "composer_ready_wrapped_mode_hint_split_cycle",
+      "why": "Handles 3 to 5 wrapped rows where `(shift+tab to cycle)` splits after `(shift+tab` (e.g. `(shift+tab to` / `cycle)` or `(shift+tab to cyc` / `le)`), verifying `(shift+tab...` on the penultimate row so free-text drafts ending in `)` never match.",
+      "priority": 494,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "none": [
+              {
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          { "regex": "^─{8,}$" },
+          {
+            "regex": "^>\\s+(?:(?:auto|accept-edits|plan|request-review|best-of-n)\\s+mode:(?:\\s|$)|request-review(?:\\s+mode?)?$)",
+            "ignoreCase": true
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+            }
+          },
+          {
+            "optional": {
+              "all": [{ "regex": "\\S" }],
+              "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+            }
+          },
+          {
+            "all": [
+              {
+                "regex": "\\(shift\\+tab(?: t| to| to c| to cy| to cyc| to cycl| to cycle)?$",
+                "ignoreCase": true
+              }
+            ],
+            "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+          },
+          {
+            "all": [{ "regex": "^(?:o cycle|cycle|ycle|cle|le|e)?\\)$", "ignoreCase": true }],
+            "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+          },
+          { "regex": "^─{8,}$" },
+          { "regex": "^\\? for shortcuts", "ignoreCase": true }
+        ],
+        "endsWithinBottom": 4
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    },
+    {
+      "id": "composer_ready_wrapped_mode_hint_split_cycle_2row",
+      "why": "Handles 2 wrapped rows where the first row itself carries the `(shift+tab...` prefix before splitting `cycle)` onto the second row (e.g. 60-col `> Accept-edits mode: ... (shift+tab to` / `cycle)`).",
+      "priority": 493,
+      "when": {
+        "region": "screen",
+        "rows": [
+          {
+            "none": [
+              {
+                "regex": "^(?:[┃│║|]\\s*)?(?:press\\s+)?(?:enter\\/)?esc to dismiss(?:\\s*[┃│║|])?$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          { "regex": "^─{8,}$" },
+          {
+            "all": [
+              {
+                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|best-of-n)\\s+mode:(?:\\s|$)",
+                "ignoreCase": true
+              },
+              {
+                "regex": "\\(shift\\+tab(?: t| to| to c| to cy| to cyc| to cycl| to cycle)?$",
+                "ignoreCase": true
+              }
+            ]
+          },
+          {
+            "all": [{ "regex": "^(?:o cycle|cycle|ycle|cle|le|e)?\\)$", "ignoreCase": true }],
+            "none": [{ "regex": "^─{8,}$" }, { "regex": "^>(?:$|\\s)" }]
+          },
           { "regex": "^─{8,}$" },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
         ],
@@ -116,7 +285,31 @@
             ]
           },
           { "regex": "^─{8,}$" },
-          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
@@ -147,7 +340,31 @@
             ]
           },
           { "regex": "^─{8,}$" },
-          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           { "optional": { "regex": "^↑\\s+\\d+\\s+more$" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
@@ -179,7 +396,31 @@
             ]
           },
           { "regex": "^─{8,}$" },
-          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           {
             "optional": {

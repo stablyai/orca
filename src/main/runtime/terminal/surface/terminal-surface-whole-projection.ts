@@ -2,9 +2,9 @@
 
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
+  parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
@@ -28,9 +28,9 @@ export type WholePartitionSurfaces = {
 }
 
 export function projectWholePartitionSurfaces(
-  hostIds: readonly ExecutionHostId[],
+  hostIds: readonly WorkspaceSessionPartitionId[],
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
-  routes: ReadonlyMap<string, ExecutionHostId | null>,
+  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
   generatedTitlesEnabled: boolean
 ): WholePartitionSurfaces {
   const partitions: LoadedWorkspaceLayoutRead[] = []

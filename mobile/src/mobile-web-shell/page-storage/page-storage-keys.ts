@@ -37,7 +37,9 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   /** The composer meter's window, display and position, so an open chat follows Settings. */
   'orca:composerUsageWindow',
   'orca:composerUsageDisplay',
-  'orca:composerUsagePosition'
+  'orca:composerUsagePosition',
+  /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
+  'orca:terminal-input-history'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -70,7 +72,11 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** The New Tab sheet's Chat or CLI pick. */
   'orca:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
-  'orca:usagePercentageDisplay'
+  'orca:usagePercentageDisplay',
+  /** Dictation and sent chat messages, for the terminal toolbar's History. */
+  'orca:terminal-input-history',
+  /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
+  'orca:terminal-direction-pad'
 ] as const
 
 /**
@@ -87,7 +93,9 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalFontStyle',
   'orca:nativeChatText',
   'orca:newAgentSurface',
-  'orca:usagePercentageDisplay'
+  'orca:usagePercentageDisplay',
+  'orca:terminal-input-history',
+  'orca:terminal-direction-pad'
 ] as const
 
 /** Whether a page that declared `storageKeys` (null: declared nothing) reads this key in `init`. */

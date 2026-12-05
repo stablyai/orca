@@ -73,6 +73,8 @@ export async function scanFileRegionsBackwardAsync<T>(
     handle = await open(filePath, REGULAR_FILE_OPEN_FLAGS)
     const stat = await handle.stat()
     if (!stat.isFile()) {
+      // A directory or FIFO opens but isn't a readable transcript: a failed scan, not an empty one.
+      onError?.()
       return undefined
     }
     const size = stat.size
