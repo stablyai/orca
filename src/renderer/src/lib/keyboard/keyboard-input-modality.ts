@@ -7,19 +7,30 @@ let inputSinceLastFocus = false
 let windowBlurredSinceLastFocus = false
 let scriptFocusDepth = 0
 let stopTracking: (() => void) | null = null
+let keyboardFocusMarked = false
+
+// Why: CSS :focus-visible also matches rows a pointer-opened menu focuses on hover; this marks real keyboard use.
+function setModality(next: FocusModality): void {
+  modality = next
+  const keyboard = next !== 'pointer'
+  if (keyboard !== keyboardFocusMarked) {
+    keyboardFocusMarked = keyboard
+    document.documentElement.toggleAttribute('data-keyboard-focus', keyboard)
+  }
+}
 
 function onKeyDown(event: KeyboardEvent): void {
   inputSinceLastFocus = true
   lastPointerWasTouch = false
   // Shortcuts like Cmd+, are commands, not keyboard navigation.
   if (!event.metaKey && !event.ctrlKey && !event.altKey) {
-    modality = 'keyboard'
+    setModality('keyboard')
   }
 }
 
 function onPointerDown(event: MouseEvent): void {
   inputSinceLastFocus = true
-  modality = 'pointer'
+  setModality('pointer')
   // The mousedown a tap emulates after its pointerdown carries no pointer type; keep the tap's.
   if ('pointerType' in event) {
     lastPointerWasTouch = event.pointerType === 'touch'
@@ -37,7 +48,7 @@ function onPointerUp(): void {
 function onFocusIn(): void {
   // Focus with no input, not moved by our own scripts, and not the window regaining focus came from assistive tech.
   if (!inputSinceLastFocus && !windowBlurredSinceLastFocus && scriptFocusDepth === 0) {
-    modality = 'virtual'
+    setModality('virtual')
   }
   inputSinceLastFocus = false
   windowBlurredSinceLastFocus = false
@@ -78,6 +89,8 @@ function startTracking(target: Window & typeof globalThis): () => void {
     target.removeEventListener('pointercancel', onPointerUp, true)
     target.removeEventListener('focusin', onFocusIn, true)
     target.removeEventListener('blur', onWindowBlur, true)
+    keyboardFocusMarked = false
+    target.document.documentElement.removeAttribute('data-keyboard-focus')
     if (prototype.focus === trackedFocus) {
       prototype.focus = nativeFocus
     }

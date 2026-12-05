@@ -1,8 +1,12 @@
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem
+} from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -79,8 +83,8 @@ export function UsageRow({
         </span>
         {!hasUsage ? (
           <>
-            {/* Why wrap: the chip shows only an alert, so this row is where the message is read. */}
-            <span className="min-w-0 text-[11px] break-words text-muted-foreground">
+            {/* Why one line: a long host would grow the row; the info note carries the full text. */}
+            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
               {state.statusLabel}
             </span>
             {state.note ? (
@@ -131,6 +135,96 @@ export function UsageRow({
         <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
       ) : null}
     </div>
+  )
+}
+
+/** Detailed/Compact as menu radio items, so the menu's arrow keys reach them and Enter or Space picks one. */
+function UsageModeSegments({
+  value,
+  onChange
+}: {
+  value: StatusBarUsageMode
+  onChange: (mode: StatusBarUsageMode) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const options: { value: StatusBarUsageMode; label: string; tooltip: string }[] = [
+    {
+      value: 'verbose',
+      label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
+      tooltip: t(
+        'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
+        'Full usage with bars, labels, and percentages'
+      )
+    },
+    {
+      value: 'compact',
+      label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
+      tooltip: t(
+        'auto.components.status.bar.UsageRosterPanel.compactTooltip',
+        'Condensed usage: one summary per provider'
+      )
+    }
+  ]
+  return (
+    <div className="flex w-full items-center rounded-md border border-border bg-background/50 p-0.5">
+      <DropdownMenuRadioGroup
+        value={value}
+        onValueChange={(next) => {
+          const mode = options.find((option) => option.value === next)?.value
+          if (mode) {
+            onChange(mode)
+          }
+        }}
+        aria-label={t(
+          'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
+          'Usage footer detail'
+        )}
+        className="flex w-full items-center"
+      >
+        {options.map((option) => (
+          <Tooltip key={option.value}>
+            <TooltipTrigger asChild>
+              <DropdownMenuRadioItem
+                variant="segment"
+                value={option.value}
+                // Why: keep the menu open so the new density shows right away.
+                onSelect={(event) => event.preventDefault()}
+              >
+                {option.label}
+              </DropdownMenuRadioItem>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {option.tooltip}
+            </TooltipContent>
+          </Tooltip>
+        ))}
+      </DropdownMenuRadioGroup>
+    </div>
+  )
+}
+
+function UsageFooterItem({
+  disabled,
+  onSelect,
+  children
+}: {
+  disabled: boolean
+  onSelect: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <DropdownMenuItem
+      asChild
+      variant="flush"
+      disabled={disabled}
+      onSelect={onSelect}
+      className="justify-between text-left"
+    >
+      <button type="button">
+        {children}
+        <ChevronRight size={14} className="text-muted-foreground" />
+      </button>
+    </DropdownMenuItem>
   )
 }
 
@@ -200,7 +294,7 @@ export function UsageRosterPanel({
             }}
             disabled={!actionsAvailable}
             aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
-            className="size-5 justify-center p-0"
+            variant="icon"
           >
             <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
           </DropdownMenuItem>
@@ -209,34 +303,7 @@ export function UsageRosterPanel({
       </div>
       {/* Keep the density picker in the popover so both usage modes are discoverable. */}
       <div className="px-3.5 pb-2.5">
-        <SettingsSegmentedControl<StatusBarUsageMode>
-          value={statusBarUsageMode}
-          onChange={onStatusBarUsageModeChange}
-          ariaLabel={t(
-            'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
-            'Usage footer detail'
-          )}
-          size="sm"
-          equalWidth
-          options={[
-            {
-              value: 'verbose',
-              label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
-                'Full usage with bars, labels, and percentages'
-              )
-            },
-            {
-              value: 'compact',
-              label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.compactTooltip',
-                'Condensed usage: one summary per provider'
-              )
-            }
-          ]}
-        />
+        <UsageModeSegments value={statusBarUsageMode} onChange={onStatusBarUsageModeChange} />
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
@@ -284,22 +351,12 @@ export function UsageRosterPanel({
         )
       })}
       <div className="border-t border-border/70" />
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onUsageDetails}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
+      <UsageFooterItem disabled={!actionsAvailable} onSelect={onUsageDetails}>
         {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details & history')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onManageAccounts}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
+      </UsageFooterItem>
+      <UsageFooterItem disabled={!actionsAvailable} onSelect={onManageAccounts}>
         {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
+      </UsageFooterItem>
     </div>
   )
 }
