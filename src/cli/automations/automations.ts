@@ -204,7 +204,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const precheckFlags = readPrecheckFlags(flags)
     const updates = {
       name: getOptionalStringFlag(flags, 'name'),
-      prompt: getOptionalPromptFlag(flags),
+      prompt: await getOptionalPromptFlag(flags, cwd),
       agentId: getOptionalProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),

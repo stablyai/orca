@@ -10,6 +10,7 @@ import { canonicalAutomationSchedule } from '../../shared/automations/scheduling
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import { readTextOrFileFlag } from '../arguments/command-body-input'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
@@ -70,9 +71,9 @@ function getOptionalDayFlag(flags: Map<string, string | boolean>): number | unde
   return day
 }
 
-function requirePromptText(prompt: string): string {
+function requirePromptText(prompt: string, flag = '--prompt'): string {
   if (!prompt.trim()) {
-    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
+    throw new RuntimeClientError('invalid_argument', `${flag} requires non-whitespace text`)
   }
   return prompt
 }
@@ -81,7 +82,14 @@ export function getPromptFlag(flags: Map<string, string | boolean>): string {
   return requirePromptText(getRequiredStringFlag(flags, 'prompt'))
 }
 
-export function getOptionalPromptFlag(flags: Map<string, string | boolean>): string | undefined {
+export async function getOptionalPromptFlag(
+  flags: Map<string, string | boolean>,
+  cwd: string
+): Promise<string | undefined> {
+  if (flags.has('prompt-file')) {
+    const prompt = await readTextOrFileFlag(flags, cwd, 'prompt', true)
+    return requirePromptText(prompt ?? '', '--prompt-file')
+  }
   const prompt = getOptionalStringFlag(flags, 'prompt')
   return prompt === undefined ? undefined : requirePromptText(prompt)
 }
