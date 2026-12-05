@@ -5685,7 +5685,8 @@
       "trustFailed": "No se pudo marcar el script de configuración como de confianza."
     },
     "worktreeCreateRetry": {
-      "createFailed": "No se pudo crear el espacio de trabajo"
+      "createFailed": "No se pudo crear el espacio de trabajo",
+      "hostBusy": "Este host está ocupado. Vuelve a intentarlo en breve."
     },
     "jiraConnect": {
       "title": "Conectar Jira",

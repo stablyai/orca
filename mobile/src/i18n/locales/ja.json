@@ -5515,7 +5515,8 @@
       "trustFailed": "セットアップスクリプトの信頼設定に失敗しました。"
     },
     "worktreeCreateRetry": {
-      "createFailed": "ワークスペースの作成に失敗しました"
+      "createFailed": "ワークスペースの作成に失敗しました",
+      "hostBusy": "このホストは混み合っています。しばらくしてから、もう一度お試しください。"
     },
     "jiraConnect": {
       "title": "Jira を接続",

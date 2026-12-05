@@ -2655,9 +2655,6 @@
           "c6cf133786": "Dieser Arbeitsbereich ist nicht mehr verfügbar.",
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
-          "78e08cd877": "Git konnte den Branch „{{value0}}“ nicht sicher löschen. Orca hat ihn daher beibehalten, um den Verlust lokaler Commits zu vermeiden.",
-          "3b57982bf6": "Git konnte den Branch „{{value0}}“ nach dem Löschen des Arbeitsbereichs „{{value1}}“ nicht sicher löschen. Orca hat ihn daher beibehalten, um den Verlust lokaler Commits zu vermeiden.",
-          "81f13f48d2": "Git konnte den Branch „{{value0}}“ nach dem Löschen des Worktrees „{{value1}}“ nicht sicher löschen. Orca hat ihn daher beibehalten, um den Verlust lokaler Commits zu vermeiden.",
           "runtimeScopeForbiddenTitle": "Diese Verbindung bietet eingeschränkten (mobilen) Zugriff",
           "runtimeScopeForbiddenDescription": "Arbeitsbereiche sind bei einer Kopplung mit mobilem Zugriff nicht verfügbar. Über den Browser-Zugriffslink unter Einstellungen → Laufzeitumgebungen → Diesen Orca-Server freigeben erneut verbinden.",
           "a17f4d2e93": "Dieser Arbeitsbereich konnte nicht aktualisiert werden.",
@@ -10833,7 +10830,6 @@
           "30255b39dc": "Aufgabenanbieter"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Stärke der Trennlinie zwischen Bereichen.",
           "db632cb50e": "Deckkraft der derzeit inaktiven Bereiche.",
           "04cdf85dec": "Deckkraft des Terminal-Cursors.",
           "2de6b5a699": "Verwendet die blinkende Variante der ausgewählten Cursor-Form.",
@@ -10858,7 +10854,6 @@
           "4adb9364f4": "Cursor-Form",
           "4d8b35c479": "Deckkraft inaktiver Bereiche",
           "55c3f22e7c": "Cursor-Deckkraft",
-          "835aad4f9d": "Trennlinienstärke",
           "e4cccb139e": "Schriftligaturen",
           "0f6515bf50": "Terminal-Bereiche",
           "d9c0df9673": "Zeilenhöhe",
@@ -10981,32 +10976,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Vorschau des Designs {{value0}} anzeigen",
-          "2c248fcc27": "Designvorschau anzeigen",
-          "f8931d407d": "Bereichstrennlinie in der Vorschau anzeigen",
-          "50419052fe": "Bereichstrennlinie"
+          "2c248fcc27": "Designvorschau anzeigen"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Legt die Trennlinie zwischen Bereichen im hellen Modus fest.",
           "d56af60e6f": "Das Design für den hellen Modus von Orca auswählen.",
-          "cbe56a0f79": "Legt die Trennlinie zwischen Bereichen im dunklen Modus fest.",
           "7add204bd5": "Das Terminal-Design für den dunklen Modus auswählen.",
           "target_aria": "Designmodus des Terminals",
           "target_dark": "Dunkel",
           "target_light": "Hell",
           "match_dark_mode": "An dunklen Modus angleichen",
-          "match_dark_mode_description": "Terminal-Design und Trennlinienfarbe des dunklen Modus auch im hellen Modus verwenden.",
           "light_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im hellen Modus.",
           "dark_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im dunklen Modus.",
           "3ebb499929": "Vorschau des dunklen Modus",
-          "43afde3df7": "Trennlinienfarbe im hellen Modus",
           "2a11e028ff": "Vorschau des hellen Modus",
           "a39d64fe4a": "Terminal-Designs",
           "2318e07c68": "Designmodus",
-          "3a05b51211": "Trennlinienfarbe im dunklen Modus",
           "3d91303d0d": "Helles Design",
           "44a006ab99": "Dunkles Design",
           "deleted_imported_theme": "„{{value0}}“ gelöscht",
-          "undo": "Rückgängig"
+          "undo": "Rückgängig",
+          "match_dark_mode_theme_description": "Terminal-Design des dunklen Modus auch im hellen Modus verwenden."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI-Farbe Magenta",
@@ -12753,15 +12742,12 @@
             "rows": "Zeilen",
             "f7d56b6281": "Gespeicherte Zeilen im Desktop-Terminal.",
             "411229c636": "hell",
-            "781f49d942": "Trennlinie",
-            "77d9f9cd55": "Legt die Trennlinie zwischen Bereichen im hellen Modus fest.",
             "7718d70356": "Vorschau",
             "1dee533bd9": "Das Design für den hellen Modus von Orca auswählen.",
             "da864e6cec": "Heller Modus",
             "f268092ee3": "Der helle Modus kann ein eigenes Terminal-Design verwenden.",
             "match_dark_mode_title": "Dunklen Modus übernehmen",
             "f785374072": "dunkel",
-            "9c32726f47": "Legt die Trennlinie zwischen Bereichen im dunklen Modus fest.",
             "13f6310dd3": "Das Terminal-Design für den dunklen Modus auswählen.",
             "f036794286": "aktiv",
             "846a7a1204": "Bereich",
@@ -12769,8 +12755,6 @@
             "b5116e7b12": "Folgt",
             "f5d1e3d472": "Fokus",
             "17cc3ea102": "Ein Terminal-Bereich wird beim Darüberfahren mit der Maus ohne Klick aktiviert. Entspricht der Ghostty-Einstellung focus-follows-mouse. Auswahl und Fensterwechsel bleiben sicher.",
-            "f637a7dee9": "Stärke",
-            "e58d4040d0": "Stärke der Trennlinie zwischen Bereichen.",
             "6c4c85ba43": "Abdunklung",
             "18dd5026c6": "Deckkraft der derzeit inaktiven Bereiche.",
             "d4f7d1ce5c": "Deckkraft des Terminal-Cursors.",
@@ -12874,13 +12858,10 @@
             "6e795fc619": "Deckkraft inaktiver Bereiche",
             "bf8746544c": "Sitzungen verwalten",
             "1b00063795": "Vor dem Schließen laufender Terminals nachfragen",
-            "9ae234eae2": "Trennlinienstärke",
-            "88f3d1cec0": "Trennlinienfarbe im dunklen Modus",
             "e4d3288a81": "Helles Design",
             "3fdccf0277": "Vertikaler Innenabstand",
             "651c993c32": "Schriftfamilie",
             "64f6b4fdf6": "Fokus folgt der Maus",
-            "18a9f63aff": "Trennlinienfarbe im hellen Modus",
             "kitty_import": "Aus Kitty importieren",
             "kitty_import_description": "Einmaliger Import unterstützter Einstellungen aus kitty.conf."
           },
@@ -16998,7 +16979,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS-Option-Taste",
           "6c51398942": "Maus",
-          "8ca01945f2": "Trennlinien",
           "b3a99a2d29": "Fenster",
           "86c0f1caa2": "Innenabstand",
           "06a24f4f2d": "Farben",
@@ -23476,7 +23456,9 @@
           "multipleErrorsCount_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsCount_other": "{{count}} Repositorys konnten nicht geprüft werden ({{names}}). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "readyCount_one": "{{count}} Arbeitsbereich gefunden.",
-          "readyCount_other": "{{count}} Arbeitsbereiche gefunden."
+          "readyCount_other": "{{count}} Arbeitsbereiche gefunden.",
+          "pairedServerDisconnected": "Der gekoppelte Orca-Server ist getrennt.",
+          "pairedScanStreamClosed": "Stream der Suche nach zu bereinigenden Arbeitsbereichen geschlossen"
         },
         "relativeTime": {
           "never": "Nie",
@@ -25440,6 +25422,8 @@
       "transcriptTooLarge": "Eine Unterhaltung mit {{label}} ist zu groß, um im Sitzungsverlauf geladen zu werden. Stattdessen direkt in {{label}} fortsetzen, falls möglich.",
       "openCodeScannerUnavailable": "Der OpenCode-Verlauf wurde übersprungen, weil der Hintergrundscanner nicht starten konnte; die App reagiert weiterhin.",
       "openCodeScanIncomplete": "Der Scan des OpenCode-Verlaufs wurde nicht abgeschlossen: {{detail}}",
+      "orcaJournalScannerUnavailable": "Der Orca-Chatverlauf wurde übersprungen, weil sein Scanner nicht starten konnte.",
+      "orcaJournalScanIncomplete": "Der Scan des Orca-Chatverlaufs wurde nicht abgeschlossen: {{detail}}",
       "openCodeWslReaderPreparing": "Das SQLite-Leseprogramm für WSL wird vorbereitet. Nach Abschluss der Einrichtung Vault aktualisieren.",
       "openCodeWslReaderNotPrepared": "Das SQLite-Leseprogramm für WSL ist nicht vorbereitet. Zum Wiederholen Vault aktualisieren.",
       "openCodeDatabaseBusy": "{{label}} schreibt gerade in {{name}}, daher wurde der Verlauf übersprungen. Er wird bei der nächsten Aktualisierung erneut gelesen.",
@@ -27990,7 +27974,7 @@
       "emptySubtitle": "Frag {{name}} alles Mögliche. Der Bot merkt sich das Wichtige über Chats hinweg.",
       "nothingToReport": "Nichts zu melden",
       "mentionPaused": "Pausiert",
-      "mentionPlaceholder": "Frag etwas, @ oder /",
+      "mentionPlaceholder": "Frag, was du möchtest, @ oder /",
       "mentionLabel": "Erwähnter Bot: {{name}}",
       "mentionMissing": "Dieser Bot existiert nicht mehr; diese Nachricht erreicht ihn nicht",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -31247,6 +31231,8 @@
     "caughtUpDetail": "Agenten, die auf dich warten, Bots mit Aufgaben für dich und abgeschlossene Arbeit erscheinen hier. Laufende Agenten bleiben auf ihren Arbeitsbereichskarten.",
     "itemNeedsYou": "Braucht dich",
     "accessContextExpires": "Zugriffsanfrage · {{source}} · Läuft ab in {{left}}",
-    "toDo": "Offen"
+    "toDo": "Offen",
+    "rowCount_one": "{{count}} Eintrag",
+    "rowCount_other": "{{count}} Einträge"
   }
 }

@@ -11,8 +11,7 @@ import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesy
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
 import {
   installElectronHeavyWorkerHost,
-  installElectronJournalReaderHost,
-  installElectronWorktreeCatalogHost
+  installElectronJournalReaderHost
 } from './electron-utility-worker-hosts'
 import { setApiKeyAgentDepsLoader } from '../api-keys/api-key-agent-host'
 
@@ -38,5 +37,4 @@ export function installElectronNativeServices(): void {
   )
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()
-  installElectronWorktreeCatalogHost()
 }
