@@ -75,9 +75,6 @@ jobs:
           ## ELI5
           Refresh the README downloads badge with the current release download count.
 
-          ## Visual Proof
-          N/A — generated badge count only; no application UI change.
-
           ## Testing
           Generated from published release assets by the README Downloads Badge workflow.
 

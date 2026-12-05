@@ -18,12 +18,6 @@ _If you do not have one and are an outside contributor, your PR **will** be igno
 
 Fixes #
 
-## Visual Proof
-
-<!-- REQUIRED for UI / behavior changes. Please attach a BEFORE and AFTER that can easily be tabbed/switched. Use videos for when appropriate over screenshots -->
-<!-- If there is truly no visual or interaction change, write exactly: `N/A` and briefly say why. -->
-<!-- For attachments NEVER add directly to the PR files (do not commit to files), use `gh image` extension or drag + drop (works for any attachment) -->
-
 ## Testing
 
 <!-- How did you verify this? Steps a reviewer can follow. Which platforms did you actually test (macOS / Linux / Windows / SSH)? -->
@@ -71,7 +65,6 @@ Ensure no issues in: Security, Cross-platform support (Linux, Windows, Mac), Rem
 - [ ] This PR is small and focused
 - [ ] I explained what changed and why (ELI5, the user-facing before/after, the mechanism, and why over the alternatives)
 - [ ] I stated the risk: what could break, for whom, and how to back it out
-- [ ] Before/after screenshots or videos attached for UI changes, or `N/A` with reason
 - [ ] Self-reviewed for correctness, security, and performance
 - [ ] Cross-platform, SSH/remote, and path/shortcut impact considered (or N/A)
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass (or CI will cover; local preferred)
