@@ -28,6 +28,36 @@ export function getLifecycleGroupRecipientError(type: DispatchMutationMessageTyp
   return `${type} messages belong to one exact Dispatch and cannot target a group address.`
 }
 
+export const INTERRUPT_UNAVAILABLE = 'not available for this agent (delivered as normal mail)'
+
+export type SendInterruptStatus =
+  | 'stopped current turn'
+  | 'stop requested'
+  | typeof INTERRUPT_UNAVAILABLE
+
+export function sendInterruptArgumentError(params: {
+  type?: string
+  to?: string
+  on?: string
+  onClient?: string
+}): string | undefined {
+  if (isDispatchMutationMessageType(params.type)) {
+    return `--interrupt cannot be used with --type ${params.type}.`
+  }
+  if (params.on !== undefined || params.onClient !== undefined) {
+    return '--interrupt targets a worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.'
+  }
+  if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
+    return '--interrupt requires --to dispatch:<id>.'
+  }
+  return undefined
+}
+
+export const WORKER_DONE_BLANK_BODY_ERROR =
+  'worker_done body is empty, so nothing was sent. Pass the completion summary with --body or --body-file.'
+
+export const SEND_FOR_QUESTION_EMPTY_ERROR = '--for needs a message id.'
+
 export const CheckParams = lazyZodSchema(() =>
   z
     .object({
@@ -152,6 +182,13 @@ export const DispatchShowParams = lazyZodSchema(() =>
     task: OptionalString,
     preamble: OptionalBoolean,
     from: OptionalString,
+    devMode: OptionalBoolean
+  })
+)
+
+export const BriefParams = lazyZodSchema(() =>
+  z.object({
+    dispatch: requiredString('Missing --dispatch'),
     devMode: OptionalBoolean
   })
 )

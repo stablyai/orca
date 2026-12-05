@@ -206,6 +206,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
     elicitation: { form: {} },
     _meta: { [OPENCODE_CHILD_SESSION_CAPABILITY]: true }
   },
+  // The ACP server validates the variant itself.
+  chatModelSplitsVariant: true,
   childSessionStop: {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },

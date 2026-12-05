@@ -135,5 +135,14 @@ export function programStatusHookYieldEndsAt(
   ) {
     return Infinity
   }
+  // agy has no PermissionRequest hook, so OSC 7501 blocked:permission/question is its only wait signal while PreToolUse holds it working.
+  if (
+    previous.payload.agentType === 'antigravity' &&
+    sameAgent &&
+    previous.payload.state === 'working' &&
+    payload.state === 'waiting'
+  ) {
+    return undefined
+  }
   return previous.receivedAt + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS
 }

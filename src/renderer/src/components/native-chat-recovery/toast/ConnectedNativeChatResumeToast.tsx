@@ -124,7 +124,9 @@ export function ConnectedNativeChatResumeToast({
     <div
       ref={root}
       // Unstyled toasts aren't given the toaster's width; fill it rather than shrink to the text.
-      className="w-[var(--width,100%)] max-w-full"
+      // At sonner's own max-width:600px breakpoint every toast row is sized to the window instead, so
+      // fill that row to keep both edges in line with the standard toasts stacked beside it.
+      className="w-[var(--width,100%)] max-w-full [@media(max-width:600px)]:w-full"
     >
       {view.rows.length > 0 && (
         <NativeChatResumeToast

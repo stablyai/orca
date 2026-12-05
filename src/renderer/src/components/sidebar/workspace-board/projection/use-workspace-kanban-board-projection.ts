@@ -1,5 +1,9 @@
 import { useLayoutEffect, useMemo } from 'react'
-import type { useAppStore } from '@/store'
+import { useAppStore } from '@/store'
+import {
+  NO_ACTIVITY_STAMPS,
+  withWorkspaceActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useVisibleWorkspaceKanbanWorktreeIds } from '../surface/use-visible-workspace-kanban-worktree-ids'
 import { groupWorkspaceKanbanWorktrees } from './workspace-kanban-worktree-groups'
 import { buildWorkspaceKanbanLaneViews } from '../search/workspace-kanban-search'
@@ -27,22 +31,29 @@ export function useWorkspaceKanbanBoardProjection(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
 }) {
   const visibleWorktreeIds = useVisibleWorkspaceKanbanWorktreeIds({
-    allWorktrees: args.allWorktrees,
     repoMap: args.repoMap
   })
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
   )
+  // Why worktree stamps only, outside Manual: the board shows no folders and Manual reads no activity.
+  const worktreeActivityStamps = useAppStore((s) =>
+    args.sortBy === 'manual' ? NO_ACTIVITY_STAMPS : s.worktreeActivityStamps
+  )
   const worktreesByStatus = useMemo(
     () =>
       groupWorkspaceKanbanWorktrees({
-        worktrees: args.allWorktrees,
+        worktrees: withWorkspaceActivityStamps(args.allWorktrees, {
+          worktreeActivityStamps,
+          folderActivityStamps: NO_ACTIVITY_STAMPS
+        }),
         visibleWorktreeIds,
         workspaceStatuses: args.workspaceStatuses,
         sortBy: args.sortBy,
         childrenByParentIdentity
       }),
     [
+      worktreeActivityStamps,
       args.allWorktrees,
       args.sortBy,
       args.workspaceStatuses,

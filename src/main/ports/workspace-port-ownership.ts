@@ -1,5 +1,4 @@
 import path from 'node:path'
-import type { Store } from '../persistence/loading-store/store'
 import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type {
@@ -8,16 +7,22 @@ import type {
   WorkspacePortProbe,
   WorkspacePortScanResult
 } from '../../shared/workspace/ports/workspace-ports'
+import { normalizeWorkspacePortProbes } from './local-workspace-port-attribution'
 import { scanWorkspacePorts } from './local-workspace-port-scanner'
 import type { WorkspacePortScanOptions } from './local-workspace-port-scan-state'
+import {
+  getCachedStoreWorkspacePortProbeSnapshot,
+  type PortProbeStore,
+  type WorkspacePortProbeSnapshot
+} from './workspace-port-probe-cache'
 
 export type WorkspacePortProbeInput = WorkspacePortProbe & {
   /** True only when this host itself runs the workspace. */
   runsHere: boolean
 }
 
-export function getStoreWorkspacePortProbes(
-  store: Pick<Store, 'getRepos' | 'getAllWorktreeMeta'>,
+function buildStoreWorkspacePortProbes(
+  store: PortProbeStore,
   repoId?: string
 ): WorkspacePortProbe[] {
   const repos = store.getRepos()
@@ -55,6 +60,29 @@ export function getStoreWorkspacePortProbes(
     })
   }
   return probes
+}
+
+export function getCachedStoreWorkspacePortProbes(
+  store: PortProbeStore,
+  repoId?: string
+): WorkspacePortProbeSnapshot {
+  return getCachedStoreWorkspacePortProbeSnapshot(
+    store,
+    repoId,
+    buildStoreWorkspacePortProbes,
+    normalizeWorkspacePortProbes
+  )
+}
+
+export function getStoreWorkspacePortProbes(
+  store: PortProbeStore,
+  repoId?: string
+): readonly WorkspacePortProbe[] {
+  return getCachedStoreWorkspacePortProbes(store, repoId).probes
+}
+
+export function hasStoreWorkspacePortProbe(store: PortProbeStore, worktreeId: string): boolean {
+  return getCachedStoreWorkspacePortProbes(store).worktreeIds.has(worktreeId)
 }
 
 export function filterWorkspacePortProbes(
@@ -121,5 +149,5 @@ export async function scanWorkspacePortProbes(
   worktrees: readonly WorkspacePortProbe[],
   options?: WorkspacePortScanOptions
 ): Promise<WorkspacePortScanResult> {
-  return scanWorkspacePorts([...worktrees], undefined, options)
+  return scanWorkspacePorts(worktrees, undefined, options)
 }

@@ -1,6 +1,10 @@
 // Shared host/command/plan notice presentation: desktop translates the copy; mobile renders it directly.
 
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
+import {
+  readAgentAccountSwitchFrame,
+  type AgentAccountSwitchNotice
+} from './agent-account-switch-notice'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import {
   isAgentSessionHostStatusPresentation,
@@ -8,8 +12,15 @@ import {
 } from '../../../agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../pending-sends/native-chat-stopped-before-start'
+import { LOOK_AROUND_OFF_NOTE_PRESENTATION } from '../../../bots/bot-look-around-off-note'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
+import type { AgentSessionCompactionTokens } from '../../../agent-session/conversation-context/agent-session-compaction'
+import {
+  readWholeAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../agent-session/failures/agent-session-failure'
 import {
   readCodexAutoReviewDenialFrame,
   type CodexAutoReviewDenial
@@ -17,6 +28,7 @@ import {
 
 export const NATIVE_CHAT_NOTICE_COPY = {
   compaction: 'Context compacted',
+  idleCompaction: 'Context compacted while idle',
   contextCleared: 'Context cleared',
   forkedFrom: 'Forked from',
   forkedFromUnknown: 'Forked from another chat',
@@ -27,7 +39,9 @@ export type NativeChatNoticeTone = 'warning' | 'error' | 'notice'
 
 export type NativeChatNoticeLook =
   /** A rule across the chat with its label. */
-  | { kind: 'divider'; label: 'compaction' | 'contextCleared' }
+  | { kind: 'divider'; label: 'contextCleared' }
+  /** Where the agent's history was summarized, with the sizes it reported; or the compaction that failed. */
+  | ({ kind: 'compaction'; failure: AgentSessionFailureFact | null } & AgentSessionCompactionTokens)
   /** The rule after a fork's inherited history, naming the chat it came from. */
   | {
       kind: 'forked-from'
@@ -38,12 +52,21 @@ export type NativeChatNoticeLook =
       /** The host has no readable record of the source: nothing to open, no name to show. */
       sourceMissing: boolean
     }
+  /** The quiet rule in the transcript marking an in-chat switch from one agent harness to another. */
+  | {
+      kind: 'harness-switched'
+      fromAgent: string
+      toAgent: string
+      toModel?: string
+    }
   /** Laid out in columns, so drawn in monospace. */
   | { kind: 'command-output' }
   /** The host's line in the reader's words, drawn faint. */
   | { kind: 'host-status'; presentation: AgentSessionHostStatusPresentation }
   | { kind: 'plan' }
   | { kind: 'model-fallback'; from: string; to: string }
+  /** A turn finishing on the account it started on, or a chat that couldn't start on the selected one. */
+  | ({ kind: 'account-switch' } & AgentAccountSwitchNotice)
   /** Faint, as a system row with no notice of its own is. */
   | { kind: 'aside' }
   | {
@@ -76,7 +99,11 @@ export function nativeChatNoticeBlock(
 export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoticeLook {
   const { presentation } = block
   if (presentation === 'compaction') {
-    return { kind: 'divider', label: 'compaction' }
+    return { kind: 'compaction', failure: null, ...block.compaction }
+  }
+  const failure = readWholeAgentSessionFailureFact(block.failure)
+  if (failure?.kind === 'compactionFailed' || failure?.kind === 'compactionUnconfirmed') {
+    return { kind: 'compaction', failure }
   }
   if (presentation === 'context-cleared') {
     return { kind: 'divider', label: 'contextCleared' }
@@ -90,6 +117,14 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
       sourceMissing: block.forkedFrom.sourceMissing === true
     }
   }
+  if (presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION && block.harnessSwitch) {
+    return {
+      kind: 'harness-switched',
+      fromAgent: block.harnessSwitch.fromAgent,
+      toAgent: block.harnessSwitch.toAgent,
+      ...(block.harnessSwitch.toModel ? { toModel: block.harnessSwitch.toModel } : {})
+    }
+  }
   if (presentation === 'command-output') {
     return { kind: 'command-output' }
   }
@@ -99,7 +134,10 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
   if (presentation === 'plan-document') {
     return { kind: 'plan' }
   }
-  if (presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION) {
+  if (
+    presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION ||
+    presentation === LOOK_AROUND_OFF_NOTE_PRESENTATION
+  ) {
     return { kind: 'aside' }
   }
   // Orca stopped the reply, not the agent: stored red for clients that predate it, read as a notice.
@@ -115,6 +153,13 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
       : null
   if (modelFallback) {
     return { kind: 'model-fallback', ...modelFallback }
+  }
+  const accountSwitch =
+    presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
+      ? readAgentAccountSwitchFrame(block.providerFrame)
+      : null
+  if (accountSwitch) {
+    return { kind: 'account-switch', ...accountSwitch }
   }
   // Declared notification kinds select disclosure; prose and nested failures do not.
   if (presentation === undefined && !block.failure && !block.orcaStop) {

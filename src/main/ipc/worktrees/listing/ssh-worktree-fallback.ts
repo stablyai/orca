@@ -10,7 +10,11 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo, DetectedWorktree, Worktree } from '../../../../shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
+import {
+  readAllWorktreeMetaForRepo,
+  readWorktreeMetaForRepo
+} from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import {
@@ -40,27 +44,37 @@ export type SshWorktreeMetaCandidate = {
 
 export type SshWorktreeMetaIndex = Map<string, SshWorktreeMetaCandidate[]>
 
+function addSshWorktreeMetaEntry(
+  index: SshWorktreeMetaIndex,
+  worktreeId: string,
+  meta: WorktreeMeta
+): void {
+  let parsed: { repoId: string; worktreePath: string }
+  try {
+    parsed = parseWorktreeId(worktreeId)
+  } catch (err) {
+    warnOnce(
+      loggedMalformedWorktreeMetaKeys,
+      worktreeId,
+      `[worktrees] ignoring malformed persisted worktree metadata key "${worktreeId}"`,
+      err
+    )
+    return
+  }
+  let candidates = index.get(parsed.repoId)
+  if (!candidates) {
+    candidates = []
+    index.set(parsed.repoId, candidates)
+  }
+  candidates.push({ id: worktreeId, path: parsed.worktreePath, meta })
+}
+
 export function createSshWorktreeMetaIndex(
   entries: [string, WorktreeMeta][]
 ): SshWorktreeMetaIndex {
   const index: SshWorktreeMetaIndex = new Map()
-  for (const [worktreeId, meta] of entries) {
-    let parsed: { repoId: string; worktreePath: string }
-    try {
-      parsed = parseWorktreeId(worktreeId)
-    } catch (err) {
-      warnOnce(
-        loggedMalformedWorktreeMetaKeys,
-        worktreeId,
-        `[worktrees] ignoring malformed persisted worktree metadata key "${worktreeId}"`,
-        err
-      )
-      continue
-    }
-
-    const candidates = index.get(parsed.repoId) ?? []
-    candidates.push({ id: worktreeId, path: parsed.worktreePath, meta })
-    index.set(parsed.repoId, candidates)
+  for (let i = 0; i < entries.length; i += 1) {
+    addSshWorktreeMetaEntry(index, entries[i][0], entries[i][1])
   }
   return index
 }
@@ -89,13 +103,13 @@ export function createSshWorktreeMetaIndexForRepo(
   allMeta: Record<string, WorktreeMeta>,
   repoId: string
 ): SshWorktreeMetaIndex {
-  const entries: [string, WorktreeMeta][] = []
+  const index: SshWorktreeMetaIndex = new Map()
   for (const worktreeId in allMeta) {
     if (Object.hasOwn(allMeta, worktreeId) && getRepoIdFromWorktreeId(worktreeId) === repoId) {
-      entries.push([worktreeId, allMeta[worktreeId]])
+      addSshWorktreeMetaEntry(index, worktreeId, allMeta[worktreeId])
     }
   }
-  return createSshWorktreeMetaIndex(entries)
+  return index
 }
 
 export function synthesizeSshGitWorktree(
@@ -165,7 +179,12 @@ export function buildDetectedGitWorktrees(
   const settings = store.getSettings()
   const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
   const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
-  const allMeta = allMetaOverride ?? store.getAllWorktreeMeta?.()
+  const adopted = adoptUnicodeVariantWorktreeMeta(store, repo, gitWorktrees)
+  // A caller's snapshot predates the re-key.
+  const allMeta =
+    adopted && allMetaOverride
+      ? readAllWorktreeMetaForRepo(store, repo)
+      : (allMetaOverride ?? store.getAllWorktreeMeta?.())
   const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
   const readOwnedMeta = (worktreeId: string): WorktreeMeta | undefined => {
     const direct = readWorktreeMetaForRepo(store, worktreeId, repo)
@@ -185,8 +204,12 @@ export function buildDetectedGitWorktrees(
     ),
     (worktreeId) => readOwnedMeta(worktreeId) !== undefined
   )
+  const visibilityPaths: string[] = [repo.path]
+  for (let i = 0; i < liveWorktrees.length; i += 1) {
+    visibilityPaths.push(liveWorktrees[i].path)
+  }
   const worktreeVisibilitySourceMatcher = createWorktreeVisibilitySourceMatcher(
-    [repo.path, ...liveWorktrees.map((worktree) => worktree.path)],
+    visibilityPaths,
     resolveCustomWorktreeVisibilitySources(repo, settings.worktreeVisibilityDefaults),
     resolveConfiguredWorktreeBasePaths(repo)
   )

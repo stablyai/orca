@@ -24,7 +24,9 @@ import { structuredAgentRuntimeMetadata } from '../installation/structured-agent
 import {
   refreshHostAgentBaseEnvironmentAfterMiss,
   resolveHostAgentBaseEnvironment,
-  createStructuredAgentEnvironmentResolvers
+  createStructuredAgentEnvironmentResolvers,
+  hostShellEnvironment,
+  structuredAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
@@ -41,12 +43,7 @@ export type LaunchEnvironmentSettings = Pick<
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
 > &
-  Partial<
-    Pick<
-      GlobalSettings,
-      'agentCmdOverrides' | 'antigravityChatAuth' | 'antigravityManagedAgyEnabled'
-    >
-  > &
+  Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
   AgentLaunchProfileSettings
 
 /** What the check reads from the runtime asking it. */
@@ -140,10 +137,16 @@ export async function structuredAgentLaunchAdmission(
 /** The environment a new local chat launch starts from, before its account binding. */
 export async function resolveHostStructuredAgentLaunchEnvironment(
   agent: string,
-  settings: LaunchEnvironmentSettings
+  settings: LaunchEnvironmentSettings,
+  cachedOnly = false
 ): Promise<Record<string, string>> {
   return overlayEnvironmentVariables(
-    await resolveHostAgentBaseEnvironment(settings),
+    cachedOnly
+      ? structuredAgentBaseEnvironment({
+          shellEnv: await hostShellEnvironment(true),
+          policy: nativeChatShellEnvironmentPolicy(settings)
+        })
+      : await resolveHostAgentBaseEnvironment(settings),
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )

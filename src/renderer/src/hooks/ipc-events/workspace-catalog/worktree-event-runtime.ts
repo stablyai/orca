@@ -183,13 +183,14 @@ export function createWorktreeEventRuntime(
     await state.fetchWorktrees(
       repoId,
       options?.forceLocalOwner
-        ? { forceLocalOwner: true }
+        ? { forceLocalOwner: true, forceFresh: true }
         : options?.executionHostId
           ? {
               executionHostId: options.executionHostId,
-              suppressRemoteLineageRefresh: true
+              suppressRemoteLineageRefresh: true,
+              forceFresh: true
             }
-          : undefined
+          : { forceFresh: true }
     )
     // ID changes unmount active panes; reactivate so tab reconciliation restores them immediately.
     if (renamedWasActive && renamed) {
@@ -302,6 +303,9 @@ export function createWorktreeEventRuntime(
     const existsAfterFetch = Boolean(
       useAppStore.getState().getKnownWorktreeById(worktreeId, options.executionHostId)
     )
+    if (options.executionHostId && !existsAfterFetch) {
+      return
+    }
     // Canonical activation records CLI switches in back/forward history.
     activateAndRevealWorktree(worktreeId, {
       ...(setup ? { setup } : {}),

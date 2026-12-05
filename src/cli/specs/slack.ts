@@ -23,7 +23,7 @@ export const SLACK_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'List Slack channels matching a name or link, best first, look a person up, or search Slack as the person asking',
     usage:
-      'orca slack find <name|link|@person> [--workspace <ref>] [--json]  |  orca slack find --search "<words>" [--workspace <name|ref>] [--limit <n>] [--json]',
+      "orca slack find <name|link|@person> [--workspace <ref>] [--json]  |  orca slack find --search '<words>' [--workspace <name|ref>] [--limit <n>] [--json]",
     allowedFlags: [...GLOBAL_FLAGS, 'query', 'workspace', 'search', 'limit'],
     positionalArgs: ['query'],
     notes: [

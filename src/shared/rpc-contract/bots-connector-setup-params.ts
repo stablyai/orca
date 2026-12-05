@@ -1,4 +1,4 @@
-// `bots.slack.*`, `bots.linear.*`, `bots.github.*` and `bots.connect.*`: a host's Slack, Linear and
+// `bots.slack.*`, `bots.linear.*`, `bots.github.*`, `bots.links.*` and `bots.connect.*`: a host's Slack, Linear and
 // GitHub setup, run as that host's own Orca account for whichever client asks.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -8,6 +8,7 @@ import {
 } from '../connector-bot-slack-contract'
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
+import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
 const Id = lazyZodSchema(() => z.string().min(1).max(256))
 const Query = lazyZodSchema(() => z.string().max(200))
@@ -25,6 +26,10 @@ export const BotSlackTeam = lazyZodSchema(() => z.object({ teamId: Id }))
 /** Without a team, the bot's first workspace (remove: every workspace). */
 export const BotSlackBot = lazyZodSchema(() => z.object({ botId: Id, teamId: Id.optional() }))
 export const BotSlackSetUp = lazyZodSchema(() => z.object({ botId: Id, teamId: Id }))
+export const BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD = 'bots.slack.setUpAppForAccount'
+export const BotSlackSetUpForAccount = lazyZodSchema(() =>
+  z.object({ botId: Id, teamId: Id, expectedAccountId: Id })
+)
 export const BotSlackMembers = lazyZodSchema(() =>
   z.object({ botId: Id, query: Query, teamId: Id.optional() })
 )
@@ -62,7 +67,11 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
   z.object({
     source: Source,
     switchAccount: z.boolean(),
-    addAccess: z.object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() }).optional()
+    addAccess: z
+      .object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() })
+      .optional(),
+    /** The asking device opens the page in its own browser and brings "Open Orca"'s link back here. */
+    returnTo: z.literal('client').optional()
   })
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))
@@ -72,5 +81,14 @@ export const ConnectorConnectRedeemParams = lazyZodSchema(() =>
   z.object({
     source: Source,
     result: z.string().max(512)
+  })
+)
+
+/** One of the host account's linked Slack, GitHub or Linear people. */
+export const BotLinkedAccount = lazyZodSchema(() =>
+  z.object({
+    source: z.enum(CONNECTOR_LINK_SOURCES),
+    workspaceId: Id,
+    userId: Id
   })
 )
