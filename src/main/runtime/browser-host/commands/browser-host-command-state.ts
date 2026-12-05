@@ -1,3 +1,4 @@
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import {
   BROWSER_COMMAND_CACHE_MAX_BYTES,
   BROWSER_COMMAND_CACHE_MAX_BYTES_PER_PAGE
@@ -243,4 +244,14 @@ export function resolveBrowserHostOutstandingCommandLimits(
       DEFAULT_MAX_OUTSTANDING_COMMANDS_PER_PAGE
     )
   }
+}
+
+/** A command as its hosting device reads it: a teammate's own workspace named as its Home, as their
+ *  tab lists name it (`toWireWorkspaceId`). The one place a page's key leaves for a device. */
+export function toWireBrowserHostCommand(
+  command: BrowserClientHostCommandEvent['command']
+): BrowserClientHostCommandEvent['command'] {
+  return 'workspaceId' in command && typeof command.workspaceId === 'string'
+    ? { ...command, workspaceId: toWireWorkspaceId(command.workspaceId) }
+    : command
 }

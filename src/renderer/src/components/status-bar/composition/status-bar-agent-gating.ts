@@ -10,6 +10,7 @@ import { isProviderConfigured } from './status-bar-provider-visibility'
 const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'claude',
   'codex',
+  'gemini',
   'antigravity',
   'kimi',
   'grok',

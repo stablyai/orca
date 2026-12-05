@@ -11,7 +11,10 @@ import {
   readJournalDomainQueueRow,
   SELECT_JOURNAL_DOMAIN_QUEUE_ROW
 } from './journal-domain-queue-rows'
-import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
+import {
+  readJournalDomainQueuePauseContext,
+  readJournalDomainQueueStopState
+} from './journal-domain-queue-pauses'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -156,9 +159,6 @@ export function readJournalDomainUserStopInForce(
   db: Database.Database,
   target: Target
 ): JournalLatestStop | null {
-  const context = readJournalDomainQueuePauseContext(db, target, null, [])
-  return journalUserStopInForce(
-    context.marks,
-    context.latestPersonAcceptedTurnSequence ?? context.latestAcceptedTurnSequence
-  )
+  const stop = readJournalDomainQueueStopState(db, target)
+  return journalUserStopInForce(stop.marks, stop.latestPersonAcceptedTurnSequence)
 }

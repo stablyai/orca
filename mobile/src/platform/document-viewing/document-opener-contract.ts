@@ -3,7 +3,10 @@ export type DocumentKind = 'pdf' | 'office'
 
 // cancel stops a download the user walked away from, so no viewer opens over the next screen.
 export type DocumentOpener = {
-  open: (file: { worktreeId: string; relativePath: string }) => Promise<void>
+  /** A workspace file, or a chat attachment in the host's attachment store. */
+  open: (
+    file: { worktreeId: string; relativePath: string } | { attachmentPath: string }
+  ) => Promise<void>
   cancel: () => void
 }
 

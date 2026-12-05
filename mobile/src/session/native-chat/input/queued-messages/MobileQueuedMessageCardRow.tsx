@@ -19,7 +19,10 @@ import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
-import { MobileQueuedTypedByLine } from '../../transcript/messages/MobileNativeChatUserMessageMarks'
+import {
+  MobileQueuedTypedByLine,
+  usePhoneOtherPersonTypist
+} from '../../transcript/messages/MobileNativeChatUserMessageMarks'
 import {
   QUEUE_ICON_SIZE,
   QUEUE_SEND_HIT_SLOP,
@@ -108,6 +111,7 @@ function QueuedMessageCardContents({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
+  const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
   const busy = busyControl !== undefined
   const sendNow = queuedMessageCardSendNowAction(
@@ -146,12 +150,12 @@ function QueuedMessageCardContents({
                     name: resolveBotItemOwnerName(card.itemOwner)
                   })}
                 </Text>
-                {card.typedByOther ? (
-                  <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
+                {typist ? (
+                  <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
                 ) : null}
               </>
-            ) : card.typedByOther ? (
-              <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
+            ) : typist ? (
+              <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
             ) : (
               <Text style={styles.metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}
