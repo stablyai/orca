@@ -33,6 +33,7 @@ import {
   type ShortcutDispatchInput
 } from '../../lib/app-commands/app-command-handlers'
 import { useAppShortcutActions } from './use-app-shortcut-actions'
+import { useGuestTabGroupMaximizeShortcut } from './use-guest-tab-group-maximize-shortcut'
 import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../../components/floating-terminal/workspace/use-floating-workspace-panel'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -66,6 +67,7 @@ export function useGlobalKeybindings(args: {
     terminalShortcutPolicy,
     workspaceChromeActive: layout.workspaceChromeActive
   }
+  useGuestTabGroupMaximizeShortcut()
   const shortcutStateRef = useRef(shortcutState)
   // Mirror committed state before discrete key events; render-phase writes could leak discarded renders.
   useLayoutEffect(() => {
@@ -244,6 +246,12 @@ export function useGlobalKeybindings(args: {
         if (matchAppShortcut(actionId) && handlers.get(actionId)?.()) {
           return
         }
+      }
+      if (
+        matchAppShortcut('tabGroup.toggleMaximize') &&
+        handlers.get('tabGroup.toggleMaximize')?.()
+      ) {
+        return
       }
 
       // Run this unbound alias after built-ins; claim it only when unsent review notes exist.

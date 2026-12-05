@@ -21,6 +21,7 @@ import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayou
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { ToggleTabGroupMaximizeMenuItem } from '../pane-actions/ToggleTabGroupMaximizeMenuItem'
 
 type EditorFileTabContextMenuProps = {
   file: OpenFile & { tabId?: string }
@@ -153,6 +154,11 @@ export function EditorFileTabContextMenu({
         {t('auto.components.tab.bar.EditorFileTabContextMenu.ba1369dd24', 'Close All Editor Tabs')}
         {closeAllShortcut ? <ContextMenuShortcut>{closeAllShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
+      <ToggleTabGroupMaximizeMenuItem
+        menuKind="context"
+        worktreeId={file.worktreeId}
+        groupId={groupId}
+      />
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       {isVirtualEditorFile(file) ? null : <ContextMenuSeparator />}
       {canShowMarkdownPreview ? (

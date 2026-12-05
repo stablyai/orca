@@ -135,6 +135,18 @@ export const singleGroup = defineFixture({
   render: () => <Workspace />
 })
 
+// The right group fills the workspace while the left group stays mounted but hidden.
+export const maximizeRightGroup = defineFixture({
+  width: 1280,
+  store,
+  setup: () => {
+    const left = seedLeftGroup()
+    const right = seedRightGroup(left)
+    useAppStore.getState().toggleTabGroupMaximize(WT, right)
+  },
+  render: () => <Workspace />
+})
+
 export const focusRightGroupBlueIndicator = defineFixture({
   width: 1280,
   store,

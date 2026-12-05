@@ -14,17 +14,23 @@ import { createTabsSplitRatioActions } from './tabs-split-ratio-actions'
 import { createTabsDragPreviewActions } from './tabs-drag-preview-actions'
 import { createTabsSessionActions } from './tabs-session-actions'
 import { pruneSplitLandingGroupsOnGroupRemoval } from './split-landing-groups'
+import {
+  createTabGroupMaximizeActions,
+  pruneMaximizedGroupsOnLayoutChange
+} from './tab-group-maximize'
 import { refusingBotSideChats } from './bot-side-chat-pin-rule'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 
 export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, get, api) => {
   pruneSplitLandingGroupsOnGroupRemoval(api)
+  pruneMaximizedGroupsOnLayoutChange(api)
   const pinActions = createTabPinActions(set, get)
   return {
     unifiedTabsByWorktree: {},
     groupsByWorktree: {},
     activeGroupIdByWorktree: {},
     splitLandingGroupIds: {},
+    maximizedGroupIdByWorktree: {},
     layoutByWorktree: {},
     ...createTabsCreateActions(set, get),
     ...createTabsFocusActions(set, get),
@@ -38,6 +44,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, 
       pinActions.pinTab
     ),
     ...createTabsGroupActions(set, get),
+    ...createTabGroupMaximizeActions(set, get),
     ...createTabsMoveActions(set, get),
     ...createTabsDropActions(set, get),
     ...createTabsSplitRatioActions(set),

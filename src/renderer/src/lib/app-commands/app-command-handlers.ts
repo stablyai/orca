@@ -24,6 +24,7 @@ import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
+import { tabGroupMaximizeCommandEntry as maximizeTabGroup } from './tab-group-maximize-command'
 import type {
   KeybindingActionId,
   KeybindingContext,
@@ -210,6 +211,7 @@ export function createAppCommandHandlers(
         return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
       }
     ],
+    maximizeTabGroup(activeWorktreeId, workspaceChromeActive, floatingWorkspaceFocused, claim),
     [
       'tab.rename',
       () => {
