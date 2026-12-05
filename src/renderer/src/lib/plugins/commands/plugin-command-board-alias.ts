@@ -6,6 +6,8 @@ import {
   type ActivePluginCommand
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
+import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
+import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 
 type PluginCommandHandlerShape = {
   handler?: { type: 'built-in'; action: string } | { type: 'worker' }
@@ -21,6 +23,15 @@ export function isPluginCommandUnavailableBoardAlias(
     command.handler?.type === 'built-in' &&
     command.handler.action === 'workspace.openBoard'
   )
+}
+
+/** Actions whose saved chords do nothing here: a plugin taking that chord replaces nothing the user can press. */
+export function boardAwareInactiveActionIds(
+  floatingWorkspaceShortcutsActive: boolean,
+  workspaceBoardAvailable: boolean
+): readonly KeybindingActionId[] {
+  const floating = inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
+  return workspaceBoardAvailable ? floating : [...floating, 'workspace.openBoard']
 }
 
 export function useWorkspaceBoardAvailable(): boolean {

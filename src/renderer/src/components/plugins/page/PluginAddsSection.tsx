@@ -1,7 +1,7 @@
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
-import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import {
+  boardAwareInactiveActionIds,
   isPluginCommandUnavailableBoardAlias,
   useWorkspaceBoardAvailable
 } from '@/lib/plugins/commands/plugin-command-board-alias'
@@ -137,7 +137,7 @@ function CommandRow({
         binding.key,
         platform,
         overrides,
-        inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
+        boardAwareInactiveActionIds(floatingWorkspaceShortcutsActive, workspaceBoardAvailable)
       )
     : []
   // An alias of an inactive floating action, or of a board this profile lacks, cannot run: no Run control.

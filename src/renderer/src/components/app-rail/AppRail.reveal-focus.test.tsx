@@ -121,3 +121,24 @@ it('does not keep a focus sample from a list-state change that moved nothing on 
   expect(item('more')).not.toBeNull()
   expect(document.activeElement).toBe(document.body)
 })
+
+it('keeps focus on the rail when closing the list turns More back into Customize', async () => {
+  // Measure the slots the rail needs with the list closed (no Reveal current), then give it exactly that many.
+  const railWithList = (listVisible: boolean): React.JSX.Element => (
+    <TooltipProvider>
+      <AppRail listVisible={listVisible} />
+    </TooltipProvider>
+  )
+  const { rerender } = render(railWithList(false))
+  expect(item('customize')).not.toBeNull()
+  rail.capacity = railItemCount()
+  rerender(railWithList(true))
+  // With the list open, Reveal current takes a slot, so a page folds into More.
+  expect(item('more')).not.toBeNull()
+  act(() => item('more')?.focus())
+
+  rerender(railWithList(false))
+  await settle()
+  expect(item('more')).toBeNull()
+  expect(document.activeElement).toBe(item('customize'))
+})

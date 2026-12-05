@@ -99,6 +99,16 @@ export function AppRail({
       }),
     []
   )
+  // Opening or closing the list (Mod+B, a full-width page) adds or frees Reveal current's slot too. That arrives as a
+  // prop, not a store change, so it is sampled here, while the pre-commit buttons are still in the DOM.
+  const sampledListVisibleRef = useRef(listVisible)
+  if (sampledListVisibleRef.current !== listVisible) {
+    sampledListVisibleRef.current = listVisible
+    if (toolbarRef.current) {
+      transitionOwnerRef.current =
+        railItemOwningFocus(toolbarRef.current) ?? transitionOwnerRef.current
+    }
+  }
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
   // Reveal current sits above the account button only while the Workspaces list is in front (its rows are what it
@@ -177,7 +187,7 @@ export function AppRail({
     return () => cancelAnimationFrame(frame)
     // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
     // consumed, not kept for a later unrelated transition.
-  }, [renderedKey, shownDestinationsKey, railListState])
+  }, [renderedKey, shownDestinationsKey, railListState, listVisible])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.

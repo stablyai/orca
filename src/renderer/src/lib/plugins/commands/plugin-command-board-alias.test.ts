@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { isPluginCommandUnavailableBoardAlias } from './plugin-command-board-alias'
+import { shadowedKeybindingTitles } from '@/components/plugins/presentation/plugin-keybinding-conflicts'
+import {
+  boardAwareInactiveActionIds,
+  isPluginCommandUnavailableBoardAlias
+} from './plugin-command-board-alias'
 
 describe('plugin board aliases', () => {
   const boardAlias = { handler: { type: 'built-in' as const, action: 'workspace.openBoard' } }
@@ -15,5 +19,18 @@ describe('plugin board aliases', () => {
     ).toBe(false)
     // Worker commands, even ones replacing the board, keep running.
     expect(isPluginCommandUnavailableBoardAlias({ handler: { type: 'worker' } }, false)).toBe(false)
+  })
+
+  it('does not report a saved board chord as replaced in a profile without the board', () => {
+    const overrides = { 'workspace.openBoard': ['Mod+Alt+J'] }
+    const replaced = (available: boolean): string[] =>
+      shadowedKeybindingTitles(
+        'Mod+Alt+J',
+        'darwin',
+        overrides,
+        boardAwareInactiveActionIds(true, available)
+      )
+    expect(replaced(true)).toHaveLength(1)
+    expect(replaced(false)).toEqual([])
   })
 })
