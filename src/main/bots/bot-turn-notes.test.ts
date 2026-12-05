@@ -76,7 +76,8 @@ const runtime = () =>
   ({
     botItems: {
       store: () => ({
-        list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+        list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query),
+        prWatchedItemUids: async () => []
       }),
       views: async (records: BotItemRecord[]) =>
         records.map((record) => ({

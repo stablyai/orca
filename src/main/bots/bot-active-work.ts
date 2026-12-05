@@ -121,15 +121,17 @@ function workingIdleText(numbers: readonly number[]): string {
     : `[Orca: Items ${numbers.join(', ')} are In progress but nothing is running for them: ${fix}]`
 }
 
-/** Nothing will move it on: In progress with no live worker and no wait linked, or Waiting that way
- *  and untouched for a day. */
-function nothingRuns(item: ItemRead, now: number): boolean {
+/** Nothing will move it on: In progress with no live worker and no wait linked, or Waiting that way,
+ *  with no PR watch on it either, and untouched for a day. */
+function nothingRuns(item: ItemRead, now: number, prWatched: ReadonlySet<number>): boolean {
   if (botItemHasWake(item)) {
     return false
   }
   return (
     item.status === 'working' ||
-    (item.status === 'waiting' && now - botItemActivityAt(item, now) >= BOT_ITEM_WAITING_IDLE_MS)
+    (item.status === 'waiting' &&
+      !prWatched.has(item.number) &&
+      now - botItemActivityAt(item, now) >= BOT_ITEM_WAITING_IDLE_MS)
   )
 }
 
@@ -163,6 +165,7 @@ export function botActiveWorkSection(
     unread = 0,
     now = Date.now(),
     idleOnly = [],
+    prWatched = new Set(),
     lookItemNumbers
   }: {
     unread?: number
@@ -170,6 +173,8 @@ export function botActiveWorkSection(
     /** Items checked only for the idle note, oldest first, never listed as rows (Waiting items
      *  idle a day); at most a row budget of them is noted. */
     idleOnly?: readonly ItemRead[]
+    /** Waiting items an active PR watch will wake the bot for. */
+    prWatched?: ReadonlySet<number>
     /** Items a look-around run may name as idle: those read as In progress or Waiting. */
     lookItemNumbers?: ReadonlySet<number>
   } = {}
@@ -238,10 +243,12 @@ export function botActiveWorkSection(
   const idleLookItems: BotIdleItem[] = []
   // The oldest read only for the note, a few per turn: as they are handled, the next ones come up.
   const idleOnlyShown = idleOnly
-    .filter((item) => !isBotItemSnoozed(item, now) && item.chat && nothingRuns(item, now))
+    .filter(
+      (item) => !isBotItemSnoozed(item, now) && item.chat && nothingRuns(item, now, prWatched)
+    )
     .slice(0, BOT_ACTIVE_WORK.rows)
   for (const item of [...items, ...idleOnlyShown]) {
-    if (!item.chat || !nothingRuns(item, now)) {
+    if (!item.chat || !nothingRuns(item, now, prWatched)) {
       continue
     }
     idle.push({

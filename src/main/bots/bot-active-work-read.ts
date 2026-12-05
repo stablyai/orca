@@ -26,6 +26,8 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   views: (items: readonly R[]) => Promise<Shown[]>
   /** Lighter views for items read only for the idle note: links and worker states. */
   wakeViews?: (items: readonly R[]) => Promise<Shown[]>
+  /** The numbers of these items an active PR watch will wake the bot for. */
+  prWatched?: (items: readonly R[]) => Promise<readonly number[]>
   workers: () => Promise<BotWorkerSummary[]>
 }
 
@@ -73,9 +75,10 @@ export function createBotActiveWorkReader() {
         ({ number, lastActivityAt }) =>
           !newest.has(number) && lastActivityAt <= startedAt - BOT_ITEM_WAITING_IDLE_MS
       )
-      const [items, dayOldViews] = await Promise.all([
+      const [items, dayOldViews, prWatched] = await Promise.all([
         reads.views([...needsYou, ...working.items, ...waiting.items]),
-        (reads.wakeViews ?? reads.views)(dayOld)
+        (reads.wakeViews ?? reads.views)(dayOld),
+        reads.prWatched?.([...waiting.items, ...dayOld]) ?? []
       ])
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
@@ -84,6 +87,7 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         now: startedAt,
+        prWatched: new Set(prWatched),
         // An item that moved on between the reads is left to the next turn's rows.
         idleOnly: dayOldViews.filter(({ status }) => status === 'waiting'),
         lookItemNumbers: new Set(
@@ -142,6 +146,12 @@ export function readBotActiveWork(
       }),
     views: (items) => runtime.botItems.views(items),
     wakeViews: (items) => runtime.botItems.wakeViews(items),
+    prWatched: async (items) => {
+      const watched = new Set(
+        await runtime.botItems.store().prWatchedItemUids(items.map(({ uid }) => uid))
+      )
+      return items.flatMap(({ uid, number }) => (watched.has(uid) ? [number] : []))
+    },
     workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : [])
   })
 }

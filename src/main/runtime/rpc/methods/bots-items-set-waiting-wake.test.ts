@@ -18,21 +18,36 @@ vi.mock('./bots-items-write-support', async (actual) => ({
 }))
 
 describe('bots.items.set --status waiting', () => {
-  async function setWaiting(links: BotItemLinkView[], eventId: string | null = 'e2') {
+  async function setWaiting(
+    links: BotItemLinkView[],
+    eventId: string | null = 'e2',
+    watched = false
+  ) {
     shown.links = links
     shown.eventId = eventId
     const store = BotItemsStore.open(':memory:')
-    store.add(
+    const { uid } = store.add(
       {
         ownerBotId: BOT.botId,
         chatId: BOT.chatId,
         source: { kind: 'home', title: null },
         title: 'Ship it',
         status: 'working',
-        links: []
+        links: watched ? [{ kind: 'pr', ref: 'o/r#12' }] : []
       },
       BOT
     )
+    if (watched) {
+      store.prWatchArm({
+        botId: BOT.botId,
+        prSubject: 'o/r#12',
+        itemUid: uid,
+        chatId: BOT.chatId,
+        lastEventId: 1,
+        now: 1
+      })
+      expect(store.prWatchedItemUids([uid, 'other'])).toEqual([uid])
+    }
     const set = BOT_ITEMS_WRITE_METHODS.find((method) => method.name === 'bots.items.set')!
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
     const context = {
@@ -41,7 +56,8 @@ describe('bots.items.set --status waiting', () => {
           store: () => ({
             byNumber: async (n: number) => store.byNumber(n),
             get: async (id: string) => store.get(id),
-            set: async (...args: Parameters<BotItemsStore['set']>) => store.set(...args)
+            set: async (...args: Parameters<BotItemsStore['set']>) => store.set(...args),
+            prWatchedItemUids: async (uids: readonly string[]) => store.prWatchedItemUids(uids)
           })
         }
       }
@@ -56,6 +72,10 @@ describe('bots.items.set --status waiting', () => {
     expect(result.warning).toMatch(/^Warning: no wait or worker is linked to this item\./)
     expect(result.warning).toContain('bot item link 1 automation:<id>')
     expect(result.warning).not.toContain('\n')
+  })
+
+  it('says nothing when a PR watch on the item will wake the bot', async () => {
+    expect((await setWaiting([], 'e2', true)).warning).toBeUndefined()
   })
 
   it('says nothing when the write changed nothing', async () => {

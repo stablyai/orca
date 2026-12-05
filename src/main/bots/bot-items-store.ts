@@ -93,6 +93,15 @@ export class BotItemsStore extends BotItemsOwner {
   ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
+  /** Which of these items an active PR watch will wake its bot for. */
+  prWatchedItemUids = (uids: readonly string[]): string[] =>
+    this.db
+      .prepare(
+        `SELECT DISTINCT item_uid FROM bot_pr_watches
+         WHERE paused_reason IS NULL AND item_uid IN (SELECT value FROM json_each(?))`
+      )
+      .all(JSON.stringify(uids))
+      .map((row) => String(row.item_uid))
 
   shrinkMemory(): void {
     if (!this.db.isTransaction) {

@@ -208,6 +208,16 @@ describe('a Waiting item nothing linked will wake', () => {
     ])
   })
 
+  it('is not idle while a PR watch will wake the bot for it; In progress still is', () => {
+    const items = [
+      makeTestBotItem(1, { status: 'waiting', lastActivityAt: now - DAY }),
+      makeTestBotItem(2, { status: 'waiting', lastActivityAt: now - DAY }),
+      makeTestBotItem(3)
+    ]
+    const section = botActiveWorkSection(items, [], { now, prWatched: new Set([1, 3]) })
+    expect(section.idle?.map(({ number }) => number)).toEqual([2, 3])
+  })
+
   it('gets the Waiting note, apart from In progress ones', () => {
     const sessionForChat = (id: string) => id
     const single = botIdleItemsNote(
