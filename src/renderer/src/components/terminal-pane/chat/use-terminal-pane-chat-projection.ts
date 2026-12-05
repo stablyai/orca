@@ -22,6 +22,7 @@ import {
 } from '../../tab-bar/session-actions/tab-session-history-switch'
 import { resolveCliChatResumeSource } from '../../tab-bar/session-actions/cli-chat-resume-source'
 import { runCliChatResume } from '../../tab-bar/session-actions/cli-chat-resume-run'
+import { canForkPaneSessionInCli } from '../session-fork/terminal-pane-cli-session-fork'
 
 export function useTerminalPaneChatProjection({
   applyNativeChatLeafRoute,
@@ -145,7 +146,8 @@ export function useTerminalPaneChatProjection({
     menuAgentSessionId,
     menuAgentIdAvailable,
     activePaneCanResumeInChat,
-    contextMenuCanResumeInChat
+    contextMenuCanResumeInChat,
+    contextMenuCanForkCliSession
   } = useAppStoreWithHostStatuses(
     (state, statuses) => ({
       menuAgentSessionId:
@@ -158,6 +160,10 @@ export function useTerminalPaneChatProjection({
         canPaneOfferAgentId(state, makePaneKey(tabId, contextMenuLeafId), () =>
           canOwnerResolveSleepingAgentId(state, statuses, worktreeId)
         ),
+      contextMenuCanForkCliSession:
+        contextMenu.open &&
+        contextMenuLeafId !== null &&
+        canForkPaneSessionInCli(state, makePaneKey(tabId, contextMenuLeafId)),
       // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
       activePaneCanResumeInChat:
         !activePaneIsChatLeaf &&
@@ -213,6 +219,7 @@ export function useTerminalPaneChatProjection({
     resolveAgentForLeaf,
     activePaneCanContinueInNewSession,
     contextMenuCanContinueInNewSession,
+    contextMenuCanForkCliSession,
     activePaneCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,

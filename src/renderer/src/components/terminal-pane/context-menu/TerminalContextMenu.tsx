@@ -42,6 +42,8 @@ import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCom
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { PaneCliSessionForkMenuItems } from '../session-fork/PaneCliSessionForkMenuItems'
+import type { AiVaultTerminalForkPlacement } from '@/lib/agent-session/resume/history/ai-vault-terminal-fork-placement'
 
 type TerminalContextMenuProps = {
   open: boolean
@@ -68,6 +70,8 @@ type TerminalContextMenuProps = {
   canContinueAgentSessionInNewSession: boolean
   onContinueAgentSessionInNewSession: () => void
   onForkAgentSession: () => void
+  /** Set when this pane's live CLI conversation can fork into a copy; the submenu picks where it opens. */
+  onForkCliSession?: (placement: AiVaultTerminalForkPlacement) => void
   /** True when this pane may switch between the terminal and native chat views.
    *  Structured sessions are excluded — they have no terminal underneath. */
   canToggleNativeChat: boolean
@@ -175,6 +179,7 @@ function TerminalContextMenuItems({
   canContinueAgentSessionInNewSession,
   onContinueAgentSessionInNewSession,
   onForkAgentSession,
+  onForkCliSession,
   canToggleNativeChat,
   isNativeChatView,
   onToggleNativeChat,
@@ -256,6 +261,7 @@ function TerminalContextMenuItems({
       {canContinueAgentSessionInNewSession ? (
         <AgentSessionContinuationMenuItem onSelect={onContinueAgentSessionInNewSession} />
       ) : null}
+      {onForkCliSession ? <PaneCliSessionForkMenuItems onFork={onForkCliSession} /> : null}
       <DropdownMenuItem onSelect={onForkAgentSession}>
         <GitFork />
         {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
