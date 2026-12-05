@@ -4,6 +4,10 @@ import type {
   AgentJournalRenderItem
 } from '../journal/agent-session-journal-types'
 import { connectorReplyTurnOutcome } from '../journal/journal-connector-reply-turn'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../journal/agent-session-reply-boundary'
 import { structuredAgentSessionTurnReply } from './structured-agent-session-turn-reply'
 
 const say = (text: string): AgentJournalItemBody => ({
@@ -196,5 +200,27 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ]
   ])('stays quiet for %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(quiet)
+  })
+
+  it('recovers an earlier reply before a reply boundary when a post-boundary wakeup runs tools and ends in NO_REPLY', () => {
+    const boundary: AgentJournalItemBody = {
+      kind: 'status',
+      text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+      providerFrame: {
+        ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+        payload: { head: '', byteLength: 0, digest: '', truncated: false }
+      }
+    }
+    expect(
+      botReply([
+        call,
+        say('Full answer.'),
+        boundary,
+        say('Checking background exit...'),
+        statusA,
+        say('NO_REPLY')
+      ])
+    ).toEqual(answered('Full answer.'))
+    expect(botReply([say('NO_REPLY'), boundary, statusA, say('NO_REPLY')])).toEqual(quiet)
   })
 })

@@ -1,5 +1,6 @@
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
+import { isAgentSessionReplyBoundaryFrame } from '../journal/agent-session-reply-boundary'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
 import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-teardown'
@@ -37,36 +38,56 @@ export function structuredAgentSessionTurnReply(
       continue
     }
     seen = true
-    toolsRan ||= journalItemHasSideEffects(item.body)
-    // A file edit recorded as a diff ends the commentary before it, like any tool call.
-    if (item.body.kind === 'diff') {
-      answered ||= isRootAgentJournalItem(item)
-    } else if (item.body.kind === 'tool-call') {
-      if (!answered && isRootAgentJournalItem(item)) {
-        const next = answer.length === 0 ? extendTaskTeardown(teardown, item.body) : undefined
+    const { body } = item
+    if (!toolsRan) {
+      toolsRan = journalItemHasSideEffects(body)
+    }
+    if (body.kind === 'status') {
+      // A silent wakeup after a reply boundary cannot swallow the earlier reply.
+      if (
+        answer.length === 0 &&
+        isRootAgentJournalItem(item) &&
+        isAgentSessionReplyBoundaryFrame(body.providerFrame)
+      ) {
+        answered = false
+        teardown = undefined
+      }
+      continue
+    }
+    if (answered) {
+      if (!prose) {
+        const said = rootAssistantProse(item)
+        if (said.trim()) {
+          prose = said
+        }
+      }
+    } else if (body.kind === 'diff') {
+      // A file edit recorded as a diff ends the commentary before it, like any tool call.
+      answered = isRootAgentJournalItem(item)
+    } else if (body.kind === 'tool-call') {
+      if (isRootAgentJournalItem(item)) {
+        const next = answer.length === 0 ? extendTaskTeardown(teardown, body) : undefined
         if (next) {
           teardown = next
         } else {
           answered = true
         }
       }
-    } else if (!prose || !answered) {
+    } else {
       const said = rootAssistantProse(item)
       if (said.trim()) {
         prose ||= said
-        if (!answered && isQuietBotResult(said)) {
+        if (isQuietBotResult(said)) {
           quiet ||= said
-        } else if (!answered) {
-          if (teardown?.kind === 'lookup') {
-            answered = true
-          } else {
-            answer.push(stripQuietBotMarker(said).trim())
-          }
+        } else if (teardown?.kind === 'lookup') {
+          answered = true
+        } else {
+          answer.push(stripQuietBotMarker(said).trim())
         }
       }
     }
-    // Every answer is known: nothing earlier changes it, and an answered turn's toolsRan is unread.
-    if (answered && prose && (toolsRan || answer.length > 0 || quiet)) {
+    // Every answer is known once a real reply or non-quiet side effect is bounded; a quiet wakeup may sit past a reply boundary.
+    if (answered && prose && (answer.length > 0 || (toolsRan && !quiet))) {
       break
     }
   }
