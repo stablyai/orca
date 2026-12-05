@@ -46,7 +46,7 @@ import {
   isRepoHidden,
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
-import { filterWorktrees, isPhoneRowInHiddenProject } from './workspace-row-filtering'
+import * as rowFiltering from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
 import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
 import { translateWorkspaceStatusLabel } from './workspace-status-label'
@@ -133,7 +133,7 @@ export function buildMobileWorkspacePlan(
     lineageStores,
     listedFilterIds
   )
-  const filtered = filterWorktrees(
+  const { rows: filtered, filterHiddenIdentities } = rowFiltering.filterWorktreesForSearch(
     worktrees,
     filters,
     search,
@@ -142,7 +142,7 @@ export function buildMobileWorkspacePlan(
     childrenByParentIdentity
   )
   const isHiddenRow = (w: Worktree) =>
-    isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
+    rowFiltering.isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
   const sorted = keepHiddenRowsBelowFolders({
     rows: sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees)),
     folderRows: filtered.filter((w) => w.workspaceKind === 'folder-workspace'),
@@ -292,7 +292,10 @@ export function buildMobileWorkspacePlan(
         const listed = placeInProjectGroupTree(
           {
             ...section,
-            data: getMobileOccurrenceRows(occurrencePlan, section.key, collapsed, hostContextOf)
+            data: rowFiltering.withFilterHiddenTags(
+              getMobileOccurrenceRows(occurrencePlan, section.key, collapsed, hostContextOf),
+              filterHiddenIdentities
+            )
           },
           groupTreePlacements.get(section.key),
           collapsed
