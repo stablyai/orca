@@ -6,7 +6,7 @@ import type { RpcRequest, RpcResponse } from '../core'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import type { DeviceEntry } from './pairing/device-entry'
-import type { RelayedRuntimeClients } from './relayed-device-roster'
+import type { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import {
   admitRuntimeClientRelay,
   type RuntimeClientRelayAdmissionInput
@@ -41,7 +41,7 @@ export async function relayRuntimeClientCall(
     callerScope: call.callerScope,
     encrypted: socket !== undefined,
     isOwnWslHost: relay
-      ? (environmentId) => relay.runtimeClientHosts.owns(environmentId, socket?.connectionId)
+      ? (environmentId) => relay.runtimeHosts.owns(environmentId, socket?.connectionId)
       : null,
     methodPolicy: deps.methodPolicy
   })
@@ -61,7 +61,8 @@ export async function relayRuntimeClientCall(
   }
   // Listed before the sync the link runs, so the host mints this client's runtime child.
   const browser = call.callerScope.kind === 'runtime-paired' && call.callerScope.browser === true
-  const phoneKey = deps.clients.add(admission.environmentId, device.deviceId, browser)
+  const { environmentId } = admission
+  const phoneKey = deps.clients.add(environmentId, device.deviceId, browser, socket.connectionId)
   void relay.forward(
     {
       delegatedScope: 'runtime',

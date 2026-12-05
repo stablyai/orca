@@ -37,8 +37,16 @@ export class DelegatedPhoneGrantCache {
     private readonly servers: RelayedPhoneServers
   ) {
     const stopContact = hosts.onStatusChanged((contact) => {
-      // WSL's bulk status call carries no contact.
+      // WSL's bulk status call carries no contact: a recorded server not yet synced this launch is
+      // checked, so a restart drops the children it no longer relays on first contact.
       if (!contact) {
+        void this.servers.list().then((ids) => {
+          for (const id of ids.filter((recorded) => !this.entries.has(recorded))) {
+            // Its readiness is unknown here; a stopped host just fails the check, never starts.
+            this.inContact.delete(id)
+            this.check(id)
+          }
+        })
         return
       }
       const wasInContact = this.inContact.get(contact.environmentId) === true

@@ -23,6 +23,7 @@ import type {
 } from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
+import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
 import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
@@ -254,24 +255,26 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     if (!registry || !parent || !mayMintDelegatedDevices(parent)) {
       throw new Error('delegated_device_parent_unavailable')
     }
+    // Runtime children only on a desktop's own WSL orcad; elsewhere they are dropped, never minted.
+    const wanted = hostsRuntimeChildren() ? phones : phones.filter((p) => p.scope !== 'runtime')
     const dropped = droppedDelegatedPhones(
       registry.listDevices(),
       parentDeviceId,
-      phones,
+      wanted,
       originClientInstanceId
     )
     if (!this.revokeDevicesNow(dropped)) {
       throw new Error('delegated_device_revoke_failed')
     }
 
-    let devices = registry.upsertDelegatedMobileDevices(parent, phones, originClientInstanceId)
+    let devices = registry.upsertDelegatedMobileDevices(parent, wanted, originClientInstanceId)
     // A child removed on disk meanwhile is dropped by the save; one rerun mints it fresh.
-    if (devices.length < phones.length) {
+    if (devices.length < wanted.length) {
       const current = registry.getDevice(parentDeviceId)
       if (!current || !mayMintDelegatedDevices(current)) {
         throw new Error('delegated_device_parent_unavailable')
       }
-      devices = registry.upsertDelegatedMobileDevices(current, phones, originClientInstanceId)
+      devices = registry.upsertDelegatedMobileDevices(current, wanted, originClientInstanceId)
     }
     return {
       devices: devices.map((device) => ({

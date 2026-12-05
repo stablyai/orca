@@ -25,7 +25,10 @@ export async function openRelayedPhoneSocket(
         credential: { kind: 'token', deviceToken: grant.token },
         pairedDeviceId: grant.deviceId
       },
-      relayedPhoneCapabilities(link.phone.clientCapabilities()),
+      relayedPhoneCapabilities(
+        link.phone.clientCapabilities(),
+        link.phone.delegatedScope !== 'runtime'
+      ),
       {
         onText: (plaintext) => {
           const frame = link.replies.text(plaintext)

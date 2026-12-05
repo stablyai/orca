@@ -148,6 +148,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       ? new MobileDesktopRelay({
           hosts,
           listPhones: (environmentId) => this.listRelayedDevices(environmentId),
+          runtimeClients: this.relayedRuntimeClients,
           relayedPhoneServers: new RelayedPhoneServers(this.userDataPath),
           // Share local stream allocator so relayed ids cannot collide on phone sockets.
           allocateStreamId: allocateTerminalSubscriptionStreamId,

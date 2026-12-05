@@ -55,7 +55,7 @@ import {
   type PairingOfferUnavailable,
   DEFAULT_WS_PORT
 } from './runtime-rpc-pairing-types'
-import { RelayedRuntimeClients } from './relayed-device-roster'
+import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import { DeclaredDesktopClients } from './pairing/declared-desktop-clients'
 import { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { ServeNetworkSourceOptions } from './serve-network-source-policy'

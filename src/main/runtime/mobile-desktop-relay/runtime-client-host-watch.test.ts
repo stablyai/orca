@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { linkKey, type RelayLink } from './mobile-desktop-relay-link'
 import { RuntimeClientHostWatch } from './runtime-client-host-watch'
+import type { DelegatedPhoneGrantCache } from './delegated-phone-grant-cache'
 
 function rig() {
   const own = new Set(['wsl'])
@@ -34,7 +35,8 @@ function rig() {
   const end = vi.fn((link: RelayLink) => {
     links.delete(linkKey(link.phone.connectionId, link.environmentId))
   })
-  const watch = new RuntimeClientHostWatch(hosts, links, end)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this watch never syncs grants.
+  const watch = new RuntimeClientHostWatch({ hosts }, links, {} as DelegatedPhoneGrantCache, end)
   return {
     own,
     links,

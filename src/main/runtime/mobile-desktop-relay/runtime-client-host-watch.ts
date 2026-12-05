@@ -1,4 +1,5 @@
 import type { DelegatedPhoneGrantCache } from './delegated-phone-grant-cache'
+import type { RelayedRuntimeClients } from './relayed-runtime-clients'
 import { relayedGrantOf, type DelegatedPhoneGrant } from './delegated-phone-grants'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { linkKey, relayedPhoneKey, unavailable, type RelayLink } from './mobile-desktop-relay-link'
@@ -12,11 +13,19 @@ export class RuntimeClientHostWatch {
   private checking = false
   private checkAgain = false
 
+  private readonly hosts: MobileDesktopRelayHosts
+
   constructor(
-    private readonly hosts: MobileDesktopRelayHosts,
+    private readonly options: {
+      hosts: MobileDesktopRelayHosts
+      runtimeClients?: RelayedRuntimeClients
+    },
     private readonly links: ReadonlyMap<string, RelayLink>,
+    private readonly grants: DelegatedPhoneGrantCache,
     private readonly end: (link: RelayLink, message: string) => void
   ) {
+    const { hosts } = options
+    this.hosts = hosts
     const recheck = () => void this.recheck()
     const stops = [hosts.onStatusChanged(recheck), hosts.onCatalogChanged?.(recheck)]
     this.stop = () => stops.forEach((stop) => stop?.())
@@ -24,6 +33,13 @@ export class RuntimeClientHostWatch {
 
   dispose(): void {
     this.stop()
+  }
+
+  /** A client's last connection closed: the host drops its child at the next sync, now. */
+  connectionClosed(connectionId: string): void {
+    if (this.options.runtimeClients?.dropConnection(connectionId)) {
+      this.grants.phonesChanged()
+    }
   }
 
   /** A client's live link passed the full check when it opened (and is cut when that changes),
@@ -39,7 +55,6 @@ export class RuntimeClientHostWatch {
   async grantForOpen(
     link: RelayLink,
     host: MobileDesktopRelayHost,
-    grants: DelegatedPhoneGrantCache,
     isCurrent: () => boolean
   ): Promise<{ grant: DelegatedPhoneGrant; refused: Set<string> }> {
     const { phone } = link
@@ -50,7 +65,7 @@ export class RuntimeClientHostWatch {
       throw unavailable(NOT_OWN_WSL_HOST)
     }
     // One budget covers the whole open, so a phone's open still answers in time.
-    const synced = await link.setup.within(grants.get(host, relayedPhoneKey(phone)))
+    const synced = await link.setup.within(this.grants.get(host, relayedPhoneKey(phone)))
     // Sync can outlive phone departure or server retirement; never open a stale link.
     if (synced.kind === 'ready' && !isCurrent()) {
       throw unavailable('The relayed request was cancelled.')

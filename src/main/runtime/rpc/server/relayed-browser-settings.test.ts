@@ -19,7 +19,7 @@ import { RpcDispatcher } from '../dispatcher'
 import { CLIENT_UI_METHODS } from '../methods/client-state/client-ui'
 import { callerScopeOf } from './pairing/device-principal'
 import { DeviceRegistry } from './pairing/device-registry'
-import { RelayedRuntimeClients } from './relayed-device-roster'
+import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import { admitRuntimeClientRelay } from './runtime-client-relay-admission'
 
 vi.mock('electron', () => ({
@@ -56,8 +56,8 @@ function syncedEntries() {
   const laptop = desktop.addDevice('Laptop', 'runtime')
   const clients = new RelayedRuntimeClients()
   // `browser` is what the desktop's own callerScopeOf proved for each socket.
-  clients.add('wsl', laptop.deviceId, true)
-  clients.add('wsl', laptop.deviceId, false)
+  clients.add('wsl', laptop.deviceId, true, 'tab')
+  clients.add('wsl', laptop.deviceId, false, 'app')
   return clients.listFor('wsl', desktop.listDevices(), 'Windows')
 }
 

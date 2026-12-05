@@ -10,9 +10,17 @@ export type DelegatedMobileDeviceEntry = DeviceEntry & {
   token: string
 }
 
-/** Mobile and runtime children alike: only a top-level runtime pairing may hold them. */
-export function mayMintDelegatedDevices(parent: Pick<DeviceEntry, 'scope' | 'parentDeviceId'>) {
-  return parent.scope === 'runtime' && parent.parentDeviceId === undefined
+/** Mobile and runtime children alike: only a desktop app's own top-level runtime pairing holds
+ *  them, never a session-only browser key or a relayed child, so children never outlive or widen it. */
+export function mayMintDelegatedDevices(
+  parent: Pick<DeviceEntry, 'scope' | 'parentDeviceId' | 'ephemeral' | 'delegatedBrowser'>
+) {
+  return (
+    parent.scope === 'runtime' &&
+    parent.parentDeviceId === undefined &&
+    parent.ephemeral !== true &&
+    parent.delegatedBrowser !== true
+  )
 }
 
 type DelegatedKind = 'mobile' | 'runtime' | 'runtime-browser'

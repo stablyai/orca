@@ -28,6 +28,7 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
+import { delegatedDevicesContext } from './pairing/delegated-devices-context'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import { RuntimeRpcBotShareDevices } from './runtime-rpc-bot-share-devices'
 import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
@@ -117,17 +118,12 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
                 )
             }
           : undefined,
-      // A relayed client's own runtime child never mints children of its own.
-      delegatedMobileDevices:
-        device.scope === 'runtime' && device.parentDeviceId === undefined
-          ? {
-              sync: (phones, clientInstanceId) =>
-                this.syncDelegatedMobileDevices(device.deviceId, phones, {
-                  connectionId: ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined,
-                  clientInstanceId
-                })
-            }
-          : undefined,
+      delegatedMobileDevices: delegatedDevicesContext(device, authenticatedSocket, (phones, id) =>
+        this.syncDelegatedMobileDevices(device.deviceId, phones, {
+          connectionId: ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined,
+          clientInstanceId: id
+        })
+      ),
       delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device)
     }
   }

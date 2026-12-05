@@ -266,7 +266,6 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       }
       request = localRequest
     } else if (
-      // Only a call naming a host waits on admission; every other runtime call is untouched.
       device.scope === 'runtime' &&
       request.executionHost !== undefined &&
       (await relayRuntimeClientCall(
