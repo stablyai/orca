@@ -9,6 +9,7 @@ type PendingNotification = {
   method: string
   params: unknown
   bytes: number
+  preparing: boolean
   observedAt?: number
   dispatchSequenceAtReceipt?: number
 }
@@ -18,14 +19,17 @@ type RetryState = {
   bytes: number
   timer: ReturnType<typeof setTimeout> | null
   running: boolean
+  pausedForPreparation: boolean
   failed: boolean
 }
 
-export function createCodexStructuredNotificationRetry(deps: {
-  sessionFor: (sessionId: string) => CodexSession | undefined
+export function createCodexStructuredNotificationRetry<
+  Session extends Pick<CodexSession, 'connection' | 'ended' | 'forceCloseUnexpected'>
+>(deps: {
+  sessionFor: (sessionId: string) => Session | undefined
   translate: (
     sessionId: string,
-    session: CodexSession,
+    session: Session,
     method: string,
     params: unknown,
     observedAt?: number,
@@ -50,6 +54,11 @@ export function createCodexStructuredNotificationRetry(deps: {
         if (!pending) {
           break
         }
+        if (pending.preparing) {
+          state.pausedForPreparation = true
+          connection.pauseReading?.()
+          break
+        }
         const session = deps.sessionFor(sessionId)
         if (!session || session.connection !== connection || session.ended) {
           fail(sessionId, state, 'notification retry owner is no longer live')
@@ -65,6 +74,8 @@ export function createCodexStructuredNotificationRetry(deps: {
         )
         if (!admission.accepted) {
           if (admission.reason === 'backpressure') {
+            state.pausedForPreparation = false
+            connection.pauseReading?.()
             state.timer = setTimeout(() => {
               state.timer = null
               retry(sessionId, connection)
@@ -78,11 +89,14 @@ export function createCodexStructuredNotificationRetry(deps: {
         state.events.shift()
         state.bytes = Math.max(0, state.bytes - pending.bytes)
       }
-      if (state.events.length === 0) {
-        states.delete(sessionId)
-      }
     } finally {
       state.running = false
+    }
+    if (state.events.length === 0 && states.get(sessionId) === state) {
+      states.delete(sessionId)
+      if (state.pausedForPreparation) {
+        connection.resumeReading?.()
+      }
     }
   }
 
@@ -112,27 +126,48 @@ export function createCodexStructuredNotificationRetry(deps: {
     method: string,
     params: unknown,
     observedAt: number | undefined,
-    dispatchSequenceAtReceipt: number | undefined
+    dispatchSequenceAtReceipt: number | undefined,
+    preparation: Promise<unknown> | null = null
   ): void => {
     const bytes = Buffer.byteLength(JSON.stringify({ method, params }), 'utf8')
     let state = states.get(sessionId)
     if (!state || state.connection !== connection) {
-      state = { connection, events: [], bytes: 0, timer: null, running: false, failed: false }
+      state = {
+        connection,
+        events: [],
+        bytes: 0,
+        timer: null,
+        running: false,
+        pausedForPreparation: false,
+        failed: false
+      }
       states.set(sessionId, state)
     }
     if (state.events.length >= MAX_RETRY_EVENTS) {
       fail(sessionId, state, 'notification retry queue overflow')
       return
     }
-    state.events.push({
+    const pending: PendingNotification = {
       method,
       params,
       bytes,
+      preparing: preparation !== null,
       ...(observedAt !== undefined ? { observedAt } : {}),
       ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
-    })
+    }
+    state.events.push(pending)
     state.bytes += bytes
     connection.pauseReading?.()
+    if (preparation) {
+      void preparation.then((resolved) => {
+        if (states.get(sessionId) !== state) {
+          return
+        }
+        pending.params = resolved
+        pending.preparing = false
+        retry(sessionId, connection)
+      })
+    }
   }
 
   return {
@@ -141,16 +176,26 @@ export function createCodexStructuredNotificationRetry(deps: {
       method: string,
       params: unknown,
       observedAt?: number,
-      dispatchSequenceAtReceipt?: number
+      dispatchSequenceAtReceipt?: number,
+      preparation: Promise<unknown> | null = null
     ): CodexJournalTranslationAdmission => {
       const session = deps.sessionFor(sessionId)
       if (!session) {
         return { accepted: true }
       }
       const state = states.get(sessionId)
-      if (state && state.events.length > 0) {
-        enqueue(sessionId, state.connection, method, params, observedAt, dispatchSequenceAtReceipt)
-        retry(sessionId, state.connection)
+      if (preparation || state?.events.length) {
+        const connection = session.connection
+        enqueue(
+          sessionId,
+          connection,
+          method,
+          params,
+          observedAt,
+          dispatchSequenceAtReceipt,
+          preparation
+        )
+        retry(sessionId, connection)
         return { accepted: false, reason: 'backpressure' }
       }
       const admission = deps.translate(

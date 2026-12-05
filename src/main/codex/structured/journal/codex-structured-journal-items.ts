@@ -111,7 +111,7 @@ export class CodexJournalItems {
         ...(echo ? { dispatchEcho: echo } : {})
       }
     }
-    if (item.type === 'contextCompaction' && event.method === 'item/started') {
+    if (event.method === 'item/started' && ['contextCompaction', 'imageView'].includes(item.type)) {
       return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
     }
     const itemKey = codexStructuredItemKey(event.threadId, item.id)

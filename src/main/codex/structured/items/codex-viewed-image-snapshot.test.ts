@@ -1,0 +1,113 @@
+import { renameSync } from 'node:fs'
+import { lstat, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
+import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { nativeChatScratchFolderFor } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
+import { readRecord, readString } from '../../app-server/codex-item-field-readers'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
+import { createCodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
+
+const RED_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
+const BLUE_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC'
+
+it('preserves each viewed image when a chat reuses and then removes the original filename', async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-codex-viewed-image-'))
+  const sessionId = 'session-a'
+  const scope = nativeChatScratchFolderFor(stateDirectory, sessionId)
+  const original = join(scope, 'screenshot.png')
+  const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(stateDirectory), {
+    hasSession: (id) => id === sessionId
+  })
+  setAgentSessionAttachmentStore(store)
+  try {
+    await mkdir(scope, { recursive: true })
+    const pauseReading = vi.fn()
+    const resumeReading = vi.fn()
+    const connection: CodexAppServerConnection = {
+      pid: undefined,
+      closed: false,
+      request: async () => {},
+      notify: () => {},
+      respond: () => {},
+      respondWithError: () => {},
+      pauseReading,
+      resumeReading,
+      close: async () => true
+    }
+    const translated = vi.fn(
+      (_id: string, _session: unknown, _method: string, _params: unknown) => ({
+        accepted: true as const
+      })
+    )
+    const notifications = createCodexStructuredNotificationRetry({
+      sessionFor: () => ({ connection, ended: false }),
+      translate: translated
+    })
+    let receivedAt = 0
+    const receive = codexAcquisitionNotificationHandler({
+      acquisition: new CodexAcquisitionWindow(),
+      sessionId,
+      dispatchEchoes: createCodexDispatchEchoes(),
+      primaryThreadId: () => null,
+      notificationRetries: notifications,
+      deliver: (_, __, event) => {
+        event()
+      },
+      now: () => receivedAt
+    })
+    const capture = async (id: string, rewrite?: () => void): Promise<string | null> => {
+      const { mtimeMs, ctimeMs } = await lstat(original)
+      receivedAt = Math.floor(Math.max(mtimeMs, ctimeMs)) + 1
+      translated.mockClear()
+      receive('item/completed', {
+        item: { id, type: 'imageView', path: original }
+      })
+      expect(pauseReading).toHaveBeenCalled()
+      rewrite?.()
+      receive('turn/completed', { turn: { id } })
+      await vi.waitFor(() => {
+        expect(translated.mock.calls.map(([, , method]) => method)).toEqual([
+          'item/completed',
+          'turn/completed'
+        ])
+      })
+      const params = translated.mock.calls[0]?.[3]
+      expect(resumeReading).toHaveBeenCalled()
+      pauseReading.mockClear()
+      resumeReading.mockClear()
+      return readString(readRecord(readRecord(params).item), 'path')
+    }
+
+    await writeFile(original, Buffer.from(RED_PNG, 'base64'))
+    const first = await capture('first')
+    await writeFile(original, Buffer.from(BLUE_PNG, 'base64'))
+    const second = await capture('second')
+    if (!first || !second) {
+      throw new Error('Image capture did not produce both attachment paths')
+    }
+    const replacement = join(scope, 'replacement.png')
+    await writeFile(replacement, Buffer.from(RED_PNG, 'base64'))
+    const newerThanOriginal = Math.ceil((await lstat(original)).ctimeMs / 1000) + 60
+    await utimes(replacement, newerThanOriginal, newerThanOriginal)
+    expect(
+      await capture('replaced-during-capture', () => renameSync(replacement, original))
+    ).toBeNull()
+    await rm(original)
+
+    expect(first).not.toBe(second)
+    expect((await store.readPreview(first)).content).toBe(RED_PNG)
+    expect((await store.readPreview(second)).content).toBe(BLUE_PNG)
+  } finally {
+    setAgentSessionAttachmentStore(null)
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
