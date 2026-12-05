@@ -66,12 +66,12 @@ function AntigravityAccountReset({
       ? null
       : (formatLocalizedResetDuration(at, now, locale) ??
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
-  const details = sections
-    .map((section) => {
-      const reset = formatResetsInCaption(section.window.resetsAt, now, locale, t)
-      return reset ? `${section.label} · ${reset}` : section.label
-    })
-    .join('\n')
+  const captions = sections.map((section) => {
+    const reset = formatResetsInCaption(section.window.resetsAt, now, locale, t)
+    return reset ? `${section.label} · ${reset}` : section.label
+  })
+  const details = captions.join('\n')
+  const otherWindows = captions.filter((_, i) => sections[i].window !== window).join('\n')
 
   return (
     <div
@@ -86,6 +86,11 @@ function AntigravityAccountReset({
         <span className="truncate">{label}</span>
         {duration && <span className="shrink-0 tabular-nums">· {duration}</span>}
       </span>
+      {otherWindows && (
+        <span className="sr-only text-right text-2xs whitespace-pre-line text-muted-foreground group-focus-visible/account:not-sr-only group-focus-visible/account:block">
+          {otherWindows}
+        </span>
+      )}
     </div>
   )
 }

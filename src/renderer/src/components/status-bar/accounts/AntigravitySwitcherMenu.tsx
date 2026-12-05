@@ -260,7 +260,8 @@ function AntigravitySwitcherForOwner({
     // An active login can change before its first attributed reading arrives.
     const showsLiveReading =
       active &&
-      (liveAccountId === account.id || (liveAccountId === null && !hasUsageData(antigravity)))
+      (liveAccountId === account.id ||
+        (liveAccountId === null && !cachedUsage && !hasUsageData(antigravity)))
     const detail =
       !externalSwitch && account.id === launchesUse
         ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
@@ -343,6 +344,7 @@ function AntigravitySwitcherForOwner({
           {rows.map((row) => (
             <AccountSwitchRowItem
               key={row.id}
+              className="group/account"
               label={row.label}
               detail={row.detail}
               active={row.active}
