@@ -169,29 +169,14 @@ export async function seedBotWithChatsAndWorker(
   const workerName = 'mw-bot-worker-1'
   const workerId = await mainPage.evaluate(
     async ({ repo, homeKey, name }) => {
-      const res = await window.api.runtime.call({
-        method: 'worktree.create',
-        params: {
-          repo: `id:${repo}`,
-          name,
-          parentWorkspace: homeKey,
-          parentWorkspaceOrigin: 'manual',
-          matchFolderWorkspaces: true,
-          activate: false,
-          runHooks: false
-        }
+      const created = await window.api.worktrees.create({
+        repoId: repo,
+        name,
+        parentWorkspace: homeKey,
+        setupDecision: 'skip'
       })
-      const raw = res && typeof res === 'object' && 'result' in res ? res.result : null
-      const created = raw && typeof raw === 'object' && 'worktree' in raw ? raw.worktree : null
-      if (
-        !created ||
-        typeof created !== 'object' ||
-        !('id' in created) ||
-        typeof created.id !== 'string'
-      ) {
-        throw new Error(`worktree.create worker failed: ${JSON.stringify(res)}`)
-      }
-      return created.id
+      await window.__store!.getState().fetchWorktrees(repo)
+      return created.worktree.id
     },
     { repo: repoId, homeKey: botHomeKey, name: workerName }
   )

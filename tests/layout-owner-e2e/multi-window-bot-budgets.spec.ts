@@ -575,22 +575,14 @@ test.beforeAll(
       await mainPage.evaluate(
         async ({ repo, homeKey, count }) => {
           for (let i = 1; i <= count; i += 1) {
-            const res = await window.api.runtime.call({
-              method: 'worktree.create',
-              params: {
-                repo: `id:${repo}`,
-                name: `bot-budget-w${i}`,
-                parentWorkspace: homeKey,
-                parentWorkspaceOrigin: 'manual',
-                matchFolderWorkspaces: true,
-                activate: false,
-                runHooks: false
-              }
+            await window.api.worktrees.create({
+              repoId: repo,
+              name: `bot-budget-w${i}`,
+              parentWorkspace: homeKey,
+              setupDecision: 'skip'
             })
-            if (!res || typeof res !== 'object' || !('result' in res) || !res.result) {
-              throw new Error(`worktree.create worker ${i} failed: ${JSON.stringify(res)}`)
-            }
           }
+          await window.__store!.getState().fetchWorktrees(repo)
         },
         { repo: repoId, homeKey: botHomeKey, count: BOT_WORKER_COUNT }
       )
