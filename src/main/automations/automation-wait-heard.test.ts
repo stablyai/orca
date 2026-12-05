@@ -28,12 +28,15 @@ describe('a re-made pull request wait', () => {
 
   beforeEach(async () => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-wait-heard-test-'))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T08:00:00Z'))
     store = await createStore()
     store.addRepo({ id: 'r1', path: '/repo', displayName: 'test', badgeColor: '#fff', addedAt: 1 })
   })
 
   afterEach(async () => {
     await closeTestStores()
+    vi.useRealTimers()
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
