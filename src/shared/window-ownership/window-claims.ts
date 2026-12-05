@@ -4,7 +4,6 @@ export {
   claimItemIdentity,
   claimedBotHomesOf,
   cloneWindowClaim,
-  hasBotClaim,
   hasMembershipClaim,
   hasProjectClaim,
   isBotWindowClaims,

@@ -17,6 +17,8 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 import type { Worktree } from '../../../shared/worktree/types'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
 import { runWithDraftWriteWindow } from '../terminal/surface/window-layout-editor-drafts'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { closedWindowRecordOf } from './window-group-ownership'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -540,5 +542,22 @@ describe('WindowOwnershipService close/release/reopen invariants (U2)', () => {
 
     mainSub.unsubscribe()
     nonWindowSub.unsubscribe()
+  })
+
+  it('never records a bot window for Reopen Closed Window', () => {
+    expect(
+      closedWindowRecordOf(
+        [
+          {
+            kind: 'bot',
+            hostId: HOST,
+            homeWorkspaceKey: folderWorkspaceKey('bot-home-1'),
+            botId: 'layout-owner'
+          }
+        ],
+        { x: 10, y: 20, width: 900, height: 700 },
+        'win-bot-2'
+      )
+    ).toBeNull()
   })
 })

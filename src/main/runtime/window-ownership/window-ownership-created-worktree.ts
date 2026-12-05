@@ -29,7 +29,7 @@ export class WindowMembershipReconciler {
     if (
       this.dirtyVersion === this.lastReconciledVersion ||
       this.state.claimsByWindow.size === 0 ||
-      !this.state.hasProjectClaims()
+      !this.state.hasMembershipClaims()
     ) {
       return false
     }
@@ -70,7 +70,7 @@ export class WindowMembershipReconciler {
       await this.reconcileNow()
       return
     }
-    if (this.state.hasProjectClaims() && this.reconcileNewProjectWorkspacesIfDirty()) {
+    if (this.state.hasMembershipClaims() && this.reconcileNewProjectWorkspacesIfDirty()) {
       await this.reconcileNow()
     }
   }

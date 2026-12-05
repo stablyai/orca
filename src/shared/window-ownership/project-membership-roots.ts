@@ -102,10 +102,11 @@ function assignCycleBotHomes<Row extends Worktree>(
   return botHomeByKey.get(path[cycleStart][0]) ?? null
 }
 
-function resolveRootsAndBotHomesFromParents<Row extends Worktree>(
+/** Walk the unfiltered lineage parent map in O(rows), resolving each row's topmost ancestor and nearest claimed bot home. */
+export function resolveLineageMembershipFromParents<Row extends Worktree>(
   rowsByIdentity: ReadonlyMap<string, Row>,
   parentByIdentity: ReadonlyMap<string, Row>,
-  claimedBotHomes: ReadonlySet<WorkspaceIdentity>
+  claimedBotHomes: ReadonlySet<WorkspaceIdentity> = EMPTY_CLAIMED_BOT_HOMES
 ): {
   readonly roots: Map<WorkspaceIdentity, Row>
   readonly botHomeByIdentity: Map<WorkspaceIdentity, WorkspaceIdentity>
@@ -211,31 +212,11 @@ export function resolveLineageRootsFromParents<Row extends Worktree>(
   rowsByIdentity: ReadonlyMap<string, Row>,
   parentByIdentity: ReadonlyMap<string, Row>
 ): Map<WorkspaceIdentity, Row> {
-  return resolveRootsAndBotHomesFromParents(
+  return resolveLineageMembershipFromParents(
     rowsByIdentity,
     parentByIdentity,
     EMPTY_CLAIMED_BOT_HOMES
   ).roots
-}
-
-/** Resolve each workspace's topmost unfiltered lineage ancestor using the sidebar's lineage rules. */
-export function resolveWorkspaceLineageRoots(
-  input: ProjectMembershipInput
-): Map<WorkspaceIdentity, Worktree> {
-  const rowsByIdentity = new Map<string, Worktree>()
-  for (const row of input.rows) {
-    rowsByIdentity.set(getWorktreeHostIdentity(row), row)
-  }
-  if (rowsByIdentity.size === 0) {
-    return new Map()
-  }
-  const parentByIdentity = resolveWorkspaceLineageParents(
-    input.lineageById ?? {},
-    rowsByIdentity,
-    input.crossStoreLineage,
-    input.folderRecordOf
-  )
-  return resolveLineageRootsFromParents(rowsByIdentity, parentByIdentity)
 }
 
 /** Single O(rows) pass resolving both topmost root project and nearest claimed bot home along ancestor paths. */
@@ -256,7 +237,7 @@ export function resolveWorkspaceMembershipRoots(
     input.crossStoreLineage,
     input.folderRecordOf
   )
-  const { roots, botHomeByIdentity } = resolveRootsAndBotHomesFromParents(
+  const { roots, botHomeByIdentity } = resolveLineageMembershipFromParents(
     rowsByIdentity,
     parentByIdentity,
     claimedBotHomes
@@ -266,16 +247,4 @@ export function resolveWorkspaceMembershipRoots(
     projectByIdentity.set(identity, projectOfWorkspaceRow(rootRow))
   }
   return { projectByIdentity, botHomeByIdentity }
-}
-
-/** Map every workspace identity to its lineage root's project, or null when rooted at a folder or floating terminal. */
-export function resolveProjectMembershipRoots(
-  input: ProjectMembershipInput
-): Map<WorkspaceIdentity, ProjectRef | null> {
-  const roots = resolveWorkspaceLineageRoots(input)
-  const projectByIdentity = new Map<WorkspaceIdentity, ProjectRef | null>()
-  for (const [identity, rootRow] of roots) {
-    projectByIdentity.set(identity, projectOfWorkspaceRow(rootRow))
-  }
-  return projectByIdentity
 }
