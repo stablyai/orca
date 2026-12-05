@@ -217,25 +217,30 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
     await vi.waitFor(() => expect(fixture.held().has('readd')).toBe(true), { timeout: 5_000 })
     let sharesLoaded = (): void => {}
     const loading = new Promise<void>((resolve) => (sharesLoaded = resolve))
-    setSharedHosts({ ...NO_SHARED_HOSTS, ready: () => loading })
+    let waiting = 0
+    setSharedHosts({
+      ...NO_SHARED_HOSTS,
+      ready: () => {
+        waiting += 1
+        return loading
+      }
+    })
     let republished = 0
     const stop = onRuntimeEnvironmentTransportPublished((environmentId) => {
       republished += environmentId === 'readd' ? 1 : 0
     })
     try {
-      // Removed, then re-added under the same id, both while the shares load. No scan can finish
-      // while they load, so these waits only prove each write reached the watch (its session
-      // cleanup read settles); the scan after loading is proved by the sentinel.
+      // Removed, then re-added under the same id, both while the shares load. The wait proves a
+      // reader of the known hosts started waiting on the shares after the removal was written;
+      // the scan after loading is proved by the sentinel.
       // A pass a late watch event started (Linux reports one write as truncate + write) may be past
       // the old shares' gate; its saved-list read must land before the removal, not after it.
       await vi.waitFor(() => expect(reads.settled).toBe(reads.started), { timeout: 5_000 })
-      let before = reads.settled
+      const before = waiting
       remove('readd')
-      await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
-      before = reads.settled
+      await vi.waitFor(() => expect(waiting).toBeGreaterThan(before), { timeout: 5_000 })
       saved.set('readd', 2)
       write()
-      await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
 
       sharesLoaded()
       await writeAndScan()
