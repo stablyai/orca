@@ -133,12 +133,14 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
     const schedule = getCreateScheduleFlag(flags, on, once)
+    // Read before any runtime call, so a bad --prompt or --prompt-file fails first.
+    const prompt = await getPromptFlag(flags, cwd)
     const bot = await getBotTargetFlags(flags, client, on, schedule, once)
     if (!bot && flags.has('item')) {
       throw new RuntimeClientError('invalid_argument', "--item goes with --bot: a bot's own item")
     }
     if (bot) {
-      const saved = await createBotAutomation(client, flags, cwd, bot, schedule, on, once)
+      const saved = await createBotAutomation(client, flags, prompt, bot, schedule, on, once)
       printSavedAutomation(saved, json, on)
       return
     }
@@ -150,7 +152,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
-      prompt: await getPromptFlag(flags, cwd),
+      prompt,
       precheck: getPrecheckFlag(flags),
       agentId: getProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
