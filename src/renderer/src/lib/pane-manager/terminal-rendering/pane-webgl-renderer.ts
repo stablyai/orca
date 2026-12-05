@@ -35,6 +35,7 @@ import {
 import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
 import { detachHiddenDomRenderer } from './terminal-hidden-dom-renderer'
+import { syncDomCursorBlinkIdleForRenderer } from '../pane-focus/pane-cursor-blink-suspension'
 
 export const ENABLE_WEBGL_RENDERER = true
 let suggestedRendererType: 'dom' | undefined
@@ -143,6 +144,7 @@ export function disposeWebgl(
   if (!hadWebgl) {
     return
   }
+  syncDomCursorBlinkIdleForRenderer(pane.terminal)
   if (options?.refreshDimensions) {
     // Refit after teardown because DOM/WebGL cell metrics differ; otherwise Linux scrollbars desync and reflow jitters.
     pane.pendingWebglRefreshRafId = requestAnimationFrame(() => {
@@ -296,6 +298,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     })
     pane.terminal.loadAddon(addon)
     pane.webglAddon = addon
+    syncDomCursorBlinkIdleForRenderer(pane.terminal)
     trackTerminalWebglAtlasPane(pane)
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
