@@ -139,11 +139,11 @@ export function StatusBarSurface({
                   >
                     <PanelsTopLeft className="size-3.5" />
                     {showFloatingWorkspaceAttentionDot ? (
-                      // Why: amber = Orca's "needs attention" convention; ring matches the fill so the dot reads on the icon.
+                      // Why: blue = Orca's unread convention; ring matches the fill so the dot reads on the icon.
                       <span
                         aria-hidden
                         data-floating-terminal-attention
-                        className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-amber-500 ring-1 ring-secondary"
+                        className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-unread ring-1 ring-secondary"
                       />
                     ) : null}
                   </button>

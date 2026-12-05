@@ -113,7 +113,6 @@
   --color-chat-focus-ring: var(--chat-focus-ring);
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
-  --color-unread-bell: var(--unread-bell);
   --color-activity-bell-dot: var(--activity-bell-dot);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -349,8 +348,6 @@
   --unread: var(--color-blue-500);
   /* The unread dot on an inverted surface (tips): blue-500 keeps 3:1 on both the near-black and near-white inverse. */
   --unread-inverse: var(--color-blue-500);
-  /* The amber unread bell, shared by both themes. */
-  --unread-bell: var(--color-amber-500);
   /* The sidebar activity bell's dot: a muted blue so a standing hint never shouts. */
   --activity-bell-dot: hsl(215 40% 55%);
   /* Keep PR-state hues stable across theme changes. */
@@ -2568,6 +2565,13 @@ html.native-shell .app-layout {
   --worktree-lineage-glyph-bottom: 3px;
 }
 
+[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
+    [data-worktree-card-status-slot] [data-status-glyph-ink='circle']
+  ) {
+  --worktree-lineage-glyph-left: 5.5px;
+  --worktree-lineage-glyph-bottom: 5.5px;
+}
+
 /* The unread dot sits on the 16px button's bottom-right corner, below any status glyph. */
 [data-worktree-lineage-row][data-worktree-lineage-compact]:has(
     [data-worktree-card-status-slot] [data-worktree-unread-alert]
@@ -2598,7 +2602,7 @@ html.native-shell .app-layout {
   outline-offset: -1px;
 }
 
-/* #19624: mix text tokens toward sidebar in oklab for theme-stable perceptual dimming; preserve unread amber at full brightness. */
+/* #19624: mix text tokens toward sidebar in oklab for theme-stable perceptual dimming; preserve unread blue at full brightness. */
 [data-worktree-sleeping-dim] {
   color: color-mix(in oklab, var(--worktree-sidebar-foreground) 52%, var(--worktree-sidebar));
   --foreground: color-mix(

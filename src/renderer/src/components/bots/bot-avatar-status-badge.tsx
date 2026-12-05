@@ -12,7 +12,12 @@ import type { WorktreeStatus } from '../../../../shared/worktree/row-display/wor
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
 // StatusIndicator draws these as 12px icons; every other status is an 8px dot or spinner.
-const ICON_STATUSES = new Set<WorktreeStatus | null>(['monitoring', 'permission', 'unconfirmed'])
+const ICON_STATUSES = new Set<WorktreeStatus | null>([
+  'monitoring',
+  'permission',
+  'unconfirmed',
+  'failed'
+])
 // The quiet statuses a sleeping home shows as a moon.
 const QUIET_STATUSES = new Set<WorktreeStatus | null>(['active', 'done', 'inactive'])
 
