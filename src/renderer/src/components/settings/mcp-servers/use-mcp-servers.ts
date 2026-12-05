@@ -110,9 +110,7 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
         if (mountedRef.current && generation.current === current) {
           const basis = nextList.checkBasis
           const basisChanged =
-            shownBasis.current !== undefined &&
-            basis !== undefined &&
-            basis !== shownBasis.current
+            shownBasis.current !== undefined && basis !== undefined && basis !== shownBasis.current
           if (basisChanged) {
             shownBasis.current = undefined
           }
