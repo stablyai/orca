@@ -28,6 +28,7 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { FilterToggleRow } from './FilterToggleRow'
+import { setDefaultBranchHiddenByUser } from '../../workspace-visibility/default-branch-visibility-actions'
 import {
   clearSidebarFiltersKeepingActiveRow,
   setShowSleepingWorkspacesKeepingActiveRow
@@ -70,7 +71,6 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const allRepos = useAppStore((s) => s.repos)
   const repos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
   const {
-    setHideDefaultBranchWorkspace,
     setHideAutomationGeneratedWorkspaces,
     setHideCliCreatedWorkspaces,
     setHideDetachedHeadWorkspaces,
@@ -203,7 +203,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
           icon={<GitBranch className="size-3.5" />}
           label={t('auto.components.sidebar.SidebarFilter.e5cb32a898', 'Hide default branch')}
           checked={hideDefaultBranchWorkspace}
-          onChange={setHideDefaultBranchWorkspace}
+          onChange={setDefaultBranchHiddenByUser}
         />
         <FilterToggleRow
           icon={<CalendarClock className="size-3.5" />}
