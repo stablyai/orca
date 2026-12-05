@@ -84,7 +84,8 @@ describe('the shared agents file a newer Orca wrote', () => {
         { shareId: 'share-8', accountId: 'ada', declinedAt: 5 },
         { shareId: 'share-3', accountId: 'ada', declinedAt: 7 },
         declinedLater
-      ]
+      ],
+      unreadOwners: { 'share-2': 'ada' }
     })
   })
 
@@ -162,7 +163,12 @@ describe('the shared agents file a newer Orca wrote', () => {
     store.put(newSharedBotHostEntry(listed))
     await store.flushed()
 
-    expect(read(dir)).toEqual({ v: 1, shares: [unreadable], declined: [] })
+    expect(read(dir)).toEqual({
+      v: 1,
+      shares: [unreadable],
+      declined: [],
+      unreadOwners: { 'share-2': 'ada' }
+    })
     expect(
       sharedBotRequests(
         store,

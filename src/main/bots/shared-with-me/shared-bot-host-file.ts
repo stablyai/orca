@@ -133,7 +133,9 @@ const SharedBotHostsFile = lazyZodSchema(() =>
     v: z.literal(1),
     shares: z.array(z.unknown()),
     // Shares this account declined, and when: never offered again. Absent in a file from before.
-    declined: z.array(z.unknown()).default([])
+    declined: z.array(z.unknown()).default([]),
+    // Persisted account ownership for legacy unreadable rows, kept apart from the untouched raw row.
+    unreadOwners: z.record(z.string(), z.unknown()).optional()
   })
 )
 const Declined = lazyZodSchema(() =>
@@ -153,6 +155,7 @@ export function declinedKey(shareId: string, accountId: string | undefined): str
 export type ParsedSharedBotHostsFile = {
   entries: SharedBotHostEntry[]
   declined: Map<string, DeclinedRow>
+  unreadOwners: Map<string, string>
   /** What this build couldn't read, written back as it was: another build's shares and keys. */
   kept: { shares: unknown[]; declined: unknown[]; top: Record<string, unknown> }
 }
@@ -170,7 +173,7 @@ export function parseSharedBotHostsFile(text: string): ParsedSharedBotHostsFile 
   if (!file.success) {
     return null
   }
-  const { v: _v, shares, declined, ...top } = file.data
+  const { v: _v, shares, declined, unreadOwners: rawUnreadOwners, ...top } = file.data
   const kept: ParsedSharedBotHostsFile['kept'] = { shares: [], declined: [], top }
   const entries = shares.flatMap((raw) => {
     const entry = SharedBotHostEntry.safeParse(raw)
@@ -188,7 +191,42 @@ export function parseSharedBotHostsFile(text: string): ParsedSharedBotHostsFile 
       kept.declined.push(raw)
     }
   }
-  return { entries, declined: declinedAt, kept }
+  const ownerlessUnreadIds = new Set(
+    kept.shares.flatMap((raw) => {
+      const shareId = shareIdOf(raw)
+      return typeof shareId === 'string' && accountIdOf(raw) === undefined ? [shareId] : []
+    })
+  )
+  const unreadOwners = new Map<string, string>()
+  for (const [shareId, owner] of Object.entries(rawUnreadOwners ?? {})) {
+    if (typeof owner === 'string' && owner.length > 0 && ownerlessUnreadIds.has(shareId)) {
+      unreadOwners.set(shareId, owner)
+    }
+  }
+  return { entries, declined: declinedAt, unreadOwners, kept }
+}
+
+/** Serializes the store state to JSON while preserving unknown top-level/row fields and unread owners. */
+export function serializeSharedBotHostsFile(state: {
+  entries: readonly SharedBotHostEntry[]
+  declinedAt: ReadonlyMap<string, DeclinedRow>
+  unreadOwners: ReadonlyMap<string, string>
+  kept: ParsedSharedBotHostsFile['kept']
+}): string {
+  const declined = [...state.declinedAt.values(), ...state.kept.declined]
+  return JSON.stringify(
+    {
+      ...state.kept.top,
+      v: 1,
+      shares: [...state.entries, ...state.kept.shares],
+      declined,
+      ...(state.unreadOwners.size > 0
+        ? { unreadOwners: Object.fromEntries(state.unreadOwners) }
+        : {})
+    },
+    null,
+    2
+  )
 }
 
 export function shareIdOf(raw: unknown): unknown {
@@ -208,12 +246,18 @@ export function accountIdOf(raw: unknown): string | undefined {
 export function hasUnassignedRows(
   entries: readonly SharedBotHostEntry[],
   declinedAt: ReadonlyMap<string, DeclinedRow>,
-  unreadShares: readonly unknown[]
+  unreadShares: readonly unknown[],
+  unreadOwners: ReadonlyMap<string, string>
 ): boolean {
   return (
     entries.some((entry) => entry.accountId === undefined) ||
     [...declinedAt.values()].some((row) => row.accountId === undefined) ||
-    unreadShares.some((raw) => typeof shareIdOf(raw) === 'string' && accountIdOf(raw) === undefined)
+    unreadShares.some((raw) => {
+      const shareId = shareIdOf(raw)
+      return (
+        typeof shareId === 'string' && accountIdOf(raw) === undefined && !unreadOwners.has(shareId)
+      )
+    })
   )
 }
 
@@ -233,13 +277,20 @@ export function claimOwnerlessUnreadOwners(
   unreadShares: readonly unknown[],
   unreadOwners: Map<string, string>,
   accountId: string
-): void {
+): boolean {
+  let changed = false
   for (const raw of unreadShares) {
     const shareId = shareIdOf(raw)
-    if (typeof shareId === 'string' && accountIdOf(raw) === undefined) {
+    if (
+      typeof shareId === 'string' &&
+      accountIdOf(raw) === undefined &&
+      !unreadOwners.has(shareId)
+    ) {
       unreadOwners.set(shareId, accountId)
+      changed = true
     }
   }
+  return changed
 }
 
 /** Assigns legacy rows with no `accountId` to `accountId`; returns null when nothing needed migration. */

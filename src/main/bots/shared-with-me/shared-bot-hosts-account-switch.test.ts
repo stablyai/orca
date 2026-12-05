@@ -490,6 +490,67 @@ describe('received shares across in-place cloud account switches', () => {
       await service.flushed()
     }
   })
+
+  it('persists claimed ownerless unread ownership across a restart as B until A drops it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-unread-restart-'))
+    dirs.push(dir)
+    const ownerless = { shareId: 'share-unread-a', bad: 1 }
+    writeFileSync(
+      join(dir, SHARED_BOT_HOSTS_FILENAME),
+      JSON.stringify({ v: 1, shares: [ownerless], declined: [] })
+    )
+
+    let account: string | null = 'acct-a'
+    const byAccount: Record<string, MineShare[]> = {
+      'acct-a': [makeShare('share-unread-a')],
+      'acct-b': []
+    }
+    const cloud: SharedBotsCloud = {
+      mine: async () =>
+        account ? { ok: true, value: { v: 1, shares: byAccount[account] ?? [] } } : SIGNED_OUT,
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+
+    // Launch 1: A claims the legacy unread row, switches to B, and quits.
+    const first = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => account,
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+    await first.refresh()
+    account = 'acct-b'
+    await first.refresh()
+    first.stop()
+    await first.flushed()
+
+    // Launch 2 (restart as B): persisted ownership keeps B's empty list from deleting A's row.
+    const second = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => account,
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 2_000
+    })
+    try {
+      await second.refresh()
+      await second.flushed()
+      expect(readDisk(dir).shares).toEqual([ownerless])
+
+      // Switch back to A and drop it from A's list: A still removes it cleanly, pruning unreadOwners.
+      account = 'acct-a'
+      byAccount['acct-a'] = []
+      await second.refresh()
+      await second.flushed()
+      expect(readDisk(dir)).toEqual({ v: 1, shares: [], declined: [] })
+    } finally {
+      second.stop()
+      await second.flushed()
+    }
+  })
 })
 
 describe('old-format shared-bot-hosts.json migration', () => {

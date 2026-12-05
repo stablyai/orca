@@ -16,6 +16,7 @@ import {
   KeptStatus,
   NOTHING_KEPT,
   parseSharedBotHostsFile,
+  serializeSharedBotHostsFile,
   shareIdOf,
   unreadOwnerOf,
   type DeclinedRow,
@@ -59,8 +60,8 @@ export class SharedBotHostStore {
   private unreadable = false
   private loaded = false
   private hasUnassigned = false
-  // In-memory owner for legacy unreadable rows (no accountId on disk, kept untouched as written).
-  private readonly unreadOwners = new Map<string, string>()
+  // Account ownership for legacy unreadable rows, persisted separately from the untouched raw rows.
+  private unreadOwners = new Map<string, string>()
   private writes: Promise<void> = Promise.resolve()
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
@@ -75,24 +76,15 @@ export class SharedBotHostStore {
 
   async load(): Promise<void> {
     let file: ParsedSharedBotHostsFile | null = null
+    let missing = false
     let setAside = false
     try {
       file = parseSharedBotHostsFile(await readFile(this.path, 'utf8'))
     } catch (error) {
-      // No file is no shares.
       if (isMissingFileError(error)) {
-        this.entries = []
-        this.declinedAt = new Map()
-        this.kept = NOTHING_KEPT
-        this.unreadable = false
-        this.readWhole = true
-        this.hasUnassigned = false
-        this.unreadOwners.clear()
-        this.loaded = true
-        return
-      }
-      // Not JSON: set aside for recovery by hand, so a fresh file can take new shares.
-      if (error instanceof SyntaxError && !this.readOnly) {
+        missing = true
+      } else if (error instanceof SyntaxError && !this.readOnly) {
+        // Not JSON: set aside for recovery by hand, so a fresh file can take new shares.
         try {
           await rename(this.path, `${this.path}.corrupt-${Date.now()}`)
           setAside = true
@@ -107,11 +99,13 @@ export class SharedBotHostStore {
     this.entries = file?.entries ?? []
     this.declinedAt = file?.declined ?? new Map()
     this.kept = file?.kept ?? NOTHING_KEPT
-    this.unreadable = file === null && !setAside
-    this.readWhole = file !== null && file.kept.shares.length === 0
-    this.unreadOwners.clear()
+    this.unreadable = !missing && file === null && !setAside
+    this.readWhole = missing || (file !== null && file.kept.shares.length === 0)
+    this.unreadOwners = file?.unreadOwners ?? new Map()
     this.loaded = true
-    this.hasUnassigned = hasUnassignedRows(this.entries, this.declinedAt, this.kept.shares)
+    this.hasUnassigned =
+      !missing &&
+      hasUnassignedRows(this.entries, this.declinedAt, this.kept.shares, this.unreadOwners)
     this.claimUnassigned()
     if (!this.readWhole) {
       console.warn(
@@ -129,17 +123,18 @@ export class SharedBotHostStore {
     if (!accountId) {
       return false
     }
-    claimOwnerlessUnreadOwners(this.kept.shares, this.unreadOwners, accountId)
+    const unreadChanged = claimOwnerlessUnreadOwners(this.kept.shares, this.unreadOwners, accountId)
     const migrated = claimUnassignedRows(this.entries, this.declinedAt, accountId)
     this.hasUnassigned = false
-    if (!migrated) {
+    if (!migrated && !unreadChanged) {
       return false
     }
-    this.declinedAt = migrated.declinedAt
+    this.declinedAt = migrated?.declinedAt ?? this.declinedAt
+    const nextEntries = migrated?.entries ?? this.entries
     if (this.readOnly) {
-      this.entries = migrated.entries
+      this.entries = nextEntries
     } else {
-      this.write(migrated.entries)
+      this.write(nextEntries)
     }
     return true
   }
@@ -335,12 +330,12 @@ export class SharedBotHostStore {
       return
     }
     this.entries = entries
-    const declined = [...this.declinedAt.values(), ...this.kept.declined]
-    const contents = JSON.stringify(
-      { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined },
-      null,
-      2
-    )
+    const contents = serializeSharedBotHostsFile({
+      entries,
+      declinedAt: this.declinedAt,
+      unreadOwners: this.unreadOwners,
+      kept: this.kept
+    })
     this.writes = this.writes
       .then(() => writeSecureFileAsync(this.path, contents))
       .then(

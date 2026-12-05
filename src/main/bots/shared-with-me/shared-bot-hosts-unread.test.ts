@@ -88,7 +88,7 @@ describe('shares another build keeps on this computer', () => {
     expect({ accepts, declines, file: JSON.parse(onDisk()) }).toEqual({
       accepts: [],
       declines: [],
-      file: { v: 1, shares: [unread], declined: [] }
+      file: { v: 1, shares: [unread], declined: [], unreadOwners: { 'share-1': 'ada' } }
     })
   })
 })
