@@ -14,6 +14,7 @@ const LANGUAGE_ENTRIES: readonly LanguageEntry[] = [
   ['cpp', 'auto.components.editor.RichMarkdownCodeBlock.4daed43ae3', 'C++'],
   ['css', 'auto.components.editor.RichMarkdownCodeBlock.026653f21f', 'CSS'],
   ['diff', 'auto.components.editor.RichMarkdownCodeBlock.bf6ee5caaa', 'Diff'],
+  ['ets', null, 'ArkTS'],
   ['go', 'auto.components.editor.RichMarkdownCodeBlock.edfcc64182', 'Go'],
   ['graphql', 'auto.components.editor.RichMarkdownCodeBlock.706fd85738', 'GraphQL'],
   ['html', 'auto.components.editor.RichMarkdownCodeBlock.8c4a3fa02d', 'HTML'],

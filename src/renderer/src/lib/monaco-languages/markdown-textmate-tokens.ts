@@ -1,11 +1,14 @@
 import type * as Monaco from 'monaco-editor'
+import type { LanguageRegistration } from 'shiki/core'
 import type { IToken } from 'shiki/textmate'
 import type { BundledLanguageInfo } from 'shiki/types'
 import {
   MARKDOWN_THEMABLE_SCOPES,
   MARKDOWN_TOKEN_PREFIX
 } from '../editor/appearance/plugin-monaco-token-rules'
+import { customHighlightLanguage } from '../syntax-highlighting/custom-highlight-languages'
 import { COLD_GRAMMAR_LINE_ATTEMPTS } from '../syntax-highlighting/textmate-core'
+import { ARKTS_MARKDOWN_FENCE_GRAMMAR, UNKNOWN_FENCE_LANGUAGE_SCOPE } from './arkts-markdown-fence'
 import { loadBuiltInMarkdownRules, matchesPrefix } from './markdown-monaco-theme-rules'
 import { createTokensProvider, loadEditorCore } from './textmate-token-provider'
 
@@ -16,9 +19,7 @@ type MonacoModule = {
 
 const MARKDOWN_LANGUAGE_ID = 'markdown'
 const MARKDOWN_SCOPE_NAME = 'text.html.markdown'
-// The grammar's catch-all fence rule; a specific fence rule takes over once its grammar loads.
-const UNKNOWN_FENCE_LANGUAGE_SCOPE = 'fenced_code.block.language'
-// The catch-all rule captures the whole info string, e.g. `ts title="a.ts"`.
+// The catch-all fence rule captures the whole info string, e.g. `ts title="a.ts"`.
 const FENCE_INFO_SEPARATOR = /[\s{,:?]/
 
 /** Monaco takes one scope per token, so pick the innermost one a theme rule styles, as VS Code's cascade would. */
@@ -33,16 +34,22 @@ function createScopeMapper(selectors: ReadonlySet<string>): (scopes: readonly st
   }
 }
 
+type FenceLanguage = {
+  id: string
+  load: () => Promise<readonly LanguageRegistration[]>
+}
+
 function fenceLanguagesByLabel(
   bundledLanguagesInfo: readonly BundledLanguageInfo[],
   embeddedLanguageIds: readonly string[]
-): Map<string, BundledLanguageInfo> {
+): Map<string, FenceLanguage> {
   const embedded = new Set(embeddedLanguageIds)
-  const byLabel = new Map<string, BundledLanguageInfo>()
+  const byLabel = new Map<string, FenceLanguage>()
   for (const info of bundledLanguagesInfo) {
     if (embedded.has(info.id)) {
+      const fence = { id: info.id, load: async () => (await info.import()).default }
       for (const label of [info.id, ...(info.aliases ?? [])]) {
-        byLabel.set(label, info)
+        byLabel.set(label, fence)
       }
     }
   }
@@ -92,6 +99,17 @@ export async function createMarkdownTokensProvider(
     bundledLanguagesInfo,
     markdownGrammars[0]?.embeddedLangsLazy ?? []
   )
+  const arktsFence = customHighlightLanguage('ets')
+  if (arktsFence) {
+    const fence = {
+      id: arktsFence.id,
+      // Why: the injection grammar is what teaches markdown the ets fence once its grammar exists.
+      load: async () => [...(await arktsFence.load()), ARKTS_MARKDOWN_FENCE_GRAMMAR]
+    }
+    for (const label of ['ets', 'arkts']) {
+      fenceLanguages.set(label, fence)
+    }
+  }
   const requestedFenceLanguages = new Set<string>()
   let refreshQueued = false
 
@@ -114,8 +132,8 @@ export async function createMarkdownTokensProvider(
     }
     requestedFenceLanguages.add(info.id)
     void info
-      .import()
-      .then(({ default: grammars }) => editorCore.core.loadLanguage(...grammars))
+      .load()
+      .then((grammars) => editorCore.core.loadLanguage(...grammars))
       .then(refreshProvider)
       .catch((error: unknown) => {
         console.warn(
