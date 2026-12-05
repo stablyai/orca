@@ -268,6 +268,30 @@ describe('window layout subscriptions drawing part of a workspace', () => {
     return { h, observer, windows: { main, 'tab-window': tabWindow } }
   }
 
+  it('a workspace new to the stream reaches each window as only its part (claims restored first)', async () => {
+    const h = harness()
+    const full = structuredClone(h.session)
+    h.shares.set('observer', { kind: 'all' })
+    const observer = h.open('observer')
+    // Restore reserves the claims before the workspace's layout arrives (a host that connects later).
+    await h.write(() => {
+      delete h.session.unifiedTabs![WS]
+      delete h.session.tabGroups![WS]
+      delete h.session.tabGroupLayouts![WS]
+      delete h.session.tabsByWorktree[WS]
+      h.session.terminalLayoutsByTabId = {}
+    })
+    h.shares.set('main', { kind: 'groups', groupIds: new Set(['gA']) })
+    h.shares.set('tab-window', { kind: 'groups', groupIds: new Set(['gB']) })
+    const windows = { main: h.open('main'), 'tab-window': h.open('tab-window') }
+    expect(replay(windows['tab-window'])).toBeUndefined()
+
+    await h.write(() => Object.assign(h.session, structuredClone(full)))
+
+    expectParts(observer, windows, h.shares)
+    expect(replay(windows['tab-window'])!.tabs.map((tab) => tab.id)).toEqual(['t3'])
+  })
+
   it('a title change for a tab a window does not show sends that window nothing', async () => {
     const { h, observer, windows } = popped()
     expectParts(observer, windows, h.shares)
