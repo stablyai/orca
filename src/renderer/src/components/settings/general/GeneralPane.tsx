@@ -197,6 +197,31 @@ function GeneralRootSettings({
               }
             />
           </SearchableSetting>
+          <SearchableSetting
+            title={t('settings.general.emptyWorkspaceTab.title', 'Open a tab in empty workspaces')}
+            description={t(
+              'settings.general.emptyWorkspaceTab.description',
+              'Start a terminal or your default agent when you open a workspace with no tabs. When off, the workspace opens empty.'
+            )}
+            keywords={['terminal', 'tab', 'agent', 'empty', 'blank']}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'settings.general.emptyWorkspaceTab.title',
+                'Open a tab in empty workspaces'
+              )}
+              description={t(
+                'settings.general.emptyWorkspaceTab.description',
+                'Start a terminal or your default agent when you open a workspace with no tabs. When off, the workspace opens empty.'
+              )}
+              checked={settings.autoOpenTabInEmptyWorkspace !== false}
+              onChange={() =>
+                updateSettings({
+                  autoOpenTabInEmptyWorkspace: settings.autoOpenTabInEmptyWorkspace === false
+                })
+              }
+            />
+          </SearchableSetting>
         </SettingsGroup>
       ) : null}
       {showNavigation || showRuntime ? (

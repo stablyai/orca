@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
-import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
+import {
+  emptyWorkspaceAutoOpensTab,
+  shouldSeedDefaultSurface
+} from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { gateWorktreeAgentActivation } from '@/lib/workspace/activation/worktree-agent-activation-gate'
@@ -88,7 +91,10 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
         useAppStore.getState(),
         activeWorktreeId
       )
-      if (shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)) {
+      if (
+        shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose) &&
+        emptyWorkspaceAutoOpensTab()
+      ) {
         if (
           ORCA_LAYOUT_OWNER_IS_MAIN &&
           createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
