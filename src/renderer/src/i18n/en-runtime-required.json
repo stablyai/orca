@@ -3315,6 +3315,7 @@
         "outcomeUnknown": "Orca couldn't confirm what happened. Check the chat.",
         "ownerUnproven": "The previous agent in this chat may still be running.",
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
+        "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
         "promptPending": "The agent is waiting for an answer to a question or approval.",
         "questionChanged": "This question was already answered or has changed.",
         "queueTooLarge": "Too much text is waiting in the queue.",

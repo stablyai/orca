@@ -465,6 +465,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.restartResumableDismiss',
   'agentSession.restartResume',
   'agentSession.rewind',
+  'agentSession.rewindCheckpoint',
   'agentSession.send',
   'agentSession.sendRecorded',
   'agentSession.setOption',
