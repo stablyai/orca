@@ -24,23 +24,27 @@ function throwIfUnsupported(reply: RpcResponse): void {
   }
 }
 
+// Read when a request fails, not while the hook renders.
+function bookmarksFailed(): string {
+  return translate('agentHistory.bookmarks.unavailable', 'Bookmarks are unavailable')
+}
+
 // The paired desktop keeps the list, so the phone shows the bookmarks made on the desktop and its web clients.
 function mobileBookmarkBackend(client: RpcClient): AiVaultBookmarkBackend {
-  const failed = translate('agentHistory.bookmarks.unavailable', 'Bookmarks are unavailable')
   return {
     read: async () => {
       const reply = await agentHistoryBookmarksRead.request(client)
       throwIfUnsupported(reply)
       return interpretOrThrowRefusalMessage(
         () => agentHistoryBookmarksRead.interpret(reply),
-        failed
+        bookmarksFailed()
       )
     },
     mutate: async (mutation) => {
       const reply = await agentHistoryBookmarkMutation.request(client, mutation)
       return interpretOrThrowRefusalMessage(
         () => agentHistoryBookmarkMutation.interpret(reply),
-        failed
+        bookmarksFailed()
       )
     },
     isUnsupported: (error) => error instanceof BookmarksUnsupportedError
