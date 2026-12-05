@@ -9,6 +9,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import {
@@ -127,7 +128,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   // Bind each approved nested child to its current checkout marker before deleting any sibling.
   const childGuards = new Map<string, AcceptedCheckoutGuard | undefined>()
   for (const child of plan.slice(0, -1)) {
-    const childId = `${args.target.repoId}::${child.path}`
+    const childId = composeWorktreeId(args.target.repoId, child.path)
     childGuards.set(
       child.path,
       await captureCheckoutGuardForRemovalTarget(
