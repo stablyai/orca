@@ -44,9 +44,11 @@ import {
 import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
-import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
+// prettier-ignore
+import { composerPlaceholder, type MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
+import { composerCornerStyles } from './MobileNativeChatWidthToggle'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -100,10 +102,13 @@ export function MobileNativeChatComposer({
   onNeedSkills,
   stop = null,
   sendFollowUp = null,
+  fitScreenCorners = false,
+  widthToggle = null,
   steerHead
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
+  const styles = composerCornerStyles(useThemedStyles(stylesSheet), fitScreenCorners)
+  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: widthToggle }
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
@@ -321,9 +326,7 @@ export function MobileNativeChatComposer({
                   dictation.readSelection(menu.dictationAnchor(e))
                   menu.onSelectionChange(e.nativeEvent.selection)
                 }}
-                placeholder={
-                  goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
-                }
+                placeholder={composerPlaceholder(goal.placeholder, placeholder, mentionBots, t)}
                 placeholderTextColor={colors.textMuted}
                 selectionColor={colors.accentBlue}
                 multiline
@@ -339,7 +342,7 @@ export function MobileNativeChatComposer({
               testID="native-chat-composer-actions"
             >
               <MobileNativeChatDictationLeading
-                {...{ micActive, micStarting, micProcessing, cancelRef }}
+                {...{ micActive, micStarting, micProcessing, cancelRef, gap }}
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}

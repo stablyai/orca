@@ -139,6 +139,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     }
   })
 
+  let sideStripCover: Parameters<BridgeRpcClient['notifySideStripCover']> | null = null
   const appPresence = createBridgeAppPresence({
     requestIds: () => requests.ids(),
     hasRequest: (id) => requests.has(id),
@@ -154,6 +155,9 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       shellSession.accept(message)
       back.reassert()
       terminalKeys.reassert()
+      if (sideStripCover !== null) {
+        notifications.notifySideStripCover(...sideStripCover)
+      }
       connectorReturnClaims.reassert()
     },
     acceptState: (connection) => acceptState(cache.apply(connection)),
@@ -321,11 +325,14 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyHaptics: notifications.notifyHaptics,
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,
+    // prettier-ignore
+    notifySideStripCover: (covered, free) => { notifications.notifySideStripCover(...(sideStripCover = [covered, free])) },
     notifyPageLocation: (href) => {
       appPresence.navigated()
       notifications.notifyPageLocation(href)
     },
     claimBack: back.claim,
+    pressBack: () => back.dispatch() || notifications.notifyNavigateBack(),
     claimConnectorReturns: connectorReturnClaims.set,
     close,
     ...shellSessionListeners(shellSession),

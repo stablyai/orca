@@ -4,11 +4,12 @@ import {
   ScrollView,
   Text,
   View,
+  useWindowDimensions,
   type HostInstance,
   type ScrollViewInstance
 } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { StatusDot } from '../../components/feedback/StatusDot'
@@ -33,7 +34,12 @@ import {
   useMobileSessionTabStopConfirm,
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
-import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-sidebar'
+import {
+  SIDEBAR_PEEK,
+  type MobileSessionSidebar as SidebarState
+} from './use-mobile-session-sidebar'
+import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { sessionSidebarSidePadding } from './session-sidebar-side-inset'
 
 const PILL_HEIGHT = 48
 
@@ -57,6 +63,16 @@ export function MobileSessionSidebar({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
+  const windowInsets = useWindowSafeAreaInsets()
+  const safeFrame = useSafeAreaFrame()
+  const { width: windowWidth } = useWindowDimensions()
+  const sidePadding = sessionSidebarSidePadding({
+    windowInsets,
+    windowWidth,
+    frameWidth: safeFrame.width,
+    docked: sidebar.docked,
+    sidebarPeek: SIDEBAR_PEEK
+  })
   const tabs = useTabSummaries(summaries)
   // The sidebar's one clock: the Older fold and the other workspaces' times read it.
   const now = useNow(60_000)
@@ -130,7 +146,7 @@ export function MobileSessionSidebar({
     })
   }, [])
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, sidePadding]}>
       <ScrollView
         ref={scrollRef}
         onLayout={(event) => {
