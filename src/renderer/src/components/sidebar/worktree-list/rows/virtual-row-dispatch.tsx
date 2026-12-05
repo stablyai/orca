@@ -35,8 +35,13 @@ import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { WorktreeRowDragState } from '../drag/row-state'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  getProjectGroupBackgroundStyle,
+  type ProjectGroupColor
+} from '../viewport/project-group-colors'
 
 export type WorktreeVirtualRowContext = {
+  projectGroupColors?: readonly (ProjectGroupColor | null)[]
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
@@ -145,7 +150,10 @@ export function renderWorktreeVirtualRow(
           firstHeaderIndex: ctx.firstHeaderIndex
         }),
         collapsibleHeaderKeys: getCollapsibleSectionHeaderKeys(ctx.renderRows),
-        measureVirtualRowElement: ctx.measureVirtualRowElement
+        measureVirtualRowElement: ctx.measureVirtualRowElement,
+        projectGroupBackgroundStyle: getProjectGroupBackgroundStyle(
+          ctx.projectGroupColors?.[vItem.index]
+        )
       },
       t
     )

@@ -6,6 +6,7 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
+import { ProjectGroupColorMenu } from './ProjectGroupColorMenu'
 
 export function ProjectGroupHeaderMenuContent({
   groupId,
@@ -39,6 +40,7 @@ export function ProjectGroupHeaderMenuContent({
       onClick={stopRepoHeaderMenuEvent}
       onKeyDown={stopRepoHeaderMenuEvent}
     >
+      {projectGroup ? <ProjectGroupColorMenu group={projectGroup} /> : null}
       {onRefresh ? (
         <DropdownMenuItem onSelect={onRefresh}>
           <RefreshCw className="size-3.5" />
