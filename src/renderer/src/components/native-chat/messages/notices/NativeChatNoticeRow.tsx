@@ -270,7 +270,10 @@ export function NativeChatNoticeRow({
       'providerUnavailable',
       'providerSafetyStopped',
       'providerResponseFailed',
-      'sessionRestoredWithHistory'
+      'sessionRestoredWithHistory',
+      'selectionUnavailableAfterSignInChange',
+      'signInChangedModel',
+      'signInChangedModelUnconfirmed'
     ].includes(failure.kind)
       ? (['row', 'rejection'] as const).find(
           (surface) =>

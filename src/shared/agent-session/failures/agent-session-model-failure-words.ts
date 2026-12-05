@@ -5,6 +5,7 @@ import type {
   AgentSessionFailureWordsContext
 } from './agent-session-failure-words'
 import { agent } from './agent-session-attachment-failure-words'
+import { formatUsageLimitResetClock } from './agent-session-usage-limit'
 
 export function modelUnavailableSentence(
   context: AgentSessionFailureWordsContext,
@@ -27,8 +28,12 @@ export function selectionUnavailableSentence(
 ): string {
   const selection = fact.selection
   const detail = selection?.model ?? say('selectedModel')
+  // A writer with no reader clock still names the reset it has, never "no reset time known".
   const when =
-    selection?.resetsAt !== undefined ? context.usageLimitReset?.(selection.resetsAt) : null
+    selection?.resetsAt !== undefined
+      ? (context.usageLimitReset?.(selection.resetsAt) ??
+        formatUsageLimitResetClock(selection.resetsAt))
+      : null
   if (selection?.which === 'effort' && selection.effort) {
     return when
       ? say('selectionEffortUnavailableUntil', { detail, option: selection.effort, when })
