@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
 import { Checkbox } from '@/components/ui/checkbox'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale } from '@/i18n/use-translate'
 import { formatAbsoluteDate } from '../threads/activity-thread-presentation'
 
@@ -299,9 +299,10 @@ export function RowTimeLeft({
   at: number
   children: (left: string) => React.ReactNode
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const now = useNow(30_000)
   // Under a minute still reads as one: "now" would say it already expired.
-  return <>{children(formatShortTimeAgo(now, Math.max(at, now + 60_000)))}</>
+  return <>{children(formatUiShortTimeAgo(now, intlLocale, Math.max(at, now + 60_000)))}</>
 }
 
 // Plain text, not EventTime's button: the whole row is the button, and buttons can't nest.
@@ -325,7 +326,7 @@ function RowTime({
           'group-focus-within/inbox-row:invisible group-hover/inbox-row:invisible group-data-[picking=true]/inbox:!visible'
       )}
     >
-      {formatShortTimeAgo(timestamp, now)}
+      {formatUiShortTimeAgo(timestamp, intlLocale, now)}
     </time>
   )
 }

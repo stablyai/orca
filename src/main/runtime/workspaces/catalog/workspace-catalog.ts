@@ -17,7 +17,7 @@ import {
 import { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
 import {
   resolveScopedWorktreeIdRow,
-  type ScopedWorktreeIdArgs
+  type ScopedWorktreeReads
 } from './scoped-worktree-row-resolution'
 import {
   joinResolvedWorktreeScans,
@@ -31,6 +31,7 @@ import {
   listRuntimeFolderWorkspaces,
   projectRuntimeFolderWorkspaces
 } from './runtime-worktree-filesystem'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
@@ -246,7 +247,9 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
   }
 
   protected async resolveExplicitWorktreeIdScoped(
-    ...args: ScopedWorktreeIdArgs
+    worktreeId: string,
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
   ): Promise<ResolvedWorktree | null> {
     if (!this.store) {
       return null
@@ -254,7 +257,9 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     // Narrowed projections can't prune the memo, so they don't fill it either.
     return await resolveScopedWorktreeIdRow(
       { ...this.repoWorktreeRowDeps(), rowMemo: undefined },
-      ...args
+      worktreeId,
+      requiredHostId,
+      reads
     )
   }
 

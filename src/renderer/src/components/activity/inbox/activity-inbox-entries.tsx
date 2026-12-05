@@ -40,6 +40,8 @@ export type ActivityInboxEntry =
       /** The bot whose workspace the agent runs in: its row is the bot's. */
       bot: Bot | null
       gone?: true
+      /** Kept only because it was opened, even if its pane still exists. */
+      openedOnly?: true
     }
   | {
       kind: 'item'
@@ -51,6 +53,7 @@ export type ActivityInboxEntry =
       /** Its host is too old to say what is new to you: it stays until it is answered. */
       todo?: true
       gone?: true
+      openedOnly?: true
     }
   | {
       kind: 'access'
@@ -60,6 +63,7 @@ export type ActivityInboxEntry =
       bot: Bot | null
       /** Kept only because you opened it: answered, or its pane closed. Opening it again does nothing. */
       gone?: true
+      openedOnly?: true
     }
 
 // Rows show one plain line; inline code and bold markers would otherwise print as literal characters.
