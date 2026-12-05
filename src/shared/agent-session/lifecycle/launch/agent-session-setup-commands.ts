@@ -215,6 +215,9 @@ function signInStockArgv(
       : entry.loginCommand
 }
 
+/** `agentSession.signInEnv`: the account home the chat's launch pins, for its sign-in terminal. */
+export type AgentSessionSignInEnv = { env: Record<string, string> }
+
 /** What the sign-in terminal adds to its environment, e.g. so a self-updating CLI doesn't update. */
 export function agentSessionSignInEnv(
   agent: string | undefined
