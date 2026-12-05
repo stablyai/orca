@@ -43,19 +43,30 @@ const REFERENCE = new RegExp(
 )
 const STARTS_LOCAL = new RegExp(String.raw`^${ROOT}`, 'u')
 const HOME_PREFIX = new RegExp(String.raw`^${HOME}${END}`, 'u')
-const WSL_HOME_PREFIX = /^\/\/wsl(?:\$|\.localhost)\/[^/]+\/(?:home\/[^/]+|root)(?=\/|$)/i
+const DECODED_SEGMENT = String.raw`[^\\/?#]+`
+const DECODED_HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${DECODED_SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${DECODED_SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${DECODED_SEGMENT})`
+const DECODED_HOME_PREFIX = new RegExp(String.raw`^${DECODED_HOME}(?=[\\/?#]|$)`, 'u')
+const WSL_HOME_PREFIX = /^\/\/wsl(?:\$|\.localhost)\/[^/]+\/(?:home\/[^/?#]+|root)(?=[/?#]|$)/i
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/
 
-function targetOf(raw: string): string {
+function parseTarget(raw: string): { target: string; bracketed: boolean } {
   const trimmed = raw.trim().replace(/\s+(?:"[^"]*"|'[^']*'|\([^)]*\))$/, '')
-  return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
+  const bracketed = trimmed.startsWith('<') && trimmed.endsWith('>')
+  return { target: bracketed ? trimmed.slice(1, -1) : trimmed, bracketed }
+}
+
+function homePrefixOf(decoded: string, allowSpacedProfile: boolean): string | undefined {
+  return (
+    (allowSpacedProfile ? DECODED_HOME_PREFIX : HOME_PREFIX).exec(decoded)?.[0] ??
+    WSL_HOME_PREFIX.exec(decoded)?.[0]
+  )
 }
 
 /** Folds a user home directory prefix to `~` (e.g. `/Users/ada/a.conf` -> `~/a.conf`); null if not under home. */
-function foldHomePath(target: string): string | null {
+function foldHomePath(target: string, allowSpacedProfile = false): string | null {
   const isFileUrl = FILE_URL_PREFIX.test(target)
   const decoded = isFileUrl ? decodedPathOf(target) : target
-  const home = HOME_PREFIX.exec(decoded)?.[0] ?? WSL_HOME_PREFIX.exec(decoded)?.[0]
+  const home = homePrefixOf(decoded, isFileUrl || allowSpacedProfile)
   if (home === undefined) {
     return null
   }
@@ -68,10 +79,11 @@ function foldHomePath(target: string): string | null {
 }
 
 /** A non-home local path's file name; a bare home folder is `~`. Never empty. */
-function nameOf(path: string): string {
-  const local = FILE_URL_PREFIX.test(path) ? displayPathOf(path) : path
-  const decoded = FILE_URL_PREFIX.test(path) ? decodedPathOf(path) : path
-  const home = HOME_PREFIX.exec(decoded)?.[0] ?? WSL_HOME_PREFIX.exec(decoded)?.[0]
+function nameOf(path: string, allowSpacedProfile = false): string {
+  const isFileUrl = FILE_URL_PREFIX.test(path)
+  const local = isFileUrl ? displayPathOf(path) : path
+  const decoded = isFileUrl ? decodedPathOf(path) : path
+  const home = homePrefixOf(decoded, isFileUrl || allowSpacedProfile)
   if (home !== undefined && /^[\\/]*$/.test(decoded.slice(home.length))) {
     return '~'
   }
@@ -95,12 +107,12 @@ function localReferenceText(
   const mdTarget = groups.image ?? groups.link
   if (mdTarget !== undefined) {
     const isImage = groups.image !== undefined
-    const target = targetOf(mdTarget)
+    const { target, bracketed } = parseTarget(mdTarget)
     const text = (isImage ? groups.alt : groups.label) ?? ''
     if (escaped) {
       return `${isImage ? '!' : ''}[${redactLabel(text)}](${redactLocalPaths(mdTarget)})`
     }
-    const home = foldHomePath(target)
+    const home = foldHomePath(target, bracketed)
     if (home !== null) {
       const safePath = /\s/.test(home) ? redactLocalPaths(home) : home
       return formatLocalReference(safePath, redactLocalPaths(text), {
@@ -109,7 +121,7 @@ function localReferenceText(
       })
     }
     if (isLocal(target)) {
-      return redactLocalPaths(text).trim() || nameOf(target)
+      return redactLocalPaths(text).trim() || nameOf(target, bracketed)
     }
     if (FILE_URL_PREFIX.test(target) && !inCode) {
       return formatLocalReference(redactLocalPaths(displayPathOf(target)), redactLocalPaths(text), {
@@ -121,13 +133,13 @@ function localReferenceText(
   if (groups.slack !== undefined) {
     const target = groups.slack.trim()
     const label = groups.slackLabel === undefined ? undefined : redactLocalPaths(groups.slackLabel)
-    const home = foldHomePath(target)
+    const home = foldHomePath(target, true)
     if (home !== null) {
       const safePath = /\s/.test(home) ? redactLocalPaths(home) : home
       return formatLocalReference(safePath, label, { rawTarget: target, wrapCode: !inCode })
     }
     if (isLocal(target)) {
-      return label?.trim() || nameOf(target)
+      return label?.trim() || nameOf(target, true)
     }
     if (FILE_URL_PREFIX.test(target) && !inCode) {
       return formatLocalReference(redactLocalPaths(displayPathOf(target)), label, {

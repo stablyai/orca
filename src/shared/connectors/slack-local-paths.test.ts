@@ -453,7 +453,19 @@ describe('redactLocalPaths', () => {
     ['[report.pdf](file:///C:/Users/ada/My%20Docs/report.pdf)', '`~/My Docs/report.pdf`'],
     ['![](FILE:///c:/Users/ada/shots/a.png)', '`~/shots/a.png`'],
     ['<file:///C:/Users/ada/r.html|the report>', 'the report (`~/r.html`)'],
-    ['in file:///C:/Users/ada', 'in ~']
+    ['in file:///C:/Users/ada', 'in ~'],
+    ['[report.pdf](file:///C:/Users/Ada%20Lovelace/report.pdf)', '`~/report.pdf`'],
+    [
+      '[report.pdf](file:///C:/Users/Ada%20Lovelace/My%20Docs/report.pdf)',
+      '`~/My Docs/report.pdf`'
+    ],
+    ['[ov.conf](file:///Users/Ada%20Lovelace/.openviking/ov.conf)', '`~/.openviking/ov.conf`'],
+    ['[report.pdf](file:///C:/Users/Ada%20Lovelace%20(Admin)/report.pdf)', '`~/report.pdf`'],
+    ['[home](file:///C:/Users/Ada%20Lovelace)', 'home (`~`)'],
+    ['see file:///C:/Users/Ada%20Lovelace/report.pdf.', 'see ~/report.pdf.'],
+    ['<file:///C:/Users/Ada%20Lovelace/report.pdf|report.pdf>', '`~/report.pdf`'],
+    ['[report.pdf](</Users/Ada Lovelace/report.pdf>)', '`~/report.pdf`'],
+    ['</Users/Ada Lovelace/report.pdf|report.pdf>', '`~/report.pdf`']
   ])('folds Windows file URLs with a slash before the drive %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
     expect(redactLocalPaths(expected)).toBe(expected)
