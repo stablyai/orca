@@ -32042,7 +32042,8 @@
         "pick": "Choose a Cliq organization.",
         "waiting": "Finish signing in to Zoho in your browser…",
         "again": "Sign in again",
-        "turnOn": "Turn on {{name}}"
+        "turnOn": "Turn on {{name}}",
+        "connected": "Zoho Cliq connected."
       },
       "errors": {
         "off": "Zoho Cliq is coming soon.",
