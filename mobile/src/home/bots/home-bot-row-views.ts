@@ -1,3 +1,4 @@
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 // One Home row per bot or room: drawn live from its computer's answer, or kept from its last one.
 import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
 import { botGroupStatusOf } from '../../../../src/shared/bots/bot-group-status'
@@ -30,7 +31,11 @@ import {
   agentRowTimeAt,
   formatTimeAgo
 } from '../../worktree/agent-lineage/agent-row-display'
-import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
+import {
+  homeAgentEntries,
+  type HomeAgentEntry,
+  type HostWorktreeInfo
+} from '../../worktree/catalog/home-worktree-info'
 import type { BotWorkspaceLiveCounts } from '../../../../src/shared/bots/bot-sidebar-workspaces'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/host-bot-worker-lines'
@@ -82,15 +87,24 @@ export type HomeBotRow =
 
 export const NO_AGENTS: readonly HomeAgentEntry[] = []
 
-/** One paired computer's live agents by worktree id; a relayed server's bot homes are among them. */
-export function agentsByHome(info: HostWorktreeInfo | undefined): Map<string, HomeAgentEntry[]> {
+/** One computer's agents by home worktree id. */
+export function agentsByHome(
+  agents: readonly HomeAgentEntry[] = NO_AGENTS
+): Map<string, HomeAgentEntry[]> {
   const byHome = new Map<string, HomeAgentEntry[]>()
-  for (const entry of info?.agents ?? NO_AGENTS) {
+  for (const entry of agents) {
     const list = byHome.get(entry.worktreeId) ?? []
     list.push(entry)
     byHome.set(entry.worktreeId, list)
   }
   return byHome
+}
+
+export function relayedAgentsByHome(
+  executionHost: ExecutionHostId,
+  rows: readonly Worktree[] = []
+) {
+  return agentsByHome(homeAgentEntries(rows.filter((row) => row.hostId === executionHost)))
 }
 
 const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
@@ -148,7 +162,7 @@ export function botRow(
   place: Place,
   answer: Extract<BotComputerAnswer['answer'], { kind: 'bots' }>,
   bot: PhoneBot,
-  agents: readonly HomeAgentEntry[],
+  homeAgents: readonly HomeAgentEntry[],
   now: number,
   /** Its workers, the people asking for access, and its own chats and others' work (`bots.chats.own`),
    *  as its computer's Bots list reads them. */
@@ -159,6 +173,12 @@ export function botRow(
   },
   t: Translate
 ): HomeBotRow {
+  const homePane = bot.chatSessionId ? chatPaneKey(bot.chatSessionId) : null
+  // Home does not read whose side chats and workers run on a relayed server.
+  const agents =
+    place.executionHost === LOCAL_EXECUTION_HOST_ID
+      ? homeAgents
+      : homeAgents.filter(({ agent }) => agent.paneKey === homePane)
   const access = asks.access.filter((request) => request.botId === bot.id).length
   const othersWork = asks.own?.others
   const facts = {

@@ -1,11 +1,19 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { hashKey, useQueries, type QueryObserverResult } from '@tanstack/react-query'
-import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
+import {
+  HOST_LIST_POLL_MS,
+  HOST_LIST_TARGET,
+  NO_HOST_LIST_INPUT,
+  hostServerWorkspacesInput,
+  hostServerWorkspacesQuery
+} from '../../host-screen/catalog/host-list-queries'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
-import { hostConnectionEpoch } from '../../query/host-status-query'
+import { connectionHostStatus, hostConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { ServerWorkspaces } from '../../worktree/execution-hosts/server-workspaces'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { compareHomeBotRows, homeBotRows } from './home-bot-rows'
 import { useHomeSharedAgentRows } from './use-home-shared-agent-rows'
@@ -108,6 +116,48 @@ export function useHomeBots(args: {
     })
     return { rawReads: byHost, fresh: current }
   }, [homeHosts, results, hostStates])
+  const serverRowQueries = useMemo(
+    () =>
+      homeHosts.map(({ hostId, client }) => ({
+        ...hostObserverOptions(
+          hostServerWorkspacesQuery,
+          client,
+          hostId,
+          HOST_LIST_TARGET,
+          hostServerWorkspacesInput(
+            client ? (connectionHostStatus(client)?.status.capabilities ?? null) : null
+          )
+        ),
+        enabled:
+          fresh.has(hostId) &&
+          rawReads[hostId]?.answers.some(
+            ({ executionHost, answer }) =>
+              executionHost !== LOCAL_EXECUTION_HOST_ID &&
+              answer.kind === 'bots' &&
+              answer.enabled &&
+              answer.bots.length > 0
+          ) === true,
+        refetchInterval: HOST_LIST_POLL_MS
+      })),
+    [homeHosts, fresh, rawReads]
+  )
+  const serverRowsByHost = useQueries({
+    queries: serverRowQueries,
+    subscribed,
+    combine: useCallback(
+      (results: QueryObserverResult<ServerWorkspaces>[]) =>
+        Object.fromEntries(
+          homeHosts.flatMap(({ hostId, client }, at) => {
+            const read = results[at]
+            const connectedAt = client?.getLastConnectedAt()
+            return read?.data && connectedAt != null && read.dataUpdatedAt >= connectedAt
+              ? [[hostId, read.data.worktrees]]
+              : []
+          })
+        ),
+      [homeHosts]
+    )
+  })
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const records = useSyncExternalStore(subscribeKeptHomeComputers, keptHomeComputers)
   // Each computer's device copy is read once per generation; a dropped record is read again.
@@ -180,6 +230,7 @@ export function useHomeBots(args: {
         kept,
         hydrated,
         worktreeInfo,
+        serverRowsByHost,
         now,
         t
       }),
@@ -193,6 +244,7 @@ export function useHomeBots(args: {
       kept,
       hydrated,
       worktreeInfo,
+      serverRowsByHost,
       now,
       t
     ]
