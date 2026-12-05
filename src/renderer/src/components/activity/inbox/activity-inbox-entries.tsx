@@ -1,7 +1,7 @@
 // One notification in the flat inbox, and how each kind draws: an agent (or a bot's own chat), a bot's item in
 // Needs you, or an access request. Every row has one shape: avatar, who, when, what, and where.
 import React from 'react'
-import { CircleHelp, UserPlus } from 'lucide-react'
+import { Check, CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
@@ -238,6 +238,12 @@ function ItemEntryRow({
   const { bot, item } = entry
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
+  // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
+  const status = entry.gone
+    ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
+    : ask
+      ? plainLine(ask)
+      : t('activityInbox.itemNeedsYou', 'Needs you')
   const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
@@ -265,8 +271,14 @@ function ItemEntryRow({
           title={bot.name}
           timestamp={item.lastActivityAt}
           line={item.title}
-          contextIcon={<CircleHelp className="size-3" aria-hidden />}
-          context={`${formatBotItemNumber(item.number)} · ${ask ? plainLine(ask) : t('activityInbox.itemNeedsYou', 'Needs you')}`}
+          contextIcon={
+            entry.gone ? (
+              <Check className="size-3" aria-hidden />
+            ) : (
+              <CircleHelp className="size-3" aria-hidden />
+            )
+          }
+          context={`${formatBotItemNumber(item.number)} · ${status}`}
           badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
           selected={selected}
           popupExpanded={popoverOpen}
