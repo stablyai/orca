@@ -73,6 +73,7 @@ export function getRemoteDispatch(
 
 type RemoteDispatchListRow = RemoteDispatchRow & {
   link_state: RemoteRunLinkRow['state'] | null
+  link_last_error: string | null
   server_name: string | null
 }
 
@@ -82,7 +83,8 @@ export function listRemoteDispatches(
   db: OrchestrationDb,
   scope: { runId?: string; limit: number }
 ): RemoteDispatchListRow[] {
-  const select = `SELECT record.*, link.state AS link_state, link.server_name AS server_name
+  const select = `SELECT record.*, link.state AS link_state, link.last_error AS link_last_error,
+      link.server_name AS server_name
     FROM remote_dispatches record
     LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.
@@ -127,13 +129,19 @@ export function markRemoteAskerProven(
     )
 }
 
-/** The server's state for the Dispatch, applied in its queue order. A terminal state sends any stop owed at once: its receipt is now the proof. */
+/** The server's state for the Dispatch, applied in its queue order. A terminal state sends any stop owed at once: its receipt is now the proof.
+ *  A Dispatch never leaves a terminal state there, so an older state read again (a replayed queue)
+ *  leaves a terminal record as it is. */
 export function recordRemoteDispatchState(
   db: OrchestrationDb,
   dispatchId: string,
   state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'>
 ): RemoteDispatchRow {
   const terminal = isRemoteDispatchTerminal(state)
+  const current = getRemoteDispatch(db, dispatchId)
+  if (!terminal && current && isRemoteDispatchTerminal(current)) {
+    return current
+  }
   db.db
     .prepare(
       `UPDATE remote_dispatches SET

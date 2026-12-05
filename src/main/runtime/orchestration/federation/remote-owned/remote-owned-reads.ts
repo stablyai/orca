@@ -17,26 +17,37 @@ type ReadsRuntime = Pick<
 /**
  * A remote worker's server as this Orca names it. `asOf` is when this Orca recorded the server's
  * latest state for the worker; `repaired` means the pairing was re-made since, so the server no
- * longer reports this worker here.
+ * longer reports this worker here. `importError` is why its Run's queue there stopped importing
+ * here while the link is still open: the record stays at `asOf` until it is skipped or re-imported.
  */
 export type RemoteWorkerServer = {
   environmentId: string
   name: string
   asOf: string
   repaired?: true
+  importError?: string
 }
+
+type LinkSummary = { state: string | null; lastError: string | null } | undefined
 
 async function remoteWorkerServer(
   record: RemoteDispatchRow,
-  linkState: string | null | undefined,
+  link: LinkSummary,
   name: (environmentId: string) => Promise<string>
 ): Promise<RemoteWorkerServer> {
+  const importError = link?.state !== 'closed' ? link?.lastError : null
   return {
     environmentId: record.environment_id,
     name: await name(record.environment_id),
     asOf: exposeUtcTimestamp(record.updated_at) ?? record.updated_at,
-    ...(linkState === 'closed' ? { repaired: true as const } : {})
+    ...(link?.state === 'closed' ? { repaired: true as const } : {}),
+    ...(importError ? { importError } : {})
   }
+}
+
+/** What worker-show says about a queue that stopped importing, with the command that moves it on. */
+export function remoteImportErrorNote(dispatchId: string, importError: string): string {
+  return ` Its queue there stopped importing here: ${importError} Skip that item or re-import the queue with orca orchestration worker-reimport --dispatch ${dispatchId}.`
 }
 
 /** The paired server's name; one removed from this Orca since keeps the name a link recorded, else its environment ID. */
@@ -63,7 +74,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
   const link = getRemoteRunLink(runtime.getOrchestrationDb(), record.conversation_id)
   const server = await remoteWorkerServer(
     record,
-    link?.state,
+    link && { state: link.state, lastError: link.last_error },
     async (id) => await remoteServerName(runtime, id, link?.server_name)
   )
   const heard = server.repaired
@@ -101,7 +112,9 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     observation: {
       status: 'unverifiable' as const,
       exactWorker: false,
-      reason: `${recordNote(server, heard, closedBecause)} Its output is kept only on ${server.name}.${owedStop}`
+      reason: `${recordNote(server, heard, closedBecause)}${
+        server.importError ? remoteImportErrorNote(record.dispatch_id, server.importError) : ''
+      } Its output is kept only on ${server.name}.${owedStop}`
     },
     server: {
       ...server,
@@ -150,7 +163,9 @@ async function remoteWorkerListRow(
     resource: null,
     server: await remoteWorkerServer(
       record,
-      record.link_state,
+      record.link_state === null
+        ? undefined
+        : { state: record.link_state, lastError: record.link_last_error },
       async (id) => await name(id, record.server_name)
     )
   }

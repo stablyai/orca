@@ -140,6 +140,19 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     notes: ['Retains all possibly-live resources and performs no process or filesystem action.']
   },
   {
+    path: ['orchestration', 'worker-reimport'],
+    summary: "Skip or re-import a paired server's queue for a remote worker",
+    usage:
+      'orca orchestration worker-reimport --dispatch <dispatch_id> (--skip <sequence> | [--from <sequence>] [--through <sequence>]) [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'skip', 'from', 'through'],
+    notes: [
+      "For a worker a paired server runs: this Orca keeps its record from that server's queue for the worker's Run. worker-show and worker-list name the error when an item there stops importing.",
+      '--skip <sequence> passes over items through that sequence (the one the error names): nothing they carry is imported here.',
+      'Without --skip, the server sends the queue again after --from (default: the last item imported here), through --through when given. Use it when the server shows a state this Orca never received; items already filed here are not filed twice.',
+      "Both are recorded in the Run's mailbox."
+    ]
+  },
+  {
     path: ['orchestration', 'worker-release'],
     destructive: true,
     summary: 'Release the terminal of one settled supervised worker',

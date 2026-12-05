@@ -34,7 +34,10 @@ export async function sendOnVerifiedFederationRuntime(args: {
     const { interrupt: _interrupt, ...plainSend } = params
     const response = await send(runtimeId, plainSend)
     if (response.ok && typeof response.result === 'object' && response.result !== null) {
-      return { ...response, result: { ...response.result, interrupt: INTERRUPT_UNAVAILABLE } }
+      return {
+        ...response,
+        result: { ...response.result, interrupt: INTERRUPT_UNAVAILABLE }
+      }
     }
     return response
   }
@@ -60,9 +63,16 @@ export async function sendOnVerifiedFederationRuntime(args: {
   return response
 }
 
+/** An error the paired server answered with, as opposed to a call that got no answer at all. */
+export class RemoteServerAnswerError extends OrchestrationError {}
+
 export function sendResult(response: RuntimeRpcResponse<unknown>): unknown {
   if (response.ok === false) {
-    throw new OrchestrationError(response.error.code, response.error.message, response.error.data)
+    throw new RemoteServerAnswerError(
+      response.error.code,
+      response.error.message,
+      response.error.data
+    )
   }
   return response.result
 }
