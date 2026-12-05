@@ -140,7 +140,7 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
+  const { run, started, retained, effects } = await createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
     createsWorktree,

@@ -13,8 +13,10 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+import { assertWorkerCapacity } from '../../../../../orchestration/db/worker-dispatch/worker-capacity-admission'
+import { resolveWorkerCapacityRequest } from '../../../../../orchestration/workers/capacity/worker-capacity-request'
 
-export function createLocalWorkerStartDispatch(
+export async function createLocalWorkerStartDispatch(
   {
     runtime,
     db,
@@ -49,6 +51,18 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
+  // This host's limits, read before the Run binds; the Dispatch insert counts again, atomically.
+  // A repeated request skips this read: the insert tells it its first attempt was accepted.
+  const capacity = await resolveWorkerCapacityRequest(runtime, db, {
+    repoSelector,
+    worktreeId: resolvedWorktreeId
+  })
+  const repeated =
+    orchestrationMutation &&
+    db.getMutationReceipt(orchestrationMutation.callerFingerprint, orchestrationMutation.requestId)
+  if (capacity && !repeated) {
+    assertWorkerCapacity(db, capacity)
+  }
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -94,6 +108,7 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
+    ...(capacity?.repoId ? { capacityRepoId: capacity.repoId } : {}),
     // Mail from a reuse start that never binds still names the agent already running there.
     launch: params.terminal
       ? reusedWorkerLaunchReceipt(
@@ -132,6 +147,7 @@ export function createLocalWorkerStartDispatch(
     retryOf: params.retryOf,
     startOptions,
     runtimeEpoch: runtime.getRuntimeId(),
+    capacity,
     mutationReceipt: orchestrationMutation,
     followUpOf: followUp?.of,
     retainedChat: retained

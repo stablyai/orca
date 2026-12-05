@@ -100,6 +100,20 @@ orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reaso
 
 Do not leave completed worker terminals open just to re-read output — use `worker-read` after `worker-release`. Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
 
+## Worker limits
+
+Each host can cap how many supervised workers it runs at once, overall and per project. The limit lives in that host's own settings; without one, nothing changes. `worker-start` past a limit is refused with `capacity_exceeded` (exit code 4) before any Run, worktree or terminal is created, and its error data names `live`, `maxLive` and `repo`. With `--on`, the server that runs the worker applies its own limits and the refusal comes back to the coordinator unchanged; a server older than `orchestration.worker-capacity.v1` has no limit.
+
+```bash
+orca orchestration capacity-set --max 6                 # this host: at most 6 live workers
+orca orchestration capacity-set --max 3 --repo id:<repoId>  # and at most 3 in this project
+orca orchestration capacity-set --max none --repo id:<repoId>  # remove the project's limit
+orca orchestration capacity-show --repo id:<repoId>
+orca orchestration capacity-show --environment <server>   # a paired server's own limits
+```
+
+Live means started on this host, its Dispatch still open and its process not known to have exited. A start still in flight holds its place while its caller waits for it (its `--timeout-ms` plus the client grace), or while its agent waits on setup; past that its place is free. Workers from before the host restarted count only while it sees them running.
+
 ## Federated workers (optional)
 
 For a new worktree in another project or on a named machine, run `orca host list --json` (only `kind: environment` rows are paired servers; ask if a user-supplied name matches multiple host kinds, such as an SSH target and a server) and compare `orca project setups --environment local --json` with `orca project setups --environment <server-id> --json` for each paired server. Match by `projectId` and select a row on the answering machine with `setupState: ready`, a non-empty `repoId`, `kind` other than `folder`, and `hostId: local`. Pass its `repoId` as `--repo id:<repoId>`. A row whose `hostId` is not `local` describes an SSH target behind the server and cannot host a new worktree via `--on`: if that is the only setup, or a pinned machine has no usable setup, do not start it — tell the user where it is registered and why it cannot be used. Work in an existing workspace uses its exact worktree selector without `--repo`.
