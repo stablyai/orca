@@ -57,7 +57,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   tabTextActive: {
     color: colors.textPrimary
   },
-  scroll: {
+  questionContent: {
     paddingHorizontal: ASK_CARD_PADDING,
     paddingTop: ASK_CARD_PADDING
   },
@@ -120,8 +120,11 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.separator
   },
   // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
-  other: {
+  reply: {
     marginTop: spacing.sm,
+    marginHorizontal: ASK_CARD_PADDING
+  },
+  other: {
     backgroundColor: colors.translucentFill
   },
   footer: {

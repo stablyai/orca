@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
-import { NativeChatDock } from '../pane/dock/NativeChatDock'
+import { NativeChatDock, NativeChatDockTranscript } from '../pane/dock/NativeChatDock'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 
 // The question from the report, ending in a marker so a clipped tail is unmistakable.
@@ -17,9 +17,11 @@ function ConstrainedPane({ width, height }: { width: number; height: number }) {
       className="native-chat-appearance flex flex-col overflow-hidden bg-chat-pane"
       style={{ ...nativeChatAppearanceStyle({}), width, height }}
     >
-      <div className="flex min-h-[calc(var(--spacing)*20)] flex-1 flex-col justify-end overflow-hidden p-4 text-sm text-muted-foreground [[data-native-chat-dock-fit~=transcript]_&]:min-h-0">
-        Here is the draft for the OpenAPI change.
-      </div>
+      <NativeChatDockTranscript>
+        <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden p-4 text-sm text-muted-foreground">
+          Here is the draft for the OpenAPI change.
+        </div>
+      </NativeChatDockTranscript>
       <NativeChatDock>
         <NativeChatQuestionCard
           prompt={{
@@ -60,4 +62,26 @@ export const constrainedDock = defineFixture({
 export const tinyDock = defineFixture({
   width: 220,
   render: () => <ConstrainedPane width={220} height={200} />
+})
+
+export const longQuestionScrolledToReply = defineFixture({
+  width: 380,
+  render: () => <ConstrainedPane width={380} height={312} />,
+  interact(frame) {
+    const reply = frame.querySelector('textarea')
+    const pane = frame.querySelector('[data-native-chat-root]')
+    if (!reply || !pane) {
+      throw new Error('The question should offer a typed reply.')
+    }
+    reply.scrollIntoView({ block: 'center', behavior: 'instant' })
+    const replyBounds = reply.getBoundingClientRect()
+    const paneBounds = pane.getBoundingClientRect()
+    if (
+      replyBounds.height === 0 ||
+      replyBounds.top < paneBounds.top ||
+      replyBounds.bottom > paneBounds.bottom
+    ) {
+      throw new Error('Scrolling should bring the reply fully into the constrained pane.')
+    }
+  }
 })
