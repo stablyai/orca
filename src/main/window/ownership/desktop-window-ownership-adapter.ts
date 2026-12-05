@@ -1,4 +1,5 @@
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { pickWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
@@ -8,7 +9,12 @@ import {
   isBackgroundLaunch,
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
-import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from '../app-window-registry'
+import {
+  appWindowByKey,
+  focusedFullWindow,
+  fullAppWindows,
+  onAppWindowsChanged
+} from '../app-window-registry'
 import { ownerWindow, sendToAllFullWindows } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
@@ -99,6 +105,13 @@ export function installDesktopWindowOwnershipAdapter(
           : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
       openWindow: (request) => {
         try {
+          const baseUI = nativeSettings ? pickWindowChromeUIState(nativeSettings.getUI()) : {}
+          const sourceWindow = focusedFullWindow()
+          const sourceUI =
+            sourceWindow && sourceWindow.windowKey !== MAIN_WINDOW_KEY
+              ? appWindowList.getWindowUI(sourceWindow.windowKey)
+              : undefined
+          appWindowList.seedWindowUI(request.windowKey, { ...baseUI, ...sourceUI })
           const label = runtime.windowOwnership.describeClaimTitle(request.primaryClaim)
           openSecondaryFullWindow({
             kind: request.kind,

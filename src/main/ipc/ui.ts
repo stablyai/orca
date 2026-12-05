@@ -1,7 +1,15 @@
 import { ipcMain } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { senderIs, windowOfSender } from '../window/app-window-registry'
-import { resolveSenderWindow, sendToAllFullWindows } from '../window/app-window-routing'
+import {
+  hasSharedPersistedUIChange,
+  overlayWindowChromeUIState,
+  partitionSecondaryUIUpdates,
+  pickWindowChromeUIState
+} from '../../shared/ui-chrome/window-chrome-ui-state'
+import { fullAppWindows, senderIs, windowOfSender } from '../window/app-window-registry'
+import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
+import { appWindowList } from '../window/window-list/app-window-list-coordinator'
+import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
@@ -21,23 +29,74 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:mutateJiraSavedFilters'
 ] as const
 
-export function registerUIHandlers(store: Store): void {
-  store.onUIChanged((ui) => sendToAllFullWindows('ui:stateChanged', ui))
+export type SecondaryWindowUIStore = Pick<
+  typeof appWindowList,
+  'getWindowUI' | 'seedWindowUI' | 'updateWindowUI'
+>
+
+export function registerUIHandlers(
+  store: Store,
+  options?: { windowUIStore?: SecondaryWindowUIStore }
+): void {
+  const windowUIStore = options?.windowUIStore ?? appWindowList
+  let lastBroadcastUI: PersistedUIState = store.getUI()
+
+  store.onUIChanged((ui) => {
+    const previousUI = lastBroadcastUI
+    lastBroadcastUI = ui
+    sendToMainWindow('ui:stateChanged', ui)
+    // Secondary windows own their chrome state; skip broadcasts that only touched main's chrome fields.
+    if (!hasSharedPersistedUIChange(previousUI, ui)) {
+      return
+    }
+    const fallbackChrome = pickWindowChromeUIState(previousUI)
+    for (const entry of fullAppWindows()) {
+      if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
+        continue
+      }
+      const windowUI =
+        windowUIStore.getWindowUI(entry.windowKey) ??
+        windowUIStore.seedWindowUI(entry.windowKey, fallbackChrome)
+      try {
+        entry.window.webContents.send('ui:stateChanged', overlayWindowChromeUIState(ui, windowUI))
+      } catch {
+        // Ignore send to a closing secondary window.
+      }
+    }
+  })
 
   registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
     registerUiJiraFilterHandlers(store, ipc)
   })
-  ipcMain.handle('ui:get', () => store.getUI())
+  ipcMain.handle('ui:get', (event) => {
+    const sharedUI = store.getUI()
+    const senderWindow = windowOfSender(event.sender)
+    if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
+      const windowUI = windowUIStore.seedWindowUI(
+        senderWindow.windowKey,
+        pickWindowChromeUIState(sharedUI)
+      )
+      return overlayWindowChromeUIState(sharedUI, windowUI)
+    }
+    return sharedUI
+  })
 
   ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       const senderWindow = windowOfSender(event.sender)
-      if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY && 'activeView' in args) {
-        const { activeView: _ignoredActiveView, ...rest } = args
-        if (Object.keys(rest).length > 0) {
-          store.updateUI(rest)
+      if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
+        const { perWindow, shared } = partitionSecondaryUIUpdates(args)
+        // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
+        if (Object.keys(perWindow).length > 0) {
+          windowUIStore.updateWindowUI(senderWindow.windowKey, perWindow)
+          if ('statusBarVisible' in perWindow) {
+            scheduleRebuildAppMenu()
+          }
+        }
+        if (Object.keys(shared).length > 0) {
+          store.updateUI(shared)
         }
         return
       }

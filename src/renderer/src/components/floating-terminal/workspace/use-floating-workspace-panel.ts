@@ -19,6 +19,7 @@ import {
   selectFloatingVisibleTabCount,
   selectFloatingWorkspaceEnabled
 } from '../../../store/workspaces/floating/floating-workspace-panel-selector'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   claimFloatingTerminalForThisWindow,
   isFloatingTerminalOwnedByThisWindow,
@@ -125,7 +126,7 @@ export function useFloatingWorkspacePanel() {
             )
             rememberReturnFocus()
             setOpen(true)
-            if (enabledInSettings) {
+            if (enabledInSettings && isMainWindow()) {
               persistFloatingTerminalPanelOpen(true)
             }
           })
@@ -150,8 +151,8 @@ export function useFloatingWorkspacePanel() {
         restoreReturnFocus()
       }
       setOpen(resolvedOpen)
-      // Persist only an enabled panel; an unhydrated flag must not overwrite restored open state.
-      if (enabledInSettings) {
+      // Persist only an enabled panel in main; secondary W11 summons are ephemeral and must not clobber main's relaunch open state.
+      if (enabledInSettings && isMainWindow()) {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
     },

@@ -32,6 +32,7 @@ import {
   sendToFocusedFullWindow,
   sendToSenderWindow
 } from '../../window/app-window-routing'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { mainProcessState as state } from '../main-process-state'
 import {
@@ -268,21 +269,11 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       sendOpenFeatureTour(targetWindow instanceof BrowserWindow ? targetWindow : null)
     },
     // Route menu zoom to whichever app window has focus (companion directly, full via renderer).
-    onZoomIn: () => {
-      routeMenuZoomToFocusedWindow('in')
-    },
-    onZoomOut: () => {
-      routeMenuZoomToFocusedWindow('out')
-    },
-    onZoomReset: () => {
-      routeMenuZoomToFocusedWindow('reset')
-    },
-    onToggleLeftSidebar: () => {
-      sendToFocusedFullWindow('ui:toggleLeftSidebar')
-    },
-    onToggleRightSidebar: () => {
-      sendToFocusedFullWindow('ui:toggleRightSidebar')
-    },
+    onZoomIn: () => routeMenuZoomToFocusedWindow('in'),
+    onZoomOut: () => routeMenuZoomToFocusedWindow('out'),
+    onZoomReset: () => routeMenuZoomToFocusedWindow('reset'),
+    onToggleLeftSidebar: () => sendToFocusedFullWindow('ui:toggleLeftSidebar'),
+    onToggleRightSidebar: () => sendToFocusedFullWindow('ui:toggleRightSidebar'),
     onToggleAppearance: (key) => {
       if (key === 'statusBarVisible') {
         // Renderer owns this persisted UI-state toggle; forward it rather than write settings.
@@ -300,13 +291,16 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     },
     getAppearanceState: () => {
       const settings = store.getSettings()
-      const ui = store.getUI()
+      const focusedKey = focusedFullWindow()?.windowKey
+      const focusedStatusBar = focusedKey
+        ? appWindowList.getWindowUI(focusedKey)?.statusBarVisible
+        : undefined
       return {
         showTasksButton: settings.showTasksButton !== false,
         showAutomationsButton: settings.showAutomationsButton !== false,
         showMobileButton: settings.showMobileButton === true,
         showTitlebarAppName: settings.showTitlebarAppName !== false,
-        statusBarVisible: ui.statusBarVisible !== false
+        statusBarVisible: (focusedStatusBar ?? store.getUI().statusBarVisible) !== false
       }
     },
     getWindowMenuState: buildWindowMenuState,
