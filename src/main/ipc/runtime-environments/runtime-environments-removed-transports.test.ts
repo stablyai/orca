@@ -141,7 +141,7 @@ beforeAll(async () => {
   fixture = await startRemovedServerFixture(userDataPath)
   // Loads the browser runtime stand-in, as opening a paired browser page would.
   await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
-  for (const id of [fixture.keptId, 'gone', 'late', 'same', 'viewed']) {
+  for (const id of [fixture.keptId, 'gone', 'late', 'same', 'viewed', 'readd']) {
     saved.set(id, undefined)
   }
   write()
@@ -187,6 +187,40 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
     await nudge()
 
     await expectStaysConnected('same')
+  })
+
+  it('keeps a same-id re-add written while the kept shares are still loading', async () => {
+    fixture.dial('readd')
+    await vi.waitFor(() => expect(fixture.held().has('readd')).toBe(true), { timeout: 5_000 })
+    let sharesLoaded = (): void => {}
+    const loading = new Promise<void>((resolve) => (sharesLoaded = resolve))
+    setSharedHosts({ ...NO_SHARED_HOSTS, ready: () => loading })
+    let republished = 0
+    const stop = onRuntimeEnvironmentTransportPublished((environmentId) => {
+      republished += environmentId === 'readd' ? 1 : 0
+    })
+    try {
+      // Removed, then re-added under the same id, both while the shares load.
+      let before = reads.settled
+      remove('readd')
+      await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
+      before = reads.settled
+      saved.set('readd', 2)
+      write()
+      await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })
+
+      sharesLoaded()
+      await nudge()
+      fixture.dial('readd')
+      await nextTurn()
+
+      // The socket opened before the re-add was never torn down, so using it publishes nothing.
+      expect(republished).toBe(0)
+      expect(fixture.held().has('readd')).toBe(true)
+    } finally {
+      stop()
+      setSharedHosts(NO_SHARED_HOSTS)
+    }
   })
 
   it('keeps a teammate view of a kept server, which holds connections under its own id', async () => {
