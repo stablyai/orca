@@ -193,7 +193,8 @@ function UsageModeSegments({
                 {option.label}
               </DropdownMenuRadioItem>
             </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
+            {/* Why below: above, it covers the header and the Used control in a narrow panel. */}
+            <TooltipContent side="bottom" sideOffset={4}>
               {option.tooltip}
             </TooltipContent>
           </Tooltip>
