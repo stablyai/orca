@@ -58,23 +58,35 @@ export function isJournalSqlLatestFailedTurn(
     sequenceIndex: Number(row.sequence_index),
     ordinal: Number(row.ordinal)
   }
-  const newerTurns = state.scope.db
-    .prepare(
-      `SELECT item_id FROM journal_items INDEXED BY journal_items_status_turn
-       WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL
-         AND (sequence,sequence_index,ordinal)>(?,?,?)
-       ORDER BY sequence ASC, sequence_index ASC, ordinal ASC`
-    )
-    .all(...state.scope.prefix, after.sequence, after.sequenceIndex, after.ordinal)
-  for (const next of newerTurns) {
-    const item = state.displayed(String(next.item_id))
-    if (
-      item &&
-      (!item.turnScope || item.turnScope.kind === 'thread') &&
-      !isStructuredAgentSessionNonRequestRow(item, commands) &&
-      readAgentJournalTurn(item.body)
-    ) {
-      return false
+  let cursor = after
+  for (;;) {
+    const newerTurns = state.scope.db
+      .prepare(
+        `SELECT item_id, sequence, sequence_index, ordinal
+         FROM journal_items INDEXED BY journal_items_status_turn
+         WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL
+           AND (sequence,sequence_index,ordinal)>(?,?,?)
+         ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT 8`
+      )
+      .all(...state.scope.prefix, cursor.sequence, cursor.sequenceIndex, cursor.ordinal)
+    for (const next of newerTurns) {
+      cursor = {
+        sequence: Number(next.sequence),
+        sequenceIndex: Number(next.sequence_index),
+        ordinal: Number(next.ordinal)
+      }
+      const item = state.displayed(String(next.item_id))
+      if (
+        item &&
+        (!item.turnScope || item.turnScope.kind === 'thread') &&
+        !isStructuredAgentSessionNonRequestRow(item, commands) &&
+        readAgentJournalTurn(item.body)
+      ) {
+        return false
+      }
+    }
+    if (newerTurns.length < 8) {
+      break
     }
   }
   for (const { item } of state.select({ kind: 'users', after, floor })) {

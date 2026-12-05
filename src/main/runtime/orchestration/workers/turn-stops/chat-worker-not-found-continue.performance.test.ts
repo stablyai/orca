@@ -168,6 +168,32 @@ describe('Antigravity 404 auto-continue zero hot-path performance contract', () 
       const queries = prepareSpy.mock.calls.map(([sql]) => String(sql))
       expect(queries.every((sql) => sql.includes('journal_chat_state'))).toBe(true)
       expect(queries.some((sql) => sql.includes('journal_items'))).toBe(false)
+
+      // Stale continuation with 500 newer root turns stops on the first bounded batch (<= 8 rows).
+      for (let i = 1; i <= 500; i += 1) {
+        const seq = 1200 + i
+        insertItem.run(
+          sessionId,
+          epoch,
+          `newer-turn-${i}`,
+          seq,
+          seq,
+          1,
+          'turn',
+          `nt-${i}`,
+          null,
+          JSON.stringify({
+            itemId: `newer-turn-${i}`,
+            sequence: seq,
+            body: { kind: 'turn', turnId: `nt-${i}`, state: 'completed', outcome: 'success' }
+          })
+        )
+      }
+      const staleScope = new JournalSqlScope(db, sessionId, epoch)
+      const staleCtx = new JournalSqlStatusContext(staleScope)
+      const staleBefore = staleScope.work.rows
+      expect(isJournalSqlLatestFailedTurn(staleCtx, failedTurnId)).toBe(false)
+      expect(staleScope.work.rows - staleBefore).toBeLessThanOrEqual(4)
     } finally {
       db.close()
     }
