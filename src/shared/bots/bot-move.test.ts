@@ -44,6 +44,19 @@ describe('a bot move', () => {
     expect(nextBotMove(old, { kind: 'cancelled' })).toBeUndefined()
   })
 
+  it('refuses a step whose move the bot record couldn’t keep', () => {
+    const move = nextBotMove(undefined, { kind: 'created', ...started })
+    expect(() =>
+      nextBotMove(move, { kind: 'channel-confirmed', channel: 'x'.repeat(501) })
+    ).toThrow(BotMoveStateError)
+    expect(() => nextBotMove(undefined, { kind: 'created', ...started, peer: '' })).toThrow(
+      BotMoveStateError
+    )
+    expect(() => nextBotMove(undefined, { kind: 'created', ...started, id: 'a/b' })).toThrow(
+      BotMoveStateError
+    )
+  })
+
   it('never lets a bot in a move take work, paused or not', () => {
     const move = nextBotMove(undefined, { kind: 'created', ...started })
     expect(botTakesWork({ paused: false })).toBe(true)

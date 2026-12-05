@@ -76,8 +76,17 @@ export class BotMoveStateError extends Error {
   }
 }
 
-/** The move after `event`; undefined once the bot is no longer moving. Throws on a step out of order. */
+/** The move after `event`; undefined once the bot is no longer moving. Throws on a step out of order,
+ *  and on a move the bot record couldn't keep (it reads such a move as none, and the bot would work). */
 export function nextBotMove(move: BotMove | undefined, event: BotMoveEvent): BotMove | undefined {
+  const next = stepBotMove(move, event)
+  if (next && !BotMoveSchema.safeParse(next).success) {
+    throw new BotMoveStateError('That move doesn’t fit the bot record.')
+  }
+  return next
+}
+
+function stepBotMove(move: BotMove | undefined, event: BotMoveEvent): BotMove | undefined {
   const refuse = (why: string): never => {
     throw new BotMoveStateError(why)
   }
