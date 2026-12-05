@@ -18,24 +18,26 @@ export function useMobileFileExplorerShare(
   const sharer = useFileSharer()
   // The row whose file is downloading; its sheet row spins until the share sheet is up.
   const [sharing, setSharing] = useState<string | null>(null)
-  const pending = useRef<object | null>(null)
+  const scopeRef = useRef({ key: scope, generation: 0 })
+  if (scopeRef.current.key !== scope) {
+    scopeRef.current = { key: scope, generation: 0 }
+  }
+  const scopeToken = scopeRef.current
+  const renderedGeneration = scopeToken.generation
+  const pending = useRef<{ scope: typeof scopeToken } | null>(null)
   const active = useRef(true)
-  const generation = useRef(0)
-  const renderedGeneration = generation.current
-  const currentScope = useRef(scope)
-  currentScope.current = scope
 
   const share = (node: Pick<TreeNode, 'name' | 'relativePath'>, onShown: () => void) => {
     if (
       !sharer ||
       pending.current ||
       !active.current ||
-      generation.current !== renderedGeneration ||
-      currentScope.current !== scope
+      scopeToken.generation !== renderedGeneration ||
+      scopeRef.current !== scopeToken
     ) {
       return
     }
-    const attempt = {}
+    const attempt = { scope: scopeToken }
     pending.current = attempt
     setSharing(node.relativePath)
     void sharer.share({ worktreeId, relativePath: node.relativePath }).then(
@@ -73,20 +75,20 @@ export function useMobileFileExplorerShare(
   })
   useEffect(
     () => () => {
-      generation.current++
-      if (pending.current) {
+      scopeToken.generation++
+      if (pending.current?.scope === scopeToken) {
         pending.current = null
         setSharing(null)
         sharerRef.current?.cancel()
       }
     },
-    [scope]
+    [scopeToken]
   )
 
   // Closing the sheet while the file downloads abandons it, so no share sheet opens later.
   const cancel = () => {
-    generation.current++
-    if (pending.current) {
+    scopeToken.generation++
+    if (pending.current?.scope === scopeToken) {
       pending.current = null
       setSharing(null)
       sharer?.cancel()

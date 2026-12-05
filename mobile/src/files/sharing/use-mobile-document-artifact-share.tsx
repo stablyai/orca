@@ -32,16 +32,21 @@ type Source = {
 export function useMobileDocumentArtifactShare(source: Source) {
   const t = useMobileTranslation()
   const executionHostId = useWorkspaceExecutionHost()
-  const [held, setHeld] = useState<{ scope: string; request: ArtifactWriteRequest } | null>(null)
-  const latest = useRef(source)
-  latest.current = source
+  const scopeRef = useRef({ key: source.scope, generation: 0 })
+  if (scopeRef.current.key !== source.scope) {
+    scopeRef.current = { key: source.scope, generation: 0 }
+  }
+  const scopeToken = scopeRef.current
+  const renderedGeneration = scopeToken.generation
+  const [held, setHeld] = useState<{
+    scope: typeof scopeToken
+    request: ArtifactWriteRequest
+  } | null>(null)
   const active = useRef(true)
-  const generation = useRef(0)
-  const renderedGeneration = generation.current
   const close = useCallback(() => {
-    generation.current++
-    setHeld(null)
-  }, [])
+    scopeToken.generation++
+    setHeld((current) => (current?.scope === scopeToken ? null : current))
+  }, [scopeToken])
   useFocusEffect(
     useCallback(() => {
       active.current = true
@@ -51,7 +56,7 @@ export function useMobileDocumentArtifactShare(source: Source) {
       }
     }, [close])
   )
-  useEffect(() => close, [close, source.scope])
+  useEffect(() => close, [close])
   useEffect(() => onPageAppInactive(close), [close])
   const kind = classifyMobileArtifact(source.path)
   const contentType = isMarkdownPath(source.path)
@@ -82,13 +87,13 @@ export function useMobileDocumentArtifactShare(source: Source) {
             source.content === null ||
             source.truncated ||
             !active.current ||
-            generation.current !== renderedGeneration ||
-            latest.current.scope !== source.scope ||
+            scopeToken.generation !== renderedGeneration ||
+            scopeRef.current !== scopeToken ||
             source.isCurrent?.() === false
           ) {
             return
           }
-          const attempt = generation.current
+          const attempt = scopeToken.generation
           void createMobileDocumentArtifactRequest(source.client, {
             worktreeId: source.worktreeId,
             path: source.path,
@@ -100,18 +105,18 @@ export function useMobileDocumentArtifactShare(source: Source) {
             (request) => {
               if (
                 active.current &&
-                generation.current === attempt &&
-                latest.current.scope === source.scope &&
+                scopeToken.generation === attempt &&
+                scopeRef.current === scopeToken &&
                 source.isCurrent?.() !== false
               ) {
-                setHeld({ scope: source.scope, request })
+                setHeld({ scope: scopeToken, request })
               }
             },
             () => {
               if (
                 active.current &&
-                generation.current === attempt &&
-                latest.current.scope === source.scope
+                scopeToken.generation === attempt &&
+                scopeRef.current === scopeToken
               ) {
                 source.showToast(
                   t('files.documentSharing.failed', 'Could not share this artifact. Try again.')
@@ -125,7 +130,7 @@ export function useMobileDocumentArtifactShare(source: Source) {
   return {
     action,
     sheet:
-      held?.scope === source.scope ? (
+      held?.scope === scopeToken ? (
         <Suspense fallback={null}>
           <MobileDocumentArtifactSheet
             key={held.request.sourceKey}
