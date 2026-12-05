@@ -32,6 +32,13 @@ export function continuedOutsideNotice(rewound: boolean): AgentJournalItemBody {
 
 export type HistoryCatchUpJournalView = { physicalCursor: AgentJournalCursor }
 
+/** The journal moved under this attempt's read, so its plan is void. */
+export class StaleHistoryError extends Error {
+  constructor() {
+    super('stale-history')
+  }
+}
+
 /** A view certifies every named answer against physical progress, including context cuts. */
 export async function captureHistoryCatchUpView<View>(
   history: StructuredAgentSessionHistoryJournal,
@@ -47,7 +54,7 @@ export async function captureHistoryCatchUpView<View>(
     signal?.throwIfAborted()
     const after = await history.reads.physicalCursor(signal)
     if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
-      throw new Error('stale-history')
+      throw new StaleHistoryError()
     }
     return { ...view, physicalCursor }
   })
@@ -67,6 +74,8 @@ export type HistoryCatchUpContext<View> = {
 
 /** `checked`: an explicit empty plan validated; `nothing`: no plan or coverage proof. */
 export type HistoryCatchUpOutcome = 'committed' | 'checked' | 'nothing' | 'skipped'
+
+const STALE_HISTORY_MAX_RETRIES = 2
 
 /** Optional reconciliation never gates provider open; an abandoned invocation cannot later write. */
 export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(input: {
@@ -115,7 +124,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
     history: StructuredAgentSessionHistoryJournal,
     plan: HistoryCatchUpPlan,
     expectedCursor: AgentJournalCursor
-  ): Promise<'committed' | 'skipped'> {
+  ): Promise<'committed' | 'stale' | 'skipped'> {
     if (!sink.tryAppendTransition) {
       return 'skipped'
     }
@@ -166,64 +175,90 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       return 'skipped'
     }
     if (!resolved) {
-      warn('stale-history')
-      return 'skipped'
+      check()
+      return 'stale'
     }
     return 'committed'
   }
   try {
-    check()
-    const written = await waitForPromiseWithSignal(
-      sink.written?.() ?? Promise.resolve({ ok: true }),
-      controller.signal
-    )
-    check()
-    const history = sink.journalHistory?.()
-    if (!history || !written.ok || !sink.tryAppendTransition) {
-      return 'skipped'
-    }
-    let planned: Promise<View> | undefined
-    const view = (): Promise<View> => (planned ??= input.readView(history, controller.signal))
-    const prepared = await waitForPromiseWithSignal(
-      input.prepare({
-        view,
-        history,
-        signal: controller.signal,
-        deadline,
-        check,
-        yieldTurn: () => setImmediate(),
-        warn
-      }),
-      controller.signal
-    )
-    check()
-    if (!prepared) {
-      return 'nothing'
-    }
-    const plans = 'settlementId' in prepared ? [prepared] : prepared
-    let wrote = false
-    for (const [index, plan] of plans.entries()) {
-      // A later commit follows the one before it, with a turn between so main never waits long.
-      if (index > 0) {
+    for (let attempt = 0; ; attempt++) {
+      let wrote = false
+      check()
+      if (attempt > 0) {
         await setImmediate()
         check()
       }
-      const expectedCursor =
-        plan.expectedCursor ??
-        (index === 0
-          ? (await waitForPromiseWithSignal(view(), controller.signal)).physicalCursor
-          : await waitForPromiseWithSignal(
-              history.reads.physicalCursor(controller.signal),
-              controller.signal
-            ))
+      const written = await waitForPromiseWithSignal(
+        sink.written?.() ?? Promise.resolve({ ok: true }),
+        controller.signal
+      )
       check()
-      const outcome = await commitHistoryCatchUpPlan(history, plan, expectedCursor)
-      if (outcome !== 'committed') {
-        return outcome
+      const history = sink.journalHistory?.()
+      if (!history || !written.ok || !sink.tryAppendTransition) {
+        return 'skipped'
       }
-      wrote ||= plan.mutations.length > 0
+      let planned: Promise<View> | undefined
+      const view = (): Promise<View> => (planned ??= input.readView(history, controller.signal))
+      let stale = false
+      try {
+        const prepared = await waitForPromiseWithSignal(
+          input.prepare({
+            view,
+            history,
+            signal: controller.signal,
+            deadline,
+            check,
+            yieldTurn: () => setImmediate(),
+            warn
+          }),
+          controller.signal
+        )
+        check()
+        if (!prepared) {
+          return 'nothing'
+        }
+        const plans = 'settlementId' in prepared ? [prepared] : prepared
+        for (const [index, plan] of plans.entries()) {
+          // A later commit follows the one before it, with a turn between so main never waits long.
+          if (index > 0) {
+            await setImmediate()
+            check()
+          }
+          const expectedCursor =
+            plan.expectedCursor ??
+            (index === 0
+              ? (await waitForPromiseWithSignal(view(), controller.signal)).physicalCursor
+              : await waitForPromiseWithSignal(
+                  history.reads.physicalCursor(controller.signal),
+                  controller.signal
+                ))
+          check()
+          const outcome = await commitHistoryCatchUpPlan(history, plan, expectedCursor)
+          if (outcome === 'stale') {
+            stale = true
+            break
+          }
+          if (outcome !== 'committed') {
+            return outcome
+          }
+          wrote ||= plan.mutations.length > 0
+        }
+      } catch (error) {
+        if (error instanceof StaleHistoryError) {
+          check()
+          stale = true
+        } else {
+          throw error
+        }
+      }
+      if (!stale) {
+        return wrote ? 'committed' : 'checked'
+      }
+      if (attempt >= STALE_HISTORY_MAX_RETRIES || wrote) {
+        warn('stale-history')
+        return 'skipped'
+      }
     }
-    return wrote ? 'committed' : 'checked'
   } catch (error) {
     warn('import-skipped', error)
     return 'skipped'

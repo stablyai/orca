@@ -19,7 +19,8 @@ import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/re
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   continuedOutsideRecordId,
-  captureHistoryCatchUpView
+  captureHistoryCatchUpView,
+  StaleHistoryError
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AcpHistoryScope } from './acp-history-translation'
@@ -262,7 +263,7 @@ export async function readAcpHistoryBodies(
     physicalCursor.epoch !== baseline.physicalCursor.epoch ||
     physicalCursor.sequence !== baseline.physicalCursor.sequence
   ) {
-    throw new Error('stale-history')
+    throw new StaleHistoryError()
   }
   return {
     read: itemReader(saved, baseline.admits),
