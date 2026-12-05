@@ -1,8 +1,10 @@
 import { memo, useMemo } from 'react'
-import { Users } from 'lucide-react-native'
+import type { AccessibilityActionEvent, AccessibilityActionInfo } from 'react-native'
+import { Pin, PinOff, Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
 import { mobileBotRowLimitText } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/use-mobile-bot-usage-limit-stop'
+import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
@@ -15,6 +17,7 @@ import {
 } from '../../bots/MobileBotRowBadges'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { HomeBotRow } from './home-bot-rows'
 
@@ -29,12 +32,18 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
+  pinned?: boolean
+  /** Shows a quiet pin glyph beside the title when pinned rows share a group with unpinned ones. */
+  showPinMark?: boolean
   onOpen: (row: HomeBotRow) => void
+  onLongPress?: (row: HomeBotRow) => void
+  onTogglePin?: (row: HomeBotRow, pinned: boolean) => void
+  moveBy?: (delta: -1 | 1) => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const { row } = props
+  const { row, pinned = false, onTogglePin, moveBy } = props
   const surface = props.grouped ? colors.sheetGroup : undefined
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
@@ -55,45 +64,98 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
           intlLocale
         )
       : null
+  const pinLabel = pinned
+    ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
+    : t('hostScreen.hostScreenOverlays.pin', 'Pin')
+  const accessibilityActions = useMemo<AccessibilityActionInfo[] | undefined>(() => {
+    const actions: AccessibilityActionInfo[] = []
+    if (onTogglePin) {
+      actions.push({ name: 'togglePin', label: pinLabel })
+    }
+    if (moveBy) {
+      actions.push(
+        { name: 'moveUp', label: t('components.dragReorderRow.moveUp', 'Move up') },
+        { name: 'moveDown', label: t('components.dragReorderRow.moveDown', 'Move down') }
+      )
+    }
+    return actions.length > 0 ? actions : undefined
+  }, [moveBy, onTogglePin, pinLabel, t])
+  const handleAccessibilityAction = (event: AccessibilityActionEvent) => {
+    if (event.nativeEvent.actionName === 'togglePin' && onTogglePin) {
+      triggerSelection()
+      onTogglePin(row, !pinned)
+    } else if (event.nativeEvent.actionName === 'moveUp' && moveBy) {
+      moveBy(-1)
+    } else if (event.nativeEvent.actionName === 'moveDown' && moveBy) {
+      moveBy(1)
+    }
+  }
+  const trailingSwipe = onTogglePin
+    ? {
+        label: pinLabel,
+        accessibilityLabel: pinLabel,
+        icon: pinned ? PinOff : Pin,
+        background: colors.textMuted,
+        foreground: colors.onAccent,
+        onPress: () => {
+          triggerSelection()
+          onTogglePin(row, !pinned)
+        }
+      }
+    : undefined
   return (
-    <MobileBotRowView
-      avatar={
-        row.kind === 'shared' ? (
-          <MobileBotRowAvatar avatar={row.avatar} dot={row.dot} surface={surface} />
-        ) : row.kind === 'bot' ? (
-          <MobileBotRowAvatar
-            avatar={mobileBotAvatarSource(row.bot)}
-            dot={row.dot}
-            stopped={limitText !== null}
-            surface={surface}
-          />
-        ) : (
-          <>
-            <MobileBotFaceStack faces={row.faces} ringColor={surface} />
-            <MobileBotRowStatus dot={row.dot} surface={surface} />
-          </>
-        )
-      }
-      title={row.title}
-      unread={row.unread}
-      preview={
-        // A shared agent's row names no computer: it runs on its owner's.
-        props.nameComputer && row.kind !== 'shared'
-          ? [row.hostLabel, limitText ?? row.preview].filter(Boolean).join(' · ')
-          : (limitText ?? row.preview)
-      }
-      asking={limitText === null && row.kind === 'bot' && row.asking}
-      age={row.age}
-      dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
-      divider={props.divider}
-      onPress={() => props.onOpen(row)}
-      titleMark={
-        row.kind === 'shared' ? (
-          <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
-        ) : null
-      }
-      titleTrailing={row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}
-    />
+    <SwipeRowActions trailing={trailingSwipe} surface={surface}>
+      {(guardPress) => (
+        <MobileBotRowView
+          avatar={
+            row.kind === 'shared' ? (
+              <MobileBotRowAvatar avatar={row.avatar} dot={row.dot} surface={surface} />
+            ) : row.kind === 'bot' ? (
+              <MobileBotRowAvatar
+                avatar={mobileBotAvatarSource(row.bot)}
+                dot={row.dot}
+                stopped={limitText !== null}
+                surface={surface}
+              />
+            ) : (
+              <>
+                <MobileBotFaceStack faces={row.faces} ringColor={surface} />
+                <MobileBotRowStatus dot={row.dot} surface={surface} />
+              </>
+            )
+          }
+          title={row.title}
+          unread={row.unread}
+          preview={
+            // A shared agent's row names no computer: it runs on its owner's.
+            props.nameComputer && row.kind !== 'shared'
+              ? [row.hostLabel, limitText ?? row.preview].filter(Boolean).join(' · ')
+              : (limitText ?? row.preview)
+          }
+          asking={limitText === null && row.kind === 'bot' && row.asking}
+          age={row.age}
+          dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
+          divider={props.divider}
+          onPress={guardPress(() => props.onOpen(row))}
+          onLongPress={props.onLongPress ? () => props.onLongPress?.(row) : undefined}
+          accessibilityActions={accessibilityActions}
+          onAccessibilityAction={accessibilityActions ? handleAccessibilityAction : undefined}
+          titleMark={
+            row.kind === 'shared' ? (
+              <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
+            ) : null
+          }
+          titleTrailing={
+            props.showPinMark || row.needsYou > 0 ? (
+              <>
+                {props.showPinMark ? <Pin size={12} color={colors.textMuted} /> : null}
+                {row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}
+              </>
+            ) : null
+          }
+        />
+      )}
+    </SwipeRowActions>
   )
 })
 
@@ -103,18 +165,29 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   grouped?: boolean
   /** Keys of the rows whose line names their computer. */
   nameComputer?: ReadonlySet<string>
+  pinnedKeys?: ReadonlySet<string>
+  showPinMark?: boolean
   onOpen: (row: HomeBotRow) => void
+  onLongPress?: (row: HomeBotRow) => void
+  onTogglePin?: (row: HomeBotRow, pinned: boolean) => void
 }) {
-  return props.rows.map((row, index) => (
-    <MobileHomeBotRow
-      key={row.key}
-      row={row}
-      divider={index > 0}
-      grouped={props.grouped}
-      nameComputer={props.nameComputer?.has(row.key)}
-      onOpen={props.onOpen}
-    />
-  ))
+  return props.rows.map((row, index) => {
+    const pinned = props.pinnedKeys?.has(row.key) === true
+    return (
+      <MobileHomeBotRow
+        key={row.key}
+        row={row}
+        divider={index > 0}
+        grouped={props.grouped}
+        nameComputer={props.nameComputer?.has(row.key)}
+        pinned={pinned}
+        showPinMark={props.showPinMark === true && pinned}
+        onOpen={props.onOpen}
+        onLongPress={props.onLongPress}
+        onTogglePin={props.onTogglePin}
+      />
+    )
+  })
 })
 
 /** More than one computer's rows: stops at the second computer it meets. */
