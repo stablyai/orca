@@ -9,6 +9,7 @@ import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallbac
 import {
   type BotOfferAgentCheck,
   botCreateOfferAgent,
+  botCreateOfferLaunchLine,
   botCreateOfferOrigin,
   botCreateOfferTakenOver,
   botCreateOfferView,
@@ -18,13 +19,9 @@ import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-
 import {
   botCreateOfferState,
   proposalCreateParams,
-  type BotCreateOfferRecord,
-  type BotOfferDestination
+  type BotCreateOfferRecord
 } from '../../../../../../src/shared/bots/bot-proposal'
-import {
-  BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
-  BOTS_TEMPLATES_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import { botCreate } from '../../../../bots/bot-sheet-operations'
 import { publishHostBot, useHostBotById, useHostBotsEntry } from '../../../../bots/host-bot-store'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
@@ -39,6 +36,7 @@ import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
+import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
 import {
@@ -55,9 +53,10 @@ import {
   type NewBotAgentChoices
 } from '../../../../bots/new-bot-host-reads'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { BotAgent } from '../../../../../../src/shared/bot-types'
+import { isBotAgent, type BotAgent } from '../../../../../../src/shared/bot-types'
 import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileRemoteBotOfferCard } from './MobileRemoteBotOfferCard'
 
 const NO_BOTS: readonly PhoneBot[] = []
 
@@ -132,47 +131,13 @@ export function MobileBotCreateOfferCard(props: OfferCardProps): React.JSX.Eleme
   const proposer = useHostBotById(props.offer.botId)
   const destination = props.offer.proposal.destination
   return destination && proposer?.shareViewer === undefined ? (
-    <MobileRemoteBotOfferCard {...props} destination={destination} />
+    <MobileRemoteBotOfferCard
+      offer={props.offer}
+      destination={destination}
+      fontScale={props.fontScale}
+    />
   ) : (
     <MobileSameHostBotOfferCard {...props} />
-  )
-}
-
-function MobileRemoteBotOfferCard({
-  offer: { proposal },
-  destination,
-  fontScale
-}: OfferCardProps & { destination: BotOfferDestination }): React.JSX.Element {
-  const t = useMobileTranslation()
-  const canAccept = useRouteCapability(BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY)
-  const host = destination.label
-  return (
-    <MobileBotCardFrame
-      avatar={
-        <MobileBotAvatar
-          avatar={{ kind: 'text', text: botInitial(proposal.name) }}
-          size={BOT_CARD_AVATAR_SIZE}
-        />
-      }
-      heading={t('chat.botCards.offer.heading', 'New bot')}
-      title={proposal.name}
-      meta={
-        <MobileBotCardMeta fontScale={fontScale} lines={3}>
-          {canAccept
-            ? t(
-                'chat.botCards.offer.remoteDesktop',
-                'Runs on {{host}}. Open this chat on desktop to respond.',
-                { host }
-              )
-            : t(
-                'chat.botCards.offer.remoteUpdate',
-                'Runs on {{host}}. Update the proposing server and open this chat on desktop.',
-                { host }
-              )}
-        </MobileBotCardMeta>
-      }
-      fontScale={fontScale}
-    />
   )
 }
 
@@ -239,6 +204,9 @@ function MobileSameHostBotOfferCard({
       )
     : null
   const agent = runs?.create === 'ready' ? runs.agent : null
+  const launchLine = view.open
+    ? botCreateOfferLaunchLine(proposal, proposer.agent, say, mobileNativeChatSessionOptionSay(t))
+    : null
   const edit = () =>
     host.editOffer({
       proposal,
@@ -263,7 +231,11 @@ function MobileSameHostBotOfferCard({
     void botCreate
       .request(
         client,
-        proposalCreateParams(proposal, agent, { templatePackages: takesTemplates, fromOffer })
+        proposalCreateParams(proposal, agent, {
+          templatePackages: takesTemplates,
+          fromOffer,
+          ...(isBotAgent(proposer.agent) ? { proposalAgent: proposer.agent } : {})
+        })
       )
       .then((response) => publishHostBot(host.hostKey, botCreate.interpret(response).bot))
       .catch(fail)
@@ -334,6 +306,11 @@ function MobileSameHostBotOfferCard({
             </Text>
           ))}
         </View>
+      ) : null}
+      {launchLine ? (
+        <MobileBotCardMeta fontScale={fontScale} lines={2}>
+          {launchLine}
+        </MobileBotCardMeta>
       ) : null}
       {view.open?.note ? (
         <MobileBotCardMeta fontScale={fontScale} lines={2}>

@@ -60,7 +60,11 @@ const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValue
     t('components.native-chat.botCreateOffer.runsOnLike', COPY.runsOnLike, values),
   asksFor: (t, values) => t('components.native-chat.botCreateOffer.asksFor', COPY.asksFor, values),
   agentUnavailable: (t, values) =>
-    t('components.native-chat.botCreateOffer.agentUnavailable', COPY.agentUnavailable, values)
+    t('components.native-chat.botCreateOffer.agentUnavailable', COPY.agentUnavailable, values),
+  modelLine: (t, values) =>
+    t('components.native-chat.botCreateOffer.modelLine', COPY.modelLine, values),
+  modelWithEffortLine: (t, values) =>
+    t('components.native-chat.botCreateOffer.modelWithEffortLine', COPY.modelWithEffortLine, values)
 }
 
 export function botCreateOfferSay(t: Translate): BotCreateOfferSay {

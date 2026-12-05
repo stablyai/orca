@@ -8,10 +8,13 @@ import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { BotAgent } from '../../../../shared/bot-types'
+import { botOfferLaunchRefusal } from '../../../../shared/bots/bot-launch'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+  BOT_CREATE_OFFER_DESTINATION_LAUNCH_FRAME_KIND,
   botCreateOfferBody,
   botCreateOfferText,
+  botProposalLaunchLabels,
   type BotCreateOfferRecord,
   type BotOfferDestination
 } from '../../../../shared/bots/bot-proposal'
@@ -197,7 +200,13 @@ function remoteBotOfferBody(
     kind: 'status',
     text: botCreateOfferText(offer, botName),
     presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
-    providerFrame: { provider: 'orca', kind: BOT_CREATE_OFFER_DESTINATION_FRAME_KIND, payload }
+    providerFrame: {
+      provider: 'orca',
+      kind: offer.proposal.launch
+        ? BOT_CREATE_OFFER_DESTINATION_LAUNCH_FRAME_KIND
+        : BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+      payload
+    }
   }
 }
 
@@ -234,6 +243,12 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       throw new InvalidArgumentError('Run this from your chat in Orca.')
     }
     const agent = proposal.agent ?? bot.agent
+    if (proposal.launch) {
+      const launchRefusal = botOfferLaunchRefusal(proposal.launch, agent)
+      if (launchRefusal) {
+        throw new InvalidArgumentError(launchRefusal)
+      }
+    }
     const remote =
       on === undefined ? null : await checkBotOfferDestination(runtime, on, proposal.name, agent)
     if (remote?.nameTaken) {
@@ -248,7 +263,12 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const offer = {
       botId: bot.id,
       offerId,
-      proposal: { ...proposal, ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {}) },
+      // Pin the resolved agent when launch is set so model/effort stays bound to its agent even if the proposer changes.
+      proposal: {
+        ...proposal,
+        ...(proposal.launch && !proposal.agent ? { agent } : {}),
+        ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {})
+      },
       offeredAt
     }
     const appended = await host.appendAgentStart(
@@ -273,9 +293,16 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
         message: `Your owner now sees an offer for ${proposal.name} on ${remote.destination.label}. Accepting it requires remote bot creation support.`
       }
     }
-    const agentLabel = proposal.agent
-      ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}`
+    const launchLabels = botProposalLaunchLabels(proposal.launch, agent)
+    const launchSuffix = launchLabels
+      ? launchLabels.effort
+        ? ` (${launchLabels.model}, ${launchLabels.effort} effort)`
+        : ` (${launchLabels.model})`
       : ''
+    const agentLabel =
+      proposal.agent || proposal.launch
+        ? ` on ${tuiAgentDisplayName(agent) ?? agent}${launchSuffix}`
+        : ''
     return {
       offered: true,
       message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`

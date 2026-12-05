@@ -70,7 +70,10 @@ const OFFER_PIECES: Pieces<keyof typeof OFFER> = {
   runsOnLike: (t, values) => t('chat.botCards.offer.runsOnLike', OFFER.runsOnLike, values),
   asksFor: (t, values) => t('chat.botCards.offer.asksFor', OFFER.asksFor, values),
   agentUnavailable: (t, values) =>
-    t('chat.botCards.offer.agentUnavailable', OFFER.agentUnavailable, values)
+    t('chat.botCards.offer.agentUnavailable', OFFER.agentUnavailable, values),
+  modelLine: (t, values) => t('chat.botCards.offer.modelLine', OFFER.modelLine, values),
+  modelWithEffortLine: (t, values) =>
+    t('chat.botCards.offer.modelWithEffortLine', OFFER.modelWithEffortLine, values)
 }
 
 export function mobileBotCreateOfferSay(t: Translate): BotCreateOfferSay {
