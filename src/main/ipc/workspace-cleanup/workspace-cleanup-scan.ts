@@ -33,6 +33,7 @@ import { synthesizeDisconnectedSshCleanupCandidates } from './workspace-cleanup-
 import {
   WorkspaceCleanupScanCancelledError,
   appendWorkspaceCleanupItems,
+  createWorkspaceCleanupStallLatch,
   mapWorkspaceCleanupWithConcurrency,
   throwIfWorkspaceCleanupScanAborted
 } from './workspace-cleanup-scan-primitives'
@@ -161,7 +162,6 @@ async function scanRepoWorkspaces(
     scannedAt,
     prCache,
     findAutomationRun,
-    getOrchestrationDb,
     targetWorktreeIds,
     refreshTargetActivity,
     includeAllWorkspaces,
@@ -241,8 +241,8 @@ async function scanRepoWorkspaces(
   if (reportDiscoveredUpfront && candidateWorktrees.length > 0) {
     onWorktreesDiscovered?.(candidateWorktrees.length)
   }
-  // Stat cannot cancel: after one timeout, use persisted activity rather than queueing more work on a hung mount.
-  let activityStatsUnavailable = false
+  // Stat cannot cancel: while a timed-out one is pending, use persisted activity rather than queueing more on a hung mount.
+  const activityStall = createWorkspaceCleanupStallLatch()
   const fsActivityCache: WorkspaceCleanupFsActivityCache = new Map()
   const repoRefs = createWorkspaceCleanupRepoRefs(repo, signal)
   const gitEvidenceReuse = args.gitEvidenceReuse?.forRepo(repo, prCache, repoRefs, signal)
@@ -250,7 +250,7 @@ async function scanRepoWorkspaces(
     args.findReleasedWorker ??
     createWorkspaceCleanupReleasedWorkerLookup(
       store,
-      getOrchestrationDb,
+      args.getOrchestrationDb,
       candidateWorktrees.map((worktree) => worktree.id)
     )
   const candidatesWithSkipped = await mapWorkspaceCleanupWithConcurrency(
@@ -265,15 +265,15 @@ async function scanRepoWorkspaces(
         scannedAt
       )
       const worktreeWithActivity =
-        activityStatsUnavailable ||
+        activityStall.isStalled() ||
         (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
           ? persistedActivityWorktree
           : await resolveWorkspaceCleanupActivityWithTimeout(
               route,
               worktree,
-              () => {
-                activityStatsUnavailable = true
-                gitEvidenceReuse?.markFilesystemStalled()
+              (pendingRead) => {
+                activityStall.holdUntilSettled(pendingRead)
+                gitEvidenceReuse?.markFilesystemStalled(pendingRead)
               },
               signal,
               fsActivityCache
