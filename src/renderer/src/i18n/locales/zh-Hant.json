@@ -2419,7 +2419,9 @@
     "taskCreate": "建立工作區",
     "taskSearchLoading": "正在搜尋任務…",
     "taskSearchFailed": "部分任務來源無法搜尋",
-    "taskSearchRetry": "重試"
+    "taskSearchRetry": "重試",
+    "noMatches": "沒有相符結果",
+    "loadingResults": "正在載入搜尋結果"
   },
   "auto": {
     "App": {
@@ -2645,6 +2647,7 @@
           "removeProjectFailed": "刪除專案失敗",
           "wslFilesystemBoundaryTitle": "此專案儲存在 Windows 磁碟機上",
           "wslFilesystemBoundaryDescription": "此專案的 Git 在 {{distro}} 中執行，透過 WSL 檔案系統橋接存取 Windows 磁碟機。預期 git 的速度會比使用儲存在 {{distro}} 內的副本慢約 20 倍。",
+          "moveProjectFailed": "無法移動專案",
           "moveToGroupOtherHost": "無法將專案移至群組",
           "moveToGroupOtherHostDesc": "執行此專案的電腦上沒有此群組。專案只能加入儲存在同一台電腦上的群組。",
           "pendingRemovalRefused": "伺服器仍保留在其離線期間移除的專案",
@@ -21392,6 +21395,8 @@
         "chooseInAgentPicker": "在代理程式選擇器中選擇…",
         "searchModels": "搜尋模型…",
         "noModelsMatch": "沒有符合搜尋條件的模型。",
+        "noEffortLevels": "沒有可用的推理強度選項",
+        "notSet": "未設定",
         "toggleOption": "切換{{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "已傳送給代理程式 — 尚未確認",
@@ -21553,6 +21558,7 @@
         "responding": "代理程式正在回覆",
         "working": "處理中…",
         "stopping": "正在停止…",
+        "waitingFor": "正在等待 {{agent}}…",
         "queueAfterStop": "將訊息加入佇列，在停止後執行",
         "sendAfterStop": "傳送訊息，在停止後執行",
         "thinking": "思考",
@@ -21908,6 +21914,7 @@
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
+        "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
         "deferredNote": "按需載入，不計入已用總量。"
@@ -30420,6 +30427,7 @@
     "noModels": "沒有符合搜尋條件的模型。",
     "argumentsTerminalHint": "僅適用於終端機（CLI）啟動",
     "searchAgentModels": "搜尋 {{agent}} 模型…",
+    "searchAllModelsAndAgents": "搜尋所有模型和代理程式",
     "moreModelsWithCount": "更多模型 ({{total}})",
     "search": "搜尋，例如 Opus 5.5…",
     "searchAgents": "搜尋代理程式…",

@@ -1769,7 +1769,9 @@
     "taskSearchRetry": "Reintentar",
     "goToWebsite": "Ir a {{value0}}",
     "websiteBadge": "Sitio web",
-    "openWebsiteInNewTab": "Abrir en una nueva pestaña del navegador"
+    "openWebsiteInNewTab": "Abrir en una nueva pestaña del navegador",
+    "noMatches": "Sin resultados",
+    "loadingResults": "Cargando resultados de búsqueda"
   },
   "auto": {
     "App": {
@@ -1995,6 +1997,7 @@
           "removeProjectFailed": "No se ha podido eliminar el proyecto ",
           "wslFilesystemBoundaryTitle": "Este proyecto se almacena en una unidad de Windows",
           "wslFilesystemBoundaryDescription": "Git para este proyecto se ejecuta en {{distro}}, que llega a las unidades de Windows a través del puente del sistema de archivos WSL. Espera que git sea aproximadamente 20 veces más lento de lo que sería en una copia almacenada dentro de {{distro}}.",
+          "moveProjectFailed": "No se pudo mover el proyecto",
           "moveToGroupOtherHost": "No se pudo mover el proyecto al grupo",
           "moveToGroupOtherHostDesc": "El equipo donde se ejecuta este proyecto no tiene este grupo. Un proyecto solo puede unirse a grupos guardados en su propio equipo.",
           "pendingRemovalRefused": "El servidor conservó un proyecto que eliminaste mientras estaba sin conexión",
@@ -21001,6 +21004,8 @@
         "chooseInAgentPicker": "Elegir en el selector del agente…",
         "searchModels": "Buscar modelos…",
         "noModelsMatch": "Ningún modelo coincide con la búsqueda.",
+        "noEffortLevels": "No hay niveles de esfuerzo disponibles",
+        "notSet": "Sin configurar",
         "toggleOption": "Alternar {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Enviado al agente — sin confirmar",
@@ -21217,6 +21222,7 @@
       "status": {
         "responding": "El agente está respondiendo",
         "stopping": "Deteniendo…",
+        "waitingFor": "Esperando a {{agent}}…",
         "queueAfterStop": "Pon en cola un mensaje para que se ejecute después de detenerse",
         "sendAfterStop": "Envía un mensaje para que se ejecute después de detenerse",
         "interruptedAfter": "Interrumpido tras {{value0}}",
@@ -21369,6 +21375,7 @@
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}} % usados",
+        "percentLabel": "Contexto utilizado: {{percent}} %",
         "title": "Contexto",
         "estimated": "Estimado a partir de la última respuesta.",
         "deferredNote": "Se cargan cuando se necesitan. No cuentan en el total usado."
@@ -27697,6 +27704,7 @@
     "noModels": "Ningún modelo coincide con tu búsqueda.",
     "argumentsTerminalHint": "Solo se aplica a los lanzamientos en terminal (CLI)",
     "searchAgentModels": "Buscar modelos de {{agent}}…",
+    "searchAllModelsAndAgents": "Buscar en todos los modelos y agentes",
     "moreModelsWithCount": "Más modelos ({{total}})",
     "select": "Seleccionar agente",
     "promptPlaceholder": "Agregar un prompt (opcional): / para skills, @ para archivos",

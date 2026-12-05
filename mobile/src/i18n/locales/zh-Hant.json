@@ -651,6 +651,7 @@
       "speed": "速度",
       "standard": "標準",
       "thinking": "思考",
+      "noEffortLevels": "沒有可用的推理強度選項",
       "toggleOption": "切換{{value0}}",
       "ultra": "極致",
       "xhigh": "極高",
@@ -794,6 +795,7 @@
       "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒",
       "interruptedAfter": "{{value0}} 後中斷",
       "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+      "waitingFor": "正在等待 {{agent}}…",
       "queueAfterStop": "將訊息加入佇列，在停止後執行",
       "responding": "代理程式正在回覆",
       "seconds_one": "{{count}} 秒",
@@ -828,6 +830,7 @@
     },
     "useImageUpload": {
       "attachFailed": "附加失敗",
+      "imageCountLimit": "每則訊息最多可附加 {{max}} 張圖片。請移除其他圖片或分割螢幕截圖。",
       "disconnected": "附加失敗（連線已中斷）",
       "imageTooLarge": "圖片太大，無法附加",
       "permissionDenied": "照片存取權限遭拒"
