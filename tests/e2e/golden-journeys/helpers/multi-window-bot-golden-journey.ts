@@ -129,6 +129,10 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
     })
 
     // 3. Open the worker inside the bot window and verify the running terminal is live (same PTY & PID).
+    const unfoldHome = botPage.getByRole('button', { name: /Unfold Home Chat/i }).first()
+    if (await unfoldHome.isVisible().catch(() => false)) {
+      await unfoldHome.click()
+    }
     const workerRow = botPage
       .locator('[data-bot-window-sidebar] [data-worktree-card-surface="true"]')
       .filter({ hasText: seeded.workerName })

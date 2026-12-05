@@ -703,6 +703,8 @@ test.beforeAll(
         composerTyping
       }
 
+      const briefProcs = (mem: MemorySnapshot) =>
+        mem.procs.map((p) => ({ type: p.type, win: p.windowKeys, pss: p.pssMb, priv: p.privateMb }))
       console.log(
         `multi-window-bot-budgets ${process.platform} ${JSON.stringify({
           botRendererFootprintMb: botMeasured.botRendererFootprintMb,
@@ -711,6 +713,8 @@ test.beforeAll(
           botAppIncrementMb: botMeasured.botAppIncrementMb,
           baselineTotalPssMb: botMeasured.baselineMem.totalPssMb,
           twoWindowTotalPssMb: botMeasured.twoWindowMem.totalPssMb,
+          baselineProcs: briefProcs(botMeasured.baselineMem),
+          twoWindowProcs: briefProcs(botMeasured.twoWindowMem),
           botColdOpenMs: botMeasured.botColdOpenMs,
           botColdBootMarks: coldBot.bootMarks,
           botWarmOpenSamplesMs: botMeasured.botWarmOpenSamplesMs,
