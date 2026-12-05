@@ -129,6 +129,10 @@ export function ActivityInboxBotItemPopoverFrame({
           if (dismissedFromInsideRef.current) {
             dismissedFromInsideRef.current = false
             event.preventDefault()
+            // Focus moved on (say to another row) before this deferred callback ran: leave it there.
+            if (document.activeElement && document.activeElement !== document.body) {
+              return
+            }
             anchorRef.current
               ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
               ?.focus({
