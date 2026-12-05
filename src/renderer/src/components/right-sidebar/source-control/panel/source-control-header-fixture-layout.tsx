@@ -97,6 +97,7 @@ export function FixtureCommitComposer({ hasChanges }: { hasChanges: boolean }) {
       commitFailureRecoveryPrompt={null}
       pushRecovery={null}
       remoteActionError={null}
+      commitIdentityPreview={null}
       isCommitting={false}
       isFixingCommitFailureWithAI={false}
       isFixingPushFailureWithAI={false}
@@ -116,6 +117,7 @@ export function FixtureCommitComposer({ hasChanges }: { hasChanges: boolean }) {
       onCancelGenerate={() => {}}
       onFixCommitFailureWithAI={() => false}
       onFixPushFailureWithAI={() => false}
+      onOpenCommitIdentitySettings={() => {}}
       onPrimaryAction={() => {}}
       onDropdownAction={() => {}}
     />

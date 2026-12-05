@@ -34,6 +34,7 @@ function PublishState({
       commitFailureRecoveryPrompt={null}
       pushRecovery={null}
       remoteActionError={null}
+      commitIdentityPreview={null}
       isCommitting={false}
       isFixingCommitFailureWithAI={false}
       isFixingPushFailureWithAI={false}
@@ -53,6 +54,7 @@ function PublishState({
       onCancelGenerate={() => {}}
       onFixCommitFailureWithAI={() => false}
       onFixPushFailureWithAI={() => false}
+      onOpenCommitIdentitySettings={() => {}}
       onPrimaryAction={() => {}}
       onDropdownAction={() => {}}
     />

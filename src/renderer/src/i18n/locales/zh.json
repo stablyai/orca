@@ -37,6 +37,36 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "commitIdentity": {
+      "connectServer": "请连接到此仓库所在的 Orca 服务器，再设置 Git 提交身份。",
+      "title": "Git 提交身份",
+      "description": "为此仓库及其工作树设置默认提交身份。两项都留空时，使用 Git 默认身份。",
+      "keywordAuthor": "Git 作者",
+      "keywordCommitter": "Git 提交者",
+      "keywordName": "user.name",
+      "keywordEmail": "user.email",
+      "name": "提交者姓名",
+      "email": "提交者邮箱",
+      "saving": "正在保存…",
+      "completePair": "请同时输入姓名和邮箱，或将两项都留空以使用 Git 默认值。",
+      "saveFailed": "无法保存 Git 提交身份",
+      "saveOrConfirmFailed": "无法保存或确认 Git 提交身份。",
+      "readFailed": "无法读取 Git 提交身份。",
+      "hostUnresolved": "无法找到此项目所在的主机。",
+      "invalidInput": "请输入 Git 姓名和有效邮箱，且不要使用控制字符。",
+      "configValueMissing": "Git 设置 {{key}} 没有值。请修正仓库配置后重试。",
+      "gitRequired": "请打开 Git 仓库后再设置提交身份。",
+      "notRoot": "此项目路径已不是 Git 仓库的根目录。",
+      "configPath": "Git 无法找到此仓库的配置文件。",
+      "configLinkChanged": "保存期间仓库配置文件的链接发生变化，请重试。",
+      "loading": "正在读取 Git 身份…",
+      "retry": "重试",
+      "conflict": "Git 身份已在 Orca 之外更改。重新加载将舍弃未保存的输入，并显示当前值供你再次保存。",
+      "conflictOffPage": "你的草稿已保留在此项目的 Git 提交身份设置中。返回该设置并点击「重新加载」，查看当前配置。",
+      "reload": "重新加载",
+      "reloading": "正在重新加载…",
+      "updateServer": "请更新此项目服务器上的 Orca，以配置 Git 提交身份。"
+    },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",
       "permissionsTitle": "新聊天的权限",
@@ -15616,7 +15646,17 @@
                   "0904be2505": "清除消息以重新生成",
                   "1ea9ba37aa": "在设置 -> Git -> 源代码管理 AI 中选择代理"
                 },
-                "completeMergeFailed": "无法完成合并"
+                "completeMergeFailed": "无法完成合并",
+                "identity": {
+                  "missingNotice": "缺少提交身份。",
+                  "setIdentity": "设置身份",
+                  "retry": "重试",
+                  "unavailable": "无法检查提交身份。提交时 Git 会验证。",
+                  "changeIdentity": "更改项目提交身份",
+                  "commitAs": "提交身份",
+                  "author": "作者",
+                  "committer": "提交者"
+                }
               }
             }
           },

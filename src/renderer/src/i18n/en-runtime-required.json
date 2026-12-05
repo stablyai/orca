@@ -3812,6 +3812,12 @@
         "neverHeading_other": "Never saved for {{count}} sites"
       }
     },
+    "commitIdentity": {
+      "keywordAuthor": "git author",
+      "keywordCommitter": "git committer",
+      "keywordEmail": "user.email",
+      "keywordName": "user.name"
+    },
     "deleteAccount": {
       "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
       "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",

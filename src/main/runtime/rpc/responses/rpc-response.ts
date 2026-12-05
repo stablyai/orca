@@ -51,6 +51,7 @@ import {
 } from '../../../../shared/skills/installation/skill-install-failure'
 import { PLUGIN_CLI_ERROR_CODES } from '../../../../shared/plugins/approval/plugin-cli-approval'
 import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../shared/git/diff/git-diff-transport-budget'
+import { GitCommitIdentityError } from '../../../../shared/git/identity/git-commit-identity-error'
 import { AUTOMATION_OWNER_CONFLICT_CODES } from '../../../../shared/automations/ownership/automation-owner-conflict'
 import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { NESTED_WORKER_DEPTH_EXCEEDED_CODE } from '../../../../shared/orchestration/workers/nested-worker-depth'
@@ -187,7 +188,7 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
   }
-  if (error instanceof BotItemError) {
+  if (error instanceof BotItemError || error instanceof GitCommitIdentityError) {
     return errorResponse(id, meta, error.code, message, error.data)
   }
   if (error instanceof AgentConversationRefusal) {

@@ -25,6 +25,7 @@ export type GitExecOptions = {
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true
   preferWslDirectGit?: boolean
+  useWslLoginEnvironment?: true
   useConfiguredSshCommandForNetwork?: boolean
   terminationBarrier?: boolean | 'wait-for-posix-group'
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void

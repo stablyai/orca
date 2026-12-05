@@ -737,6 +737,36 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "commitIdentity": {
+      "connectServer": "請連線到此儲存庫所在的 Orca 伺服器，再設定 Git 提交身分。",
+      "title": "Git 提交身分",
+      "description": "設定此儲存庫及其工作樹的預設提交身分。兩項都留空時，使用 Git 預設身分。",
+      "keywordAuthor": "Git 作者",
+      "keywordCommitter": "Git 提交者",
+      "keywordName": "user.name",
+      "keywordEmail": "user.email",
+      "name": "提交者姓名",
+      "email": "提交者電子郵件",
+      "saving": "正在儲存…",
+      "completePair": "請同時輸入姓名和電子郵件，或將兩項都留空以使用 Git 預設值。",
+      "saveFailed": "無法儲存 Git 提交身分",
+      "saveOrConfirmFailed": "無法儲存或確認 Git 提交身分。",
+      "readFailed": "無法讀取 Git 提交身分。",
+      "hostUnresolved": "找不到此專案所在的主機。",
+      "invalidInput": "請輸入 Git 姓名及有效的電子郵件地址，且不要使用控制字元。",
+      "configValueMissing": "Git 設定 {{key}} 沒有值。請修正儲存庫設定後再試。",
+      "gitRequired": "請開啟 Git 儲存庫後再設定提交身分。",
+      "notRoot": "此專案路徑已不是 Git 儲存庫的根目錄。",
+      "configPath": "Git 找不到此儲存庫的設定檔。",
+      "configLinkChanged": "儲存期間儲存庫設定檔的連結發生變更，請再試一次。",
+      "loading": "正在讀取 Git 身分…",
+      "retry": "重試",
+      "conflict": "Git 身分已在 Orca 之外變更。重新載入將捨棄未儲存的輸入，並顯示目前的值供你再次儲存。",
+      "conflictOffPage": "你的草稿已保留在此專案的 Git 提交身分設定中。返回該設定並點選「重新載入」，查看目前設定。",
+      "reload": "重新載入",
+      "reloading": "正在重新載入…",
+      "updateServer": "請更新此專案伺服器上的 Orca，以設定 Git 提交身分。"
+    },
     "chat": {
       "permissionsAgentsLink": "設定 → 代理程式",
       "permissionsTitle": "新聊天的權限",
@@ -16212,7 +16242,17 @@
                   "0904be2505": "清除訊息以重新產生。",
                   "1ea9ba37aa": "在「設定」->「Git」->「原始碼控制 AI」中選擇一個代理程式。"
                 },
-                "completeMergeFailed": "無法完成合併"
+                "completeMergeFailed": "無法完成合併",
+                "identity": {
+                  "missingNotice": "缺少提交身分。",
+                  "setIdentity": "設定身分",
+                  "retry": "重試",
+                  "unavailable": "無法檢查提交身分。提交時 Git 會驗證。",
+                  "changeIdentity": "變更專案提交身分",
+                  "commitAs": "提交身分",
+                  "author": "作者",
+                  "committer": "提交者"
+                }
               }
             }
           },

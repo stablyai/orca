@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywordTranslator } from '../search/settings-search-keywords'
 import { getRepositoryGitAuthorSearchEntries } from './source-control/repository-git-author-search-entries'
+import { getRepositoryGitCommitIdentitySearchEntry } from './source-control/RepositoryGitCommitIdentitySection'
 import { getRepositoryMcpConfigSearchEntries } from './mcp/mcp-config-search'
 import { getRepositoryGitHooksSearchEntries } from './hooks/repository-git-hooks-search-entries'
 import {
@@ -213,6 +214,7 @@ function getRepositorySearchParts(
     displayName,
     icon,
     github,
+    commitIdentity: isFolder ? undefined : getRepositoryGitCommitIdentitySearchEntry(repo, t),
     fork,
     projectRuntime,
     sidebarVisibility,
@@ -240,6 +242,9 @@ export function getRepositoryPaneSearchEntries(
   if (parts.github) {
     entries.push(parts.github)
   }
+  if (parts.commitIdentity) {
+    entries.push(parts.commitIdentity)
+  }
   if (parts.fork) {
     entries.push(parts.fork)
   }
@@ -251,15 +256,7 @@ export function getRepositoryPaneSearchEntries(
     entries.push(getRepositoryWorkspaceCleanupSearchEntry(repo, t))
   }
   entries.push(parts.sidebarVisibility, parts.removeProject)
-  if (parts.sourceControlAi) {
-    entries.push(...parts.sourceControlAi)
-  }
-  if (parts.mcp) {
-    entries.push(...parts.mcp)
-  }
-  if (parts.hooks) {
-    entries.push(...parts.hooks)
-  }
+  entries.push(...(parts.sourceControlAi ?? []), ...(parts.mcp ?? []), ...(parts.hooks ?? []))
   return entries
 }
 
@@ -279,6 +276,9 @@ export function getRepositoryPaneSearchMetadata(
   ]
   if (parts.github) {
     identity.push(parts.github)
+  }
+  if (parts.commitIdentity) {
+    identity.push(parts.commitIdentity)
   }
   if (parts.fork) {
     identity.push(parts.fork)

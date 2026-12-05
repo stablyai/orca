@@ -852,6 +852,36 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "commitIdentity": {
+      "connectServer": "Connect to the Orca server that hosts this repository to configure its Git commit identity.",
+      "title": "Git commit identity",
+      "description": "Set the default commit identity for this repository and its worktrees. Leave both fields blank to use Git defaults.",
+      "keywordAuthor": "git author",
+      "keywordCommitter": "git committer",
+      "keywordName": "user.name",
+      "keywordEmail": "user.email",
+      "name": "Commit name",
+      "email": "Commit email",
+      "saving": "Saving…",
+      "completePair": "Enter both values, or leave both blank to use Git defaults.",
+      "saveFailed": "Could not save Git commit identity",
+      "saveOrConfirmFailed": "Could not save or confirm Git commit identity.",
+      "readFailed": "Could not read Git commit identity.",
+      "hostUnresolved": "The project host could not be found.",
+      "invalidInput": "Enter a Git name and a valid email address without control characters.",
+      "configValueMissing": "Git setting {{key}} has no value. Correct the repository config before trying again.",
+      "gitRequired": "Open a Git repository to set its commit identity.",
+      "notRoot": "This project path is no longer the root of a Git repository.",
+      "configPath": "Git could not locate this repository’s config file.",
+      "configLinkChanged": "The repository config link changed during the save. Try again.",
+      "loading": "Reading Git identity…",
+      "retry": "Retry",
+      "conflict": "Git identity changed outside Orca. Reloading discards your unsaved input and shows the current values before you save again.",
+      "conflictOffPage": "Your draft is kept in this project’s Git commit identity settings. Return there and select Reload to review the current values.",
+      "reload": "Reload",
+      "reloading": "Reloading…",
+      "updateServer": "Update Orca on this project’s server to configure its Git commit identity."
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",
@@ -16953,7 +16983,17 @@
                   "0904be2505": "Clear the message to regenerate.",
                   "1ea9ba37aa": "Pick an agent in Settings -> Git -> Source Control AI."
                 },
-                "completeMergeFailed": "Complete merge failed"
+                "completeMergeFailed": "Complete merge failed",
+                "identity": {
+                  "missingNotice": "Commit identity is missing.",
+                  "setIdentity": "Set identity",
+                  "retry": "Retry",
+                  "unavailable": "Commit identity could not be checked. Git will validate it when you commit.",
+                  "changeIdentity": "Change project commit identity",
+                  "commitAs": "Commit as",
+                  "author": "Author",
+                  "committer": "Committer"
+                }
               }
             }
           },

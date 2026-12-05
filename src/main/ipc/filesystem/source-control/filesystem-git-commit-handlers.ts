@@ -10,6 +10,8 @@ import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-w
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { readCommitIdentity } from '../../../git/source-control/mutations/read-commit-identity'
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export function registerFilesystemGitCommitHandlers(
   context: FilesystemHandlerContext,
@@ -80,6 +82,21 @@ export function registerFilesystemGitCommitHandlers(
       }
     )
   }
+  ipc.handle(
+    'git:commitIdentity',
+    async (_event, args: { worktreePath: string; connectionId?: string }) => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      await assertWslUncPathRunning(args.worktreePath)
+      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
+      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
+        store,
+        args.worktreePath,
+        worktreePath
+      )
+      await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
+      return readCommitIdentity(worktreePath, { ...gitOptions, admissionTier: 'background' })
+    }
+  )
   ipc.handle(
     'git:commit',
     async (

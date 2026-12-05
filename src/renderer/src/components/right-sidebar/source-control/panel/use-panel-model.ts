@@ -1,7 +1,8 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { openGitHubPRLinkModal } from '../../hosted-review/provider-actions/github-pr-link-modal'
 import { useGitHistoryCommitActions } from '../sync/use-git-history-commit-actions'
 import { useSourceControlCommitFlows } from '../commit/use-commit-flows'
+import { useCommitIdentityPreview } from '../commit/use-commit-identity-preview'
 import { useSourceControlDiscardConfirmation } from '../commit/use-discard-confirmation'
 import { useSourceControlEntryMutations } from '../commit/use-entry-mutations'
 import { useSourceControlNoteOpening } from '../notes/use-note-opening'
@@ -26,6 +27,7 @@ export function useSourceControlPanelModel() {
     reviewFlows
   )
   const {
+    activeConnectionId,
     activeRepoTarget,
     activeWorktree,
     activeWorktreeId,
@@ -141,6 +143,24 @@ export function useSourceControlPanelModel() {
     rebaseMenu: rebaseModel,
     suppressPullAfterRebase
   })
+  const commitIdentityContext = useMemo(
+    () =>
+      activeRepoTarget && activeWorktreeId && worktreePath
+        ? {
+            target: activeRepoTarget,
+            worktreeId: activeWorktreeId,
+            worktreePath,
+            connectionId: activeConnectionId ?? undefined
+          }
+        : null,
+    [activeRepoTarget, activeWorktreeId, worktreePath, activeConnectionId]
+  )
+  const commitIdentityPreview = useCommitIdentityPreview(
+    commitIdentityContext,
+    isBranchVisible && !isFolder && conflictOperation === 'unknown',
+    foundation.activeRepo?.id ?? null,
+    branchName
+  )
   const handleRelinkSuppressedGitHubPR = useCallback(() => {
     if (!activeWorktree || !activeWorktreeId || suppressedGitHubPRState?.status !== 'matched') {
       return
@@ -235,6 +255,7 @@ export function useSourceControlPanelModel() {
     ...reviewFlows,
     ...createPrIntentFlows,
     ...actionModel,
+    commitIdentityPreview,
     baseRebaseState: rebaseModel.baseRebaseState,
     ...actionDispatch,
     ...gitHistoryCommitActions,

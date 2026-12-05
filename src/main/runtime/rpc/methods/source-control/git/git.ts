@@ -224,6 +224,12 @@ export const GIT_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.commitRuntimeGit(params.worktree, params.message)
   }),
+  defineMethod({
+    name: 'git.commitIdentity',
+    permission: 'workspace',
+    params: WorktreeSelector,
+    handler: (params, { runtime }) => runtime.readRuntimeGitCommitIdentity(params.worktree)
+  }),
   ...GIT_COMMIT_MESSAGE_GENERATION_METHODS,
   defineMethod({
     name: 'git.stage',
