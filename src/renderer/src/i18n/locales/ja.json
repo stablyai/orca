@@ -30858,5 +30858,9 @@
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応",
     "rowCount_other": "{{count}} 件"
+  },
+  "lsp": {
+    "startupFailed": "{{language}} 言語サーバーの起動に失敗しました",
+    "tryAgain": "再試行"
   }
 }

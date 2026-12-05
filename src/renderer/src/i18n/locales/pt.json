@@ -32197,5 +32197,9 @@
     "rowCount_one": "{{count}} item",
     "rowCount_many": "{{count}} itens",
     "rowCount_other": "{{count}} itens"
+  },
+  "lsp": {
+    "startupFailed": "Falha ao iniciar o servidor de linguagem {{language}}",
+    "tryAgain": "Tentar de novo"
   }
 }

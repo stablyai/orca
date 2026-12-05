@@ -32284,5 +32284,9 @@
     "rowCount_few": "{{count}} элемента",
     "rowCount_many": "{{count}} элементов",
     "rowCount_other": "{{count}} элемента"
+  },
+  "lsp": {
+    "startupFailed": "Не удалось запустить языковой сервер {{language}}",
+    "tryAgain": "Повторить"
   }
 }
