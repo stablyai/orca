@@ -45,10 +45,12 @@ Services inside the stack can reach PostgreSQL at `db:5432`.
 
 ## Wire the Orca hooks
 
-Add these keys to `orca.yaml`. Enable the repository's setup and archive hooks
-in Orca. `wait-for-setup` holds agent startup until the setup hook succeeds.
-The hooks run in the worktree root. When removing a local worktree through
-the Orca CLI, use `--run-hooks` to run the archive hook.
+Add these keys to `orca.yaml` in the primary checkout and enable the hooks in
+Orca. You can also set the commands in the repository's local hook settings.
+Orca reads the archive command from the repository configuration when removing
+a linked worktree. `wait-for-setup` holds agent startup until the setup hook
+succeeds. Both hooks run in the worktree root. When removing a local worktree
+through the Orca CLI, use `--run-hooks` to run the archive hook.
 
 ```yaml
 scripts:
@@ -90,6 +92,9 @@ esac
 
 Gitignore `.orca-compose.env`. Source it from the worktree root before running
 host-side migrations or tests, then connect to `127.0.0.1:$DB_HOST_PORT`.
+After recreating `db`, run `bash ./compose-worktree.sh up` to refresh the saved
+port and source `.orca-compose.env` again before connecting. Docker may assign
+a different host port to the replacement container.
 Keep credentials in your normal local configuration. Archiving deletes the
 project's database volume. Use `down` without `-v` in the archive script if
 you intend to retain that data.
