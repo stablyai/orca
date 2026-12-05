@@ -105,7 +105,8 @@ export function freedBytesOf(removed: readonly NameState[]): number {
 export async function removeRolloutName(
   path: string,
   protectedRoots: readonly ProtectedRoot[],
-  verifyUnchanged?: () => Promise<boolean>
+  verifyUnchanged?: () => Promise<boolean>,
+  signal?: AbortSignal
 ): Promise<'removed' | 'absent' | 'protected' | 'forkIndexIncomplete'> {
   try {
     if (!(await isOutsideProtectedRoots(path, protectedRoots))) {
@@ -115,6 +116,7 @@ export async function removeRolloutName(
     if (verifyUnchanged && !(await verifyUnchanged())) {
       return 'forkIndexIncomplete'
     }
+    signal?.throwIfAborted()
     await unlink(path)
     return 'removed'
   } catch (error) {
@@ -162,6 +164,7 @@ export async function unlinkVerifiedRolloutNames(args: {
   isOpen: () => Promise<boolean>
   beforeUnlink?: () => Promise<RolloutUnlinkBlock | null>
   verifyUnchanged?: () => Promise<boolean>
+  signal?: AbortSignal
   onRemoved?: (state: NameState) => void
 }): Promise<{
   removed: NameState[]
@@ -186,7 +189,12 @@ export async function unlinkVerifiedRolloutNames(args: {
     if (await args.isOpen()) {
       return { removed, outcome: 'openInCodex' }
     }
-    const status = await removeRolloutName(state.path, args.protectedRoots, args.verifyUnchanged)
+    const status = await removeRolloutName(
+      state.path,
+      args.protectedRoots,
+      args.verifyUnchanged,
+      args.signal
+    )
     if (status === 'removed') {
       removed.push(state)
       args.onRemoved?.(state)

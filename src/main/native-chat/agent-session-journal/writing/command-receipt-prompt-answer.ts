@@ -25,10 +25,11 @@ export function promptAnswerReceipt(answer: AgentSessionPromptResult): CommandRe
       selectedOptionId,
       ...(answers
         ? {
-            answers: answers.map(({ questionId, optionIds, other }) => ({
+            answers: answers.map(({ questionId, optionIds, other, attachments }) => ({
               questionId,
               optionIds,
-              ...(other === undefined ? {} : { other })
+              ...(other === undefined ? {} : { other }),
+              ...(attachments === undefined ? {} : { attachments })
             }))
           }
         : {}),
