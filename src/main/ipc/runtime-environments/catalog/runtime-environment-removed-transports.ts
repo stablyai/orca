@@ -1,5 +1,5 @@
 import { watchRuntimeEnvironmentRegistry } from './runtime-environment-preference'
-import { readKnownRuntimeHostIds } from './runtime-known-host-ids'
+import { isKeptRuntimeHost, readKnownRuntimeHostIds } from './runtime-known-host-ids'
 import { onRuntimeEnvironmentTransportPublished } from '../connections/runtime-environment-transport-publication'
 import type * as TransportRetirement from '../connections/runtime-environment-transport-retirement'
 
@@ -71,7 +71,7 @@ export function createRemovedRuntimeEnvironmentReconciler(
     }
     const removed = new Set<string>()
     for (const environmentId of [...(lastKnown ?? []), ...deps.listHeldIds()]) {
-      if (!known.has(environmentId)) {
+      if (!isKeptRuntimeHost(environmentId, known)) {
         removed.add(environmentId)
       }
     }
@@ -118,7 +118,7 @@ export function createRemovedRuntimeEnvironmentReconciler(
   // A transport for a server the last read did not list may come from a caller that resolved it
   // before its removal; a fresh read decides.
   const stopPublications = onRuntimeEnvironmentTransportPublished((environmentId) => {
-    if (!lastKnown?.has(environmentId)) {
+    if (!lastKnown || !isKeptRuntimeHost(environmentId, lastKnown)) {
       request()
     }
   })

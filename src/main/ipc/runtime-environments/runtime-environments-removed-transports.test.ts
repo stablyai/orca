@@ -74,6 +74,13 @@ import {
   registerRuntimeEnvironmentHandlers
 } from './runtime-environments'
 import { onRuntimeEnvironmentTransportPublished } from './connections/runtime-environment-transport-publication'
+import { bindPairedTeammateView } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
+import {
+  NO_SHARED_HOSTS,
+  setSharedHosts
+} from '../../../shared/remote-runtime/pairing/shared-host-keys'
+import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewOwner } from '../../../shared/workspace/identity/teammate-view-owner-name'
 
 const userDataPath = mkdtempSync(join(tmpdir(), 'orca-removed-desktop-'))
 getPathMock.mockReturnValue(userDataPath)
@@ -108,12 +115,33 @@ const nudge = async (): Promise<void> => {
   await nextTurn()
 }
 
+// Opened, a later pass runs, then used again: a live cached socket is reused and publishes once.
+const expectStaysConnected = async (id: string): Promise<void> => {
+  let published = 0
+  const stop = onRuntimeEnvironmentTransportPublished((environmentId) => {
+    published += environmentId === id ? 1 : 0
+  })
+  fixture.dial(id)
+  await nudge()
+  fixture.dial(id)
+  await nextTurn()
+  stop()
+  expect(published).toBe(1)
+  expect(fixture.held().has(id)).toBe(true)
+}
+// A teammate's workspace viewed through one of this computer's paired servers.
+const viewThrough = (hostId: string, folderWorkspaceId: string): string => {
+  const view = personWorkspaceKey({ folderWorkspaceId, botId: 'bot', accountId: 'account' })
+  bindPairedTeammateView(view, hostId)
+  return teammateViewOwner(view)
+}
+
 beforeAll(async () => {
   useUserDataPath()
   fixture = await startRemovedServerFixture(userDataPath)
   // Loads the browser runtime stand-in, as opening a paired browser page would.
   await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
-  for (const id of [fixture.keptId, 'gone', 'late', 'same']) {
+  for (const id of [fixture.keptId, 'gone', 'late', 'same', 'viewed']) {
     saved.set(id, undefined)
   }
   write()
@@ -158,19 +186,30 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
     write()
     await nudge()
 
-    // Opened, a later pass runs, then used again: a live cached socket is reused and publishes once.
-    let published = 0
-    const stop = onRuntimeEnvironmentTransportPublished((environmentId) => {
-      published += environmentId === 'same' ? 1 : 0
-    })
-    fixture.dial('same')
-    await nudge()
-    fixture.dial('same')
-    await nextTurn()
-    stop()
+    await expectStaysConnected('same')
+  })
 
-    expect(published).toBe(1)
-    expect(fixture.held().has('same')).toBe(true)
+  it('keeps a teammate view of a kept server, which holds connections under its own id', async () => {
+    await expectStaysConnected(viewThrough(fixture.keptId, 'kept-view'))
+  })
+
+  it('retires a teammate view once the server it reaches is removed', async () => {
+    const view = viewThrough('viewed', 'removed-view')
+    fixture.dial(view)
+    await vi.waitFor(() => expect(fixture.held().has(view)).toBe(true), { timeout: 5_000 })
+
+    remove('viewed')
+
+    await vi.waitFor(() => expect(fixture.held().has(view)).toBe(false), { timeout: 5_000 })
+  })
+
+  it('keeps an agent shared with this computer, which is never a saved server', async () => {
+    setSharedHosts({ ...NO_SHARED_HOSTS, keptEnvironmentIds: () => ['shared-agent'] })
+    try {
+      await expectStaysConnected('shared-agent')
+    } finally {
+      setSharedHosts(NO_SHARED_HOSTS)
+    }
   })
 
   it('does not cut short callers awaiting a re-pair when the browser host release fails', async () => {
