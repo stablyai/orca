@@ -74,10 +74,14 @@ export function installPtySnapshotIpcHandlers(deps: {
         if (pending && typeof pending.startSeq !== 'number') {
           return snapshot
         }
+        // Runtime recovery can return a provider snapshot ahead of main's stream; floor with
+        // runtime seq so the renderer keeps its dedup baseline for still-undelivered bytes.
+        const runtimeSeqAfterSnapshot = runtime.getPtyOutputSequence(args.id)
         return {
           ...snapshot,
           pendingDeliveryStartSeq: Math.min(
-            pending?.startSeq ?? (providerSnapshot ? runtimeSeqBeforeSnapshot : snapshot.seq),
+            pending?.startSeq ?? runtimeSeqAfterSnapshot,
+            runtimeSeqBeforeSnapshot,
             snapshot.seq
           )
         }
