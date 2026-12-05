@@ -222,7 +222,10 @@ export class JournalLegacyRetirement {
     this.diagnose(error)
   }
 
-  private failureOutcome(error: unknown, stopping = false): Partial<LegacyJournalRetirementOutcome> {
+  private failureOutcome(
+    error: unknown,
+    stopping = false
+  ): Partial<LegacyJournalRetirementOutcome> {
     return {
       ...legacyProofFailureOutcome(
         error,

@@ -211,10 +211,7 @@ export class LegacyJournalRetirementReporter {
     this.unsent = null
   }
 
-  reportInterrupted(
-    fields: Partial<LegacyJournalRetirementOutcome>,
-    admit: () => boolean
-  ): void {
+  reportInterrupted(fields: Partial<LegacyJournalRetirementOutcome>, admit: () => boolean): void {
     const { event, outcome, progress } = this.describe(fields)
     if (this.news(outcome, progress)) {
       void sendLegacyJournalRetirement(event, admit)

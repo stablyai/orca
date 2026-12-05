@@ -147,12 +147,23 @@ it.each(['quit', 'loss-after-quit', 'saved-quit'] as const)(
       return resumeProof.promise
     })
     cleanup.push(() => resumeProof.resolve(true))
-    const marker = mode === 'saved-quit'
-      ? JSON.stringify([
-          JSON.stringify(['proving', 'none', 'none', 'unknown', 'interrupted', false, 'partial', 'lt_100mb', '1.0.1']),
-          []
-        ])
-      : 'sentinel'
+    const marker =
+      mode === 'saved-quit'
+        ? JSON.stringify([
+            JSON.stringify([
+              'proving',
+              'none',
+              'none',
+              'unknown',
+              'interrupted',
+              false,
+              'partial',
+              'lt_100mb',
+              '1.0.1'
+            ]),
+            []
+          ])
+        : 'sentinel'
     store.db
       .prepare('INSERT INTO agent_session_store_meta(key,value) VALUES(?,?)')
       .run('journal.legacy-retirement-reported.v1', marker)
@@ -180,7 +191,8 @@ it.each(['quit', 'loss-after-quit', 'saved-quit'] as const)(
     accepted.resolve(true)
     await maintenance.requestSweep()
     expect(
-      store.db.prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+      store.db
+        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
         .get('journal.legacy-retirement-reported.v1')?.value
     ).toBe(marker)
     expect(store.errors).toEqual([])
