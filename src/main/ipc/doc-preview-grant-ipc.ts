@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import {
   buildDocPreviewUrl,
   DOC_PREVIEW_AUTHORIZE_DIRECTORY_CHANNEL,
+  DOC_PREVIEW_FORGET_TRUSTED_DIRECTORY_CHANNEL,
   DOC_PREVIEW_LINK_CLICK_CHANNEL,
   DOC_PREVIEW_MINT_GRANT_CHANNEL,
   DOC_PREVIEW_REVOKE_GRANT_CHANNEL
@@ -11,11 +12,20 @@ import { browserManager } from '../browser/guest-lifecycle/manager/browser-manag
 import { reportDocPreviewLinkClick } from '../browser/document-preview/doc-preview-guest-policy'
 import {
   authorizeDocPreviewDirectory,
+  getDocPreviewGrant,
   mintDocPreviewGrant,
   revokeDocPreviewGrant,
+  withdrawDocPreviewDirectory,
   type DocPreviewOwner
 } from '../browser/document-preview/doc-preview-grant-registry'
+import {
+  docPreviewTrustedDirectoriesForEnvironment,
+  forgetDocPreviewTrustedDirectory,
+  rememberDocPreviewTrustedDirectory,
+  type DocPreviewTrustStore
+} from '../browser/document-preview/doc-preview-trusted-directories'
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
+import { isDocPreviewTrustedDirectory } from '../../shared/document-preview/doc-preview-trusted-directory'
 
 export type DocPreviewGrantRequest = {
   owner: DocPreviewOwner
@@ -47,7 +57,10 @@ function isValidGrantRequest(request: DocPreviewGrantRequest): boolean {
 }
 
 /** Grants read through the owning server's worktree-scoped files.read or its file grants. */
-export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerDocPreviewGrantHandlers(
+  trustStore: DocPreviewTrustStore,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   ipc.handle(
     DOC_PREVIEW_MINT_GRANT_CHANNEL,
     (event, request: DocPreviewGrantRequest): DocPreviewGrantResult => {
@@ -67,7 +80,11 @@ export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMai
         requestBase: request.requestBase,
         root: request.root,
         entryRelativePath: request.entryRelativePath,
-        browserPageId: request.browserPageId
+        browserPageId: request.browserPageId,
+        trustedDirectories: docPreviewTrustedDirectoriesForEnvironment(
+          trustStore,
+          request.owner.environmentId
+        )
       })
       return {
         grantId: grant.id,
@@ -82,12 +99,41 @@ export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMai
 
   ipc.handle(
     DOC_PREVIEW_AUTHORIZE_DIRECTORY_CHANNEL,
-    (event, grantId: unknown, relativePath: unknown): boolean =>
-      isTrustedBrowserRenderer(event.sender) &&
-      typeof grantId === 'string' &&
-      typeof relativePath === 'string' &&
-      authorizeDocPreviewDirectory(grantId, relativePath)
+    (event, grantId: unknown, relativePath: unknown, remember?: unknown): boolean => {
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        typeof grantId !== 'string' ||
+        typeof relativePath !== 'string'
+      ) {
+        return false
+      }
+      const directory = authorizeDocPreviewDirectory(grantId, relativePath)
+      const grant = directory === null ? null : getDocPreviewGrant(grantId)
+      if (!directory || !grant) {
+        return false
+      }
+      // Remember only what the registry just bounded to this grant's workspace, never renderer-supplied paths.
+      if (remember === true) {
+        rememberDocPreviewTrustedDirectory(trustStore, {
+          environmentId: grant.owner.environmentId,
+          requestBase: grant.requestBase,
+          directory
+        })
+      }
+      return true
+    }
   )
+
+  ipc.handle(DOC_PREVIEW_FORGET_TRUSTED_DIRECTORY_CHANNEL, (event, entry: unknown): boolean => {
+    if (!isTrustedBrowserRenderer(event.sender)) {
+      return false
+    }
+    const forgotten = forgetDocPreviewTrustedDirectory(trustStore, entry)
+    if (forgotten && isDocPreviewTrustedDirectory(entry)) {
+      withdrawDocPreviewDirectory(entry)
+    }
+    return forgotten
+  })
 
   if (ipc === ipcMain) {
     // Guest senders are untrusted; the policy checks a live bound grant and web URL.

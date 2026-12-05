@@ -1320,6 +1320,19 @@
       },
       "sessionHost": {
         "sshDetail": "Pages for this SSH host open on this computer."
+      },
+      "previewFolders": {
+        "empty": "No folders are trusted yet.",
+        "forget": "Forget",
+        "title": "Trusted preview folders",
+        "description": "HTML previews can always read files in these folders. Choose \"Always allow\" on a preview to add one.",
+        "search": {
+          "preview": "preview",
+          "html": "html",
+          "folders": "folders",
+          "trusted": "trusted",
+          "allow": "allow"
+        }
       }
     },
     "agents": {
@@ -19303,7 +19316,8 @@
           "directoryAccessRequestOverflow": "{{folders}}, and {{count}} more",
           "directoryAccessRequestMultiple": "This preview wants to read files in {{folders}}.",
           "allowDirectories": "Allow {{count}} folders",
-          "editAddressControl": "Edit address"
+          "editAddressControl": "Edit address",
+          "alwaysAllowDirectory": "Always allow"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "Large diffs are not rendered by default.",

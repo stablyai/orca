@@ -238,6 +238,8 @@ export const SETTINGS_KEYS_NAMING_A_PATH = {
   workspaceDir: 'Desktop default for new workspaces; the host has its own.',
   floatingTerminalCwd: 'The floating terminal stays a desktop terminal; D4 rewrites a UNC cwd.',
   floatingTerminalTrustedCwds: 'Same as floatingTerminalCwd.',
+  docPreviewTrustedDirectories:
+    'Paths on the host that serves each preview; the mover does not rewrite them.',
   devPluginPaths: 'Desktop plugin paths.',
   agentStateRulesPath: 'Desktop file.',
   androidSdkPath: 'Desktop SDK.',

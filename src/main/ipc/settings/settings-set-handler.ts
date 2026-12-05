@@ -40,6 +40,8 @@ export async function handleSettingsSet(
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
   delete sanitizedArgs.floatingTerminalTrustedCwds
+  // Only a preview's "Always allow" may trust folders, after main checks them against a live grant.
+  delete sanitizedArgs.docPreviewTrustedDirectories
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,

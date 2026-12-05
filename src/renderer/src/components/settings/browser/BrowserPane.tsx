@@ -23,6 +23,8 @@ import { BrowserSshWorkspaceRoutingSetting } from './routing/BrowserSshWorkspace
 import { BrowserProfileScopeSetting } from './profiles/BrowserProfileScopeSetting'
 import { BrowserUserAgentSetting } from './BrowserUserAgentSetting'
 import { BrowserSitePermissionsSetting } from './BrowserSitePermissionsSetting'
+import { DocPreviewTrustedFoldersSetting } from './DocPreviewTrustedFoldersSetting'
+import { getDocPreviewTrustedFoldersSearchEntry } from './doc-preview-trusted-folders-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { BrowserSessionCookiesSection } from './profiles/BrowserSessionCookiesSection'
 import { BrowserNewProfileDialog } from './profiles/BrowserNewProfileDialog'
@@ -142,6 +144,10 @@ export function BrowserPane({
     !isWebClientLocation() &&
     matchesSettingsSearch(searchQuery, [getBrowserMemorySaverSearchEntry()])
   const showBrowserUse = matchesSettingsSearch(searchQuery, getBrowserUsePaneSearchEntries())
+  // Previews are desktop webviews; the web client has none.
+  const showPreviewFolders =
+    !isWebClientLocation() &&
+    matchesSettingsSearch(searchQuery, [getDocPreviewTrustedFoldersSearchEntry()])
   const isMac = isMacUserAgent()
   const linkRoutingDescription = getBrowserLinkRoutingDescription(
     { isMac },
@@ -264,6 +270,7 @@ export function BrowserPane({
       showMemorySaver ||
       showUserAgent ||
       showSitePermissions ||
+      showPreviewFolders ||
       showLinkRouting ||
       showLinkRoutingModifier ||
       showLinkRoutingBackground ? (
@@ -302,6 +309,8 @@ export function BrowserPane({
           {showUserAgent ? <BrowserUserAgentSetting /> : null}
 
           {showSitePermissions ? <BrowserSitePermissionsSetting /> : null}
+
+          {showPreviewFolders ? <DocPreviewTrustedFoldersSetting /> : null}
 
           {showLinkRouting ? (
             <BrowserLinkRoutingSetting
