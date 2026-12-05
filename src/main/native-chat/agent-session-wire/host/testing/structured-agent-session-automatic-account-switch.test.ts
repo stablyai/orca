@@ -337,7 +337,11 @@ it('switches on the first live-session sweep across concurrent lease renewal and
         childProbe: { outcome: 'identity-matched', matchedOn: ['held-child'] },
         now
       })
-      settings = { ...settings, terminalFontSize: (settings.terminalFontSize ?? 13) + 1 }
+      settings = {
+        ...settings,
+        terminalFontSize: (settings.terminalFontSize ?? 13) + 1,
+        agentDefaultEnv: { ...settings.agentDefaultEnv, codex: { CODEX_ONLY: '1' } }
+      }
     }
     await host.usageLimitContinue.tick()
     expect(store.getRecord(SESSION)).not.toBe(recordBefore)

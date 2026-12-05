@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -79,8 +80,16 @@ function beginAccountSwitch(
         live.lease?.runtimeFence === record.lease?.runtimeFence &&
         live.launchedAccount?.fence === record.launchedAccount?.fence &&
         live.launchedAccount?.accountId === record.launchedAccount?.accountId &&
+        (live.launchedAccount?.accountHome === record.launchedAccount?.accountHome ||
+          (live.launchedAccount?.accountHome !== undefined &&
+            record.launchedAccount?.accountHome !== undefined &&
+            sameAccountHome(
+              live.launchedAccount.accountHome,
+              record.launchedAccount.accountHome
+            ))) &&
         sameAccountHome(live.accountHome, record.accountHome) &&
-        live.providerHandleChain === record.providerHandleChain &&
+        live.launchDirectory === record.launchDirectory &&
+        isDeepStrictEqual(live.providerHandleChain, record.providerHandleChain) &&
         live.options?.model === record.options?.model &&
         isUsageLimitChatOpen(store, id) &&
         !cancelsCut(live.usageLimitContinueCancel, cut) &&

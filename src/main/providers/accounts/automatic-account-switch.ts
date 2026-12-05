@@ -13,6 +13,7 @@ import {
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -44,7 +45,8 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
     AutomaticAccountSwitchSettings,
     'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >
+  > &
+  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules'>>
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
@@ -74,6 +76,19 @@ export const automaticSwitchCutIdentity = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
+function hostSelectionId(
+  provider: OrderedAccountProvider,
+  settings: AccountSwitchSettings
+): string | null {
+  return provider === 'claude'
+    ? (settings.activeClaudeManagedAccountIdsByRuntime?.host ??
+        settings.activeClaudeManagedAccountId ??
+        null)
+    : (settings.activeCodexManagedAccountIdsByRuntime?.host ??
+        settings.activeCodexManagedAccountId ??
+        null)
+}
+
 export function sameAutomaticSwitchSettings(
   provider: AutomaticAccountSwitchProvider,
   before: AccountSwitchSettings,
@@ -89,7 +104,7 @@ export function sameAutomaticSwitchSettings(
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
-    latest.agentDefaultEnv === before.agentDefaultEnv &&
+    latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
     latest.httpProxyUrl === before.httpProxyUrl &&
     latest.httpProxyBypassRules === before.httpProxyBypassRules
   if (!shared) {
@@ -102,10 +117,8 @@ export function sameAutomaticSwitchSettings(
       latest.nativeChatShellEnvironmentVariables === before.nativeChatShellEnvironmentVariables
     )
   }
-  const selection =
-    provider === 'claude' ? normalizeClaudeRuntimeSelection : normalizeCodexRuntimeSelection
   return (
-    selection(latest).host === selection(before).host &&
+    hostSelectionId(provider, latest) === hostSelectionId(provider, before) &&
     (provider === 'claude' ? latest.claudeManagedAccounts : latest.codexManagedAccounts) ===
       (provider === 'claude' ? before.claudeManagedAccounts : before.codexManagedAccounts) &&
     latest.providerAccountOrder?.[provider] === before.providerAccountOrder?.[provider]
