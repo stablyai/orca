@@ -98,14 +98,88 @@ export function getAiVaultResumeWorkspacePath(
     : null
 }
 
+type WorkspaceWslDistroState = Pick<AppState, 'folderWorkspaces' | 'repos' | 'worktreesByRepo'> &
+  Partial<
+    Pick<AppState, 'activeRepoId' | 'activeWorktreeId' | 'projects' | 'settings' | 'projectGroups'>
+  >
+
+type WorkspaceWslDistroCacheEntry = {
+  folders: unknown
+  worktrees: unknown
+  projectGroups: unknown
+  projects: unknown
+  settings: unknown
+  activeRepoId: string | null | undefined
+  activeWorktreeId: string | null | undefined
+  clientPlatform: NodeJS.Platform
+  byWorkspaceId: Map<string, string | null | undefined>
+}
+
+const WORKSPACE_WSL_DISTRO_CACHE_MAX = 512
+const workspaceWslDistroCache = new WeakMap<
+  WorkspaceWslDistroState['repos'],
+  WorkspaceWslDistroCacheEntry
+>()
+
 export function getAiVaultResumeWorkspaceWslDistro(
-  state: Pick<AppState, 'folderWorkspaces' | 'repos' | 'worktreesByRepo'> &
-    Partial<
-      Pick<
-        AppState,
-        'activeRepoId' | 'activeWorktreeId' | 'projects' | 'settings' | 'projectGroups'
-      >
-    >,
+  state: WorkspaceWslDistroState,
+  workspaceId: string | null | undefined
+): string | null | undefined {
+  const folderWorkspaces = selectFolderWorkspaces(state)
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const cacheKey = workspaceId ?? '\0'
+  let cacheEntry: WorkspaceWslDistroCacheEntry | undefined
+  if (Array.isArray(state.repos)) {
+    const existing = workspaceWslDistroCache.get(state.repos)
+    if (
+      existing &&
+      existing.folders === folderWorkspaces &&
+      existing.worktrees === worktreesByRepo &&
+      existing.projectGroups === state.projectGroups &&
+      existing.projects === state.projects &&
+      existing.settings === state.settings &&
+      existing.activeRepoId === state.activeRepoId &&
+      existing.activeWorktreeId === state.activeWorktreeId &&
+      existing.clientPlatform === CLIENT_PLATFORM
+    ) {
+      if (existing.byWorkspaceId.has(cacheKey)) {
+        return existing.byWorkspaceId.get(cacheKey)
+      }
+      cacheEntry = existing
+    } else {
+      cacheEntry = {
+        folders: folderWorkspaces,
+        worktrees: worktreesByRepo,
+        projectGroups: state.projectGroups,
+        projects: state.projects,
+        settings: state.settings,
+        activeRepoId: state.activeRepoId,
+        activeWorktreeId: state.activeWorktreeId,
+        clientPlatform: CLIENT_PLATFORM,
+        byWorkspaceId: new Map()
+      }
+      workspaceWslDistroCache.set(state.repos, cacheEntry)
+    }
+  }
+  const result = computeAiVaultResumeWorkspaceWslDistro(
+    state,
+    folderWorkspaces,
+    worktreesByRepo,
+    workspaceId
+  )
+  if (cacheEntry) {
+    if (cacheEntry.byWorkspaceId.size >= WORKSPACE_WSL_DISTRO_CACHE_MAX) {
+      cacheEntry.byWorkspaceId.clear()
+    }
+    cacheEntry.byWorkspaceId.set(cacheKey, result)
+  }
+  return result
+}
+
+function computeAiVaultResumeWorkspaceWslDistro(
+  state: WorkspaceWslDistroState,
+  folderWorkspaces: ReturnType<typeof selectFolderWorkspaces<WorkspaceWslDistroState>>,
+  worktreesByRepo: ReturnType<typeof selectWorktreesByRepo<WorkspaceWslDistroState>>,
   workspaceId: string | null | undefined
 ): string | null | undefined {
   const workspacePath = getAiVaultResumeWorkspacePath(state, workspaceId)
@@ -115,10 +189,10 @@ export function getAiVaultResumeWorkspaceWslDistro(
     activeWorktreeId: state.activeWorktreeId ?? null,
     projects: state.projects ?? [],
     settings: state.settings ?? null,
-    folderWorkspaces: selectFolderWorkspaces(state),
+    folderWorkspaces,
     projectGroups: state.projectGroups ?? [],
     repos: state.repos,
-    worktreesByRepo: selectWorktreesByRepo(state)
+    worktreesByRepo
   }
   const isFolder = workspaceKey?.type === 'folder'
   if (
