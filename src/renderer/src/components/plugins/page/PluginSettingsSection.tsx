@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import { dismissResetUndo } from '../../reset-with-undo/reset-undo-toast'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
@@ -101,14 +102,16 @@ function SettingControl(props: SettingControlProps): React.JSX.Element {
 
 function SettingRow({
   setting,
+  resetKey,
   value,
   error,
   onWrite
 }: {
   setting: PluginSettingContribution
+  resetKey: string
   value: PluginJsonValue | undefined
   error: string | undefined
-  onWrite: (value: PluginJsonValue) => void
+  onWrite: (value: PluginJsonValue) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
@@ -127,12 +130,27 @@ function SettingRow({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <SettingControl id={id} setting={setting} value={value} onCommit={onWrite} />
-          {changed && setting.default !== undefined ? (
-            <Button variant="ghost" size="xs" onClick={() => onWrite(null)}>
-              {t('auto.components.settings.PluginSettingsSection.reset', 'Reset')}
-            </Button>
-          ) : null}
+          <SettingControl
+            id={id}
+            setting={setting}
+            value={value}
+            onCommit={(next) => {
+              // A refused edit changed nothing, so the Reset's Undo stays.
+              void onWrite(next).then((saved) => saved && dismissResetUndo(resetKey))
+            }}
+          />
+          <ResetWithUndoButton
+            variant="ghost"
+            size="xs"
+            hidden={!changed || setting.default === undefined}
+            resetKey={resetKey}
+            undoLabel={setting.title}
+            onReset={async () =>
+              (await onWrite(null)) && value !== undefined ? () => void onWrite(value) : undefined
+            }
+          >
+            {t('auto.components.settings.PluginSettingsSection.reset', 'Reset')}
+          </ResetWithUndoButton>
         </div>
       </div>
       {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
@@ -160,6 +178,7 @@ export function PluginSettingsSection({
         <SettingRow
           key={setting.key}
           setting={setting}
+          resetKey={`plugin-setting:${pluginKey}:${setting.key}`}
           value={snapshot.values[setting.key]}
           error={errors[setting.key]}
           onWrite={(value) => write(setting.key, value)}

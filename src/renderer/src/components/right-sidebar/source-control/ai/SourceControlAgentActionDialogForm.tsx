@@ -8,6 +8,7 @@ import { Info, RefreshCw, RotateCcw, Settings, Sparkles, TriangleAlert } from 'l
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { sourceControlPickerDraft } from '../../../../lib/source-control/ai/source-control-agent-launch-picker'
 import { Button } from '@/components/ui/button'
+import { ResetWithUndoButton } from '@/components/reset-with-undo/ResetWithUndoButton'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import {
@@ -119,6 +120,10 @@ export function SourceControlAgentActionDialogForm({
   onStart
 }: SourceControlAgentActionDialogFormProps): React.JSX.Element {
   const t = useTranslate()
+  const promptTemplateLabel = t(
+    'auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a',
+    'Prompt template'
+  )
   const defaultCommandTemplate = savedCommandInputTemplate ?? '{basePrompt}'
   const commandTemplateIncludesBasePrompt = commandTemplate.includes('{basePrompt}')
   const selectedRecipe = recipe
@@ -233,10 +238,7 @@ export function SourceControlAgentActionDialogForm({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <Label htmlFor="source-control-agent-command-input" className="text-xs">
-                {t(
-                  'auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a',
-                  'Prompt template'
-                )}
+                {promptTemplateLabel}
               </Label>
               <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
                 {t(
@@ -245,19 +247,23 @@ export function SourceControlAgentActionDialogForm({
                 )}
               </p>
             </div>
-            <Button
-              type="button"
+            <ResetWithUndoButton
               variant="ghost"
               size="xs"
               disabled={commandTemplate === defaultCommandTemplate}
-              onClick={() => onCommandTemplateChange(defaultCommandTemplate)}
+              resetKey="source-control-prompt-template"
+              undoLabel={promptTemplateLabel}
+              onReset={() => {
+                onCommandTemplateChange(defaultCommandTemplate)
+                return () => onCommandTemplateChange(commandTemplate)
+              }}
             >
               <RotateCcw className="size-3.5" />
               {t(
                 'auto.components.right.sidebar.SourceControlAgentActionDialogForm.7ec6abbf2a',
                 'Reset'
               )}
-            </Button>
+            </ResetWithUndoButton>
           </div>
           <textarea
             id="source-control-agent-command-input"

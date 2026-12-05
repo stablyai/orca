@@ -11,6 +11,8 @@ import type {
 import { cn } from '../../../lib/class-names'
 import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import { shortcutResetUndoKey } from './shortcut-reset-undo-key'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { TruncatedSidebarLabel } from '../../ui/truncated-sidebar-label'
@@ -20,6 +22,7 @@ import { ShortcutRecorderButton } from './ShortcutRecorderButton'
 import { ShortcutRemoveButton } from './ShortcutRemoveButton'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
 import { useTranslate } from '@/i18n/use-translate'
+import type { UndoReset } from '../../reset-with-undo/reset-undo-toast'
 
 type ShortcutCommandBlockProps = {
   item: KeybindingDefinition
@@ -41,7 +44,10 @@ type ShortcutCommandBlockProps = {
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
   onClearError: (actionId: KeybindingActionId) => void
   onRemoveBindingAt: (actionId: KeybindingActionId, index: number) => void
-  onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
+  onResetAction: (
+    actionId: KeybindingActionId,
+    button: HTMLButtonElement
+  ) => Promise<UndoReset | undefined>
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
 }
@@ -205,8 +211,7 @@ export function ShortcutCommandBlock({
             {modified ? (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    type="button"
+                  <ResetWithUndoButton
                     variant="ghost"
                     size="icon-xs"
                     className="text-muted-foreground hover:text-foreground"
@@ -215,10 +220,12 @@ export function ShortcutCommandBlock({
                       'Reset {{value0}} to default',
                       { value0: item.title }
                     )}
-                    onClick={(event) => onResetAction(item.id, event.currentTarget)}
+                    resetKey={shortcutResetUndoKey(item.id)}
+                    undoLabel={item.title}
+                    onReset={(event) => onResetAction(item.id, event.currentTarget)}
                   >
                     <RotateCcw className="size-3" />
-                  </Button>
+                  </ResetWithUndoButton>
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={4}>
                   {t(

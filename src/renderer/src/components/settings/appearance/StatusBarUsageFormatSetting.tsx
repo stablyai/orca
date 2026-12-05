@@ -5,7 +5,7 @@ import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/stat
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import {
   buildUsageFormatValues,
@@ -129,15 +129,19 @@ export function StatusBarUsageFormatSetting({
         label={entry.title}
         description={entry.description}
         control={
-          hasTemplate ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onChange({ ...format, template: '' })}
-            >
-              {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}
-            </Button>
-          ) : null
+          <ResetWithUndoButton
+            variant="outline"
+            size="sm"
+            hidden={!hasTemplate}
+            resetKey="status-bar-usage-format"
+            undoLabel={entry.title}
+            onReset={() => {
+              onChange({ ...format, template: '' })
+              return () => onChange(format)
+            }}
+          >
+            {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}
+          </ResetWithUndoButton>
         }
       />
       {/* Why full-width: templates run long, and the row's control slot would truncate them. */}

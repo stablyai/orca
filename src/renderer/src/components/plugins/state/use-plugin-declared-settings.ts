@@ -6,7 +6,8 @@ export type PluginDeclaredSettingsState = {
   snapshot: PluginDeclaredSettingsSnapshot | null
   /** Why the last edit of each key was refused, until it next succeeds. */
   errors: Readonly<Record<string, string>>
-  write: (key: string, value: PluginJsonValue) => void
+  /** Resolves to whether the value was saved. */
+  write: (key: string, value: PluginJsonValue) => Promise<boolean>
 }
 
 /** A plugin's `contributes.settings` and their values, re-read when `revision` changes. */
@@ -31,12 +32,12 @@ export function usePluginDeclaredSettings(
   }, [load, revision])
 
   const write = useCallback(
-    (key: string, value: PluginJsonValue): void => {
+    async (key: string, value: PluginJsonValue): Promise<boolean> => {
       const setSetting = window.api?.plugins?.setSetting
       if (!setSetting) {
-        return
+        return false
       }
-      void setSetting({ pluginKey, key, value })
+      return setSetting({ pluginKey, key, value })
         .then(async (result) => {
           setErrors(({ [key]: _previous, ...rest }) =>
             result.ok ? rest : { ...rest, [key]: result.error }
@@ -44,8 +45,12 @@ export function usePluginDeclaredSettings(
           if (result.ok) {
             setSnapshot(await load())
           }
+          return result.ok
         })
-        .catch((error: unknown) => setErrors((previous) => ({ ...previous, [key]: String(error) })))
+        .catch((error: unknown) => {
+          setErrors((previous) => ({ ...previous, [key]: String(error) }))
+          return false
+        })
     },
     [load, pluginKey]
   )

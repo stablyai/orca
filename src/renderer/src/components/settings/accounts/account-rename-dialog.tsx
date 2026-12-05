@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import { dismissResetUndo } from '../../reset-with-undo/reset-undo-toast'
 import {
   Dialog,
   DialogContent,
@@ -33,6 +35,7 @@ export function AccountRenameDialog({
     setValue(target?.displayName ?? '')
   }
 
+  const resetKey = `account-name:${target?.provider}:${target?.id}`
   const save = (displayName: string): void => {
     if (!target) {
       return
@@ -62,7 +65,10 @@ export function AccountRenameDialog({
             value={value}
             maxLength={MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH}
             placeholder={target?.email}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={(event) => {
+              dismissResetUndo(resetKey)
+              setValue(event.target.value)
+            }}
             onKeyDown={(event) => {
               // An IME's Enter commits a candidate; it must not save a half-typed name.
               if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -73,14 +79,21 @@ export function AccountRenameDialog({
           />
         </div>
         <DialogFooter className="sm:justify-between">
-          <Button
-            type="button"
+          <ResetWithUndoButton
             variant="ghost"
             disabled={!target?.displayName}
-            onClick={() => save('')}
+            resetKey={resetKey}
+            undoLabel={t('accounts.rename.label', 'Display name')}
+            onReset={() => {
+              const previous = target?.displayName
+              save('')
+              return target && previous
+                ? () => void model.renameAccount(target, previous)
+                : undefined
+            }}
           >
             {t('accounts.rename.reset', 'Reset to default')}
-          </Button>
+          </ResetWithUndoButton>
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={() => setRenameTarget(null)}>
               {t('accounts.rename.cancel', 'Cancel')}

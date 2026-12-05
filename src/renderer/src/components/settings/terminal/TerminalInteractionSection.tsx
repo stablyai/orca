@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { RotateCcw } from 'lucide-react'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import { dismissResetUndo } from '../../reset-with-undo/reset-undo-toast'
 import { Label } from '../../ui/label'
 import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -24,6 +25,8 @@ import {
 } from '@/lib/pane-manager/terminal-input/pane-terminal-tui-wheel-reports'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
+const SCROLL_SPEED_RESET_KEY = 'terminal-scroll-speed'
+
 type TerminalInteractionSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
@@ -36,6 +39,10 @@ export function TerminalInteractionSection({
   searchQuery
 }: TerminalInteractionSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const updateScrollSpeed = (updates: Partial<GlobalSettings>): void => {
+    dismissResetUndo(SCROLL_SPEED_RESET_KEY)
+    updateSettings(updates)
+  }
   // Context-menu escape always uses Control; call it Control-click on macOS and Ctrl+right-click elsewhere.
   const isMac = isMacPlatform()
   const rightClickPasteDescription = isMac
@@ -97,21 +104,32 @@ export function TerminalInteractionSection({
                 )}
               </p>
             </div>
-            <Button
+            <ResetWithUndoButton
               variant="outline"
               size="sm"
               className="gap-1.5"
-              onClick={() =>
+              resetKey={SCROLL_SPEED_RESET_KEY}
+              undoLabel={t(
+                'auto.components.settings.TerminalPane.scrollSpeed.f7b030e015',
+                'Scroll speed'
+              )}
+              onReset={() => {
+                const previous = {
+                  terminalScrollSensitivity: settings.terminalScrollSensitivity,
+                  terminalFastScrollSensitivity: settings.terminalFastScrollSensitivity,
+                  terminalTuiScrollSensitivity: settings.terminalTuiScrollSensitivity
+                }
                 updateSettings({
                   terminalScrollSensitivity: DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
                   terminalFastScrollSensitivity: DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
                   terminalTuiScrollSensitivity: TERMINAL_TUI_MOUSE_WHEEL_MULTIPLIER
                 })
-              }
+                return () => updateSettings(previous)
+              }}
             >
               <RotateCcw className="size-3.5" />
               {t('auto.components.settings.TerminalPane.scrollSpeed.reset', 'Reset')}
-            </Button>
+            </ResetWithUndoButton>
           </div>
           <div className="grid gap-3 md:grid-cols-3">
             <ScrollSpeedSlider
@@ -126,7 +144,7 @@ export function TerminalInteractionSection({
               step={0.05}
               suffix="x"
               onChange={(value) =>
-                updateSettings({
+                updateScrollSpeed({
                   terminalScrollSensitivity: normalizeTerminalScrollSensitivity(value)
                 })
               }
@@ -143,7 +161,7 @@ export function TerminalInteractionSection({
               step={0.5}
               suffix="x"
               onChange={(value) =>
-                updateSettings({
+                updateScrollSpeed({
                   terminalFastScrollSensitivity: normalizeTerminalFastScrollSensitivity(value)
                 })
               }
@@ -162,7 +180,7 @@ export function TerminalInteractionSection({
               step={1}
               suffix="x"
               onChange={(value) =>
-                updateSettings({
+                updateScrollSpeed({
                   terminalTuiScrollSensitivity: normalizeTerminalTuiMouseWheelMultiplier(value)
                 })
               }

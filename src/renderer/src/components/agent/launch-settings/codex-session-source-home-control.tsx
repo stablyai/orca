@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Info } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import { dismissResetUndo } from '../../reset-with-undo/reset-undo-toast'
 import { Input } from '../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,22 +10,32 @@ import { useTranslate } from '@/i18n/use-translate'
 export type AgentSessionSourceHomeControl = {
   runtimeLabel: string
   value: string
-  onSave: (value: string) => void
+  /** Resolves to whether the value was saved. */
+  onSave: (value: string) => Promise<boolean>
 }
 
-type UpdateSettings = (updates: Partial<GlobalSettings>) => void | Promise<void>
+/** Must reject when the save fails, so a failed Reset offers no Undo. */
+type UpdateSettingsOrThrow = (updates: Partial<GlobalSettings>) => Promise<void>
 
 // Only the host ~/.codex receives imports, so the control edits the host value under any runtime.
 export function buildCodexSessionSourceHomeControl(
   settings: Pick<GlobalSettings, 'codexSessionSourceHome'>,
-  updateSettings: UpdateSettings
+  updateSettingsOrThrow: UpdateSettingsOrThrow
 ): AgentSessionSourceHomeControl {
   return {
     runtimeLabel: '~/.codex',
     value: settings.codexSessionSourceHome?.host ?? '',
-    onSave: (value: string) => {
+    onSave: async (value: string) => {
       const host = value.trim() || undefined
-      updateSettings({ codexSessionSourceHome: { ...settings.codexSessionSourceHome, host } })
+      try {
+        await updateSettingsOrThrow({
+          codexSessionSourceHome: { ...settings.codexSessionSourceHome, host }
+        })
+        return true
+      } catch (error) {
+        console.error('Failed to save the Codex conversation folder:', error)
+        return false
+      }
     }
   }
 }
@@ -36,9 +47,10 @@ export function AgentSessionSourceHomeInput({
 }: AgentSessionSourceHomeControl): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState(value)
+  const resetKey = `session-source-home:${runtimeLabel}`
 
   const commit = (): void => {
-    onSave(draft.trim())
+    void onSave(draft.trim())
   }
 
   return (
@@ -72,7 +84,10 @@ export function AgentSessionSourceHomeInput({
       <div className="flex items-center gap-2">
         <Input
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            dismissResetUndo(resetKey)
+            setDraft(e.target.value)
+          }}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -90,18 +105,30 @@ export function AgentSessionSourceHomeInput({
           className="h-7 flex-1"
         />
         {value.trim() && (
-          <Button
-            type="button"
+          <ResetWithUndoButton
             variant="ghost"
             size="xs"
-            onClick={() => {
-              onSave('')
+            resetKey={resetKey}
+            undoLabel={t(
+              'auto.components.settings.AgentsPane.codexSessionSourceUndoLabel',
+              'Codex conversation folder'
+            )}
+            onReset={async () => {
+              const previous = value
               setDraft('')
+              if (!(await onSave(''))) {
+                setDraft((current) => (current === '' ? previous : current))
+                return undefined
+              }
+              return () => {
+                setDraft(previous)
+                return onSave(previous)
+              }
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
             {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
+          </ResetWithUndoButton>
         )}
       </div>
     </div>

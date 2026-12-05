@@ -9,7 +9,7 @@ import {
   normalizeDesktopTerminalScrollbackRows,
   DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS as SCROLLBACK_PRESETS_ROWS
 } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
@@ -224,16 +224,20 @@ export function TerminalAdvancedSection({
                   spellCheck={false}
                   className="min-w-0 flex-1"
                 />
-                {wordSeparatorDraft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
-                  >
-                    {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-                  </Button>
-                ) : null}
+                <ResetWithUndoButton
+                  variant="ghost"
+                  size="xs"
+                  hidden={wordSeparatorDraft === TERMINAL_DEFAULT_WORD_SEPARATOR}
+                  resetKey="terminal-word-separator"
+                  undoLabel={wordSeparatorsLabel}
+                  onReset={() => {
+                    const previousDraft = wordSeparatorDraft
+                    commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
+                    return () => commitWordSeparatorDraft(previousDraft)
+                  }}
+                >
+                  {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
+                </ResetWithUndoButton>
               </div>
               {wordSeparatorDraft && !wordSeparatorDraft.includes(' ') ? (
                 <p className="text-xs text-status-warning">

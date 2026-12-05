@@ -18,7 +18,7 @@ import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatContrastControls } from './AppearanceChatContrastControls'
 import { ChatFontFamilySetting } from './ChatFontFamilySetting'
-import { Button } from '../../../ui/button'
+import { ResetWithUndoButton } from '../../../reset-with-undo/ResetWithUndoButton'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
   NumberField,
@@ -31,8 +31,16 @@ import {
   getChatAppearanceEntriesByKey,
   getChatWidthOptions
 } from './chat-appearance-search'
-import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
+import {
+  NATIVE_CHAT_APPEARANCE_RESET_KEY,
+  sameNativeChatAppearance,
+  writeNativeChatAppearance
+} from '../../../native-chat/appearance/native-chat-appearance-write'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+
+// Rejects on failure (the page's writer only logs), so Reset and Undo can tell they failed.
+const persistOrThrow = (updates: Partial<GlobalSettings>): Promise<void> =>
+  useAppStore.getState().updateSettingsOrThrow(updates)
 
 export type AppearanceChatSectionProps = {
   settings: GlobalSettings
@@ -158,15 +166,37 @@ export function AppearanceChatSection({
           label={entries.reset.title}
           description={entries.reset.description}
           control={
-            <Button
+            <ResetWithUndoButton
               variant="outline"
               size="sm"
-              onClick={() =>
-                void writeNativeChatAppearance(resetNativeChatAppearanceSettings, updateSettings)
-              }
+              resetKey={NATIVE_CHAT_APPEARANCE_RESET_KEY}
+              undoLabel={t('settings.appearance.chat.resetUndoLabel', 'Chat appearance')}
+              onReset={async () => {
+                let previous: NativeChatAppearanceSettings | undefined
+                let afterReset: NativeChatAppearanceSettings | undefined
+                const saved = await writeNativeChatAppearance(
+                  (current) => {
+                    previous = current
+                    afterReset = resetNativeChatAppearanceSettings(current)
+                    return afterReset
+                  },
+                  persistOrThrow,
+                  { isReset: true }
+                )
+                if (!saved) {
+                  return undefined
+                }
+                // A change from outside this writer (e.g. another window) still wins over Undo.
+                return () =>
+                  writeNativeChatAppearance(
+                    (current) =>
+                      sameNativeChatAppearance(current, afterReset) ? previous : current,
+                    persistOrThrow
+                  )
+              }}
             >
               {t('settings.appearance.chat.reset', 'Reset')}
-            </Button>
+            </ResetWithUndoButton>
           }
         />
       </SearchableSetting>

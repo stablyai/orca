@@ -24,8 +24,8 @@ import {
   AgentRowPermissionControl,
   type AgentRowPermission
 } from '../permissions/AgentRowPermissions'
+import { AgentCommandOverrideInput } from '../../../agent/launch-settings/AgentCommandOverrideInput'
 import {
-  AgentCommandOverrideInput,
   AgentDefaultArgsInput,
   AgentDefaultEnvInput
 } from '../../../agent/launch-settings/AgentLaunchDefaultsEditor'
@@ -74,6 +74,8 @@ export type AgentCatalogRowProps = {
   /** Update for the user's own CLI, shown while a newer release is out. */
   cliUpdate?: React.ReactNode
   launchChoiceEditor?: (permissionControlRef: React.Ref<HTMLDivElement>) => React.ReactNode
+  /** Names the host and agent, so a Reset's Undo outlives the row collapsing. */
+  resetKeyPrefix: string
 }
 
 export type AgentCatalogRowViewProps = AgentCatalogRowProps & {
@@ -108,6 +110,7 @@ export function AgentCatalogRow({
   reserveOpensAsSlot = false,
   chatRuntime,
   cliUpdate,
+  resetKeyPrefix,
   expanded: cmdOpen,
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
@@ -287,6 +290,7 @@ export function AgentCatalogRow({
                 defaultCmd={defaultCmd}
                 cmdOverride={cmdOverride}
                 onSaveOverride={onSaveOverride}
+                resetKey={`${resetKeyPrefix}:command`}
               />
               <p className="mt-2 text-[11px] text-muted-foreground">
                 {t(
@@ -304,6 +308,7 @@ export function AgentCatalogRow({
                 defaultCmd={defaultCmd}
                 cmdOverride={cmdOverride}
                 onSaveOverride={onSaveOverride}
+                resetKey={`${resetKeyPrefix}:command`}
               />
               <div className="mt-2">
                 {launchChoiceEditor?.(permissionRef) ?? (
@@ -312,6 +317,7 @@ export function AgentCatalogRow({
                     defaultArgs={defaultArgs}
                     argsOverride={argsOverride}
                     onSaveArgs={onSaveArgs}
+                    resetKey={`${resetKeyPrefix}:args`}
                     choiceChips={
                       permissionChoice?.flag && !permissionChoice.argsSetPermission
                         ? [
@@ -347,6 +353,7 @@ export function AgentCatalogRow({
                     defaultEnv={defaultEnv}
                     envOverride={envOverride}
                     onSaveEnv={onSaveEnv}
+                    resetKey={`${resetKeyPrefix}:env`}
                   />
                 </div>
               )}
