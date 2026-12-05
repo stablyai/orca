@@ -69,6 +69,7 @@ export type AgentLaunchSetupPanelProps = {
   frame?: (pane: ReactNode) => ReactNode
   /** Optional portal slot above the rail + model pane for full-width cross-agent search. */
   searchSlot?: HTMLElement | null
+  onOpenAgentSettings?: () => void
 }
 
 const unframed = (pane: ReactNode) => pane
@@ -91,7 +92,8 @@ export function AgentLaunchSetupPanel({
   onSearchQueryChange,
   children,
   frame = unframed,
-  searchSlot
+  searchSlot,
+  onOpenAgentSettings
 }: AgentLaunchSetupPanelProps) {
   const t = useTranslate()
   const footer = useRef<AgentLaunchSetupFooterHandle>(null)
@@ -299,7 +301,7 @@ export function AgentLaunchSetupPanel({
             <div className="shrink-0 px-2 pt-2 pb-1">{searchInput}</div>
           )}
           {!installed && !searching ? (
-            <AgentLaunchInstallPrompt entry={entry} />
+            <AgentLaunchInstallPrompt entry={entry} onOpenAgentSettings={onOpenAgentSettings} />
           ) : (
             <CommandList className="max-h-56 min-h-0 scroll-py-0" data-focus-behavior="page">
               {catalogMessage && !searching ? (

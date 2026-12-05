@@ -116,7 +116,7 @@ export type NewWorkspaceComposerCardProps = {
   smartNameJiraSourceContext?: TaskSourceContext | null
   forkPushWarning: string | null
   detectedAgentIds: Set<TuiAgent> | null
-  onOpenAgentSettings: (invoker: HTMLButtonElement) => void
+  onOpenAgentSettings: (invoker: HTMLButtonElement | null) => void
   advancedOpen: boolean
   setupChoiceRevealRequest: number
   onSetupChoiceRevealed: () => void

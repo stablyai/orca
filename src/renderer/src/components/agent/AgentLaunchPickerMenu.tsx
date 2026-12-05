@@ -11,7 +11,8 @@ import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picke
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerResultsScroller } from './AgentPickerResultsScroller'
 import { AgentPickerMenuRow, type AgentPickerMenuLaunch } from './AgentLaunchPickerMenuRow'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { AgentSettingsMenuItem } from './AgentSettingsMenuItem'
 import { choiceMatches, type AgentPickerChoice } from './agent-picker-search-rows'
 import { useTranslate } from '@/i18n/use-translate'
 import { retireAgentPickerDrafts, type AgentPickerSetupIdentity } from './AgentLaunchSetupButton'
@@ -98,6 +99,7 @@ export function AgentLaunchPickerMenu({
   defaultAgent,
   onSetDefault,
   onSelectBlankTerminal,
+  onOpenAgentSettings,
   choices
 }: {
   model?: NewTabAgentMenuModel
@@ -119,6 +121,7 @@ export function AgentLaunchPickerMenu({
   defaultAgent?: AgentPickerEntry['agent'] | 'blank' | null
   onSetDefault?: (agent: AgentPickerEntry['agent'] | 'blank') => void
   onSelectBlankTerminal?: () => void
+  onOpenAgentSettings?: () => void
   /** Non-agent rows; a search lists the ones it matches and Enter can pick them. */
   choices?: readonly AgentPickerChoice[]
 }) {
@@ -135,8 +138,14 @@ export function AgentLaunchPickerMenu({
   } | null>(null)
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
+  const trimmedQuery = query.trim()
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
-  const visible = filterAgentPickerEntries(entries, query)
+  const visible = filterAgentPickerEntries(entries, query).filter(
+    (entry) => !trimmedQuery || !entry.recoveryReason
+  )
+  const showRecoverySettings =
+    Boolean(setupDisabled && onOpenAgentSettings && !trimmedQuery) &&
+    entries.some((entry) => Boolean(entry.recoveryReason))
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => entry.agent === activeSetup.agent)
@@ -301,6 +310,12 @@ export function AgentLaunchPickerMenu({
             <DropdownMenuItem disabled>
               {t('auto.components.agent.AgentCombobox.579c768bde', 'No agents match your search.')}
             </DropdownMenuItem>
+          ) : null}
+          {showRecoverySettings && onOpenAgentSettings ? (
+            <>
+              <DropdownMenuSeparator />
+              <AgentSettingsMenuItem onSelect={onOpenAgentSettings} />
+            </>
           ) : null}
         </div>
       </AgentPickerResultsScroller>
