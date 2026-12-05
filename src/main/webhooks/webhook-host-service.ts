@@ -25,6 +25,7 @@ import { checkWebhookCalls, webhookCallText } from './webhook-call-inspection'
 import { WebhookRecoverySweep } from './webhook-recovery-sweep'
 import { WebhookCallRuns, type WebhookCallRunsDeps } from './webhook-call-runs'
 import {
+  otherAccountWebhookSummary,
   webhookCloudCalls,
   webhookReadValue,
   webhookSummary,
@@ -48,6 +49,7 @@ export type AutomationWebhooks = Pick<
 export type WebhookHostServiceDeps = {
   userDataPath: string
   account: () => string | null
+  accountEmail?: () => string | undefined
   cloud: () =>
     | (Pick<ConnectorCloud, 'call' | 'cloudFeatures' | 'withConnection'> &
         Partial<Pick<ConnectorCloud, 'status'>>)
@@ -90,7 +92,12 @@ export class WebhookHostService {
   private router: WebhookCallRunsDeps['route'] | null = null
 
   constructor(private readonly deps: WebhookHostServiceDeps) {
-    this.ledger = new WebhookHostLedger(deps.userDataPath, deps.account, deps.newerAgentBotIds)
+    this.ledger = new WebhookHostLedger(
+      deps.userDataPath,
+      deps.account,
+      deps.newerAgentBotIds,
+      deps.accountEmail
+    )
     this.routes = deps.routes ?? webhookCloudCalls(deps.cloud)
     this.hooks = new WebhookHooks({
       ledger: this.ledger,
@@ -159,6 +166,16 @@ export class WebhookHostService {
   /** The cloud confirmed a pause, resume or delete, so the hello's rules change. */
   onConfirmed(listener: () => void): void {
     this.confirmedListeners.add(listener)
+  }
+
+  /** False when `hookId` belongs to another account's preserved ledger. */
+  ownsHook(hookId: string): boolean {
+    return this.ledger.ownsHook(hookId)
+  }
+
+  /** Records the outgoing account's email on its ledger before sign-out or switch. */
+  backfillOwner(owner: { userId: string; email?: string }): void {
+    this.ledger.backfillOwner(owner)
   }
 
   /** A paused automation's hook stays in the hello until the cloud confirms the pause. */
@@ -235,6 +252,9 @@ export class WebhookHostService {
   }
 
   automationOf(hookId: string): Automation {
+    if (!this.ledger.ownsHook(hookId)) {
+      throw new Error('webhook_not_found')
+    }
     const automation = this.deps.automations.list().find((entry) => {
       const rule = automationWebhookTrigger(entry)
       return rule !== undefined && hookIdOfRule(rule.id) === hookId
@@ -253,10 +273,20 @@ export class WebhookHostService {
         return rule ? [[hookIdOfRule(rule.id), automation] as const] : []
       })
     )
-    return hooks.flatMap((hook) => {
+    const own = hooks.flatMap((hook) => {
       const automation = here.get(hook.hookId)
       return automation ? [webhookSummary(hook, automation)] : []
     })
+    const seen = new Set(own.map((hook) => hook.hookId))
+    const otherAccount = this.ledger
+      .otherAccountHooks(botId)
+      .flatMap(({ hook, ownerUserId, ownerEmail }) => {
+        const automation = seen.has(hook.hookId) ? undefined : here.get(hook.hookId)
+        return automation
+          ? [otherAccountWebhookSummary(hook, automation, ownerUserId, ownerEmail)]
+          : []
+      })
+    return [...own, ...otherAccount]
   }
 
   async card(hookId: string): Promise<WebhookSummary> {

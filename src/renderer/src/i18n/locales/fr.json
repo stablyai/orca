@@ -28601,7 +28601,10 @@
       "add": "Ajouter",
       "needYou_many": "{{count}} à traiter",
       "needYou_one": "{{count}} à traiter",
-      "needYou_other": "{{count}} à traiter"
+      "needYou_other": "{{count}} à traiter",
+      "otherAccount": "Autre compte",
+      "otherAccountEmail": "Appartient à {{email}}. Revenez à ce compte pour l’utiliser.",
+      "otherAccountFallback": "Appartient à un autre compte Orca. Revenez à ce compte pour l’utiliser."
     },
     "files": {
       "tab": "Fichiers"

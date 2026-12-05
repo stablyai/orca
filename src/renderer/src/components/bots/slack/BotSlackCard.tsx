@@ -7,11 +7,15 @@ import { refreshBotSlack, slackTeamState, useBotSlack } from '@/lib/bot-slack-st
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
-import type { Bot } from '../../../../../shared/bot-types'
+import { useHostOrcaAccountUserId } from '@/lib/signed-in-orca-account'
+import { otherAccountOwner } from '../../../../../shared/bot-link-owners'
+import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { connectorAddAccessLabel } from '../bot-connectors'
 import { useConnectorSetup } from '../ConnectorSetupDialogs'
 import { BotConnectorRow, type BotConnectorFix } from '../BotConnectorRow'
+import { otherAccountWhoCanAsk } from '../BotWhoCanAskList'
+import { otherAccountConnectorFace } from '../orca-cloud-sign-in'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
@@ -49,9 +53,16 @@ export function BotSlackCard({
   const addAccess = useConnectorSetup(bot)
   const [removing, setRemoving] = useState(false)
   const hostName = useBotHostLabel(bot.hostId)
-  const face = slackCardFace(view, teamId, hostName)
-  const people = useSlackWhoCanAsk(bot, teamId)
-  const team = view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
+  const accountId = useHostOrcaAccountUserId(bot.hostId)
+  const link =
+    botSlackApps(bot).find((app) => teamId === undefined || app.teamId === teamId) ?? null
+  const otherOwner = otherAccountOwner(link, accountId)
+  const face: SlackCardFace = otherOwner
+    ? { workspace: null, ...otherAccountConnectorFace(otherOwner), next: null }
+    : slackCardFace(view, teamId, hostName)
+  const basePeople = useSlackWhoCanAsk(bot, teamId)
+  const people = otherOwner ? otherAccountWhoCanAsk(basePeople) : basePeople
+  const team = !otherOwner && view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
   const installed = team?.state === 'installed' ? team : null
   const legacyTeam = installed ?? (teamId !== undefined && team && 'teamId' in team ? team : null)
   const scopedRemove = useBotHostHas(bot.hostId, BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY)
@@ -113,7 +124,7 @@ export function BotSlackCard({
       name={title ?? 'Slack'}
       description={face.description}
       status={face.status}
-      checking={view.status === 'loading'}
+      checking={!otherOwner && view.status === 'loading'}
       fix={face.next ? fixes[face.next] : null}
       bot={bot}
       howToAsk={slackHowToAsk(bot)}
@@ -146,13 +157,13 @@ export function BotSlackCard({
           : null
       }
       remove={
-        removeTeamId !== undefined
+        otherOwner || removeTeamId !== undefined
           ? {
               label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
                 place: face.workspace ?? 'Slack'
               }),
               onSelect: () => void remove(),
-              disabled: removing
+              disabled: Boolean(otherOwner) || removing
             }
           : null
       }

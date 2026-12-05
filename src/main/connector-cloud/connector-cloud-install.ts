@@ -15,6 +15,7 @@ import { ConnectorCloud } from './connector-cloud'
 import { resolveConnectorOrigin } from './connector-origin'
 import type { ConnectorGitHubInstallations } from './connector-github-installations'
 import type { ConnectorRuntimeKind } from './connector-machine'
+import { linkOwnedByAccount } from '../../shared/bot-link-owners'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
 import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
 import {
@@ -56,7 +57,7 @@ export type ConnectorCloudHost = {
   gitHubInstallations: ConnectorGitHubInstallations
   webhooks: Pick<
     WebhookHostService,
-    'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
+    'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed' | 'ownsHook'
   >
   google: ConnectorBotGoogle
 }
@@ -129,6 +130,7 @@ export function createConnectorCloud({
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
   const muteDeps = threadMuteDeps(runtime, store)
+  const currentAccount = (): string | null => runtime.getConnectorCloud()?.knownAccount() ?? null
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -147,28 +149,38 @@ export function createConnectorCloud({
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
       conversationHost: () => runtimeConversationHost(runtime),
-      bots: () =>
-        connectorBots(
+      bots: () => {
+        const accountUserId = currentAccount()
+        return connectorBots(
           store,
           runtime.bots.enabled(),
           // Asks the cloud only for an account with a bot on GitHub.
-          (store.getBots?.() ?? []).some((bot) => bot.github) ? gitHubInstallations.ids() : [],
+          (store.getBots?.() ?? []).some((bot) => linkOwnedByAccount(bot.github, accountUserId))
+            ? gitHubInstallations.ids()
+            : [],
           runtime.getConnectorCloud()?.cloudFeatures() ?? null,
           (botId) => purposes.of(botId),
-          (botId) => google.works(botId)
-        ),
+          (botId) => google.works(botId),
+          accountUserId
+        )
+      },
       beforeFirstHello: async () => {
+        const accountUserId = currentAccount()
         await Promise.all([
           runtime.machineNameReady(),
           purposes.refresh(),
           google.refresh(),
-          (store.getBots?.() ?? []).some((bot) => bot.github)
+          (store.getBots?.() ?? []).some((bot) => linkOwnedByAccount(bot.github, accountUserId))
             ? gitHubInstallations.firstAnswer(FIRST_GITHUB_ANSWER_WAIT_MS)
             : undefined
         ])
       },
       triggers: () =>
-        connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
+        connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId), {
+          bots: store.getBots?.() ?? [],
+          accountUserId: currentAccount(),
+          ownsWebhook: (hookId) => webhooks.ownsHook(hookId)
+        }),
       runTrigger: (delivery) =>
         runTriggerDelivery(
           {
@@ -231,11 +243,19 @@ export function createConnectorCloud({
           )
         }
       },
-      wantsConnection: () =>
-        hostNeedsConnector(
-          store.getBots?.() ?? [],
-          connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
-        ),
+      wantsConnection: () => {
+        const accountUserId = currentAccount()
+        const bots = store.getBots?.() ?? []
+        return hostNeedsConnector(
+          bots,
+          connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId), {
+            bots,
+            accountUserId,
+            ownsWebhook: (hookId) => webhooks.ownsHook(hookId)
+          }),
+          accountUserId
+        )
+      },
       onHelloInputsChanged: (listener) => {
         // One hello per write, once Google's read has what it changed.
         runtime.onBotsWritten(() => void google.botsWritten(listener))

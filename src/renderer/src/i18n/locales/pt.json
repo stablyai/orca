@@ -28548,7 +28548,10 @@
       "addWorkspace": "Adicionar workspace",
       "finishInBrowser": "Finalizar no navegador",
       "emptyNote": "Permita que as pessoas falem com {{name}} no Slack, GitHub e Linear, e deixe-o trabalhar no seu Google e em outros apps.",
-      "add": "Adicionar"
+      "add": "Adicionar",
+      "otherAccount": "Outra conta",
+      "otherAccountEmail": "Pertence a {{email}}. Volte para essa conta para usar.",
+      "otherAccountFallback": "Pertence a outra conta do Orca. Volte para essa conta para usar."
     },
     "files": {
       "tab": "Arquivos"

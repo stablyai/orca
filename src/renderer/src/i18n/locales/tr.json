@@ -27948,7 +27948,10 @@
       "addWorkspace": "Çalışma alanı ekle",
       "finishInBrowser": "İşlemi tarayıcınızda tamamlayın",
       "emptyNote": "Kullanıcıların Slack, GitHub ve Linear üzerinden {{name}} botuna ulaşmasına ve botun Google uygulamalarınızla diğer uygulamalarınızda çalışmasına izin verin.",
-      "add": "Ekle"
+      "add": "Ekle",
+      "otherAccount": "Diğer hesap",
+      "otherAccountEmail": "{{email}} hesabına ait. Kullanmak için geri geçin.",
+      "otherAccountFallback": "Başka bir Orca hesabına ait. Kullanmak için geri geçin."
     },
     "files": {
       "tab": "Dosyalar"

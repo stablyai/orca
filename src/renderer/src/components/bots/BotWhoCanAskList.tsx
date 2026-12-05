@@ -54,7 +54,7 @@ export type BotWhoCanAskService = {
   workspace: string | null
   /** What everyone else there gets; null until the bot is reachable there, when `notYet` shows. */
   outsiders: string | null
-  notYet: string
+  notYet: string | null
   /** Whose Request access this list answers: the connector and workspace the bot is in now. */
   accessRequests?: {
     source: HostAccessRequest['source']
@@ -125,6 +125,11 @@ export function BotWhoCanAskSaveFailed({
       </Button>
     </div>
   )
+}
+
+/** Disables adding people and hides setup hints when a connector belongs to another account. */
+export function otherAccountWhoCanAsk(service: BotWhoCanAskService): BotWhoCanAskService {
+  return { ...service, outsiders: null, notYet: null, accessRequests: null }
 }
 
 /** Who can ask the bot on one connector, as every surface shows it: the requests waiting, one summary,
@@ -273,7 +278,7 @@ export function BotWhoCanAskList({
         {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
       </BotConnectorSection>
       {compact ? (
-        service.outsiders ? null : (
+        service.outsiders || !service.notYet ? null : (
           <p className="mt-2 text-xs text-muted-foreground">{service.notYet}</p>
         )
       ) : (
@@ -284,9 +289,11 @@ export function BotWhoCanAskList({
             connector={service.kind}
             onKeepOnlyMe={keepOnlyMe}
           />
-          <p className="mt-2.5 text-xs text-muted-foreground">
-            {service.outsiders ?? service.notYet}
-          </p>
+          {(service.outsiders ?? service.notYet) ? (
+            <p className="mt-2.5 text-xs text-muted-foreground">
+              {service.outsiders ?? service.notYet}
+            </p>
+          ) : null}
         </>
       )}
     </>

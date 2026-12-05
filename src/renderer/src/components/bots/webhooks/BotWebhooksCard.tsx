@@ -1,14 +1,16 @@
 import React from 'react'
 import { botTarget } from '@/lib/bot-hosts'
 import { Plus, Webhook } from 'lucide-react'
-import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useNow } from '@/lib/window-activity/use-now'
+import { useHostOrcaAccountUserId } from '@/lib/signed-in-orca-account'
+import { otherAccountOwner } from '../../../../../shared/bot-link-owners'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
+import type { BotConnectorStatus } from '../bot-connector-row-parts'
 import { BotConnectorRowFrame } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
@@ -17,13 +19,13 @@ import { askBotInChat } from './ask-bot-in-chat'
 import { useBotWebhooks, WEBHOOK_AGO_TICK_MS } from './use-webhook-data'
 import { webhookSetUpDraft } from './use-webhooks-connector'
 import { WebhookHookRow } from './WebhookHookRow'
-import { signedOutConnectorFace } from '../orca-cloud-sign-in'
+import { otherAccountConnectorFace, signedOutConnectorFace } from '../orca-cloud-sign-in'
 import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
 
 function rowFace(
   hooks: readonly WebhookSummary[],
   now: number
-): { description: string; status: { label: string; tone: IntegrationCardStatusTone } } {
+): { description: string; status: BotConnectorStatus } {
   const lastAt = Math.max(0, ...hooks.map((hook) => hook.lastCall?.at ?? 0))
   const count = translate('bots.webhooks.hookCount', '{{count}} hooks', {
     count: hooks.length,
@@ -61,11 +63,16 @@ export function BotWebhooksCard({
   const read = useBotWebhooks(botTarget(bot), bot.id)
   const now = useNow(WEBHOOK_AGO_TICK_MS)
   const signedOut = useOrcaCloudSignedOut(bot.hostId)
+  const accountId = useHostOrcaAccountUserId(bot.hostId)
   // Without webhooks on the cloud or this Orca, or with none made yet, there is no row.
   if (read.status !== 'ready' || read.value.length === 0) {
     return null
   }
   const hooks = read.value
+  const otherOwners = hooks.map((hook) => otherAccountOwner(hook, accountId))
+  const otherOwner =
+    !signedOut && otherOwners.every((owner) => owner !== null) ? otherOwners[0] : null
+  const ownHooks = hooks.filter((hook) => otherAccountOwner(hook, accountId) === null)
   const face = signedOut
     ? {
         ...signedOutConnectorFace(),
@@ -73,7 +80,9 @@ export function BotWebhooksCard({
           hooks: hooks.map((hook) => hook.automationName).join(', ')
         })
       }
-    : rowFace(hooks, now)
+    : otherOwner
+      ? otherAccountConnectorFace(otherOwner)
+      : rowFace(ownHooks, now)
   return (
     <BotConnectorRowFrame
       icon={<Webhook className="size-4" />}
@@ -98,22 +107,36 @@ export function BotWebhooksCard({
         title={t('bots.webhooks.hooks', 'Hooks')}
         count={hooks.length}
         action={
-          <Button variant="ghost" size="xs" onClick={() => askBotInChat(bot, webhookSetUpDraft())}>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={Boolean(otherOwner)}
+            onClick={() => askBotInChat(bot, webhookSetUpDraft())}
+          >
             <Plus />
             {t('bots.webhooks.addInChat', 'Add in chat')}
           </Button>
         }
       >
-        {hooks.map((hook) => (
-          <WebhookHookRow
-            key={hook.hookId}
-            target={botTarget(bot)}
-            summary={hook}
-            refreshError={read.refreshError}
-            bot={bot}
-            defaultOpen={hooks.length === 1}
-          />
-        ))}
+        {hooks.map((hook) =>
+          otherAccountOwner(hook, accountId) ? (
+            <div
+              key={hook.hookId}
+              className="border-t border-border py-2.5 text-sm font-medium text-muted-foreground first:border-t-0"
+            >
+              {hook.automationName}
+            </div>
+          ) : (
+            <WebhookHookRow
+              key={hook.hookId}
+              target={botTarget(bot)}
+              summary={hook}
+              refreshError={read.refreshError}
+              bot={bot}
+              defaultOpen={ownHooks.length === 1}
+            />
+          )
+        )}
       </BotConnectorSection>
     </BotConnectorRowFrame>
   )

@@ -22,8 +22,6 @@ export type ServerSignInRequestBody = {
 export type ServerSignInMoveContext = {
   previousUserId?: string
   previousEmail?: string
-  linkOwnerUserIds?: string[]
-  linkedBotNames?: string[]
 }
 
 /** `claimToken` is a bearer secret for this request: it stays in the host process and is never logged. */

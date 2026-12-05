@@ -6,7 +6,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { useBotSlack } from '@/lib/bot-slack-state'
-import type { Bot } from '../../../../shared/bot-types'
+import { useHostOrcaAccountUserId } from '@/lib/signed-in-orca-account'
+import { otherAccountOwner } from '../../../../shared/bot-link-owners'
+import { botSlackApps, type Bot } from '../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
   type BotConnectorEntry
@@ -66,6 +68,7 @@ export function useBotConnectorInventory(
   const shown = bot !== null
   const slack = useBotSlack(bot)
   const hostId = bot?.hostId ?? ownBotHost().hostId
+  const accountId = useHostOrcaAccountUserId(hostId)
   const linear = useBotLinear(hostId, shown)
   const github = useBotGitHub(hostId, shown)
   // No bot shown (or one without Google) reads nothing, so the host it would read is only a placeholder.
@@ -93,20 +96,31 @@ export function useBotConnectorInventory(
       unresolved.push('app')
     }
     return {
-      entries: botConnectorEntries(bot, { slack, linear, github, google, composio, tools }, t),
+      entries: botConnectorEntries(
+        bot,
+        { slack, linear, github, google, composio, tools },
+        t,
+        accountId
+      ),
       unresolved
     }
-  }, [bot, slack, linear, github, google, composio, tools, t])
+  }, [bot, slack, linear, github, google, composio, tools, t, accountId])
 }
 
 /** The list itself, from the bot and its sources. */
 export function botConnectorEntries(
   bot: Bot,
   { slack, linear, github, google, composio, tools }: BotConnectorSources,
-  t: Translate = translate
+  t: Translate = translate,
+  accountId: string | null = null
 ): BotConnectorEntry[] {
+  const githubOther = otherAccountOwner(bot.github, accountId) !== null
   return sharedBotConnectorEntries(bot, {
     slack: (teamId) => {
+      const link = botSlackApps(bot).find((app) => app.teamId === teamId)
+      if (otherAccountOwner(link, accountId)) {
+        return { workspace: null, needsOwner: false, updateNeeded: false }
+      }
       const face = slackCardFace(slack, teamId, null)
       return {
         workspace: face.workspace,
@@ -116,11 +130,14 @@ export function botConnectorEntries(
       }
     },
     linearNeedsOwner: (workspace) =>
+      !otherAccountOwner(workspace, accountId) &&
       linearCardFace(workspace, linear, null).status?.tone === 'attention',
     github: {
       installations:
-        github.status === 'ready' && github.github.account ? github.github.installations : [],
-      needsOwner: gitHubCardFace(github, null).status?.tone === 'attention'
+        !githubOther && github.status === 'ready' && github.github.account
+          ? github.github.installations
+          : [],
+      needsOwner: !githubOther && gitHubCardFace(github, null).status?.tone === 'attention'
     },
     google:
       google.status === 'ready'

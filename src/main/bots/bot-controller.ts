@@ -26,7 +26,7 @@ import { botOfferCreation } from './bot-offer-creation'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
-import { stampBotLinkOwners } from '../../shared/bot-link-owners'
+import { stampBotLinkOwners, type BotLinkOwner } from '../../shared/bot-link-owners'
 import {
   botForManualPicture,
   knownBotPicture,
@@ -61,7 +61,7 @@ export type BotControllerDependencies = {
   slackIconsRoot: () => string
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
-  accountUserId?: () => string | null
+  accountUserId?: () => BotLinkOwner | string | null
   /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
    *  the delete answers after it, so teammates' devices are ended by then. */
   forgetBot?: (botId: string) => Promise<void>

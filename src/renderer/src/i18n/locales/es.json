@@ -28611,7 +28611,10 @@
       "add": "Agregar",
       "needYou_many": "{{count}} te necesitan",
       "needYou_one": "{{count}} te necesita",
-      "needYou_other": "{{count}} te necesitan"
+      "needYou_other": "{{count}} te necesitan",
+      "otherAccount": "Otra cuenta",
+      "otherAccountEmail": "Pertenece a {{email}}. Vuelve a esa cuenta para usarlo.",
+      "otherAccountFallback": "Pertenece a otra cuenta de Orca. Vuelve a esa cuenta para usarlo."
     },
     "files": {
       "tab": "Archivos"

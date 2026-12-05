@@ -136,6 +136,9 @@ export type WebhookSummary = {
   keyGeneration: number
   /** When the key replaced with an overlap stops working; null when none is still live. */
   previousKeyExpiresAt: number | null
+  /** Set when the hook belongs to another Orca account than the one currently signed in. */
+  ownerUserId?: string
+  ownerEmail?: string
 }
 
 /** A call, or the refused, over-budget and duplicate requests of one minute counted together. */

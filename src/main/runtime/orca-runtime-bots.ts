@@ -24,7 +24,7 @@ import { runtimeBotWork, type BotWorkRuntime } from '../bots/bot-work-runtime'
 import type { WorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
-import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
+import { profileAccountOwner } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
@@ -95,7 +95,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     filesystem: localBotHomeFilesystem,
     accountUserId: () =>
       this.servedOrcaProfileId
-        ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
+        ? profileAccountOwner(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
     forgetBot: async (botId) => {
       void this.botSharePicks()

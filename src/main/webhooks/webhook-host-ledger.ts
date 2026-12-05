@@ -7,6 +7,7 @@ import { NewerAgentHooks } from './webhook-host-newer-agent-hooks'
 import {
   LedgerHook,
   StoredLedger,
+  switchStoredLedgerAccount,
   type LedgerCall,
   type LedgerCallState,
   type LedgerIntent
@@ -18,13 +19,6 @@ const LEDGER_FILE = 'webhook-host.json'
 // Kept as long as the cloud keeps call rows.
 export const WEBHOOK_LEDGER_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
-const emptyLedger = (account: string): StoredLedger => ({
-  account,
-  hooks: [],
-  calls: [],
-  intents: []
-})
-
 export class WebhookHostLedger {
   private stored: StoredLedger | null = null
   // The last write failed: memory holds what disk lacks, so the next save writes even if unchanged.
@@ -34,7 +28,8 @@ export class WebhookHostLedger {
   constructor(
     private readonly userDataPath: string,
     private readonly account: () => string | null,
-    newerAgentBotIds: () => ReadonlySet<string>
+    newerAgentBotIds: () => ReadonlySet<string>,
+    private readonly accountEmail?: () => string | undefined
   ) {
     this.newerAgentHooks = new NewerAgentHooks(userDataPath, newerAgentBotIds, LedgerHook)
   }
@@ -43,19 +38,70 @@ export class WebhookHostLedger {
     return join(this.userDataPath, LEDGER_FILE)
   }
 
-  /** The signed-in account's ledger; another account's is dropped, since its cloud owns those calls. */
+  /** The signed-in account's ledger; other accounts' ledgers stay preserved alongside it. */
   private ledger(): StoredLedger | null {
     const account = this.account()
     if (!account) {
       return null
     }
     if (this.stored?.account !== account) {
-      const loaded = this.read()
-      const ledger = loaded?.account === account ? loaded : emptyLedger(account)
+      const ledger = switchStoredLedgerAccount(
+        this.stored ?? this.read(),
+        account,
+        this.accountEmail?.()
+      )
       ledger.hooks = this.newerAgentHooks.load(account, ledger.hooks)
       this.stored = ledger
+    } else if (!this.stored.email) {
+      const email = this.accountEmail?.()
+      if (email) {
+        this.stored.email = email
+      }
     }
     return this.stored
+  }
+
+  /** Records `owner.email` on the outgoing account's ledger before sign-out or switch. */
+  backfillOwner(owner: { userId: string; email?: string }): void {
+    if (!owner.email) {
+      return
+    }
+    const ledger = this.stored?.account === owner.userId ? this.stored : this.read()
+    if (ledger?.account === owner.userId && !ledger.email) {
+      ledger.email = owner.email
+      this.stored = ledger
+      this.write()
+    }
+  }
+
+  /** False when `hookId` belongs to another account's preserved ledger. */
+  ownsHook(hookId: string): boolean {
+    const ledger = this.ledger()
+    if (!ledger || ledger.hooks.some((entry) => entry.hookId === hookId)) {
+      return true
+    }
+    return !Object.values(ledger.otherAccounts ?? {}).some((other) =>
+      other.hooks.some((entry) => entry.hookId === hookId)
+    )
+  }
+
+  /** Hooks for `botId` preserved from other accounts, with their owner id and email. */
+  otherAccountHooks(
+    botId: string
+  ): { hook: LedgerHook; ownerUserId: string; ownerEmail?: string }[] {
+    const otherAccounts = this.ledger()?.otherAccounts
+    if (!otherAccounts) {
+      return []
+    }
+    return Object.entries(otherAccounts).flatMap(([ownerUserId, saved]) =>
+      saved.hooks
+        .filter((hook) => hook.botId === botId)
+        .map((hook) => ({
+          hook,
+          ownerUserId,
+          ...(saved.email ? { ownerEmail: saved.email } : {})
+        }))
+    )
   }
 
   /** Bots were written: a hook whose bot changed agents moves into the file older builds read, or out of it. */

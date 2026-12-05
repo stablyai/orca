@@ -21,6 +21,7 @@ import {
   withBotsCloudClient,
   type BotsCloudClient
 } from '../../../connector-cloud/bots-cloud-client'
+import { otherAccountOwner } from '../../../../shared/bot-link-owners'
 import {
   botSlackApps,
   type Bot,
@@ -243,6 +244,11 @@ export const BOT_SLACK_METHODS = [
       const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
       const bot = context.runtime.bots.list().find((saved) => saved.id === botId)
       const expected = bot ? botSlackApps(bot) : []
+      const targets =
+        teamId === undefined ? expected : expected.filter((app) => app.teamId === teamId)
+      if (targets.some((app) => otherAccountOwner(app, account) !== null)) {
+        return { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
+      }
       const removed = await withHostCloudClient(context, async (client) => {
         if (teamId !== undefined && cloud?.cloudFeatures()?.has('slack.teams') !== true) {
           const state = await client.slackState(botId, teamId)

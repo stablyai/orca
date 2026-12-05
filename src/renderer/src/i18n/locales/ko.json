@@ -28106,7 +28106,10 @@
       "tab": "커넥터",
       "emptyNote": "사람들이 Slack, GitHub, Linear에서 {{name}}에게 요청할 수 있게 하고, Google 및 다른 앱에서 작업하게 하세요.",
       "add": "추가",
-      "needYou_other": "확인 필요 {{count}}개"
+      "needYou_other": "확인 필요 {{count}}개",
+      "otherAccount": "다른 계정",
+      "otherAccountEmail": "{{email}} 계정에 속합니다. 사용하려면 다시 전환하세요.",
+      "otherAccountFallback": "다른 Orca 계정에 속합니다. 사용하려면 다시 전환하세요."
     },
     "files": {
       "tab": "파일"

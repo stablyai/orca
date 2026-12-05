@@ -128,6 +128,37 @@ export function webhookSummary(
   }
 }
 
+/** Idle summary for a hook preserved from another Orca account's ledger. */
+export function otherAccountWebhookSummary(
+  hook: {
+    hookId: string
+    botId: string
+    automationId: string
+    state: 'pending' | 'live' | 'paused'
+    epoch: number
+  },
+  automation: Automation,
+  ownerUserId: string,
+  ownerEmail?: string
+): WebhookSummary {
+  return {
+    ...webhookSummary(
+      {
+        ...hook,
+        url: '',
+        adapter: null,
+        lastCall: null,
+        pendingCalls: 0,
+        keyGeneration: hook.epoch,
+        previousKeyExpiresAt: null
+      },
+      automation
+    ),
+    ownerUserId,
+    ...(ownerEmail ? { ownerEmail } : {})
+  }
+}
+
 /** The read's value; a failed read throws one of WEBHOOK_ERROR_CODES. */
 export function webhookReadValue<T>(result: ConnectorResult<T> | null): T {
   if (!result) {

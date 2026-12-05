@@ -6,7 +6,7 @@ import {
   botMembersFrom,
   botSlackApps,
   type Bot,
-  type BotLinear
+  type BotLinearLink
 } from '../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
@@ -49,7 +49,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
       /** None: its app was removed, but its Slack people remain. */ teamId?: string
       /** Its app is installed but needs Slack's update, not a sign-in. */ updateNeeded?: true
     }
-  | { kind: 'linear'; linear: BotLinear }
+  | { kind: 'linear'; linear: BotLinearLink }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -76,7 +76,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
     needsOwner: boolean
     updateNeeded: boolean
   }
-  linearNeedsOwner: (workspace: BotLinear) => boolean
+  linearNeedsOwner: (workspace: BotLinearLink) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]

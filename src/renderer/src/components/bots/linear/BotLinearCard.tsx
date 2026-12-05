@@ -5,11 +5,13 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
+import { useHostOrcaAccountUserId } from '@/lib/signed-in-orca-account'
+import { otherAccountOwner } from '../../../../../shared/bot-link-owners'
 import {
   botLinearWorkspaces,
   botMemberSource,
   type Bot,
-  type BotLinear
+  type BotLinearLink
 } from '../../../../../shared/bot-types'
 import { connectorAddAccessLabel } from '../bot-connectors'
 import { useConnectorSetup } from '../ConnectorSetupDialogs'
@@ -20,7 +22,8 @@ import { useBotHostLabel } from '../use-bot-host-label'
 import { linearHowToAsk, linearWorkspaceLabel } from './bot-linear-copy'
 import { BotLinearSetupDialog } from './BotLinearSetupDialog'
 import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import { otherAccountWhoCanAsk, type BotWhoCanAskService } from '../BotWhoCanAskList'
+import { otherAccountConnectorFace } from '../orca-cloud-sign-in'
 import { linearCardFace, type LinearCardFace } from './bot-linear-card-face'
 
 export { linearCardFace }
@@ -28,13 +31,18 @@ export { linearCardFace }
 /** One Linear row's state and its people, for the row and for Who can ask. */
 export function useLinearCard(
   bot: Bot,
-  linear: BotLinear
-): { view: BotLinearView; face: LinearCardFace; people: BotWhoCanAskService } {
+  linear: BotLinearLink
+): { view: BotLinearView; face: LinearCardFace; people: BotWhoCanAskService; otherOwner: boolean } {
   const view = useBotLinear(bot.hostId)
   const hostName = useBotHostLabel(bot.hostId)
-  const face = linearCardFace(linear, view, hostName)
-  const people = useLinearWhoCanAsk(bot.hostId, linear, face.linked)
-  return { view, face, people }
+  const accountId = useHostOrcaAccountUserId(bot.hostId)
+  const other = otherAccountOwner(linear, accountId)
+  const face: LinearCardFace = other
+    ? { ...otherAccountConnectorFace(other), linked: false }
+    : linearCardFace(linear, view, hostName)
+  const basePeople = useLinearWhoCanAsk(bot.hostId, linear, face.linked)
+  const people = other ? otherAccountWhoCanAsk(basePeople) : basePeople
+  return { view, face, people, otherOwner: other !== null }
 }
 
 /** Settings › Bots › Connectors › Linear: the bot's Linear workspace, how to ask it, and its Linear people with access. */
@@ -45,14 +53,14 @@ export function BotLinearCard({
   defaultOpen
 }: {
   bot: Bot
-  linear: BotLinear
+  linear: BotLinearLink
   /** The row's title from the bot's connector list; see botConnectorTitles. */
   title?: BotConnectorTitle
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const { view, face, people } = useLinearCard(bot, linear)
+  const { view, face, people, otherOwner } = useLinearCard(bot, linear)
   const [setupOpen, setSetupOpen] = useState(false)
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
@@ -90,9 +98,9 @@ export function BotLinearCard({
       name={title ?? 'Linear'}
       description={face.description}
       status={face.status}
-      checking={view.status === 'loading'}
+      checking={!otherOwner && view.status === 'loading'}
       fix={
-        face.status?.tone === 'attention'
+        !otherOwner && face.status?.tone === 'attention'
           ? {
               label: t('bots.linear.connection.finishSetup', 'Finish setup'),
               onClick: () => setSetupOpen(true)
@@ -103,12 +111,17 @@ export function BotLinearCard({
       howToAsk={linearHowToAsk(bot)}
       people={people}
       defaultOpen={defaultOpen}
-      add={{ label: connectorAddAccessLabel('linear'), onClick: () => addAccess.start('linear') }}
+      add={
+        otherOwner
+          ? null
+          : { label: connectorAddAccessLabel('linear'), onClick: () => addAccess.start('linear') }
+      }
       remove={{
         label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
           place: linear.workspaceName
         }),
-        onSelect: () => void remove()
+        onSelect: () => void remove(),
+        disabled: otherOwner
       }}
     >
       <BotLinearSetupDialog

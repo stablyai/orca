@@ -5,6 +5,8 @@ import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, useBotGitHub } from '@/lib/bot-github-state'
+import { useHostOrcaAccountUserId } from '@/lib/signed-in-orca-account'
+import { otherAccountOwner } from '../../../../../shared/bot-link-owners'
 import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotHostLabel } from '../use-bot-host-label'
@@ -21,7 +23,8 @@ import { addGitHubAccount, openGitHubInstall } from '@/lib/bot-github-install-re
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import { otherAccountWhoCanAsk, type BotWhoCanAskService } from '../BotWhoCanAskList'
+import { otherAccountConnectorFace } from '../orca-cloud-sign-in'
 import { gitHubCardFace, gitHubInstallationFace, type GitHubCardFace } from './bot-github-card-face'
 
 export { gitHubCardFace }
@@ -36,20 +39,25 @@ export function useGitHubCard(
   face: GitHubCardFace
   people: BotWhoCanAskService
   ghHost: string | null
+  otherOwner: boolean
 } {
   const view = useBotGitHub(bot.hostId)
+  const accountId = useHostOrcaAccountUserId(bot.hostId)
+  const other = otherAccountOwner(bot.github, accountId)
   const login =
-    view.status === 'ready' && installation
+    !other && view.status === 'ready' && installation
       ? gitHubLoginFor(view.github, installation.installationId)
       : null
   const hostName = useBotHostLabel(bot.hostId)
-  const face =
-    installation && login
+  const face: GitHubCardFace = other
+    ? { place: 'GitHub', ...otherAccountConnectorFace(other), ready: false }
+    : installation && login
       ? gitHubInstallationFace(installation, login)
       : gitHubCardFace(view, hostName)
-  const people = useGitHubWhoCanAsk(bot.hostId, face.ready, installation?.installationId)
+  const basePeople = useGitHubWhoCanAsk(bot.hostId, face.ready, installation?.installationId)
+  const people = other ? otherAccountWhoCanAsk(basePeople) : basePeople
   const ghHost = useGhSignedOutHost(bot.hostId, view)
-  return { view, face, people, ghHost }
+  return { view, face, people, ghHost: other ? null : ghHost, otherOwner: other !== null }
 }
 
 /**
@@ -70,7 +78,7 @@ export function BotGitHubCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const { view, face, people, ghHost } = useGitHubCard(bot, installation)
+  const { view, face, people, ghHost, otherOwner } = useGitHubCard(bot, installation)
 
   const remove = async (): Promise<void> => {
     const confirmed = await confirm({
@@ -116,10 +124,14 @@ export function BotGitHubCard({
   const installUrl = view.status === 'ready' ? view.github.installUrl : null
   // GitHub's install page, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
-  const notReady = view.status === 'ready' && !face.ready
+  const notReady = !otherOwner && view.status === 'ready' && !face.ready
   // A cloud that links several logins lists them; a paired web client can't start a sign-in.
   const signsIn =
-    face.ready && view.status === 'ready' && !!view.github.accounts && !isPairedWebClientWindow()
+    !otherOwner &&
+    face.ready &&
+    view.status === 'ready' &&
+    !!view.github.accounts &&
+    !isPairedWebClientWindow()
   return (
     <BotConnectorRow
       connector={{ id: 'github', Icon: GitHubIcon }}
@@ -130,7 +142,7 @@ export function BotGitHubCard({
         (ghHost ? { label: ghSignedOutStatus(ghHost), tone: 'warning', listOnly: true } : null)
       }
       lead={ghHost ? <GhSignedOutLine host={ghHost} /> : null}
-      checking={view.status === 'loading'}
+      checking={!otherOwner && view.status === 'loading'}
       fix={
         notReady
           ? {
@@ -144,7 +156,7 @@ export function BotGitHubCard({
       people={people}
       defaultOpen={defaultOpen}
       add={
-        face.ready && installUrl
+        !otherOwner && face.ready && installUrl
           ? { label: connectorAddAccessLabel('github'), onClick: () => addAccess.start('github') }
           : null
       }
@@ -168,7 +180,8 @@ export function BotGitHubCard({
         label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
           place: face.place
         }),
-        onSelect: () => void remove()
+        onSelect: () => void remove(),
+        disabled: otherOwner
       }}
     />
   )

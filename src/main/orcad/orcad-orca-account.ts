@@ -1,11 +1,12 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { botAccountSwitchBlocker } from '../bots/bot-account-switch-blocker'
+import { backfillControllerBotLinkOwners } from '../../shared/bot-link-owners'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import { installOrcaServerSignIn, OrcaServerSignIn } from '../orca-profiles/orca-server-sign-in'
 import { GoogleConnect, installGoogleConnect } from '../google/google-connect'
 import type { BotController } from '../bots/bot-controller'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
+import type { WebhookHostService } from '../webhooks/webhook-host-service'
 import type { OrcadRelay } from './orcad-relay'
 import type { BackendServiceCleanup } from '../backend/service-composition'
 import { orcadServedProfileId } from './orcad-served-profile'
@@ -34,12 +35,13 @@ export async function installOrcadConnectorHost(
 /** orcad's Orca account: signed in only through a client that relays the code, never a browser here. */
 export function installOrcadOrcaAccount(
   runtime: {
-    bots: Pick<BotController, 'list'>
+    bots: Pick<BotController, 'list' | 'update'>
     serveOrcaProfile: (profileId: string) => void
     getConnectorCloud: () => Pick<
       ConnectorCloud,
       'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn'
     > | null
+    getWebhooks?: () => Pick<WebhookHostService, 'backfillOwner'> | null
   },
   relay: Pick<OrcadRelay, 'accountChanged' | 'signOutStarted'>,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
@@ -55,12 +57,13 @@ export function installOrcadOrcaAccount(
         'This server has no browser. Sign it in from a paired client or `orca auth login`.'
       )
     },
-    accountBoundLinks: botAccountSwitchBlocker({
-      bots: () => runtime.bots,
-      profileId: () => profileId
-    }),
+    activeProfileId: () => profileId,
     // A sign-out or switch on this server stops its relay and connector at once, as on the desktop.
     hooks: {
+      onBeforeAccountLeave: async (leaving) => {
+        runtime.getWebhooks?.()?.backfillOwner(leaving)
+        await backfillControllerBotLinkOwners(runtime.bots, leaving)
+      },
       onAuthMutation: () => {
         relay.accountChanged()
         runtime.getConnectorCloud()?.accountChanged()

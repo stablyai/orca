@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { useBotHostOrcaAccount } from './bot-host-orca-account'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -7,6 +8,16 @@ import {
 /** The Orca account this window is signed in as; null signed out. */
 export function signedInOrcaAccount(): string | null {
   return useAppStore.getState().orcaProfileAuthStatus?.cloud?.userId ?? null
+}
+
+/** Reactive signed-in Orca user id for `hostId` (local desktop or paired server); null signed out. */
+export function useHostOrcaAccountUserId(hostId: ExecutionHostId): string | null {
+  const localUserId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId ?? null)
+  const remoteAccount = useBotHostOrcaAccount(hostId)
+  if (hostId === LOCAL_EXECUTION_HOST_ID) {
+    return localUserId
+  }
+  return remoteAccount?.state === 'signed-in' ? (remoteAccount.userId ?? null) : null
 }
 
 /**

@@ -1,5 +1,5 @@
+import { backfillControllerBotLinkOwners } from '../../shared/bot-link-owners'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
-import { botAccountSwitchBlocker } from '../bots/bot-account-switch-blocker'
 import {
   mainProcessConnectorCloud,
   refreshSharedBotHosts
@@ -14,30 +14,33 @@ export function createDesktopOrcaAccountService(
 ): OrcaAccountService {
   const account = new OrcaAccountService({
     openBrowser,
-    accountBoundLinks: botAccountSwitchBlocker({
-      bots: () => state.core.runtime?.bots ?? null,
-      profileId: () => state.activeOrcaProfile?.profile.id ?? null
-    }),
+    activeProfileId: () => state.activeOrcaProfile?.profile.id ?? null,
     hooks: {
+      onBeforeAccountLeave: async (leaving) => {
+        state.core.runtime?.getWebhooks()?.backfillOwner(leaving)
+        if (state.core.runtime?.bots) {
+          await backfillControllerBotLinkOwners(state.core.runtime.bots, leaving)
+        }
+      },
       onAuthMutation: () => {
         // An auth change retries relay installation after launch-time failure.
         state.core.relayHost?.accountChanged()
         mainProcessConnectorCloud()?.accountChanged()
-        refreshSharedBotHosts()
+        void refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
         broadcastOrcaProfileAuthStatusChanged()
       },
       onSignedIn: () => mainProcessConnectorCloud()?.signedIn(),
       // Only sign-out fences paired phones; reasonless quit/relaunch must not look like logout.
-      onBeforeSignOut: () => {
+      onBeforeSignOut: async () => {
         state.core.relayHost?.signOutStarted()
         mainProcessConnectorCloud()?.signOutStarted()
-        // Sharing hides now, not once the logout request returns.
-        refreshSharedBotHosts()
+        // Sharing hides and clears now, not once the logout or switch request returns.
+        await refreshSharedBotHosts()
       },
       onAfterSignOut: () => {
         mainProcessConnectorCloud()?.signOutFinished()
-        refreshSharedBotHosts()
+        void refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
       }
     }

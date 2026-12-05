@@ -72,12 +72,56 @@ const LedgerIntent = lazyZodSchema(() =>
 )
 export type LedgerIntent = z.infer<typeof LedgerIntent>
 
-export const StoredLedger = lazyZodSchema(() =>
+const AccountLedger = lazyZodSchema(() =>
   z.object({
-    account: z.string().min(1),
+    email: z.string().min(1).optional(),
     hooks: z.array(LedgerHook),
     calls: z.array(LedgerCall),
     intents: z.array(LedgerIntent)
   })
 )
+export type AccountLedger = z.infer<typeof AccountLedger>
+
+export const StoredLedger = lazyZodSchema(() =>
+  z.object({
+    account: z.string().min(1),
+    email: z.string().min(1).optional(),
+    hooks: z.array(LedgerHook),
+    calls: z.array(LedgerCall),
+    intents: z.array(LedgerIntent),
+    otherAccounts: z.record(z.string().min(1), AccountLedger).optional()
+  })
+)
 export type StoredLedger = z.infer<typeof StoredLedger>
+
+/** Preserves the outgoing account's hooks/calls/intents in `otherAccounts` when switching to `account`. */
+export function switchStoredLedgerAccount(
+  previous: StoredLedger | null,
+  account: string,
+  accountEmail: string | undefined
+): StoredLedger {
+  const otherAccounts: Record<string, AccountLedger> = { ...previous?.otherAccounts }
+  if (
+    previous &&
+    previous.account !== account &&
+    (previous.hooks.length > 0 || previous.calls.length > 0 || previous.intents.length > 0)
+  ) {
+    otherAccounts[previous.account] = {
+      ...(previous.email ? { email: previous.email } : {}),
+      hooks: previous.hooks,
+      calls: previous.calls,
+      intents: previous.intents
+    }
+  }
+  const restored = previous?.account === account ? previous : otherAccounts[account]
+  delete otherAccounts[account]
+  const email = accountEmail ?? restored?.email
+  return {
+    account,
+    hooks: restored?.hooks ?? [],
+    calls: restored?.calls ?? [],
+    intents: restored?.intents ?? [],
+    ...(email ? { email } : {}),
+    ...(Object.keys(otherAccounts).length > 0 ? { otherAccounts } : {})
+  }
+}
