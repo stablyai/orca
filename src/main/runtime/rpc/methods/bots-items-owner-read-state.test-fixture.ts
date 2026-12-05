@@ -92,6 +92,8 @@ export type ReadStateHost = {
   beforeHomeWrite: { run: (() => Promise<void> | void) | null }
   opened: (params: Record<string, unknown>) => Promise<ReadStateReply>
   mark: (params: Record<string, unknown>) => Promise<ReadStateReply>
+  /** The same calls from a teammate's desktop (`teammate`: their Orca account), on the bot shared with them. */
+  as: (teammate: string) => Pick<ReadStateHost, 'opened' | 'mark'>
   /** Items in Needs you, oldest first, each with its newest event by anyone but the owner. */
   needsYou: (count: number, at?: number) => Promise<{ uid: string; ol: number }[]>
   latest: () => Promise<number>
@@ -178,10 +180,13 @@ export function openReadStateHost(options: { home?: boolean } = {}): ReadStateHo
     deleteBotAutomations: vi.fn()
   })
   const reads = new BotItemReadEdits({
-    snapshot: async (botId) => {
+    snapshot: async (botId, viewer) => {
       snapshots += 1
       await beforeSnapshot.run?.()
-      const snapshot = await remote.needsYouSnapshot(botId)
+      const snapshot =
+        viewer === undefined
+          ? await remote.needsYouSnapshot(botId)
+          : await remote.needsYouSnapshot(botId, viewer)
       answeredSnapshots += 1
       return snapshot
     },
@@ -196,12 +201,27 @@ export function openReadStateHost(options: { home?: boolean } = {}): ReadStateHo
     methods: BOT_ITEMS_OWNER_METHODS
   })
   let requests = 0
-  const call = async (method: string, params: Record<string, unknown>): Promise<ReadStateReply> => {
+  const call = async (
+    method: string,
+    params: Record<string, unknown>,
+    teammate?: string
+  ): Promise<ReadStateReply> => {
     requests += 1
     const response = await dispatcher.dispatch(
       { id: `read-${requests}`, authToken: 'test', method, params },
-      // The owner's window, not an agent's CLI.
-      { clientKind: 'runtime' }
+      // The owner's window, not an agent's CLI; or a teammate's desktop on the shared bot.
+      teammate === undefined
+        ? { clientKind: 'runtime' }
+        : {
+            clientKind: 'runtime',
+            pairedDeviceId: `${teammate}-desk`,
+            callerScope: {
+              kind: 'bot-share',
+              botId: BOT_ID,
+              accountId: teammate,
+              workspaceTier: true
+            }
+          }
     )
     if (!response.ok) {
       throw Object.assign(new Error(response.error.message), { code: response.error.code })
@@ -229,6 +249,10 @@ export function openReadStateHost(options: { home?: boolean } = {}): ReadStateHo
     beforeHomeWrite,
     opened: (params) => call('bots.items.owner.opened', { botId: BOT_ID, ...params }),
     mark: (params) => call('bots.items.owner.mark', { botId: BOT_ID, ...params }),
+    as: (teammate) => ({
+      opened: (params) => call('bots.items.owner.opened', { botId: BOT_ID, ...params }, teammate),
+      mark: (params) => call('bots.items.owner.mark', { botId: BOT_ID, ...params }, teammate)
+    }),
     needsYou: async (count, at) => {
       const uids: string[] = []
       for (let index = 0; index < count; index++) {

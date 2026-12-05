@@ -104,6 +104,36 @@ it("reads a bot's snapshot with a seek to its Needs you rows and the newest even
   expect(Number(program[step + 1].p2)).toBeGreaterThan(loopEnd)
 })
 
+// Guards #56948: a teammate's snapshot is their own items and, per item, the newest event they didn't make: a seek
+// to the bot's Needs you rows, then one seek per item on its events, newest first.
+it("reads a teammate's snapshot with a seek to the bot's Needs you rows and one seek per item's events", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bot-items-teammate-snapshot-plan-'))
+  const file = join(dir, 'bot-items.sqlite')
+  const store = BotItemsStore.open(file)
+  let db: SyncDatabase | null = null
+  cleanups.push(() => {
+    db?.close()
+    store.dispose()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+  cleanups.push(() => prepare.mockRestore())
+  store.needsYouSnapshot(BOT_ID, 'usr_mate')
+  const [rowsSql] = prepare.mock.calls.map(([sql]) => sql)
+  prepare.mockRestore()
+  db = new SyncDatabase(file)
+  const plan = db
+    .prepare(`EXPLAIN QUERY PLAN ${rowsSql}`)
+    .all('usr_mate', BOT_ID, JSON.stringify(['usr_mate']))
+    .map((row) => String(row.detail))
+    .join('\n')
+  expect(plan).toMatch(/SEARCH items USING (COVERING )?INDEX idx_items_\w+ \(owner_bot_id=\?/)
+  expect(plan).toMatch(
+    /SEARCH item_events USING (COVERING )?INDEX idx_item_events_item \(item_uid=\?\)/
+  )
+  expect(plan).not.toMatch(/SCAN (items|item_events)\b/)
+})
+
 // Guards #45990's paging, which a visit in #56948 leans on: a bot's open items in one store read up to 100, and a
 // page at a time past that.
 // Seeds 101 items one add at a time through the real bots DB worker: slow on a loaded runner.

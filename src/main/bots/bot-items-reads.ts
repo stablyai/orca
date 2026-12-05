@@ -13,7 +13,7 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemsNeedsYouSnapshot } from '../../shared/bots/bot-item-read-state'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
-import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
+import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
   readActiveBotItemCleanupHolds,
@@ -235,21 +235,36 @@ export class BotItemsReads extends BotItemsTables {
 
   /** One bot's Needs you items (snoozed and stale included) and the newest event on this host, read in one
    *  transaction: a bot's read cursor moves against both. The rows come from the Needs you index's range for
-   *  the bot; the newest event is one seek on the events' key, whose ids only grow. */
-  needsYouSnapshot(botId: string): BotItemsNeedsYouSnapshot {
+   *  the bot; the newest event is one seek on the events' key, whose ids only grow. A teammate's (`viewer`, their
+   *  account) are their own items, as their list and count scope them, each with the newest event they didn't
+   *  make, as their list shows it: one seek per item, newest first, on the item's events. */
+  needsYouSnapshot(
+    botId: string,
+    viewer: string = BOT_ITEM_OWNER_VIEWER
+  ): BotItemsNeedsYouSnapshot {
+    const rowsOf = () =>
+      viewer === BOT_ITEM_OWNER_VIEWER
+        ? this.db
+            .prepare(
+              `SELECT uid, last_activity_at, snoozed_until, others_last_event_id FROM items
+                 WHERE owner_bot_id = ? AND status = 'needs_you'`
+            )
+            .all(botId)
+        : this.db
+            .prepare(
+              `SELECT uid, last_activity_at, snoozed_until,
+                   IFNULL((SELECT id FROM item_events WHERE item_uid = items.uid
+                     AND ${BOT_ITEM_EVENT_NOT_BY_VIEWER} ORDER BY id DESC LIMIT 1), 0) AS others_last_event_id
+                 FROM items WHERE owner_bot_id = ? AND status = 'needs_you'${peopleScope({ actsForAccounts: [viewer] }).sql}`
+            )
+            .all(viewer, botId, JSON.stringify([viewer]))
     const read = (): BotItemsNeedsYouSnapshot => ({
-      rows: this.db
-        .prepare(
-          `SELECT uid, last_activity_at, snoozed_until, others_last_event_id FROM items
-             WHERE owner_bot_id = ? AND status = 'needs_you'`
-        )
-        .all(botId)
-        .map((row) => ({
-          uid: text(row, 'uid'),
-          lastActivityAt: Number(row.last_activity_at),
-          snoozedUntil: optionalInteger(row, 'snoozed_until'),
-          othersLastEventId: Number(row.others_last_event_id)
-        })),
+      rows: rowsOf().map((row) => ({
+        uid: text(row, 'uid'),
+        lastActivityAt: Number(row.last_activity_at),
+        snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        othersLastEventId: Number(row.others_last_event_id)
+      })),
       // A bare MAX on the key is one seek; wrapped in another expression SQLite may scan the table.
       latest: Number(
         this.db.prepare('SELECT MAX(id) AS latest FROM item_events').get()?.latest ?? 0

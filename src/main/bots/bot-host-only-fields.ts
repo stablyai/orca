@@ -2,13 +2,16 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 
-const HOST_ONLY_BOT_FIELDS = new Set<string>(['itemIntentFence'] satisfies (keyof Bot)[])
+const HOST_ONLY_BOT_FIELDS = new Set<string>([
+  'itemIntentFence',
+  'itemIntentFenceBy'
+] satisfies (keyof Bot)[])
 
-/** The bot as an RPC answer gives it to a client: without the read-state intent fence. */
-export function botForClient<T extends Pick<Bot, 'itemIntentFence'>>(
+/** The bot as an RPC answer gives it to a client: without the read-state intent fences. */
+export function botForClient<T extends Pick<Bot, 'itemIntentFence' | 'itemIntentFenceBy'>>(
   bot: T
-): Omit<T, 'itemIntentFence'> {
-  const { itemIntentFence: _fence, ...visible } = bot
+): Omit<T, 'itemIntentFence' | 'itemIntentFenceBy'> {
+  const { itemIntentFence: _fence, itemIntentFenceBy: _fences, ...visible } = bot
   return visible
 }
 

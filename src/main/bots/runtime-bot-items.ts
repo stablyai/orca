@@ -28,7 +28,10 @@ export class RuntimeBotItemsHost extends BotItemsHost {
     super(deps)
     this.reads = new BotItemReadEdits(
       {
-        snapshot: (botId) => this.store().needsYouSnapshot(botId),
+        snapshot: (botId, viewer) =>
+          viewer === undefined
+            ? this.store().needsYouSnapshot(botId)
+            : this.store().needsYouSnapshot(botId, viewer),
         writes: this.itemWrites,
         profile: getProfileUserDataPath,
         update: deps.updateBot

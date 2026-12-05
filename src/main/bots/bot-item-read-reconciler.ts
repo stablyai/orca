@@ -70,6 +70,15 @@ export class BotItemReadReconciler {
     }
   }
 
+  /** Every entry whose key `matches` ends, as `cancel` ends one. */
+  cancelWhere(matches: (key: string) => boolean): void {
+    for (const [key, entry] of this.entries) {
+      if (matches(key)) {
+        this.retire(key, entry)
+      }
+    }
+  }
+
   /** The items store closed or the runtime stopped: nothing runs again, even a try already under way. */
   stop(): void {
     this.stopped = true

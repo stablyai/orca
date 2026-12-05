@@ -17,13 +17,15 @@ import {
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemActivityMark } from '../../../../shared/bots/bot-item-activity-marks'
 import type { Bot } from '../../../../shared/bot-types'
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
+import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
   itemsSeenOf,
   itemsViewerOf,
+  itemMarksOf,
   ownerActor
 } from './bots-items-owner-person'
 import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
@@ -228,21 +230,31 @@ function readEventId(value: string, field: string): number {
   return id
 }
 
-/** The bot's cursor and marks after a read-state call, so a client adopts both at once. */
-function readStateReply(bot: Bot): {
+/** The caller's own cursor and marks after a read-state call (the owner's, or a teammate's), so a client adopts
+ *  both at once. */
+function readStateReply(
+  context: RpcContext,
+  bot: Bot
+): {
   seenEventId: string
   marks: Record<string, BotItemActivityMark>
 } {
   return {
-    seenEventId: botItemEventId(bot.itemsSeen ?? 0),
-    marks: bot.itemActivityMarks ?? {}
+    seenEventId: botItemEventId(itemsSeenOf(context, bot)),
+    marks: itemMarksOf(context, bot)
   }
+}
+
+/** Whose read state a call edits: a teammate's by account, else the owner's. */
+function readerOf(context: RpcContext): { reader?: string } {
+  const share = actingTeammateOf(context)
+  return share ? { reader: share.accountId } : {}
 }
 
 // A visit raises the bot's read cursor only as far as its oldest unread Needs you item, and drops the marks that
 // no longer decide anything; an explicit `seenEventId` is capped there too; `readAll` is Mark all read, up to an
 // event the client showed.
-// One cursor per bot in its settings, so the desktop and a paired phone agree.
+// One cursor per person on the bot, in its settings, so a person's desktop and paired phone agree.
 const OPENED = defineMethod({
   name: 'bots.items.owner.opened',
   permission: 'workspace',
@@ -268,9 +280,10 @@ const OPENED = defineMethod({
     const { bot } = await runtime.botItems.reads.edit(params.botId, {
       ...(seenEventId !== undefined ? { seenEventId } : {}),
       ...(readAll ? { readAll } : {}),
-      ...(readAll && params.intent ? { intent: params.intent } : {})
+      ...(readAll && params.intent ? { intent: params.intent } : {}),
+      ...readerOf(context)
     })
-    return readStateReply(bot)
+    return readStateReply(context, bot)
   }
 })
 
@@ -287,13 +300,14 @@ const MARK = defineMethod({
     const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
     const { bot, onSnapshot } = await context.runtime.botItems.reads.edit(params.botId, {
       marks: params.marks,
-      ...(params.intent ? { intent: params.intent } : {})
+      ...(params.intent ? { intent: params.intent } : {}),
+      ...readerOf(context)
     })
     // Landed without a snapshot: its marks are in, and an asked item that still has a mark is the device's to
     // ask again.
     const unverified =
-      !onSnapshot && prune.some((uid) => Object.hasOwn(bot.itemActivityMarks ?? {}, uid))
-    return { ...readStateReply(bot), ...(unverified ? { pruneUnverified: true } : {}) }
+      !onSnapshot && prune.some((uid) => Object.hasOwn(itemMarksOf(context, bot), uid))
+    return { ...readStateReply(context, bot), ...(unverified ? { pruneUnverified: true } : {}) }
   }
 })
 

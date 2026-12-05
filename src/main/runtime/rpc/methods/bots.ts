@@ -98,6 +98,8 @@ export const BOT_METHODS = [
         return {
           bots: share['bots.list'](listing.bots),
           botsEnabled: listing.botsEnabled,
+          // Their own read cursor stops below their own oldest unread item, and their opened takes readAll.
+          itemsWatermark: true,
           ...(await listedNeedsYouFacts(runtime, scope))
         }
       }
