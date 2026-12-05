@@ -137,6 +137,136 @@ describe('automations create --base-branch', () => {
   })
 })
 
+describe('automations edit --bot', () => {
+  const botAutomation = {
+    id: 'automation',
+    workspaceMode: 'existing',
+    bot: { botId: 'nora', runsIn: 'new', resultsTo: 'chat' }
+  }
+
+  function mockEdit(
+    automation: Record<string, unknown>,
+    extra: [string, string][] = [],
+    bot: { id: string; name: string } = { id: 'ranger', name: 'Ranger' }
+  ) {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockImplementation(async (method: string) => {
+      const result =
+        method === 'bots.list'
+          ? { bots: [{ ...bot, agent: 'claude' }] }
+          : { automation, owner: null }
+      return { id: 'request', ok: true, result, _meta: { runtimeId: 'host' } }
+    })
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    const flags = new Map([['id', 'automation'], ['bot', bot.name], ...extra])
+    return {
+      call,
+      run: () =>
+        AUTOMATION_HANDLERS['automations edit']({ flags, client, cwd: '/unused', json: true })
+    }
+  }
+
+  it('sends the saved target to the bot --bot names, keeping its schedule and results', async () => {
+    const { call, run } = mockEdit(botAutomation)
+    await run()
+
+    expect(call).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({
+        updates: expect.objectContaining({
+          bot: { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+        })
+      })
+    )
+  })
+
+  const withChat = {
+    ...botAutomation,
+    bot: { ...botAutomation.bot, runsIn: 'chat', chat: { sessionId: 'nora-chat' } }
+  }
+
+  it('refuses to move a chat saved for the old bot unless --runs-in names one', async () => {
+    const { run } = mockEdit(withChat)
+
+    await expect(run()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('continues a chat saved for the old bot')
+    })
+
+    const named = mockEdit(withChat, [['runs-in', 'chat:ranger-chat']])
+    await named.run()
+
+    expect(named.call).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({
+        updates: expect.objectContaining({
+          bot: {
+            botId: 'ranger',
+            runsIn: 'chat',
+            resultsTo: 'chat',
+            chat: { sessionId: 'ranger-chat' }
+          }
+        })
+      })
+    )
+  })
+
+  it('rejects an empty --bot and leaves a move to the saved bot alone', async () => {
+    const empty = mockEdit(botAutomation, [['bot', '']])
+    await expect(empty.run()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Missing value for --bot'
+    })
+
+    const same = mockEdit(
+      { ...botAutomation, once: { by: 1 }, on: [{ id: 'hook', source: 'webhook', event: 'call' }] },
+      [],
+      { id: 'nora', name: 'Nora' }
+    )
+    await same.run()
+    expect(same.call).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({ updates: expect.not.objectContaining({ bot: expect.anything() }) })
+    )
+  })
+
+  it('refuses to move a webhook rule or a wait, unless the same edit drops the rule', async () => {
+    const webhook = mockEdit({
+      ...botAutomation,
+      on: [{ id: 'hook', source: 'webhook', event: 'call' }]
+    })
+    await expect(webhook.run()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('webhook belongs to its bot')
+    })
+
+    const dropped = mockEdit(
+      { ...botAutomation, on: [{ id: 'hook', source: 'webhook', event: 'call' }] },
+      [['on', 'none']]
+    )
+    await dropped.run()
+    expect(dropped.call).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({ updates: expect.objectContaining({ on: [] }) })
+    )
+
+    const wait = mockEdit({ ...botAutomation, once: { by: 1 } })
+    await expect(wait.run()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining("can't move a wait")
+    })
+  })
+
+  it('refuses to move a project automation', async () => {
+    const { run } = mockEdit({ id: 'automation', workspaceMode: 'new_per_run' })
+
+    await expect(run()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: "--bot moves a bot's automation to another bot; this automation belongs to a project"
+    })
+  })
+})
+
 describe('automations runs', () => {
   it.each([
     ['id', 'Missing value for --id'],
