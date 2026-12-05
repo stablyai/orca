@@ -1,10 +1,11 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
-import { Check } from 'lucide-react'
+import { Check, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
-import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
+import { useBotSettingsAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { chatUnavailableLabel } from '@/components/agent/launch-menu/agent-menu-row-presentation'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
@@ -35,10 +36,17 @@ type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 /** Agent and model: the picker, under its label at any width; switching agents asks first. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
-  const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
+  const menu = useBotSettingsAgentMenu(bot.hostId, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
+  // Why the bot's agent can't run here as it is now, said under the field and where search lists it.
+  const unavailable =
+    menu.unavailable === 'off'
+      ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
+      : menu.unavailable
+        ? chatUnavailableLabel(menu.unavailable, t)
+        : undefined
   // The permission has its own subpage; the picker sets the agent and what it runs on.
   const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
     if (agent === bot.agent) {
@@ -75,8 +83,16 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
+          ownStatus={unavailable}
           onChange={(setup) => void setAgentSetup(setup)}
         />
+        {unavailable ? (
+          // The picker still shows the bot's agent; this says why it can't run here as it is now.
+          <p className="flex items-center gap-1.5 text-xs text-status-warning-text">
+            <TriangleAlert aria-hidden className="size-3 shrink-0" />
+            {unavailable}
+          </p>
+        ) : null}
       </div>
     </SettingsInsetGroup>
   )

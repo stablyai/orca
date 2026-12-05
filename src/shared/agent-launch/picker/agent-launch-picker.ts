@@ -34,6 +34,9 @@ export type AgentPickerEntry = {
   textGeneration?: TextActionPickerCatalog
   agent: TuiAgent
   label: string
+  /** Said beside the name where search lists the agent, in place of its install label: why it
+   *  can't run here as it is now. */
+  statusLabel?: string
   description?: string
   aliases?: string[]
   rows: NewTabAgentMenuRow[]
