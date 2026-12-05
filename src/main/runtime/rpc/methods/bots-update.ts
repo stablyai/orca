@@ -24,6 +24,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
+  if (params.updates.discordGuildLimits !== undefined) {
+    // A server's roles decide who may ask; its channels, where the bot answers.
+    ownerOnly(context, 'Only your owner changes your Discord roles and channels, in Orca.')
+  }
   const existing = context.runtime.bots.list().find((entry) => entry.id === params.botId)
   const bot = await context.runtime.bots.update(
     params.botId,

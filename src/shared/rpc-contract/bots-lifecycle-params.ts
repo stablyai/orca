@@ -13,7 +13,6 @@ import {
   BotNameSchema,
   NewBotNameSchema,
   BotNotificationsSchema,
-  BotDiscordSchema,
   BotGitHubSchema,
   BotLinearSchema,
   BotSlackAppSchema
@@ -28,6 +27,7 @@ import { BotLaunchSchema } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
 import { OptionalBoolean, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
+import { BotDiscordGuildLimitsSchema } from '../bots/bot-discord-guild'
 
 /** Why a bots.* call refused. */
 export const BOT_ERROR_CODES = [
@@ -172,8 +172,9 @@ export const BotUpdate = lazyZodSchema(() =>
         linear: BotLinearSchema.nullable().optional(),
         linearWorkspaces: z.array(BotLinearSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         github: BotGitHubSchema.nullable().optional(),
-        /** The bot's Discord bot and its servers' limits; a server's people go with it. */
-        discord: BotDiscordSchema.nullable().optional(),
+        /** One Discord server's roles or channels, merged on the host into the servers it has, so
+         *  another server's change is kept. The servers themselves follow Orca Cloud (bots.discord.*). */
+        discordGuildLimits: BotDiscordGuildLimitsSchema.optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),

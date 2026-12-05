@@ -27,16 +27,11 @@ import { botDiscordErrorMessage } from './bot-discord-copy'
 type Named = { id: string; name: string }
 type LimitKind = 'roles' | 'channels'
 
-/** Saves one server's limits; the other servers and its people stay as they are. */
+/** Saves one list of one server's limits. The host merges it into the servers it has, so the other
+ *  servers, this server's other list and its people stay as stored, even when changed meanwhile. */
 async function saveLimits(bot: Bot, guildId: string, kind: LimitKind, next: Named[]) {
-  if (!bot.discord) {
-    return
-  }
-  const guilds = bot.discord.guilds.map((guild) =>
-    guild.guildId === guildId ? { ...guild, [kind]: next } : guild
-  )
-  await updateBot(bot, { discord: { applicationId: bot.discord.applicationId, guilds } }).catch(
-    (error: unknown) => toast.error(botErrorMessage(error))
+  await updateBot(bot, { discordGuildLimits: { guildId, [kind]: next } }).catch((error: unknown) =>
+    toast.error(botErrorMessage(error))
   )
 }
 

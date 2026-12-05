@@ -17,3 +17,32 @@ export const BotDiscordGuildSchema = lazyZodSchema(() =>
     channels: z.array(DiscordNamed).max(BOT_MAX_DISCORD_LIMITS).optional()
   })
 )
+
+/** One server's new limits, as `bots.update` takes them: only the lists given change. */
+export const BotDiscordGuildLimitsSchema = lazyZodSchema(() =>
+  BotDiscordGuildSchema.pick({ guildId: true, roles: true, channels: true }).strict()
+)
+
+type BotDiscordGuild = z.infer<typeof BotDiscordGuildSchema>
+export type BotDiscordGuildLimits = z.infer<typeof BotDiscordGuildLimitsSchema>
+
+/** The servers with one server's limits changed. Applied to the list the host has now, so the other
+ *  servers' limits and the servers themselves stay as stored; a server no longer listed is left out. */
+export function withDiscordGuildLimits<T extends { guilds: BotDiscordGuild[] }>(
+  discord: T,
+  limits: BotDiscordGuildLimits
+): T {
+  const { guildId, roles, channels } = limits
+  return {
+    ...discord,
+    guilds: discord.guilds.map((guild) =>
+      guild.guildId === guildId
+        ? {
+            ...guild,
+            ...(roles !== undefined ? { roles } : {}),
+            ...(channels !== undefined ? { channels } : {})
+          }
+        : guild
+    )
+  }
+}
