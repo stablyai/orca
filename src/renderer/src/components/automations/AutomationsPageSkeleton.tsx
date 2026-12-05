@@ -1,11 +1,12 @@
 import React from 'react'
 import { RailPageBody, RailPageNotice, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
+import { AUTOMATIONS_FLUSH_TABS_CLASS } from './use-automations-list-chrome'
 import { cn } from '@/lib/class-names'
 import { automationsTableGridClass } from './listing/automations-table-layout'
 import {
-  LIST_TABLE_HEADER_CLASS,
-  LIST_TABLE_STICKY_HEADER_CELL_CLASS,
+  LIST_TABLE_SCROLL_EDGE_HEADER_CLASS,
+  LIST_TABLE_SCROLL_EDGE_STICKY_HEADER_CELL_CLASS,
   LIST_TABLE_STICKY_ROW_CELL_CLASS
 } from '@/lib/list-interaction/list-table-layout'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,7 +37,7 @@ export function AutomationsPageSkeleton({
   return (
     <>
       {header}
-      <RailPageToolbar start={tabs} />
+      <RailPageToolbar start={tabs} className={AUTOMATIONS_FLUSH_TABS_CLASS} />
       <RailPageNotice>{notice}</RailPageNotice>
       <RailPageBody>
         <div
@@ -52,8 +53,8 @@ export function AutomationsPageSkeleton({
             data-contextual-fix-target="automations-list"
           >
             <div className="min-w-full w-fit">
-              <div className={cn(grid, LIST_TABLE_HEADER_CLASS)}>
-                <span className={LIST_TABLE_STICKY_HEADER_CELL_CLASS}>
+              <div className={cn(grid, LIST_TABLE_SCROLL_EDGE_HEADER_CLASS)}>
+                <span className={LIST_TABLE_SCROLL_EDGE_STICKY_HEADER_CELL_CLASS}>
                   <SkeletonBar className="h-2.5 w-12" />
                 </span>
                 <SkeletonBar className="h-2.5 w-14" />
