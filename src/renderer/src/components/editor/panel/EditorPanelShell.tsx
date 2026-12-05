@@ -112,6 +112,7 @@ export function EditorPanelShell({
           isMarkdown={model.isMarkdown}
           isCsv={model.isCsv}
           isNotebook={model.isNotebook}
+          isNotebookSourceTooLarge={model.isNotebookSourceTooLarge}
           isSvg={model.isSvg}
           customEditorTitles={model.customEditorTitles}
           hasEditorToggle={model.hasEditorToggle}

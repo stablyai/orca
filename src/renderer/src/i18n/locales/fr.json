@@ -17949,7 +17949,8 @@
           "0d193dc03c": "Aperçu",
           "aff15f94f5": "Éditeur enrichi",
           "4d6ccb7ba6": "Source",
-          "bcaccaddf1": "Éditeur enrichi"
+          "bcaccaddf1": "Éditeur enrichi",
+          "notebookTooLargeForSource": "La source n'est pas disponible pour les notebooks de plus de {{limit}} Mo"
         },
         "ImageDiffViewer": {
           "a651be62b0": "Modifié",
@@ -18009,6 +18010,7 @@
           "noPython": "Python est introuvable sur cet ordinateur. Installez-le depuis [python.org](https://www.python.org/downloads/), puis réexécutez la cellule.",
           "kernelDied": "Le kernel est mort.",
           "outputTruncated": "Sortie tronquée : Orca a conservé le début de la sortie de cette cellule et supprimé le reste. Pour tout garder, écrivez-la plutôt dans un fichier.",
+          "outputNotDrawn": "Sortie non affichée : ce notebook contient trop de sortie à afficher. Elle est conservée dans le fichier.",
           "localOnly": "Les cellules du notebook ne peuvent s'exécuter que pour des fichiers sur cet ordinateur.",
           "pythonOnly": "Seuls les notebooks Python peuvent s'exécuter dans Orca.",
           "commandCopied": "Commande copiée.",
@@ -18030,7 +18032,11 @@
           "invalidNotebook": "Notebook invalide",
           "cellCount_one": "{{count}} cellule",
           "cellCount_other": "{{count}} cellules",
-          "cellCount_many": "{{count}} cellules"
+          "cellCount_many": "{{count}} cellules",
+          "invalidLargeNotebook": {
+            "title": "{{name}} n'est pas un notebook valide",
+            "description": "Il dépasse {{limit}} Mo, trop volumineux pour être corrigé dans Orca. Corrigez-le dans un éditeur externe, puis rouvrez-le."
+          }
         },
         "MarkdownPreview": {
           "e4683f70c4": "Annuler",
@@ -18506,7 +18512,11 @@
             "sectionStale": {
               "notice": "Ce fichier a changé sur le disque depuis le chargement de cette section."
             },
-            "bytesUpdateRequired": "L'enregistrement de fichiers binaires ici nécessite un serveur Orca plus récent. Mettez à jour le serveur Orca et réessayez."
+            "bytesUpdateRequired": "L'enregistrement de fichiers binaires ici nécessite un serveur Orca plus récent. Mettez à jour le serveur Orca et réessayez.",
+            "notebookTooLarge": {
+              "title": "Non enregistré : {{size}} Mo dépasse {{limit}} Mo",
+              "description": "Vos modifications sont conservées. Effacez des sorties, puis enregistrez."
+            }
           }
         },
         "RichMarkdownTableControls": {
@@ -18649,7 +18659,8 @@
           "changedDuringRead": "Le fichier a changé sur le disque pendant son chargement. Rechargez le fichier pour voir la dernière version.",
           "remotePathIsDirectory": "Le chemin distant est un dossier",
           "remotePagedReadUnsupported": "Le fichier distant dépasse les 512 Ko que ce serveur Orca peut envoyer. Mettez à jour le serveur pour l'ouvrir.",
-          "remoteFileTooLarge": "Le fichier distant est trop volumineux pour être ouvert dans l'éditeur ({{bytes}} octets)"
+          "remoteFileTooLarge": "Le fichier distant est trop volumineux pour être ouvert dans l'éditeur ({{bytes}} octets)",
+          "notebookTooLarge": "Ce notebook fait {{size}} Mo, au-delà de la limite de {{limit}} Mo d'Orca pour les notebooks. Effacez ses sorties pour l'ouvrir."
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "Impossible de télécharger « {{value0}} ».",

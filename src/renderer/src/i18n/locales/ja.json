@@ -17129,7 +17129,8 @@
           "0d193dc03c": "プレビュー",
           "aff15f94f5": "リッチエディター",
           "4d6ccb7ba6": "ソース",
-          "bcaccaddf1": "リッチエディター"
+          "bcaccaddf1": "リッチエディター",
+          "notebookTooLargeForSource": "{{limit}} MB を超えるノートブックではソースを表示できません"
         },
         "ImageDiffViewer": {
           "a651be62b0": "修正済み",
@@ -17189,6 +17190,7 @@
           "noPython": "このコンピュータに Python が見つかりません。[python.org](https://www.python.org/downloads/) からインストールして、セルを再実行してください。",
           "kernelDied": "カーネルが停止しました。",
           "outputTruncated": "出力を切り詰めました: Orca はこのセルの出力の先頭部分を保持し、残りを破棄しました。すべて残すには、ファイルに書き出してください。",
+          "outputNotDrawn": "出力は表示されていません: このノートブックは描画するには出力が多すぎます。出力はファイルに保持されています。",
           "localOnly": "ノートブックセルはこのコンピュータ上のファイルでのみ実行できます。",
           "pythonOnly": "Orca では Python ノートブックのみ実行できます。",
           "commandCopied": "コマンドをコピーしました",
@@ -17208,7 +17210,11 @@
           "venvDescription": "Orca は '{{env}}' から {{folder}} に .venv を作成し、ipykernel をインストールして、このノートブックをそこで実行します。",
           "ownerUnresolved": "Orca は、このノートブックがどのコンピュータ上にあるのかをまだ認識できないため、そのセルは実行できません。",
           "invalidNotebook": "無効なノートブック",
-          "cellCount_other": "{{count}} セル"
+          "cellCount_other": "{{count}} セル",
+          "invalidLargeNotebook": {
+            "title": "{{name}} は有効なノートブックではありません",
+            "description": "{{limit}} MB を超えているため、Orca では修正できません。外部エディターで修正してから、もう一度開いてください。"
+          }
         },
         "MarkdownPreview": {
           "e4683f70c4": "キャンセル",
@@ -17686,6 +17692,10 @@
               "notice": "このセクションの読み込み後に、ディスク上のファイルが変更されました。"
             },
             "bytesUpdateRequired": "ここでバイナリファイルを保存するには、新しいバージョンの Orca サーバーが必要です。Orca サーバーを更新して、もう一度お試しください。",
+            "notebookTooLarge": {
+              "title": "保存されませんでした: {{size}} MB が上限 {{limit}} MB を超えています",
+              "description": "編集内容は保持されています。出力をクリアしてから保存してください。"
+            },
             "notUtf8": {
               "notice": "{{name}} は UTF-8 テキストではないため、自動保存は一時停止しています。自分で保存すると UTF-8 で書き直され、UTF-8 として無効な文字は置き換えられます。",
               "refused": "このファイルは UTF-8 テキストではないため、保存されませんでした。",
@@ -17824,7 +17834,8 @@
           "changedDuringRead": "読み込み中にディスク上のファイルが変更されました。最新のバージョンを表示するには、ファイルを再読み込みしてください。",
           "remotePathIsDirectory": "リモートパスはディレクトリです",
           "remotePagedReadUnsupported": "リモートファイルが、この Orca サーバーが送信できる 512 KB を超えています。開くにはサーバーを更新してください。",
-          "remoteFileTooLarge": "リモートファイルが大きすぎるため、エディターで開けません ({{bytes}} バイト)"
+          "remoteFileTooLarge": "リモートファイルが大きすぎるため、エディターで開けません ({{bytes}} バイト)",
+          "notebookTooLarge": "このノートブックは {{size}} MB で、Orca のノートブック上限 {{limit}} MB を超えています。開くには出力をクリアしてください。"
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "「{{value0}}」のダウンロードに失敗しました。",

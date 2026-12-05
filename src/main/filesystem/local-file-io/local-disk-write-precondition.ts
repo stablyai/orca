@@ -24,6 +24,7 @@ import {
 } from './local-regular-file-read'
 import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { diskSignatureOfUtf8 } from './utf8-disk-signature'
+import { assertNotebookSaveFits } from './notebook-save-size'
 
 /** Reads the file the writer is about to replace and reports why it no longer matches the baseline. */
 export async function checkLocalDiskWritePrecondition(
@@ -148,6 +149,9 @@ export async function writeLocalTextFileWithDiskPrecondition(
   content: string,
   precondition: FileWriteDiskPrecondition | undefined
 ): Promise<FileWriteResult> {
+  // Why before any lock or write: a notebook past the read limit would save but never reopen,
+  // so the file on disk stays as it was and the editor keeps the unsaved edits.
+  assertNotebookSaveFits(requestedPath, content)
   // A UNC drive-mount file opens only through its drive path; locks key on that one spelling.
   const filePath = windowsFsPath(requestedPath)
   // Unguarded writes bypass locks held by stalled guarded saves.

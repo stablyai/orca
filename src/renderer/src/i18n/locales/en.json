@@ -18941,7 +18941,8 @@
           "0d193dc03c": "Preview",
           "aff15f94f5": "Rich Editor",
           "4d6ccb7ba6": "Source",
-          "bcaccaddf1": "Rich editor"
+          "bcaccaddf1": "Rich editor",
+          "notebookTooLargeForSource": "Source isn't available for notebooks over {{limit}} MB"
         },
         "ImageDiffViewer": {
           "a651be62b0": "Modified",
@@ -19016,12 +19017,17 @@
           "noPython": "Python was not found on this computer. Install it from [python.org](https://www.python.org/downloads/), then run the cell again.",
           "kernelDied": "The kernel died.",
           "outputTruncated": "Output truncated: Orca kept the start of this cell's output and discarded the rest. To keep all of it, write it to a file instead.",
+          "outputNotDrawn": "Output not shown: this notebook has too much output to draw. It's kept in the file.",
           "localOnly": "Notebook cells can only run for files on this computer.",
           "pythonOnly": "Only Python notebooks can run in Orca.",
           "ownerUnresolved": "Orca can't tell which computer this notebook is on yet, so its cells can't run.",
           "invalidNotebook": "Invalid notebook",
           "cellCount_one": "{{count}} cell",
-          "cellCount_other": "{{count}} cells"
+          "cellCount_other": "{{count}} cells",
+          "invalidLargeNotebook": {
+            "title": "{{name}} isn't a valid notebook",
+            "description": "It's over {{limit}} MB, too large to fix in Orca. Fix it in an external editor, then reopen it."
+          }
         },
         "MarkdownPreview": {
           "e4683f70c4": "Cancel",
@@ -19488,6 +19494,10 @@
               "notice": "This file changed on disk since this section loaded."
             },
             "bytesUpdateRequired": "Saving binary files here requires a newer Orca server. Update the Orca server and try again.",
+            "notebookTooLarge": {
+              "title": "Not saved: {{size}} MB is over {{limit}} MB",
+              "description": "Your edits are kept. Clear outputs, then save."
+            },
             "notUtf8": {
               "notice": "Autosave is paused for {{name}} because it isn't UTF-8 text. Saving it yourself rewrites it as UTF-8 and replaces any characters that aren't valid UTF-8.",
               "refused": "This file isn't UTF-8 text, so it wasn't saved.",
@@ -19649,7 +19659,8 @@
           "changedDuringRead": "File changed on disk while it was loading. Reload the file to see the latest version.",
           "remotePathIsDirectory": "Remote path is a directory",
           "remotePagedReadUnsupported": "Remote file is larger than the 512 KB this Orca server can send. Update the server to open it.",
-          "remoteFileTooLarge": "Remote file is too large to open in the editor ({{bytes}} bytes)"
+          "remoteFileTooLarge": "Remote file is too large to open in the editor ({{bytes}} bytes)",
+          "notebookTooLarge": "This notebook is {{size}} MB, over Orca's {{limit}} MB notebook limit. Clear its outputs to open it."
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "Failed to download '{{value0}}'.",

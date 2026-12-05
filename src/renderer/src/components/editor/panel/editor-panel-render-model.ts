@@ -11,6 +11,7 @@ import {
   getMarkdownViewModes
 } from '../view-mode/markdown-preview-controls'
 import { getEditorHeaderOpenFileState } from './header/editor-header'
+import { isNotebookTextTooLarge } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import { canToggleChangesModeForFile } from '../view-mode/editor-panel-file-mode'
@@ -121,10 +122,23 @@ export function getEditorPanelRenderModel({
     markdownDefaultViewMode
   )
   const storedMarkdownViewMode = markdownViewMode[activeFile.id]
-  const mdViewMode: MarkdownViewMode =
-    hasViewModeToggle &&
-    storedMarkdownViewMode !== undefined &&
-    markdownViewModes.includes(storedMarkdownViewMode)
+  const inlineFileContent = activeFile.mode === 'edit' ? fileContents[activeFile.id] : undefined
+  const isNotebookEdit = viewerLanguage === 'notebook' && activeFile.mode === 'edit'
+  // Why: decided by the text read from disk, not the draft. A tab in Source whose draft grows past
+  // the limit keeps Source until that text is saved or read back; from then on it shows the
+  // notebook view, and Source stays in the toggle, disabled.
+  const notebookSourceTooLarge =
+    isNotebookEdit && isNotebookTextTooLarge(inlineFileContent?.content)
+  // Text plugins never get an oversized notebook, saved or drafted.
+  const notebookTooLargeForPlugins =
+    isNotebookEdit &&
+    (isNotebookTextTooLarge(inlineFileContent?.content) ||
+      isNotebookTextTooLarge(editorDrafts[activeFile.id]))
+  const mdViewMode: MarkdownViewMode = notebookSourceTooLarge
+    ? 'rich'
+    : hasViewModeToggle &&
+        storedMarkdownViewMode !== undefined &&
+        markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
   const editorToggleModes = getEditorToggleModes({
@@ -138,7 +152,6 @@ export function getEditorPanelRenderModel({
     isBinaryEditSurface || !canToggleChangesModeForFile(activeFile)
       ? editorToggleModes.filter((mode) => mode !== 'changes')
       : editorToggleModes
-  const inlineFileContent = activeFile.mode === 'edit' ? fileContents[activeFile.id] : undefined
   const customEditorContentReady =
     activeFile.mode === 'edit' &&
     inlineFileContent !== undefined &&
@@ -147,7 +160,10 @@ export function getEditorPanelRenderModel({
     activeFile.conflict === undefined
   // Read-only tabs keep raw source, as for every other rich view.
   const textEditorEligible =
-    customEditorContentReady && !rawReadOnly && inlineFileContent?.isBinary !== true
+    customEditorContentReady &&
+    !rawReadOnly &&
+    inlineFileContent?.isBinary !== true &&
+    !notebookTooLargeForPlugins
   // Bytes editors honor read-only themselves, so they open read-only tabs too; they need a pageable route.
   const bytesEditorEligible =
     customEditorContentReady && inlineFileContent?.byteSource !== undefined
@@ -247,6 +263,7 @@ export function getEditorPanelRenderModel({
     mdViewMode,
     hasViewModeToggle,
     availableEditorToggleModes: toggleModes,
+    isNotebookSourceTooLarge: notebookSourceTooLarge,
     hasEditorToggle: toggleModes.length > 1,
     effectiveToggleValue,
     customEditors: customEditorToggle?.editors ?? [],

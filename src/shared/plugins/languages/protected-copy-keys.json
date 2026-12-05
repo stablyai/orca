@@ -177,6 +177,8 @@
     "auto.components.editor.IpynbViewer.installingDescription",
     "auto.components.editor.IpynbViewer.installingTitle",
     "auto.components.editor.IpynbViewer.interrupt",
+    "auto.components.editor.IpynbViewer.invalidLargeNotebook.description",
+    "auto.components.editor.IpynbViewer.invalidLargeNotebook.title",
     "auto.components.editor.IpynbViewer.invalidNotebook",
     "auto.components.editor.IpynbViewer.kernelCreatingVenv",
     "auto.components.editor.IpynbViewer.kernelDead",

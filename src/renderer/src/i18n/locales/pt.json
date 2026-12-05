@@ -15067,13 +15067,18 @@
           "noPython": "O Python não foi encontrado neste computador. Instale-o pelo [python.org](https://www.python.org/downloads/) e execute a célula novamente.",
           "kernelDied": "O kernel parou.",
           "outputTruncated": "Saída truncada: o Orca manteve o início da saída desta célula e descartou o restante. Para manter tudo, grave-a em um arquivo.",
+          "outputNotDrawn": "Saída não exibida: este notebook tem saída demais para desenhar. Ela é mantida no arquivo.",
           "localOnly": "As células do notebook só podem ser executadas para arquivos neste computador.",
           "pythonOnly": "O Orca só executa notebooks Python.",
           "ownerUnresolved": "O Orca ainda não sabe em qual computador este notebook está, por isso não pode executar suas células.",
           "invalidNotebook": "Notebook inválido",
           "cellCount_one": "{{count}} célula",
           "cellCount_other": "{{count}} células",
-          "cellCount_many": "{{count}} células"
+          "cellCount_many": "{{count}} células",
+          "invalidLargeNotebook": {
+            "title": "{{name}} não é um notebook válido",
+            "description": "Tem mais de {{limit}} MB, grande demais para corrigir no Orca. Corrija-o em um editor externo e abra-o novamente."
+          }
         },
         "MarkdownPreview": {
           "e4683f70c4": "Cancelar",
@@ -15277,7 +15282,8 @@
           "0d193dc03c": "Pré-visualização",
           "aff15f94f5": "Editor Rico",
           "4d6ccb7ba6": "Origem",
-          "bcaccaddf1": "Editor Rico"
+          "bcaccaddf1": "Editor Rico",
+          "notebookTooLargeForSource": "A origem não está disponível para notebooks com mais de {{limit}} MB"
         },
         "ExternalFileChangeCompareDialog": {
           "4b8de20a11": "Arquivo alterado no disco",
@@ -15585,6 +15591,10 @@
               }
             },
             "bytesUpdateRequired": "Salvar arquivos binários aqui requer um servidor Orca mais recente. Atualize o servidor Orca e tente novamente.",
+            "notebookTooLarge": {
+              "title": "Não salvo: {{size}} MB passa de {{limit}} MB",
+              "description": "Suas edições foram mantidas. Limpe saídas e salve."
+            },
             "deniedByPlugin": "O plugin {{plugin}} recusou este salvamento: {{reason}}"
           }
         },
@@ -15706,7 +15716,8 @@
           "changedDuringRead": "O arquivo mudou no disco enquanto era carregado. Recarregue o arquivo para ver a versão mais recente.",
           "remotePathIsDirectory": "O caminho remoto é um diretório",
           "remotePagedReadUnsupported": "O arquivo remoto é maior que os 512 KB que este servidor do Orca consegue enviar. Atualize o servidor para abri-lo.",
-          "remoteFileTooLarge": "O arquivo remoto é grande demais para abrir no editor ({{bytes}} bytes)"
+          "remoteFileTooLarge": "O arquivo remoto é grande demais para abrir no editor ({{bytes}} bytes)",
+          "notebookTooLarge": "Este notebook tem {{size}} MB, acima do limite de {{limit}} MB do Orca para notebooks. Limpe as saídas para abri-lo."
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "Falha ao baixar '{{value0}}'.",
