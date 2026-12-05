@@ -5,8 +5,8 @@ description: >-
   on-demand, disposable runtime (cloud sandbox, VM, SSH host, or local container)
   Orca creates fresh for each workspace. Use to stand up a new recipe end to end,
   fix an `environmentRecipes` entry in `orca.yaml`, scaffold provider lifecycle
-  scripts, or resolve an `orca vm recipe doctor` failure. Use `orca-cli` for
-  ordinary worktree and workspace creation with no recipe involved.
+  scripts, or resolve an `orca vm recipe doctor` failure. For creating a worktree
+  or workspace through Orca without a recipe, use `orca-cli`.
 ---
 
 # Per-Workspace Environments
