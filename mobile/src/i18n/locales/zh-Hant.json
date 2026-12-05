@@ -5841,7 +5841,24 @@
       "done": "完成",
       "noMatchingRuns": "沒有符合的執行",
       "needsNewerOrca": "需要更新才能在這裡執行自動化",
-      "agentVerificationNeedsNewerOrca": "檢查此專案的代理程式需要更新的版本。"
+      "agentVerificationNeedsNewerOrca": "檢查此專案的代理程式需要更新的版本。",
+      "runSession": {
+        "never": "從不",
+        "idleTimer": "閒置 {{elapsed}} / {{limit}}",
+        "waitingTimer": "等待你 {{elapsed}} / {{limit}}",
+        "idleElapsed": "閒置 {{elapsed}}",
+        "waitingElapsed": "等待你 {{elapsed}}",
+        "interactive": "保持開啟：你曾在其中輸入",
+        "closedNextRun": "下一次執行開始時已關閉工作階段",
+        "closedWaiting": "等待你逾時後已關閉工作階段",
+        "closedIdle": "閒置後已關閉工作階段",
+        "settingsDefault": "設定中的預設值",
+        "idlePolicy": "閒置：{{value}}",
+        "waitingPolicy": "等待你：{{value}}",
+        "keepsPrevious": "保留上一次執行的終端機或聊天",
+        "row": "工作階段",
+        "policyRow": "關閉執行工作階段"
+      }
     },
     "orphanIssues": {
       "hostReselection": "執行此自動化之前，請先編輯它並重新選擇主機。",

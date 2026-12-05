@@ -28,6 +28,8 @@ import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation } from './use-automation-runs'
 import { useFullAutomationRun } from './use-full-automation-run'
+import { mobileRunSessionText } from './run-session-copy'
+import { useNow } from '../hooks/use-now'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
@@ -64,6 +66,14 @@ export function AutomationRunDetails(props: {
   )
   const run = full.run
   const runError = automationRunErrorText(run, t)
+  const now = useNow(60_000)
+  // The history row carries session updates; the fetched full run is cached.
+  const sessionText = mobileRunSessionText(
+    (history.selected ?? props.run).session,
+    now,
+    t,
+    intlLocale
+  )
   const [opening, setOpening] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -202,6 +212,12 @@ export function AutomationRunDetails(props: {
             value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
           />
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
+          {sessionText ? (
+            <ListRow
+              title={t('automations.mobile.runSession.row', 'Session')}
+              value={sessionText}
+            />
+          ) : null}
           {workspace ? (
             <ListRow title={t('automations.mobile.workspace', 'Workspace')} value={workspace} />
           ) : null}

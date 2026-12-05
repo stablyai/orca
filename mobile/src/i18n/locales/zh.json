@@ -5830,7 +5830,24 @@
       "done": "完成",
       "noMatchingRuns": "没有匹配的运行记录",
       "needsNewerOrca": "在这里运行自动化需要此更新",
-      "agentVerificationNeedsNewerOrca": "检查此项目的智能体需要更新的版本。"
+      "agentVerificationNeedsNewerOrca": "检查此项目的智能体需要更新的版本。",
+      "runSession": {
+        "never": "从不",
+        "idleTimer": "空闲 {{elapsed}} / {{limit}}",
+        "waitingTimer": "等待你 {{elapsed}} / {{limit}}",
+        "idleElapsed": "空闲 {{elapsed}}",
+        "waitingElapsed": "等待你 {{elapsed}}",
+        "interactive": "保持打开：你在其中输入过",
+        "closedNextRun": "下一次运行开始时已关闭会话",
+        "closedWaiting": "等待你超时后已关闭会话",
+        "closedIdle": "空闲后已关闭会话",
+        "settingsDefault": "设置中的默认值",
+        "idlePolicy": "空闲：{{value}}",
+        "waitingPolicy": "等待你：{{value}}",
+        "keepsPrevious": "保留上一次运行的终端或聊天",
+        "row": "会话",
+        "policyRow": "关闭运行会话"
+      }
     },
     "orphanIssues": {
       "hostReselection": "运行此自动化之前，请先编辑它并重新选择主机",

@@ -1,4 +1,5 @@
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import type { AutomationRunSessionClose } from '../../../../../shared/automations/history/automation-run-session'
 import React from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectAgentLaunchRouteView } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -68,6 +69,8 @@ export type AutomationDraft = {
   baseBranch: string
   setupDecision?: Extract<SetupDecision, 'run' | 'skip'>
   reuseSession: boolean
+  /** Absent on a new automation: its runs follow the Settings defaults. */
+  runSessionClose?: AutomationRunSessionClose
   precheckCommand: string
   precheckTimeoutSeconds: string
   preset: AutomationSchedulePreset

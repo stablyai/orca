@@ -5,13 +5,17 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { AutomationRunSessionCloseSetting } from './AutomationRunSessionCloseSetting'
 
 export function AutomationsSettingsPane({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
+  hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
   const openAutomationsPage = useAppStore((state) => state.openAutomationsPage)
@@ -31,6 +35,39 @@ export function AutomationsSettingsPane({
               showAutomationsButton: settings.showAutomationsButton === false
             })
           }
+        />
+      </SettingsGroup>
+      <SettingsGroup
+        title={t('auto.components.settings.automations.runSessionsTitle', 'Run sessions')}
+        description={t(
+          'auto.components.settings.automations.runSessionsDescription',
+          'When a finished run’s terminal or chat closes, unless the automation sets its own times. Unless the automation keeps it, each new run also closes the previous run’s terminal or chat first, so a time longer than the gap between runs has no effect there. Run history keeps the output.'
+        )}
+      >
+        <AutomationRunSessionCloseSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+          settingKey="automationRunIdleCloseMinutes"
+          title={t('auto.components.settings.automations.idleCloseTitle', 'Close when idle for')}
+          description={t(
+            'auto.components.settings.automations.idleCloseDescription',
+            'The agent finished its turn and nothing is pending.'
+          )}
+        />
+        <AutomationRunSessionCloseSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+          settingKey="automationRunWaitingCloseMinutes"
+          title={t(
+            'auto.components.settings.automations.waitingCloseTitle',
+            'Close when waiting for you for'
+          )}
+          description={t(
+            'auto.components.settings.automations.waitingCloseDescription',
+            'The agent is blocked on you: a permission prompt or a question.'
+          )}
         />
       </SettingsGroup>
       <SettingsGroup

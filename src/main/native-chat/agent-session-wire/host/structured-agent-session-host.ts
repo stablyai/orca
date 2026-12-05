@@ -337,10 +337,10 @@ export class StructuredAgentSessionHost {
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
   private readonly idleCompaction = usageLimit.startIdleCompaction(this.mutationContext, this)
   readStatusSummary = this.clientDelivery.readStatusSummary
-  /** The usage-limit continue as the journal stands now, ahead of the next status publish. */
-  readUsageLimitContinue = async (id: string) =>
-    this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id))
+  readUsageLimitContinue = usageLimit.readState(this, this.clientDelivery.readUsageLimitCut)
   publishedWork = this.clientDelivery.readPublishedWork
+  /** Someone has the chat on screen now. */
+  sessionViewed = (id: string) => this.clientDelivery.subscribers.subscriberCount(id) > 0
 
   private collaborators = () => ({
     deps: this.deps,

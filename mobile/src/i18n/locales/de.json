@@ -5858,7 +5858,24 @@
       "done": "Fertig",
       "noMatchingRuns": "Keine passenden Ausführungen",
       "needsNewerOrca": "Erforderlich, um hier Automatisierungen auszuführen",
-      "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version."
+      "agentVerificationNeedsNewerOrca": "Das Prüfen der Agenten dieses Projekts erfordert eine neuere Version.",
+      "runSession": {
+        "never": "Nie",
+        "idleTimer": "Untätig {{elapsed}} / {{limit}}",
+        "waitingTimer": "Wartet auf dich {{elapsed}} / {{limit}}",
+        "idleElapsed": "Untätig {{elapsed}}",
+        "waitingElapsed": "Wartet auf dich {{elapsed}}",
+        "interactive": "Bleibt offen: du hast darin getippt",
+        "closedNextRun": "Sitzung beim Start des nächsten Laufs geschlossen",
+        "closedWaiting": "Sitzung nach Warten auf dich geschlossen",
+        "closedIdle": "Sitzung nach Untätigkeit geschlossen",
+        "settingsDefault": "Standard aus Einstellungen",
+        "idlePolicy": "Untätig: {{value}}",
+        "waitingPolicy": "Wartet auf dich: {{value}}",
+        "keepsPrevious": "behält das Terminal oder den Chat des vorherigen Laufs",
+        "row": "Sitzung",
+        "policyRow": "Laufsitzung schließen"
+      }
     },
     "orphanIssues": {
       "hostReselection": "Bearbeite diese Automatisierung und wähle ihren Host erneut aus, bevor du sie ausführst.",

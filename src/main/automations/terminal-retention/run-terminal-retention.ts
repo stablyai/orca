@@ -4,12 +4,17 @@ import {
   type AutomationRunStatus
 } from '../../../shared/automations/history/automation-run'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import {
+  applyRunSessionTimers,
+  closePreviousRunSessions,
+  type RunSessionCloseDeps
+} from './run-session-close'
 
-export const RUN_TERMINAL_GRACE_MS = 10 * 60_000
-export const RUN_TERMINALS_KEPT_PER_AUTOMATION = 3
-
-export type RunTerminalRetentionDeps = {
+export type RunTerminalRetentionDeps = Omit<RunSessionCloseDeps, 'now'> & {
   listRuns: () => readonly AutomationRun[]
+  /** A run's own chat, which runs on the same timers as a terminal. */
+  ownsRunChat: (run: AutomationRun) => boolean
   /** Used, viewed, or unknown-use terminals belong to the user and must stay open. */
   terminalClientUse: (run: AutomationRun) => 'used' | 'unused' | 'unknown'
   /** True only while the pane holds this run's PTY and it has not exited. */
@@ -33,86 +38,81 @@ export type RunTerminalRetentionDeps = {
 const STARTING: ReadonlySet<AutomationRunStatus> = new Set(['pending', 'dispatching'])
 
 export type RunTerminalRetention = {
+  /** Apply each live run session's idle and waiting timers. */
   sweep: () => Promise<void>
-  /** Release terminals before an update, bypassing grace and newest-run retention. */
+  /** Call inside the automation's lane, before its new run launches. */
+  closePreviousRuns: (automation: Automation, currentRunId: string) => Promise<number>
+  /** Release unused terminals before an update, bypassing the timers. */
   drain: () => Promise<number>
 }
 
+type RetentionMode = 'timers' | 'drain'
+
 export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunTerminalRetention {
   const now = deps.now ?? Date.now
-  // Grace starts when the terminal first becomes a candidate.
-  const firstSeenAt = new Map<string, number>()
+  const sessionDeps: RunSessionCloseDeps = { ...deps, now }
   let sweeping: Promise<void> | null = null
 
-  const forget = async (run: AutomationRun, keepPane = false): Promise<void> => {
-    await deps.forgetRunTerminal(run, keepPane)
-    firstSeenAt.delete(run.id)
-  }
-
-  const mayClose = async (run: AutomationRun, graceMs: number): Promise<boolean> => {
-    if (now() - (firstSeenAt.get(run.id) ?? now()) < graceMs) {
-      return false
-    }
-    if (deps.terminalClientUse(run) !== 'unused') {
-      return false
-    }
-    return run.status === 'completed' || (await deps.shellAloneAtPrompt(run))
-  }
-
-  const sweepAutomation = async (
-    automationId: string,
-    policy: { keep: number; graceMs: number }
-  ): Promise<number> => {
-    let releasedCount = 0
-    let kept = 0
+  /** Live, non-starting runs with their own pane or run chat, newest first; a reused pane counts
+   *  once, for its newest run. */
+  const liveRunsOf = async (automationId: string): Promise<AutomationRun[]> => {
     const ownedPaneKeys = new Set<string>()
+    const live: AutomationRun[] = []
     const runs = deps
       .listRuns()
       .filter(
-        (run): run is PanedRun =>
+        (run) =>
           run.automationId === automationId &&
-          Boolean(run.terminalPaneKey) &&
           // Slept panes must remain resumable after their PTY is released.
-          Boolean(run.terminalPtyId) &&
+          ((Boolean(run.terminalPaneKey) && Boolean(run.terminalPtyId)) || deps.ownsRunChat(run)) &&
           !STARTING.has(run.status)
       )
       .toSorted((a, b) => automationRunRecency(b) - automationRunRecency(a))
     for (const run of runs) {
-      if (!firstSeenAt.has(run.id)) {
-        firstSeenAt.set(run.id, now())
+      if (!deps.runTerminalAlive(run)) {
+        if (isFinalAutomationRunStatus(run.status)) {
+          // A slept pane stays resumable from its keys; a closed one leaves nothing to open.
+          await deps.forgetRunTerminal(run, deps.runPaneKept(run)).catch((error: unknown) => {
+            console.error('[automations] could not clear a closed run terminal:', error)
+          })
+        }
+        continue
       }
+      // The newest run controls a reused pane; older runs retain their links until it closes.
+      const key = run.terminalPaneKey ?? run.chatSessionId ?? run.id
+      if (!ownedPaneKeys.has(key)) {
+        ownedPaneKeys.add(key)
+        live.push(run)
+      }
+    }
+    return live
+  }
+
+  /** Before an update: release every unused terminal now, as before, without timers. */
+  const drainRun = async (run: AutomationRun): Promise<boolean> => {
+    // A run chat holds no process once its turn ends: its timers close it.
+    if (!run.terminalPaneKey || deps.terminalClientUse(run) !== 'unused') {
+      return false
+    }
+    if (run.status !== 'completed' && !(await deps.shellAloneAtPrompt(run))) {
+      return false
+    }
+    // Closing a completed run's own workspace would lose its resumable session.
+    if (run.status === 'completed' && deps.runOwnsWorkspace(run)) {
+      return deps.sleepRunWorkspace(run)
+    }
+    const closed = await deps.closeRunTerminal(run)
+    await deps.forgetRunTerminal(run)
+    return closed
+  }
+
+  const sweepAutomation = async (automationId: string, mode: RetentionMode): Promise<number> => {
+    let releasedCount = 0
+    for (const run of await liveRunsOf(automationId)) {
       try {
-        if (!deps.runTerminalAlive(run)) {
-          if (isFinalAutomationRunStatus(run.status)) {
-            // A slept pane stays resumable from its keys; a closed one leaves nothing to open.
-            await forget(run, deps.runPaneKept(run))
-          }
-          continue
-        }
-        // The newest run controls a reused pane; older runs retain their links until it closes.
-        if (ownedPaneKeys.has(run.terminalPaneKey)) {
-          continue
-        }
-        ownedPaneKeys.add(run.terminalPaneKey)
-        if (kept < policy.keep) {
-          kept += 1
-          continue
-        }
-        if (!(await mayClose(run, policy.graceMs))) {
-          continue
-        }
-        // Closing a completed run's own workspace would lose its resumable session.
-        if (run.status === 'completed' && deps.runOwnsWorkspace(run)) {
-          if (await deps.sleepRunWorkspace(run)) {
-            firstSeenAt.delete(run.id)
-            releasedCount += 1
-          }
-          continue
-        }
-        if (await deps.closeRunTerminal(run)) {
-          releasedCount += 1
-        }
-        await forget(run)
+        const released =
+          mode === 'drain' ? await drainRun(run) : await applyRunSessionTimers(sessionDeps, run)
+        releasedCount += released ? 1 : 0
       } catch (error) {
         console.error('[automations] could not close a run terminal:', error)
       }
@@ -120,21 +120,18 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     return releasedCount
   }
 
-  const sweepOnce = async (policy: { keep: number; graceMs: number }): Promise<number> => {
+  const sweepOnce = async (mode: RetentionMode): Promise<number> => {
     let releasedCount = 0
     for (const automationId of new Set(deps.listRuns().map((run) => run.automationId))) {
       releasedCount += await deps.inAutomationLane(automationId, () =>
-        sweepAutomation(automationId, policy)
+        sweepAutomation(automationId, mode)
       )
     }
     return releasedCount
   }
 
   const sweep = (): Promise<void> => {
-    sweeping ??= sweepOnce({
-      keep: RUN_TERMINALS_KEPT_PER_AUTOMATION,
-      graceMs: RUN_TERMINAL_GRACE_MS
-    })
+    sweeping ??= sweepOnce('timers')
       .then(() => {})
       .finally(() => {
         sweeping = null
@@ -145,10 +142,15 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
   const drain = async (): Promise<number> => {
     // Avoid closing a terminal twice during an active sweep.
     await sweeping?.catch(() => {})
-    return sweepOnce({ keep: 0, graceMs: 0 })
+    return sweepOnce('drain')
   }
 
-  return { sweep, drain }
-}
+  const closePreviousRuns = async (automation: Automation, currentRunId: string) =>
+    closePreviousRunSessions(
+      sessionDeps,
+      automation,
+      (await liveRunsOf(automation.id)).filter((run) => run.id !== currentRunId)
+    )
 
-type PanedRun = AutomationRun & { terminalPaneKey: string }
+  return { sweep, drain, closePreviousRuns }
+}

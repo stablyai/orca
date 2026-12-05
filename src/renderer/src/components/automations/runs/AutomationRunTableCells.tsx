@@ -8,6 +8,8 @@ import { formatAutomationCost } from './automation-usage-model'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { formatAutomationRunLabel } from './automation-run-identity-label'
 import type { AutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
+import type { AutomationRunSessionState } from '../../../../../shared/automations/history/automation-run-session'
+import { RunSessionStatus } from '../run-session/RunSessionStatus'
 
 // Run | Result | Workspace | Spend — shared by an automation's history and the Runs page.
 export const AUTOMATION_RUN_TABLE_GRID_CLASS = `grid ${LIST_TABLE_SPAN_TRACKS_CLASS} grid-cols-[minmax(9rem,1fr)_minmax(6rem,8.5rem)_minmax(8rem,1.2fr)_minmax(4rem,5rem)] gap-3`
@@ -62,14 +64,18 @@ export function AutomationRunIdentityCell({
 }
 
 export function AutomationRunResultCell({
-  status
+  status,
+  session
 }: {
   status: AutomationRunStatus
+  /** The run session's timer or why it closed, under the result. */
+  session?: AutomationRunSessionState
 }): React.JSX.Element {
   return (
-    <div className="flex min-w-0 justify-start">
+    <div className="flex min-w-0 flex-col items-start">
       {/* Shrink so a long translation truncates instead of overflowing into Workspace. */}
       <AutomationRunStatusLabel status={status} className="shrink" />
+      <RunSessionStatus session={session} className="mt-0.5 max-w-full" />
     </div>
   )
 }

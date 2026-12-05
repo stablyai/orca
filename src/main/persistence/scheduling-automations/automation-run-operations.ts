@@ -10,6 +10,7 @@ import {
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
+import { isSessionOnlyRunUpdate } from './automation-run-session-update'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -255,6 +256,7 @@ export function updateAutomationRun(
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }
       : {}),
+    ...(result.session ? { session: result.session } : {}),
     // Later updates (completion) keep the dispatch's note.
     ...(result.setupSkippedReason === 'setup-changed'
       ? {
@@ -279,7 +281,9 @@ export function updateAutomationRun(
       'automation-run-finished'
     )
   }
-  touchAutomation(operations.state, updated.automationId, now)
+  if (!isSessionOnlyRunUpdate(previous, updated)) {
+    touchAutomation(operations.state, updated.automationId, now)
+  }
   operations.flush()
   return updated
 }
