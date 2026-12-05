@@ -140,6 +140,29 @@ export function usePickedAgentModel(
   )
 }
 
+/** The name of the model a launch with this draft runs, the resolved default included; none when unknown. */
+export function agentLaunchSetupModelLabel(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft
+): string | undefined {
+  return agentLaunchSetupModel(agentLaunchSetupState(entry, draft), entry)
+}
+
+function agentLaunchSetupModel(
+  state: ReturnType<typeof agentLaunchSetupState>,
+  entry: AgentPickerEntry,
+  defaultModelLabel?: string
+): string | undefined {
+  return state.modelInArguments
+    ? undefined
+    : !state.currentModel
+      ? defaultModelLabel
+      : state.currentModel === TEXT_ACTION_DEFAULT_MODEL
+        ? entry.textGeneration?.defaultLabel
+        : (state.models.find((candidate) => candidate.id === state.currentModel)?.label ??
+          agentLaunchModelLabel(entry, state.currentModel))
+}
+
 /** "Opus 5.5 · Med · Fast": the model, level and speed a launch with this draft uses. */
 export function agentLaunchSetupSummary(
   entry: AgentPickerEntry,
@@ -164,14 +187,7 @@ export function agentLaunchSetupSummary(
       : entry,
     draft
   )
-  const model = state.modelInArguments
-    ? undefined
-    : !state.currentModel
-      ? defaultModelLabel
-      : state.currentModel === TEXT_ACTION_DEFAULT_MODEL
-        ? entry.textGeneration?.defaultLabel
-        : (state.models.find((candidate) => candidate.id === state.currentModel)?.label ??
-          agentLaunchModelLabel(entry, state.currentModel))
+  const model = agentLaunchSetupModel(state, entry, defaultModelLabel)
   const level = state.optionRows.find(
     (row) => row.category === 'thought_level' && row.kind.type === 'select'
   )

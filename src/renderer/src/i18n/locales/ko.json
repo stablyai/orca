@@ -28108,11 +28108,9 @@
     },
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다.",
-      "kept": "유지됨: 소울, 메모리, 자동화, 커넥터",
-      "notKept": "유지되지 않음: 현재 대화",
-      "threads": "이미 Orca 채팅이 있는 Slack 스레드는 그 채팅의 에이전트를 유지합니다",
-      "action": "{{agent}}(으)로 전환"
+      "titleWithModel": "{{name}}을(를) {{agent}} · {{model}}(으)로 전환할까요?",
+      "body": "홈 채팅은 새로 시작됩니다. 메모리는 유지됩니다.",
+      "switch": "전환"
     },
     "avatar": {
       "intake": {

@@ -27664,11 +27664,9 @@
     },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "description": "{{name}} 的 Home Chat 將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。",
-      "kept": "保留：靈魂、記憶、自動化、連接器",
-      "notKept": "不保留：目前的對話",
-      "threads": "已有 Orca 聊天的 Slack 討論串會繼續使用該聊天的代理程式",
-      "action": "切換到 {{agent}}"
+      "titleWithModel": "要將 {{name}} 切換到 {{agent}} · {{model}} 嗎？",
+      "body": "Home Chat 會重新開始，記憶會保留。",
+      "switch": "切換"
     },
     "avatar": {
       "intake": {

@@ -32,7 +32,8 @@ import { useBotSettingsModel } from './use-bot-settings-model'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
-/** Agent and model: the picker, under its label at any width; switching agents asks first. */
+/** Agent and model: the picker, under its label at any width; another agent's tab only shows its
+ *  models, and picking one asks before switching. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
@@ -40,7 +41,10 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
   // The permission has its own subpage; the picker sets the agent and what it runs on.
-  const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
+  const setAgentSetup = async (
+    { agent, launch }: BotAgentSetup,
+    modelLabel: string | undefined
+  ): Promise<void> => {
     if (agent === bot.agent) {
       if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
         await update({ launch: launch ?? null })
@@ -48,7 +52,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
       return
     }
     if (
-      !(await confirmAgentSwitch(bot, agent)) ||
+      !(await confirmAgentSwitch(bot, agent, modelLabel)) ||
       !(await update({ agent, launch: launch ?? null }))
     ) {
       return
@@ -75,7 +79,8 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
-          onChange={(setup) => void setAgentSetup(setup)}
+          browseAgentTabs
+          onChange={(setup, _permissionPicked, modelLabel) => void setAgentSetup(setup, modelLabel)}
         />
       </div>
     </SettingsInsetGroup>
