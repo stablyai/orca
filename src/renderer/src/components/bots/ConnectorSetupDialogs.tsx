@@ -40,7 +40,7 @@ export function useConnectorSetup(bot: Bot): {
   start: (connector: BotConnectorId, options?: { workspace?: string }) => void
   dialogs: React.JSX.Element
 } {
-  const [setupOpen, setSetupOpen] = useState<'linear' | 'google' | 'google-accounts' | null>(null)
+  const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
   const openSlackSetup = useOwnedSlackSetup(bot)
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
