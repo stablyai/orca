@@ -91,6 +91,8 @@ export type PluginApprovalRequest = {
   source?: PluginInstallSourceInfo
   /** Update: what it asks for beyond the running version. */
   update?: PluginApprovalUpdateInfo
+  /** Set when the install already landed and only this approval is still owed. */
+  installed?: { version: string }
 }
 
 export type PluginApprovalUpdateInfo = {
@@ -206,7 +208,7 @@ export function buildPluginApprovalRequest(
   }
 }
 
-function updateLines(update: PluginApprovalUpdateInfo, version: string): string[] {
+export function updateLines(update: PluginApprovalUpdateInfo, version: string): string[] {
   const lines: string[] = []
   const growth = update.growth
   if (growth) {
@@ -229,12 +231,22 @@ function updateLines(update: PluginApprovalUpdateInfo, version: string): string[
   return lines
 }
 
+/** The reason an approval is owed after the write: the approved version's approval did not carry over. */
+export function approvalCarryOverWhy(approvedVersion: string): string {
+  return `Orca could not carry the approval for ${approvedVersion} over to this version, so it needs approval again.`
+}
+
 /** One message for humans; agents read `data` instead. */
 export function formatPluginApprovalMessage(request: PluginApprovalRequest, stale = false): string {
   const lead = stale
     ? `That fingerprint does not match what ${request.pluginKey} would get now: the plugin changed since it was shown, or the fingerprint is for something else. Review the current grants.`
     : `${request.pluginKey} ${request.version} needs approval before it can run.`
   const lines = [
+    ...(request.installed
+      ? [
+          `${request.pluginKey} ${request.installed.version} is installed, but its approval is still pending.`
+        ]
+      : []),
     lead,
     `Approving ${request.name} (${request.pluginKey} ${request.version}${request.isDev ? ', development folder' : ''}) grants:`,
     `- ${request.grants.executionDescription}`,

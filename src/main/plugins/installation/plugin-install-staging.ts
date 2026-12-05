@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs'
 import { mkdir, realpath, rm } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
+import { pathExists } from './plugin-path-exists'
 import {
   PLUGIN_MANIFEST_FILENAME,
   parseHostPluginManifest,
@@ -24,7 +24,7 @@ import type {
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
-import { publishPluginInstall } from './plugin-install-publication'
+import { discardUnpublishedPluginVersion, publishPluginInstall } from './plugin-install-publication'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
@@ -150,8 +150,8 @@ export async function installStagedPluginTree(input: {
   blockedPluginReason?: (pluginKey: string) => string | null
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
-  /** Runs inside the install lock only after all validation succeeds, right before publication. */
-  beforePublish?: () => Promise<void>
+  /** Runs the publish step; `manifest` is the staged manifest the bytes were validated as. */
+  withPublication?: (publish: () => Promise<void>, manifest: PluginManifest) => Promise<void>
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
@@ -195,14 +195,15 @@ export async function installStagedPluginTree(input: {
   const pluginKey = sourceInspection.pluginKey
   const pluginDir = join(input.pluginsDir, pluginKey)
   const versionDir = join(pluginDir, sourceInspection.contentHash)
-  if (existsSync(versionDir) && input.repairCorruptedVersion) {
+  if ((await pathExists(versionDir)) && input.repairCorruptedVersion) {
     const existingHash = await hashPluginTree(versionDir)
     if (!existingHash.ok || existingHash.hash !== sourceInspection.contentHash) {
       // Release-index-verified bundled bytes can repair damaged immutable installs.
       await rm(versionDir, { recursive: true, force: true })
     }
   }
-  if (!existsSync(versionDir)) {
+  let createdVersion = false
+  if (!(await pathExists(versionDir))) {
     const stagedVersionDir = `${versionDir}.staging`
     try {
       await rm(stagedVersionDir, { recursive: true, force: true })
@@ -241,6 +242,7 @@ export async function installStagedPluginTree(input: {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
       await renameWithWindowsRetry(stagedVersionDir, versionDir)
+      createdVersion = true
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     } finally {
@@ -274,27 +276,36 @@ export async function installStagedPluginTree(input: {
     }
   }
   const consentFingerprint = fingerprintPluginConsent(manifest, sourceInspection.contentHash)
-  const entry: PluginLockEntry = {
-    pluginKey,
-    version: manifest.version,
-    source: input.source,
-    ...(input.source.kind === 'marketplace' &&
-    !input.release?.sourceUnavailable &&
-    input.release?.repository
-      ? { authorRepository: input.release.repository }
-      : {}),
-    resolvedCommit: input.resolvedCommit,
-    contentHash: sourceInspection.contentHash,
-    consentFingerprint,
-    // Why kept on update: install order decides which plugin replaces a built-in action.
-    installedAt:
-      (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[pluginKey]
-        ?.installedAt ?? Date.now()
-  }
   try {
-    await input.beforePublish?.()
-    await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
+    const entry: PluginLockEntry = {
+      pluginKey,
+      version: manifest.version,
+      source: input.source,
+      ...(input.source.kind === 'marketplace' &&
+      !input.release?.sourceUnavailable &&
+      input.release?.repository
+        ? { authorRepository: input.release.repository }
+        : {}),
+      resolvedCommit: input.resolvedCommit,
+      contentHash: sourceInspection.contentHash,
+      consentFingerprint,
+      // Why kept on update: install order decides which plugin replaces a built-in action.
+      installedAt:
+        (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[pluginKey]
+          ?.installedAt ?? Date.now()
+    }
+    const stagedManifest = manifest
+    const { withPublication } = input
+    await publishPluginInstall({
+      pluginsDir: input.pluginsDir,
+      pluginDir,
+      entry,
+      withPublication: withPublication
+        ? (publish) => withPublication(publish, stagedManifest)
+        : undefined
+    })
   } catch (error) {
+    await discardUnpublishedPluginVersion(pluginDir, sourceInspection.contentHash, createdVersion)
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
   return {

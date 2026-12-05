@@ -4,16 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   PLUGIN_MANIFEST_FILENAME,
-  isQualifiedPluginKey,
-  type PluginManifest
+  isQualifiedPluginKey
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   isAllowedPluginGitUrl,
-  PLUGIN_COMMIT_PATTERN,
-  pluginInstallSourceSchema,
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { serializePluginMutation } from './plugin-mutation-queue'
 import {
@@ -31,7 +27,6 @@ import {
   localPluginPublisher
 } from '../../../shared/plugins/installation/plugin-publisher-derivation'
 import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
 import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 
 export type { PluginInstallResult } from './plugin-install-staging'
@@ -158,96 +153,7 @@ export async function installPluginFromGit(input: {
   })
 }
 
-export async function installPluginFromMarketplace(input: {
-  pluginsDir: string
-  hostVersion: string
-  expectedPluginKey: string
-  expectedResolvedCommit: string
-  marketplace: { url: string; ref: string; resolvedCommit: string }
-  /** Every configured catalog, so the takeover guard resolves the install's own catalog. */
-  registeredCatalogs: RegisteredCatalogs
-  plugin: { url: string; ref: string; path?: string }
-  release?: PluginCatalogRelease
-  blockedPluginReason?: (pluginKey: string) => string | null
-  manifestError?: (manifest: PluginManifest) => string | null
-  /** Only replace an install from this marketplace; set by auto-update so Remove wins a race. */
-  requireInstalled?: boolean
-  requireMissing?: boolean
-  expectedInstalledContentHash?: string
-  /**
-   * Runs inside the serialized install queue only after guards/checkout/validation pass, before
-   * publish. Must not wait on the plugin service queue: an uninstall holds it while waiting here.
-   */
-  beforePublish?: (priorEntry: PluginLockEntry | null) => Promise<void>
-}): Promise<PluginInstallResult> {
-  const source = pluginInstallSourceSchema.parse({
-    kind: 'marketplace',
-    marketplace: input.marketplace,
-    plugin: input.plugin
-  })
-  if (!isQualifiedPluginKey(input.expectedPluginKey)) {
-    return { ok: false, error: 'invalid marketplace plugin identity' }
-  }
-  if (!PLUGIN_COMMIT_PATTERN.test(input.expectedResolvedCommit)) {
-    return { ok: false, error: 'invalid previewed plugin commit' }
-  }
-  const { beforePublish } = input
-  return serializePluginMutation(input.pluginsDir, async () => {
-    const entry = (await readPluginLockfile(input.pluginsDir)).plugins[input.expectedPluginKey]
-    if (input.requireMissing && entry) {
-      return { ok: false, error: 'plugin is already installed' }
-    }
-    if (
-      input.expectedInstalledContentHash &&
-      input.expectedInstalledContentHash !== entry?.contentHash
-    ) {
-      return { ok: false, error: 'plugin changed before its required release installed' }
-    }
-    // Why only the kind: the takeover guard below admits nothing but the install's own catalog.
-    if (input.requireInstalled && entry?.source.kind !== 'marketplace') {
-      return { ok: false, error: 'plugin was removed before its update installed' }
-    }
-    // Why: a second catalog listing the same id must never take over an install silently.
-    const takeoverError = pluginCatalogTakeoverError(
-      input.expectedPluginKey,
-      entry?.source,
-      input.marketplace,
-      input.registeredCatalogs
-    )
-    if (takeoverError) {
-      return { ok: false, error: takeoverError }
-    }
-    const stagingDir = await mkdtemp(join(tmpdir(), 'orca-plugin-marketplace-install-'))
-    try {
-      const resolvedCommit = await checkoutPluginGitSource({
-        url: input.plugin.url,
-        ref: input.release?.commit ?? input.plugin.ref,
-        ...(input.plugin.path ? { path: input.plugin.path } : {}),
-        destination: stagingDir,
-        workingDirectory: tmpdir()
-      })
-      if (resolvedCommit !== input.expectedResolvedCommit) {
-        return { ok: false, error: 'plugin source changed after preview; review the update again' }
-      }
-      return await installStagedPluginTree({
-        pluginsDir: input.pluginsDir,
-        stagingDir,
-        hostVersion: input.hostVersion,
-        source,
-        resolvedCommit,
-        identity: { pluginKey: input.expectedPluginKey },
-        ...(input.release ? { release: input.release } : {}),
-        blockedPluginReason: input.blockedPluginReason,
-        manifestError: input.manifestError,
-        ...(beforePublish ? { beforePublish: () => beforePublish(entry ?? null) } : {})
-      })
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
-    } finally {
-      await rm(stagingDir, { recursive: true, force: true })
-    }
-  })
-}
+export { installPluginFromMarketplace } from './plugin-install-marketplace'
 
 /** Rollback restores prior content identity; enablement still requires consent for those exact bytes. */
 export async function rollbackInstalledPlugin(input: {

@@ -1,19 +1,17 @@
 import {
   buildPluginApprovalRequest,
   pluginNeedsCliApproval,
+  approvalCarryOverWhy,
+  PLUGIN_APPROVAL_STALE_CODE,
+  PLUGIN_INSTALL_FAILED_CODE,
   PluginApprovalRequiredError,
   PluginCliError,
   type PluginApprovalUpdateInfo
 } from '../../../shared/plugins/approval/plugin-cli-approval'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import { pluginUpdateGrowsAccess } from '../../../shared/plugins/approval/plugin-update-access-growth'
-import {
-  isSamePluginSource,
-  pluginSourceLabel
-} from '../../../shared/plugins/catalog/plugin-marketplace'
 import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
 import type { PluginInstallSourceInfo } from '../../../shared/plugins/installation/plugin-install-source-info'
-import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { PluginPolicySource } from '../activation/plugin-activation-policy'
 import {
@@ -23,12 +21,17 @@ import {
 } from '../catalog/plugin-update-approval'
 import { catalogInstallCandidate, type PluginCliCatalogs } from './plugin-cli-catalog-candidates'
 import {
+  installedRecordOf,
+  pluginInstallMove,
+  recordDiffersFromRequest,
+  recordedSourceInfo
+} from './plugin-cli-install-identity'
+import {
   gitInstallCandidate,
   installFailed,
   localInstallCandidate,
   type PluginCliCandidateHost,
-  type PluginCliInstallCandidate,
-  type PluginInstallLocation
+  type PluginCliInstallCandidate
 } from './plugin-cli-install-candidates'
 import {
   approvePluginFromCli,
@@ -67,7 +70,10 @@ export type PluginCliInstallOutcome = {
   contentHash: string
   resolvedCommit: string | null
   approval: PluginCliInstallApproval
+  /** The source the installed bytes came from, as the durable record names it. */
   source: PluginInstallSourceInfo
+  /** Set only when the record kept bytes from another repository or commit than the request named. */
+  requestedSource?: PluginInstallSourceInfo
 }
 
 export function candidateHost(deps: PluginCliInstallDeps): PluginCliCandidateHost {
@@ -126,37 +132,45 @@ async function candidateFor(
   }
 }
 
-function locationOf(source: PluginInstallSource): PluginInstallLocation | null {
-  switch (source.kind) {
-    case 'marketplace':
-      return { kind: 'repository', ...source.plugin }
-    case 'git':
-      return { kind: 'repository', url: source.url }
-    case 'local-path':
-      return { kind: 'folder', path: source.path }
-    case 'bundled':
-      return null
+/**
+ * A failure after the candidate's bytes landed still says so: the error names the installed version
+ * instead of reading as "nothing was installed". Read from the lockfile, not from the thrown error.
+ * An approval still owed after the write keeps its approval error, marked as installed from its source.
+ */
+async function afterInstallFailure(
+  deps: PluginCliInstallDeps,
+  candidate: PluginCliInstallCandidate,
+  approvedVersion: string | null,
+  error: unknown
+): Promise<unknown> {
+  const lockfile = await deps.catalogs.installer.readInstallLockfile().catch(() => null)
+  const entry = installedRecordOf(lockfile, candidate)
+  if (!entry) {
+    return error
   }
-}
-
-function locationLabel(location: PluginInstallLocation | null): string {
-  if (!location) {
-    return 'Orca (bundled)'
+  if (error instanceof PluginApprovalRequiredError) {
+    return new PluginApprovalRequiredError(
+      {
+        ...error.data,
+        installed: { version: entry.version },
+        source: candidate.source,
+        // Why: the only approval still owed after the write is one the approved version could not carry over.
+        ...(approvedVersion ? { why: approvalCarryOverWhy(approvedVersion) } : {})
+      },
+      error.code === PLUGIN_APPROVAL_STALE_CODE
+    )
   }
-  return location.kind === 'folder' ? location.path : pluginSourceLabel(location)
-}
-
-/** The repository or folder an install moves from, or null when it stays put. */
-export function pluginInstallMove(
-  previous: PluginInstallSource,
-  next: PluginInstallLocation
-): { from: string; to: string } | null {
-  const before = locationOf(previous)
-  const same =
-    before?.kind === 'repository' && next.kind === 'repository'
-      ? isSamePluginSource(before, next)
-      : before?.kind === 'folder' && next.kind === 'folder' && before.path === next.path
-  return same ? null : { from: locationLabel(before), to: locationLabel(next) }
+  const reason = error instanceof Error ? error.message : String(error)
+  return new PluginCliError(
+    PLUGIN_INSTALL_FAILED_CODE,
+    `${candidate.pluginKey} ${entry.version} is installed, but finishing the install failed: ${reason}`,
+    {
+      pluginKey: candidate.pluginKey,
+      version: entry.version,
+      installed: true,
+      nextSteps: ['Run `orca plugin list` to see what is installed and enabled now.']
+    }
+  )
 }
 
 /**
@@ -207,12 +221,15 @@ export async function settlePluginCliCandidate(
       throw new PluginApprovalRequiredError(request, approvalFingerprint !== undefined)
     }
   }
+  // Why: the bytes may land before a later step fails; the error must then say they are installed.
   const outcome = await installCatalogReleaseWithApproval({
     pluginKey,
     pluginService: service,
     install: candidate.install,
     approve: (key, reviewedFingerprint) =>
       applyConsent({ pluginKey: key, reviewedFingerprint, decision: 'approve' })
+  }).catch(async (error: unknown) => {
+    throw await afterInstallFailure(deps, candidate, predecessor?.manifest.version ?? null, error)
   })
   if (!outcome.ok) {
     throw installFailed(`Could not install ${pluginKey}: ${outcome.error}`, { pluginKey })
@@ -229,15 +246,31 @@ export async function settlePluginCliCandidate(
             approvalFingerprint: needsFlag ? approvalFingerprint : undefined,
             action,
             caller: deps.caller
+          }).catch(async (error: unknown) => {
+            throw await afterInstallFailure(
+              deps,
+              candidate,
+              predecessor?.manifest.version ?? null,
+              error
+            )
           })
+  // Why: identical bytes keep the record they were first published under, so the report names that source.
+  const record = (await deps.catalogs.installer.readInstallLockfile().catch(() => null))?.plugins[
+    pluginKey
+  ]
+  const kept =
+    record?.contentHash === outcome.contentHash && recordDiffersFromRequest(record, candidate)
+      ? record
+      : null
   return {
     pluginKey,
     version: outcome.version,
     previousVersion: previous?.version ?? null,
     contentHash: outcome.contentHash,
-    resolvedCommit: outcome.resolvedCommit,
+    resolvedCommit: kept ? kept.resolvedCommit : outcome.resolvedCommit,
     approval,
-    source: candidate.source
+    source: kept ? recordedSourceInfo(kept) : candidate.source,
+    ...(kept ? { requestedSource: candidate.source } : {})
   }
 }
 
