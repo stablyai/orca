@@ -13,6 +13,7 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
@@ -23,6 +24,8 @@ import { mobileNativeChatBotCardRow } from '../bot-cards/mobile-native-chat-bot-
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { MobileNativeChatPullRequestEventLine } from './MobileNativeChatPullRequestEventLine'
+import { MobileNativeChatBrowserCompletionRow } from './MobileNativeChatBrowserCompletionRow'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
@@ -35,12 +38,11 @@ import {
   nativeChatAskRunBlocks,
   nativeChatAskRunSubject
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { MobileNativeChatBackgroundTaskRun } from './MobileNativeChatBackgroundTaskRun'
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { ToolRun } from '../tool-results/MobileNativeChatToolRun'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { MobileNativeChatMessageProps } from './mobile-native-chat-message-props'
 import { stylesSheet } from './mobile-native-chat-message-styles'
 import { MobileNativeChatAgentMessageCard } from '../agent-messages/MobileNativeChatAgentMessageCard'
 import { mobileAutomationRow } from '../MobileAutomationSavedRow'
@@ -83,46 +85,7 @@ function MobileNativeChatMessageImpl({
   userMessageOpen,
   onToggleUserMessage,
   withoutMeta
-}: {
-  message: Chat.NativeChatMessage
-  // Stable placement key survives older messages joining a folded row.
-  rowKey?: string
-  runOwner?: string
-  // Only the newest live assistant row can still grow.
-  mayStillGrow?: boolean
-  // Compare plan updates against the prior write, not an empty checklist.
-  previousTodoWrite?: Chat.NativeChatToolCallBlock
-  previousUpdatePlan?: Chat.NativeChatToolCallBlock
-  fontScale?: number
-  turnStatus?: NativeChatTurnStatus | null
-  turnStatusAbove?: boolean
-  turnExpanded?: boolean
-  turnKey?: string
-  /** The chat may rewind to this row, by desktop's `nativeChatRowOffersRewind`. */
-  rewindable?: true
-  onToggleTurn?: (turnKey: string) => void
-  activeTurnIsWorking?: boolean
-  trailingRun?: boolean
-  // The run’s first row draws all members; later members render no duplicate activity.
-  workRun?: readonly Chat.NativeChatMessage[]
-  joinsWorkRun?: boolean
-  foldedAway?: boolean
-  openReasoning?: ReadonlySet<string>
-  structuredActivityUi?: boolean
-  // Hide the reasoning row while the live activity line discloses the same block.
-  reasoningIsLive?: boolean
-  reasoningExpanded?: boolean
-  onToggleReasoning?: (key: string) => void
-  unsentNotice?: string
-  /** The unsent notice is one only a newer Orca on the chat's computer fixes: its Update shows. */
-  unsentHostUpdate?: boolean
-  receipt?: NativeChatResolvedPrompt
-  awaiting?: boolean
-  userMessageOpen?: boolean
-  onToggleUserMessage?: (messageId: string) => void
-  /** A group room draws one time line per turn; otherwise the time line always shows, so the row never shifts when copy appears. */
-  withoutMeta?: true
-}): React.JSX.Element {
+}: MobileNativeChatMessageProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
@@ -155,6 +118,13 @@ function MobileNativeChatMessageImpl({
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
   const isSystem = message.role === 'system'
+  const [firstProse] = drawnProse
+  const browserCompletion =
+    isSystem &&
+    firstProse?.type === 'text' &&
+    firstProse.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION
+      ? firstProse
+      : undefined
   const pullRequestEvent = isSystem
     ? drawnProse.find(
         (block): block is Chat.NativeChatTextBlock =>
@@ -194,6 +164,7 @@ function MobileNativeChatMessageImpl({
       workedSeconds={turnStatus.workedSeconds}
       verdict={turnStatus.verdict}
       expanded={turnExpanded ?? false}
+      fontScale={fontScale}
       onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
     />
   ) : null
@@ -223,8 +194,12 @@ function MobileNativeChatMessageImpl({
     return automationRow
   }
   const botItemRow = receipt ? null : mobileNativeChatBotItemRow(message, rowId, fontScale)
-  // Keep answered receipts visible even when their tool run folds away; a provider turn mark draws only its bar.
-  const barOnly = joinsWorkRun || (foldedAway && !receipt) || isNativeChatProviderTurnStart(message)
+  // Keep answered receipts visible even when their tool run folds away; turn marks draw only their bar.
+  const barOnly =
+    joinsWorkRun ||
+    (foldedAway && !receipt) ||
+    isNativeChatProviderTurnStart(message) ||
+    isAgentSessionReplyBoundary(message)
   if (barOnly || botItemRow) {
     return withStatus(barOnly ? null : botItemRow)
   }
@@ -327,6 +302,12 @@ function MobileNativeChatMessageImpl({
                   timestamp={message.timestamp}
                   fontScale={fontScale}
                   onLongPress={onLongPress}
+                />
+              ) : browserCompletion ? (
+                <MobileNativeChatBrowserCompletionRow
+                  title={browserCompletion.text}
+                  timestamp={message.timestamp}
+                  fontScale={fontScale}
                 />
               ) : isSystem ? (
                 <MobileNativeChatNoticeRow

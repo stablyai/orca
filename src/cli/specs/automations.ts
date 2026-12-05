@@ -15,13 +15,8 @@ const AUTOMATION_TARGET_FLAGS = [
 ]
 const AUTOMATION_SCHEDULE_FLAGS = ['trigger', 'schedule', 'time', 'day', 'timezone']
 const AUTOMATION_PRECHECK_FLAGS = ['precheck', 'precheck-timeout']
-const AUTOMATION_STATE_FLAGS = [
-  'enabled',
-  'disabled',
-  'missed-run-grace-minutes',
-  'reuse-session',
-  'fresh-session'
-]
+const AUTOMATION_STATE_SWITCHES = ['enabled', 'disabled', 'reuse-session', 'fresh-session']
+const AUTOMATION_STATE_FLAGS = [...AUTOMATION_STATE_SWITCHES, 'missed-run-grace-minutes']
 
 export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -82,8 +77,8 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'Use --on "<source>.<event> [in=<place>,<place>] [subject=<one>] [contains="<text>"] [from=<people>] [except=<people>]" (repeatable, bots only) to start a run each time the event happens, whoever does it (from= narrows it to some people, by @name or id, and except= leaves some out; project= keeps a Linear rule to issues in those projects; on=mine keeps a slack.reaction to reactions on your own messages); it takes the place of --trigger, and both together are refused (make two automations for a schedule and events). `orca automations trigger-options` lists the events, and `orca bot connectors` the bot\'s workspaces and teams as refs for in=.',
       "Use --agent <agent> [--model <id>] [--effort <level>] (bots only, with --runs-in new) to run a bot's automation on another agent or model than the bot's own; it keeps the bot's folder, memory, connectors and results. Use it instead of a project automation when a bot's job needs another model. Without --agent, --model and --effort apply to the bot's current agent.",
       'Use --item <n> (bots only) to link the automation to your item n, so the item shows what will wake you for it.',
-      "Use --once (bots only) for a wait: it runs a single time, on the first matching --on event, and is then deleted. Add --by <ISO time> to also run it at that time if no event came first; the run's prompt then says the deadline came. Without --by it runs only if the event happens, and ends unrun after 30 days. A wait runs in the chat that made it (or the bot's Chat if made elsewhere, or if that chat is closed when it fires) and reports there unless --runs-in says otherwise; one made answering a Slack thread answers in that thread. --results-to channel:<channel> or linear:<issue> adds a copy of the result there; none adds none and doesn't stop that thread answer; thread (with --runs-in new) answers in the event's thread, running in the chat that owns it when one is open. With --by and no --on it is a one-time reminder.",
-      'Use --extra-agent-args="--model opus --effort high" to add arguments after the host\'s default agent Arguments on each fresh run. Only model, effort, and a few safe options are accepted (Antigravity, Claude, Codex, CodeBuddy, Cursor, Grok, OMP, Pi); extras cannot be combined with --reuse-session. On edit, --extra-agent-args= clears them.'
+      "Use --once (bots only) for a wait: it runs a single time, on the first matching --on event, and is then deleted. Add --by <ISO time> to also run it at that time if no event came first; the run's prompt then says the deadline came. Without --by it runs only if the event happens, and ends unrun after 30 days. With --runs-in chat or no run target, a wait runs in the chat that made it (or the bot's Chat if made elsewhere, or if that chat is closed when it fires) and reports there. A wait made answering a Slack thread answers in that thread. --results-to channel:<channel> or linear:<issue> adds a copy of the result there; none adds none and doesn't stop that thread answer; thread (with --runs-in new) answers in the event's thread, running in the chat that owns it when one is open. With --by and no --on it is a one-time reminder.",
+      'Use --extra-agent-args="--model opus --effort high" to add arguments after the host\'s default agent Arguments on each fresh run. Only model, effort, and a few safe options are accepted (Antigravity, Claude, Codex, CodeBuddy, Copilot, Cursor, Grok, OMP, Pi); extras cannot be combined with --reuse-session. On edit, --extra-agent-args= clears them.'
     ],
     examples: [
       'orca automations create --name "Daily review" --trigger daily --prompt "Review open changes" --provider codex',
@@ -120,6 +115,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       "One --once wait (see `orca automations create --help`) on github.ci_finished (ci_passed and ci_failed where the bot's Orca Cloud doesn't send it yet), pr_conflicted, pr_merged, pr_closed, review, review_comment and comment for that pull request. It runs once, on the first of them, and is then deleted; to keep watching, run watch-pr again.",
       'It also runs at its deadline if nothing came first: 2 hours after it is made, unless --by <ISO time> or --for <length> (45m, 2h, 1h30m, up to a year) says otherwise. That run is told the deadline came, and to read the pull request fresh before acting.',
+      "With --runs-in chat or no run target, the wait stays in the bot chat that made it and falls back to the bot's Home Chat if needed.",
       'The name defaults to "PR <owner/repo#n>". Without --prompt, the run reads the pull request and says what it needs next.'
     ],
     examples: [
@@ -152,6 +148,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       ...AUTOMATION_SCHEDULE_FLAGS,
       ...AUTOMATION_STATE_FLAGS
     ],
+    booleanFlags: ['once', ...AUTOMATION_STATE_SWITCHES],
     positionalArgs: ['id'],
     repeatableFlags: ['on'],
     notes: [
@@ -208,6 +205,18 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'orca automations run 497bafa9-5a97-4f85-9e48-2b211b8f31fa',
       'orca automations run --id 497bafa9-5a97-4f85-9e48-2b211b8f31fa --json'
     ]
+  },
+  {
+    path: ['automations', 'cancel-run'],
+    summary: 'Cancel an automation run Orca still shows as running',
+    usage: 'orca automations cancel-run <automation-id> --run <run-id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'run'],
+    positionalArgs: ['id'],
+    notes: [
+      'Marks a started (dispatched) run as failed so it no longer counts as running, for example one an Orca restart left stuck. A run still starting is refused until it has started. It does not stop an agent that is still working; close its chat or terminal for that.',
+      'A run that already finished is left as it is.'
+    ],
+    examples: ['orca automations cancel-run 2f9e... --run 8c1d... --json']
   },
   {
     path: ['automations', 'runs'],

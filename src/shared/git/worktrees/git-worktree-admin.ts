@@ -10,7 +10,11 @@ import {
 } from '../metadata/git-common-directory'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from '../metadata/git-metadata-path'
 import { mapWithConcurrency } from '../../concurrency/map-with-concurrency'
-import { foldWslUncPathCaseInsensitiveParts } from '../../file-access/wsl-paths'
+import {
+  foldWslUncPathCaseInsensitiveParts,
+  parseWslUncPath,
+  toWindowsWslDrivePath
+} from '../../file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../worktree/types'
 
 const ADMIN_READ_CONCURRENCY = 8
@@ -21,11 +25,17 @@ type WorktreeAdminDirectory = {
   isMain?: true
 }
 
-function hostPathKey(value: string): string {
-  const normalized = path.resolve(value)
+function hostPathLib(platform: NodeJS.Platform = process.platform) {
+  return platform === 'win32' ? path.win32 : path.posix
+}
+
+function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
+  const unc = parseWslUncPath(value)
+  const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
+  const normalized = hostPathLib(platform).resolve(drive ?? value)
   return (
     foldWslUncPathCaseInsensitiveParts(normalized) ??
-    (process.platform === 'win32' ? normalized.toLowerCase() : normalized)
+    (platform === 'win32' || drive ? normalized.toLowerCase() : normalized)
   )
 }
 
@@ -34,10 +44,13 @@ async function readWorktreeAdminDirectories(
   options: GitAdminReadOptions,
   requireDirectDirectories = false
 ): Promise<WorktreeAdminDirectory[]> {
-  const commonDir = await resolveGitCommonDirectory(repoPath, options)
-  if (!commonDir) {
+  const rawCommonDir = await resolveGitCommonDirectory(repoPath, options)
+  if (!rawCommonDir) {
     throw new Error('Cannot read Git worktree administrative directory.')
   }
+  const commonDir = await waitForPromiseWithSignal(realpath(rawCommonDir), options.signal).catch(
+    () => rawCommonDir
+  )
   const adminDir = path.join(commonDir, 'worktrees')
   let entries: Dirent[]
   try {
@@ -59,15 +72,47 @@ async function readWorktreeAdminDirectories(
     ADMIN_READ_CONCURRENCY,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
-      const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal)
+      const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal).catch(
+        (error: unknown) => {
+          // Git skips a registration whose backlink is a directory.
+          if (error instanceof Error && 'code' in error && error.code === 'EISDIR') {
+            return null
+          }
+          throw error
+        }
+      )
       const target = gitdir && resolveGitMetadataPath(gitDir, gitdir, options)
       return {
         gitDir,
-        ...(target ? { gitFilePath: target, worktreePath: path.dirname(target) } : {})
+        ...(target
+          ? { gitFilePath: target, worktreePath: hostPathLib(options.platform).dirname(target) }
+          : {})
       }
     }
   )
   return [{ gitDir: commonDir, isMain: true }, ...linked]
+}
+
+/** Recheck that a previously resolved admin directory still points back to the same worktree path. */
+export async function doesLinkedWorktreeAdminMatchPath(
+  adminDir: string,
+  worktreePath: string,
+  options: GitAdminReadOptions = {},
+  relativeBaseDir: string = adminDir
+): Promise<boolean> {
+  const hostPath = resolveWorktreeHostPath(worktreePath, options)
+  if (!hostPath) {
+    return false
+  }
+  const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
+  const target = gitdir && resolveGitMetadataPath(relativeBaseDir, gitdir, options)
+  const pathLib = hostPathLib(options.platform)
+  return (
+    !!target &&
+    pathLib.basename(target) === '.git' &&
+    hostPathKey(pathLib.dirname(target), options.platform) ===
+      hostPathKey(hostPath, options.platform)
+  )
 }
 
 /** A missing checkout still has a backlink in its owning repository's administration. */
@@ -81,15 +126,20 @@ export async function findLinkedWorktreeGitDirectory(
     return null
   }
   const directories = await readWorktreeAdminDirectories(repoPath, options, true)
-  const targetKey = hostPathKey(hostPath)
+  const targetKey = hostPathKey(hostPath, options.platform)
   const matches = directories.filter(
-    (entry) => entry.worktreePath && hostPathKey(entry.worktreePath) === targetKey
+    (entry) => entry.worktreePath && hostPathKey(entry.worktreePath, options.platform) === targetKey
   )
   if (matches.length === 0) {
     return null
   }
   const entry = matches[0]
-  if (matches.length !== 1 || !entry.gitFilePath || path.basename(entry.gitFilePath) !== '.git') {
+  const pathLib = hostPathLib(options.platform)
+  if (
+    matches.length !== 1 ||
+    !entry.gitFilePath ||
+    pathLib.basename(entry.gitFilePath) !== '.git'
+  ) {
     throw new Error('Cannot verify linked worktree administration.')
   }
   const [commonDir, gitDir, backlink] = await Promise.all([

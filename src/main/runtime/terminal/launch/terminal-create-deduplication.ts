@@ -24,6 +24,7 @@ import {
 import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRuntimeWithCreateAgentSession {
   /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro (E9). */
@@ -116,8 +117,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     if (matches.length === 0) {
       const sameWorktreeHasUnknownIdentity = listed.value.some(
         (session) =>
-          (session.worktreeId ?? inferWorktreeIdFromPtyId(session.id)) === worktreeId &&
-          !session.terminalHandle
+          physicalWorkspaceOf(session.worktreeId ?? inferWorktreeIdFromPtyId(session.id) ?? '') ===
+            worktreeId && !session.terminalHandle
       )
       if (sameWorktreeHasUnknownIdentity) {
         // Why: older retained providers may list the first shell without its handle; absence is not authoritative in that shape.
@@ -126,13 +127,14 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       return null
     }
     const session = matches[0]
+    // A teammate's own terminal is filed under their key and runs in the Home it is created in.
     const authoritativeWorktreeId = session.worktreeId ?? inferWorktreeIdFromPtyId(session.id)
-    if (authoritativeWorktreeId !== worktreeId) {
+    if (physicalWorkspaceOf(authoritativeWorktreeId ?? '') !== worktreeId) {
       // Why: a reused address or forged provider record must never adopt a PTY from another workspace.
       throw new Error('terminal_create_identity_conflict')
     }
     this.adoptControllerTerminalHandle(session.id, terminalHandle)
-    const pty = this.recordPtyWorktree(session.id, worktreeId, {
+    const pty = this.recordPtyWorktree(session.id, authoritativeWorktreeId ?? worktreeId, {
       connected: true,
       title: session.title,
       ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
@@ -193,6 +195,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       /** Run now is the user's act; a scheduled run is background and a stopped WSL distro holds it. */
       wslUserAct?: true
       surfaceOwner?: false
+      /** Its caller gave up: no terminal spawns and no prompt is delivered after this aborts. */
+      signal?: AbortSignal
     },
     resolvedTarget?: { worktree: ResolvedWorktree; repo: Repo; folderWorkspace?: FolderWorkspace }
   ): Promise<RuntimeTerminalCreate> {
@@ -222,6 +226,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
         title: opts.title,
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
         ...ownerSurfacing(opts.surfaceOwner !== false)
       },
       undefined,
@@ -232,9 +237,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       void this.deliverStartupFollowup(
         terminal.handle,
         { agent: opts.agent, prompt },
-        {
-          terminalCreation: terminal
-        }
+        { terminalCreation: terminal, ...(opts.signal ? { signal: opts.signal } : {}) }
       )
     }
     return terminal

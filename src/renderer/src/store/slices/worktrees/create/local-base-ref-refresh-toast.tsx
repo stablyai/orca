@@ -4,7 +4,18 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getKeepLocalMainUpToDateTitle } from '@/components/settings/source-control/keep-local-main-up-to-date-setting'
 import { translate } from '@/i18n/i18n'
-import { LocalBaseRefNotUpdatedCard } from './local-base-ref-not-updated-card'
+import {
+  LocalBaseRefCardDetailText,
+  LocalBaseRefNotUpdatedCard,
+  TextAroundName,
+  TruncatedLine
+} from './local-base-ref-not-updated-card'
+import {
+  isLocalOnlyCardPinned,
+  shortRemoteBranch,
+  showLocalOnlyCommitsToast
+} from './local-base-ref-local-only-toast'
+import { notUpdatedTitle } from './local-base-ref-local-only-copy'
 import {
   dismissLocalBaseRefToast,
   isLocalBaseRefToastShowing,
@@ -16,6 +27,7 @@ import {
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LocalBaseRefRefreshResult } from '../../../../../../shared/worktree/base-refs/base-ref-drift-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
@@ -85,9 +97,7 @@ function refreshFailureTitle(result: LocalBaseRefRefreshResult): string {
       { value0: result.localBranch }
     )
   }
-  return translate('auto.store.slices.worktrees.localBaseRefNotUpdated', '{{value0}} not updated', {
-    value0: result.localBranch
-  })
+  return notUpdatedTitle(result.localBranch)
 }
 
 function refreshFailureReason(result: LocalBaseRefRefreshResult): string {
@@ -232,16 +242,46 @@ const CLEAR_CUSTOM_TOAST_FIELDS: Record<string, undefined> = { jsx: undefined }
 export function showLocalBaseRefRefreshToast(
   result: LocalBaseRefRefreshResult | undefined,
   createdWorktree: Pick<Worktree, 'id' | 'repoId' | 'displayName' | 'branch' | 'path'> | undefined,
-  deps: { updateSettings: AppState['updateSettings']; executionHostId?: ExecutionHostId }
+  deps: {
+    updateSettings: AppState['updateSettings']
+    executionHostId?: ExecutionHostId
+    /** Where the create ran; Sync runs its Git there. */
+    runtimeTarget?: RuntimeClientTarget
+  }
 ): void {
-  const { updateSettings, executionHostId } = deps
+  const { updateSettings, executionHostId, runtimeTarget } = deps
   if (!result || result.status === 'updated') {
     return
   }
 
   const worktreeName = createdWorktree ? resolveWorktreeDisplayName(createdWorktree).trim() : ''
-  // Why: one toast per repo and branch because creates toward one target share a run, so its result is one fact, not one per create.
-  const target = `local-base-ref-refresh-failed:${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`
+  // Why: one toast per host, repo and branch because creates toward one target share a run, so its result is one fact, not one per create.
+  const host = runtimeTarget?.kind === 'environment' ? runtimeTarget.environmentId : 'local'
+  const target = `local-base-ref-refresh-failed:${host}:${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`
+  // A card running Sync or Undo, or reporting the branch it made, stays until the user closes it.
+  if (isLocalOnlyCardPinned(target)) {
+    return
+  }
+  if (
+    result.status === 'skipped_not_fast_forward' &&
+    result.localOnly &&
+    !result.shallowHistory &&
+    createdWorktree &&
+    runtimeTarget
+  ) {
+    showLocalOnlyCommitsToast({
+      target,
+      repoId: createdWorktree.repoId,
+      localBranch: result.localBranch,
+      remoteBranch: shortRemoteBranch(result),
+      localOnly: result.localOnly,
+      runtimeTarget,
+      worktreeId: createdWorktree.id,
+      stopChecking: (closeToast) =>
+        stopRefreshingLocalBaseRef(closeToast, result.localBranch, updateSettings)
+    })
+    return
+  }
   const id = openLocalBaseRefToastId(target)
   const onDismiss = (): void => retireLocalBaseRefToast(target, id)
   const closeToast = (): void => dismissLocalBaseRefToast(target, id)
@@ -313,22 +353,22 @@ export function showLocalBaseRefRefreshToast(
       toast.custom(
         () => (
           <LocalBaseRefNotUpdatedCard
-            title={refreshFailureTitle(result)}
-            reason={refreshFailureReason(result)}
-            detail={localBaseRefRefreshFailureDetail(result)}
-            disableLabel={translate(
-              'auto.store.slices.worktrees.localBaseRefRefreshDisable',
-              'Disable'
-            )}
-            disableTooltip={translate(
-              'auto.store.slices.worktrees.localBaseRefRefreshDisableTooltip',
-              'Stop checking {{value0}}',
-              { value0: result.localBranch }
-            )}
+            title={<TextAroundName format={notUpdatedTitle} name={result.localBranch} />}
+            titleText={refreshFailureTitle(result)}
+            reason={<TruncatedLine text={refreshFailureReason(result)} />}
+            reasonText={refreshFailureReason(result)}
+            details={<LocalBaseRefCardDetailText text={localBaseRefRefreshFailureDetail(result)} />}
+            action={{
+              label: translate('auto.store.slices.worktrees.localBaseRefRefreshDisable', 'Disable'),
+              tooltip: translate(
+                'auto.store.slices.worktrees.localBaseRefRefreshDisableTooltip',
+                'Stop checking {{value0}}',
+                { value0: result.localBranch }
+              ),
+              onClick: () =>
+                stopRefreshingLocalBaseRef(closeToast, result.localBranch, updateSettings)
+            }}
             closeLabel={translate('auto.store.slices.worktrees.localBaseRefClose', 'Close')}
-            onDisable={() =>
-              stopRefreshingLocalBaseRef(closeToast, result.localBranch, updateSettings)
-            }
             onClose={closeToast}
             onResize={onResize}
           />

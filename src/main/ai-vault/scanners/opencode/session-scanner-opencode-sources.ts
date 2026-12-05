@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { resolveOpenCodeStorageDirectory } from '../../../opencode/accounts/opencode-data-directory'
@@ -9,7 +9,6 @@ import {
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import { discoverOpenCodeSessions } from './sqlite/session-scanner-opencode-sqlite-discovery'
 import { listOpenCode2SqliteSessionsViaWorker } from './reader-transport/session-scanner-opencode-sqlite-worker-spawn'
-import { isOpenCodeV2DatabaseName } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../../session-scanner-types'
 import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
 
@@ -35,7 +34,7 @@ export function opencodeDiscoveries(
       paths.then((dbPaths) =>
         discoverOpenCodeSessions({
           storageDir,
-          dbPaths: dbPaths.filter((path) => !isOpenCodeV2DatabaseName(basename(path))),
+          dbPaths,
           opencode2Discovery,
           limitPerAgent: limit,
           issues,

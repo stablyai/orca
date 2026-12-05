@@ -12,6 +12,7 @@ import type {
 import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { SessionInfo } from './daemon-session-info'
 import type {
+  CancelProcessInspectionRequest,
   ConfirmForegroundProcessRequest,
   ConfirmShellForegroundRequest,
   GetForegroundProcessRequest,
@@ -49,11 +50,15 @@ export type CreateOrAttachRequest = {
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
     launchAgent?: TuiAgent
+    /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
+    isRecognizedAgentLaunch?: boolean
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
     shellOverride?: string
     terminalShellArgs?: string[]
+    /** Orca-generated wrapper startup args for plain shells hosted by `orca-terminal-host`. */
+    shellStartupArgs?: string[]
     /** Preferred WSL distro for generic `wsl.exe` launches. */
     terminalWindowsWslDistro?: string | null
     /** Preserve the selected PowerShell implementation so daemon and local spawns resolve the same executable. */
@@ -65,6 +70,8 @@ export type CreateOrAttachRequest = {
     startupIngress?: PtyStartupIngressIntent
     /** Optional; an old daemon ignores it and an old client omits it (legacy pacing). */
     spawnIntent?: SpawnIntent
+    /** Optional; an old daemon ignores it and stays on its default PTY backend. */
+    useRustPtyHost?: boolean
     agentSessionEnsure?: {
       claim: AgentSessionExecutionClaim
       surface: AgentSessionSurfaceBinding
@@ -133,6 +140,8 @@ export type KillRequest = {
     expectedIncarnationId?: string
     requireNoAgentOwner?: boolean
     requireUnattached?: boolean
+    requireIdle?: true
+    idleCheckSinceMs?: number
   }
 }
 
@@ -148,6 +157,8 @@ export type SignalRequest = {
 export type ListSessionsRequest = {
   id: string
   type: 'listSessions'
+  /** Only these sessions are listed. Daemons from earlier builds ignore it and list every session. */
+  payload?: { sessionIds?: readonly string[] }
 }
 
 export type ShutdownIfIdleRequest = {
@@ -262,6 +273,7 @@ export type DaemonRequest =
   | GetCwdRequest
   | GetForegroundProcessRequest
   | InspectProcessRequest
+  | CancelProcessInspectionRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
   | TerminalBufferActionRequest
@@ -304,6 +316,8 @@ export type ListSessionsResult = {
   liveRelays?: number
   /** Of those, the agents still running; only these end if the daemon stops (v63+). */
   runningRelays?: number
+  /** Of liveRelays, records which cannot be reclaimed by idle retirement. */
+  outstandingRelays?: number
 }
 
 /** Everything that would end if this daemon stopped: live PTYs plus live chat relays. */

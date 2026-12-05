@@ -23,6 +23,9 @@ describe('internal addresses with paths or query params', () => {
     expect(normalizeBrowserNavigationUrl('why?', 'google')).toBe(
       'https://www.google.com/search?q=why%3F'
     )
+    expect(normalizeBrowserNavigationUrl('c#', 'google')).toBe(
+      'https://www.google.com/search?q=c%23'
+    )
   })
 
   it('keeps numeric fractions as search queries instead of IPv4 single-label hosts', () => {
@@ -37,6 +40,31 @@ describe('internal addresses with paths or query params', () => {
     )
     expect(normalizeBrowserNavigationUrl('3/4', 'google')).toBe(
       'https://www.google.com/search?q=3%2F4'
+    )
+  })
+
+  it('opens private IPv4 addresses over http and public ones over https', () => {
+    expect(normalizeBrowserNavigationUrl('192.168.1.20:3000', 'google')).toBe(
+      'http://192.168.1.20:3000/'
+    )
+    expect(normalizeBrowserNavigationUrl('10.0.0.5/app?x=1', 'google')).toBe(
+      'http://10.0.0.5/app?x=1'
+    )
+    expect(normalizeBrowserNavigationUrl('100.64.0.1:3000', 'google')).toBe(
+      'http://100.64.0.1:3000/'
+    )
+    expect(normalizeBrowserNavigationUrl('172.31.0.2:8080', 'google')).toBe(
+      'http://172.31.0.2:8080/'
+    )
+    expect(normalizeBrowserNavigationUrl('172.32.0.2:8080', 'google')).toBe(
+      'https://172.32.0.2:8080/'
+    )
+    expect(normalizeBrowserNavigationUrl('8.8.8.8', 'google')).toBe('https://8.8.8.8/')
+    expect(normalizeBrowserNavigationUrl('192.168.1.20:443', 'google')).toBe(
+      'https://192.168.1.20/'
+    )
+    expect(normalizeBrowserNavigationUrl('https://192.168.1.20:3000', 'google')).toBe(
+      'https://192.168.1.20:3000/'
     )
   })
 })

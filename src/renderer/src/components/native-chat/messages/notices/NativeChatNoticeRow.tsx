@@ -1,12 +1,15 @@
+import { useContext } from 'react'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
+import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
-import { NativeChatUsageLimitRow } from '../../usage/NativeChatUsageLimitRow'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
-import { AlertCircle, AlertTriangle, Info, Notebook } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
+import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
@@ -24,6 +27,7 @@ import {
   type NativeChatNoticeTone
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
+import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
@@ -33,7 +37,7 @@ import {
   type BotContextChange
 } from '../../../../../../shared/bots/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
-import { NativeChatCompactionRow } from './NativeChatCompactionRow'
+import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
 import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
@@ -56,6 +60,7 @@ import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSi
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
 import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../shared/agent-session/journal/codex-browser-completion'
 
 const BOT_CONTEXT_WORDS: Record<BotContextChange, () => string> = {
   soul: () => translate('components.native-chat.botContext.soul', BOT_CONTEXT_NOTE_COPY.soul),
@@ -74,20 +79,32 @@ export function NativeChatNoticeRow({
   block,
   messageId,
   timestamp = null,
-  agentName
+  agentName,
+  suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
   /** The transcript row's message, so a plan's code blocks keep their wrap past the row's mount. */
   messageId?: string
   timestamp?: number | null
   agentName?: string
+  /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
+  suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
+  const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return <NativeChatGoalCheckNotice text={block.text} />
+  }
+
+  if (block.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION) {
+    return (
+      <NativeChatEventRow icon={<Globe aria-hidden className="size-3.5" />} timestamp={timestamp}>
+        {block.text}
+      </NativeChatEventRow>
+    )
   }
 
   if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
@@ -99,13 +116,21 @@ export function NativeChatNoticeRow({
   if (look.kind === 'forked-from') {
     return <NativeChatForkedFromRow look={look} />
   }
+  if (look.kind === 'harness-switched') {
+    return <NativeChatHarnessSwitchedRow look={look} />
+  }
   if (look.kind === 'divider') {
-    const label =
-      look.label === 'contextCleared'
-        ? t('components.native-chat.notices.contextCleared', NATIVE_CHAT_NOTICE_COPY.contextCleared)
-        : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
-    const Row = look.label === 'compaction' ? NativeChatCompactionRow : NativeChatDividerRow
-    return <Row label={label} />
+    return (
+      <NativeChatDividerRow
+        label={t(
+          'components.native-chat.notices.contextCleared',
+          NATIVE_CHAT_NOTICE_COPY.contextCleared
+        )}
+      />
+    )
+  }
+  if (look.kind === 'compaction') {
+    return <NativeChatCompactionNotice look={look} agentName={agentName} />
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.
@@ -121,6 +146,9 @@ export function NativeChatNoticeRow({
   }
   if (block.tidyUp) {
     return <BotTidyUpLine note={block.tidyUp} />
+  }
+  if (block.lookAroundOff || block.tidyUpOff) {
+    return <BotTurnedOffLine block={block} />
   }
   if (block.botContext) {
     const { botId, changed } = block.botContext
@@ -231,6 +259,7 @@ export function NativeChatNoticeRow({
     [
       'notSignedIn',
       'savedConversationMissing',
+      'claudeBackgroundSessionOwned',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',
@@ -286,19 +315,17 @@ export function NativeChatNoticeRow({
             )
           : (agentSessionRestartNoteText(block.text, t) ?? agentSessionGoalControlWords(block.text))
   const failureDetail = agentSessionFailureDetailText(failure)
-  if (block.orcaStop === undefined && failure?.kind === 'usageLimitReached') {
-    return (
-      <NativeChatUsageLimitRow
-        block={block}
-        failure={failure}
-        agentName={agentName}
-        detail={failureDetail?.trim() ? failureDetail : undefined}
-        active={
-          block.usageLimitTurnItemId !== undefined &&
-          block.usageLimitTurnItemId === orcaStopView.usageLimitTurnItemId
-        }
-      />
-    )
+  // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
+  // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
+  // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.
+  if (
+    suppressUsageLimitRow &&
+    !inSubagentSheet &&
+    block.orcaStop === undefined &&
+    failure?.kind === 'usageLimitReached' &&
+    block.usageLimitTurnItemId !== nativeChatTranscriptUsageLimitTurnItemId(orcaStopView)
+  ) {
+    return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null
@@ -320,6 +347,10 @@ export function NativeChatNoticeRow({
     ) : null
   const row = (resolved: boolean): React.JSX.Element => (
     <div
+      // A usage-limit notice copies its error through the transcript's Copy message.
+      data-native-chat-message-id={
+        failure?.kind === 'usageLimitReached' && orcaStop === undefined ? messageId : undefined
+      }
       className={cn(
         'space-y-2 text-sm text-chat-foreground',
         Icon && !resolved && 'rounded-md border border-border bg-muted/20 p-3',

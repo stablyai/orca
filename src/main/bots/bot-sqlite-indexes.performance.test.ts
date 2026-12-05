@@ -116,24 +116,55 @@ describe('bot SQLite partial/covering index query plans', () => {
     )
     store.usageLimitWait(waiting.uid, 'Resets soon')
 
-    expect(store.needsYou()).toHaveLength(1)
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    const now = 1_800_000_000_000
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+    const queries = prepare.mock.calls.map(([sql]) => sql)
+    const visibleSql = queries.find((sql) => sql.includes('MAX(others_last_event_id)'))!
+    const wakeSql = queries.find((sql) => sql.includes('MIN(snoozed_until)'))!
+    const teammate = { actsForAccounts: ['acct-mate'] }
+    prepare.mockClear()
+    expect(store.needsYou([BOT.botId], now, { [BOT.botId]: 5 }, teammate).counts).toEqual({})
+    const teammateLegacySql = prepare.mock.calls.find(([sql]) =>
+      sql.includes('MIN(activity_at)')
+    )![0]
+    prepare.mockRestore()
     expect(store.workingDispatchItemUids()).toEqual([working.uid])
     expect(store.usageLimitWaitUids()).toEqual([waiting.uid])
 
     const db = new SyncDatabase(path)
     disposables.push({ dispose: () => db.close() })
 
-    const needsYouPlan = explainPlan(
-      db,
-      `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
-         WHERE status = 'needs_you'`
-    )
+    const needsYouPlan = explainPlan(db, visibleSql, BOT.botId, now)
     expect(
       needsYouPlan.some((line) =>
         line.includes('USING COVERING INDEX idx_items_needs_you_covering')
       )
     ).toBe(true)
     expect(needsYouPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+    const wakePlan = explainPlan(db, wakeSql, BOT.botId, now)
+    expect(
+      wakePlan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_snoozed'))
+    ).toBe(true)
+    const cutoff = now - 5 * 86_400_000
+    const accountArgs = JSON.stringify(teammate.actsForAccounts)
+    const teammatePlan = explainPlan(
+      db,
+      teammateLegacySql,
+      BOT.botId,
+      cutoff,
+      now,
+      accountArgs,
+      BOT.botId,
+      cutoff,
+      now,
+      cutoff,
+      accountArgs
+    ).filter((line) => /\b(SCAN|SEARCH) items\b/.test(line))
+    expect(teammatePlan).toHaveLength(2)
+    expect(
+      teammatePlan.every((line) => line.includes('USING COVERING INDEX idx_items_needs_you_'))
+    ).toBe(true)
 
     const workingPlan = explainPlan(
       db,
@@ -160,11 +191,73 @@ describe('bot SQLite partial/covering index query plans', () => {
       waitingPlan.some((line) => line.includes('USING COVERING INDEX idx_items_waiting'))
     ).toBe(true)
     expect(waitingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+
+    db.exec(`CREATE TRIGGER fail_status_test BEFORE INSERT ON item_events
+      WHEN NEW.kind = 'status' BEGIN SELECT RAISE(ABORT, 'status write failed'); END;`)
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+    expect(() => store.set(needsYou.uid, { status: 'working' }, BOT, now)).toThrow(
+      'status write failed'
+    )
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+
+    db.prepare('UPDATE items SET snoozed_until = ? WHERE uid = ?').run(now + 1000, needsYou.uid)
+    expect(store.needsYou([BOT.botId], now)).toEqual({
+      counts: {},
+      othersLast: {},
+      at: now,
+      staleInMs: 1000
+    })
+  })
+
+  // #57100: item changes must leave other owners' counts cached.
+  it.each([20, 200])('recounts only the changed owner among %i bots', (botCount) => {
+    const store = BotItemsStore.open(':memory:')
+    disposables.push(store)
+    const at = 1_800_000_000_000
+    const actors = Array.from({ length: botCount }, (_, i) => ({ ...BOT, botId: `bot-${i}` }))
+    const rows = actors.map((actor) => {
+      const { uid } = store.add(
+        {
+          ownerBotId: actor.botId,
+          chatId: actor.chatId,
+          source: { kind: 'home', title: null },
+          title: 'Old unanswered question',
+          status: 'working',
+          links: []
+        },
+        actor,
+        at - 8 * 86_400_000
+      )
+      store.set(
+        uid,
+        { status: 'needs_you', comment: 'What should we do?' },
+        actor,
+        at - 7 * 86_400_000
+      )
+      return uid
+    })
+    const ids = actors.map(({ botId }) => botId)
+    expect(Object.keys(store.needsYou(ids, at).counts)).toHaveLength(botCount)
+
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    store.set(rows[0], { status: 'working' }, actors[0], at + 1)
+    const { counts } = store.needsYou(ids, at + 1)
+    expect(counts[actors[0].botId]).toBeUndefined()
+    expect(Object.keys(counts)).toHaveLength(botCount - 1)
+    expect(
+      prepare.mock.calls.filter(([sql]) => sql.includes('MAX(others_last_event_id)'))
+    ).toHaveLength(1)
+    prepare.mockClear()
+    store.comment(rows[0], 'Working on it.', actors[0], [], at + 2)
+    expect(store.needsYou(ids, at + 2).counts).toEqual(counts)
+    expect(
+      prepare.mock.calls.filter(([sql]) => sql.includes('MAX(others_last_event_id)'))
+    ).toHaveLength(0)
   })
 
   it('adds the covering status indexes to a shipped bot-items file without changing its version', () => {
     const db = new SyncDatabase(':memory:')
-    for (const [step, sql] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
+    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.entries()) {
       db.exec(sql)
       db.exec(`PRAGMA user_version = ${step + 1}`)
     }
@@ -172,8 +265,9 @@ describe('bot SQLite partial/covering index query plans', () => {
         last_event_id, last_activity_at, created_at, updated_at, others_last_event_id)
       VALUES ('u_wait', 1, 'bot-1', 'home', '{"kind":"home"}', 'Wait', 'waiting', 1, 1, 100, 50, 100, 1)`)
 
-    expect(migrateBotItems(db)).toBe(true)
-    expect(Number(db.pragma('user_version', { simple: true }))).toBe(4)
+    expect(migrateBotItems(db)).toBe('current')
+    // Later migrations still run; the covering indexes themselves take no version.
+    expect(Number(db.pragma('user_version', { simple: true }))).toBe(BOT_ITEMS_MIGRATIONS.length)
 
     const store = new BotItemsStore(db, false)
     disposables.push(store)
@@ -182,8 +276,54 @@ describe('bot SQLite partial/covering index query plans', () => {
       explainPlan(
         db,
         `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
-           WHERE status = 'needs_you'`
+           WHERE status = 'needs_you' AND items.acts_for_accounts IS NULL`
       ).some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_covering'))
+    ).toBe(true)
+  })
+
+  it('rebuilds v7 Needs you indexes on upgrade so scoped queries use covering indexes', () => {
+    const db = new SyncDatabase(':memory:')
+    disposables.push({ dispose: () => db.close() })
+    // Simulate a DB stamped v7 by #57091: acts_for_accounts exists, but the two Needs you indexes
+    // were created without it.
+    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 7).entries()) {
+      db.exec(sql)
+      db.exec(`PRAGMA user_version = ${step + 1}`)
+    }
+    db.exec('ALTER TABLE items ADD COLUMN acts_for_accounts TEXT')
+    db.exec(`
+      CREATE INDEX idx_items_needs_you_covering
+        ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
+        WHERE status = 'needs_you';
+      CREATE INDEX idx_items_needs_you_snoozed
+        ON items(owner_bot_id, snoozed_until, last_activity_at, others_last_event_id)
+        WHERE status = 'needs_you' AND snoozed_until IS NOT NULL;
+    `)
+
+    expect(migrateBotItems(db)).toBe('current')
+    expect(Number(db.pragma('user_version', { simple: true }))).toBe(BOT_ITEMS_MIGRATIONS.length)
+    const floor = db.prepare("SELECT value FROM schema_meta WHERE key = 'write_floor'").get()?.value
+    expect(floor).toBe(5)
+
+    const plan = explainPlan(
+      db,
+      `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
+         WHERE status = 'needs_you' AND owner_bot_id = ? AND last_activity_at > ? AND items.acts_for_accounts IS NULL
+       UNION ALL
+       SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
+         WHERE status = 'needs_you' AND owner_bot_id = ? AND snoozed_until IS NOT NULL
+           AND snoozed_until > ? AND last_activity_at <= ? AND items.acts_for_accounts IS NULL`,
+      BOT.botId,
+      0,
+      BOT.botId,
+      0,
+      0
+    )
+    expect(
+      plan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_covering'))
+    ).toBe(true)
+    expect(
+      plan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_snoozed'))
     ).toBe(true)
   })
 })

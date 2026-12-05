@@ -1,13 +1,25 @@
 import {
+  launchRelayedProviderProcess,
   registerReattachableProviderRelayAgent,
   type ProviderRelayLaunch,
-  type ProviderRelayWorkMarkers
+  type ProviderRelayWorkMarkers,
+  type RelayedProviderProcess
 } from '../../provider-relay/app-provider-relays'
+import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { isJsonRpcAnswerAbove as isCodexAnswerAbove } from '../../provider-relay/relayed-json-rpc-lines'
+import type { ProviderRelayKeepSpec } from '../../daemon/protocol/daemon-provider-relay-protocol'
+import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
+import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
 import { createCodexRelayAckFloor } from './codex-relay-ack-floor'
 import { CODEX_RELAY_ITEM_CONTINUATION } from './codex-relay-item-continuation'
 import type { CodexAppServerConnection } from './codex-app-server-connection-types'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { CODEX_COMMAND_APPROVAL_METHOD } from '../structured/prompts/codex-prompt-registry'
+
+/** The launch-note word for the key of the MCP servers the app-server launched with. */
+const TOOLS_NOTE = 'tools='
+/** Non-matching request method so adopted pre-fix daemons retain a note-only keep spec. */
+const LAUNCH_NOTE_KEEP_ANCHOR = 'orca/launch-note'
 
 /** Recorded with each Codex relay; this build reattaches it. */
 export const CODEX_RELAY_AGENT = 'codex-app-server'
@@ -91,13 +103,160 @@ export function keptInitializeResult(
 export type CodexAppServerRelayAs = Omit<ProviderRelayLaunch, 'markers' | 'passWhileHeld'> & {
   /** Set for a shared server; a chat's own uses Codex's. */
   markers?: ProviderRelayLaunch['markers']
+  toolsKey?: () => Promise<string>
 }
 
 export function codexRelayLaunch(
   relayAs: CodexAppServerRelayAs,
   passWhileHeld: (line: string) => boolean
 ): ProviderRelayLaunch {
-  return { ...relayAs, markers: relayAs.markers ?? CODEX_RELAY_WORK_MARKERS, passWhileHeld }
+  const { toolsKey: _toolsKey, ...rest } = relayAs
+  return { ...rest, markers: rest.markers ?? CODEX_RELAY_WORK_MARKERS, passWhileHeld }
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((entry) => typeof entry === 'string')
+  )
+}
+
+/** The key of the MCP servers a Codex launch passes in `threadConfig` (none: 'none'). */
+export function codexLaunchToolsKey(
+  threadConfig: Readonly<Record<string, unknown>> | undefined
+): Promise<string> {
+  const byName = new Map<
+    string,
+    {
+      url?: string
+      headers?: Record<string, string>
+      command?: string
+      args?: string[]
+      env?: Record<string, string>
+    }
+  >()
+  for (const [key, value] of Object.entries(threadConfig ?? {})) {
+    if (!key.startsWith('mcp_servers.')) {
+      continue
+    }
+    const rest = key.slice('mcp_servers.'.length)
+    const dot = rest.lastIndexOf('.')
+    if (dot <= 0) {
+      continue
+    }
+    const name = rest.slice(0, dot)
+    const field = rest.slice(dot + 1)
+    const entry = byName.get(name) ?? {}
+    if (field === 'url' && typeof value === 'string') {
+      entry.url = value
+    } else if (field === 'http_headers' && isStringRecord(value)) {
+      entry.headers = value
+    } else if (field === 'command' && typeof value === 'string') {
+      entry.command = value
+    } else if (field === 'args' && Array.isArray(value)) {
+      entry.args = value.filter((item): item is string => typeof item === 'string')
+    } else if (field === 'env' && isStringRecord(value)) {
+      entry.env = value
+    }
+    byName.set(name, entry)
+  }
+  const identities: McpServerIdentity[] = [...byName.entries()]
+    .filter(([, entry]) => entry.url !== undefined || entry.command !== undefined)
+    .map(([name, entry]) => ({
+      name,
+      ...(entry.url !== undefined
+        ? { type: 'http', url: entry.url, ...(entry.headers ? { headers: entry.headers } : {}) }
+        : {}),
+      ...(entry.command !== undefined
+        ? {
+            type: 'stdio',
+            command: entry.command,
+            ...(entry.args ? { args: entry.args } : {}),
+            ...(entry.env ? { env: entry.env } : {})
+          }
+        : {})
+    }))
+  return mcpServerSetKey(identities)
+}
+
+/** The keep spec noting the MCP server set this Codex app-server launched with. */
+export function codexRelayKeepFor(toolsKey?: string): ProviderRelayKeepSpec | undefined {
+  return toolsKey
+    ? {
+        answers: [LAUNCH_NOTE_KEEP_ANCHOR],
+        lines: [],
+        outstanding: [],
+        note: TOOLS_NOTE + toolsKey
+      }
+    : undefined
+}
+
+function codexKeptToolsOutgrown(
+  child: Pick<RelayedProviderChild, 'attachResult'>,
+  currentKey: string
+): boolean {
+  const words = child.attachResult?.launchNote?.split(' ') ?? []
+  const word = words.find((each) => each.startsWith(TOOLS_NOTE))
+  return word === undefined || word.slice(TOOLS_NOTE.length) !== currentKey
+}
+
+/** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`, for a reattached Codex app-server. */
+export function codexKeptLaunchOutgrown(
+  child: RelayedProviderChild,
+  currentKey: string,
+  appBound?: true
+): NonNullable<NonNullable<CodexAppServerConnection['relay']>['launchOutgrown']> {
+  const owed = appBound === true || codexKeptToolsOutgrown(child, currentKey)
+  return async (toolsOutdated, owesWork) => {
+    if (!owed && !toolsOutdated) {
+      return child.replayAcked() ? undefined : false
+    }
+    if (await owesWork()) {
+      return false
+    }
+    await settleRelayedReplay(child)
+    if (!child.replayAcked()) {
+      return owed ? 'pending' : false
+    }
+    return owed || undefined
+  }
+}
+
+export type OpenedCodexRelay = RelayedProviderProcess & {
+  connectionRelay: NonNullable<CodexAppServerConnection['relay']>
+}
+
+/** Spawns or reattaches a Codex app-server under the terminal daemon with its MCP-set launch note. */
+export async function openRelayedCodexAppServer(
+  launch: ProviderProcessLaunch,
+  relayAs: CodexAppServerRelayAs,
+  requestFloor: () => number
+): Promise<OpenedCodexRelay | null> {
+  const currentToolsKey = relayAs.toolsKey ? await relayAs.toolsKey().catch(() => '') : undefined
+  const keep = relayAs.keep ?? codexRelayKeepFor(currentToolsKey || undefined)
+  const relayed = await launchRelayedProviderProcess(
+    launch,
+    codexRelayLaunch({ ...relayAs, ...(keep ? { keep } : {}) }, (line) =>
+      isCodexAnswerAbove(line, requestFloor())
+    )
+  )
+  if (!relayed) {
+    return null
+  }
+  const launchOutgrown =
+    relayed.reattached && currentToolsKey !== undefined
+      ? codexKeptLaunchOutgrown(
+          relayed.child,
+          currentToolsKey,
+          relayAs.only === 'reattach' ? true : undefined
+        )
+      : undefined
+  return {
+    ...relayed,
+    connectionRelay: codexConnectionRelay(relayed, !relayAs.markers, launchOutgrown)
+  }
 }
 
 /** What a Codex connection exposes of its relayed app-server. */
@@ -109,17 +268,25 @@ export function codexConnectionRelay(
     reattached: boolean
     keep?: () => Promise<void>
   },
-  ownServer = true
+  ownServer = true,
+  launchOutgrown?: NonNullable<CodexAppServerConnection['relay']>['launchOutgrown']
 ): NonNullable<CodexAppServerConnection['relay']> {
   const { child, reattached, keep } = relayed
   return {
     reattached,
     ownServer,
     ...(keep ? { keep } : {}),
+    ...(launchOutgrown ? { launchOutgrown } : {}),
     releaseOutput: () => child.releaseOutput(),
     endedWork: () => child.attachResult?.endedWork,
     openWork: () => child.attachResult?.openWork,
     recordSeq: () => child.stdout?.relayRecords?.seq?.() ?? null,
     replayThrough: () => child.attachResult?.replayThroughSeq ?? 0
   }
+}
+
+/** The notification being handled came from output spooled before this attach. */
+export function isCodexRelayReplay(relay: CodexAppServerConnection['relay']): boolean {
+  const seq = relay?.recordSeq?.() ?? null
+  return relay?.reattached === true && seq !== null && seq <= (relay.replayThrough?.() ?? 0)
 }

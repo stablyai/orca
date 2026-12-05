@@ -2,10 +2,15 @@
 
 import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
 
+/** The host's turn activity while an agent compacts; clients draw it as the compaction row running. */
+export const NATIVE_CHAT_COMPACTING_ACTIVITY = 'Compacting the conversation'
+
 export const NATIVE_CHAT_TURN_STATUS_COPY = {
   thinking: 'Thinking',
   working: 'Working…',
   stopping: 'Stopping…',
+  compacting: 'Compacting context…',
+  waitingFor: 'Waiting for {{agent}}…',
   /** The composer's placeholder while the chat reads Stopping, where the host queues sends. */
   queueAfterStop: 'Queue a message to run after the stop',
   /** The same where it does not: the host holds the send until the stop lands. */
@@ -90,35 +95,52 @@ export type NativeChatLiveTurnIndicator = {
 export type NativeChatActiveTurnLabel =
   | { source: 'activity'; text: string }
   | { source: 'status'; key: 'thinking' | 'working' | 'stopping' }
+  | { source: 'waiting'; agentName: string }
+  /** The agent is compacting its context: the line is drawn as the compaction row, running. */
+  | { source: 'compacting' }
 
-/** Label priority: Stop, live provider activity, reasoning. The turn bar owns the clock; share labels across desktop/mobile. */
+/** Label priority: Stop, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
   activityText,
   thinking,
-  stopping = false
+  stopping = false,
+  waitingFor = null
 }: {
   activityText?: string | null
   thinking: boolean
   stopping?: boolean
+  waitingFor?: string | null
 }): NativeChatActiveTurnLabel {
   if (stopping) {
     return { source: 'status', key: 'stopping' }
   }
   const text = activityText?.trim()
+  if (text === NATIVE_CHAT_COMPACTING_ACTIVITY) {
+    return { source: 'compacting' }
+  }
   if (text) {
     return { source: 'activity', text }
   }
-  return { source: 'status', key: thinking ? 'thinking' : 'working' }
+  if (thinking) {
+    return { source: 'status', key: 'thinking' }
+  }
+  return waitingFor
+    ? { source: 'waiting', agentName: waitingFor }
+    : { source: 'status', key: 'working' }
 }
 
 /** The live tail line's label in English. For platforms without i18n (mobile). */
-export function formatNativeChatActiveTurnLabel(input: {
-  activityText?: string | null
-  thinking: boolean
-  stopping?: boolean
-}): string {
+export function formatNativeChatActiveTurnLabel(
+  input: Parameters<typeof describeNativeChatActiveTurnLabel>[0]
+): string {
   const label = describeNativeChatActiveTurnLabel(input)
-  return label.source === 'activity' ? label.text : NATIVE_CHAT_TURN_STATUS_COPY[label.key]
+  return label.source === 'activity'
+    ? label.text
+    : label.source === 'waiting'
+      ? NATIVE_CHAT_TURN_STATUS_COPY.waitingFor.replaceAll('{{agent}}', label.agentName)
+      : label.source === 'compacting'
+        ? NATIVE_CHAT_TURN_STATUS_COPY.compacting
+        : NATIVE_CHAT_TURN_STATUS_COPY[label.key]
 }
 
 /** Resolve the turn bar's label in English. For platforms without i18n (mobile). */
