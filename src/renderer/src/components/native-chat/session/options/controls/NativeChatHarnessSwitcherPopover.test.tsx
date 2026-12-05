@@ -450,19 +450,6 @@ it("keeps the running agent's model action when it has a catalog entry", () => {
   expect(screen.queryByRole('button', { name: 'Choose in agent picker…' })).not.toBeNull()
 })
 
-it('clears the search on Enter on Clear search, without picking the highlighted row', async () => {
-  const onSwitch = vi.fn()
-  render(<Harness onCommitRows={noop} onSwitch={onSwitch} />)
-  const search = screen.getByPlaceholderText('Search all models and agents')
-  await act(async () => {
-    fireEvent.change(search, { target: { value: 'GPT-6.1 Terra' } })
-  })
-  await act(async () => {
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Clear search' }), { key: 'Enter' })
-  })
-  expect(onSwitch).not.toHaveBeenCalled()
-})
-
 it('names a non-TUI agent beside the model when it has no icon', () => {
   render(
     <TooltipProvider>
@@ -484,18 +471,4 @@ it('names a non-TUI agent beside the model when it has no icon', () => {
     </TooltipProvider>
   )
   expect(screen.queryByText('· Custom')).not.toBeNull()
-})
-
-it('returns focus to the search when Clear search empties it', async () => {
-  render(<Harness onCommitRows={noop} />)
-  const search = screen.getByPlaceholderText('Search all models and agents')
-  await act(async () => {
-    fireEvent.change(search, { target: { value: 'GPT' } })
-  })
-  const clear = screen.getByRole('button', { name: 'Clear search' })
-  clear.focus()
-  await act(async () => {
-    fireEvent.click(clear)
-  })
-  expect(document.activeElement).toBe(screen.getByPlaceholderText('Search all models and agents'))
 })

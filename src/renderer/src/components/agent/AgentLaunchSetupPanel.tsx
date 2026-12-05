@@ -212,7 +212,6 @@ export function AgentLaunchSetupPanel({
           ? t('agentPicker.searchAllModelsAndAgentsPlaceholder', 'Search all agents & models…')
           : t('agentPicker.searchAgentModels', 'Search {{agent}} models…', { agent: entry.label }))
       }
-      global={Boolean(searchSlot)}
       searching={searching}
     />
   )
@@ -246,7 +245,7 @@ export function AgentLaunchSetupPanel({
     >
       {frame(
         <Command
-          surface={searchSlot ? 'menu' : 'inline'}
+          surface="inline"
           density="model"
           shouldFilter={!search}
           ref={modelList}

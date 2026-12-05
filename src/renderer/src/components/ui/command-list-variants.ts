@@ -57,9 +57,7 @@ export const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1
       menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0',
       pill: 'h-7 rounded-md border border-transparent bg-muted/70 px-2 py-0 transition-[background-color,border-color] focus-within:border-border focus-within:bg-background',
       palette:
-        'rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]',
-      /** A picker-wide search row: 38px with a single bottom border. */
-      bar: 'h-[38px] gap-2 border-b border-border bg-transparent px-[11px] py-0'
+        'rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
     }
   },
   defaultVariants: { variant: 'default' }
