@@ -129,3 +129,21 @@ it('goes back to the default host after the owner picks another and the dialog r
   act(() => result.current.reset())
   expect(result.current.host.hostId).toBe(wslHostId)
 })
+
+it('hands a seeded WSL host that goes idle while open back to this computer, without waking it', () => {
+  const { result, rerender } = renderHook(() => useBotCreateHost(true))
+  expect(result.current.host.hostId).toBe(wslHostId)
+  hoisted.statuses = new Map()
+  act(() =>
+    useAppStore.setState({
+      wslHostStatuses: {
+        [WSL]: { environmentId: WSL, distro: 'Ubuntu', state: 'idle', detail: null }
+      }
+    })
+  )
+  rerender()
+  expect(result.current.host.hostId).toBe(LOCAL_EXECUTION_HOST_ID)
+  expect(result.current.busy).toBe(false)
+  expect(result.current.defaultUnavailable?.hostId).toBe(wslHostId)
+  expect(hoisted.wake).not.toHaveBeenCalled()
+})

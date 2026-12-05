@@ -80,7 +80,9 @@ export function useBotCreateDefaultHost(
   } else if (!open && seed !== null) {
     setSeed(null)
   }
-  const hostId = (open ? seed : null) ?? live.hostId
+  // A seeded host that drops (goes idle, offline) hands back to this computer, never waits on a wake.
+  const seeded = open && seed !== null && live.unavailable?.hostId !== seed ? seed : null
+  const hostId = seeded ?? live.hostId
   return { hostId, unavailable: hostId === LOCAL_EXECUTION_HOST_ID ? live.unavailable : null }
 }
 

@@ -15,10 +15,10 @@ import {
 } from './BotAgentLaunchPicker'
 import {
   botCreateHostBlockedHint,
-  useServerUpdatable,
   type BotCreateHostBlock,
   type BotCreateHostChoice
 } from './bot-create-hosts'
+import { useServerUpdatable } from './bot-create-server-accounts'
 import { BotComputerPicker } from './BotComputerPicker'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'

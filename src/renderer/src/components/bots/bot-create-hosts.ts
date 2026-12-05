@@ -221,7 +221,7 @@ export function useBotCreateHost(
     onlyKey,
     t
   ])
-  // Null follows the starting host: `initialHostId`, else the default one (`useBotCreateDefaultHost`).
+  // Null follows the starting host: `initialHostId`, else the default one.
   const [picked, setHostId] = useState<ExecutionHostId | null>(null)
   const startHost = useBotCreateDefaultHost(hosts, open)
   const hostId = picked ?? initialHostId ?? startHost.hostId
@@ -294,14 +294,5 @@ export function useBotCreateHost(
       setHostId(null)
       setListing(false)
     }
-  }
-}
-
-/** Whether the server-update dialog can update a server; any other phase would end on "up to date". */
-export function useServerUpdatable(): (environmentId: string) => boolean {
-  const remoteServerUpdates = useAppStore((s) => s.remoteServerUpdates)
-  return (environmentId) => {
-    const phase = remoteServerUpdates.get(environmentId)?.phase
-    return phase === 'available' || phase === 'failed'
   }
 }
