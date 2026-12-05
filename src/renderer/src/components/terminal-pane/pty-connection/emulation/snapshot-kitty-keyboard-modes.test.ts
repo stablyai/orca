@@ -5,13 +5,14 @@ import { bindSnapshotKittyKeyboardModes } from './snapshot-kitty-keyboard-modes'
 
 function createSession() {
   const orderedSeqs: (number | undefined)[] = []
-  const session = {
+  const rawSession = {
     kittyKeyboardModes: new TerminalKittyKeyboardModeTracker(),
     recordRendererOrderedSeq: (snapshot: { seq?: number }) => orderedSeqs.push(snapshot.seq)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binder only touches these two session members.
-  bindSnapshotKittyKeyboardModes(session as unknown as ConnectPanePtySession)
-  return { session: session as unknown as ConnectPanePtySession, orderedSeqs }
+  const session = rawSession as unknown as ConnectPanePtySession
+  bindSnapshotKittyKeyboardModes(session)
+  return { session, orderedSeqs }
 }
 
 // Reattach/restart Kitty restore: flags are adopted only with a proven snapshotSeq boundary.
