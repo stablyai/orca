@@ -1,11 +1,18 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
-import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
+import {
+  MATCH_TERMINAL_APP_THEME,
+  pluginAppThemeSlotUpdate
+} from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import {
   hasTerminalColorOverrides,
   TERMINAL_COLOR_OVERRIDES_SETTING
 } from '../../../../../shared/terminal-themes/terminal-color-overrides'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from '../../../../../shared/terminal-themes/terminal-theme-defaults'
 import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
 import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal-theme'
 import { disambiguatedPluginContentLabels } from '../presentation/plugin-name-disambiguation'
@@ -174,6 +181,43 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
     next.theme = dark ? 'dark' : 'light'
   }
   next = { ...next, ...(icon ? { pluginIconTheme: icon.id } : {}) }
+  // Why only packs without terminal themes: one that ships them already sets the terminal.
+  if (ownTerminals.length === 0) {
+    const after = { ...settings, ...next }
+    const pluginOf = (list: readonly { id: string; pluginKey: string }[], id: unknown) =>
+      list.find((entry) => entry.id === id)?.pluginKey
+    const appTheme = (mode: 'dark' | 'light', from: GlobalSettings) =>
+      mode === 'dark' ? from.pluginAppThemeDark : from.pluginAppThemeLight
+    const appOwner = (mode: 'dark' | 'light', from: GlobalSettings) =>
+      pluginOf(apps, appTheme(mode, from))
+    const reset: Partial<GlobalSettings> = {}
+    for (const slot of ['dark', 'light'] as const) {
+      const key = slot === 'dark' ? 'terminalThemeDark' : 'terminalThemeLight'
+      // Why: a hidden light slot is kept for later; a shared dark one shows in both modes.
+      const modes = settings.terminalUseSeparateLightTheme
+        ? [slot]
+        : slot === 'dark'
+          ? (['dark', 'light'] as const)
+          : []
+      const owner = pluginOf(terminals, settings[key])
+      // Why: a pack's terminal colours follow its app theme, so they leave with it unless retuned.
+      if (
+        owner &&
+        modes.some((mode) => appOwner(mode, settings) === owner) &&
+        // Why match-terminal too: that mode's app colours are drawn from this terminal theme.
+        !modes.some(
+          (mode) =>
+            appOwner(mode, after) === owner || appTheme(mode, after) === MATCH_TERMINAL_APP_THEME
+        ) &&
+        !modes.some((mode) => hasTerminalColorOverrides(settings, mode))
+      ) {
+        reset[key] = slot === 'dark' ? DEFAULT_TERMINAL_THEME_DARK : DEFAULT_TERMINAL_THEME_LIGHT
+      }
+    }
+    if (Object.keys(reset).length > 0) {
+      next = { ...next, ...withTerminalPluginPalettes(after, reset, terminals) }
+    }
+  }
   for (const theme of terminalPicks) {
     next = { ...next, ...terminalThemeUpdate({ ...settings, ...next }, theme, dark, terminals) }
   }
