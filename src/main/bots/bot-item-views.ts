@@ -16,16 +16,12 @@ export async function botItemViewsFromRows(
   deps: BotItemViewDeps,
   items: readonly BotItemRecord[],
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
-  summary: boolean,
-  /** Workers' states only: no PR, workspace or report reads. */
-  statesOnly = false
+  summary: boolean
 ): Promise<BotItem[]> {
   const refs = Object.values(rows.links)
     .flat()
     .flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
-  const workers = statesOnly
-    ? await deps.join.readLinkedWorkers(refs, { pullRequests: false, includeReports: false })
-    : await deps.join.readLinkedWorkers(refs)
+  const workers = await deps.join.readLinkedWorkers(refs)
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
   const names = new Map<string, string | null>()

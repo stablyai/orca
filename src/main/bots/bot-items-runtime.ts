@@ -297,19 +297,6 @@ export class BotItemsHost {
     return botItemViewsFromRows(this.viewDeps(), items, rows, summary)
   }
 
-  /** Items with only what says whether anything will wake them: links and their workers' states,
-   *  without PR, workspace or report reads. */
-  async wakeViews(items: readonly BotItemRecord[]): Promise<BotItem[]> {
-    if (items.length === 0) {
-      return []
-    }
-    const rows = await this.store().viewRows(
-      items.map((item) => item.uid),
-      false
-    )
-    return botItemViewsFromRows(this.viewDeps(), items, rows, true, true)
-  }
-
   async showView(
     item: BotItemRecord,
     afterId: number,

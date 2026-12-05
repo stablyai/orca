@@ -1,9 +1,15 @@
 // The note a bot chat's turn gets on its own idle items: In progress ones nothing runs for, and
 // Waiting ones nothing linked has woken for a day, each said once until it changes.
-import { BOT_ACTIVE_WORK, type BotItemInChat, type BotTurnNote } from './bot-active-work'
+import { botItemEventId } from '../../shared/bots/bot-items'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import type { BotItemInChat, BotTurnNote } from './bot-active-work'
+import type { BotItemListQuery } from './bot-items-reads'
+import type { BotItemRecord } from './bot-items-schema'
 import { waitingIdleText } from './bot-item-waiting-wake'
 
 const IDLE_MEMO_MAX = 500
+/** How long a turn waits on the check that the Waiting items its note names still wait. */
+export const IDLE_WAITING_CHECK_MS = 500
 /** Said Waiting items a chat keeps while reads leave them out. */
 const WAITING_KEPT_MAX = 500
 
@@ -24,17 +30,9 @@ export function botIdleItemsNote(
     return null
   }
   const working = fresh.filter((item) => !item.waiting).map((item) => item.number)
-  // A few Waiting ones a note; the rest stay unsaid, so they come up once these are handled.
-  const waiting = fresh
-    .filter((item) => item.waiting)
-    .map((item) => item.number)
-    .slice(0, BOT_ACTIVE_WORK.rows)
-  const unsaid = new Set(fresh.filter((item) => item.waiting).map((item) => item.number))
-  for (const number of waiting) {
-    unsaid.delete(number)
-  }
+  const waiting = fresh.filter((item) => item.waiting).map((item) => item.number)
   const text = [workingIdleText(working), waitingIdleText(waiting)].filter(Boolean).join('\n')
-  // Waiting items come from a partial read: one said that this read didn't have stays said.
+  // Only the newest Waiting items are read: one said that has since dropped out of them stays said.
   const keptWaiting = known
     ? [...said]
         .filter(([number, key]) => key.startsWith(WAITING_SAID) && !known.has(number))
@@ -46,9 +44,7 @@ export function botIdleItemsNote(
       sessionId,
       new Map([
         ...keptWaiting,
-        ...own
-          .filter((item) => !unsaid.has(item.number))
-          .map((item): [number, string] => [item.number, saidKey(item)])
+        ...own.map((item): [number, string] => [item.number, saidKey(item)])
       ])
     )
     if (memo.size > IDLE_MEMO_MAX) {
@@ -71,4 +67,43 @@ function workingIdleText(numbers: readonly number[]): string {
   return numbers.length === 1
     ? `[Orca: Item ${numbers[0]} is In progress but nothing is running for it: ${fix}]`
     : `[Orca: Items ${numbers.join(', ')} are In progress but nothing is running for them: ${fix}]`
+}
+
+/** The idle items as they stand now. The section may be a few seconds old, so a Waiting item stays
+ *  only while it still waits, unchanged since the read (not closed, and no wait linked since). Null
+ *  when that check fails or runs late: no idle note this turn. */
+export async function botIdleItemsNow(
+  idle: readonly BotItemInChat[],
+  waitingNow: (uids: readonly string[]) => Promise<ReadonlyMap<string, string>>
+): Promise<readonly BotItemInChat[] | null> {
+  const uids = idle.flatMap((item) => (item.waiting ? [item.waiting.uid] : []))
+  if (uids.length === 0) {
+    return idle
+  }
+  const now = await withTimeout(
+    waitingNow(uids).catch(() => null),
+    IDLE_WAITING_CHECK_MS,
+    null
+  )
+  return now && idle.filter((item) => !item.waiting || now.get(item.waiting.uid) === item.key)
+}
+
+/** Of these items, those still Waiting, each with its newest event (an idle item's `key`). */
+export async function botWaitingItemKeys(
+  store: {
+    list: (
+      query: BotItemListQuery
+    ) => { items: BotItemRecord[] } | Promise<{ items: BotItemRecord[] }>
+  },
+  botId: string,
+  uids: readonly string[]
+): Promise<ReadonlyMap<string, string>> {
+  const { items } = await store.list({
+    botId,
+    statuses: ['waiting'],
+    uids,
+    limit: uids.length,
+    counts: false
+  })
+  return new Map(items.map((item) => [item.uid, botItemEventId(item.lastEventId)]))
 }

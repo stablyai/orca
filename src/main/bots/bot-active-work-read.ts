@@ -4,7 +4,6 @@ import type { BotItem } from '../../shared/bots/bot-items'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
-import { createIdleWaitingReader } from './bot-idle-waiting-read'
 import type { BotItemRecord } from './bot-items-schema'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
 
@@ -21,13 +20,9 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   items: (
     status: 'needs_you' | 'working' | 'waiting',
     limit: number,
-    cursor?: { at: number; number: number },
-    /** `oldestFirst`: oldest change first; `counts: false`: no per-status counts. */
-    options?: { oldestFirst?: boolean; counts?: false }
+    cursor?: { at: number; number: number }
   ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
   views: (items: readonly R[]) => Promise<Shown[]>
-  /** Lighter views for items read only for the idle note: links and worker states. */
-  wakeViews?: (items: readonly R[]) => Promise<Shown[]>
   /** The numbers of these items an active PR watch will wake the bot for. */
   prWatched?: (items: readonly R[]) => Promise<readonly number[]>
   workers: () => Promise<BotWorkerSummary[]>
@@ -40,7 +35,6 @@ type Cached = { at: number; section: Promise<BotActiveWorkSection>; pending: boo
  *  turn-note timeout never stacks overlapping scans. */
 export function createBotActiveWorkReader() {
   const cache = new Map<string, Cached>()
-  const idleWaiting = createIdleWaitingReader()
   return async <R extends Listed>(
     /** The bot and the scope its reads cover: one cache entry each. */
     key: string,
@@ -70,13 +64,14 @@ export function createBotActiveWorkReader() {
         reads.items('waiting', WORKING_READ),
         reads.workers()
       ])
-      // Past the newest read, the oldest Waiting items, only for the idle note.
-      const [items, rowsWatched, idle] = await Promise.all([
+      const [items, watched] = await Promise.all([
         reads.views([...needsYou, ...working.items, ...waiting.items]),
         // A failed PR-watch read counts each item as watched: only the idle note is lost.
-        reads.prWatched?.(waiting.items).catch(() => waiting.items.map(({ number }) => number)) ??
-          [],
-        idleWaiting(key, reads, waiting, startedAt)
+        waiting.items.length > 0
+          ? (reads
+              .prWatched?.(waiting.items)
+              .catch(() => waiting.items.map(({ number }) => number)) ?? [])
+          : []
       ])
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
@@ -85,11 +80,8 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         now: startedAt,
-        prWatched: new Set(rowsWatched),
-        idleOnly: idle.items,
-        lookItemNumbers: new Set(
-          [...working.items, ...waiting.items, ...idle.read].map(({ number }) => number)
-        )
+        prWatched: new Set(watched),
+        lookItemNumbers: new Set([...working.items, ...waiting.items].map(({ number }) => number))
       })
     })()
     const entry: Cached = { at: startedAt, section, pending: true }
@@ -132,17 +124,11 @@ export function readBotActiveWork(
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
   return reader(`${botId}\n${scopeKey(scope)}`, {
-    items: (status, limit, cursor, options) =>
-      runtime.botItems.store().list({
-        botId,
-        statuses: [status],
-        ...people,
-        limit,
-        ...(cursor ? { cursor } : {}),
-        ...options
-      }),
+    items: (status, limit, cursor) =>
+      runtime.botItems
+        .store()
+        .list({ botId, statuses: [status], ...people, limit, ...(cursor ? { cursor } : {}) }),
     views: (items) => runtime.botItems.views(items),
-    wakeViews: (items) => runtime.botItems.wakeViews(items),
     prWatched: async (items) => {
       const watched = new Set(
         await runtime.botItems.store().prWatchedItemUids(items.map(({ uid }) => uid))

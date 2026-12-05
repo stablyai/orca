@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
@@ -7,7 +7,7 @@ import {
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 import { botActiveWorkSection } from './bot-active-work'
-import { botIdleItemsNote } from './bot-idle-items-note'
+import { botIdleItemsNote, botIdleItemsNow, IDLE_WAITING_CHECK_MS } from './bot-idle-items-note'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { BOT_ORCA_CLI } from './bot-preamble'
@@ -200,8 +200,8 @@ describe('a Waiting item nothing linked will wake', () => {
       lookItemNumbers: new Set([1, 2, 3, 4, 5, 6])
     })
     expect(section.idle).toEqual([
-      { number: 1, key: 'e10', chatId: 'chat-home', waiting: true },
-      { number: 5, key: 'e10', chatId: 'chat-home', waiting: true }
+      { number: 1, key: 'e10', chatId: 'chat-home', waiting: { uid: 'uid-1' } },
+      { number: 5, key: 'e10', chatId: 'chat-home', waiting: { uid: 'uid-5' } }
     ])
     expect(section.idleLookItems?.map(({ number, status }) => [number, status])).toEqual([
       [1, 'waiting'],
@@ -209,39 +209,19 @@ describe('a Waiting item nothing linked will wake', () => {
     ])
   })
 
-  it('names a row budget of them a note, and the rest once those are said', () => {
-    const memo = new Map<string, Map<number, string>>()
-    const idle = Array.from({ length: 15 }, (_, i) => ({
-      number: i + 1,
-      key: 'e1',
-      chatId: 'chat',
-      waiting: true as const
-    }))
-    const first = botIdleItemsNote(memo, 'chat', idle, (id) => id)
-    expect(first?.text).toContain('Items 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 have been')
-    first?.given()
-    const next = botIdleItemsNote(memo, 'chat', idle, (id) => id)
-    expect(next?.text).toContain('Items 13, 14, 15 have been')
-    next?.given()
-    expect(botIdleItemsNote(memo, 'chat', idle, (id) => id)).toBeNull()
-  })
-
   it('stays said while a later read leaves it out, until the item changes', () => {
     const memo = new Map<string, Map<number, string>>()
     const say = (
-      idle: { number: number; key: string; chatId: string; waiting: true }[],
+      idle: ReturnType<typeof item>[],
       known = new Set(idle.map(({ number }) => number))
     ) => {
       const note = botIdleItemsNote(memo, 'chat', idle, (id) => id, known)
       note?.given()
       return note?.text ?? null
     }
-    const item = (number: number, key = 'e1') => ({
-      number,
-      key,
-      chatId: 'chat',
-      waiting: true as const
-    })
+    function item(number: number, key = 'e1') {
+      return { number, key, chatId: 'chat', waiting: { uid: `uid-${number}` } }
+    }
     expect(say([item(5)])).toContain('Item 5 ')
     expect(say([item(6)])).toContain('Item 6 ')
     expect(say([item(5)])).toBeNull()
@@ -261,12 +241,40 @@ describe('a Waiting item nothing linked will wake', () => {
     expect(section.idle?.map(({ number }) => number)).toEqual([2, 3])
   })
 
+  it('names a Waiting item only while it still waits as read, when the note is said', async () => {
+    const idle = [
+      { number: 1, key: 'e1', chatId: 'chat', waiting: { uid: 'uid-1' } },
+      { number: 2, key: 'e1', chatId: 'chat', waiting: { uid: 'uid-2' } },
+      { number: 3, key: 'e1', chatId: 'chat', waiting: { uid: 'uid-3' } },
+      { number: 4, key: 'e1', chatId: 'chat' }
+    ]
+    // Since the read, 1 was closed and 2 had a wait linked (a newer event); 3 is unchanged.
+    const now = await botIdleItemsNow(idle, async (uids) => {
+      expect(uids).toEqual(['uid-1', 'uid-2', 'uid-3'])
+      return new Map([
+        ['uid-2', 'e2'],
+        ['uid-3', 'e1']
+      ])
+    })
+    expect(now?.map(({ number }) => number)).toEqual([3, 4])
+    // No Waiting item: nothing to check.
+    const working = [idle[3]!]
+    expect(await botIdleItemsNow(working, () => Promise.reject(new Error('unused')))).toBe(working)
+    // A failed or late check: no idle note this turn.
+    expect(await botIdleItemsNow(idle, () => Promise.reject(new Error('busy')))).toBeNull()
+    vi.useFakeTimers()
+    const late = botIdleItemsNow(idle, () => new Promise(() => {}))
+    await vi.advanceTimersByTimeAsync(IDLE_WAITING_CHECK_MS)
+    expect(await late).toBeNull()
+    vi.useRealTimers()
+  })
+
   it('gets the Waiting note, apart from In progress ones', () => {
     const sessionForChat = (id: string) => id
     const single = botIdleItemsNote(
       new Map(),
       'chat',
-      [{ number: 7, key: 'e10', chatId: 'chat', waiting: true }],
+      [{ number: 7, key: 'e10', chatId: 'chat', waiting: { uid: 'uid-7' } }],
       sessionForChat
     )?.text
     expect(single).toBe(
@@ -276,9 +284,9 @@ describe('a Waiting item nothing linked will wake', () => {
       new Map(),
       'chat',
       [
-        { number: 7, key: 'e10', chatId: 'chat', waiting: true },
+        { number: 7, key: 'e10', chatId: 'chat', waiting: { uid: 'uid-7' } },
         { number: 8, key: 'e11', chatId: 'chat' },
-        { number: 9, key: 'e12', chatId: 'chat', waiting: true }
+        { number: 9, key: 'e12', chatId: 'chat', waiting: { uid: 'uid-9' } }
       ],
       sessionForChat
     )?.text

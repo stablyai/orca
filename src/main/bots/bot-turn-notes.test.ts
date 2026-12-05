@@ -14,6 +14,7 @@ import { botShareAsker } from './team-share/bot-share-chats'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
+import { botWaitingItemKeys } from './bot-idle-items-note'
 
 const BOT = 'bot-1'
 const OWNER_CHAT = '11111111-1111-4111-8111-111111111111'
@@ -85,8 +86,7 @@ const runtime = () =>
           links: [],
           wait: null,
           chat: { id: record.chatId }
-        })),
-      wakeViews: async () => []
+        }))
     },
     botWork: { listActive: async () => [] }
   }) as never
@@ -123,7 +123,8 @@ async function turnText(
     endedTurns: async () => 0,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
-    routeIdleItems: () => (chatId) => chatId
+    routeIdleItems: () => (chatId) => chatId,
+    waitingNow: (botId, uids) => botWaitingItemKeys(items, botId, uids)
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,

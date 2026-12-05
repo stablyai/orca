@@ -8,7 +8,7 @@ import {
   joinedTurnSections,
   type TurnSectionsMemo
 } from './bot-active-work'
-import { botIdleItemsNote } from './bot-idle-items-note'
+import { botIdleItemsNote, botIdleItemsNow } from './bot-idle-items-note'
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
@@ -36,6 +36,8 @@ export type BotTurnNoteSources = {
     sessionId: string,
     items: NonNullable<BotActiveWorkSection['idle']>
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
+  /** Of these items, those still Waiting, each with its newest event (`botWaitingItemKeys`). */
+  waitingNow: (botId: string, uids: readonly string[]) => Promise<ReadonlyMap<string, string>>
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
@@ -112,8 +114,13 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         audience,
         botMessageTypist(sources.bot(botId), message?.typedBy)
       )
-      const items = work?.idle
-      const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
+      // Null when the check that its Waiting items still wait failed: no idle note this turn.
+      const items = work
+        ? await botIdleItemsNow(work.idle ?? [], (uids) => sources.waitingNow(botId, uids))
+        : null
+      const stillIdle = new Set(items?.map(({ number }) => number))
+      const looked = work?.idleLookItems?.filter(({ number }) => stillIdle.has(number)) ?? []
+      const lookItems = clientMessageId && looked.length ? looked : null
       let idle: ReturnType<typeof botIdleItemsNote> = null
       if (!unanswered && !needsYou && !work && !asker) {
         return null
@@ -121,12 +128,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       return {
         get text() {
           try {
-            if (work) {
+            if (items) {
               // No idle items still routes, so the chat lineages drop what they watched.
-              const candidates = items ?? []
-              const route = sources.routeIdleItems(botId, sessionId, candidates)
+              const route = sources.routeIdleItems(botId, sessionId, items)
               idle = route
-                ? botIdleItemsNote(idleSaid, sessionId, candidates, route, work.idleKnown)
+                ? botIdleItemsNote(idleSaid, sessionId, items, route, work?.idleKnown)
                 : null
             }
           } catch {

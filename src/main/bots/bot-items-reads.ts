@@ -35,9 +35,7 @@ export type BotItemListQuery = {
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
-  /** Oldest change first; a cursor then reads on toward newer rows. */
-  oldestFirst?: boolean
-  /** False: no per-status counts, for a caller that only pages. */
+  /** False: no per-status counts, for a caller that only wants the items. */
   counts?: false
 }
 
@@ -143,7 +141,7 @@ export class BotItemsReads extends BotItemsTables {
       .map((row) => String(row.uid))
   }
 
-  /** The bot's own items, newest change first (or oldest), with exact counts per status. */
+  /** The bot's own items, newest change first, with exact counts per status. */
   list(query: BotItemListQuery): {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
@@ -172,15 +170,14 @@ export class BotItemsReads extends BotItemsTables {
     const from = query.uids
       ? 'json_each(?) AS named CROSS JOIN items WHERE items.uid = named.value AND'
       : 'items WHERE'
-    const [after, order] = query.oldestFirst ? ['>', 'ASC'] : ['<', 'DESC']
     const cursor = query.cursor
-      ? ` AND (last_activity_at ${after} ? OR (last_activity_at = ? AND number ${after} ?))`
+      ? ' AND (last_activity_at < ? OR (last_activity_at = ? AND number < ?))'
       : ''
     const items = this.db
       .prepare(
         `SELECT items.* FROM ${from} ${scope}
            AND status IN (SELECT value FROM json_each(?))${cursor}
-         ORDER BY last_activity_at ${order}, number ${order} LIMIT ?`
+         ORDER BY last_activity_at DESC, number DESC LIMIT ?`
       )
       .all(
         ...(query.uids ? [JSON.stringify(query.uids)] : []),
