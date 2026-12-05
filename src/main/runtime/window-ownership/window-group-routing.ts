@@ -19,38 +19,35 @@ import {
 
 /** The tabs a cross-owner command moves, whose panes hold input during the transfer. */
 export function movedTabIdsOf(command: GroupLayoutCommand): string[] {
-  switch (command.type) {
-    case 'moveTab':
-    case 'movePane':
-    case 'movePaneToNewTab':
-    case 'splitGroup':
-      return [command.tabId]
-    case 'moveTabs':
-      return command.moves.map((move) => move.tabId)
-    case 'moveTabToWorkspace':
-      return command.tabs.map((tab) => tab.tabId)
-    default:
-      return []
+  if (command.type === 'moveTabs') {
+    return command.moves.map((move) => move.tabId)
   }
+  if (command.type === 'moveTabToWorkspace') {
+    return command.tabs.map((tab) => tab.tabId)
+  }
+  return MOVES_ONE_TAB.has(command.type) && 'tabId' in command && command.tabId
+    ? [command.tabId]
+    : []
 }
+
+const MOVES_ONE_TAB = new Set<GroupLayoutCommand['type']>([
+  'moveTab',
+  'movePane',
+  'movePaneToNewTab',
+  'splitGroup'
+])
 
 /** The group a command makes a new group beside (S7), if any. */
 export function splitAnchorOf(command: GroupLayoutCommand): string | undefined {
-  switch (command.type) {
-    case 'splitGroup':
-      return command.besideGroupId
-    case 'createEmptyGroup':
-      return command.split.besideGroupId
-    case 'createTerminalTab':
-    case 'openEditorTab':
-    case 'openSimulatorTab':
-    case 'openBrowserTab':
-    case 'openAgentSessionTab':
-    case 'openRoomTab':
-      return command.split?.besideGroupId
-    default:
-      return undefined
+  if (command.type === 'splitGroup') {
+    return command.besideGroupId
   }
+  if (command.type === 'createEmptyGroup') {
+    return command.split.besideGroupId
+  }
+  return 'split' in command && command.split && 'besideGroupId' in command.split
+    ? command.split.besideGroupId
+    : undefined
 }
 
 /** The group a split command made: main mints a split's, a window names an open's or an empty one's. */

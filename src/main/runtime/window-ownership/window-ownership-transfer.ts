@@ -18,7 +18,7 @@ import { commitOwnershipTransferSync, type CommitMutationFn } from './window-own
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { quiesceAndCommitLoop } from './window-ownership-quiesce-loop'
 import type { WindowGroupOwnership } from './window-group-service'
-import { waitForInitialRowsBounded } from './window-ownership-created-worktree'
+import { waitForInitialRowsBounded } from './window-ownership-initial-rows'
 import type { WindowOwnershipState } from './window-ownership-state'
 import {
   initialViewForClaim,
