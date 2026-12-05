@@ -3,6 +3,7 @@ import { translate } from '../../../../i18n/i18n'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { readRuntimeFileBytes } from '@/runtime/files/reads/runtime-paged-file-read'
+import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isAgentConvertibleImagePath,
   type ConvertedImageDestination
@@ -12,7 +13,7 @@ import type { AgentImageConvertResponse } from './conversion/agent-image-convert
 
 // Phone photos are a few MB; large scans stay well under this.
 const CONVERTIBLE_IMAGE_MAX_BYTES = 64 * 1024 * 1024
-// A 48-megapixel HEIC decodes in a few seconds; a stuck decoder must not hold the queue.
+// A 48-megapixel HEIC decodes in a few seconds; a stuck read or decoder must not hold the queue.
 const CONVERSION_TIMEOUT_MS = 60_000
 
 class PagesRefused extends Error {}
@@ -50,9 +51,14 @@ function convertInWorker(bytes: ArrayBuffer): Promise<ArrayBuffer> {
 }
 
 async function convertOne(path: string, destination: ConvertedImageDestination): Promise<string> {
-  const read = await readRuntimeFileBytes(
-    { target: { kind: 'local' }, filePath: path, access: userNamedFileAccess() },
-    CONVERTIBLE_IMAGE_MAX_BYTES
+  // A hung mount never settles the read; past the deadline the queue moves on and the file attaches as is.
+  const read = await withTimeout(
+    readRuntimeFileBytes(
+      { target: { kind: 'local' }, filePath: path, access: userNamedFileAccess() },
+      CONVERTIBLE_IMAGE_MAX_BYTES
+    ),
+    CONVERSION_TIMEOUT_MS,
+    { kind: 'unsupported' } as const
   )
   if (read.kind !== 'ok') {
     throw new Error('Image file is unreadable or too large')
