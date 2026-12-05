@@ -30,6 +30,7 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
+import { invalidateWslAntigravityOwnerUsage } from '../observations/wsl-antigravity-owner-usage-store'
 import {
   subscribeRuntimeRpc,
   type RuntimeRpcSubscriptionHandlers
@@ -49,13 +50,21 @@ export async function callAntigravityAccounts(
       'This execution host does not support native Antigravity Accounts yet. Update Orca on that host.'
     )
   }
-  return callRuntimeRpc(
+  const result = await callRuntimeRpc<AntigravityAccountState>(
     owner,
     `accounts.antigravity${action}`,
     action === 'Select' || action === 'Remove' ? { target, accountId } : target,
     // Every action but List may wait on the keychain dialog that reading agy's login can raise.
     { timeoutMs: action === 'List' ? 20_000 : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
   )
+  if (
+    owner.kind === 'local' &&
+    target.runtime === 'wsl' &&
+    (action === 'Select' || action === 'AddCurrent' || action === 'Remove')
+  ) {
+    invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
+  }
+  return result
 }
 
 export function reorderAntigravityAccounts(
@@ -96,20 +105,30 @@ export async function selectAntigravityAccount(
     owner.kind === 'local' && !isWebClientLocation()
       ? { movesRunningSessions: true as const }
       : { runningSessions }
-  return callRuntimeRpc(
-    owner,
-    'accounts.antigravitySelect',
-    { target, accountId, ...terminals },
-    {
-      timeoutMs: ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
-      // Older hosts reject a switch that says what to do with running terminals.
-      paramsForStatus: (status) =>
-        owner.kind === 'local' ||
-        status?.capabilities?.includes(ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY)
-          ? { target, accountId, ...terminals }
-          : { target, accountId }
+  let resolvedDistro: string | null = target.wslDistro ?? null
+  try {
+    const result = await callRuntimeRpc<AntigravityAccountSelectResult>(
+      owner,
+      'accounts.antigravitySelect',
+      { target, accountId, ...terminals },
+      {
+        timeoutMs: ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
+        // Older hosts reject a switch that says what to do with running terminals.
+        paramsForStatus: (status) =>
+          owner.kind === 'local' ||
+          status?.capabilities?.includes(ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY)
+            ? { target, accountId, ...terminals }
+            : { target, accountId }
+      }
+    )
+    resolvedDistro = target.wslDistro ?? result.resolvedWslDistro ?? null
+    return result
+  } finally {
+    // Invalidate even if a post-write check failed so stale account A quota never stays pinned.
+    if (owner.kind === 'local' && target.runtime === 'wsl') {
+      invalidateWslAntigravityOwnerUsage(resolvedDistro)
     }
-  )
+  }
 }
 
 async function assertChatSignInHost(owner: RuntimeClientTarget): Promise<void> {

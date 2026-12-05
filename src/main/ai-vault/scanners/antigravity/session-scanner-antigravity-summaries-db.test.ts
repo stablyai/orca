@@ -1,0 +1,307 @@
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import Database from '../../../sqlite/sync-database'
+import { scanAiVaultSessions } from '../../session-scanner'
+import {
+  isolatedScanRoots,
+  writeAntigravityHistory,
+  writeAntigravityTranscript
+} from '../../scanner-fixtures/session-scanner-test-fixtures'
+import { createAntigravityWorkspaceResolver } from './session-scanner-antigravity-history'
+import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
+import {
+  createAntigravitySummaryWorkspaceLookup,
+  readLocalAntigravitySummaryWorkspaces
+} from './session-scanner-antigravity-summaries-db'
+
+vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-client', async () => {
+  const { OpenCodeSqliteWorkerClient } =
+    await import('../opencode/reader-transport/session-scanner-opencode-sqlite-worker-client')
+  const { handleOpenCodeSqliteRequest } =
+    await import('../opencode/reader-transport/session-scanner-opencode-sqlite-dispatch')
+  const { inProcessWorker } = await import('../../../worker-threads/in-process-worker.test-fixture')
+  const client = new OpenCodeSqliteWorkerClient({
+    workerFactory: inProcessWorker(handleOpenCodeSqliteRequest).factory
+  })
+  return { getNativeOpenCodeSqliteClient: async () => client }
+})
+
+let tempRoots: string[] = []
+
+afterEach(async () => {
+  await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
+  tempRoots = []
+})
+
+type SummaryRow = {
+  conversation_id: string
+  workspace_uris: string
+  parent_conversation_id?: string
+  last_modified_time?: string
+}
+
+function writeSummariesDb(dbPath: string, rows: SummaryRow[], options?: { wal?: boolean }): void {
+  const db = new Database(dbPath)
+  try {
+    if (options?.wal) {
+      db.pragma('journal_mode = WAL')
+    }
+    db.exec(`
+      CREATE TABLE conversation_summaries (
+        conversation_id TEXT PRIMARY KEY,
+        workspace_uris TEXT NOT NULL,
+        parent_conversation_id TEXT NOT NULL DEFAULT '',
+        last_modified_time DATETIME NOT NULL DEFAULT ''
+      );
+    `)
+    const insert = db.prepare(
+      'INSERT INTO conversation_summaries (conversation_id, workspace_uris, parent_conversation_id, last_modified_time) VALUES (?, ?, ?, ?)'
+    )
+    db.exec('BEGIN')
+    for (const row of rows) {
+      insert.run(
+        row.conversation_id,
+        row.workspace_uris,
+        row.parent_conversation_id ?? '',
+        row.last_modified_time ?? '2026-12-01T00:00:00Z'
+      )
+    }
+    db.exec('COMMIT')
+  } finally {
+    db.close()
+  }
+}
+
+describe('Antigravity conversation_summaries.db workspace resolution', () => {
+  it('resolves Desktop Windows/POSIX/UNC URIs and inherited subagent cwd without history.jsonl or cache JSON', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-summaries-'))
+    tempRoots.push(root)
+    const agHome = join(root, '.gemini', 'antigravity')
+    const brainDir = join(agHome, 'brain')
+    await mkdir(brainDir, { recursive: true })
+
+    const parentId = '8e220c47-d64d-47ab-b2df-a7b448c3b21d'
+    const childId = '150a385d-109e-4786-89fb-4b794392eaca'
+    const posixId = '933e1de7-0bf0-402d-9ed6-a86f083493f0'
+    const uncId = 'c44e1de7-0bf0-402d-9ed6-a86f083493f1'
+
+    const record = (text: string, createdAt: string) => [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        content: `<USER_REQUEST>${text}</USER_REQUEST>`,
+        created_at: createdAt
+      }
+    ]
+    await Promise.all([
+      writeAntigravityTranscript(brainDir, parentId, record('parent', '2026-11-26T08:00:00.000Z')),
+      writeAntigravityTranscript(brainDir, childId, record('child', '2026-11-26T08:01:00.000Z')),
+      writeAntigravityTranscript(brainDir, posixId, record('posix', '2026-11-26T08:02:00.000Z')),
+      writeAntigravityTranscript(brainDir, uncId, record('unc', '2026-11-26T08:03:00.000Z'))
+    ])
+
+    writeSummariesDb(
+      join(agHome, 'conversation_summaries.db'),
+      [
+        {
+          conversation_id: parentId,
+          workspace_uris: JSON.stringify(['file:///d%3A/%E6%A1%8C%E9%9D%A2'])
+        },
+        { conversation_id: childId, workspace_uris: '', parent_conversation_id: parentId },
+        { conversation_id: posixId, workspace_uris: JSON.stringify(['file:///Users/ada/work']) },
+        {
+          conversation_id: uncId,
+          workspace_uris: JSON.stringify(['file://wsl.localhost/Ubuntu/home/ada/repo'])
+        }
+      ],
+      { wal: true }
+    )
+
+    const result = await scanAiVaultSessions({
+      ...isolatedScanRoots(root),
+      antigravityAppHome: root,
+      includeAntigravityIdeSessions: true
+    })
+
+    const byId = new Map(result.sessions.map((session) => [session.sessionId, session.cwd]))
+    expect(byId.get(parentId)).toBe('d:\\桌面')
+    expect(byId.get(childId)).toBe('d:\\桌面')
+    expect(byId.get(posixId)).toBe('/Users/ada/work')
+    expect(byId.get(uncId)).toBe('\\\\wsl.localhost\\Ubuntu\\home\\ada\\repo')
+  })
+
+  it('prefers history.jsonl, skips DB when resolved, and preserves sessions on fallback failures', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-summaries-precedence-'))
+    tempRoots.push(root)
+    const agHome = join(root, '.gemini', 'antigravity-cli')
+    const brainDir = join(agHome, 'brain')
+    await mkdir(brainDir, { recursive: true })
+
+    const sessionId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    await writeAntigravityTranscript(brainDir, sessionId, [
+      {
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        content: '<USER_REQUEST>hello</USER_REQUEST>',
+        created_at: '2026-11-26T08:00:00.000Z'
+      }
+    ])
+    await writeAntigravityHistory(brainDir, [
+      {
+        conversationId: sessionId,
+        display: 'hello',
+        workspace: '/canonical/workspace',
+        timestamp: '2026-11-26T08:00:00.000Z'
+      }
+    ])
+    writeSummariesDb(join(agHome, 'conversation_summaries.db'), [
+      {
+        conversation_id: sessionId,
+        workspace_uris: JSON.stringify(['file:///fallback/workspace'])
+      }
+    ])
+
+    const result = await scanAiVaultSessions({
+      ...isolatedScanRoots(root),
+      antigravityBrainDir: brainDir
+    })
+    expect(result.sessions).toEqual([
+      expect.objectContaining({
+        sessionId,
+        cwd: '/canonical/workspace'
+      })
+    ])
+
+    const baseSession = { ...result.sessions[0]!, cwd: null }
+    let dbLookups = 0
+    const historyLine = JSON.stringify({
+      conversationId: sessionId,
+      display: 'hello',
+      workspace: '/canonical/workspace',
+      timestamp: '2026-11-26T08:00:00.000Z'
+    })
+    const resolver = createAntigravityWorkspaceResolver(
+      async (path) => (path.endsWith('history.jsonl') ? historyLine : null),
+      createAntigravitySummaryWorkspaceLookup(async () => {
+        dbLookups += 1
+        return new Map([[sessionId, '/fallback/workspace']])
+      })
+    )
+    const enriched = await resolver.enrich(baseSession, join(agHome, 'history.jsonl'))
+    expect(enriched.cwd).toBe('/canonical/workspace')
+    expect(dbLookups).toBe(0)
+
+    const failingResolver = createAntigravityWorkspaceResolver(
+      async () => null,
+      createAntigravitySummaryWorkspaceLookup(async () => {
+        throw new Error('WSL share timed out')
+      })
+    )
+    const preserved = await failingResolver.enrich(baseSession, join(agHome, 'history.jsonl'))
+    expect(preserved.sessionId).toBe(sessionId)
+    expect(preserved.cwd).toBeNull()
+
+    const abortError = Object.assign(new Error('cancelled'), { name: 'AbortError' })
+    const abortingResolver = createAntigravityWorkspaceResolver(
+      async () => null,
+      createAntigravitySummaryWorkspaceLookup(async () => {
+        throw abortError
+      })
+    )
+    await expect(
+      abortingResolver.enrich(baseSession, join(agHome, 'history.jsonl'))
+    ).rejects.toThrow('cancelled')
+  })
+
+  it('resolves distant parents past 10k rows, bounds oversized URIs, and handles cycles/missing/corrupt DBs', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-summaries-edge-'))
+    tempRoots.push(root)
+
+    expect(
+      await readLocalAntigravitySummaryWorkspaces(join(root, 'missing.db'), ['any'])
+    ).toBeNull()
+
+    const corruptPath = join(root, 'corrupt.db')
+    await writeFile(corruptPath, 'not-sqlite')
+    expect(await readLocalAntigravitySummaryWorkspaces(corruptPath, ['any'])).toBeNull()
+
+    const dbPath = join(root, 'conversation_summaries.db')
+    const rows: SummaryRow[] = [
+      {
+        conversation_id: 'oldest-parent',
+        workspace_uris: JSON.stringify(['file:///oldest-parent']),
+        last_modified_time: '2025-01-01T00:00:00Z'
+      }
+    ]
+    for (let i = 0; i < 10_005; i++) {
+      rows.push({
+        conversation_id: `filler-${i}`,
+        workspace_uris: JSON.stringify(['file:///filler']),
+        last_modified_time: '2026-06-01T00:00:00Z'
+      })
+    }
+    rows.push(
+      {
+        conversation_id: 'newest-child',
+        workspace_uris: '[]',
+        parent_conversation_id: 'oldest-parent',
+        last_modified_time: '2026-12-01T00:00:00Z'
+      },
+      {
+        conversation_id: 'child-multi',
+        workspace_uris: JSON.stringify(['file:///child-a', 'file:///child-b']),
+        parent_conversation_id: 'oldest-parent'
+      },
+      {
+        conversation_id: 'child-oversized',
+        workspace_uris: JSON.stringify([`file:///${'a'.repeat(20_000)}`]),
+        parent_conversation_id: 'oldest-parent'
+      },
+      {
+        conversation_id: 'child-nul-oversized',
+        workspace_uris: `a\0${'x'.repeat(20_000)}`,
+        parent_conversation_id: 'oldest-parent'
+      },
+      { conversation_id: 'cycle-a', workspace_uris: '', parent_conversation_id: 'cycle-b' },
+      { conversation_id: 'cycle-b', workspace_uris: '', parent_conversation_id: 'cycle-a' }
+    )
+    writeSummariesDb(dbPath, rows)
+
+    const resolved = await readLocalAntigravitySummaryWorkspaces(dbPath, [
+      'newest-child',
+      'child-multi',
+      'child-oversized',
+      'child-nul-oversized',
+      'cycle-a',
+      'cycle-b'
+    ])
+    expect(resolved?.get('newest-child')).toBe('/oldest-parent')
+    expect(resolved?.has('child-multi')).toBe(false)
+    expect(resolved?.has('child-oversized')).toBe(false)
+    expect(resolved?.has('child-nul-oversized')).toBe(false)
+    expect(resolved?.has('cycle-a')).toBe(false)
+    expect(resolved?.has('cycle-b')).toBe(false)
+  })
+
+  it('derives conversation_summaries.db across POSIX, backslash/newline-POSIX, Windows, and WSL paths', () => {
+    expect(antigravitySummariesDbPath('/Users/dev/.gemini/antigravity/history.jsonl')).toBe(
+      '/Users/dev/.gemini/antigravity/conversation_summaries.db'
+    )
+    expect(antigravitySummariesDbPath('/home/a\\b/.gemini/antigravity/history.jsonl')).toBe(
+      '/home/a\\b/.gemini/antigravity/conversation_summaries.db'
+    )
+    expect(antigravitySummariesDbPath('/home/a\nb/.gemini/antigravity/history.jsonl')).toBe(
+      '/home/a\nb/.gemini/antigravity/conversation_summaries.db'
+    )
+    expect(antigravitySummariesDbPath('C:\\Users\\dev\\.gemini\\antigravity\\history.jsonl')).toBe(
+      'C:\\Users\\dev\\.gemini\\antigravity\\conversation_summaries.db'
+    )
+    expect(
+      antigravitySummariesDbPath(
+        '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.gemini\\antigravity\\history.jsonl'
+      )
+    ).toBe('\\\\wsl.localhost\\Ubuntu\\home\\dev\\.gemini\\antigravity\\conversation_summaries.db')
+  })
+})

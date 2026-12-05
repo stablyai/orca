@@ -26,7 +26,12 @@ import {
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { antigravityUsesFileStoreAsync } from '../../../../antigravity/native-file-credentials'
 import { envSelectsAgyAdcAuth } from '../../../../antigravity/antigravity-chat-credential'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
 import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
+import {
+  resolveWslDefaultDistro,
+  UNRESOLVED_WSL_DEFAULT
+} from '../../../../wsl/discovery/wsl-default-distro'
 
 const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
@@ -105,9 +110,14 @@ export async function withAntigravityChatBackend(
   target: AntigravityAccountTarget,
   state: AntigravityAccountState
 ): Promise<AntigravityAccountState> {
-  // Chats never run in WSL.
+  // Chats never run in WSL; attach the concrete distro so "WSL default" callers invalidate only it.
   if (target.runtime !== 'host') {
-    return state
+    const trimmed = target.wslDistro?.trim()
+    const resolved =
+      trimmed || (await resolveWslDefaultDistro().catch(() => UNRESOLVED_WSL_DEFAULT))
+    return typeof resolved === 'string' && resolved
+      ? { ...state, resolvedWslDistro: resolved }
+      : state
   }
   // Found as a launch finds it (PATH, then Google's install folders), on the host, not in WSL.
   const input = await withTimeout(
@@ -173,4 +183,30 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
       })
     }
   }
+}
+
+/** Retires pooled shared servers and idle chats still pinned to a removed host account without
+ *  disturbing chats or servers already running on the selected account. */
+export function evictRemovedAgyAccount<T>(
+  target: AntigravityAccountTarget,
+  accountId: string,
+  state: T
+): T {
+  if (target.runtime !== 'host') {
+    return state
+  }
+  AGY_HOST_SELECTION.noteRemoved(accountId)
+  retireAgySharedServers({ accountKey: accountId })
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return state
+  }
+  for (const id of host.loadedSessionIds()) {
+    if (host.reads.childAccountKey(id) === accountId && host.sessionAgent(id) === 'antigravity') {
+      void host.releaseIdleSession(id, true, accountId).catch((error: unknown) => {
+        console.warn('[antigravity] an idle chat kept the removed account:', error)
+      })
+    }
+  }
+  return state
 }

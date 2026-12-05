@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -14,9 +14,9 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true }))
 
-async function matchesByFile(query: string): Promise<unknown[]> {
+async function matchesByFile(query: string, includePattern?: string): Promise<unknown[]> {
   const result = await runBundledRipgrepTextSearch({
-    options: { query, rootPath: root, useRegex: true },
+    options: { query, rootPath: root, useRegex: true, includePattern },
     rootPath: root,
     resultRootPath: root,
     onSpawn: () => () => undefined
@@ -36,4 +36,10 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
   expect(await matchesByFile('1;\\U0000000D$')).toEqual([['win.txt', [[1, 5, 3]]]])
   expect(await matchesByFile('1;\\z|none$')).toEqual([['unix.txt', [[1, 5, 2]]]])
   expect(await matchesByFile('(?x)( ?-m)1;$')).toEqual([['unix.txt', [[1, 5, 2]]]])
+})
+
+it('keeps an include filter for a folder whose name starts with #', async () => {
+  mkdirSync(join(root, '#drafts'))
+  writeFileSync(join(root, '#drafts', 'note.txt'), 'a = 1;\n')
+  expect(await matchesByFile('1;$', '#drafts/**')).toEqual([['#drafts/note.txt', [[1, 5, 2]]]])
 })

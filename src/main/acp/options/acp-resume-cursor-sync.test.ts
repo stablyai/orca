@@ -291,7 +291,7 @@ describe('mid-session ACP resumeCursor sync', () => {
         },
         connection: coldConnection,
         options: coldOptions,
-        prompts: { withdrawAll: () => {} },
+        prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
         child: {
           sessionId: 'chat-colon-config-only',
           fence: 2,
@@ -544,7 +544,7 @@ describe('mid-session ACP resumeCursor sync', () => {
           launch,
           connection,
           options,
-          prompts: { withdrawAll: () => {} },
+          prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
           child: {
             sessionId: 'chat-kept',
             fence: 2,

@@ -82,3 +82,31 @@ it('keeps the Settings ZCode Usage toggle for a GLM plan key saved without the Z
   mocks.state.rateLimits = createEmptyRateLimitState({ zcodePlanApiKeyConfigured: false })
   expect(renderHook(() => useAvailableStatusBarToggles(toggles)).result.current).toEqual([])
 })
+
+it('keeps Antigravity Usage toggle available when targeting WSL even after opt-out, and hides it on host without agy', () => {
+  const antigravity = {
+    provider: 'antigravity' as const,
+    session: { usedPercent: 12, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: 1,
+    error: null,
+    status: 'ok' as const
+  }
+  const disabled = { ...antigravity, session: null, status: 'unavailable' as const }
+  mocks.rateLimits = createEmptyRateLimitState({
+    antigravity: disabled,
+    antigravityTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' }
+  })
+  render(<Menu />)
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Antigravity Usage' })).toBeTruthy()
+  cleanup()
+
+  mocks.state.rateLimits = mocks.rateLimits
+  expect(
+    renderHook(() => useAvailableStatusBarToggles([{ id: 'antigravity' as const }])).result.current
+  ).toEqual([{ id: 'antigravity' }])
+
+  mocks.rateLimits = createEmptyRateLimitState({ antigravity: disabled })
+  render(<Menu />)
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'Antigravity Usage' })).toBeNull()
+})

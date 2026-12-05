@@ -163,7 +163,7 @@ describe('an In progress item nothing runs for', () => {
       [{ number: 7, key: 'e10', chatId: 'chat' }],
       sessionForChat
     )?.text
-    expect(single).toContain('worker-start --terminal <handle> --item 7 --spec "..."')
+    expect(single).toContain("worker-start --terminal <handle> --item 7 --spec '...'")
 
     const multiple = botIdleItemsNote(
       new Map(),
@@ -174,7 +174,7 @@ describe('an In progress item nothing runs for', () => {
       ],
       sessionForChat
     )?.text
-    expect(multiple).toContain('worker-start --terminal <handle> --item <n> --spec "..."')
+    expect(multiple).toContain("worker-start --terminal <handle> --item <n> --spec '...'")
   })
 })
 
@@ -205,7 +205,7 @@ describe('an owner chat whose own items are in Needs you', () => {
     }
     const text = say([asking(4, 'chat-home'), asking(5, 'chat-side')])
     expect(text).toContain('#4 "Item 4" asks: "Ship on Friday?"')
-    expect(text).toContain('--status in-progress --comment "You said in chat:')
+    expect(text).toContain("--status in-progress --comment 'You said in chat:")
     expect(text).not.toContain('#5')
     expect(say([asking(4, 'chat-home'), asking(5, 'chat-side')])).toBeNull()
     expect(say([asking(4, 'chat-home', 'e11')])).toContain('#4')

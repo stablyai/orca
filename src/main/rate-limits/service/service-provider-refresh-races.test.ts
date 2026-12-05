@@ -468,4 +468,26 @@ describe('RateLimitService provider refresh races', () => {
     expect((await pending).muse?.session?.usedPercent).toBe(60)
     expect(signal?.aborted).toBe(true)
   })
+
+  it('drops the previous Codex bars once the login has no usage to read', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['codex'] })
+    expect((await service.refresh(['codex'])).codex?.session?.usedPercent).toBe(22)
+
+    vi.setSystemTime(START_MS + MIN_REFETCH_MS)
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce({
+      provider: 'codex',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'chatgpt authentication required to read rate limits',
+      status: 'error',
+      usageMetadata: { failureKind: 'usage-unavailable' }
+    })
+    expect((await service.refresh(['codex'])).codex).toMatchObject({
+      status: 'error',
+      session: null,
+      usageMetadata: { failureKind: 'usage-unavailable' }
+    })
+  })
 })

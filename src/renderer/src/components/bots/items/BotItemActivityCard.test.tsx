@@ -40,3 +40,24 @@ it('labels each opened field of a two-field edit above its own before and after'
   )
   expect(blocks).toEqual(['titleFix BMerge fix B', 'done meansMergedMerged and tagged'])
 })
+
+it("shows Orca's own status move as a plain row, not an avatar card", () => {
+  const move: BotItemEvent = {
+    id: 'o1',
+    kind: 'status',
+    actor: { kind: 'orca', why: 'usage-limit' },
+    data: { from: 'working', to: 'waiting' },
+    at: 1
+  }
+  const { container } = render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={makeTestBotItem(1, { owner: { botId: fixtureCos.id, name: fixtureCos.name } })}
+        events={[move]}
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getByText('Orca').parentElement?.textContent).toBe('Orca moved this to Waiting')
+  expect(container.querySelector('[data-item-activity-card]')).toBeNull()
+})

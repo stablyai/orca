@@ -14,11 +14,16 @@ beforeEach(() => {
 })
 
 it("never hands the server's own usage back as a WSL distro's (#42644)", async () => {
-  const read = await createRateLimitsApi().readUsageForRuntimeTarget(
-    { runtime: 'wsl', wslDistro: 'Ubuntu' },
-    ['claude', 'codex']
-  )
-  expect(read).toBeNull()
+  const api = createRateLimitsApi()
+  expect(
+    await api.readUsageForRuntimeTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, [
+      'claude',
+      'codex'
+    ])
+  ).toBeNull()
+  expect(
+    await api.readAntigravityUsageForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+  ).toBeNull()
 })
 
 it('routes single-provider explicit refreshes with refreshProvider instead of global refresh', async () => {
