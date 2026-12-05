@@ -12,7 +12,11 @@ import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-li
 import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspace-tab-activation'
 import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
-import type { ConnectorBrowser } from './connector-page-browser-policy'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser,
+  type ConnectorPageReturn
+} from './connector-page-browser-policy'
 
 const loadWorkspaceBrowser = () => import('./browser/workspace/workspace-browser-tab-open')
 
@@ -76,7 +80,8 @@ async function openInBotWorkspace(
 // Paired desktops can have no local workspace. Keep their temporary local browser path here.
 async function openPairedBotPageOnThisComputer(
   url: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onBeforeWorkspaceReveal?: () => void
 ): Promise<BrowserOpenResult | null> {
   const { openWorkspaceBrowserTabForLink } = await loadWorkspaceBrowser()
   const opened = await openWorkspaceBrowserTabForLink({
@@ -90,6 +95,7 @@ async function openPairedBotPageOnThisComputer(
     return null
   }
   const state = useAppStore.getState()
+  onBeforeWorkspaceReveal?.()
   if (
     !revealFloatingWorkspacePanel(state, { openForWindow: state.openFloatingWorkspaceForWindow })
   ) {
@@ -128,7 +134,7 @@ function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Promise<b
 
 export async function openConnectorPageIn(
   destination: ConnectorBrowser,
-  bot: BotRef,
+  bot: BotRef | null,
   url: string,
   signal: AbortSignal,
   {
@@ -142,36 +148,69 @@ export async function openConnectorPageIn(
   if (signal.aborted) {
     return false
   }
-  if (destination === 'regular') {
-    return openSystemHttpLinkReportingOutcome(url)
-  }
-  if (destination === 'paired') {
-    const opened = bot.hostId !== 'local' && (await openOnBotHost(bot, url, signal))
-    if (opened && !signal.aborted) {
-      onOpenedInOrca?.()
-      return true
-    }
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    showBrowserOpenFailure(null)
     return false
   }
-  let localPage: BrowserOpenResult | null
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    showBrowserOpenFailure(null)
+    return false
+  }
+  if (destination === 'regular') {
+    return openSystemHttpLinkReportingOutcome(parsed.href)
+  }
+  if (!bot) {
+    return false
+  }
   try {
-    localPage =
+    if (destination === 'paired') {
+      if (bot.hostId === 'local') {
+        return false
+      }
+      // The host opener brings workspace tabs forward before requesting the remote page.
+      if (useAppStore.getState().activeView !== 'terminal') {
+        onBeforeWorkspaceReveal?.()
+      }
+      const opened = await openOnBotHost(bot, parsed.href, signal)
+      if (opened && !signal.aborted) {
+        onOpenedInOrca?.()
+        return true
+      }
+      return false
+    }
+    const localPage =
       parseRoutableExecutionHostId(bot.hostId)?.kind === 'runtime'
-        ? await openPairedBotPageOnThisComputer(url, signal)
-        : await openInBotWorkspace(bot, url, signal, onBeforeWorkspaceReveal)
+        ? await openPairedBotPageOnThisComputer(parsed.href, signal, onBeforeWorkspaceReveal)
+        : await openInBotWorkspace(bot, parsed.href, signal, onBeforeWorkspaceReveal)
+    if (signal.aborted) {
+      return false
+    }
+    if (!localPage) {
+      showBrowserOpenFailure(null)
+      return false
+    }
+    onOpenedInOrca?.(localPage)
+    return true
   } catch (error) {
     if (!signal.aborted) {
       showBrowserOpenFailure(error)
     }
     return false
   }
-  if (signal.aborted) {
-    return false
-  }
-  if (!localPage) {
-    showBrowserOpenFailure(null)
-    return false
-  }
-  onOpenedInOrca?.(localPage)
-  return true
+}
+
+export function openConnectorPageByDefault(
+  returnKind: ConnectorPageReturn,
+  bot: BotRef | null,
+  url: string,
+  { googleBacked, signal }: { googleBacked?: boolean; signal?: AbortSignal } = {}
+): Promise<boolean> {
+  const [destination] = connectorBrowserChoices(returnKind, {
+    hostId: bot?.hostId ?? 'local',
+    googleBacked
+  })
+  return openConnectorPageIn(destination, bot, url, signal ?? new AbortController().signal)
 }
