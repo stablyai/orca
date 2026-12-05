@@ -65,7 +65,8 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'cursor_metadata_title_rows_version',
     `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`
-  ]
+  ],
+  ['orca_journal_context_clear_rows_version', "rows.path GLOB '*#orca-journal:*'"]
 ]
 const ROWS_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) => rowsRepairSql(key, filter)).join(
   ''
