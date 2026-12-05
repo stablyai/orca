@@ -1996,6 +1996,7 @@
     "worktree.delete.forceReason.missingRegistration",
     "worktree.delete.forceReason.orphanDirectory",
     "worktree.delete.forceReason.runningAgentSession",
+    "worktree.delete.forceReason.runningAgentSessionUnconfirmed",
     "worktree.delete.forceReason.submodules",
     "worktree.delete.forceReason.unstoppedPty",
     "worktree.delete.grandchildPreservedShort",

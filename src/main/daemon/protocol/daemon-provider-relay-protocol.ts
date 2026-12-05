@@ -55,6 +55,8 @@ export type ProviderRelaySpawnSpec = {
   env: Record<string, string>
   /** The app's native provider owner; the daemon cannot resolve app resources itself. */
   ownerExecutable: string
+  /** Limits a durable launch attempt to one daemon start and its admission deadline. */
+  spawnFence?: { instance: string; deadlineAtMs: number }
   /**
    * The launching app's bundle. A daemon kept from an older bundle for its live sessions starts
    * relays for a newer app too, as it does terminals (the relay protocol matched at hello); the
@@ -128,7 +130,11 @@ export type ProviderRelayRequest =
       payload: { relayId: string; grace?: 'brief'; finishedOn?: string }
     }
   /** `relayIds`, else `chatKeys`, lists only those relays; an older daemon lists all. */
-  | { id: string; type: 'relayList'; payload?: { relayIds?: string[]; chatKeys?: string[] } }
+  | {
+      id: string
+      type: 'relayList'
+      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true }
+    }
   | {
       id: string
       type: 'relayDetach'
@@ -379,6 +385,8 @@ export type ProviderRelayListResult = {
   listsChats?: true
   /** This daemon enforces same-start, finished-only relayClose. */
   closesFinishedRelays?: true
+  /** This start will no longer accept a fenced spawn with a deadline at or before this time. */
+  spawnFencedThroughMs?: number
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */

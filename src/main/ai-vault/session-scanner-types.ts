@@ -33,6 +33,8 @@ export type AiVaultScanOptions = {
   includeAntigravityIdeSessions?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
+  /** Cursor Desktop's workspaceStorage; defaults to the macOS location and is unread elsewhere. */
+  cursorWorkspaceStorageDir?: string
   /** Native Chat's Cursor sessions and the config folders they run in; resolved by the host process. */
   cursorAcpSessions?: {
     folders: readonly { configDir: string; sessionIds: readonly string[] }[]

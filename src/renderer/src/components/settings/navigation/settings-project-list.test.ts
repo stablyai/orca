@@ -14,7 +14,6 @@ import {
 } from './settings-checkout-list'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { buildSettingsNavigationMetadata } from './useSettingsNavigationMetadata'
-import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 
 const upstream = { owner: 'example', repo: 'orca' }
@@ -136,19 +135,13 @@ describe('Settings project grouping', () => {
     const serverEntry = getSettingsCheckoutsSearchEntry([serverSetup], translate)
     expect(matchesSettingsSearch('remote', [serverEntry])).toBe(true)
 
-    const previousLabels = useAppStore.getState().sshTargetLabels
-    useAppStore.setState({ sshTargetLabels: new Map([['devbox', 'Staging Box']]) })
-    try {
-      const sections = buildSettingsNavigationMetadata(
-        { isMac: true, isWindows: false, isWebClient: false, repos: [local, ssh] },
-        translate
-      )
-      const projectSection = sections.find((section) => section.id === 'repo-orca')
-      expect(projectSection).toBeTruthy()
-      expect(matchesSettingsSearch('staging box', projectSection?.searchEntries ?? [])).toBe(true)
-      expect(matchesSettingsSearch('ssh', projectSection?.searchEntries ?? [])).toBe(true)
-    } finally {
-      useAppStore.setState({ sshTargetLabels: previousLabels })
-    }
+    const sections = buildSettingsNavigationMetadata(
+      { isMac: true, isWindows: false, isWebClient: false, repos: [local, ssh] },
+      translate
+    )
+    const projectSection = sections.find((section) => section.id === 'repo-orca')
+    expect(projectSection).toBeTruthy()
+    expect(matchesSettingsSearch('ssh', projectSection?.searchEntries ?? [])).toBe(true)
+    expect(matchesSettingsSearch('devbox', projectSection?.searchEntries ?? [])).toBe(true)
   })
 })
