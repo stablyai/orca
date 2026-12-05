@@ -42,6 +42,7 @@ import {
   closeSplitTabAndWaitRetired,
   splitTerminalInTabWindow
 } from './helpers/multi-window-tab-restore-assertions'
+import { runMultiWindowBotPopoutJourney } from './helpers/multi-window-bot-golden-journey'
 import {
   activateBrowserTabInWorkspace,
   activateSimulatorTabInWorkspace,
@@ -891,4 +892,11 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     await server.close()
     cleanupTestRepository(repoPath)
   }
+})
+
+test('@golden multi-window bot pop-out journey: pop out bot with running worker, chat in Home, open worker, pop side chat tab, CLI --focus, move back, close tab, quit and restore', async (// oxlint-disable-next-line no-empty-pattern -- manages its own restart session, repo, and stub bin
+{}, testInfo) => {
+  // Multi-window bot golden spans two full Electron launches (bot pop-out, Home Chat turn, worker open, side chat tab pop-out, CLI --focus, move-back, close, quit+restore).
+  test.setTimeout(300_000)
+  await runMultiWindowBotPopoutJourney(testInfo)
 })

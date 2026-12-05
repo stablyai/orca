@@ -38,27 +38,11 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
-import type { ClaimRefusalCode } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
-
-function formatBotClaimRefusal(code: ClaimRefusalCode, t: ReturnType<typeof useTranslate>): string {
-  switch (code) {
-    case 'busy':
-      return t('bots.windowMenu.busy', 'Bot is already moving between windows.')
-    case 'item_not_found':
-      return t('bots.windowMenu.notFound', 'Bot is no longer available.')
-    case 'workspace_archived':
-    case 'group_unsupported':
-    case 'folder_project_unsupported':
-    case 'invalid_target':
-    case 'target_failed':
-    case 'commit_failed':
-      return t('bots.windowMenu.failed', 'Could not open bot in a new window.')
-  }
-}
 
 export function BotRowWindowMenuItems({
   bot,
@@ -124,7 +108,8 @@ export function BotRowWindowMenuItems({
     }
     void claimWindowItem(claim, 'new-window')
       .then((result) => {
-        if (!result.ok) {
+        // commit_failed already raised ownership:moveFailed and its error toast.
+        if (!result.ok && result.code !== 'commit_failed') {
           toast.error(formatBotClaimRefusal(result.code, t))
         }
       })

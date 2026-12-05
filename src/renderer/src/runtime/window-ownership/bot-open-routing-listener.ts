@@ -1,7 +1,11 @@
 import { toast } from 'sonner'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
-import type { WindowWorkspaceRef } from '../../../../shared/window-ownership/window-claims'
+import {
+  workspaceIdentityOf,
+  type WindowWorkspaceRef
+} from '../../../../shared/window-ownership/window-claims'
+import { translate } from '@/i18n/i18n'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
@@ -15,6 +19,7 @@ import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target
 import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { claimWindowItem } from '@/lib/workspace/ownership/window-ownership-client'
+import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
 
 async function resolveTargetBot(request: BotOpenRequest) {
@@ -108,7 +113,31 @@ async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promi
         hostId: ref.hostId,
         workspaceKey: ref.workspaceKey
       } as const)
-  await claimWindowItem(claim, 'new-window', { select: true }).catch(() => {})
+  try {
+    const result = await claimWindowItem(claim, 'new-window', { select: true })
+    // commit_failed already emits ownership:moveFailed inside the commit rollback.
+    if (!result.ok && result.code !== 'commit_failed') {
+      toast.error(
+        bot
+          ? formatBotClaimRefusal(result.code)
+          : moveFailedMessage({
+              workspaces: [workspaceIdentityOf(ref.hostId, ref.workspaceKey)],
+              targetWindowKey: '',
+              reason: result.code
+            })
+      )
+    }
+  } catch {
+    toast.error(
+      bot
+        ? translate('bots.windowMenu.failed', 'Could not open bot in a new window.')
+        : moveFailedMessage({
+            workspaces: [workspaceIdentityOf(ref.hostId, ref.workspaceKey)],
+            targetWindowKey: '',
+            reason: 'target_failed'
+          })
+    )
+  }
 }
 
 /** Listen in any full window for cross-window bot open requests routed by main. */

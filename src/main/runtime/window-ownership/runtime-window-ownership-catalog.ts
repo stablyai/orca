@@ -16,7 +16,8 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identit
 import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId,
-  parseWorkspaceKey
+  parseWorkspaceKey,
+  workspaceKeyOfRow
 } from '../../../shared/workspace/identity/workspace-scope'
 import {
   OWN_LINEAGE_STORE_KEY,
@@ -152,11 +153,13 @@ export function createRuntimeWindowOwnershipCatalog(
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
       const pairedMetaOf = (row: Worktree) =>
         pairedMetaByIdentity.get(workspaceIdentityOf(rowHostOf(row.hostId), row.id))
+      const ownOf = <T>(map: Record<string, T>, id: string): T | undefined =>
+        map[workspaceKeyOfRow(id)]
       const crossStoreLineage = buildCrossStoreLineageViewOfRows(
         rows,
         (row) => {
           const paired = pairedMetaOf(row)
-          return paired ? paired.crossStoreParent : ownCrossStore[row.id]
+          return paired ? paired.crossStoreParent : ownOf(ownCrossStore, row.id)
         },
         installationIdByStoreKey
       )
@@ -167,7 +170,7 @@ export function createRuntimeWindowOwnershipCatalog(
         folderRecordOf: (row) => {
           const paired = pairedMetaOf(row)
           return folderLineageEdgeOf(
-            (paired ? paired.workspaceLineage : ownWorkspaceLineage[row.id]) ?? null,
+            (paired ? paired.workspaceLineage : ownOf(ownWorkspaceLineage, row.id)) ?? null,
             row.instanceId
           )
         }
@@ -235,32 +238,19 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     hasProject(hostId, repoId) {
-      if (
-        deps
-          .getStore()
-          ?.getRepos()
-          .some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId)
-      ) {
+      const store = deps.getStore()
+      if (store?.getRepos().some((r) => r.id === repoId && getRepoExecutionHostId(r) === hostId)) {
         return true
       }
+      const servers = deps.getPairedServerRows()?.peekSnapshot()?.servers
       return (
-        deps
-          .getPairedServerRows()
-          ?.peekSnapshot()
-          ?.servers.some(
-            (server) => server.hostId === hostId && server.rows.some((row) => row.repoId === repoId)
-          ) ?? false
+        servers?.some((s) => s.hostId === hostId && s.rows.some((r) => r.repoId === repoId)) ??
+        false
       )
     },
 
-    hasBot: (hostId, homeWorkspaceKey, botId) =>
-      hasCatalogBot(
-        deps.getStore(),
-        deps.areBotsEnabled?.() !== false,
-        hostId,
-        homeWorkspaceKey,
-        botId
-      ),
+    hasBot: (hostId, homeKey, botId) =>
+      hasCatalogBot(deps.getStore(), deps.areBotsEnabled?.() !== false, hostId, homeKey, botId),
 
     isBotHome: (hostId, workspaceKey) =>
       isCatalogBotHome(deps.getStore(), deps.areBotsEnabled?.() !== false, hostId, workspaceKey),

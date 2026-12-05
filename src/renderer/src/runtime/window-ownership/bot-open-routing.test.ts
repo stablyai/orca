@@ -36,12 +36,11 @@ import {
   useBotLinkItemTarget
 } from '@/lib/agent-session/open/bot-link-item-target'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type * as BotSessionOpen from '@/components/bots/bot-session-open'
 import { useAppStore } from '@/store/index'
 
 const mocks = vi.hoisted(() => ({
-  openBotChatTab: vi.fn(async () => true),
-  callRuntimeRpc: vi.fn(async () => ({
+  activateAiVaultStructuredSession: vi.fn(async () => true),
+  callRuntimeRpc: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
     item: { uid: 'item-uid-12', owner: { botId: 'layout-owner' } }
   })),
   toast: Object.assign(
@@ -58,14 +57,9 @@ vi.mock('sonner', () => ({ toast: mocks.toast }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.callRuntimeRpc
 }))
-
-vi.mock('@/components/bots/bot-session-open', async (actual) => {
-  const real = await actual<typeof BotSessionOpen>()
-  return {
-    ...real,
-    openBotChatTab: mocks.openBotChatTab
-  }
-})
+vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
+  activateAiVaultStructuredSession: mocks.activateAiVaultStructuredSession
+}))
 
 import { applyBotOpenRequest } from './bot-open-routing-listener'
 import { registerWindowOwnershipMovedToast } from './window-ownership-moved-toast'
@@ -112,6 +106,7 @@ function installOwnershipBridge(options: {
       return () => {}
     },
     onMoveFailed: () => () => {},
+    onMoveRemoteFolderToNewWindow: () => () => {},
     onCreatedElsewhere: () => () => {},
     select,
     openBot,
@@ -125,8 +120,12 @@ function installOwnershipBridge(options: {
     onReleaseAborted: () => () => {},
     replyReleased: () => {}
   }
+  const runtime = {
+    ...prevApi?.runtime,
+    call: vi.fn(async () => ({ ok: true, result: { ok: true } }))
+  }
   Object.defineProperty(window, 'api', {
-    value: { ...prevApi, ownership },
+    value: { ...prevApi, ownership, runtime },
     configurable: true,
     writable: true
   })
@@ -139,8 +138,11 @@ describe('B4 cross-window bot open routing and silent bot return', () => {
   const prevRightTab = useAppStore.getState().rightSidebarTab
 
   beforeEach(() => {
-    mocks.openBotChatTab.mockClear()
-    mocks.callRuntimeRpc.mockClear()
+    mocks.activateAiVaultStructuredSession.mockClear()
+    mocks.callRuntimeRpc.mockReset()
+    mocks.callRuntimeRpc.mockResolvedValue({
+      item: { uid: 'item-uid-12', owner: { botId: 'layout-owner' } }
+    })
     mocks.toast.mockClear()
     mocks.toast.dismiss.mockClear()
     mocks.toast.error.mockClear()
@@ -262,7 +264,16 @@ describe('B4 cross-window bot open routing and silent bot return', () => {
           itemId: 'item-42'
         }
       })
-      expect(mocks.openBotChatTab).toHaveBeenCalledWith(bot, CHAT_SESSION_ID)
+      expect(mocks.activateAiVaultStructuredSession).toHaveBeenCalledWith(
+        {
+          structuredSession: {
+            sessionId: CHAT_SESSION_ID,
+            workspaceId: BOT_HOME_KEY
+          }
+        },
+        expect.objectContaining({ retry: expect.any(Function) }),
+        { kind: 'local' }
+      )
       expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(CHAT_SESSION_ID))).toBe(
         'Wire up Linear webhook'
       )

@@ -74,6 +74,7 @@ export async function quiesceAndCommitLoop(params: {
   readonly initialChanges: readonly WorkspaceOwnerChange[]
   readonly locked: Set<WorkspaceIdentity>
   readonly quiesceTimeoutMs: number
+  readonly targetWindowKey?: string
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly commit: (args: {
     readonly heldInputByPty: ReadonlyMap<string, string>
@@ -84,7 +85,8 @@ export async function quiesceAndCommitLoop(params: {
 }): Promise<
   { readonly ok: true } | { readonly ok: false; readonly code: 'target_failed' | 'commit_failed' }
 > {
-  const { state, ports, locked, quiesceTimeoutMs, skipQuiesceForWindows, commit } = params
+  const { state, ports, locked, quiesceTimeoutMs, targetWindowKey, skipQuiesceForWindows, commit } =
+    params
   const heldInputByPty = new Map<string, string>()
   const deliveredHeldPtys = new Set<string>()
   const quiescedWorkspacesBySource = new Map<string, Set<WorkspaceIdentity>>()
@@ -144,6 +146,26 @@ export async function quiesceAndCommitLoop(params: {
     settled = true
     deliverHeldInputToCurrentOwners(state, ports, heldInputByPty, deliveredHeldPtys)
     abortQuiescedTransfers(ports, quiescedTransfers)
+    const affectedWorkspaces = [
+      ...new Set([
+        ...changesToQuiesce.map((c) => c.workspace),
+        ...quiescedTransfers.flatMap((t) => t.workspaces)
+      ])
+    ]
+    const sources = new Set([
+      ...changesToQuiesce.map((c) => c.fromWindowKey),
+      ...quiescedTransfers.map((t) => t.sourceKey)
+    ])
+    const failureTarget = targetWindowKey ?? changesToQuiesce[0]?.toWindowKey ?? ''
+    for (const source of sources) {
+      if (ports.windows.isLive(source)) {
+        ports.windows.sendMoveFailed(source, {
+          workspaces: affectedWorkspaces,
+          targetWindowKey: failureTarget,
+          reason: 'requiesce_limit_exceeded'
+        })
+      }
+    }
     return { ok: false, code: 'commit_failed' }
   } finally {
     if (!settled) {

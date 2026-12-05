@@ -141,6 +141,7 @@ export async function executeWindowClaim(params: {
       initialChanges: quiescePlan.diff.changes,
       locked,
       quiesceTimeoutMs,
+      targetWindowKey,
       commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
         commitOwnershipTransferSync({
           state,
