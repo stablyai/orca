@@ -1,5 +1,6 @@
 import { ipcMain, type WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
+import { syncProfileDesktopEntries } from '../../window/desktop-integration/profile-desktop-entries'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import type {
@@ -144,6 +145,7 @@ export function registerOrcaProfileActionHandlers(
       }
       const result = createLocalOrcaProfile(args)
       initializeNewOrcaProfileState(result.profile.id, store.getSettings().telemetry)
+      syncProfileDesktopEntries(result.profiles, getProfileUserDataPath())
       return result
     }
   )
