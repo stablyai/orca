@@ -104,7 +104,7 @@ export function useDictationQueuedSend(
     setQueuedKind(null)
   }, [])
 
-  /** Runs this session's queued send once its words land, none if any went to the clipboard; the pill waits for it. */
+  /** Runs this session's queued send once its words land, none if any went to the clipboard or none landed; the pill waits for it. */
   const release = useCallback(
     async (run: number): Promise<void> => {
       const queued = queuedRef.current
@@ -113,7 +113,9 @@ export function useDictationQueuedSend(
         clear()
         return
       }
-      const landed = await delivery.settled()
+      // An empty or blank transcript lands no words and misses nothing, so settled() alone would still send
+      // whatever the target holds now — text typed after the click, or an empty line.
+      const landed = (await delivery.settled()) && delivery.landedText().trim() !== ''
       // A cancel or failure while the words were landing drops the send.
       const stillQueued = (): boolean => sessionRef.current.run === run
       await sendIfStillQueued(queued.send, landed, stillQueued).finally(() => {
