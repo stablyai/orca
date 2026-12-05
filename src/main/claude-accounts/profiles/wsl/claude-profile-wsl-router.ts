@@ -214,13 +214,22 @@ export class ClaudeWslProfileRouter {
 
   async inspectAccountRemoval(
     distro: string,
-    accountId: string
+    accountId: string,
+    signal?: AbortSignal
   ): Promise<ClaudeAccountRemovalInspection> {
     const { profileHome, args } = await this.accountPaths(distro, accountId)
+    if (signal?.aborted) {
+      return {
+        status: 'unavailable',
+        reason: 'Measurement was cancelled.',
+        profileHomePath: profileHome
+      }
+    }
     const stdout = await runGuest(distro, {
       script: WSL_INSPECT_CLAUDE_REMOVAL_SCRIPT,
       args,
-      loginPath: 'none'
+      loginPath: 'none',
+      signal
     })
     return parseWslClaudeRemovalInspection(stdout, profileHome)
   }

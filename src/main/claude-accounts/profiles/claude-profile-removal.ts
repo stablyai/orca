@@ -1,4 +1,4 @@
-import { lstat, readdir, rm, rmdir } from 'node:fs/promises'
+import { lstat, opendir, readdir, rm, rmdir } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -11,11 +11,13 @@ import { execSecurityCommand } from '../../macos-keychain/generic-password'
 import { claudeConfigDirSpellings, claudeKeychainService } from '../runtime-auth/keychain'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
 import {
-  collectReverseSharedNames,
+  collectReverseSharedTargets,
   inspectClaudeProfileRemoval,
   isClaudeOwnedHistoryName,
   listProfileEntries,
   lstatOrNull,
+  pathsContains,
+  realpathOrNull,
   validatedClaudeProfileHomeAsync,
   walkRegularFiles,
   type ProfileRemovalArgs
@@ -30,16 +32,35 @@ const RM_OPTS = {
   retryDelay: WINDOWS_RM_RETRY_DELAY_MS
 } as const
 
+async function removeLinkIfPresent(linkPath: string): Promise<void> {
+  await removeDirectoryLink(linkPath).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  })
+}
+
 async function unlinkLinksInTree(dir: string): Promise<void> {
   for (const name of await readdir(dir).catch(() => [])) {
     const p = join(dir, name)
     const info = await lstat(p).catch(() => null)
     if (info?.isSymbolicLink()) {
-      await removeDirectoryLink(p)
+      await removeLinkIfPresent(p)
     } else if (info?.isDirectory()) {
       await unlinkLinksInTree(p)
     }
   }
+}
+
+async function removeEntry(entryPath: string, info: BigIntStats): Promise<void> {
+  if (info.isSymbolicLink()) {
+    await removeLinkIfPresent(entryPath)
+    return
+  }
+  if (info.isDirectory()) {
+    await unlinkLinksInTree(entryPath)
+  }
+  await rm(entryPath, RM_OPTS)
 }
 
 async function hasRegularFileOrUnreadable(dir: string): Promise<boolean> {
@@ -48,6 +69,66 @@ async function hasRegularFileOrUnreadable(dir: string): Promise<boolean> {
     () => found,
     (error) => !isDefinitiveAbsence(error)
   )
+}
+
+/** Atomic rmdir-only prune: never deletes concurrently written files or unreadable directories. */
+async function pruneEmptyOwnedDir(dir: string): Promise<void> {
+  if (await hasRegularFileOrUnreadable(dir)) {
+    return
+  }
+  const pruneBottomUp = async (current: string): Promise<void> => {
+    let handle
+    try {
+      handle = await opendir(current)
+    } catch {
+      return
+    }
+    const subdirs: string[] = []
+    try {
+      for await (const dirent of handle) {
+        if (dirent.isSymbolicLink()) {
+          return
+        }
+        const child = join(current, dirent.name)
+        if (dirent.isDirectory()) {
+          if (process.platform === 'win32' && (await lstatOrNull(child))?.isSymbolicLink()) {
+            return
+          }
+          subdirs.push(child)
+        } else {
+          return
+        }
+      }
+    } finally {
+      await handle.close().catch(() => {})
+    }
+    for (const sub of subdirs) {
+      await pruneBottomUp(sub)
+    }
+    await rmdir(current).catch(() => {})
+  }
+  await pruneBottomUp(dir)
+}
+
+async function removeProtectingReverseTargets(
+  dir: string,
+  canonDir: string,
+  targets: readonly string[]
+): Promise<void> {
+  for (const { name, path, stat } of await listProfileEntries(dir)) {
+    if (stat.isSymbolicLink()) {
+      await removeLinkIfPresent(path)
+      continue
+    }
+    const entryCanon = join(canonDir, name)
+    if (targets.some((target) => pathsContains(target, entryCanon))) {
+      continue
+    }
+    await (stat.isDirectory() && targets.some((target) => pathsContains(entryCanon, target))
+      ? removeProtectingReverseTargets(path, entryCanon, targets)
+      : removeEntry(path, stat))
+  }
+  await rmdir(dir).catch(() => {})
 }
 
 /** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. */
@@ -80,50 +161,48 @@ export async function removeClaudeProfileFolder(
   if (isBadDir(folderStat) || isBadDir(homeStat)) {
     throw new ClaudeProfileSurfaceError('invalid-profile', 'Claude profile path is not a directory')
   }
+  const homeReal = homeStat ? ((await realpathOrNull(home)) ?? home) : home
   const homeEntries = homeStat ? await listProfileEntries(home) : []
   const realOwned = homeEntries
     .filter(({ name, stat }) => !stat.isSymbolicLink() && isClaudeOwnedHistoryName(name))
     .map(({ name }) => name)
-  const reverseShared = homeStat
-    ? await collectReverseSharedNames(args, home, realOwned)
-    : new Set<string>()
-  if (deleteHistory && reverseShared.size === 0) {
+  const reverseTargets = homeStat
+    ? await collectReverseSharedTargets(args, homeReal, realOwned)
+    : []
+  if (deleteHistory && reverseTargets.length === 0) {
     await unlinkLinksInTree(folder)
     await rm(folder, RM_OPTS)
     return
   }
-  const removeOrWarn = async (entryPath: string, info: BigIntStats): Promise<void> => {
-    try {
-      if (info.isSymbolicLink()) {
-        await removeDirectoryLink(entryPath)
-      } else {
-        if (info.isDirectory()) {
-          await unlinkLinksInTree(entryPath)
-        }
-        await rm(entryPath, RM_OPTS)
-      }
-    } catch (error) {
-      if (deleteHistory) {
-        throw error
-      }
-      console.warn('[claude-profile] Could not remove account entry:', entryPath, error)
-    }
-  }
   for (const { name, path, stat } of await listProfileEntries(folder)) {
     if (name !== 'home') {
-      await removeOrWarn(path, stat)
+      await removeEntry(path, stat)
     }
   }
   for (const { name, path, stat } of homeEntries) {
-    const keepOwned =
-      !deleteHistory &&
-      !stat.isSymbolicLink() &&
-      isClaudeOwnedHistoryName(name) &&
-      ((stat.isFile() && stat.nlink <= 1n) ||
-        (stat.isDirectory() && (await hasRegularFileOrUnreadable(path))))
-    if (!reverseShared.has(name) && !keepOwned) {
-      await removeOrWarn(path, stat)
+    if (stat.isSymbolicLink()) {
+      await removeLinkIfPresent(path)
+      continue
     }
+    const entryCanon = join(homeReal, name)
+    if (reverseTargets.some((target) => pathsContains(target, entryCanon))) {
+      continue
+    }
+    if (!deleteHistory && isClaudeOwnedHistoryName(name)) {
+      if (stat.isFile()) {
+        if (stat.nlink > 1n) {
+          await removeEntry(path, stat)
+        }
+      } else if (stat.isDirectory()) {
+        await pruneEmptyOwnedDir(path)
+      }
+      continue
+    }
+    if (stat.isDirectory() && reverseTargets.some((target) => pathsContains(entryCanon, target))) {
+      await removeProtectingReverseTargets(path, entryCanon, reverseTargets)
+      continue
+    }
+    await removeEntry(path, stat)
   }
   for (const dir of homeStat ? [home, folder] : [folder]) {
     await rmdir(dir).catch(() => {})

@@ -71,6 +71,7 @@ export type ClaudeAccountsApi = {
   /** The pending sign-in's link once Claude hands it over; null if it ends without one. */
   waitForSignInLink: () => Promise<string | null>
   inspectRemoval: (args: { accountId: string }) => Promise<ClaudeAccountRemovalInspection>
+  cancelInspectRemoval?: () => Promise<void>
   remove: (args: {
     accountId: string
     deleteHistory?: boolean

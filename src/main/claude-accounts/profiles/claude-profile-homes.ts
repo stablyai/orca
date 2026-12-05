@@ -56,20 +56,42 @@ export function listClaudeProfileHomes(
     })
 }
 
+const MAX_PROFILE_HOME_CONCURRENCY = 8
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = []
+  let next = 0
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await fn(items[index])
+    }
+  })
+  await Promise.all(workers)
+  return results
+}
+
+async function hasActiveProfileMarkerAsync(home: string): Promise<boolean> {
+  for (const marker of activeMarkers(home)) {
+    const present = await access(marker).then(
+      () => true,
+      () => false
+    )
+    if (present) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function listClaudeProfileHomesAsync(dataRoot: string): Promise<string[]> {
   const homes = await listClaudeProfileHistoryHomesAsync(dataRoot)
-  const kept = await Promise.all(
-    homes.map(async (home) => {
-      const present = await Promise.all(
-        activeMarkers(home).map((m) =>
-          access(m).then(
-            () => true,
-            () => false
-          )
-        )
-      )
-      return present.some(Boolean) ? home : null
-    })
+  const kept = await mapWithConcurrency(homes, MAX_PROFILE_HOME_CONCURRENCY, async (home) =>
+    (await hasActiveProfileMarkerAsync(home)) ? home : null
   )
   return kept.filter((home) => home !== null)
 }
@@ -77,12 +99,10 @@ export async function listClaudeProfileHomesAsync(dataRoot: string): Promise<str
 export async function listClaudeProfileHistoryHomesAsync(dataRoot: string): Promise<string[]> {
   const root = join(dataRoot, 'claude-profiles')
   const ids = await readdir(root).catch(() => [])
-  const homes = await Promise.all(
-    ids.map(async (id) => {
-      const home = join(root, id, 'home')
-      const info = await lstat(home).catch(() => null)
-      return info?.isDirectory() ? home : null
-    })
-  )
+  const homes = await mapWithConcurrency(ids, MAX_PROFILE_HOME_CONCURRENCY, async (id) => {
+    const home = join(root, id, 'home')
+    const info = await lstat(home).catch(() => null)
+    return info?.isDirectory() ? home : null
+  })
   return homes.filter((home) => home !== null)
 }

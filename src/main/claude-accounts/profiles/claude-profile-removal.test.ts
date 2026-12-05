@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import {
+  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -12,9 +13,15 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { listClaudeProfileHomes } from './claude-profile-homes'
+import {
+  listClaudeProfileHistoryHomesAsync,
+  listClaudeProfileHomes,
+  listClaudeProfileHomesAsync
+} from './claude-profile-homes'
 import { inspectClaudeProfileRemoval, removeClaudeProfileFolder } from './claude-profile-removal'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
+import { assertWslDistroCanRemoveAccount } from '../runtime-auth-service'
+import { registerClaudeAccountIpcHandlers } from '../../ipc/accounts/claude-accounts'
 import {
   parseWslClaudeRemovalInspection,
   WSL_INSPECT_CLAUDE_REMOVAL_SCRIPT,
@@ -213,15 +220,204 @@ describe('claude profile removal and inspection', () => {
     ).rejects.toBeInstanceOf(ClaudeProfileSurfaceError)
   })
 
+  it('protects nested reverse-shared symlinks inside System default projects during inspection and delete', async () => {
+    const { dataRoot, userHome, defaultHome } = setupRoot()
+    const { home } = createProfile(dataRoot, 'acct-nested-rev')
+    mkdirSync(join(home, 'projects', 'shared-p'), { recursive: true })
+    mkdirSync(join(home, 'projects', 'private-p'), { recursive: true })
+    writeFileSync(join(home, 'projects', 'shared-p', 'keep.jsonl'), 'shared-content')
+    writeFileSync(join(home, 'projects', 'private-p', 'drop.jsonl'), '12345')
+    symlinkSync(
+      join(home, 'projects', 'shared-p'),
+      join(defaultHome, 'projects', 'shared-p'),
+      linkType
+    )
+
+    const measured = await inspectClaudeProfileRemoval({
+      dataRoot,
+      accountId: 'acct-nested-rev',
+      userHome
+    })
+    expect(measured).toEqual({
+      status: 'measured',
+      ownHistoryBytes: 5,
+      ownHistoryFileCount: 1,
+      profileHomePath: home
+    })
+
+    await removeClaudeProfileFolder({
+      dataRoot,
+      accountId: 'acct-nested-rev',
+      userHome,
+      deleteHistory: true
+    })
+    expect(existsSync(join(home, 'projects', 'private-p'))).toBe(false)
+    expect(readFileSync(join(home, 'projects', 'shared-p', 'keep.jsonl'), 'utf8')).toBe(
+      'shared-content'
+    )
+    expect(readFileSync(join(defaultHome, 'projects', 'shared-p', 'keep.jsonl'), 'utf8')).toBe(
+      'shared-content'
+    )
+  })
+
+  it('aborts and enforces timeout during inspection preflight without scanning', async () => {
+    const { dataRoot, userHome } = setupRoot()
+    const { home } = createProfile(dataRoot, 'acct-abort')
+    mkdirSync(join(home, 'projects'), { recursive: true })
+    writeFileSync(join(home, 'projects', 'chat.jsonl'), 'abcdef')
+
+    const controller = new AbortController()
+    controller.abort()
+    const aborted = await inspectClaudeProfileRemoval({
+      dataRoot,
+      accountId: 'acct-abort',
+      userHome,
+      signal: controller.signal
+    })
+    expect(aborted).toEqual({
+      status: 'unavailable',
+      reason: 'Measurement was cancelled.',
+      profileHomePath: home
+    })
+
+    const timedOut = await inspectClaudeProfileRemoval({
+      dataRoot,
+      accountId: 'acct-abort',
+      userHome,
+      timeoutMs: -1
+    })
+    expect(timedOut).toEqual({
+      status: 'unavailable',
+      reason: 'Timed out measuring account conversations.',
+      profileHomePath: home
+    })
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'throws in keep mode when credentials cannot be removed instead of reporting success',
+    async () => {
+      const { dataRoot, userHome } = setupRoot()
+      const { home } = createProfile(dataRoot, 'acct-locked')
+      mkdirSync(join(home, 'projects'), { recursive: true })
+      writeFileSync(join(home, 'projects', 'chat.jsonl'), 'keep')
+      chmodSync(home, 0o500)
+      try {
+        await expect(
+          removeClaudeProfileFolder({
+            dataRoot,
+            accountId: 'acct-locked',
+            userHome,
+            deleteHistory: false
+          })
+        ).rejects.toThrow()
+        expect(existsSync(join(home, '.credentials.json'))).toBe(true)
+      } finally {
+        chmodSync(home, 0o700)
+      }
+    }
+  )
+
+  it('filters active vs retained homes asynchronously and preserves fallback marker recovery', async () => {
+    const { dataRoot, userHome } = setupRoot()
+    const { home: activeHome } = createProfile(dataRoot, 'acct-active')
+    const { folder: fallbackFolder, home: fallbackHome } = createProfile(dataRoot, 'acct-fallback')
+    rmSync(join(fallbackFolder, 'profile.json'))
+    const { home: keptHome } = createProfile(dataRoot, 'acct-kept')
+    mkdirSync(join(keptHome, 'projects'), { recursive: true })
+    writeFileSync(join(keptHome, 'projects', 'chat.jsonl'), 'kept')
+    await removeClaudeProfileFolder({
+      dataRoot,
+      accountId: 'acct-kept',
+      userHome,
+      deleteHistory: false
+    })
+
+    const active = await listClaudeProfileHomesAsync(dataRoot)
+    const allHistory = await listClaudeProfileHistoryHomesAsync(dataRoot)
+    expect(active).toEqual(expect.arrayContaining([activeHome, fallbackHome]))
+    expect(active).not.toContain(keptHome)
+    expect(allHistory).toEqual(expect.arrayContaining([activeHome, fallbackHome, keptHome]))
+  })
+
+  it('refuses WSL removal when running state is unverifiable or distro is stopped and installed', async () => {
+    await expect(
+      assertWslDistroCanRemoveAccount('Ubuntu', 'unverifiable', false, async () => ['Ubuntu'])
+    ).rejects.toBeInstanceOf(ClaudeProfileSurfaceError)
+    await expect(
+      assertWslDistroCanRemoveAccount('Ubuntu', 'stopped', false, async () => ['Ubuntu'])
+    ).rejects.toBeInstanceOf(ClaudeProfileSurfaceError)
+    await expect(
+      assertWslDistroCanRemoveAccount('Ubuntu', 'stopped', true, async () => [])
+    ).rejects.toBeInstanceOf(ClaudeProfileSurfaceError)
+    await expect(
+      assertWslDistroCanRemoveAccount('Ubuntu', 'stopped', false, async () => ['Debian'])
+    ).resolves.toBe('skip-removed-distro')
+    await expect(
+      assertWslDistroCanRemoveAccount('Ubuntu', 'running', false, async () => ['Ubuntu'])
+    ).resolves.toBe('run')
+  })
+
+  it('cancels prior local IPC removal inspection on cancel or superseded open', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const signals: AbortSignal[] = []
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    const claudeAccounts = {
+      inspectAccountRemoval: vi.fn(async (_id: string, signal?: AbortSignal) => {
+        if (signal) {
+          signals.push(signal)
+        }
+        if (signals.length === 1) {
+          await firstGate
+        }
+        return {
+          status: 'measured' as const,
+          ownHistoryBytes: 10,
+          ownHistoryFileCount: 1
+        }
+      })
+    }
+    registerClaudeAccountIpcHandlers(
+      claudeAccounts as never,
+      vi.fn(async () => undefined),
+      {
+        handle: (channel: string, listener: (...args: unknown[]) => unknown) => {
+          handlers.set(channel, listener)
+        }
+      } as never
+    )
+    const sender = { id: 7, once: vi.fn(), removeListener: vi.fn() }
+    const inspect = handlers.get('claudeAccounts:inspectRemoval')!
+    const cancel = handlers.get('claudeAccounts:cancelInspectRemoval')!
+
+    const p1 = inspect({ sender }, { accountId: 'a1' }) as Promise<unknown>
+    expect(signals[0]?.aborted).toBe(false)
+    const p2 = inspect({ sender }, { accountId: 'a2' }) as Promise<unknown>
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[1]?.aborted).toBe(false)
+    releaseFirst()
+    await Promise.all([p1, p2])
+
+    const p3 = inspect({ sender }, { accountId: 'a3' }) as Promise<unknown>
+    cancel({ sender })
+    expect(signals[2]?.aborted).toBe(true)
+    await p3
+  })
+
   it.skipIf(process.platform !== 'linux')(
-    'WSL POSIX guest scripts preserve owned history in keep mode and protect shared targets in delete mode',
+    'WSL POSIX guest scripts preserve owned history in keep mode and protect nested shared targets in delete mode',
     () => {
       const { dataRoot, defaultHome } = setupRoot()
       const profilesRoot = join(dataRoot, 'claude-profiles')
       const { folder, home } = createProfile(dataRoot, 'acct-wsl')
-      mkdirSync(join(home, 'projects'), { recursive: true })
-      writeFileSync(join(home, 'projects', 'wsl.jsonl'), '1234567')
-      symlinkSync(join(defaultHome, 'transcripts'), join(home, 'transcripts'))
+      mkdirSync(join(home, 'projects', 'shared-p'), { recursive: true })
+      mkdirSync(join(home, 'projects', 'private-p'), { recursive: true })
+      mkdirSync(join(home, 'transcripts', 'empty-sub'), { recursive: true })
+      writeFileSync(join(home, 'projects', 'shared-p', 'keep.jsonl'), 'shared-wsl')
+      writeFileSync(join(home, 'projects', 'private-p', 'wsl.jsonl'), '1234567')
+      symlinkSync(join(home, 'projects', 'shared-p'), join(defaultHome, 'projects', 'shared-p'))
       linkSync(join(defaultHome, 'history.jsonl'), join(home, 'history.jsonl'))
 
       const inspectOut = execFileSync(
@@ -249,10 +445,7 @@ describe('claude profile removal and inspection', () => {
       expect(existsSync(join(home, '.credentials.json'))).toBe(false)
       expect(existsSync(join(home, 'transcripts'))).toBe(false)
       expect(existsSync(join(home, 'history.jsonl'))).toBe(false)
-      expect(readFileSync(join(home, 'projects', 'wsl.jsonl'), 'utf8')).toBe('1234567')
-      expect(readFileSync(join(defaultHome, 'transcripts', 'shared.jsonl'), 'utf8')).toBe(
-        'shared-transcript-bytes'
-      )
+      expect(readFileSync(join(home, 'projects', 'private-p', 'wsl.jsonl'), 'utf8')).toBe('1234567')
       expect(readFileSync(join(defaultHome, 'history.jsonl'), 'utf8')).toBe('shared-history\n')
 
       execFileSync('/bin/sh', [
@@ -265,9 +458,12 @@ describe('claude profile removal and inspection', () => {
         profilesRoot,
         'delete'
       ])
-      expect(existsSync(folder)).toBe(false)
-      expect(readFileSync(join(defaultHome, 'transcripts', 'shared.jsonl'), 'utf8')).toBe(
-        'shared-transcript-bytes'
+      expect(existsSync(join(home, 'projects', 'private-p'))).toBe(false)
+      expect(readFileSync(join(home, 'projects', 'shared-p', 'keep.jsonl'), 'utf8')).toBe(
+        'shared-wsl'
+      )
+      expect(readFileSync(join(defaultHome, 'projects', 'shared-p', 'keep.jsonl'), 'utf8')).toBe(
+        'shared-wsl'
       )
     }
   )

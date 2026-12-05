@@ -3,8 +3,15 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
 import type { Store } from '../persistence/loading-store/store'
-import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
-import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
+import {
+  readWslDistroRunningState,
+  type WslDistroRunningState
+} from '../wsl/discovery/wsl-background-distro-gate'
+import {
+  getDefaultWslDistro,
+  getWslHome,
+  listWslDistrosAsync
+} from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router'
 import { ClaudeProfileSurfaceError } from './profiles/claude-profile-report'
@@ -25,6 +32,40 @@ import type {
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
+export async function assertWslDistroCanRemoveAccount(
+  distro: string,
+  state: WslDistroRunningState,
+  deleteHistory: boolean,
+  listInstalled: () => Promise<string[]> = listWslDistrosAsync
+): Promise<'run' | 'skip-removed-distro'> {
+  if (state === 'unverifiable') {
+    throw new ClaudeProfileSurfaceError(
+      'unreadable',
+      `Could not verify whether WSL distro ${distro} is running. Retry after WSL responds.`
+    )
+  }
+  if (state === 'stopped') {
+    if (deleteHistory) {
+      throw new ClaudeProfileSurfaceError(
+        'unreadable',
+        `WSL distro ${distro} is not running. Start it to delete this account's conversations.`
+      )
+    }
+    const installed = await listInstalled().catch(() => null)
+    const distroExists =
+      installed === null ||
+      installed.some((d) => d.trim().toLowerCase() === distro.trim().toLowerCase())
+    if (distroExists) {
+      throw new ClaudeProfileSurfaceError(
+        'unreadable',
+        `WSL distro ${distro} is not running. Start it to remove this account's saved sign-in.`
+      )
+    }
+    return 'skip-removed-distro'
+  }
+  return 'run'
+}
+
 /** `readPath` exposes a guest configDir to the host through UNC on WSL. */
 export type ClaudeAccountFolder = { configDir: string; readPath: string }
 
@@ -36,7 +77,9 @@ export class ClaudeRuntimeAuthService {
 
   constructor(
     private readonly store: Pick<Store, 'getSettings'>,
-    private readonly isDistroRunning: (distro: string) => Promise<boolean> = isWslDistroRunning
+    private readonly readDistroState: (distro: string) => Promise<WslDistroRunningState> = (
+      distro
+    ) => readWslDistroRunningState(distro, { retryUnverifiable: true })
   ) {
     const args = { getSettings: () => store.getSettings(), dataRoot: this.dataRoot }
     this.router = new ClaudeProfileRouter(args)
@@ -65,7 +108,7 @@ export class ClaudeRuntimeAuthService {
   ): Promise<ClaudeRuntimeAuthPreparation> {
     const wsl = this.wslRouteFor(target)
     // Background quota polls must not boot stopped distros.
-    if (wsl && !(await this.isDistroRunning(wsl.distro))) {
+    if (wsl && (await this.readDistroState(wsl.distro)) !== 'running') {
       return {
         configDir: '',
         envPatch: {},
@@ -127,6 +170,9 @@ export class ClaudeRuntimeAuthService {
     target: ClaudeAccountSelectionTarget,
     signal?: AbortSignal
   ): Promise<ClaudeAccountRemovalInspection> {
+    if (signal?.aborted) {
+      return { status: 'unavailable', reason: 'Measurement was cancelled.' }
+    }
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
       await this.router.waitForSetup(accountId)
@@ -138,11 +184,18 @@ export class ClaudeRuntimeAuthService {
         signal
       })
     }
-    if (!(await this.isDistroRunning(wsl.distro))) {
-      return { status: 'unavailable', reason: `WSL distro ${wsl.distro} is not running.` }
+    const state = await this.readDistroState(wsl.distro)
+    if (state !== 'running') {
+      return {
+        status: 'unavailable',
+        reason:
+          state === 'unverifiable'
+            ? `Could not verify whether WSL distro ${wsl.distro} is running.`
+            : `WSL distro ${wsl.distro} is not running.`
+      }
     }
     try {
-      return await wsl.router.inspectAccountRemoval(wsl.distro, accountId)
+      return await wsl.router.inspectAccountRemoval(wsl.distro, accountId, signal)
     } catch (error) {
       return {
         status: 'unavailable',
@@ -169,31 +222,17 @@ export class ClaudeRuntimeAuthService {
       })
       return
     }
-    if (!(await this.isDistroRunning(wsl.distro))) {
-      if (deleteHistory) {
-        throw new ClaudeProfileSurfaceError(
-          'unreadable',
-          `WSL distro ${wsl.distro} is not running. Start it to delete this account's conversations.`
-        )
-      }
+    const state = await this.readDistroState(wsl.distro)
+    if (
+      (await assertWslDistroCanRemoveAccount(wsl.distro, state, deleteHistory)) ===
+      'skip-removed-distro'
+    ) {
       console.warn(
-        `[claude-profile] Skipped cleaning the Claude account folder in stopped WSL distro ${wsl.distro}.`
+        `[claude-profile] Skipped cleaning the Claude account folder in removed WSL distro ${wsl.distro}.`
       )
       return
     }
-    if (deleteHistory) {
-      await wsl.router.removeAccount(wsl.distro, accountId, { deleteHistory: true })
-      return
-    }
-    // Deleted distros must not block keep-mode account removal.
-    await wsl.router
-      .removeAccount(wsl.distro, accountId, { deleteHistory: false })
-      .catch((error: unknown) => {
-        console.warn(
-          `[claude-profile] Could not clean the Claude account folder in WSL ${wsl.distro}:`,
-          error
-        )
-      })
+    await wsl.router.removeAccount(wsl.distro, accountId, { deleteHistory })
   }
 
   /** Install skills and plugins in System default so accounts can share them. */

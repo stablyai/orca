@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -29,7 +30,8 @@ type ClaudeRemovalInspectionResult = ClaudeAccountRemovalInspection | { status: 
 
 async function inspectClaudeProviderAccountRemoval(
   target: RuntimeClientTarget,
-  accountId: string
+  accountId: string,
+  signal: AbortSignal
 ): Promise<ClaudeRemovalInspectionResult> {
   try {
     return target.kind === 'environment'
@@ -37,7 +39,7 @@ async function inspectClaudeProviderAccountRemoval(
           target,
           'accounts.inspectClaudeRemoval',
           { accountId },
-          { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+          { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS, signal }
         )
       : await window.api.claudeAccounts.inspectRemoval({ accountId })
   } catch (error) {
@@ -80,13 +82,13 @@ function claudeCheckboxLabel(
   )
 }
 
-function ClaudeAccountRemovalDialog({
+function ClaudeAccountRemovalDialogContent({
   model,
   target,
   t
 }: {
   model: AccountsPaneSectionModel
-  target: RemoveAccountTarget | null
+  target: RemoveAccountTarget
   t: Translate
 }): React.JSX.Element {
   const {
@@ -96,133 +98,160 @@ function ClaudeAccountRemovalDialog({
     accountRuntimeSentenceLabel,
     claudeAccounts
   } = model
-  const requestKey = target ? `${getProviderAccountsOwnerKey(accountOwner)}:${target.id}` : null
-  const [inspectionState, setInspectionState] = useState<{
-    key: string
-    result: ClaudeRemovalInspectionResult
-  } | null>(null)
-  const [deleteHistoryForKey, setDeleteHistoryForKey] = useState<string | null>(null)
-  const deleteHistory = requestKey !== null && deleteHistoryForKey === requestKey
-  const inspection =
-    requestKey && inspectionState?.key === requestKey ? inspectionState.result : null
+  const ownerKind = accountOwner.kind
+  const ownerEnvId = accountOwner.kind === 'environment' ? accountOwner.environmentId : null
+  const accountId = target.id
+  const [inspection, setInspection] = useState<ClaudeRemovalInspectionResult | null>(null)
+  const [deleteHistory, setDeleteHistory] = useState(false)
 
   useEffect(() => {
-    if (!target || !requestKey) {
-      return
-    }
+    const controller = new AbortController()
+    const owner: RuntimeClientTarget =
+      ownerKind === 'environment' && ownerEnvId
+        ? { kind: 'environment', environmentId: ownerEnvId }
+        : { kind: 'local' }
     let cancelled = false
-    void inspectClaudeProviderAccountRemoval(accountOwner, target.id).then((result) => {
+    void inspectClaudeProviderAccountRemoval(owner, accountId, controller.signal).then((result) => {
       if (!cancelled) {
-        setInspectionState({ key: requestKey, result })
+        setInspection(result)
       }
     })
     return () => {
       cancelled = true
+      controller.abort()
+      if (ownerKind === 'local' && !isWebClientLocation()) {
+        void window.api.claudeAccounts.cancelInspectRemoval?.()
+      }
     }
-  }, [accountOwner, requestKey, target])
+  }, [ownerKind, ownerEnvId, accountId])
 
   const hasOwnHistory = inspection?.status === 'measured' && inspection.ownHistoryFileCount > 0
   const sizeLabel = hasOwnHistory ? formatBytes(inspection.ownHistoryBytes) : null
   const unsupportedHost = inspection?.status === 'unsupported-host'
+  // Remote/web hosts must confirm `accounts.inspectClaudeRemoval` exists before allowing removal.
+  const requiresHostCheck = ownerKind === 'environment' || isWebClientLocation()
+  const confirmDisabled = unsupportedHost || (requiresHostCheck && inspection === null)
 
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && setRemoveClaudeTarget(null)}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>
-            {t('auto.components.settings.AccountsPane.63843e37e2', 'Remove Claude Account?')}
-          </DialogTitle>
-          <DialogDescription>
-            <span className="block font-medium text-foreground">
-              {removalAccountLabel(claudeAccounts.accounts, target)}
-            </span>
-            {unsupportedHost
-              ? t(
-                  'settings.accounts.claudeRemoveUnsupportedHost',
-                  'Update Orca on {{host}} to remove Claude accounts without deleting their conversations.',
-                  { host: accountRuntimeSentenceLabel }
-                )
-              : t(
-                  'settings.accounts.claudeRemoveKeepHistory',
-                  "Orca deletes this account's saved sign-in on {{host}} and keeps its conversations on disk. Shared chat history stays untouched. If it is selected, the next Claude you start uses System default.",
-                  { host: accountRuntimeSentenceLabel }
-                )}
-          </DialogDescription>
-        </DialogHeader>
-        {!unsupportedHost && (
-          <div className="rounded-md border border-border bg-muted/40 px-3 py-2.5 text-xs">
-            {inspection?.status === 'measured' && !hasOwnHistory ? (
-              <p className="text-muted-foreground">
-                {t(
-                  'settings.accounts.claudeRemoveNoSeparateHistory',
-                  'This account has no separate conversations on disk. Shared chat history stays untouched.'
-                )}
-              </p>
-            ) : (
-              <label
-                htmlFor="claude-remove-delete-history"
-                className="flex cursor-pointer items-start gap-2.5"
-              >
-                <Checkbox
-                  id="claude-remove-delete-history"
-                  className="mt-0.5"
-                  checked={deleteHistory}
-                  disabled={!hasOwnHistory}
-                  onCheckedChange={(checked) =>
-                    setDeleteHistoryForKey(checked === true && requestKey ? requestKey : null)
-                  }
-                />
-                <span className="space-y-0.5">
-                  <span
-                    className={
-                      hasOwnHistory ? 'block text-foreground' : 'block text-muted-foreground'
-                    }
-                  >
-                    {claudeCheckboxLabel(inspection, sizeLabel, t)}
-                  </span>
-                  <span className="block text-muted-foreground">
-                    {inspection?.status === 'unavailable'
-                      ? inspection.reason
-                      : t(
-                          'settings.accounts.claudeRemoveSharedHistoryNote',
-                          'Shared chat history in System default stays untouched.'
-                        )}
-                  </span>
-                </span>
-              </label>
-            )}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setRemoveClaudeTarget(null)}>
-            {t('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
-          </Button>
-          <Button
-            variant={deleteHistory ? 'destructive' : 'default'}
-            disabled={unsupportedHost}
-            onClick={() => {
-              if (!target) {
-                return
-              }
-              const shouldDeleteHistory = deleteHistory && hasOwnHistory
-              setRemoveClaudeTarget(null)
-              void runClaudeAccountAction(
-                `remove:${target.id}`,
-                () =>
-                  removeClaudeProviderAccount(accountOwner, target.id, {
-                    deleteHistory: shouldDeleteHistory
-                  }),
-                target.runtime
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {t('auto.components.settings.AccountsPane.63843e37e2', 'Remove Claude Account?')}
+        </DialogTitle>
+        <DialogDescription>
+          <span className="block font-medium text-foreground">
+            {removalAccountLabel(claudeAccounts.accounts, target)}
+          </span>
+          {unsupportedHost
+            ? t(
+                'settings.accounts.claudeRemoveUnsupportedHost',
+                'Update Orca on {{host}} to remove Claude accounts without deleting their conversations.',
+                { host: accountRuntimeSentenceLabel }
               )
-            }}
-          >
-            {deleteHistory && sizeLabel
-              ? t('settings.accounts.claudeRemoveAndDeleteButton', 'Remove and delete {{size}}', {
-                  size: sizeLabel
-                })
-              : t('auto.components.settings.AccountsPane.699680a328', 'Remove account')}
-          </Button>
-        </DialogFooter>
+            : t(
+                'settings.accounts.claudeRemoveKeepHistory',
+                "Orca deletes this account's saved sign-in on {{host}} and keeps its conversations on disk. Shared chat history stays untouched. If it is selected, the next Claude you start uses System default.",
+                { host: accountRuntimeSentenceLabel }
+              )}
+        </DialogDescription>
+      </DialogHeader>
+      {!unsupportedHost && (
+        <div className="rounded-md border border-border bg-muted/40 px-3 py-2.5 text-xs">
+          {inspection?.status === 'measured' && !hasOwnHistory ? (
+            <p className="text-muted-foreground">
+              {t(
+                'settings.accounts.claudeRemoveNoSeparateHistory',
+                'This account has no separate conversations on disk. Shared chat history stays untouched.'
+              )}
+            </p>
+          ) : (
+            <label
+              htmlFor="claude-remove-delete-history"
+              className="flex cursor-pointer items-start gap-2.5"
+            >
+              <Checkbox
+                id="claude-remove-delete-history"
+                className="mt-0.5"
+                checked={deleteHistory}
+                disabled={!hasOwnHistory}
+                onCheckedChange={(checked) => setDeleteHistory(checked === true)}
+              />
+              <span className="space-y-0.5">
+                <span
+                  className={
+                    hasOwnHistory ? 'block text-foreground' : 'block text-muted-foreground'
+                  }
+                >
+                  {claudeCheckboxLabel(inspection, sizeLabel, t)}
+                </span>
+                <span className="block text-muted-foreground">
+                  {inspection?.status === 'unavailable'
+                    ? inspection.reason
+                    : t(
+                        'settings.accounts.claudeRemoveSharedHistoryNote',
+                        'Shared chat history in System default stays untouched.'
+                      )}
+                </span>
+              </span>
+            </label>
+          )}
+        </div>
+      )}
+      <DialogFooter>
+        <Button variant="outline" onClick={() => setRemoveClaudeTarget(null)}>
+          {t('auto.components.settings.AccountsPane.dbb9626ed1', 'Cancel')}
+        </Button>
+        <Button
+          variant={deleteHistory ? 'destructive' : 'default'}
+          disabled={confirmDisabled}
+          onClick={() => {
+            const shouldDeleteHistory = deleteHistory && hasOwnHistory
+            setRemoveClaudeTarget(null)
+            void runClaudeAccountAction(
+              `remove:${target.id}`,
+              () =>
+                removeClaudeProviderAccount(accountOwner, target.id, {
+                  deleteHistory: shouldDeleteHistory
+                }),
+              target.runtime
+            )
+          }}
+        >
+          {deleteHistory && sizeLabel
+            ? t('settings.accounts.claudeRemoveAndDeleteButton', 'Remove and delete {{size}}', {
+                size: sizeLabel
+              })
+            : t('auto.components.settings.AccountsPane.699680a328', 'Remove account')}
+        </Button>
+      </DialogFooter>
+    </>
+  )
+}
+
+function ClaudeAccountRemovalDialog({
+  model,
+  target,
+  t
+}: {
+  model: AccountsPaneSectionModel
+  target: RemoveAccountTarget | null
+  t: Translate
+}): React.JSX.Element {
+  const ownerKey = getProviderAccountsOwnerKey(model.accountOwner)
+  return (
+    <Dialog
+      open={target !== null}
+      onOpenChange={(open) => !open && model.setRemoveClaudeTarget(null)}
+    >
+      <DialogContent showCloseButton={false}>
+        {target ? (
+          <ClaudeAccountRemovalDialogContent
+            key={`${ownerKey}:${target.id}`}
+            model={model}
+            target={target}
+            t={t}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   )
