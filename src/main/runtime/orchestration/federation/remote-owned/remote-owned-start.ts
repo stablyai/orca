@@ -115,6 +115,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     parent: _parent,
     chatLineage: _chatLineage,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
+    inheritedWorktree: _inheritedWorktree,
     ...options
   } = params
   return options
@@ -226,6 +227,7 @@ export async function startRemoteOwnedWorker(
   try {
     const called = await callRemoteStartWithRetryLaunchFallback({
       inherited: params.inheritedLaunchPreferences,
+      retryWorktree: params,
       model: options.model,
       effort: options.effort,
       send: ({ model, effort }) =>

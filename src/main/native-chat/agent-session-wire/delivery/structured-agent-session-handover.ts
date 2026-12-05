@@ -1,6 +1,10 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
-import { cancelledDispatch, dispatchSafely } from './structured-agent-session-handover-dispatch'
+import {
+  cancelledDispatch,
+  dispatchSafely,
+  runPreDispatchBaseline
+} from './structured-agent-session-handover-dispatch'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -144,7 +148,7 @@ export async function beginSubmissionHandover(
       return
     }
     const shouldSnapshot = allowSnapshot && !baselineCaptured && body.origin !== 'automation-run'
-    await ctx.captureTurnBaseline?.(clientMessageId, attempt?.signal, !shouldSnapshot)
+    await runPreDispatchBaseline(ctx, clientMessageId, attempt?.signal, !shouldSnapshot)
     if (shouldSnapshot && !isSignalAborted(attempt?.signal)) {
       baselineCaptured = true
     }

@@ -10,17 +10,18 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { runWithTempApprovedDirBackup } from './git-checkpoint-approved-dir-backup'
 import {
   disableLfsFilterConfigArgs,
   filterNonLfsCheckpointPaths,
   readLfsFilterNames
 } from './git-checkpoint-lfs-filters'
+import { createLiveGitAttributesTracker } from './git-checkpoint-live-attributes'
 import { resolveCheckpointCommit, resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
-import { runRestoreCleanPasses, runWithTempApprovedDirBackup } from './git-checkpoint-restore-clean'
+import { preflightCleanAndSeedLiveLfs, runRestoreCleanPasses } from './git-checkpoint-restore-clean'
 import {
   preflightRestoreTargets,
-  preflightSubmoduleCheckpoints,
-  preflightWslCleanPaths
+  preflightSubmoduleCheckpoints
 } from './git-checkpoint-restore-preflight'
 import {
   hasTrackedFilesInCheckpoint,
@@ -64,16 +65,20 @@ export async function restoreGitCheckpoint(
   const tempIndex = wslDistro
     ? `/tmp/orca-restore-index-${token}`
     : path.join(localCommonDir ?? target.cwd, `orca-restore-index-${token}`)
+  const liveAttrsIndex = wslDistro
+    ? `/tmp/orca-restore-attrs-${token}`
+    : path.join(localCommonDir ?? target.cwd, `orca-restore-attrs-${token}`)
   const scratchEnv = buildCheckpointEnv({ GIT_INDEX_FILE: tempIndex })
   const recreateWorkspace = async () =>
     wslDistro ? undefined : mkdir(target.cwd, { recursive: true })
   try {
     const [topLevelResult, lfsFilters, hasTracked] = await Promise.all([
-      runCheckpointGit(target, ['rev-parse', '--show-toplevel']),
+      runCheckpointGit(target, ['rev-parse', '--show-toplevel', '--show-prefix']),
       readLfsFilterNames(target),
       hasTrackedFilesInCheckpoint(target, commitOid)
     ])
-    const topLevel = topLevelResult.stdout.replace(/\r?\n$/, '') || target.cwd
+    const [rawTopLevel = '', cwdPrefix = ''] = topLevelResult.stdout.split(/\r?\n/)
+    const topLevel = rawTopLevel || target.cwd
     const topTarget: CheckpointGitTarget = {
       ...target,
       cwd: topLevel,
@@ -86,6 +91,17 @@ export async function restoreGitCheckpoint(
       : null
     const sparseCheckout = sparseConfig?.stdout.trim() === 'true'
     const protectedLfsPaths = new Set<string>()
+    const liveAttrsTracker = createLiveGitAttributesTracker({
+      topTarget,
+      topLevel,
+      cwdPrefix,
+      wslDistro,
+      longPaths,
+      lfsFilters,
+      indexPath: liveAttrsIndex
+    })
+    // Snapshot live user-index `.gitattributes` (overlaid with pre-restore disk files) before any disk mutation.
+    await liveAttrsTracker.seedFromLiveIndex()
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
       const indexGitArgs = [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters)]
@@ -155,11 +171,23 @@ export async function restoreGitCheckpoint(
         longPaths,
         scratchEnv,
         lfsFilters,
+        liveAttrsEnv: liveAttrsTracker.getEnv(),
+        syncLiveAttributes: liveAttrsTracker.syncPathsFromTop,
         gitInfoExcludePath
       })
-      if (wslDistro && (options.backup || lfsFilters.length > 0)) {
-        await preflightWslCleanPaths(target, longPaths, scratchEnv, wslDistro, lfsFilters)
-      }
+      await preflightCleanAndSeedLiveLfs({
+        target,
+        topLevel,
+        longPaths,
+        env: scratchEnv,
+        wslDistro,
+        lfsFilters,
+        hasBackup: Boolean(options.backup),
+        allRestorePaths,
+        cwdPrefix,
+        protectedLfsPaths,
+        liveAttrsTracker
+      })
       if (options.backup) {
         for (const entry of diffEntries) {
           await options.backup.capturePath(
@@ -243,6 +271,9 @@ export async function restoreGitCheckpoint(
       wslDistro,
       lfsFilters,
       protectedLfsPaths,
+      getLiveAttrsEnv: liveAttrsTracker.getEnv,
+      syncLiveAttributes: (pathsFromCwd) =>
+        liveAttrsTracker.syncPathsFromTop(pathsFromCwd.map((entry) => `${cwdPrefix}${entry}`)),
       backup: options.backup,
       recreateWorkspace
     })
@@ -257,13 +288,13 @@ export async function restoreGitCheckpoint(
     }
     return true
   } finally {
-    const hostTempIndex =
-      wslDistro && process.platform === 'win32'
-        ? toWindowsWslUncPath(tempIndex, wslDistro)
-        : tempIndex
-    await Promise.all([
-      rm(hostTempIndex, { force: true }).catch(() => {}),
-      rm(`${hostTempIndex}.lock`, { force: true }).catch(() => {})
-    ])
+    const cleanupPaths = [tempIndex, liveAttrsIndex].flatMap((indexPath) => {
+      const host =
+        wslDistro && process.platform === 'win32'
+          ? toWindowsWslUncPath(indexPath, wslDistro)
+          : indexPath
+      return [host, `${host}.lock`]
+    })
+    await Promise.all(cleanupPaths.map((file) => rm(file, { force: true }).catch(() => {})))
   }
 }

@@ -128,8 +128,12 @@ export function indexBotGroupJournal(
 }
 
 /** The group operation whose message opened this turn, if one did. */
-export function botGroupTurnOperation(snapshot: GroupJournal, turnItemId: string): string | null {
-  const anchor = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions).get(turnItemId)
+export function botGroupTurnOperation(
+  snapshot: GroupJournal,
+  turnItemId: string,
+  anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+): string | null {
+  const anchor = anchors.get(turnItemId)
   const submission = snapshot.submissions.find(
     (submission) =>
       submission.answeredInTurn?.via !== 'steer' &&
@@ -139,6 +143,20 @@ export function botGroupTurnOperation(snapshot: GroupJournal, turnItemId: string
             agentJournalSubmissionKey(submission.clientMessageId) === anchor)))
   )
   return submission ? (submission.queuedMessageId ?? submission.clientMessageId) : null
+}
+
+/** The group operation of the newest turn through this one that a message opened: a turn the agent
+ *  opened on its own, as a background task's end wakes it, continues the one before it. */
+export function botGroupLatestOperation(snapshot: GroupJournal, turnItemId: string): string | null {
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  const turns = [...anchors.keys()]
+  for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
+    const operationId = botGroupTurnOperation(snapshot, turns[at], anchors)
+    if (operationId) {
+      return operationId
+    }
+  }
+  return null
 }
 
 /** The session took this operation in, so a turn with no loaded rows is older than the window,

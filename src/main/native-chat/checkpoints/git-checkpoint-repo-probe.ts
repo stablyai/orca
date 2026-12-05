@@ -9,9 +9,15 @@ import {
 export { readCaptureConfig } from './git-checkpoint-capture-config'
 
 /** Resolve the repository root containing .git for a local directory without spawning Git. */
-export async function resolveLocalGitTopLevel(cwd: string): Promise<string | null> {
+export async function resolveLocalGitTopLevel(
+  cwd: string,
+  signal?: AbortSignal
+): Promise<string | null> {
   let current = path.resolve(cwd)
   for (let depth = 0; depth < 64; depth++) {
+    if (signal?.aborted) {
+      return null
+    }
     try {
       await stat(path.join(current, '.git'))
       return current
