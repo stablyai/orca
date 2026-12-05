@@ -81,6 +81,16 @@ describe('git-graph-columns', () => {
     expect(resizeGitGraphColumn(layout, startResolved, 'graph', 620, 132).graph).toBe(600)
     expect(resizeGitGraphColumn(layout, startResolved, 'graph', 580, 132).graph).toBe(580)
 
+    // Wide fluid Message (> 1200px) must not snap backward when nudged wider on ultrawide viewports.
+    const ultrawideResolved = resolveGitGraphColumnWidths(GIT_GRAPH_DEFAULT_LAYOUT, 2000)
+    expect(ultrawideResolved.message).toBe(1464)
+    expect(
+      resizeGitGraphColumn(GIT_GRAPH_DEFAULT_LAYOUT, ultrawideResolved, 'message', 1480).message
+    ).toBe(1464)
+    expect(
+      resizeGitGraphColumn(GIT_GRAPH_DEFAULT_LAYOUT, ultrawideResolved, 'message', 1424).message
+    ).toBe(1424)
+
     expect(applyGitGraphAutoFitColumn(GIT_GRAPH_DEFAULT_LAYOUT, 'message', 1000).message).toBe(640)
     // Auto-fitting Date keeps Message fluid when Message was not manually fixed.
     const fittedDate = applyGitGraphAutoFitColumn(GIT_GRAPH_DEFAULT_LAYOUT, 'date', 210)
@@ -108,6 +118,8 @@ describe('git-graph-columns', () => {
 
     expect(sanitizeGitGraphLayout(null)).toEqual(GIT_GRAPH_DEFAULT_LAYOUT)
     expect(sanitizeGitGraphLayout({ graph: 999999 }).graph).toBe(1200)
+    expect(sanitizeGitGraphLayout({ message: 1464 }).message).toBe(1464)
+    expect(sanitizeGitGraphLayout({ message: 999999 }).message).toBe(4096)
     expect(sanitizeGitGraphLayout({ graph: 600, message: 480, date: 210 })).toMatchObject({
       graph: 600,
       message: 480,

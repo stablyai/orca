@@ -7,6 +7,7 @@ import {
 
 export const GIT_GRAPH_LAYOUT_STORAGE_KEY = 'orca.git-graph.layout.v3'
 const GIT_GRAPH_PERSISTED_GRAPH_MAX_WIDTH = 1200
+const GIT_GRAPH_PERSISTED_MESSAGE_MAX_WIDTH = 4096
 
 type PersistedGitGraphLayout = {
   refs?: number
@@ -65,7 +66,12 @@ export function sanitizeGitGraphLayout(raw: unknown): GitGraphLayout {
         : GIT_GRAPH_DEFAULT_LAYOUT.graph,
     message:
       typeof parsed.message === 'number'
-        ? clampGitGraphColumnWidth('message', parsed.message)
+        ? clampGitGraphColumnWidth(
+            'message',
+            parsed.message,
+            undefined,
+            Math.min(GIT_GRAPH_PERSISTED_MESSAGE_MAX_WIDTH, parsed.message)
+          )
         : null,
     author:
       parsed.author !== undefined

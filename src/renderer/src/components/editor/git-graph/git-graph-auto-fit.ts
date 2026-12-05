@@ -18,9 +18,9 @@ function measureTextContentWidth(element: Element): number {
   return Math.ceil(range.getBoundingClientRect().width)
 }
 
-function measureOffscreenTextWidth(
+function measureWidestOffscreenTextWidth(
   container: HTMLElement,
-  text: string,
+  texts: Iterable<string>,
   className: string
 ): number {
   const probe = document.createElement('span')
@@ -29,11 +29,14 @@ function measureOffscreenTextWidth(
   probe.style.visibility = 'hidden'
   probe.style.whiteSpace = 'nowrap'
   probe.style.pointerEvents = 'none'
-  probe.textContent = text
   container.appendChild(probe)
-  const width = Math.ceil(probe.getBoundingClientRect().width)
+  let widest = 0
+  for (const text of texts) {
+    probe.textContent = text
+    widest = Math.max(widest, Math.ceil(probe.getBoundingClientRect().width))
+  }
   probe.remove()
-  return width
+  return widest
 }
 
 function cellPaddingX(column: GitGraphColumnKey): number {
@@ -108,17 +111,17 @@ export function measureGitGraphColumnAutoFitWidth({
   const cells = container.querySelectorAll<HTMLElement>(`[data-git-graph-col="${column}"]`)
   if (column === 'date') {
     if (currentDateWidth < GIT_HISTORY_FULL_TIMESTAMP_MIN_WIDTH) {
-      let longestFull = ''
+      const distinctTitles = new Set<string>()
       for (const cell of cells) {
         const full = cell.getAttribute('title') ?? ''
-        if (full.length > longestFull.length) {
-          longestFull = full
+        if (full) {
+          distinctTitles.add(full)
         }
       }
-      if (longestFull) {
+      if (distinctTitles.size > 0) {
         widest = Math.max(
           widest,
-          measureOffscreenTextWidth(container, longestFull, 'text-2xs') + padX + 4
+          measureWidestOffscreenTextWidth(container, distinctTitles, 'text-2xs') + padX + 4
         )
       }
     } else {
