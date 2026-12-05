@@ -201,11 +201,13 @@ export function acpTurnEnd(
     ...(stopReason === 'end_turn'
       ? { outcome: 'success' as const }
       : stopReason === 'cancelled'
-        ? {
-            outcome: 'cancellation' as const,
-            // Cut short only to take a newer message: the next turn answers, so no stop to report.
-            ...(cancel === 'steer' ? { steered: true as const } : {})
-          }
+        ? cancel === 'close'
+          ? {}
+          : {
+              outcome: 'cancellation' as const,
+              // Cut short only to take a newer message: the next turn answers, so no stop to report.
+              ...(cancel === 'steer' ? { steered: true as const } : {})
+            }
         : ['refusal', 'max_tokens', 'max_turn_requests', 'error', 'rate_limit'].includes(stopReason)
           ? { outcome: 'failure' as const }
           : {}),

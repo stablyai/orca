@@ -127,11 +127,11 @@ export function acpCompactionEnd(
   const { compaction, turn, stopReason } = input
   // The host's command turn has no provider key.
   const join = { thread: input.thread }
-  const end = (outcome: 'success' | 'failure' | 'cancellation'): ProviderTimelineEvent => ({
+  const end = (outcome?: 'success' | 'failure' | 'cancellation'): ProviderTimelineEvent => ({
     type: 'turn.end',
     at: input.at,
-    state: outcome === 'cancellation' ? 'interrupted' : 'completed',
-    outcome,
+    state: outcome === 'cancellation' || outcome === undefined ? 'interrupted' : 'completed',
+    ...(outcome === undefined ? {} : { outcome }),
     ...(input.durationMs === undefined ? {} : { durationMs: input.durationMs })
   })
   const reply =
@@ -174,7 +174,7 @@ export function acpCompactionEnd(
     failed: detail ? { detail } : {}
   })
   if (verdict.outcome === 'cancellation') {
-    return [end('cancellation')]
+    return [end(input.cancel === 'close' ? undefined : 'cancellation')]
   }
   const failure = verdict.failure
   const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)
