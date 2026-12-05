@@ -41,7 +41,7 @@ async function runReplay<T>(environmentId: string, replay: () => Promise<T>): Pr
   replaying.add(environmentId)
   try {
     // Any acknowledgment sent from here on leaves Run-link items out, so these are the last.
-    await Promise.allSettled(acknowledgments.get(environmentId) ?? [])
+    await Promise.allSettled(acknowledgments.get(environmentId) ?? new Set<Promise<unknown>>())
     return await replay()
   } finally {
     replaying.delete(environmentId)
