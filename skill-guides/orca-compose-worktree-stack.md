@@ -48,11 +48,11 @@ Services inside the stack can reach PostgreSQL at `db:5432`.
 Commit these keys in the base revision's `orca.yaml`, then keep that file in
 both the primary checkout and every linked worktree. Setup reads the linked
 worktree's revision, while removal reads the primary checkout's repository
-configuration. In **Settings → Repository**, use **orca.yaml only** or **Run
-both** for the committed commands. Without a saved command-source policy, a
-local hook takes precedence for that command. To use **Local only**, configure
-both Compose commands there. Both hooks run in the worktree root. For CLI
-removal, use `--run-hooks` to run the archive hook.
+configuration. In **Settings → Repository**, select **orca.yaml only** for
+this recipe. Without a saved command-source choice, a local hook takes
+precedence for that command. **Run both** can mask a failed Compose teardown
+if the subsequent local archive command succeeds. Both hooks run in the
+worktree root. For CLI removal, use `--run-hooks` to run the archive hook.
 
 ```yaml
 scripts:
@@ -66,9 +66,13 @@ run it even when the repository defaults to skipping setup.
 
 With `wait-for-setup`, a failed setup blocks terminal agent startup. A
 structured chat can start after a setup failure or when its 60-second wait
-expires. Before running migrations or tests, confirm setup succeeded and
-`docker compose ps` shows `db` as healthy. If setup fails, read the Setup
-terminal, fix the cause and rerun `bash ./compose-worktree.sh up`.
+expires. Compose can continue waiting for PostgreSQL for up to 90 seconds.
+Before running migrations or tests, confirm setup succeeded, source
+`.orca-compose.env` and check that `docker compose -p "$COMPOSE_PROJECT_NAME" ps`
+shows `db` as healthy. If setup fails, read the Setup terminal, fix the cause
+and rerun `bash ./compose-worktree.sh up`. After it succeeds, launch the
+terminal agent again if setup failure skipped its startup.
+
 Commit `compose.yaml`, `orca.yaml` and `compose-worktree.sh` in the base
 revision so setup can find them in a newly created linked worktree. Save this
 as `compose-worktree.sh`. The project name is derived from the
@@ -86,7 +90,7 @@ export COMPOSE_PROJECT_NAME="orca-$suffix"
 
 case "${1:-}" in
   up)
-    docker compose up -d --wait --wait-timeout 45
+    docker compose up -d --wait --wait-timeout 90
     endpoint=$(docker compose port db 5432)
     port=${endpoint##*:}
     case "$port" in
