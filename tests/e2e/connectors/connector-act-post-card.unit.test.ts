@@ -3,23 +3,26 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { main } from '../../../../cli/index'
-import { RuntimeRpcFailureError } from '../../../../cli/runtime/connection/types'
-import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import { RpcDispatcher } from '../dispatcher'
-import { CONNECTOR_ACT_METHOD } from './connector-act'
+import { main } from '../../../src/cli/index'
+import { RuntimeRpcFailureError } from '../../../src/cli/runtime/connection/types'
+import type { StructuredAgentSessionHost } from '../../../src/main/native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../../src/main/native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
+import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
+import { CONNECTOR_ACT_METHOD } from '../../../src/main/runtime/rpc/methods/connector-act'
 
 const { callRuntime } = vi.hoisted(() => ({ callRuntime: vi.fn() }))
-vi.mock('../../../../cli/runtime/client', () => ({
+vi.mock('../../../src/cli/runtime/client', () => ({
   RuntimeClient: class {
     call = callRuntime
   }
 }))
-vi.mock('./orchestration/messaging/bot-request-outcome', () => ({
-  noteBotRequestPost: async () => {}
-}))
+vi.mock(
+  '../../../src/main/runtime/rpc/methods/orchestration/messaging/bot-request-outcome',
+  () => ({
+    noteBotRequestPost: async () => {}
+  })
+)
 
 const SESSION = '55555555-5555-4555-8555-555555555555'
 const CARD_FILE = 'deploy card.json'
