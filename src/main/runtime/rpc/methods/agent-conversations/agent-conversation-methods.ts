@@ -14,8 +14,8 @@ import type {
   AgentWaitResult
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import {
-  agentConversationPlaces,
-  projectAgentConversationList
+  projectAgentConversationList,
+  showAgentConversation
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
@@ -44,14 +44,8 @@ export const AGENT_CONVERSATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentShowParams,
-    handler: async (params, { runtime }): Promise<AgentShowResult> => {
-      const resolved = await resolveAgentConversation(runtime, params.id)
-      return {
-        orcaSessionId: resolved.orcaSessionId,
-        kind: resolved.kind,
-        places: await agentConversationPlaces(runtime, resolved)
-      }
-    }
+    handler: async (params, { runtime }): Promise<AgentShowResult> =>
+      showAgentConversation(runtime, await resolveAgentConversation(runtime, params.id))
   }),
   defineMethod({
     name: 'agent.read',

@@ -12,6 +12,7 @@ import {
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
 } from '../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../shared/agent-session/options/protocol/agent-session-optional-model-capability'
 import {
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
@@ -61,6 +62,9 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
 ] as const
 
 function clientCapabilitiesFor(method: string) {
+  if (method === 'agentSession.options') {
+    return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY]
+  }
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
   }

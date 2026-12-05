@@ -1,6 +1,7 @@
 import type {
   AgentConversationRow,
-  AgentListResult
+  AgentListResult,
+  AgentShowResult
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type {
   AgentStatusOrchestrationContext,
@@ -72,7 +73,7 @@ function agentConversationTitle(
 
 /** Where one resolved conversation is open now, from its own keyed status rows: never a listing
  *  of every workspace. A closed chat or a terminal agent with no live or sleeping pane has none. */
-export async function agentConversationPlaces(
+export async function showAgentConversation(
   runtime: {
     getWorkspaceLabel(
       worktreeId: string,
@@ -85,13 +86,19 @@ export async function agentConversationPlaces(
     getTerminalPtyIdForHandle(handle: string): string | null
   },
   resolved: ResolvedAgentConversation
-): Promise<AgentConversationRow[]> {
+): Promise<AgentShowResult> {
   const { orcaSessionId } = resolved
+  const running =
+    resolved.kind === 'chat'
+      ? resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
+      : null
+  const currentChatSessionId = running?.kind === 'here' ? running.sessionId : null
   // One namer per show, as one `worktree.ps` pass names its rows.
   const name = runtime.orchestrationSenderNames.agentRowNamer()
   const tabOf = (status: { paneKey: string; tabId?: string }) =>
     status.tabId ?? parsePaneKey(status.paneKey)?.tabId
-  return (await agentConversationStatuses(resolved)).map(({ worktreeId, ...status }) => {
+  const statuses = await agentConversationStatuses(resolved, currentChatSessionId)
+  const places = statuses.map(({ worktreeId, ...status }) => {
     // The place's own host, from the row's connection evidence, so a same-id workspace on
     // another host never lends its name.
     const hostId = connectionEvidenceHostId(status.connectionId)
@@ -130,15 +137,22 @@ export async function agentConversationPlaces(
       updatedAt: status.evidenceObservedAt ?? status.receivedAt
     }
   })
+  return {
+    orcaSessionId,
+    kind: resolved.kind,
+    ...(resolved.kind === 'chat' ? { currentChatSessionId } : {}),
+    places
+  }
 }
 
 /** The conversation's own status rows, one per place it is open now: none when it isn't open. */
-async function agentConversationStatuses(resolved: ResolvedAgentConversation) {
+async function agentConversationStatuses(
+  resolved: ResolvedAgentConversation,
+  currentChatSessionId: string | null
+) {
   let paneKeys: string[]
   if (resolved.kind === 'chat') {
-    // A chat's status row is keyed by the session that runs its conversation now.
-    const running = resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
-    paneKeys = running.kind === 'here' ? [chatPaneKey(running.sessionId)] : []
+    paneKeys = currentChatSessionId ? [chatPaneKey(currentChatSessionId)] : []
   } else {
     // Sleeping panes too, as `agent list` lists them.
     paneKeys = (

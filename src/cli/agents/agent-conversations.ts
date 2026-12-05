@@ -7,12 +7,16 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { chatSessionForTabId } from '../tab-reference/copied-tab-reference'
+import { structuredAgentSessionIdFromTabId } from '../../shared/agent-session/view/structured-agent-session-tab-id'
+import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import type { AgentSessionOptionsResult } from '../../shared/agent-session/options/protocol/agent-session-options-result'
 import {
   annotateOmittedHostScope,
   formatListingHostScope,
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
 import {
+  AGENT_CONVERSATION_REFUSAL_CODES,
   AGENT_READ_MAX_LIMIT,
   type AgentConversationRow,
   type AgentListResult,
@@ -74,7 +78,88 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, formatAgentRead)
+  },
+  'agent options': async ({ flags, client, json }) => {
+    const shown = await callAgentMethod<AgentShowResult>(client, 'agent.show', {
+      id: resolveAgentId(getRequiredStringFlag(flags, 'id'))
+    })
+    if (shown.result.kind !== 'chat') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'agent options applies only to chat sessions, not terminal agents.'
+      )
+    }
+    const activePlace = shown.result.places[0]
+    const { currentChatSessionId } = shown.result
+    const sessionId =
+      currentChatSessionId === undefined
+        ? chatSessionIdFromPlace(activePlace)
+        : currentChatSessionId
+    if (!sessionId) {
+      if (currentChatSessionId === undefined) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          "This Orca host needs an open tab to locate this chat's current session. Open the chat or update Orca on that host."
+        )
+      }
+      throw new RuntimeClientError(
+        AGENT_CONVERSATION_REFUSAL_CODES.unavailable,
+        "Orca can't verify this chat's current session on this host."
+      )
+    }
+    const optionsResponse = await callAgentMethod<AgentSessionOptionsResult>(
+      client,
+      'agentSession.options',
+      { sessionId }
+    )
+    const agent =
+      activePlace?.agent ??
+      (await callAgentMethod<AgentReadResult>(client, 'agent.read', {
+        id: shown.result.orcaSessionId,
+        limit: 1
+      })
+        .then((res) => res.result.agent)
+        .catch(() => null))
+    const raw = optionsResponse.result
+    const rawFastMode: unknown = raw.current.fastMode
+    const current = {
+      model: raw.current.model || null,
+      effort: raw.current.effort || null,
+      fastMode: rawFastMode === true || rawFastMode === 'true',
+      ...(raw.current.serviceTier !== undefined ? { serviceTier: raw.current.serviceTier } : {}),
+      ...(raw.current.interactionMode !== undefined
+        ? { interactionMode: raw.current.interactionMode }
+        : {}),
+      ...(raw.current.permissionMode !== undefined
+        ? { permissionMode: raw.current.permissionMode }
+        : {})
+    }
+    const choices = {
+      models: raw.models,
+      ...(raw.modelsKnown !== undefined ? { modelsKnown: raw.modelsKnown } : {}),
+      ...(raw.listedModelIds !== undefined ? { listedModelIds: raw.listedModelIds } : {}),
+      ...(raw.fastModeSupport !== undefined ? { fastModeSupport: raw.fastModeSupport } : {})
+    }
+    printResult(
+      {
+        ...optionsResponse,
+        result: {
+          orcaSessionId: shown.result.orcaSessionId,
+          agent,
+          current,
+          choices
+        }
+      },
+      json,
+      formatAgentOptions
+    )
   }
+}
+
+function chatSessionIdFromPlace(place: AgentConversationRow | undefined): string | null {
+  return place
+    ? structuredAgentSessionIdFromTabId(parsePaneKey(place.paneKey)?.tabId ?? place.paneKey)
+    : null
 }
 
 function resolveAgentId(id: string): string {
@@ -156,6 +241,38 @@ function formatAgentShow(result: AgentShowResult): string {
 
 function formatTool(tool: AgentReadTool): string {
   return `[tool ${tool.name}${tool.state ? `: ${tool.state}` : ''}]`
+}
+
+type AgentOptionsCommandResult = {
+  orcaSessionId: string
+  agent: string | null
+  current: {
+    model: string | null
+    effort: string | null
+    fastMode: boolean
+    serviceTier?: string
+    interactionMode?: 'default' | 'plan'
+    permissionMode?: string
+  }
+  choices: Pick<
+    AgentSessionOptionsResult,
+    'models' | 'modelsKnown' | 'listedModelIds' | 'fastModeSupport'
+  >
+}
+
+function formatAgentOptions(result: AgentOptionsCommandResult): string {
+  const { current, choices } = result
+  const lines = [
+    `id: ${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}`,
+    ...(result.agent ? [`agent: ${result.agent}`] : []),
+    `model: ${current.model ?? 'default'}`,
+    `effort: ${current.effort ?? 'none'}`,
+    `fastMode: ${current.fastMode ? 'on' : 'off'}`
+  ]
+  if (choices.models.length > 0) {
+    lines.push(`models: ${choices.models.map((m) => m.id).join(', ')}`)
+  }
+  return lines.join('\n')
 }
 
 function formatAgentRead(result: AgentReadResult): string {
