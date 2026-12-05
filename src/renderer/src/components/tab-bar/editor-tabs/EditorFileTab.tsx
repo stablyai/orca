@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useSortable } from '@dnd-kit/sortable'
 import { Eye, ShieldAlert } from 'lucide-react'
-import { Input } from '@/components/ui/input'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
 import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
@@ -33,6 +32,8 @@ import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-laz
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
+import { TabStripSlotResizeHandle } from '../strip/TabStripSlotResizeHandle'
+import { TabRenameInput } from '../strip/TabRenameInput'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
 import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
@@ -274,22 +275,14 @@ export default function EditorFileTab({
       )}
       <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
         {isRenaming ? (
-          <Input
+          <TabRenameInput
             ref={setRenameInputElement}
-            density="compact"
-            data-tab-rename-input="true"
             aria-label={t(
               'auto.components.tab.bar.EditorFileTab.3da7445c84',
               'Rename file {{value0}}',
               { value0: basename(file.filePath) }
             )}
             defaultValue={basename(file.filePath)}
-            className="mr-1 min-w-0 flex-1"
-            spellCheck={false}
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               // IME candidate confirmation must not commit the rename.
               if (isImeCompositionKeyDown(e)) {
@@ -381,6 +374,7 @@ export default function EditorFileTab({
               {tabRoot}
             </TabHoverCard>
           )}
+          <TabStripSlotResizeHandle tabId={file.tabId ?? file.id} />
         </div>
       </ContextMenuTrigger>
 

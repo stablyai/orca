@@ -95,6 +95,9 @@ export type UISlicePreferences = {
   /** Per-worktree notification mute. Missing entries inherit the default: not muted. */
   notificationsMutedByWorktree: Record<string, boolean>
   toggleWorktreeNotificationsMuted: (worktreeId: string) => void
+  tabWidthsById: Record<string, number>
+  /** null restores the default width. */
+  setTabWidth: (tabId: string, width: number | null) => void
   filterRepoIds: readonly string[]
   setFilterRepoIds: (ids: readonly string[]) => void
   /** Agents-view scope filters, independent from workspace navigation filters. */

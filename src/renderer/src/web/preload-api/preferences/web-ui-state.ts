@@ -21,6 +21,7 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { applyTabWidthChanges, normalizeTabWidthsById } from '../../../../../shared/tab-strip-width'
 import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
 import { pinnedBotUiState } from './paired-bot-ui-state'
@@ -59,7 +60,9 @@ export function mergeWebUIState(
     ),
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       safeUpdates.statusBarUsageFormat ?? base.statusBarUsageFormat
-    )
+    ),
+    // Updates carry per-tab patches, so a spread would drop every other tab's width.
+    tabWidthsById: applyTabWidthChanges(base.tabWidthsById, safeUpdates.tabWidthsById)
   }
 }
 
@@ -100,6 +103,11 @@ export function mergeHostWebUIState(
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
+    // The host sends its full map, so it replaces ours; a patch merge would resurrect widths reset elsewhere.
+    tabWidthsById:
+      incoming.tabWidthsById !== undefined
+        ? normalizeTabWidthsById(incoming.tabWidthsById)
+        : normalizeTabWidthsById(local.tabWidthsById),
     // Old hosts omit this field; a cached arm must not make their strict ui.set reject mode changes.
     statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false
   }

@@ -14,6 +14,7 @@ import {
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
+import { TabStripSlotResizeHandle } from '../strip/TabStripSlotResizeHandle'
 
 /** Paired-client pages have no unified tab: expose presence and close without persisted ordering, pinning or drag actions. */
 export default function ClientHostedBrowserTab({
@@ -88,6 +89,7 @@ export default function ClientHostedBrowserTab({
           </button>
         </div>
       </TabHoverCard>
+      <TabStripSlotResizeHandle tabId={row.browserPageId} />
     </div>
   )
 }

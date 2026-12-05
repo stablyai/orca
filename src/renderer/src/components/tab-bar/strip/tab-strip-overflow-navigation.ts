@@ -21,6 +21,7 @@ import {
   updateTabStripDockAttributes
 } from './tab-strip-slot-geometry'
 import { useTabDragActive } from '../../tab-group/drag/tab-drag-context'
+import { useAppStore } from '@/store'
 import {
   notifyTabStripListeners,
   revealFirstUnmountedTabStripSlot,
@@ -136,7 +137,9 @@ export function useTabStripOverflowNavigation({
     const handleStripResize = (): void => {
       updateTabStripOverflowState()
       // Keep end-pinned strips at the right edge as live labels change scrollWidth.
-      if (stickToEndRef.current && !isTabStripPointerGestureActive()) {
+      if (isTabStripPointerGestureActive()) {
+        stickToEndRef.current = isTabStripScrolledToEnd(el)
+      } else if (stickToEndRef.current) {
         el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
       }
       recordScrollAnchor()
@@ -169,7 +172,14 @@ export function useTabStripOverflowNavigation({
       const offscreenOpened = findOffscreenOpenedTabStripSlot(el, knownIds)
       if (offscreenOpened) {
         revealTabStripSlot(el, offscreenOpened)
-      } else if (!revealFirstUnmountedTabStripSlot(el, slotIdsRef.current, deferred)) {
+      } else if (
+        !revealFirstUnmountedTabStripSlot(
+          el,
+          slotIdsRef.current,
+          deferred,
+          useAppStore.getState().tabWidthsById
+        )
+      ) {
         return
       }
       stickToEndRef.current = isTabStripScrolledToEnd(el)
@@ -243,7 +253,12 @@ export function useTabStripOverflowNavigation({
             revealTabStripSlot(strip, offscreenOpened)
           } else {
             const opened = [...tabIds].filter((id) => !prev.tabIds.has(id))
-            revealFirstUnmountedTabStripSlot(strip, slotIdsRef.current, opened)
+            revealFirstUnmountedTabStripSlot(
+              strip,
+              slotIdsRef.current,
+              opened,
+              useAppStore.getState().tabWidthsById
+            )
           }
         }
         stickToEndRef.current = isTabStripScrolledToEnd(strip)

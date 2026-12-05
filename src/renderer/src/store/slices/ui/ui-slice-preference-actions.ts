@@ -42,6 +42,7 @@ import {
 } from '../../../../../shared/workspace/status/workspace-statuses'
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
+import { createUiTabWidthPreferenceActions } from './tab-width-persistence'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
 import { scheduleRemoteAntigravityUsageToggleSync } from './remote-antigravity-usage-toggle-sync'
 
@@ -179,6 +180,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         }
         return { notificationsMutedByWorktree: next }
       }),
+
+    ...createUiTabWidthPreferenceActions(set, get),
 
     filterRepoIds: [],
     setFilterRepoIds: (ids) => set({ filterRepoIds: ids }),
