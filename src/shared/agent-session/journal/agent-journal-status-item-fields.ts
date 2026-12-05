@@ -1,5 +1,6 @@
 import type { AgentSessionForkedFromMark } from '../conversation-naming/agent-session-fork-name'
 import type { AgentSessionProviderContextBoundary } from '../conversation-context/agent-session-provider-context'
+import type { AgentSessionCompactionTokens } from '../conversation-context/agent-session-compaction'
 import type { AgentSessionHarnessSwitchRow } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentJournalTurnLifecycle } from './agent-journal-turn-lifecycle'
 import type {
@@ -33,4 +34,6 @@ export type AgentJournalStatusItemFields = {
   forkedFrom?: AgentSessionForkedFromMark
   /** On a harness-switched divider row: which harnesses the chat switched between. */
   harnessSwitch?: AgentSessionHarnessSwitchRow
+  /** On a compaction divider: the context sizes the provider reported around it. */
+  compaction?: AgentSessionCompactionTokens
 }

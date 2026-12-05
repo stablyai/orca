@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { botOwnSkillsView, linkBotOwnSkills } from './bot-own-skills'
+import { botOwnSkillFolders, botOwnSkillsView, linkBotOwnSkills } from './bot-own-skills'
 import { MAX_SKILL_COPY_DEPTH, SKILL_COPY_LIMITS } from './bot-skill-copy-tree'
 import { makeTestBot } from './bot.test-fixture'
 import { useBotToolCredentialsRoot } from './bot-tool-credentials'
@@ -339,5 +339,33 @@ describe('bot own skills on Windows Antigravity', () => {
     await rm(join(home, '.agents/skills/ok-skill/node_modules'), { recursive: true, force: true })
     await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
     expect(await readFile(join(home, '.agents/skills/ok-skill/SKILL.md'), 'utf8')).toContain('v2')
+  })
+})
+
+describe('botOwnSkillFolders', () => {
+  let root: string
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-bot-own-skill-folders-test-'))
+  })
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('hands an agent only the real skill folders under skills/, never a link out of the home', async () => {
+    const home = join(root, 'bot-home')
+    await writeText(home, 'skills/mac-control/SKILL.md', skillDoc('mac-control'))
+    await writeText(home, 'skills/notes/README.md', 'Not a skill\n')
+    await writeText(root, 'outside/external/SKILL.md', skillDoc('external'))
+    await symlink(
+      join(root, 'outside/external'),
+      join(home, 'skills/external'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+
+    expect(await botOwnSkillFolders(home)).toEqual([
+      await realpath(join(home, 'skills/mac-control'))
+    ])
   })
 })

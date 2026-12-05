@@ -1,6 +1,8 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useShallow } from 'zustand/react/shallow'
+import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useAgentCliUpdateGroups } from '@/components/agent-cli-update/use-agent-cli-update-groups'
 import {
   localNativeChatRestartStore,
@@ -26,8 +28,10 @@ import {
   appUpdateNotice,
   serverUpdatesNotice,
   skillUpdateNotice,
+  wslRuntimeUpdatesNotice,
   type AttentionUpdateNotice
 } from './attention-update-notices'
+import { pendingWslRuntimeUpdateHostIds } from './wsl-runtime-update-hosts'
 
 export type AttentionHost = Readonly<{
   key: string
@@ -118,6 +122,9 @@ export function useStatusBarAttention(): StatusBarAttention {
   const updateStatus = useAppStore((state) => state.updateStatus)
   const serverUpdates = useAppStore((state) => state.remoteServerUpdates)
   const serversRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
+  const wslPendingHostIds = useAppStore(
+    useShallow((state) => pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable()))
+  )
   const skillRun = useLatestSkillUpdateRun()
   const cliGroups = useAgentCliUpdateGroups()
 
@@ -154,9 +161,10 @@ export function useStatusBarAttention(): StatusBarAttention {
       [
         appUpdateNotice(updateStatus, t),
         serverUpdatesNotice([...serverUpdates.values()], serversRunning, t),
+        wslRuntimeUpdatesNotice(wslPendingHostIds, t),
         skillUpdateNotice(skillRun, t)
       ].filter((notice): notice is AttentionUpdateNotice => notice !== null),
-    [updateStatus, serverUpdates, serversRunning, skillRun, t]
+    [updateStatus, serverUpdates, serversRunning, wslPendingHostIds, skillRun, t]
   )
   const cliFact = useMemo(
     () => agentCliUpdatesFact(cliGroups.flatMap((group) => group.rows)),

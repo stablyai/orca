@@ -53,6 +53,8 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
     setPopoverBodyNode,
     daemonActions,
     resourceSnapshot,
+    memoryUnavailable,
+    runtimeHostResources,
     runtimeHostNotices,
     spaceScanReady,
     recordFeatureInteraction,
@@ -202,6 +204,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                   unifiedRepos,
                   teammateRows,
                   resourceSnapshot,
+                  memoryUnavailable,
                   sortOption,
                   setSortOption,
                   memoryMetricCopy,
@@ -219,7 +222,8 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                   appCollapsed,
                   setAppCollapsed,
                   daemonUnreachable,
-                  runtimeHostNotices
+                  runtimeHostNotices,
+                  runtimeHostResources
                 },
                 t
               )}
