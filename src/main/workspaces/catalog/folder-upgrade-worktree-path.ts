@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
@@ -25,6 +26,45 @@ function stillNamesRegisteredCheckout(repo: Repo, gitRoot: string): boolean {
   }
 }
 
+type FolderUpgradeRepo = Pick<
+  Repo,
+  'kind' | 'path' | 'folderUpgradeGitRootPath' | 'connectionId' | 'executionHostId'
+>
+
+async function stillNamesRegisteredCheckoutAsync(
+  repo: FolderUpgradeRepo,
+  gitRoot: string
+): Promise<boolean> {
+  if (areWorktreePathsEqual(repo.path, gitRoot)) {
+    return true
+  }
+  if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
+    return false
+  }
+  try {
+    const [repoRealPath, gitRootRealPath] = await Promise.all([
+      realpath(repo.path),
+      realpath(gitRoot)
+    ])
+    return areWorktreePathsEqual(repoRealPath, gitRootRealPath)
+  } catch {
+    return false
+  }
+}
+
+function rewriteFolderUpgradeWorktrees(
+  repo: FolderUpgradeRepo,
+  gitRoot: string,
+  worktrees: GitWorktreeInfo[]
+): GitWorktreeInfo[] {
+  // Apply after raw Git caches: this repo's locator must not leak into another registration.
+  return dedupeWorktreesByPath(
+    worktrees.map((worktree) =>
+      areWorktreePathsEqual(worktree.path, gitRoot) ? { ...worktree, path: repo.path } : worktree
+    )
+  )
+}
+
 export function preserveFolderUpgradeWorktreePath(
   repo: Repo,
   worktrees: GitWorktreeInfo[]
@@ -38,10 +78,21 @@ export function preserveFolderUpgradeWorktreePath(
   ) {
     return worktrees
   }
-  // Apply after raw Git caches: this repo's locator must not leak into another registration.
-  return dedupeWorktreesByPath(
-    worktrees.map((worktree) =>
-      areWorktreePathsEqual(worktree.path, gitRoot) ? { ...worktree, path: repo.path } : worktree
-    )
-  )
+  return rewriteFolderUpgradeWorktrees(repo, gitRoot, worktrees)
+}
+
+export async function preserveFolderUpgradeWorktreePathAsync(
+  repo: FolderUpgradeRepo,
+  worktrees: GitWorktreeInfo[]
+): Promise<GitWorktreeInfo[]> {
+  const gitRoot = repo.folderUpgradeGitRootPath
+  if (
+    repo.kind !== 'git' ||
+    typeof gitRoot !== 'string' ||
+    !gitRoot ||
+    !(await stillNamesRegisteredCheckoutAsync(repo, gitRoot))
+  ) {
+    return worktrees
+  }
+  return rewriteFolderUpgradeWorktrees(repo, gitRoot, worktrees)
 }

@@ -48,6 +48,7 @@ type LoadedProfileState = PersistedState & {
 
 type LoadedStateParsingOperationsRuntime = Pick<
   StoreRuntimeState,
+  | 'automationRunsChanges'
   | 'dataFile'
   | 'githubCacheDirty'
   | 'githubCacheLegacyFileHash'
@@ -121,7 +122,7 @@ export class LoadedStateParsingOperations {
         rawSavedProfile = parsed
         parsed = this.cohorts.migrateCohortSeeds(parsed, true)
         // Freeze audience before defaults or migrations alter the saved Chat UI state.
-        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(parsed)
+        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(rawSavedProfile)
         this.runtime.originalExperimentalNativeChat =
           parsed.settings && Object.hasOwn(parsed.settings, 'experimentalNativeChat')
             ? { experimentalNativeChat: parsed.settings.experimentalNativeChat }

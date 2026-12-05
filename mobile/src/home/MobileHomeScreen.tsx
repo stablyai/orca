@@ -39,6 +39,7 @@ import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
@@ -176,17 +177,20 @@ export function MobileHomeScreen() {
   const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
     (row: HomeBotRow) =>
-      row.offline
-        ? Alert.alert(
-            t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-              host: row.hostLabel
-            })
+      // A shared agent opens while its owner's computer is away: its page says so.
+      row.kind === 'shared'
+        ? router.push(
+            `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
           )
-        : row.kind === 'bot'
-          ? openBotHome(row, row.bot)
-          : router.push(
-              `/h/${encodeURIComponent(row.pairedHostId)}/group/${encodeURIComponent(row.group.id)}`
-            ),
+        : row.offline
+          ? Alert.alert(
+              t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+                host: row.hostLabel
+              })
+            )
+          : row.kind === 'bot'
+            ? openBotHome(row, row.bot)
+            : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
   const { bots, allClients } = data
@@ -265,6 +269,7 @@ export function MobileHomeScreen() {
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
+                    active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
@@ -275,6 +280,7 @@ export function MobileHomeScreen() {
                   />
                 ) : (
                   <MobileHomeAutomationsTab
+                    active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}

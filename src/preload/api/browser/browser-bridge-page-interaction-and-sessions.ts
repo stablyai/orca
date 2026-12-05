@@ -179,6 +179,8 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:captureSelectionScreenshot', args),
   extractHoverPayload: (args: { browserPageId: string }) =>
     ipcRenderer.invoke('browser:extractHoverPayload', args),
+  navigateGrabSelection: (args: { browserPageId: string; direction: string }) =>
+    ipcRenderer.invoke('browser:navigateGrabSelection', args),
   captureCleanPage: (args: BrowserCaptureCleanPageArgs): Promise<BrowserCleanPageCapture | null> =>
     ipcRenderer.invoke('browser:captureCleanPage', args),
   onGrabModeToggle: (

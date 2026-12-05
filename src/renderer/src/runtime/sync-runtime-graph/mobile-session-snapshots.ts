@@ -8,13 +8,8 @@ import {
   jsonContentEquals,
   mobilePublicationEpoch
 } from './graph-state'
-import {
-  buildMobileSessionWorktreeInputs,
-  getOpenFileIndexes,
-  excludeCrossPlacedEditorFiles
-} from './mobile-session-inputs'
-import { getEditorDraftVersionByFileId } from './sync-projections'
-import { getMobileTerminalTheme } from './mobile-terminal-theme'
+import { buildMobileSessionWorktreeInputs } from './mobile-session-inputs'
+import { mobileSessionPublicationInputs } from './mobile-session-publication-inputs'
 import {
   isMobilePublishableBrowserWorkspace,
   isMobilePublishableOpenFile,
@@ -25,6 +20,7 @@ import {
   buildMobileSessionGroupProjection,
   pruneTabGroupLayout
 } from './mobile-session-group-projection'
+import { disambiguatePlainShellTabTitles } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { buildMobileTerminalSurfaceTabs } from './mobile-session-terminal-tabs'
 import { buildMobileMarkdownTab, buildMobileFileTab } from './mobile-session-editor-tabs'
 import { buildMobileBrowserTab } from './mobile-session-browser-tabs'
@@ -39,10 +35,10 @@ import {
   readMobileSessionWorkspaceSources
 } from './mobile-session-dirty-workspaces'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { MobileSessionPublicationInputs } from './types'
 
 export function buildMobileSessionTabSnapshots(
   state: AppState,
@@ -51,18 +47,9 @@ export function buildMobileSessionTabSnapshots(
     state.tabsByWorktree
   )
 ): RuntimeMobileSessionTabsSnapshot[] {
-  const openFileIndexes = excludeCrossPlacedEditorFiles(
-    getOpenFileIndexes(state.openFiles),
-    state.unifiedTabsByWorktree
-  )
-  const browserTabsByWorktree = state.browserTabsByWorktree ?? {}
-  const publicationInputs: MobileSessionPublicationInputs = {
-    browserTabsByWorktree,
-    openFileIndexes,
-    editorDraftVersionByFileId: getEditorDraftVersionByFileId(state.editorDrafts, state.openFiles),
-    generatedTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,
-    terminalTheme: getMobileTerminalTheme(state, systemPrefersDark)
-  }
+  const publicationInputs = mobileSessionPublicationInputs(state, systemPrefersDark)
+  const { browserTabsByWorktree } = publicationInputs
+  const { openFileIndexes } = publicationInputs
   const liveFolderWorkspaceIds = getLiveFolderWorkspaceIds(state)
   const worktreeIds = getMobileSessionWorktreeIds(state, browserTabsByWorktree)
   const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
@@ -73,6 +60,11 @@ export function buildMobileSessionTabSnapshots(
   )
 
   for (const worktreeId of worktreeIds) {
+    // Switch point: main writes the rows of the workspaces it owns; this window reports its view.
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, worktreeId)) {
+      graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
+      continue
+    }
     const workspaceScope = parseWorkspaceKey(worktreeId)
     if (
       workspaceScope?.type === 'folder' &&
@@ -138,6 +130,10 @@ export function buildMobileSessionTabSnapshots(
         .filter(isMobilePublishableBrowserWorkspace)
         .map((workspace) => workspace.id)
     })
+    const disambiguatedTerminals = disambiguatePlainShellTabTitles(
+      [...terminalTabById.values()],
+      inputs.generatedTitlesEnabled
+    )
     const tabs: RuntimeMobileSessionSnapshotTab[] = []
     const emittedEditorFileIds = new Set<string>()
     const emittedEditorTabIds = new Set<string>()
@@ -151,7 +147,14 @@ export function buildMobileSessionTabSnapshots(
         ) {
           continue
         }
-        tabs.push(...buildMobileTerminalSurfaceTabs(inputs, terminal, item.tabId))
+        tabs.push(
+          ...buildMobileTerminalSurfaceTabs(
+            inputs,
+            terminal,
+            item.tabId,
+            disambiguatedTerminals.get(terminal.id)
+          )
+        )
       } else if (item.type === 'editor') {
         const file = openFilesForWorktree?.get(item.id)
         if (!file || !isMobilePublishableOpenFile(file)) {
