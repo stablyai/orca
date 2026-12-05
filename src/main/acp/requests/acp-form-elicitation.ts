@@ -196,7 +196,10 @@ export function acpFormElicitationPresentation(
               ...(typeof property.default === 'string'
                 ? { multiline: true, initialValue: property.default }
                 : {}),
-              ...(property.description ? { placeholder: property.description } : {})
+              ...(property.description ? { placeholder: property.description } : {}),
+              ...(isNumberField(property) || property.format !== undefined
+                ? { typedValue: true as const }
+                : {})
             }
           }
         : {})

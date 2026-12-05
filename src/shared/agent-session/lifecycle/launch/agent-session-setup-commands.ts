@@ -95,6 +95,7 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
   { agent: 'muse', loginCommand: ['muse', 'login'] },
+  { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
   {
     agent: 'droid',
     loginCommand: ['droid'],
@@ -214,6 +215,9 @@ function signInStockArgv(
       ? entry.remoteLoginCommand
       : entry.loginCommand
 }
+
+/** `agentSession.signInEnv`: the account home the chat's launch pins, for its sign-in terminal. */
+export type AgentSessionSignInEnv = { env: Record<string, string> }
 
 /** What the sign-in terminal adds to its environment, e.g. so a self-updating CLI doesn't update. */
 export function agentSessionSignInEnv(

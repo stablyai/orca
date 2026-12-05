@@ -16,7 +16,7 @@ const scansWithoutPathEqualRows = new WeakSet<readonly GitWorktreeInfo[]>()
 
 /** Git can register one checkout under several spellings; each would mint its own worktree id, so keep one row per directory. */
 export function collapsePathEqualWorktreeRows(
-  repo: Repo,
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
   worktrees: GitWorktreeInfo[],
   hasWorktreeMeta: (worktreeId: string) => boolean
 ): GitWorktreeInfo[] {

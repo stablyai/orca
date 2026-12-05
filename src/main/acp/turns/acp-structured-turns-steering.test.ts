@@ -36,6 +36,7 @@ it('injects mail when journal backpressure releases the already running prompt t
     lane,
     steeringSessionId: 'omp-session',
     withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
     agentName: 'OMP',
     now: () => 3,
     settle,
@@ -108,6 +109,7 @@ it('keeps held steers off a recycling child even on a late reply and withdraws t
     },
     lane,
     withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
     agentName: 'Antigravity',
     now: () => 10,
     settle,
@@ -199,6 +201,7 @@ it('keeps a permission-mode cancel a stop while mail waits to be injected', asyn
     lane,
     steeringSessionId: 'omp-session',
     withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
     agentName: 'OMP',
     now: () => 3,
     settle: () => {},
@@ -233,6 +236,7 @@ it('never marks a steer-cancel whose session the agent lost as steered', async (
     },
     lane,
     withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
     agentName: 'Antigravity',
     now: () => 10,
     settle: () => {},
@@ -286,6 +290,7 @@ it('cancels on promptRequired only after the settle grace and clears the timer o
       lane,
       steeringSessionId: 'omp-session',
       withdrawRequests: () => {},
+      withdrawPromptRequests: () => {},
       agentName: 'OMP',
       now: () => 10,
       settle: () => {},
@@ -364,6 +369,7 @@ it('does not cancel a promptRequired turn while an OMP async follow-up has an in
     lane,
     steeringSessionId: 'omp-session',
     withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
     agentName: 'OMP',
     now: () => Date.now(),
     settle,
@@ -478,6 +484,7 @@ it('cancels once a promptRequired follow-up finishes its tool and goes quiet pas
     lane,
     steeringSessionId: 'omp-session',
     withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
     agentName: 'OMP',
     now: () => Date.now(),
     settle: () => {},
@@ -523,5 +530,49 @@ it('cancels once a promptRequired follow-up finishes its tool and goes quiet pas
     first.resolve({ stopReason: 'end_turn' })
     second.resolve({ stopReason: 'end_turn' })
     lane.dispose()
+  }
+})
+
+it('keeps a permission-mode cancel as stop on a promoted prompt steer across a close wind-down in both reply orders', async () => {
+  for (const order of ['early-steer-reply', 'late-steer-reply'] as const) {
+    const lane = antigravityLane((id) => turns.accept(id))
+    const ends = turnEnds(lane)
+    const first = Promise.withResolvers<{ stopReason: 'cancelled' }>()
+    const steer = Promise.withResolvers<{ stopReason: 'cancelled' }>()
+    const prompt = vi
+      .fn<() => Promise<{ stopReason: 'cancelled' }>>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(steer.promise)
+    const turns = new AcpStructuredTurns({
+      connection: { prompt, cancel: async () => {}, requestExtension: async () => ({}) },
+      lane,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      withdrawRequests: () => {},
+      withdrawPromptRequests: () => {},
+      agentName: 'Antigravity',
+      now: () => 10,
+      settle: () => {},
+      sessionLost: () => expect.unreachable()
+    })
+    try {
+      turns.dispatch({ clientMessageId: 'first', requestedAt: 1, prompt: [] }, 'cancel')
+      turns.dispatch({ clientMessageId: 'steer', requestedAt: 2, prompt: [] }, 'steer')
+      expect(prompt).toHaveBeenCalledTimes(2)
+      turns.interruptForPermissionTransition()
+      turns.stop(10, 'close')
+      if (order === 'early-steer-reply') {
+        steer.resolve({ stopReason: 'cancelled' })
+        await Promise.resolve()
+        first.resolve({ stopReason: 'cancelled' })
+      } else {
+        first.resolve({ stopReason: 'cancelled' })
+        await Promise.resolve()
+        steer.resolve({ stopReason: 'cancelled' })
+      }
+      await vi.waitFor(() => expect(ends).toHaveLength(2))
+      expect(ends[1], order).toMatchObject({ state: 'interrupted', outcome: 'cancellation' })
+    } finally {
+      lane.dispose()
+    }
   }
 })

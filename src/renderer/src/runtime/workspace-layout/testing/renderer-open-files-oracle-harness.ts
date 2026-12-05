@@ -1,5 +1,9 @@
 // Renderer-side cache oracle gate and lazy open-file scan check (kept leaf-only to avoid store/runtime cycles).
 
+import {
+  ownWorkspaceEntries,
+  ownWorkspaceKeys
+} from '@/lib/workspace/ownership/own-workspace-entries'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '@/store/types'
@@ -58,7 +62,7 @@ export function verifyOpenFilesLazyScan(
 ): void {
   if (
     !isRendererLayoutCacheOracleEnabled() ||
-    Object.keys(state.unifiedTabsByWorktree).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+    ownWorkspaceKeys(state.unifiedTabsByWorktree).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
   ) {
     return
   }
@@ -76,7 +80,7 @@ export function verifyOpenFilesLazyScan(
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
   const eagerUnframed = new Set<string>()
-  for (const [key, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [key, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     if (!keySet.has(key)) {
       for (const tab of tabs) {
         if (isEditorTabContentType(tab.contentType)) {

@@ -12,7 +12,7 @@ import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { workerActivityBadgeLabel } from '../../../src/shared/orchestration/workers/worker-activity-badge'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
-type TreeBot = { id: string; name: string }
+export type TreeBot = { id: string; name: string }
 
 /** Spoken and searchable state for a worker row. */
 export function botWorkerStateWord(state: BotChatTreeWorker['state'], t: Translate): string | null {

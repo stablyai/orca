@@ -12,6 +12,7 @@ import {
 import {
   completeWebRuntimeBrowserCreation,
   createWebRuntimeBrowserCreationContext,
+  finishMaterialized,
   rehomeWebRuntimeBrowserCreation,
   resolveWebRuntimeBrowserClientTargetGroupId,
   restageWebRuntimeBrowserCreation,
@@ -40,7 +41,11 @@ import {
   waitForLayoutFrame
 } from './web-runtime-browser-frame-drawn-create'
 import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
-import { navigateCreatedWebRuntimeBrowserTab } from './web-runtime-browser-created-tab-goto'
+import {
+  assertCurrentNavigationRequest,
+  finishCreatedBrowserNavigation,
+  navigateCreatedWebRuntimeBrowserTab
+} from './web-runtime-browser-created-tab-goto'
 import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
@@ -65,6 +70,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
+    assertCurrentNavigationRequest(args)
     if (context.frameDrawn && !context.hostSupportsKnownPageId) {
       // Frames name the tab by its page, so the host must take this desktop's id.
       throw new Error('This host does not support browser panes.')
@@ -100,6 +106,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
+    assertCurrentNavigationRequest(args)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
     const navigateAfterCreate =
@@ -128,8 +135,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     )
     context.createdPageId = created.browserPageId
-    if (navigateAfterCreate) {
-      navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
+    assertCurrentNavigationRequest(args)
+    if (navigateAfterCreate && !args.initialNavigationSignal) {
+      void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
     }
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
@@ -140,6 +148,13 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
     if (context.frameDrawn) {
+      // Keep the placeholder staged through the initial load so creation owns a close during it.
+      if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
+        await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
+        if (stagedClosedByUser()) {
+          throw new StagedWebRuntimeBrowserTabCancelledError()
+        }
+      }
       // Main wrote the tab before answering: once its frame lands the placeholder is that tab.
       await settleFrameDrawnBrowserCreate(context, created, placement.kind === 'client')
       if (stagedClosedByUser()) {
@@ -216,6 +231,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (!materialized) {
       throw new Error('The created browser tab did not materialize in the client.')
     }
+    if (navigateAfterCreate && args.initialNavigationSignal) {
+      await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
+    }
     // Materialization can see a host-owned row after staged X; recheck staged liveness after the wait or success skips required host cleanup.
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
@@ -287,16 +305,6 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     context.releaseDrawn?.()
   }
   return finishMaterialized(args, materializedPageId)
-}
-
-function finishMaterialized(
-  args: CreateWebRuntimeSessionBrowserTabArgs,
-  materializedPageId: string | undefined
-): true {
-  if (materializedPageId) {
-    args.onMaterialized?.(materializedPageId)
-  }
-  return true
 }
 
 registerPairedBrowserTabCreator(createWebRuntimeSessionBrowserTab)
