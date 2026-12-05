@@ -3,6 +3,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { AutomationConnectorEventTrigger } from '../../../../shared/automation-event-triggers'
 import type { AutomationGoogleTrigger } from '../../../../shared/automation-google-triggers'
+import { isConnectorWorkspaceRef } from '../../../../shared/connector-action-contract'
 import { isRefOf } from '../../../../shared/connector-place-names'
 
 type Rule = Pick<
@@ -11,13 +12,29 @@ type Rule = Pick<
 >
 
 // Ids that read as themselves: "owner/name" repos, "ENG" teams, "ENG-42" or "owner/name#4" subjects.
+// A whole workspace is an id too (github:12:workspace), but reads as "a GitHub organization".
 function nameOf(rule: Rule, value: string): string | null {
   return (
     rule.names?.[value] ?? (rule.source !== 'slack' && !isRefOf(rule.source, value) ? value : null)
   )
 }
 
-function unnamedPlaces(source: Rule['source'], count: number): string {
+// A place saved as a whole workspace (github:<id>:workspace) is an organization or workspace, never
+// the channel, repo or team its source labels a rule's places by.
+function unnamedPlaces(source: Rule['source'], unnamed: string[]): string {
+  const wholeWorkspaces = unnamed.filter(isConnectorWorkspaceRef).length
+  const count = unnamed.length - wholeWorkspaces
+  if (wholeWorkspaces === 0) {
+    return unnamedPlaceSource(source, count)
+  }
+  const workspaces = unnamedWorkspace(source, wholeWorkspaces)
+  if (count === 0) {
+    return workspaces
+  }
+  return `${unnamedPlaceSource(source, count)} ${translate('automations.botEvents.unnamed.and', 'and')} ${workspaces}`
+}
+
+function unnamedPlaceSource(source: Rule['source'], count: number): string {
   switch (source) {
     case 'slack':
       return translate('automations.botEvents.unnamed.slackChannel', '{{count}} Slack channels', {
@@ -34,6 +51,29 @@ function unnamedPlaces(source: Rule['source'], count: number): string {
         count,
         defaultValue_one: 'a Linear team'
       })
+  }
+}
+
+function unnamedWorkspace(source: Rule['source'], count: number): string {
+  switch (source) {
+    case 'slack':
+      return translate(
+        'automations.botEvents.unnamed.slackWorkspace',
+        '{{count}} Slack workspaces',
+        { count, defaultValue_one: 'a Slack workspace' }
+      )
+    case 'github':
+      return translate(
+        'automations.botEvents.unnamed.githubOrganization',
+        '{{count}} GitHub organizations',
+        { count, defaultValue_one: 'a GitHub organization' }
+      )
+    case 'linear':
+      return translate(
+        'automations.botEvents.unnamed.linearWorkspace',
+        '{{count}} Linear workspaces',
+        { count, defaultValue_one: 'a Linear workspace' }
+      )
   }
 }
 
@@ -67,15 +107,16 @@ function eitherOf(names: string[], unnamed: number, unnamedWords: string): strin
       })
 }
 
-/** "in #orca", "in stablyai/orca", or "in a Slack channel" for a rule saved before names. */
+/** "in #orca", "in stablyai/orca", "in a GitHub organization", or "in a Slack channel" for a rule
+ *  saved before names. */
 export function placesPhrase(rule: Rule): string | null {
   if (!rule.in?.length) {
     return null
   }
   const names = rule.in.flatMap((place) => nameOf(rule, place) ?? [])
-  const unnamed = rule.in.length - names.length
+  const unnamed = rule.in.filter((place) => nameOf(rule, place) === null)
   return translate('automations.botEvents.in', 'in {{places}}', {
-    places: listed(names, unnamed, unnamedPlaces(rule.source, unnamed))
+    places: listed(names, unnamed.length, unnamedPlaces(rule.source, unnamed))
   })
 }
 

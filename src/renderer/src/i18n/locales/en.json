@@ -28459,7 +28459,14 @@
         "linearTeam": "{{count}} Linear teams",
         "people": "{{count}} people",
         "linearProject_one": "a Linear project",
-        "linearProject_other": "{{count}} Linear projects"
+        "linearProject_other": "{{count}} Linear projects",
+        "githubOrganization_one": "a GitHub organization",
+        "githubOrganization_other": "{{count}} GitHub organizations",
+        "slackWorkspace_one": "a Slack workspace",
+        "slackWorkspace_other": "{{count}} Slack workspaces",
+        "linearWorkspace_one": "a Linear workspace",
+        "linearWorkspace_other": "{{count}} Linear workspaces",
+        "and": "and"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",

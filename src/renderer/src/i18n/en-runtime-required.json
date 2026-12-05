@@ -1514,6 +1514,8 @@
       "orMore_one": "{{names}} or {{count}} other",
       "orMore_other": "{{names}} or {{count}} others",
       "unnamed": {
+        "githubOrganization_one": "a GitHub organization",
+        "githubOrganization_other": "{{count}} GitHub organizations",
         "githubRepo": "{{count}} repositories",
         "githubRepo_one": "a repository",
         "githubRepo_other": "{{count}} repositories",
@@ -1522,12 +1524,16 @@
         "linearTeam": "{{count}} Linear teams",
         "linearTeam_one": "a Linear team",
         "linearTeam_other": "{{count}} Linear teams",
+        "linearWorkspace_one": "a Linear workspace",
+        "linearWorkspace_other": "{{count}} Linear workspaces",
         "people": "{{count}} people",
         "people_one": "{{count}} person",
         "people_other": "{{count}} people",
         "slackChannel": "{{count}} Slack channels",
         "slackChannel_one": "a Slack channel",
-        "slackChannel_other": "{{count}} Slack channels"
+        "slackChannel_other": "{{count}} Slack channels",
+        "slackWorkspace_one": "a Slack workspace",
+        "slackWorkspace_other": "{{count}} Slack workspaces"
       }
     },
     "extraAgentArgs": {
