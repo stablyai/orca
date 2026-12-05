@@ -3,7 +3,13 @@
 import { BotDelete } from '../../../../shared/rpc-contract/bots-params'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
+import { botHomeFolder } from '../../../bots/bot-home'
 import { botOfSession } from '../../../bots/bot-session-tabs'
+import {
+  drainDeletedBotTools,
+  dropDeletedBotTools,
+  listBotToolsForDeletion
+} from '../../../bots/deleted-bot-tool-cleanup'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { ownerOnly } from './bots-caller-gates'
@@ -62,12 +68,26 @@ export const BOT_DELETE_METHOD = defineMethod({
         'The bot changed since its card was shown. Refresh the card and approve again.'
       )
     }
+    const isLive = (botId: string) => runtime.bots.list().some((entry) => entry.id === botId)
+    // Earlier deletes whose sign-in cleanup failed or was cut short; never a bot still here.
+    void drainDeletedBotTools(isLive).catch((error: unknown) =>
+      console.warn("[bots] finishing earlier deleted bots' sign-in cleanup failed", error)
+    )
+    if (bot) {
+      // Listed before the delete, so a failure after it, or a crash, is finished on a later pass.
+      // Neither removes anything while the bot is still here, so a stale refusal keeps sign-ins.
+      await composioBotsOf(runtime).willDelete(bot.id)
+      listBotToolsForDeletion({ botId: bot.id, folder: botHomeFolder(bot) })
+    }
     const deleted = await runtime.bots
       .delete({
         ...params,
         ...(latest ? { expectedUpdatedAt: latest.updatedAt } : {})
       })
       .catch((error: unknown) => {
+        if (bot && isLive(bot.id)) {
+          dropDeletedBotTools(bot.id)
+        }
         if (error instanceof Error && error.message === 'bot_changed') {
           throw new InvalidArgumentError(
             'The bot changed since its card was shown. Refresh the card and approve again.'
@@ -75,16 +95,28 @@ export const BOT_DELETE_METHOD = defineMethod({
         }
         throw error
       })
+    // The bot is gone now: each step runs even when another fails, and none fails the delete.
     if (bot && deleted.deleted) {
-      // Only after the serialized delete succeeded, so a stale refusal leaves sign-ins intact.
-      await composioBotsOf(runtime).willDelete(bot.id)
-      await forgetDeletedBotTools(runtime, bot)
-      releaseDeletedBotLinks(runtime, bot)
-      await composioBotsOf(runtime).forget(bot.id)
+      await settle('signing out its tools', async () => {
+        await forgetDeletedBotTools(runtime, bot)
+        dropDeletedBotTools(bot.id)
+      })
+      await settle('releasing its links', () => releaseDeletedBotLinks(runtime, bot))
+      await settle('its Composio cleanup', () => composioBotsOf(runtime).forget(bot.id))
     }
-    await dropUnreadBotRequests(runtime, params.botId, 'deleted')
-    googleSetupRuns().forget(params.botId)
-    await composioSetupHomes().forget(params.botId)
+    await settle('dropping its unread requests', () =>
+      dropUnreadBotRequests(runtime, params.botId, 'deleted')
+    )
+    await settle('forgetting its Google setup', () => googleSetupRuns().forget(params.botId))
+    await settle('forgetting its Composio setup', () => composioSetupHomes().forget(params.botId))
     return deleted
   }
 })
+
+async function settle(step: string, work: () => unknown): Promise<void> {
+  try {
+    await work()
+  } catch (error) {
+    console.warn(`[bots] after deleting a bot, ${step} failed:`, error)
+  }
+}

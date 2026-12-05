@@ -13,8 +13,7 @@ import {
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
-import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
+import { forgetDeletedBotCredentials } from '../../../bots/deleted-bot-tool-cleanup'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
 import {
   addSortedBotTool,
@@ -142,12 +141,7 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
       console.warn("[bots] signing out a deleted bot's tools failed:", error)
     )
   // Whether or not its CLI could run, the bot's token and saved values go with it.
-  await botToolRelay
-    .revoke(bot.id)
-    .catch((error: unknown) =>
-      console.warn("[bots] a deleted bot's kept tool grant could not be removed:", error)
-    )
-  revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
+  await forgetDeletedBotCredentials({ botId: bot.id, folder: botHomeFolder(bot) })
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */

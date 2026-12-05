@@ -1,5 +1,6 @@
 // Composio's events on the desktop that hosts webhooks: the events hook's router, the Reconnect card
 // for an expired sign-in, and the upkeep pass.
+import { drainDeletedBotTools } from '../../../bots/deleted-bot-tool-cleanup'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { composioCallRouter, ComposioUpkeep } from '../../../composio/composio-upkeep'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
@@ -19,6 +20,9 @@ export function installComposioUpkeep(
     const { instanceOf } = await import('./bots-composio')
     const { bots, events } = instanceOf(runtime)
     await bots.drainCleanup()
+    // Deleted bots whose sign-in cleanup failed after the delete, or was cut short by a crash.
+    const live = new Set(runtime.bots.list().map((bot) => bot.id))
+    await drainDeletedBotTools((botId) => live.has(botId))
     await events.reconcile(runtime.bots.list().map((bot) => bot.id))
   })
   upkeep.start()
