@@ -28890,6 +28890,7 @@
       "hostUnreachable": "Can’t reach {{host}}",
       "hostUpdate": "Update Orca on {{host}}",
       "hostNoBots": "Orca on {{host}} can’t run bots yet",
+      "defaultHostAsleep": "Your default host {{host}} is asleep. Pick it to wake it and make the bot there.",
       "defaultHostNoBots": "Orca on your default host {{host}} can’t run bots yet.",
       "defaultHostNotConnected": "Your default host {{host}} isn’t connected. Connect it to make the bot there.",
       "hostNeedsServer": "Needs Orca server",

@@ -91,6 +91,13 @@ export function botCreateDefaultUnavailableHint(
   host: BotCreateHost,
   t: Translate = translate
 ): string {
+  if (host.sleeping) {
+    return t(
+      'bots.new.defaultHostAsleep',
+      'Your default host {{host}} is asleep. Pick it to wake it and make the bot there.',
+      { host: host.label }
+    )
+  }
   return host.blocked === 'no-bots'
     ? t('bots.new.defaultHostNoBots', 'Orca on your default host {{host}} can’t run bots yet.', {
         host: host.label
