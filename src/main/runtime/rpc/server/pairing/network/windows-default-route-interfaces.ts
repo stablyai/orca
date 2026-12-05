@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { win32 } from 'node:path'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../../../../shared/shell/launch/powershell-command-encoding'
 
 const POWERSHELL_TIMEOUT_MS = 3_000
 
@@ -36,11 +37,9 @@ export async function getWindowsDefaultRouteInterfaceNames(
 }
 
 function buildDefaultRouteScript(): string {
-  // PowerShell 5.1 otherwise writes the OEM code page, which mangles CJK adapter aliases.
-  // Constrained Language Mode rejects this line; keep the OEM output rather than fail the lookup.
   return `$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}
+${POWERSHELL_UTF8_OUTPUT_PREAMBLE}
 $names = @(Get-NetRoute -ErrorAction Stop | Where-Object { $_.State -eq 'Alive' -and ($_.DestinationPrefix -eq '0.0.0.0/0' -or $_.DestinationPrefix -eq '::/0') } | Select-Object -ExpandProperty InterfaceAlias -Unique)
 ConvertTo-Json -InputObject $names -Compress`
 }

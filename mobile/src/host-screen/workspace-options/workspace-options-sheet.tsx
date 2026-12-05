@@ -18,10 +18,12 @@ import {
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../src/shared/workspace-view/workspace-view-options'
-import { getHostContextLabel } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
+import {
+  getTranslatedHostContextLabel,
+  resolveWorktreeHostId
+} from '../../worktree/row-presentation/worktree-host-context-labels'
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -44,41 +46,53 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
     cardLayout: t('hostScreen.workspaceOptionsSheet.cardLayout', 'Card layout'),
     cardProperties: t('hostScreen.workspaceOptionsSheet.showProperties', 'Show properties'),
     cardDisplay: t('hostScreen.workspaceOptionsSheet.cardDisplay', 'Card display'),
-    hideSleepingWorkspaces: t('hostScreen.workspaceOptionsSheet.hideSleeping', 'Hide sleeping'),
+    hideSleepingWorkspaces: t('hostScreen.workspaceOptionsSheet.showSleeping', 'Sleeping'),
     alwaysShowDefaultBranchWorkspace: t(
       'hostScreen.workspaceOptionsSheet.exceptDefaultBranch',
       'Except default branch'
     ),
     hideDefaultBranchWorkspace: t(
-      'hostScreen.workspaceOptionsSheet.hideDefaultBranch',
-      'Hide default branch'
+      'hostScreen.workspaceOptionsSheet.showDefaultBranch',
+      'Default branch'
     ),
     hideAutomationGeneratedWorkspaces: t(
-      'hostScreen.workspaceOptionsSheet.hideAutomationWorkspaces',
-      'Hide automation workspaces'
+      'hostScreen.workspaceOptionsSheet.showAutomationWorkspaces',
+      'Automations'
     ),
-    hideCliCreatedWorkspaces: t(
-      'hostScreen.workspaceOptionsSheet.hideCliWorkspaces',
-      'Hide CLI workspaces'
-    ),
+    hideCliCreatedWorkspaces: t('hostScreen.workspaceOptionsSheet.showCliWorkspaces', 'CLI'),
     hideWorkspacesFromOtherDevices: t(
-      'hostScreen.workspaceOptionsSheet.hideOtherDevicesWorkspaces',
-      'Hide other devices’ workspaces'
+      'hostScreen.workspaceOptionsSheet.showOtherDevicesWorkspaces',
+      'Other devices'
     ),
-    hideDetachedHeadWorkspaces: t(
-      'hostScreen.workspaceOptionsSheet.hideNoBranch',
-      'Hide workspaces with no branch'
-    )
+    hideDetachedHeadWorkspaces: t('hostScreen.workspaceOptionsSheet.showNoBranch', 'No branch')
   }
 }
 
 function workspaceSectionLabels(t: Translate): Record<WorkspaceViewSection, string | null> {
+  // One "Show" per sheet: the switches. Computers and Projects, and Group by with the arrange rows,
+  // are plain groups, as in Settings.
   return {
-    show: t('hostScreen.workspaceOptionsSheet.show', 'Show'),
-    group: t('hostScreen.workspaceOptionsSheet.groupBy', 'Group by'),
+    show: null,
+    group: null,
     arrange: null,
-    filters: t('hostScreen.workspaceOptionsSheet.filters', 'Filters')
+    filters: t('hostScreen.workspaceOptionsSheet.show', 'Show')
   }
+}
+
+// Group by is a row with its value, so it shares the arrange rows' group instead of heading its own.
+type ShownSections = ReturnType<typeof getShownWorkspaceViewSections>
+
+function withGroupByInArrange(sections: ShownSections): ShownSections {
+  const merged: ShownSections = []
+  for (const entry of sections) {
+    const last = merged.at(-1)
+    if (last?.section === 'group' && entry.section === 'arrange') {
+      merged[merged.length - 1] = { ...last, options: [...last.options, ...entry.options] }
+    } else {
+      merged.push(entry)
+    }
+  }
+  return merged
 }
 
 function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOptionHost[] {
@@ -94,20 +108,14 @@ function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOpt
       state.serverWorkspaces.hosts,
       (host) => host.label
     )
-    return [...ids].map((id) => {
-      let label = getHostContextLabel(id, { hostLabelById, hostPlatform: state.hostPlatform })
-      if (!hostLabelById.get(id)?.trim() && parseExecutionHostId(id)?.kind === 'local') {
-        label =
-          state.hostPlatform === 'darwin'
-            ? t('hostScreen.workspaceOptionsSheet.localMac', 'Local Mac')
-            : state.hostPlatform === 'win32'
-              ? t('hostScreen.workspaceOptionsSheet.localWindows', 'Local Windows')
-              : state.hostPlatform === 'linux'
-                ? t('hostScreen.workspaceOptionsSheet.localLinux', 'Local Linux')
-                : t('hostScreen.workspaceOptionsSheet.thisComputer', 'This computer')
-      }
-      return { id, label }
-    })
+    return [...ids].map((id) => ({
+      id,
+      label: getTranslatedHostContextLabel(
+        id,
+        { hostLabelById, hostPlatform: state.hostPlatform },
+        t
+      )
+    }))
   }, [
     displayWorktrees,
     state.repoHostIdByRepoId,
@@ -165,17 +173,19 @@ function WorkspaceOptionsContent({
   const optionLabels = workspaceOptionLabels(t)
   const sectionLabels = workspaceSectionLabels(t)
   const pendingLine = pendingViewLine(settings, t)
-  const sections = getShownWorkspaceViewSections({
-    groupBy: state.view.groupBy,
-    hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
-    hideWorkspacesFromOtherDevices: state.view.filters.hideWorkspacesFromOtherDevices,
-    newCardStyle: state.view.newCardStyle,
-    hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),
-    projectCount: controller.sectionsResult.uniqueRepos.length,
-    // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
-    mayHaveServerHosts:
-      state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0
-  }).map(({ section, options }) => ({
+  const sections = withGroupByInArrange(
+    getShownWorkspaceViewSections({
+      groupBy: state.view.groupBy,
+      hideSleepingWorkspaces: state.view.filters.hideSleepingWorkspaces,
+      hideWorkspacesFromOtherDevices: state.view.filters.hideWorkspacesFromOtherDevices,
+      newCardStyle: state.view.newCardStyle,
+      hasRemoteHosts: hosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local'),
+      projectCount: controller.sectionsResult.uniqueRepos.length,
+      // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
+      mayHaveServerHosts:
+        state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0
+    })
+  ).map(({ section, options }) => ({
     section,
     options: options.map((option) => ({ ...option, label: optionLabels[option.key] }))
   }))

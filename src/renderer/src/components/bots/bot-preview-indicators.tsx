@@ -1,7 +1,6 @@
 import { ChevronLeft, ChevronRight, CircleDashed } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
-import { unreadAlertDotClassName } from '@/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
@@ -67,17 +66,9 @@ export function BotPreviewPip({
   signal: BotPreviewSignal
   onEdge?: boolean
 }) {
-  // Needing you shows as the face's ring and the edge's label, never a glyph.
-  if (signal === null || signal === 'attention') {
+  // Only working draws a pip; attention uses the face's ring and unread stays in labels/ordering.
+  if (signal !== 'working') {
     return null
-  }
-  if (signal === 'unread') {
-    return (
-      <span
-        className={cn(unreadAlertDotClassName, 'z-10', onEdge && 'right-0.5 -bottom-0.5')}
-        aria-hidden="true"
-      />
-    )
   }
   return (
     <span

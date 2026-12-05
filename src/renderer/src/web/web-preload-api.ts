@@ -4,7 +4,9 @@ import { createWebE2EApi } from './preload-api/app/web-e2e-api'
 import {
   createClaudeAccountsApi,
   createCodexAccountsApi,
+  createCopilotAccountsApi,
   createCursorAccountsApi,
+  createDeepSeekCredentialsApi,
   createGrokAccountsApi,
   createZcodePlanCredentialsApi,
   createOpenCodeGoCredentialsApi,
@@ -31,7 +33,6 @@ import {
 } from './preload-api/host-capabilities/web-host-capability-api'
 import { createWebKeybindingsApi } from './preload-api/keybindings/web-keybindings-api'
 import { createMacosTccPromptsApi } from './preload-api/host-capabilities/web-macos-tcc-api'
-import { createEmptyMemorySnapshot } from './preload-api/diagnostics/web-memory-api'
 import { createWebMobileApi } from './preload-api/host-capabilities/web-mobile-api'
 import { createWebNativeChatApi } from './preload-api/agents/web-native-chat-api'
 import { createNotificationsApi } from './preload-api/app/web-notifications-api'
@@ -57,6 +58,7 @@ import { createWebUiApi } from './preload-api/preferences/web-ui-api'
 import { createUpdaterApi } from './preload-api/app/web-updater-api'
 import { createWebWorkspacePortsApi } from './preload-api/host-capabilities/web-workspace-ports-api'
 import { createWebLinkPreviewApi } from './preload-api/browser/web-link-preview-api'
+import { createWorkspaceCleanupApi } from './preload-api/workspaces/web-workspace-cleanup-api'
 import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-workspace-session-api'
 import { createWorktreesApi } from './preload-api/workspaces/web-worktrees-api'
 import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environment'
@@ -95,6 +97,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     runtimeEnvironments: createRuntimeEnvironmentsApi(),
     repos: createReposApi(),
     worktrees: createWorktreesApi(),
+    workspaceCleanup: createWorkspaceCleanupApi(),
     fs: createFileApi(),
     git: createGitApi(),
     browser: createBrowserApi(),
@@ -115,8 +118,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
         }))
     },
     memory: {
-      getSnapshot: () => Promise.resolve(createEmptyMemorySnapshot()),
-      getAppMemoryTotal: () => Promise.resolve(null),
+      getSnapshot: () => Promise.resolve(null),
       // The web client reads no local host, so it has nothing to warn about.
       readPerfNoticeSignals: () => Promise.resolve(null),
       countHiddenBrowserPages: () => Promise.resolve(0),
@@ -135,8 +137,10 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     opencodeGoCredentials: createOpenCodeGoCredentialsApi(),
     minimaxCredentials: createMiniMaxCredentialsApi(),
     zcodePlanCredentials: createZcodePlanCredentialsApi(),
+    deepseekCredentials: createDeepSeekCredentialsApi(),
     grokAccounts: createGrokAccountsApi(),
     cursorAccounts: createCursorAccountsApi(),
+    copilotAccounts: createCopilotAccountsApi(),
     codexAccounts: createCodexAccountsApi(),
     claudeAccounts: createClaudeAccountsApi(),
     cli: createCliApi(),

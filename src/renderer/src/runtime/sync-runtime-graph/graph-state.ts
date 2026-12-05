@@ -13,8 +13,11 @@ import type {
   MobileSessionWorktreeInputs,
   OpenFileIndexes,
   OpenFilesProjectionCache,
-  TabsProjectionCache
+  TabsProjectionCache,
+  UnifiedTabsProjectionCache
 } from './types'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export const NO_TRANSPORT_GRACE_MS = 10_000
 export const RUNTIME_GRAPH_SYNC_COALESCE_MS = 16
@@ -36,6 +39,10 @@ function noPublishedProjectSectionCatalog(): MobileProjectSectionCatalog | null 
   return null
 }
 
+function noUnifiedTabsProjectionCache(): UnifiedTabsProjectionCache | null {
+  return null
+}
+
 function noMobileSessionPublicationSources(): MobileSessionPublicationSources | null {
   return null
 }
@@ -46,7 +53,9 @@ function noIdSetCache<TSource>(): IdSetCache<TSource> | null {
   return null
 }
 
-const NO_PUBLISHED_ACTIVE_GROUPS: Readonly<Record<string, string>> = {}
+function noWindowViewSources(): readonly unknown[] | null {
+  return null
+}
 
 export const graphState = {
   syncScheduled: false,
@@ -68,6 +77,7 @@ export const graphState = {
   mobileSessionPublicationSources: noMobileSessionPublicationSources(),
   publishedMobileSessionSnapshotByWorktree: new Map<string, RuntimeMobileSessionTabsSnapshot>(),
   cachedTabsProjection: null as TabsProjectionCache | null,
+  cachedUnifiedTabsProjection: noUnifiedTabsProjectionCache(),
   cachedOpenFilesProjection: null as OpenFilesProjectionCache | null,
   cachedBrowserWorkspacesProjection: null as BrowserWorkspacesProjectionCache | null,
   cachedBrowserPagesProjection: null as BrowserPagesProjectionCache | null,
@@ -81,8 +91,10 @@ export const graphState = {
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
-  /** Each workspace's active group as main last accepted it (layout-owner builds). */
-  publishedActiveGroups: NO_PUBLISHED_ACTIVE_GROUPS
+  /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
+  publishedWindowViews: new Map<string, string>(),
+  /** The store slices the last view report read; null forces the next one. */
+  windowViewSources: noWindowViewSources()
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {
@@ -112,12 +124,15 @@ export function getMobileSessionWorktreeIds(
   if (cached && cached.source.every((source, index) => source === sources[index])) {
     return cached.ids
   }
+  // A viewed teammate's workspace is theirs, never published as this window's.
   const ids = new Set<string>([
-    ...Object.keys(state.tabsByWorktree),
-    ...Object.keys(state.groupsByWorktree),
-    ...Object.keys(state.unifiedTabsByWorktree),
-    ...Object.keys(browserTabsByWorktree),
-    ...state.openFiles.map((file) => file.worktreeId)
+    ...ownWorkspaceKeys(state.tabsByWorktree),
+    ...ownWorkspaceKeys(state.groupsByWorktree),
+    ...ownWorkspaceKeys(state.unifiedTabsByWorktree),
+    ...ownWorkspaceKeys(browserTabsByWorktree),
+    ...state.openFiles
+      .map((file) => file.worktreeId)
+      .filter((worktreeId) => !isPersonWorkspaceKey(worktreeId))
   ])
   graphState.cachedMobileSessionWorktreeIds = { source: sources, ids }
   return ids
@@ -157,34 +172,28 @@ function scanAmbiguousTerminalTabIds(
   return ambiguous
 }
 
-const terminalTabsByWorktreeBySource = new WeakMap<
-  AppState['tabsByWorktree'],
-  ReadonlyMap<string, ReadonlyMap<string, TerminalTab>>
->()
-
-/** Tabs by id per workspace; a duplicated id in one workspace cannot prove mounted PTY ownership. */
-export function indexTerminalTabsByWorktree(
-  tabsByWorktree: AppState['tabsByWorktree']
-): ReadonlyMap<string, ReadonlyMap<string, TerminalTab>> {
-  const cached = terminalTabsByWorktreeBySource.get(tabsByWorktree)
-  if (cached) {
-    return cached
+/** Look up a mounted tab directly in its worktree without indexing every worktree in the store. */
+export function findUniqueWorktreeTerminalTab(
+  tabsByWorktree: AppState['tabsByWorktree'],
+  worktreeId: string,
+  tabId: string
+): TerminalTab | undefined {
+  const tabs = tabsByWorktree[worktreeId]
+  if (!tabs) {
+    return undefined
   }
-  const terminalTabsByWorktree = new Map<string, Map<string, TerminalTab>>()
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
-    const tabsById = new Map<string, TerminalTab>()
-    for (const tab of tabs) {
+  let matched: TerminalTab | undefined
+  for (let i = 0; i < tabs.length; i += 1) {
+    const tab = tabs[i]
+    if (tab.id === tabId) {
       // Duplicate persisted tab IDs cannot prove mounted PTY ownership.
-      if (tabsById.has(tab.id)) {
-        tabsById.delete(tab.id)
-        continue
+      if (matched !== undefined) {
+        return undefined
       }
-      tabsById.set(tab.id, tab)
+      matched = tab
     }
-    terminalTabsByWorktree.set(worktreeId, tabsById)
   }
-  terminalTabsByWorktreeBySource.set(tabsByWorktree, terminalTabsByWorktree)
-  return terminalTabsByWorktree
+  return matched
 }
 
 // Structural equality under JSON-serialization semantics (undefined-valued keys are absent).

@@ -73,6 +73,20 @@ function ExternalLinkLine({
   )
 }
 
+/** Ellipsizes the owner before the repo name, so `/repo` stays readable next to a long owner. */
+function RemoteSlug({ slug }: { slug: string }): React.JSX.Element {
+  const slash = slug.lastIndexOf('/')
+  if (slash <= 0) {
+    return <>{slug}</>
+  }
+  return (
+    <span className="flex min-w-0">
+      <span className="min-w-0 truncate">{slug.slice(0, slash)}</span>
+      <span className="max-w-[calc(100%-4ch)] shrink-0 truncate">{slug.slice(slash)}</span>
+    </span>
+  )
+}
+
 function RemoteLines({
   repo,
   remote
@@ -94,7 +108,7 @@ function RemoteLines({
             value0: remote.slug
           })}
         >
-          {remote.slug}
+          <RemoteSlug slug={remote.slug} />
         </ExternalLinkLine>
       ) : (
         <span className="text-muted-foreground">

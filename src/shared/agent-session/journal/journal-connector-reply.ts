@@ -12,7 +12,10 @@ export const JOURNAL_CONNECTOR_REPLY_OUTCOMES = [
   'withdrawn',
   'cleared',
   'not_found',
-  'unattributed'
+  'unattributed',
+  // Taken back by a person's Stop while it waited behind the turn the Stop stopped: that turn's own
+  // Stopped notice covers it. Only to a cloud listing replies.stopCovered.
+  'stop_covered'
 ] as const
 export type JournalConnectorReplyOutcome = (typeof JOURNAL_CONNECTOR_REPLY_OUTCOMES)[number]
 

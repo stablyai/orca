@@ -16,3 +16,7 @@ it('leaves prose and non-secret assignments alone', () => {
     'max_tokens=4096 used; MY_TOKEN_COUNT is 3; sort_key=name; mytoken=abc; the secret is out'
   expect(redactSecretLike(text)).toBe(text)
 })
+
+it('redacts Slack xoxe- refresh tokens', () => {
+  expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
+})

@@ -4,11 +4,9 @@ import { buildOrchestrationTaskDisplayMetadata } from '../../shared/orchestratio
 import type { OrchestrationSessionWorkerState } from '../../shared/orchestration-session-workers'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
-  getRemoteDispatch,
   isRemoteDispatchTerminal,
   type RemoteDispatchRow
 } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
-import { getRemoteRunLink } from '../runtime/orchestration/db/remote-owned/remote-run-links'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { remoteServerName } from '../runtime/orchestration/federation/remote-owned/remote-owned-reads'
 import type { BotWorkWorker } from './bot-work-types'
@@ -18,8 +16,37 @@ type ServerOwnedRuntime = Pick<
   'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
 >
 
+type ServerOwnedWorkerRow = Pick<
+  RemoteDispatchRow,
+  | 'dispatch_id'
+  | 'environment_id'
+  | 'task_id'
+  | 'status'
+  | 'worker_state'
+  | 'agent'
+  | 'task_settled_here'
+  | 'progress_note'
+  | 'progress_updated_at'
+  | 'created_at'
+  | 'updated_at'
+> & {
+  spec: string
+  task_title: string | null
+  display_name: string | null
+  link_state: string | null
+  server_name: string | null
+}
+
+const SERVER_OWNED_WORKERS_SQL = `SELECT r.dispatch_id, r.environment_id, r.task_id, r.status,
+  r.worker_state, r.agent, r.task_settled_here, r.progress_note, r.progress_updated_at,
+  r.created_at, r.updated_at, t.spec, t.task_title, t.display_name,
+  l.state AS link_state, l.server_name
+  FROM remote_dispatches r JOIN tasks t ON t.id = r.task_id
+  LEFT JOIN remote_run_links l ON l.conversation_id = r.conversation_id
+  WHERE r.dispatch_id IN (SELECT value FROM json_each(?))`
+
 function workerState(
-  record: RemoteDispatchRow,
+  record: Pick<RemoteDispatchRow, 'status' | 'worker_state'>,
   reporting: boolean
 ): OrchestrationSessionWorkerState {
   if (!isRemoteDispatchTerminal(record)) {
@@ -41,23 +68,22 @@ function epochMs(timestamp: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-/** The worker a server runs for this Orca's Dispatch, or null when no server runs it. */
-export async function readServerOwnedWorker(
-  runtime: ServerOwnedRuntime,
-  dispatchId: string
-): Promise<BotWorkWorker | null> {
-  const db = runtime.getOrchestrationDb()
-  const record = getRemoteDispatch(db, dispatchId)
-  const task = record && db.getTask(record.task_id)
-  if (!record || !task) {
-    return null
-  }
-  const link = getRemoteRunLink(db, record.conversation_id)
-  const state = workerState(record, link?.state !== 'closed')
+function projectServerOwnedWorker(
+  record: ServerOwnedWorkerRow,
+  hostName: string | null
+): BotWorkWorker {
+  const state = workerState(record, record.link_state !== 'closed')
+  const progress =
+    record.status === 'dispatched' &&
+    !record.task_settled_here &&
+    !isRemoteDispatchTerminal(record) &&
+    record.progress_note
+      ? { note: record.progress_note, updatedAt: record.progress_updated_at }
+      : null
   const display = buildOrchestrationTaskDisplayMetadata({
-    spec: task.spec,
-    taskTitle: task.task_title,
-    displayName: task.display_name
+    spec: record.spec,
+    taskTitle: record.task_title,
+    displayName: record.display_name
   })
   return {
     dispatchId: record.dispatch_id,
@@ -65,14 +91,62 @@ export async function readServerOwnedWorker(
     title: display.taskTitle || display.displayName || record.task_id,
     agent: record.agent,
     state,
+    ...(progress
+      ? {
+          progressNote: progress.note,
+          progressUpdatedAt: progress.updatedAt ? epochMs(progress.updatedAt) : null
+        }
+      : {}),
     stopped: record.worker_state === 'stopped' || record.worker_state === 'abandoned',
     // Its Dispatch failed there before any worker ran.
     startFailed: record.worker_state === null && record.status === 'failed',
     host: record.environment_id,
-    hostName: await remoteServerName(runtime, record.environment_id, link?.server_name),
+    hostName,
     // The workspace is the server's; this Orca's record doesn't name it.
     worktreeId: null,
     startedAt: epochMs(record.created_at) ?? Date.now(),
     settledAt: state === 'working' || state === 'unverifiable' ? null : epochMs(record.updated_at)
   }
+}
+
+/** Batch-reads server-owned workers in one state-only query without selecting task or report payloads. */
+export async function readServerOwnedWorkers(
+  runtime: ServerOwnedRuntime,
+  dispatchIds: readonly string[]
+): Promise<Map<string, BotWorkWorker | null>> {
+  const unique = [...new Set(dispatchIds)]
+  const out = new Map<string, BotWorkWorker | null>()
+  if (unique.length === 0) {
+    return out
+  }
+  const db = runtime.getOrchestrationDb()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SERVER_OWNED_WORKERS_SQL selects exact ServerOwnedWorkerRow columns.
+  const rows = db.db
+    .prepare(SERVER_OWNED_WORKERS_SQL)
+    .all(JSON.stringify(unique)) as ServerOwnedWorkerRow[]
+  const byId = new Map(rows.map((row) => [row.dispatch_id, row]))
+  const hostNames = new Map<string, Promise<string | null>>()
+  for (const id of unique) {
+    const row = byId.get(id)
+    if (!row) {
+      out.set(id, null)
+      continue
+    }
+    const key = `${row.environment_id}\0${row.server_name ?? ''}`
+    let hostName = hostNames.get(key)
+    if (!hostName) {
+      hostName = remoteServerName(runtime, row.environment_id, row.server_name)
+      hostNames.set(key, hostName)
+    }
+    out.set(id, projectServerOwnedWorker(row, await hostName))
+  }
+  return out
+}
+
+/** The worker a server runs for this Orca's Dispatch, or null when no server runs it. */
+export async function readServerOwnedWorker(
+  runtime: ServerOwnedRuntime,
+  dispatchId: string
+): Promise<BotWorkWorker | null> {
+  return (await readServerOwnedWorkers(runtime, [dispatchId])).get(dispatchId) ?? null
 }

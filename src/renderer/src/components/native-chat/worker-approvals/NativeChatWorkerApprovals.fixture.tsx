@@ -3,6 +3,7 @@ import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
+import { NativeChatWorkerDockFrame } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
 import {
   NativeChatWorkerApprovalReceipt,
   NativeChatWorkerApprovalStack
@@ -209,7 +210,11 @@ function pane(
           }
         ]}
       />
-      <NativeChatWorkerApprovalStack approvals={stack} target={target} />
+      {stack.length ? (
+        <NativeChatWorkerDockFrame>
+          <NativeChatWorkerApprovalStack approvals={stack} target={target} />
+        </NativeChatWorkerDockFrame>
+      ) : null}
       {ownPrompt ? (
         <NativeChatApprovalCard
           approval={{
@@ -245,3 +250,8 @@ export const twoOpenWithOwnPromptShort = defineFixture({
 })
 
 export const receiptInPlace = defineFixture({ width: 760, render: () => pane([]) })
+
+export const openWithOwnPromptNarrow = defineFixture({
+  width: 360,
+  render: () => pane([openBash], true, 'h-[1000px]')
+})

@@ -35,6 +35,7 @@ const COOKED_ECHO_RISK_OSC_PREFIX_RE = new RegExp(
 )
 // fish queries XTVERSION at startup; a gated reply would reach the launched agent instead (#16489).
 const COOKED_ECHO_RISK_XTVERSION_PREFIX_RE = new RegExp('^\\u001bP>\\|[^\\u001b]*\\u001b\\\\')
+const OSC_COLOR_QUERY_REPLY_RE = new RegExp('^\\u001b\\](?:4;|10;|11;|12;)')
 const QUERY_REPLY_PREFIX_RES = [
   CPR_OR_DSR_PREFIX_RE,
   DEVICE_ATTRIBUTES_PREFIX_RE,
@@ -127,4 +128,8 @@ export function extractOnlyTerminalQueryReplies(data: string): string[] | null {
 export function needsCookedEchoSafeQueryReply(data: string): boolean {
   const replies = extractOnlyCookedEchoSafeQueryReplies(data)
   return replies !== null && replies.length === 1
+}
+
+export function isOscColorQueryReply(reply: string): boolean {
+  return OSC_COLOR_QUERY_REPLY_RE.test(reply)
 }

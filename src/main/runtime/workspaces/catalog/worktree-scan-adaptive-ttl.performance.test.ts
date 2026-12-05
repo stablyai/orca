@@ -25,6 +25,12 @@ import {
   invalidateDetectedWorktreeScanCache,
   listDetectedGitWorktrees
 } from '../../../ipc/worktrees/listing/detected-worktree-scan-cache'
+import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
+import {
+  adaptiveWorktreeScanTtlMs,
+  MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
+} from './runtime-worktree-scan-cache'
+import { WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS } from './worktree-scan-admin-budget'
 
 function makeWorktrees(count: number, repoTag: string, commitSeq: number): GitWorktreeInfo[] {
   const head = String(commitSeq).padStart(40, '0')
@@ -52,6 +58,8 @@ describe('adaptive worktree scan TTL performance contract', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(0)
+    // An earlier OrcaRuntime in this worker may leave its route resolver installed, which skips the scans.
+    setWorktreeCatalogRouteResolver(null)
     listRepoWorktreesForDetectedScan.mockReset()
     createLocalAdminFingerprintVerifier.mockReset()
   })
@@ -128,5 +136,35 @@ describe('adaptive worktree scan TTL performance contract', () => {
     vi.setSystemTime(206_000)
     await listDetectedGitWorktrees(store, smallRepo)
     expect(smallScans).toBe(2)
+  })
+
+  it('caps slow runtime scans at the 5-minute reconcile ceiling without raising small-repo base TTL', () => {
+    expect(MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS).toBe(WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS)
+    const slowGiant = {
+      startedAt: 0,
+      completedAt: 45_000,
+      outcome: { kind: 'rows' as const, worktrees: makeWorktrees(3_000, 'giant', 1) }
+    }
+    expect(adaptiveWorktreeScanTtlMs(30_000, slowGiant, MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS)).toBe(
+      180_000
+    )
+
+    const verySlowGiant = {
+      startedAt: 0,
+      completedAt: 90_000,
+      outcome: { kind: 'rows' as const, worktrees: makeWorktrees(3_000, 'giant', 1) }
+    }
+    expect(adaptiveWorktreeScanTtlMs(30_000, verySlowGiant, MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS)).toBe(
+      WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
+    )
+
+    const smallFast = {
+      startedAt: 0,
+      completedAt: 100,
+      outcome: { kind: 'rows' as const, worktrees: makeWorktrees(20, 'small', 1) }
+    }
+    expect(adaptiveWorktreeScanTtlMs(30_000, smallFast, MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS)).toBe(
+      30_000
+    )
   })
 })

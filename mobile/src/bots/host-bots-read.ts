@@ -68,6 +68,12 @@ export function hostBotsKey(
   return `${pairedHostId}\n${executionHostId}`
 }
 
+/** The paired host a `hostBotsKey` names; a bare id (one paired computer's own screen) is undefined. */
+export function pairedHostIdOfBotsKey(key: string): string | undefined {
+  const newline = key.indexOf('\n')
+  return newline === -1 ? undefined : key.slice(0, newline)
+}
+
 // Readers that ask while a list is out join it instead of sending their own.
 const botListFlights = new WeakMap<RpcClient, Map<string, Promise<RpcResponse>>>()
 
@@ -135,24 +141,48 @@ const botHomeChatOpen = bindDeferredRpcOperation(
     method: 'bots.chat.open',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-home-chat', z.unknown())
+    read: rpcResultVariant('bot-home-chat', z.object({ sessionId: z.string().min(1) }))
   })
 )
 
+/** This account's Home Chat with the agent, started by the host on first open (a shared agent's host
+ *  opens the teammate's own); throws when it failed other than by the host's refusal. */
+export async function openBotHomeChat(
+  client: RpcClient,
+  botId: string,
+  options?: SendRequestOptions,
+  /** The computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
+): Promise<{ sessionId: string } | { refusal: string }> {
+  try {
+    return botHomeChatOpen.interpret(await botHomeChatOpen.request(client, { botId }, options))
+  } catch (error) {
+    const refusal = readAgentSessionErrorRefusal(error)
+    if (refusal) {
+      return { refusal: mobileAgentSessionRefusalText(refusal, translate, hostUpdate) }
+    }
+    throw error
+  }
+}
+
 // The desktop's open: a bot that never ran has no Home Chat until the host starts one. Bots switched off refuse; the workspace still opens.
-/** Resolves with why the host refused to start the Home Chat, null when it opened or failed otherwise. */
+/** Resolves with the Home Chat's session once it opened, else why the host refused to start it
+ *  (null when it failed otherwise). */
 export async function ensureBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions
-): Promise<string | null> {
+  options?: SendRequestOptions,
+  /** The computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
+): Promise<{ sessionId: string | null; refusal: string | null }> {
   try {
-    botHomeChatOpen.interpret(await botHomeChatOpen.request(client, { botId }, options))
-    return null
-  } catch (error) {
+    const opened = await openBotHomeChat(client, botId, options, hostUpdate)
+    return 'refusal' in opened
+      ? { sessionId: null, refusal: opened.refusal }
+      : { sessionId: opened.sessionId, refusal: null }
+  } catch {
     // Opening the workspace without the chat beats not opening it.
-    const refusal = readAgentSessionErrorRefusal(error)
-    return refusal ? mobileAgentSessionRefusalText(refusal, translate) : null
+    return { sessionId: null, refusal: null }
   }
 }
 

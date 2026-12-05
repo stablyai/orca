@@ -15,7 +15,7 @@ export async function wakeReplyPlace(
   // alone can't say, as a turn that started on its own reads as the last message's.
   delivered: boolean,
   readOrigin: () => Promise<BotWakingPlace | null>
-): Promise<{ place: string } | null> {
+): Promise<{ place: string; laterTurn: true } | null> {
   if (
     !delivered ||
     !target?.answerDeliveryId ||
@@ -32,6 +32,6 @@ export async function wakeReplyPlace(
   }
   const origin = await readOrigin()
   return origin?.source === 'slack' && origin.placeId === slack.channelId
-    ? { place: target.place }
+    ? { place: target.place, laterTurn: true }
     : null
 }

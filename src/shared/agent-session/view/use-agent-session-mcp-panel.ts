@@ -110,11 +110,10 @@ export function createAgentSessionMcpPanelHook({
           if (reply.status !== 'ok') {
             const server = 'server' in operation ? operation.server : null
             // A failed sign-in poll keeps the list and the sign-in it watches.
-            if (!server && reply.status === 'failed' && current.result?.status === 'ok') {
+            if (!server && reply.status === 'failed' && current.signIn !== null) {
               return current
             }
-            // A failed action keeps the list; a failed first read replaces it. An agent at rest
-            // lists what its host knows its next start gets.
+            // A failed action keeps the list; a failed refresh keeps any loaded rows under the error header.
             return server && reply.status === 'failed'
               ? {
                   ...current,
@@ -128,7 +127,12 @@ export function createAgentSessionMcpPanelHook({
                   ...current,
                   pending,
                   result: reply.status === 'not-running' ? { status: 'not-running' } : reply,
-                  servers: (reply.status === 'not-running' && reply.servers) || [],
+                  servers:
+                    reply.status === 'not-running'
+                      ? (reply.servers ?? [])
+                      : reply.status === 'failed'
+                        ? current.servers
+                        : [],
                   signIn: null
                 }
           }

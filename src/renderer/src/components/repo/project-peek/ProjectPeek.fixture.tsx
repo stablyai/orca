@@ -418,3 +418,27 @@ export const slowHostUpload = defineFixture({
   render: () => <Peek repo={uploadRepo} />,
   interact: openImageTab
 })
+
+const longOwnerRepo: Repo = {
+  ...githubRepo,
+  id: 'long-owner',
+  repoIcon: null,
+  gitRemoteIdentity: {
+    canonicalKey: 'github.com/acme-platform-infrastructure-engineering-team/billing',
+    remoteName: 'origin',
+    remoteUrl: 'git@github.com:acme-platform-infrastructure-engineering-team/billing.git'
+  }
+}
+
+/** A long owner at the narrowest width, where the subtitle must keep the repo name. */
+export const longOwnerNarrow = defineFixture({
+  width: 380,
+  store: STORE,
+  render: () => (
+    <>
+      <style>{'[data-slot="popover-content"] { width: 260px !important; }'}</style>
+      <Peek repo={longOwnerRepo} />
+    </>
+  ),
+  interact: openImageTab
+})

@@ -1,7 +1,8 @@
 import {
   codexCommandOutput,
+  codexDynamicToolOutput,
   codexReasoningText,
-  mcpToolArguments,
+  toolCallArguments,
   mcpToolOutput
 } from './codex-item-result-readers'
 import {
@@ -131,11 +132,15 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
   }
 }
 
-/** Preserve names for exact dispatch; qualify by server to avoid tool collisions. */
-function mcpToolCallName(item: CodexThreadItem): string {
+/** Preserve names for exact dispatch; qualify by server or namespace to avoid tool collisions. */
+function qualifiedToolCallName(
+  item: CodexThreadItem,
+  scopeKey: 'server' | 'namespace',
+  fallback: string
+): string {
   const tool = readString(item, 'tool')
-  const server = readString(item, 'server')
-  return tool === null ? 'mcp' : server === null ? tool : `${server}/${tool}`
+  const scope = readString(item, scopeKey)
+  return tool === null ? fallback : scope === null ? tool : `${scope}/${tool}`
 }
 
 /** Labels read top-level keys; wrap non-object arguments and omit empty objects. */
@@ -147,11 +152,27 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
   return {
     body: {
       kind: 'tool-call',
-      name: mcpToolCallName(item),
+      name: qualifiedToolCallName(item, 'server', 'mcp'),
       callId: item.id,
       ...(server && tool ? { mcpIdentity: { server, tool } } : {}),
-      input: mcpToolArguments(item.arguments),
+      input: toolCallArguments(item.arguments),
       state: failure === null ? codexItemRunState(item) : 'failed',
+      ...(text === null ? {} : { output: journalPayload(text) })
+    },
+    handled: true
+  }
+}
+
+function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
+  const text = codexDynamicToolOutput(item)
+  return {
+    body: {
+      kind: 'tool-call',
+      name: qualifiedToolCallName(item, 'namespace', 'dynamic'),
+      callId: item.id,
+      input: toolCallArguments(item.arguments),
+      state: codexItemRunState(item),
+      ...toolExecutionMetadata(item),
       ...(text === null ? {} : { output: journalPayload(text) })
     },
     handled: true
@@ -218,6 +239,9 @@ export function codexJournalItem(
   }
   if (item.type === 'mcpToolCall') {
     return mcpToolCallItem(item)
+  }
+  if (item.type === 'dynamicToolCall') {
+    return dynamicToolCallItem(item)
   }
   if (item.type === 'webSearch') {
     return webSearchItem(item)

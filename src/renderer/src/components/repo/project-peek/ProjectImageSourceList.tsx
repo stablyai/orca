@@ -77,7 +77,7 @@ function SourceRow({
       aria-expanded={expanded}
       onClick={onClick}
       className={cn(
-        '-mx-2 flex h-[30px] w-[calc(100%+1rem)] items-center gap-2.5 rounded-md px-2 text-left text-settings-detail text-foreground outline-none transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+        '-mx-2 flex h-[30px] w-[calc(100%+1rem)] items-center gap-2.5 rounded-md px-2 text-start text-settings-detail text-foreground outline-none transition-colors hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
         active && 'bg-accent hover:bg-accent'
       )}
     >
@@ -124,6 +124,7 @@ export function ProjectImageSourceList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [sizeError, setSizeError] = React.useState(false)
+  const fieldErrorId = React.useId()
   const { uploadImage, fetchWebsiteFavicon } = useRepositoryIconImagePicks(onSetIcon, {
     onTooLarge: () => setSizeError(true)
   })
@@ -161,6 +162,7 @@ export function ProjectImageSourceList({
     }
   }
 
+  const tooLargeMessage = t('auto.components.repo.ProjectPeek.uploadTooLarge', 'Over 256 KB')
   const fieldError =
     status === 'notFound'
       ? t('auto.components.repo.ProjectPeek.noIconFound', 'No icon found')
@@ -258,6 +260,7 @@ export function ProjectImageSourceList({
                 'Website for favicon'
               )}
               aria-invalid={fieldError ? true : undefined}
+              aria-describedby={fieldError ? fieldErrorId : undefined}
             />
             <Button
               type="submit"
@@ -270,7 +273,7 @@ export function ProjectImageSourceList({
             </Button>
           </div>
           {fieldError ? (
-            <p role="alert" className="mt-1.5 pl-7 text-2xs text-destructive">
+            <p id={fieldErrorId} role="alert" className="mt-1.5 ps-7 text-2xs text-destructive">
               {fieldError}
             </p>
           ) : null}
@@ -288,7 +291,7 @@ export function ProjectImageSourceList({
         label={t('auto.components.settings.RepositoryIconPicker.381b4844fd', 'Upload PNG')}
         detail={
           sizeError
-            ? t('auto.components.repo.ProjectPeek.uploadTooLarge', 'Over 256 KB')
+            ? tooLargeMessage
             : source === 'upload' && repoIcon?.type === 'image'
               ? repoIcon.label
               : undefined
@@ -301,6 +304,10 @@ export function ProjectImageSourceList({
           void uploadImage()
         }}
       />
+      {/* Mounted up front so screen readers announce the size error when it appears. */}
+      <span role="status" className="sr-only">
+        {sizeError ? tooLargeMessage : ''}
+      </span>
     </div>
   )
 }

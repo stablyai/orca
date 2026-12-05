@@ -12,7 +12,10 @@ import {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { scheduleNativeChatVisualsSweep } from '../../../native-chat/conversation-files/native-chat-visuals-sweep'
-import type { InstalledRuntime } from './structured-agent-session-runtime-teardown'
+import {
+  createPendingWritesDrainer,
+  type InstalledRuntime
+} from './structured-agent-session-runtime-teardown'
 import { AgentSessionRecoveryCapsule } from '../records/agent-session-recovery-capsule'
 import type { OpenedAgentSessionRecordStore } from '../records/agent-session-record-store-slot'
 import { installAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
@@ -21,6 +24,7 @@ import {
   createStructuredAgentSessionOwnerProbes
 } from '../ownership/structured-agent-session-owner-probe'
 import { installProviderRelayDurability } from '../../../provider-relay/app-provider-relays'
+import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
 import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
 import { createStructuredAgentSessionLifecycleDelivery } from '../lifecycle/structured-agent-session-lifecycle-delivery'
@@ -71,11 +75,21 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const nameProvider = (record: AgentSessionRecord): void => void providerNaming.push(record)
+  const isToolFree = (sessionId: string): boolean =>
+    toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
+  const nameProvider = (record: AgentSessionRecord): void => {
+    if (!isToolFree(record.sessionId)) {
+      void providerNaming.push(record)
+    }
+  }
   host = new StructuredAgentSessionHost({
     store,
     adapter,
-    nameProviderConversation: (record) => void providerNaming.push(record, true),
+    nameProviderConversation: (record) => {
+      if (!isToolFree(record.sessionId)) {
+        void providerNaming.push(record, true)
+      }
+    },
     agents,
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
@@ -85,9 +99,13 @@ export async function installOnJournal(
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
+    ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveSwitchAccountHome
+      ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
+      : {}),
     ...(deps.canSwitchAntigravityAccount
       ? { canSwitchAntigravityAccount: deps.canSwitchAntigravityAccount }
       : {}),
@@ -98,6 +116,9 @@ export async function installOnJournal(
     observeCommittedRows: observePRWatchCommittedRows,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
+    ...(deps.sessionMembershipCurrent
+      ? { sessionMembershipCurrent: deps.sessionMembershipCurrent }
+      : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming
       ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
@@ -106,13 +127,14 @@ export async function installOnJournal(
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
+    ...(deps.teammateListsChat ? { teammateListsChat: deps.teammateListsChat } : {}),
     ...(deps.queuedAgentMessageOwed ? { queuedAgentMessageOwed: deps.queuedAgentMessageOwed } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
-    toolFreeSession: (sessionId) => toolFreeSession(deps.readOnlySession?.(sessionId) ?? null),
+    toolFreeSession: isToolFree,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })
@@ -121,6 +143,13 @@ export async function installOnJournal(
   installProviderRelayDurability((sessionId, force) =>
     force ? host.flushStreamedEvents(sessionId) : host.flushStreamedEvents(sessionId, true)
   )
+  // A kept shared agent reads which chats' runs it still carries.
+  installProviderRelayRecords({
+    get: store.getRecord,
+    list: store.listRecords,
+    endPooledRunPart: (sessionId, workload) =>
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
+  })
   if (deps.attentionDelivery) {
     const installed = host
     const delivery = deps.attentionDelivery
@@ -155,6 +184,19 @@ export async function installOnJournal(
               writeStructuredAgentSessionOrcaNote(installed, sessionId, clientMessageId, body),
             { outcome }
           )
+        }
+      }
+    })
+  }
+  const turnReplied = deps.turnContext?.turnReplied
+  if (turnReplied) {
+    // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
+    host.subscribeTurnCompletions({
+      id: 'host-turn-replied',
+      includeHeld: true,
+      emit: (event) => {
+        if (event.type === 'completion') {
+          turnReplied(event.completion.sessionId, event.completion.turnId)
         }
       }
     })
@@ -214,6 +256,11 @@ export async function installOnJournal(
     adapter,
     journalDatabase,
     waitForRecovery: lifecycle.drain,
+    drainPendingWrites: createPendingWritesDrainer(
+      registrations.map(({ adapter }) => adapter),
+      store,
+      deps.logger
+    ),
     stopBackgroundWork: () => {
       turnAttention?.stop()
       stopTurnAttention?.()

@@ -10,6 +10,7 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog
 import type { JournalLifecycleIdentityMutationInput } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { structuredCompactionOutcome } from '../../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
+import { STOP_DECIDES_FAILURE_MS } from '../../../native-chat/agent-session-journal/context-epochs/journal-stop-turn-end'
 import { readCodexJournalRecord } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -67,22 +68,61 @@ export function writeCodexCommandFailure(
 
 type CarriedCommand = {
   command: StructuredAgentSessionCommandRun
+  /** The thread that claimed it: another thread's turn under the same id is that thread's own. */
+  threadId: string
   compacted: boolean
   failureShown: boolean
 }
 
-// Settled commands whose provider turn Codex may still repeat a failed completion for.
-const MAX_SETTLED_COMMAND_TURNS = 8
+// Settled commands whose provider turn Codex may still repeat a failed completion for. A link goes
+// once it is older than the Stop's window: a repeat after that is past the Stop's window too, so it
+// is a real failure with or without the link. Ages read the frames' receipt clock, the clock the
+// Stop rule compares, so a link can be evicted early on a clock jump, as that rule can misjudge
+// one. Each link is a whole provider turn, so a chat settles a few inside one window; past this
+// cap the oldest goes even inside it, only to bound memory. Reuse counts share the cap.
+const MAX_SETTLED_COMMAND_TURNS = 64
+
+const threadTurnKey = (threadId: string, providerTurnId: string): string =>
+  `${threadId}\u0000${providerTurnId}`
 
 export class CodexJournalCommandTurn {
   // Sent but not yet claimed by a provider turn.
   private awaiting: StructuredAgentSessionCommandRun | null = null
   private readonly carried = new Map<string, CarriedCommand>()
-  // Provider turn -> the settled command's journal turn, so a repeat meets the command's Stop.
-  private readonly settledTurns = new Map<string, string>()
+  // Thread and provider turn -> the settled command's journal turn, so a repeat meets the command's
+  // Stop. `reuse`: how many turns before it reused the id, as its settlement id says.
+  private readonly settledTurns = new Map<
+    string,
+    { turnId: string; settledAt: number; reuse: number }
+  >()
+  // Started turns that reuse a settled command's id, until they settle: the command's settlement
+  // already took the plain settlement id, so theirs is told apart by this count.
+  private readonly reusing = new Map<string, number>()
 
   begin(command: StructuredAgentSessionCommandRun): void {
     this.awaiting = command
+  }
+
+  /** A turn that starts under a provider turn id of its thread, Codex's own or a command's, is a
+   *  new turn: a settled command's link no longer speaks for that id. */
+  started(threadId: string, providerTurnId: string): void {
+    const key = threadTurnKey(threadId, providerTurnId)
+    const link = this.settledTurns.get(key)
+    if (link) {
+      this.settledTurns.delete(key)
+      this.reusing.set(key, link.reuse + 1)
+      // A reusing turn that never ends would keep its count: past the cap the oldest goes, and
+      // that turn's end then meets the plain settlement id, as a reuse does once its link is gone.
+      const oldest = this.reusing.keys().next().value
+      if (this.reusing.size > MAX_SETTLED_COMMAND_TURNS && oldest !== undefined) {
+        this.reusing.delete(oldest)
+      }
+    }
+  }
+
+  /** Set only for a turn that reuses a settled command's provider turn id. */
+  settlementReuse(threadId: string, providerTurnId: string): number | undefined {
+    return this.reusing.get(threadTurnKey(threadId, providerTurnId))
   }
 
   forget(turnId: string): void {
@@ -92,14 +132,14 @@ export class CodexJournalCommandTurn {
   }
 
   // Repeated claims must return the same command when a refused frame is retried.
-  claim(providerTurnId: string): StructuredAgentSessionCommandRun | null {
-    const carried = this.carried.get(providerTurnId)
+  claim(threadId: string, providerTurnId: string): StructuredAgentSessionCommandRun | null {
+    const carried = this.carriedOn(threadId, providerTurnId)
     if (carried || !this.awaiting) {
       return carried?.command ?? null
     }
     const command = this.awaiting
     this.awaiting = null
-    this.carried.set(providerTurnId, { command, compacted: false, failureShown: false })
+    this.carried.set(providerTurnId, { command, threadId, compacted: false, failureShown: false })
     return command
   }
 
@@ -115,11 +155,11 @@ export class CodexJournalCommandTurn {
   }
 
   /** The journal turn a provider turn's rows belong to: the command's own when it carries or
-   *  carried one. */
-  journalTurnId(providerTurnId: string): string {
+   *  carried one on this thread. */
+  journalTurnId(threadId: string, providerTurnId: string): string {
     return (
-      this.carried.get(providerTurnId)?.command.turnId ??
-      this.settledTurns.get(providerTurnId) ??
+      this.carriedOn(threadId, providerTurnId)?.command.turnId ??
+      this.settledTurns.get(threadTurnKey(threadId, providerTurnId))?.turnId ??
       providerTurnId
     )
   }
@@ -137,8 +177,8 @@ export class CodexJournalCommandTurn {
     return turnId
   }
 
-  compacted(providerTurnId: string): void {
-    const carried = this.carried.get(providerTurnId)
+  compacted(threadId: string, providerTurnId: string): void {
+    const carried = this.carriedOn(threadId, providerTurnId)
     if (carried) {
       carried.compacted = true
     }
@@ -153,7 +193,7 @@ export class CodexJournalCommandTurn {
       completedAt: number
     }
   ): CodexCommandEnd {
-    const carried = this.carried.get(providerTurnId)
+    const carried = this.carriedOn(ended.threadId, providerTurnId)
     if (!carried) {
       return { failure: null, mutations: [] }
     }
@@ -211,34 +251,48 @@ export class CodexJournalCommandTurn {
 
   // Codex's own terminal error frame was admitted: the command's row only repeats it. A frame
   // that names no turn belongs to the active one, as its row does.
-  errorShown(params: unknown, activeTurnId: string | null = null): void {
+  errorShown(threadId: string, params: unknown, activeTurnId: string | null = null): void {
     const providerTurnId = readCodexTurnId(params) ?? activeTurnId
-    const carried = providerTurnId ? this.carried.get(providerTurnId) : undefined
+    const carried = providerTurnId ? this.carriedOn(threadId, providerTurnId) : undefined
     // Retried stream errors do not end the command.
     if (carried && readCodexJournalRecord(params).willRetry !== true) {
       carried.failureShown = true
     }
   }
 
-  settled(providerTurnId: string): void {
-    const carried = this.carried.get(providerTurnId)
+  settled(threadId: string, providerTurnId: string, settledAt: number): void {
+    const key = threadTurnKey(threadId, providerTurnId)
+    // A repeat of this end reuses a settlement id already written, so it needs no count.
+    const reuse = this.reusing.get(key) ?? 0
+    this.reusing.delete(key)
+    const carried = this.carriedOn(threadId, providerTurnId)
     if (!carried) {
       return
     }
     this.carried.delete(providerTurnId)
-    this.settledTurns.delete(providerTurnId)
-    this.settledTurns.set(providerTurnId, carried.command.turnId)
-    if (this.settledTurns.size > MAX_SETTLED_COMMAND_TURNS) {
-      const oldest = this.settledTurns.keys().next().value
-      if (oldest !== undefined) {
-        this.settledTurns.delete(oldest)
+    this.settledTurns.delete(key)
+    this.settledTurns.set(key, { turnId: carried.command.turnId, settledAt, reuse })
+    // Oldest first: stop at the first link still inside the window.
+    for (const [id, link] of this.settledTurns) {
+      if (
+        settledAt - link.settledAt <= STOP_DECIDES_FAILURE_MS &&
+        this.settledTurns.size <= MAX_SETTLED_COMMAND_TURNS
+      ) {
+        break
       }
+      this.settledTurns.delete(id)
     }
+  }
+
+  private carriedOn(threadId: string, providerTurnId: string): CarriedCommand | undefined {
+    const carried = this.carried.get(providerTurnId)
+    return carried?.threadId === threadId ? carried : undefined
   }
 
   clear(): void {
     this.awaiting = null
     this.carried.clear()
     this.settledTurns.clear()
+    this.reusing.clear()
   }
 }

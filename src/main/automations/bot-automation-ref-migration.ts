@@ -7,9 +7,9 @@ import type {
 } from '../../shared/automations/automation-definition'
 import {
   isConnectorTrigger,
-  withTriggerNames,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { withTriggerNames } from '../../shared/automation-trigger-filters'
 import { isRefOf } from '../../shared/connector-place-names'
 import type {
   ConnectorRefResolver,

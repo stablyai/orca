@@ -113,7 +113,7 @@ export function ProjectAppearanceEditor({
           </TabsTrigger>
         </TabsList>
         {/* Images keep their own colors, so color only applies to letters and icons. */}
-        {repo.repoIcon?.type === 'image' ? null : (
+        {style === 'image' ? null : (
           <div className="space-y-1.5">
             <SectionLabel>
               {t('auto.components.settings.RepositoryIconPicker.642dc29c6d', 'Color')}
@@ -132,8 +132,7 @@ export function ProjectAppearanceEditor({
         <TabsContent value="icon" className="mt-1">
           <GlyphPanel repo={repo} color={autoColorFor(repo, autoColor)} onSetIcon={setIcon} />
         </TabsContent>
-        {/* Extra room under the Color row, so the swatches don't read as part of the source list. */}
-        <TabsContent value="image" className={repo.repoIcon?.type === 'image' ? 'mt-1' : 'mt-3'}>
+        <TabsContent value="image" className="mt-1">
           <ProjectImageSourceList
             // A fresh list on Reset or Undo drops any fetch still loading and its error.
             key={`${repo.id}:${appearanceEpoch}`}

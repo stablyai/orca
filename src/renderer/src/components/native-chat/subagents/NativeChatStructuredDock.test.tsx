@@ -7,10 +7,6 @@ const feed = vi.hoisted((): { approvals: unknown[] } => ({ approvals: [] }))
 vi.mock('../worker-approvals/native-chat-worker-approval-feed', () => ({
   useNativeChatPinnedWorkerApprovals: () => feed.approvals
 }))
-vi.mock('../../orchestration-crew/use-native-chat-crew', async () => {
-  const { createContext } = await import('react')
-  return { NativeChatCrewContext: createContext(null), useNativeChatCrew: () => null }
-})
 vi.mock('../worker-approvals/NativeChatWorkerApprovals', () => ({
   NativeChatWorkerApprovalStack: ({ approvals }: { approvals: unknown[] }) => (
     <div data-testid="approvals">{approvals.length}</div>

@@ -94,11 +94,16 @@ export function DeleteWorktreeDialogFooter({
     run()
   }
 
+  const hasStart = Boolean(start || (!isMainWorktree && saveRemembered))
   const footer = (
     <DialogFooter
-      className="mt-0"
+      className={
+        hasStart
+          ? 'mt-0 justify-between [&>[data-slot=dialog-footer-actions]]:ml-0 [&>[data-slot=dialog-footer-actions]]:justify-start'
+          : 'mt-0'
+      }
       start={
-        start || (!isMainWorktree && saveRemembered) ? (
+        hasStart ? (
           <div className="min-w-0 space-y-1.5">
             {start}
             {!isMainWorktree && saveRemembered ? (
@@ -137,5 +142,5 @@ export function DeleteWorktreeDialogFooter({
       )}
     </DialogFooter>
   )
-  return start ? <div className="shrink-0 border-t border-border pt-3">{footer}</div> : footer
+  return footer
 }
