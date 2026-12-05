@@ -24,6 +24,8 @@ export class UtilityWorkerRelayBudget {
   private outstanding = 0
   private nextSeq = 0
   private readonly charged = new Map<number, { id: number; bytes: number }>()
+  private readonly workerLimit = new Map<number, number>()
+  private readonly workerOutstanding = new Map<number, number>()
   private readonly held: Held[] = []
   private readonly started = new Set<number>()
   /** Workers whose held reply expired: anything they post after the failure is dropped. */
@@ -40,11 +42,18 @@ export class UtilityWorkerRelayBudget {
     this.limit = bytes
   }
 
+  /** Caps one worker's unconsumed replies without metering unbudgeted siblings in the same host. */
+  setWorkerLimit(id: number, bytes: number): void {
+    if (Number.isFinite(bytes)) {
+      this.workerLimit.set(id, bytes)
+    }
+  }
+
   offer(id: number, bytes: Uint8Array): void {
     if (this.failed.has(id)) {
       return
     }
-    if (this.limit === Infinity) {
+    if (this.limit === Infinity && !this.workerLimit.has(id)) {
       this.relay(id, bytes)
       return
     }
@@ -71,11 +80,14 @@ export class UtilityWorkerRelayBudget {
   forget(id: number): void {
     this.started.delete(id)
     this.failed.delete(id)
+    this.workerLimit.delete(id)
   }
 
   /** No one can read this worker's replies any more: its held and unacked ones stop counting. */
   release(id: number): void {
     this.failed.add(id)
+    this.workerLimit.delete(id)
+    this.workerOutstanding.delete(id)
     for (const [seq, charge] of this.charged) {
       if (charge.id === id) {
         this.charged.delete(seq)
@@ -93,7 +105,7 @@ export class UtilityWorkerRelayBudget {
       return
     }
     this.charged.delete(seq)
-    this.outstanding -= charge.bytes
+    this.uncharge(charge)
     this.pump()
   }
 
@@ -106,7 +118,7 @@ export class UtilityWorkerRelayBudget {
         continue
       }
       this.charged.delete(seq)
-      this.outstanding -= charge.bytes
+      this.uncharge(charge)
       freed = true
     }
     if (freed) {
@@ -114,10 +126,26 @@ export class UtilityWorkerRelayBudget {
     }
   }
 
+  private uncharge(charge: { id: number; bytes: number }): void {
+    this.outstanding -= charge.bytes
+    const workerOut = this.workerOutstanding.get(charge.id)
+    if (workerOut !== undefined) {
+      const next = workerOut - charge.bytes
+      if (next <= 0) {
+        this.workerOutstanding.delete(charge.id)
+      } else {
+        this.workerOutstanding.set(charge.id, next)
+      }
+    }
+  }
+
   private send(id: number, bytes: Uint8Array): void {
     const seq = ++this.nextSeq
     this.charged.set(seq, { id, bytes: bytes.byteLength })
     this.outstanding += bytes.byteLength
+    if (this.workerLimit.has(id)) {
+      this.workerOutstanding.set(id, (this.workerOutstanding.get(id) ?? 0) + bytes.byteLength)
+    }
     this.relay(id, bytes, seq)
   }
 
@@ -140,12 +168,33 @@ export class UtilityWorkerRelayBudget {
   }
 
   private pump(): void {
-    while (this.held.length > 0) {
-      const next = this.held[0]!
-      if (this.outstanding > 0 && this.outstanding + next.bytes.byteLength > this.limit) {
+    const blockedWorkers = new Set<number>()
+    let index = 0
+    while (index < this.held.length) {
+      const next = this.held[index]!
+      if (blockedWorkers.has(next.id)) {
+        index += 1
+        continue
+      }
+      if (
+        this.limit < Infinity &&
+        this.outstanding > 0 &&
+        this.outstanding + next.bytes.byteLength > this.limit
+      ) {
         break
       }
-      this.held.shift()
+      const workerLimit = this.workerLimit.get(next.id)
+      const workerOut = this.workerOutstanding.get(next.id) ?? 0
+      if (
+        workerLimit !== undefined &&
+        workerOut > 0 &&
+        workerOut + next.bytes.byteLength > workerLimit
+      ) {
+        blockedWorkers.add(next.id)
+        index += 1
+        continue
+      }
+      this.held.splice(index, 1)
       this.send(next.id, next.bytes)
       for (const send of next.followers) {
         send()

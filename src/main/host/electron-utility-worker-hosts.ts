@@ -28,7 +28,6 @@ import {
   shutdownWorktreeCatalogWorkerTransport
 } from '../workspaces/catalog/worker/worktree-catalog-host-transport'
 
-const WORKTREE_CATALOG_HOST_NAME = 'Orca Worktree Catalog Host'
 const WORKTREE_CATALOG_REPLY_CREDIT_BYTES = 32 * 2 ** 20
 
 const CRASH_LIMIT = 3
@@ -87,11 +86,24 @@ export function installElectronJournalReaderHost(): void {
 }
 
 /**
- * Whole-transcript parses and tree scans get their own process, apart from chat reads, so an OOM
- * in one never stops the other. Repeated crashes pause it until a user asks again.
+ * Whole-transcript parses, tree scans and worktree catalog classification share one utility
+ * process, apart from chat reads, so an OOM in one never stops the other. Repeated crashes pause
+ * it until a user asks again, while catalog listing falls back in-process until resumed.
  */
 export function installElectronHeavyWorkerHost(): void {
-  const host = new UtilityWorkerHost(
+  let quitting = false
+  let host!: UtilityWorkerHost
+  const spawnWorktreeCatalogWorker = () =>
+    host.spawn({
+      filename: resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        'worktree-catalog-worker-entry.js'
+      ),
+      name: 'orca-worktree-catalog',
+      relayBudgetBytes: WORKTREE_CATALOG_REPLY_CREDIT_BYTES,
+      ...largeSendLog()
+    })
+  host = new UtilityWorkerHost(
     HEAVY_WORKER_HOST_NAME,
     hostEntry,
     ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
@@ -100,10 +112,27 @@ export function installElectronHeavyWorkerHost(): void {
       crashes: CRASH_LIMIT,
       windowMs: CRASH_WINDOW_MS,
       message: `Paused after crashing ${CRASH_LIMIT} times in 5 minutes. Try again to resume.`,
-      onPause: () => broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL),
-      onResume: () => broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
+      onPause: () => {
+        if (!quitting) {
+          setWorktreeCatalogWorkerSpawner(null)
+        }
+        console.warn(
+          `[${HEAVY_WORKER_HOST_NAME}] paused after repeated crashes; using in-process worktree listing`
+        )
+        broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL)
+      },
+      onResume: () => {
+        if (!quitting) {
+          setWorktreeCatalogWorkerSpawner(spawnWorktreeCatalogWorker)
+        }
+        broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
+      }
     }
   )
+  app.once('will-quit', () => {
+    quitting = true
+    shutdownWorktreeCatalogWorkerTransport()
+  })
   ipcMain.removeHandler(BACKGROUND_WORKER_RETRY_CHANNEL)
   ipcMain.handle(BACKGROUND_WORKER_RETRY_CHANNEL, () => host.retry())
   ipcMain.removeHandler(BACKGROUND_WORKER_IS_PAUSED_CHANNEL)
@@ -117,38 +146,5 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
-}
-
-/** Keeps heavy worktree listing classification off Electron main; repeated crashes fall back in-process. */
-export function installElectronWorktreeCatalogHost(): void {
-  const host = new UtilityWorkerHost(
-    WORKTREE_CATALOG_HOST_NAME,
-    hostEntry,
-    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
-    undefined,
-    {
-      crashes: CRASH_LIMIT,
-      windowMs: CRASH_WINDOW_MS,
-      message: `Worktree catalog host paused after crashing ${CRASH_LIMIT} times in 5 minutes.`,
-      onPause: () => {
-        setWorktreeCatalogWorkerSpawner(null)
-        console.warn(
-          `[${WORKTREE_CATALOG_HOST_NAME}] paused after repeated crashes; using in-process listing`
-        )
-      },
-      onResume: () => undefined
-    },
-    WORKTREE_CATALOG_REPLY_CREDIT_BYTES
-  )
-  app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
-  setWorktreeCatalogWorkerSpawner(() =>
-    host.spawn({
-      filename: resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'worktree-catalog-worker-entry.js'
-      ),
-      name: 'orca-worktree-catalog',
-      ...largeSendLog()
-    })
-  )
+  setWorktreeCatalogWorkerSpawner(spawnWorktreeCatalogWorker)
 }
