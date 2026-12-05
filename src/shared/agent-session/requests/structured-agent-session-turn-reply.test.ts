@@ -211,16 +211,41 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
         payload: { head: '', byteLength: 0, digest: '', truncated: false }
       }
     }
-    expect(
-      botReply([
+    const itemsOf = (bodies: AgentJournalItemBody[]): AgentJournalRenderItem[] =>
+      bodies.map((body, n) => ({
+        itemId: `i${n}`,
+        revision: 1,
+        sequence: n,
+        observedAt: 0,
+        body,
+        turnScope: { kind: 'turn', turnItemId: 't' }
+      }))
+    const wakeupReply = structuredAgentSessionTurnReply(
+      itemsOf([
         call,
         say('Full answer.'),
         boundary,
         say('Checking background exit...'),
         statusA,
         say('NO_REPLY')
-      ])
-    ).toEqual(answered('Full answer.'))
+      ]),
+      't'
+    )
+    expect(wakeupReply).toEqual({
+      prose: 'Full answer.',
+      botProse: 'Full answer.',
+      toolsRan: true
+    })
+    // Same-step trailing marker still surfaces on raw prose for legacy rows, while post-boundary wakeups do not.
+    const sameStepMarker = structuredAgentSessionTurnReply(
+      itemsOf([call, say('Full answer.'), say('NO_REPLY')]),
+      't'
+    )
+    expect(sameStepMarker).toEqual({
+      prose: 'NO_REPLY',
+      botProse: 'Full answer.',
+      toolsRan: true
+    })
     expect(botReply([say('NO_REPLY'), boundary, statusA, say('NO_REPLY')])).toEqual(quiet)
   })
 })

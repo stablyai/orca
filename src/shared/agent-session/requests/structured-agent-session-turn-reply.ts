@@ -7,7 +7,8 @@ import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-t
 import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 
 /** What a turn's end tells the request it answered, in one pass back over its rows. prose: its newest
- *  root prose. botProse: a bot's answer, all its root prose after the root agent's last non-teardown
+ *  root prose (or the recovered step's newest raw prose when a post-boundary wakeup ended quietly).
+ *  botProse: a bot's answer, all its root prose after the root agent's last non-teardown
  *  tool call (text before a call was commentary; a child's calls run beside the answer; completed
  *  trailing background-task teardown calls are transparent) less quiet-only messages; the newest of
  *  those when nothing else was said, so the turn stays quiet.
@@ -19,6 +20,7 @@ export function structuredAgentSessionTurnReply(
   turnItemId: string
 ): { prose: string; botProse: string; toolsRan: boolean } {
   let prose = ''
+  let stepProse = ''
   const answer: string[] = []
   let quiet = ''
   let answered = false
@@ -51,6 +53,7 @@ export function structuredAgentSessionTurnReply(
       ) {
         answered = false
         teardown = undefined
+        stepProse = ''
       }
       continue
     }
@@ -77,6 +80,7 @@ export function structuredAgentSessionTurnReply(
       const said = rootAssistantProse(item)
       if (said.trim()) {
         prose ||= said
+        stepProse ||= said
         if (isQuietBotResult(said)) {
           quiet ||= said
         } else if (teardown?.kind === 'lookup') {
@@ -91,5 +95,9 @@ export function structuredAgentSessionTurnReply(
       break
     }
   }
-  return { prose, botProse: answer.toReversed().join('\n\n') || quiet, toolsRan }
+  return {
+    prose: answer.length > 0 ? stepProse : prose,
+    botProse: answer.toReversed().join('\n\n') || quiet,
+    toolsRan
+  }
 }
