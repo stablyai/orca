@@ -14,7 +14,10 @@ export const BOT_OWNER_NOTICE_COPY = {
   webhookRefusals:
     '"{{automation}}" refused {{refused}} calls in the last 10 minutes. If you don\'t expect them, pause it.',
   webhookHourlyCap:
-    '"{{automation}}" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it.'
+    '"{{automation}}" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it.',
+  oldBotQuiet: '{{bot}} has been quiet for 7 days',
+  oldBotDelete:
+    "It hasn't answered a question since its move. Delete it if the new bot needs nothing more from it."
 } as const
 
 export type BotOwnerNoticeCode = keyof typeof BOT_OWNER_NOTICE_COPY
