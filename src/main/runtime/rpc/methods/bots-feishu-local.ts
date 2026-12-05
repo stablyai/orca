@@ -5,6 +5,8 @@ import {
   FeishuLocalBot,
   FeishuGeneratedFile,
   FeishuLocalConnect,
+  FeishuLocalQrBegin,
+  FeishuLocalQrSession,
   FeishuLocalRules
 } from '../../../../shared/rpc-contract/bots-feishu-local-params'
 import { defineMethod, type RpcContext } from '../core'
@@ -81,6 +83,35 @@ export const BOT_FEISHU_LOCAL_METHODS = [
       await ownerHost(context).connect(botId, setup)
       return host(context).state(botId)
     }
+  }),
+  defineMethod({
+    name: 'bots.feishuLocal.qrBegin',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: FeishuLocalQrBegin,
+    handler: ({ botId, dmAllowlist, group }, context) =>
+      ownerHost(context).qrBegin(botId, { dmAllowlist, group })
+  }),
+  defineMethod({
+    name: 'bots.feishuLocal.qrStatus',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: FeishuLocalQrSession,
+    handler: ({ botId, sessionId }, context) => ownerHost(context).qrStatus(botId, sessionId)
+  }),
+  defineMethod({
+    name: 'bots.feishuLocal.qrCancel',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: FeishuLocalQrSession,
+    handler: ({ botId, sessionId }, context) => ownerHost(context).qrCancel(botId, sessionId)
+  }),
+  defineMethod({
+    name: 'bots.feishuLocal.startPairing',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: FeishuLocalBot,
+    handler: ({ botId }, context) => ownerHost(context).startPairing(botId)
   }),
   defineMethod({
     name: 'bots.feishuLocal.updateRules',

@@ -11,6 +11,39 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 
+export type FeishuConnectMethod = 'qr' | 'sdk' | 'cli'
+
+export function BotFeishuMethodPicker({
+  method,
+  onMethod,
+  busy
+}: {
+  method: FeishuConnectMethod
+  onMethod: (value: FeishuConnectMethod) => void
+  busy: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <RadioGroup
+      layout="inline"
+      aria-label={t('bots.feishu.method', 'Connection method')}
+      value={method}
+      disabled={busy}
+      onValueChange={(v) => onMethod(v === 'cli' ? 'cli' : v === 'qr' ? 'qr' : 'sdk')}
+    >
+      <RadioGroupItem value="qr" variant="pill">
+        {t('bots.feishu.qrMethod', 'Scan with Feishu')}
+      </RadioGroupItem>
+      <RadioGroupItem value="sdk" variant="pill">
+        {t('bots.feishu.credentials', 'App credentials')}
+      </RadioGroupItem>
+      <RadioGroupItem value="cli" variant="pill">
+        {t('bots.feishu.cliMethod', 'Local CLI')}
+      </RadioGroupItem>
+    </RadioGroup>
+  )
+}
+
 export function BotFeishuConnectFields({
   off,
   sdkAvailable,
@@ -30,8 +63,8 @@ export function BotFeishuConnectFields({
 }: {
   off: boolean
   sdkAvailable: boolean
-  method: 'sdk' | 'cli'
-  onMethod: (value: 'sdk' | 'cli') => void
+  method: FeishuConnectMethod
+  onMethod: (value: FeishuConnectMethod) => void
   sdk: boolean
   appId: string
   onAppId: (value: string) => void
@@ -48,20 +81,7 @@ export function BotFeishuConnectFields({
   return (
     <>
       {off && sdkAvailable ? (
-        <RadioGroup
-          layout="inline"
-          aria-label={t('bots.feishu.method', 'Connection method')}
-          value={method}
-          disabled={busy}
-          onValueChange={(v) => onMethod(v === 'cli' ? 'cli' : 'sdk')}
-        >
-          <RadioGroupItem value="sdk" variant="pill">
-            {t('bots.feishu.credentials', 'App credentials')}
-          </RadioGroupItem>
-          <RadioGroupItem value="cli" variant="pill">
-            {t('bots.feishu.cliMethod', 'Local CLI')}
-          </RadioGroupItem>
-        </RadioGroup>
+        <BotFeishuMethodPicker method={method} onMethod={onMethod} busy={busy} />
       ) : null}
       {off && sdk ? (
         <div className="grid gap-3">
@@ -89,7 +109,7 @@ export function BotFeishuConnectFields({
           </div>
         </div>
       ) : null}
-      {off && !sdk ? (
+      {off && method === 'cli' ? (
         <>
           <Label htmlFor="feishu-profile">{t('bots.feishu.profile', 'Feishu CLI profile')}</Label>
           <Select value={selected} onValueChange={onSelected} disabled={!profiles.length || busy}>

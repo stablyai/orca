@@ -1,0 +1,65 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import {
+  openOwnedHttpLink,
+  type HttpLinkSourceOwner
+} from '@/lib/browser/navigation/http-link-routing'
+import { useTranslate } from '@/i18n/use-translate'
+import type { Bot } from '../../../../../shared/bot-types'
+import { feishuCall } from './feishu-local-client'
+
+export function BotFeishuPairingFields({
+  bot,
+  appId,
+  sourceOwner,
+  onError
+}: {
+  bot: Bot
+  appId: string | undefined
+  sourceOwner: HttpLinkSourceOwner
+  onError: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [busy, setBusy] = useState(false)
+  const startPairing = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      await feishuCall(bot, 'startPairing', { botId: bot.id })
+    } catch {
+      onError()
+    }
+    setBusy(false)
+  }
+  return (
+    <div className="grid gap-2 rounded-md border p-3">
+      <p className="text-xs text-muted-foreground">
+        {t(
+          'bots.feishu.awaitingPairHelp',
+          'In the Feishu developer console, grant these permissions under App identity (tenant): im:message, im:message.p2p_msg:readonly, im:message.group_at_msg:readonly, im:message:send_as_bot, and im:resource (images and files). Then set Receive message (im.message.receive_v1) to receive events through a long connection, publish the app, and note that admin approval may take a while.'
+        )}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={busy} onClick={() => void startPairing()}>
+          {t('bots.feishu.startPairing', 'Start pairing')}
+        </Button>
+        {appId && /^cli_[a-zA-Z0-9]+$/.test(appId) ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              openOwnedHttpLink(
+                `https://open.feishu.cn/app/${encodeURIComponent(appId)}/baseinfo`,
+                {
+                  sourceOwner,
+                  forceSystemBrowser: true
+                }
+              )
+            }
+          >
+            {t('bots.feishu.openAppConsole', 'Open app console')}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  )
+}

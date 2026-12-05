@@ -1,6 +1,7 @@
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { useEffect, useState } from 'react'
 import { botTarget } from '@/lib/bot-hosts'
+import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { botHostHas } from '@/lib/bot-host-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { BOTS_FEISHU_LOCAL_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -13,6 +14,12 @@ export function feishuCall<T>(
   params: unknown = { botId: bot.id }
 ): Promise<T> {
   return callRuntimeRpc<T>(botTarget(bot), `bots.feishuLocal.${method}`, params)
+}
+export function feishuSourceOwner(bot: Bot): HttpLinkSourceOwner {
+  const target = botTarget(bot)
+  return target.kind === 'environment'
+    ? { kind: 'runtime', runtimeEnvironmentId: target.environmentId }
+    : target
 }
 export function useFeishuState(bot: Bot | null) {
   const [read, setRead] = useState<{ key: string; state: FeishuLocalState | null } | null>(null)

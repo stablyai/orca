@@ -217,6 +217,8 @@ import {
   FeishuGeneratedFile,
   FeishuLocalBot,
   FeishuLocalConnect,
+  FeishuLocalQrBegin,
+  FeishuLocalQrSession,
   FeishuLocalRules
 } from './bots-feishu-local-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
@@ -1436,8 +1438,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.delete': BotDelete,
   'bots.feishuLocal.connect': FeishuLocalConnect,
   'bots.feishuLocal.profiles': null,
+  'bots.feishuLocal.qrBegin': FeishuLocalQrBegin,
+  'bots.feishuLocal.qrCancel': FeishuLocalQrSession,
+  'bots.feishuLocal.qrStatus': FeishuLocalQrSession,
   'bots.feishuLocal.remove': FeishuLocalBot,
   'bots.feishuLocal.stageFile': FeishuGeneratedFile,
+  'bots.feishuLocal.startPairing': FeishuLocalBot,
   'bots.feishuLocal.state': FeishuLocalBot,
   'bots.feishuLocal.updateRules': FeishuLocalRules,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,

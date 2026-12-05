@@ -73,7 +73,7 @@ export class FeishuInbox {
     try {
       const { changes } = this.db
         .prepare(
-          'UPDATE bindings SET owner=?,chat=?,pairedAt=? WHERE scope=? AND account=? AND owner IS NULL'
+          'UPDATE bindings SET owner=?,chat=?,pairedAt=?,awaiting_pair=0 WHERE scope=? AND account=? AND owner IS NULL'
         )
         .run(m.sender_id, m.chat_id, Number(m.create_time), scope, b.account)
       if (changes) {

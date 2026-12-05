@@ -24,6 +24,19 @@ export const FeishuLocalConnect = lazyZodSchema(() =>
     })
   ])
 )
+export const FeishuLocalQrBegin = lazyZodSchema(() =>
+  z.strictObject({
+    botId: z.string().min(1),
+    dmAllowlist: FeishuDmAllowlist.optional(),
+    group: FeishuGroupPolicy.optional()
+  })
+)
+export const FeishuLocalQrSession = lazyZodSchema(() =>
+  z.strictObject({
+    botId: z.string().min(1),
+    sessionId: z.string().min(1).max(128)
+  })
+)
 export const FeishuLocalRules = lazyZodSchema(() =>
   z.strictObject({
     botId: z.string().min(1),

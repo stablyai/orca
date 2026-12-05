@@ -2,7 +2,7 @@ import type Database from '../sqlite/sync-database'
 
 export function initializeFeishuInbox(db: Database.Database): void {
   db.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE IF NOT EXISTS bindings(account TEXT PRIMARY KEY, scope TEXT NOT NULL,bot TEXT NOT NULL,profile TEXT NOT NULL,app TEXT NOT NULL UNIQUE,owner TEXT,chat TEXT,pairedAt INTEGER,dm_allowlist TEXT NOT NULL DEFAULT '[]',UNIQUE(scope,bot));
+    CREATE TABLE IF NOT EXISTS bindings(account TEXT PRIMARY KEY, scope TEXT NOT NULL,bot TEXT NOT NULL,profile TEXT NOT NULL,app TEXT NOT NULL UNIQUE,owner TEXT,chat TEXT,pairedAt INTEGER,dm_allowlist TEXT NOT NULL DEFAULT '[]',awaiting_pair INTEGER NOT NULL DEFAULT 0,UNIQUE(scope,bot));
     CREATE TABLE IF NOT EXISTS inbox(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,mid TEXT NOT NULL,event TEXT NOT NULL,body TEXT,first_post INTEGER,review INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,mid),UNIQUE(account,event));
     CREATE INDEX IF NOT EXISTS pending_feishu_messages ON inbox(account) WHERE body IS NOT NULL AND review=0;
     CREATE TABLE IF NOT EXISTS reply_files(account TEXT NOT NULL,mid TEXT NOT NULL,name TEXT NOT NULL,bytes BLOB,sha256 TEXT,file_key TEXT,posted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,mid),FOREIGN KEY(account,mid) REFERENCES inbox(account,mid) ON DELETE CASCADE);
@@ -61,6 +61,14 @@ export function initializeFeishuInbox(db: Database.Database): void {
       .some((c) => c.name === 'group_policy')
   ) {
     db.exec('ALTER TABLE bindings ADD COLUMN group_policy TEXT')
+  }
+  if (
+    !db
+      .prepare('PRAGMA table_info(bindings)')
+      .all()
+      .some((c) => c.name === 'awaiting_pair')
+  ) {
+    db.exec('ALTER TABLE bindings ADD COLUMN awaiting_pair INTEGER NOT NULL DEFAULT 0')
   }
   if (!columns.some((c) => c.name === 'dm_route')) {
     db.exec('ALTER TABLE inbox ADD COLUMN dm_route TEXT')

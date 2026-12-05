@@ -1,0 +1,180 @@
+import { useEffect, useState } from 'react'
+import QRCodeBrowser from 'qrcode/lib/browser'
+import { Button } from '@/components/ui/button'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { FeishuQrErrorCode } from '../../../../../shared/bots/feishu-local'
+
+export type FeishuQrView =
+  | { kind: 'idle' }
+  | { kind: 'starting' }
+  | { kind: 'waiting'; authUrl: string; expireIn: number | null }
+  | { kind: 'error'; error: FeishuQrErrorCode }
+
+const ERROR_COPY: Record<FeishuQrErrorCode, readonly [string, string]> = {
+  denied: ['bots.feishu.qrErrorDenied', 'Authorization was cancelled in Feishu.'],
+  expired: ['bots.feishu.qrErrorExpired', 'The QR code expired. Generate a new one.'],
+  timeout: [
+    'bots.feishu.qrErrorTimeout',
+    'Feishu did not return a QR code. Check the network and try again.'
+  ],
+  tls: [
+    'bots.feishu.qrErrorTls',
+    'This network intercepts Feishu’s sign-in domain and Orca does not trust its certificate. Trust the network’s root certificate, then try again.'
+  ],
+  lark: [
+    'bots.feishu.qrErrorLark',
+    'That account is on Lark (international). This connector needs a Feishu tenant.'
+  ],
+  'save-failed': [
+    'bots.feishu.qrErrorSave',
+    'The app was created, but Orca could not save its credentials. Try again, or copy them from the Feishu developer console.'
+  ],
+  cancelled: ['bots.feishu.qrErrorCancelled', 'Authorization was cancelled.'],
+  unknown: ['bots.feishu.qrErrorUnknown', 'Could not create the app. Try again.']
+}
+
+function qrErrorText(t: Translate, error: FeishuQrErrorCode): string {
+  const [key, fallback] = ERROR_COPY[error]
+  return t(key, fallback)
+}
+
+function useQrImage(url: string | null): { dataUrl: string | null; failed: boolean } {
+  const [rendered, setRendered] = useState<{ url: string; dataUrl: string | null } | null>(null)
+  useEffect(() => {
+    if (!url) {
+      return
+    }
+    let alive = true
+    setRendered({ url, dataUrl: null })
+    void QRCodeBrowser.toDataURL(url, {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: 232
+    })
+      .then((dataUrl) => {
+        if (alive) {
+          setRendered({ url, dataUrl })
+        }
+      })
+      .catch(() => {
+        if (alive) {
+          setRendered({ url, dataUrl: null })
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [url])
+  if (rendered?.url !== url) {
+    return { dataUrl: null, failed: false }
+  }
+  return { dataUrl: rendered.dataUrl, failed: rendered.dataUrl === null }
+}
+
+export function BotFeishuQrFields({
+  view,
+  disabled,
+  onShow,
+  onOpen,
+  onCancel,
+  onRetry
+}: {
+  view: FeishuQrView
+  disabled: boolean
+  onShow: () => void
+  onOpen: (url: string) => void
+  onCancel: () => void
+  onRetry: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const qr = useQrImage(view.kind === 'waiting' ? view.authUrl : null)
+  const minutes =
+    view.kind === 'waiting' && view.expireIn ? Math.max(1, Math.ceil(view.expireIn / 60)) : null
+
+  return (
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">
+        {t(
+          'bots.feishu.qrIntro',
+          'Scan a QR code with the Feishu mobile app to create an app in your organization. After scanning, review the permissions and event subscription in the Feishu developer console.'
+        )}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          'bots.feishu.qrNote',
+          'Confirm the message permissions, set Receive message (im.message.receive_v1) to receive events through a long connection, then publish the app. Admin approval may take a while.'
+        )}
+      </p>
+      {view.kind === 'idle' || view.kind === 'starting' ? (
+        <div>
+          <Button size="sm" disabled={disabled || view.kind === 'starting'} onClick={onShow}>
+            {t('bots.feishu.qrShow', 'Show QR code')}
+          </Button>
+        </div>
+      ) : null}
+      {view.kind === 'waiting' ? (
+        <div className="grid justify-items-center gap-2 rounded-md border p-3">
+          {qr.dataUrl ? (
+            <img
+              src={qr.dataUrl}
+              width={232}
+              height={232}
+              alt={t('bots.feishu.qrAlt', 'Feishu authorization QR code')}
+            />
+          ) : null}
+          {qr.failed ? (
+            <div className="grid w-full gap-1.5">
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'bots.feishu.qrRenderFailed',
+                  'The QR code could not be drawn. Copy the authorization link instead.'
+                )}
+              </p>
+              <textarea
+                readOnly
+                rows={3}
+                value={view.authUrl}
+                aria-label={t('bots.feishu.qrLink', 'Authorization link')}
+                className="w-full select-all break-all rounded-md bg-muted p-2 font-mono text-xs"
+                onFocus={(event) => event.currentTarget.select()}
+              />
+            </div>
+          ) : null}
+          <p className="text-sm">
+            {t(
+              'bots.feishu.qrWaiting',
+              'Scan the QR code with Feishu and confirm the authorization on your phone.'
+            )}
+          </p>
+          {minutes !== null ? (
+            <p className="text-xs text-muted-foreground">
+              {t('bots.feishu.qrExpiry', 'This code expires in about {{minutes}} minutes.', {
+                minutes
+              })}
+            </p>
+          ) : null}
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => onOpen(view.authUrl)}>
+              {t('bots.feishu.qrOpen', 'Open authorization page')}
+            </Button>
+            <Button size="sm" variant="outline" onClick={onCancel}>
+              {t('bots.feishu.qrCancel', 'Cancel authorization')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {view.kind === 'error' ? (
+        <div className="grid gap-2">
+          <p role="alert" className="text-xs text-destructive">
+            {qrErrorText(t, view.error)}
+          </p>
+          <div>
+            <Button size="sm" disabled={disabled} onClick={onRetry}>
+              {t('bots.feishu.qrRetry', 'Try again')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

@@ -1,0 +1,308 @@
+import { randomUUID } from 'node:crypto'
+import {
+  isFeishuAuthorizationUrl,
+  type FeishuDmAllowlist,
+  type FeishuGroupPolicy,
+  type FeishuQrBeginResult,
+  type FeishuQrErrorCode,
+  type FeishuQrStatus
+} from '../../shared/bots/feishu-local'
+import { feishuQrErrorCode, readField } from './feishu-qr-errors'
+import { registerFeishuApp } from './feishu-qr-register'
+import type {
+  FeishuQrRegister,
+  FeishuQrRegisterOptions,
+  FeishuQrRegisterResult
+} from './feishu-qr-register'
+
+export type {
+  FeishuQrRegister,
+  FeishuQrRegisterOptions,
+  FeishuQrRegisterResult
+} from './feishu-qr-register'
+
+export const QR_READY_TIMEOUT_MS = 15_000
+
+export type FeishuQrSetup = {
+  appId: string
+  appSecret: string
+  dmAllowlist?: FeishuDmAllowlist
+  group?: FeishuGroupPolicy
+}
+
+export type FeishuQrAuthOptions = {
+  register?: FeishuQrRegister
+  connect: (botId: string, setup: FeishuQrSetup) => Promise<void>
+  /** Session id and error code only; never the authorization URL or secret. */
+  log?: (message: string) => void
+  qrTimeoutMs?: number
+  createSessionId?: () => string
+}
+
+const FEISHU_DOMAIN = 'accounts.feishu.cn'
+const LARK_DOMAIN = 'accounts.larksuite.com'
+const APP_PRESET = {
+  name: 'Orca Feishu',
+  desc: 'Connect Feishu messages to an Orca bot'
+} as const
+const TENANT_SCOPES = [
+  'im:message',
+  'im:message.p2p_msg:readonly',
+  'im:message.group_at_msg:readonly',
+  'im:message:send_as_bot',
+  'im:resource'
+] as const
+const TENANT_EVENTS = ['im.message.receive_v1'] as const
+
+const CLIENT_ID = /^cli_[0-9a-fA-F]{16}$/
+const CLIENT_SECRET = /^[\x21-\x7e]{1,256}$/
+
+type Session = {
+  botId: string
+  id: string
+  controller: AbortController
+  timer: ReturnType<typeof setTimeout> | null
+  settled: boolean
+  status: FeishuQrStatus
+  authUrl: string | null
+  expireIn: number
+  beginResolved: boolean
+  resolveBegin: (result: FeishuQrBeginResult) => void
+}
+
+const defaultRegister: FeishuQrRegister = registerFeishuApp
+
+/**
+ * One QR authorization session per bot. `begin` resolves with the QR artifact
+ * (never the secret); the credentials go through `connect` and are then dropped.
+ */
+export class FeishuQrAuth {
+  private readonly sessions = new Map<string, Session>()
+  private readonly current = new Map<string, string>()
+  private readonly register: FeishuQrRegister
+  private readonly connect: (botId: string, setup: FeishuQrSetup) => Promise<void>
+  private readonly log: (message: string) => void
+  private readonly qrTimeoutMs: number
+  private readonly createSessionId: () => string
+
+  constructor(options: FeishuQrAuthOptions) {
+    this.register = options.register ?? defaultRegister
+    this.connect = options.connect
+    this.log = options.log ?? (() => {})
+    this.qrTimeoutMs =
+      options.qrTimeoutMs && options.qrTimeoutMs > 0 ? options.qrTimeoutMs : QR_READY_TIMEOUT_MS
+    this.createSessionId = options.createSessionId ?? randomUUID
+  }
+
+  begin(
+    botId: string,
+    input: { dmAllowlist?: FeishuDmAllowlist; group?: FeishuGroupPolicy } = {}
+  ): Promise<FeishuQrBeginResult> {
+    this.cancelAll()
+    let resolveBegin: (result: FeishuQrBeginResult) => void = () => {}
+    const started = new Promise<FeishuQrBeginResult>((resolve) => {
+      resolveBegin = resolve
+    })
+    const session: Session = {
+      botId,
+      id: this.createSessionId(),
+      controller: new AbortController(),
+      timer: null,
+      settled: false,
+      status: { status: 'waiting' },
+      authUrl: null,
+      expireIn: 0,
+      beginResolved: false,
+      resolveBegin
+    }
+    this.sessions.set(session.id, session)
+    this.current.set(botId, session.id)
+    session.timer = setTimeout(() => this.fail(session, 'timeout'), this.qrTimeoutMs)
+
+    const options: FeishuQrRegisterOptions = {
+      domain: FEISHU_DOMAIN,
+      larkDomain: LARK_DOMAIN,
+      source: 'orca',
+      appPreset: { ...APP_PRESET },
+      addons: {
+        scopes: { tenant: [...TENANT_SCOPES] },
+        events: { items: { tenant: [...TENANT_EVENTS] } }
+      },
+      createOnly: true,
+      signal: session.controller.signal,
+      onQRCodeReady: (info) => this.handleQrReady(session, info),
+      onStatusChange: (info) => {
+        if (!session.settled) {
+          this.log(info.status)
+        }
+      }
+    }
+
+    void Promise.resolve()
+      .then(() => this.register(options))
+      .then((result) => this.handleSuccess(session, botId, input, result))
+      .catch((error: unknown) => this.handleFailure(session, error))
+    return started
+  }
+
+  status(botId: string, sessionId: string): FeishuQrStatus {
+    const session = this.sessions.get(sessionId)
+    if (!session || session.botId !== botId) {
+      return { status: 'error', error: 'cancelled' }
+    }
+    return session.status
+  }
+
+  cancel(botId: string, sessionId: string): boolean {
+    const session = this.sessions.get(sessionId)
+    if (!session || session.botId !== botId) {
+      return false
+    }
+    this.cancelSession(session)
+    return true
+  }
+
+  cancelAll(): void {
+    for (const id of this.current.values()) {
+      const session = this.sessions.get(id)
+      if (session) {
+        this.cancelSession(session)
+      }
+    }
+  }
+
+  private cancelSession(session: Session): void {
+    const wasSettled = session.settled
+    this.settle(session)
+    session.status = { status: 'error', error: 'cancelled' }
+    this.settleBegin(session, { ok: false, error: 'cancelled' })
+    this.sessions.delete(session.id)
+    if (this.current.get(session.botId) === session.id) {
+      this.current.delete(session.botId)
+    }
+    if (!wasSettled) {
+      this.log('cancelled')
+    }
+  }
+
+  private handleQrReady(session: Session, info: { url: string; expireIn: number }): void {
+    if (session.settled) {
+      return
+    }
+    this.clearTimer(session)
+    const authUrl = typeof info?.url === 'string' ? info.url : ''
+    if (!isFeishuAuthorizationUrl(authUrl)) {
+      this.fail(session, 'unknown')
+      return
+    }
+    session.authUrl = authUrl
+    session.expireIn = Number.isFinite(info?.expireIn) ? info.expireIn : 0
+    session.status = { status: 'waiting' }
+    this.settleBegin(session, {
+      ok: true,
+      sessionId: session.id,
+      authUrl,
+      expireIn: session.expireIn
+    })
+  }
+
+  private async handleSuccess(
+    session: Session,
+    botId: string,
+    input: { dmAllowlist?: FeishuDmAllowlist; group?: FeishuGroupPolicy },
+    result: FeishuQrRegisterResult
+  ): Promise<void> {
+    if (session.settled) {
+      return
+    }
+    this.clearTimer(session)
+    const appId = typeof result?.client_id === 'string' ? result.client_id : ''
+    const appSecret = typeof result?.client_secret === 'string' ? result.client_secret : ''
+    if (!CLIENT_ID.test(appId) || !CLIENT_SECRET.test(appSecret)) {
+      this.fail(session, 'unknown')
+      return
+    }
+    if (readField(result.user_info, 'tenant_brand') === 'lark') {
+      this.fail(session, 'lark')
+      return
+    }
+    try {
+      await this.connect(botId, {
+        appId,
+        appSecret,
+        ...(input.dmAllowlist ? { dmAllowlist: input.dmAllowlist } : {}),
+        ...(input.group ? { group: input.group } : {})
+      })
+    } catch {
+      this.fail(session, 'save-failed')
+      return
+    }
+    if (session.settled) {
+      return
+    }
+    this.settle(session)
+    session.status = { status: 'connected' }
+    if (!session.beginResolved) {
+      this.settleBegin(
+        session,
+        session.authUrl
+          ? {
+              ok: true,
+              sessionId: session.id,
+              authUrl: session.authUrl,
+              expireIn: session.expireIn
+            }
+          : { ok: false, error: 'unknown' }
+      )
+    }
+    session.authUrl = null
+  }
+
+  private handleFailure(session: Session, error: unknown): void {
+    if (session.settled) {
+      return
+    }
+    this.fail(session, feishuQrErrorCode(error))
+  }
+
+  private fail(session: Session, code: FeishuQrErrorCode): void {
+    if (session.settled) {
+      return
+    }
+    this.settle(session)
+    session.status = { status: 'error', error: code }
+    this.settleBegin(session, { ok: false, error: code })
+    if (code !== 'cancelled') {
+      this.log(code)
+    }
+  }
+
+  private settle(session: Session): void {
+    if (session.settled) {
+      return
+    }
+    session.settled = true
+    this.clearTimer(session)
+    try {
+      session.controller.abort()
+    } catch {
+      // A listener must not break the flow.
+    }
+  }
+
+  private clearTimer(session: Session): void {
+    if (session.timer === null) {
+      return
+    }
+    clearTimeout(session.timer)
+    session.timer = null
+  }
+
+  private settleBegin(session: Session, result: FeishuQrBeginResult): void {
+    if (session.beginResolved) {
+      return
+    }
+    session.beginResolved = true
+    session.resolveBegin(result)
+  }
+}

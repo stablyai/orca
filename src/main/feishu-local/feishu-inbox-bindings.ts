@@ -17,17 +17,19 @@ export type FeishuReservation =
       sealedSecret: string
       dmAllowlist?: FeishuDmAllowlist
       group?: FeishuGroupPolicy
+      awaitingPair?: boolean
     }
 
 export function readFeishuBindings(db: Database.Database, scope: string): Binding[] {
   return db
     .prepare(
-      'SELECT account,bot,CASE WHEN sealed_secret IS NULL THEN profile END AS profile,app,owner,chat,pairedAt,dm_allowlist,group_policy FROM bindings WHERE scope=?'
+      'SELECT account,bot,CASE WHEN sealed_secret IS NULL THEN profile END AS profile,app,owner,chat,pairedAt,dm_allowlist,group_policy,awaiting_pair FROM bindings WHERE scope=?'
     )
     .all(scope)
     .map((row) =>
       binding.parse({
         ...row,
+        ...(row.awaiting_pair ? { awaitingPair: true } : {}),
         dmAllowlist: readFeishuDmAllowlist(row.dm_allowlist),
         ...(typeof row.group_policy === 'string'
           ? (() => {
@@ -49,6 +51,7 @@ export function reserveFeishuBinding(
   if (sealed === '') {
     throw new Error('Missing sealed Feishu credential')
   }
+  const awaitingPair = 'awaitingPair' in setup && setup.awaitingPair === true
   const b = {
     account: `local-feishu/${randomUUID()}`,
     bot,
@@ -58,10 +61,11 @@ export function reserveFeishuBinding(
     chat: null,
     pairedAt: null,
     dmAllowlist: setup.dmAllowlist ?? [],
+    ...(awaitingPair ? { awaitingPair: true } : {}),
     ...('group' in setup && setup.group ? { group: setup.group } : {})
   }
   db.prepare(
-    'INSERT INTO bindings(account,scope,bot,profile,app,sealed_secret,dm_allowlist,group_policy) VALUES(?,?,?,?,?,?,?,?)'
+    'INSERT INTO bindings(account,scope,bot,profile,app,sealed_secret,dm_allowlist,group_policy,awaiting_pair) VALUES(?,?,?,?,?,?,?,?,?)'
   ).run(
     b.account,
     scope,
@@ -70,7 +74,8 @@ export function reserveFeishuBinding(
     b.app,
     sealed,
     JSON.stringify(b.dmAllowlist),
-    b.group ? JSON.stringify(b.group) : null
+    b.group ? JSON.stringify(b.group) : null,
+    awaitingPair ? 1 : 0
   )
   return b
 }

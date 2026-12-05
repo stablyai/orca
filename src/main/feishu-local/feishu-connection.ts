@@ -45,14 +45,17 @@ export class FeishuConnection {
       this.changed()
     }
   }
-  start(secret: string | null, pair: boolean): void {
+  start(secret: string | null, pair: boolean, awaitingPair = false): void {
     if (this.binding.profile === null && !secret) {
       this.setPhase('credentials-required')
       return
     }
     if (!pair && !this.binding.owner) {
-      this.setPhase('expired')
-      return
+      if (!awaitingPair) {
+        this.setPhase('expired')
+        return
+      }
+      this.setPhase('awaiting-pair')
     }
 
     if (pair) {
@@ -68,6 +71,19 @@ export class FeishuConnection {
         : openFeishuSdk(this.binding.app, secret!, this.signal, () => this.binding.group)
     this.consumer = this.listen(this.transport)
     this.wake()
+  }
+  /** Starts a fresh pairing challenge for a saved, unpaired connection. */
+  startPairing(): boolean {
+    if (this.signal.aborted || this.binding.owner || this.phase === 'expired') {
+      return false
+    }
+    this.pairing?.close()
+    this.pairing = new FeishuPairing(() => {
+      this.pairing = undefined
+      this.setPhase('awaiting-pair')
+    })
+    this.setPhase('pairing')
+    return true
   }
   watch(): void {
     this.release?.()
@@ -103,7 +119,7 @@ export class FeishuConnection {
     return listenFeishuTransport(transport, this.signal, {
       connecting: () => this.setPhase('connecting'),
       ready: () => {
-        this.setPhase(this.binding.owner ? 'listening' : 'pairing')
+        this.setPhase(this.binding.owner ? 'listening' : this.pairing ? 'pairing' : 'awaiting-pair')
         this.wake()
       },
       retrying: () => this.setPhase('retrying'),
@@ -169,6 +185,7 @@ export class FeishuConnection {
     }
     if (result === 'paired') {
       this.pairing = undefined
+      this.binding.awaitingPair = false
       this.binding.owner = m.sender_id
       this.binding.chat = m.chat_id
       this.binding.pairedAt = Number(m.create_time)

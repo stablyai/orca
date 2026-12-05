@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { botTarget } from '@/lib/bot-hosts'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { botHostHas } from '@/lib/bot-host-status'
@@ -22,8 +21,10 @@ import {
 import { feishuSetupStatus } from './feishu-setup-status'
 import { BotFeishuRulesFields } from './BotFeishuRulesFields'
 import { BotFeishuRefusedSource } from './BotFeishuRefusedSource'
-import { BotFeishuConnectFields } from './BotFeishuConnectFields'
-import { feishuCall, useFeishuState } from './feishu-local-client'
+import { BotFeishuConnectFields, type FeishuConnectMethod } from './BotFeishuConnectFields'
+import { BotFeishuQrSetup } from './BotFeishuQrSetup'
+import { BotFeishuPairingFields } from './BotFeishuPairingFields'
+import { feishuCall, feishuSourceOwner, useFeishuState } from './feishu-local-client'
 
 function feishuIds(value: string): string[] {
   return [...new Set(value.split(/[\s,，]+/).filter(Boolean))]
@@ -47,7 +48,7 @@ export function BotFeishuSetup({
       `lark-cli config init --new --name orca-feishu-${createNonSecureContextUuid().slice(0, 8)} --brand feishu`
   )
   const sdkAvailable = botHostHas(bot.hostId, BOTS_FEISHU_SDK_CAPABILITY)
-  const [method, setMethod] = useState<'sdk' | 'cli'>(sdkAvailable ? 'sdk' : 'cli')
+  const [method, setMethod] = useState<FeishuConnectMethod>(sdkAvailable ? 'qr' : 'cli')
   const [appId, setAppId] = useState('')
   const [secret, setSecret] = useState('')
   const [dmText, setDmText] = useState('')
@@ -61,10 +62,12 @@ export function BotFeishuSetup({
   const [error, setError] = useState(false)
   const [saved, setSaved] = useState(false)
   const [rulesLoaded, setRulesLoaded] = useState(false)
-  const target = botTarget(bot)
+  const sourceOwner = feishuSourceOwner(bot)
   const off = state?.status === 'off'
   const sdk = off ? sdkAvailable && method === 'sdk' : state?.method === 'sdk'
-  const groupAvailable = sdk && botHostHas(bot.hostId, BOTS_FEISHU_GROUP_CAPABILITY)
+  const appMethod = off ? sdkAvailable && method !== 'cli' : state?.method === 'sdk'
+  const qrMethod = off && sdkAvailable && method === 'qr'
+  const groupAvailable = appMethod && botHostHas(bot.hostId, BOTS_FEISHU_GROUP_CAPABILITY)
   const dm = FeishuDmAllowlist.safeParse(feishuIds(dmText))
   const group =
     groupAvailable && (chatText.trim() || senderText.trim())
@@ -91,7 +94,7 @@ export function BotFeishuSetup({
     setSenderText(feishuIdText(next.group?.senders))
   }
   useEffect(() => {
-    if (!off || sdk) {
+    if (!off || method !== 'cli') {
       return
     }
     let alive = true
@@ -116,7 +119,7 @@ export function BotFeishuSetup({
     return () => {
       alive = false
     }
-  }, [bot, off, refresh, sdk])
+  }, [bot, method, off, refresh])
   const connect = async (): Promise<void> => {
     if (!dm.success) {
       setError(true)
@@ -250,17 +253,40 @@ export function BotFeishuSetup({
           busy={busy}
           onError={() => setError(true)}
         />
-        <p className="text-sm text-muted-foreground" role="status">
-          {state
-            ? feishuSetupStatus(t, off && !sdk && cliMissing ? 'cli-missing' : state.status, {
-                sdk,
-                off,
-                groupEnabled: Boolean(state.group)
-              })
-            : state === null
-              ? t('bots.feishu.hostError', 'Could not read the bot’s host.')
-              : t('bots.feishu.loading', 'Checking the host…')}
-        </p>
+        {qrMethod ? (
+          <BotFeishuQrSetup
+            bot={bot}
+            dmAllowlist={dm.success ? dm.data : null}
+            group={group?.success ? group.data : null}
+            disabled={busy || rulesInvalid}
+            onOpen={(url) => openOwnedHttpLink(url, { sourceOwner, forceSystemBrowser: true })}
+          />
+        ) : null}
+        {off && qrMethod ? null : (
+          <p className="text-sm text-muted-foreground" role="status">
+            {state
+              ? feishuSetupStatus(
+                  t,
+                  off && method === 'cli' && cliMissing ? 'cli-missing' : state.status,
+                  {
+                    sdk: appMethod,
+                    off,
+                    groupEnabled: Boolean(state.group)
+                  }
+                )
+              : state === null
+                ? t('bots.feishu.hostError', 'Could not read the bot’s host.')
+                : t('bots.feishu.loading', 'Checking the host…')}
+          </p>
+        )}
+        {state?.status === 'awaiting-pair' ? (
+          <BotFeishuPairingFields
+            bot={bot}
+            appId={state.appId}
+            sourceOwner={sourceOwner}
+            onError={() => setError(true)}
+          />
+        ) : null}
         {state ? (
           <BotFeishuRulesFields
             dmAllowlist={dmText}
@@ -334,13 +360,7 @@ export function BotFeishuSetup({
                   onClick={() =>
                     openOwnedHttpLink(
                       `https://applink.feishu.cn/client/bot/open?appId=${encodeURIComponent(state.appId!)}`,
-                      {
-                        sourceOwner:
-                          target.kind === 'environment'
-                            ? { kind: 'runtime', runtimeEnvironmentId: target.environmentId }
-                            : target,
-                        forceSystemBrowser: true
-                      }
+                      { sourceOwner, forceSystemBrowser: true }
                     )
                   }
                 >
@@ -359,12 +379,12 @@ export function BotFeishuSetup({
           </p>
         ) : null}
         <div className="flex justify-end gap-2">
-          {off && !sdk ? (
+          {off && method === 'cli' ? (
             <Button variant="ghost" onClick={() => setRefresh((n) => n + 1)}>
               {t('bots.feishu.refresh', 'Refresh profiles')}
             </Button>
           ) : null}
-          {state ? (
+          {state && !(off && qrMethod) ? (
             <Button
               variant={off ? 'default' : 'outline'}
               disabled={
