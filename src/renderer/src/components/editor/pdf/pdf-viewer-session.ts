@@ -133,6 +133,7 @@ export function createPdfViewerSession({
   let detachInputWatcher: (() => void) | null = null
   const markUserMoved = (): void => {
     settleTarget = null
+    pendingPage = null
     detachInputWatcher?.()
     recorder?.arm()
   }
