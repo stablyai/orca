@@ -26,13 +26,11 @@ vi.mock('../../i18n/use-mobile-translation', () => {
     )
   return { useMobileTranslation: () => t }
 })
-vi.mock('../../components/motion/page-motion', () => ({
-  useMotionState: () => ({ ref: null, style: {} })
-}))
-vi.mock('../../components/motion/css-transition', () => ({ MotionView: 'View' }))
 
 const { AccessibilityInfo } = await import('react-native')
-const { TransientToast } = await import('../../components/feedback/TransientToast')
+const { DefaultBranchNoticeRow } = await import('./DefaultBranchNoticeRow')
+const { WORKTREE_ROW_LAYOUT } =
+  await import('../../worktree/row-presentation/worktree-list-row-layout')
 const { buildMobileWorkspacePlan } =
   await import('../../worktree/workspace-list/workspace-list-sections')
 const { DEFAULT_BRANCH_SHOWN_MS, useDefaultBranchNotice } = await import('./default-branch-notice')
@@ -140,7 +138,7 @@ function Harness({ rows, hide, seen: initialSeen, connected = true }: HarnessPro
     }
   })
   latest = notice
-  return createElement(TransientToast, { message: notice.toast, bottomInset: 0 })
+  return notice ? createElement(DefaultBranchNoticeRow, { notice }) : null
 }
 
 const ROWS = [
@@ -184,7 +182,11 @@ function maybePressable(r: ReactTestRenderer, label: string): ReactTestInstance 
   }
 }
 
-describe('the default-branch toast', () => {
+const flat = (node: ReactTestInstance) => Object.assign({}, ...[node.props.style].flat())
+const pressStyle = (node: ReactTestInstance) =>
+  Object.assign({}, ...[node.props.style({ pressed: false })].flat())
+
+describe('the default-branch row under the host header', () => {
   beforeEach(() => {
     writes.hidden = []
     writes.seen = 0
@@ -197,13 +199,16 @@ describe('the default-branch toast', () => {
     vi.useRealTimers()
   })
 
-  it('shows "main hidden" with Show and a 44 pt X while hidden and unseen, and pads the list', () => {
+  it('shows "main hidden" on the list\'s text rail with a 44 pt Show and X while hidden and unseen', () => {
     const r = mount({ rows: ROWS, hide: true, seen: false })
     expect(texts(r)).toBe('mainhiddenShow')
-    expect(pressable(r, 'Show')).toBeTruthy()
-    expect(pressable(r, 'Dismiss')).toBeTruthy()
-    expect(latest?.listClearance).toBe(60)
-    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(1)
+    const rowNode = r.root.find((node) => node.props.testID === 'default-branch-notice')
+    expect(flat(rowNode).paddingLeft).toBe(WORKTREE_ROW_LAYOUT.textInset)
+    const show = pressStyle(pressable(r, 'Show'))
+    const dismiss = pressStyle(pressable(r, 'Dismiss'))
+    expect(show.height).toBeGreaterThanOrEqual(44)
+    expect([dismiss.width, dismiss.height]).toEqual([44, 44])
+    expect(dismiss.marginLeft).toBeGreaterThanOrEqual(4)
   })
 
   it('stays away when the setting is off, the notice is seen, the host cannot share it, or offline', () => {
@@ -215,18 +220,18 @@ describe('the default-branch toast', () => {
     ]) {
       const r = mount({ rows: ROWS, ...props })
       expect(texts(r)).toBe('')
-      expect(latest?.listClearance).toBe(0)
+      expect(latest).toBeNull()
       act(() => r.unmount())
     }
   })
 
-  it('dismisses for good: the X marks the shared notice seen and drops the padding', () => {
+  it('dismisses for good: the X marks the shared notice seen', () => {
     const r = mount({ rows: ROWS, hide: true, seen: false })
     act(() => pressable(r, 'Dismiss').props.onPress())
     expect(writes.seen).toBe(1)
     expect(writes.hidden).toEqual([])
-    expect(latest?.toast).toBeNull()
-    expect(latest?.listClearance).toBe(0)
+    expect(latest).toBeNull()
+    expect(texts(r)).toBe('')
   })
 
   it('Show lifts the hide and reads "Showing main" on the same button as Undo, which hides again', () => {
@@ -237,11 +242,15 @@ describe('the default-branch toast', () => {
     expect(writes.seen).toBe(1)
     expect(texts(r)).toBe('ShowingmainUndo')
     expect(maybePressable(r, 'Dismiss')).toBeNull()
-    // The same element, so focus moves with the words from Show to Undo.
+    // The same element, so focus moves with the words from Show to Undo and back.
     expect(pressable(r, 'Undo')).toBe(show)
+    expect(AccessibilityInfo.announceForAccessibility).toHaveBeenLastCalledWith(
+      'Showing main. Undo'
+    )
     act(() => pressable(r, 'Undo').props.onPress())
     expect(writes.hidden).toEqual([false, true])
     expect(texts(r)).toBe('mainhiddenShow')
+    expect(pressable(r, 'Show')).toBe(show)
   })
 
   it('clears the confirmation itself once main is listed', () => {
@@ -255,8 +264,7 @@ describe('the default-branch toast', () => {
     act(() => {
       vi.advanceTimersByTime(1)
     })
-    expect(latest?.toast).toBeNull()
-    expect(latest?.listClearance).toBe(0)
+    expect(latest).toBeNull()
   })
 
   it('clips a long branch name and never "hidden"', () => {
@@ -267,10 +275,10 @@ describe('the default-branch toast', () => {
         typeOf(node) === 'Text' &&
         (node.children.includes(LONG_BRANCH) || node.children.includes('hidden'))
     )
-    const flat = (node: ReactTestInstance) => Object.assign({}, ...[node.props.style].flat())
     expect(name.children).toEqual([LONG_BRANCH])
     expect(name.props.numberOfLines).toBe(1)
     expect(flat(name).flexShrink).toBe(1)
+    expect(flat(name).minWidth).toBe(0)
     expect(suffix.children).toEqual(['hidden'])
     expect(suffix.props.numberOfLines).toBe(1)
     expect(flat(suffix).flexShrink).toBe(0)

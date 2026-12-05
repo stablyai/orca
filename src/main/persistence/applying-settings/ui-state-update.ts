@@ -70,7 +70,7 @@ export function updatePersistedUI(
   if (clearsProtectedSecret) {
     operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.browserKagiSessionLink)
   }
-  // Every writer (renderer ui:set, paired ui.set, WSL moves) saves the hide the same way.
+  // Every store.updateUI write, the renderer's ui:set and paired clients' ui.set included, saves the hide the same way.
   const sanitizedUpdates = normalizeDefaultBranchUiUpdates(
     stripMainOwnedTelemetryMarkerFromUI(updates)
   )

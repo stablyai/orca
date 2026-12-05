@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native'
-import { X } from 'lucide-react-native'
 import { transientToastStylesSheet } from './transient-toast-styles'
 import { toastContent, type ToastContent, type TransientToastAction } from './toast-content'
 import { useMotionState } from '../motion/page-motion'
@@ -9,7 +8,6 @@ import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 const { toastIn, toastOut } = MOTION_ROLES
 
@@ -98,23 +96,7 @@ export function useTransientToast() {
   return { message, action, showToast, showActionToast: show }
 }
 
-type ShownToast = {
-  message: string
-  action: TransientToastAction | null
-  name: string | null
-  /** Undefined for a plain toast; null for a notice answered and kept in its layout. */
-  dismiss: TransientToastAction | null | undefined
-}
-
-function sameToast(a: ShownToast | null, b: ShownToast): boolean {
-  return (
-    a !== null &&
-    a.message === b.message &&
-    a.action === b.action &&
-    a.name === b.name &&
-    a.dismiss === b.dismiss
-  )
-}
+type ShownToast = { message: string; action: TransientToastAction | null }
 
 /**
  * The app's one toast: it rises 8 pt from the bottom as it fades in (250 ms) and fades out in
@@ -135,24 +117,20 @@ export function TransientToast({
   const message = content?.message ?? null
   const action = props.action ?? content?.action ?? null
   const transientToastStyles = useThemedStyles(transientToastStylesSheet)
-  const colors = useMobileColors()
   // The last message stays drawn while it fades out; a new one replaces it at once.
   const [shown, setShown] = useState<ShownToast | null>(null)
   const [phase, setPhase] = useState<'hidden' | 'in' | 'out'>('hidden')
   // Tapping the action is done with the toast: it fades out though its caller still holds it.
   const [dismissed, setDismissed] = useState<ShownToast | null>(null)
-  const incoming: ShownToast | null = message
-    ? { message, action, name: content?.name ?? null, dismiss: content?.dismiss }
-    : null
-  const current = incoming && !sameToast(dismissed, incoming) ? incoming : null
-  if (current && !sameToast(shown, current)) {
-    setShown(current)
+  const current =
+    message && !(dismissed?.message === message && dismissed.action === action) ? message : null
+  if (current && (shown?.message !== current || shown.action !== action)) {
+    setShown({ message: current, action })
   }
   // After a commit, so a toast that's there as the screen mounts still rises in.
-  const up = current !== null
   useLayoutEffect(() => {
-    setPhase((phaseNow) => (up ? 'in' : phaseNow === 'in' ? 'out' : phaseNow))
-  }, [up])
+    setPhase((phaseNow) => (current ? 'in' : phaseNow === 'in' ? 'out' : phaseNow))
+  }, [current])
   useEffect(() => {
     if (phase !== 'out') {
       return undefined
@@ -168,7 +146,7 @@ export function TransientToast({
   )
   const drawn = phase === 'hidden' ? null : shown
   // Only a shown toast with an action takes taps; text alone never covers what's under it.
-  const pointerEvents = phase === 'in' && (drawn?.action || drawn?.dismiss) ? 'box-none' : 'none'
+  const pointerEvents = phase === 'in' && drawn?.action ? 'box-none' : 'none'
   // The live region stays mounted so a screen reader hears the message appear; the page has no announceForAccessibility.
   return (
     <View
@@ -179,56 +157,10 @@ export function TransientToast({
         { bottom: bottomInset + spacing.lg, transform: [{ translateY: -lift }] }
       ]}
     >
-      <MotionView
-        ref={motion.ref}
-        style={[motion.style, drawn?.dismiss !== undefined && transientToastStyles.noticeMotion]}
-        pointerEvents={pointerEvents}
-      >
-        {drawn && drawn.dismiss !== undefined ? (
-          // A notice kept up until answered: one 44 pt line whose targets sit inside it.
-          <View
-            style={[
-              transientToastStyles.toastText,
-              transientToastStyles.notice,
-              !drawn.dismiss && transientToastStyles.noticeAnswered
-            ]}
-          >
-            <ToastMessage text={drawn.message} name={drawn.name} noticeLine />
-            {drawn.action ? (
-              // Show and its Undo are one element, so focus stays on it as the words change.
-              <Pressable
-                key="action"
-                onPress={drawn.action.onPress}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  transientToastStyles.noticeAction,
-                  pressed && transientToastStyles.actionPressed
-                ]}
-              >
-                <Text style={transientToastStyles.action}>{drawn.action.label}</Text>
-              </Pressable>
-            ) : null}
-            {drawn.dismiss ? (
-              <Pressable
-                key="dismiss"
-                onPress={() => {
-                  setDismissed(drawn)
-                  drawn.dismiss?.onPress()
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={drawn.dismiss.label}
-                style={({ pressed }) => [
-                  transientToastStyles.noticeDismiss,
-                  pressed && transientToastStyles.actionPressed
-                ]}
-              >
-                <X size={16} color={colors.textMuted} strokeWidth={2.2} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : drawn?.action ? (
+      <MotionView ref={motion.ref} style={motion.style} pointerEvents={pointerEvents}>
+        {drawn?.action ? (
           <View style={[transientToastStyles.toastText, transientToastStyles.withAction]}>
-            <ToastMessage text={drawn.message} name={drawn.name} />
+            <Text style={transientToastStyles.message}>{drawn.message}</Text>
             <Pressable
               onPress={() => {
                 setDismissed(drawn)
@@ -247,62 +179,6 @@ export function TransientToast({
           <Text style={transientToastStyles.toastText}>{drawn.message}</Text>
         ) : null}
       </MotionView>
-    </View>
-  )
-}
-
-/** The message on one line when it carries a name: the name clips first, the words around it never. */
-function ToastMessage({
-  text,
-  name,
-  noticeLine = false
-}: {
-  text: string
-  name: string | null
-  noticeLine?: boolean
-}) {
-  const styles = useThemedStyles(transientToastStylesSheet)
-  const at = name ? text.indexOf(name) : -1
-  if (!name || at < 0) {
-    return (
-      <Text style={styles.message} numberOfLines={noticeLine ? 1 : undefined}>
-        {text}
-      </Text>
-    )
-  }
-  // A one-line text drops an edge space on the page, so the space between parts is a margin.
-  const before = text.slice(0, at).trimEnd()
-  const after = text.slice(at + name.length)
-  const afterTrimmed = after.trimStart()
-  return (
-    <View style={styles.messageLine} accessible accessibilityLabel={text}>
-      {before ? (
-        <Text
-          style={[
-            styles.message,
-            styles.messageFixed,
-            before.length < at && styles.messageSpaceAfter
-          ]}
-          numberOfLines={1}
-        >
-          {before}
-        </Text>
-      ) : null}
-      <Text style={[styles.message, styles.messageName]} numberOfLines={1} ellipsizeMode="tail">
-        {name}
-      </Text>
-      {afterTrimmed ? (
-        <Text
-          style={[
-            styles.message,
-            styles.messageFixed,
-            afterTrimmed.length < after.length && styles.messageSpaceBefore
-          ]}
-          numberOfLines={1}
-        >
-          {afterTrimmed}
-        </Text>
-      ) : null}
     </View>
   )
 }

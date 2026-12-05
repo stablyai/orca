@@ -38,6 +38,7 @@ export const SIDEBAR_VIEW_UI_FIELDS = [
   'sortBy',
   'projectOrderBy',
   'hideSleepingWorkspaces',
+  // Raw legacy key; nothing reads it here yet. A reader must use resolveHideDefaultBranchWorkspace.
   'hideDefaultBranchWorkspace',
   'alwaysShowDefaultBranchWorkspace',
   'hideAutomationGeneratedWorkspaces',

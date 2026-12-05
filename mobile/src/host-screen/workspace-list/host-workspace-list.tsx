@@ -31,6 +31,7 @@ import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostSectionHeader } from './host-section-header'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { useDefaultBranchNotice } from './default-branch-notice'
+import { DefaultBranchNoticeRow } from './DefaultBranchNoticeRow'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
@@ -316,14 +317,17 @@ export function HostWorkspaceList({
     chatsHidden && connState === 'connected' ? (
       <DesktopLinkPairingBanner onRepair={() => router.push('/pair-scan')} />
     ) : null
-  const listHeader = desktopLinkBanner ? (
-    <>
-      {pageTitle?.element}
-      {desktopLinkBanner}
-    </>
-  ) : (
-    pageTitle?.element
-  )
+  // The default-branch notice sits under the header and scrolls with the list.
+  const listHeader =
+    desktopLinkBanner || defaultBranchNotice ? (
+      <>
+        {pageTitle?.element}
+        {desktopLinkBanner}
+        {defaultBranchNotice ? <DefaultBranchNoticeRow notice={defaultBranchNotice} /> : null}
+      </>
+    ) : (
+      pageTitle?.element
+    )
 
   return (
     <>
@@ -359,12 +363,7 @@ export function HostWorkspaceList({
           contentContainerStyle={[
             styles.list,
             // Before the bar measures, the safe area still keeps the last row off the home indicator.
-            {
-              paddingBottom:
-                Math.max(bottomBarHeight, insets.bottom) +
-                spacing.sm +
-                defaultBranchNotice.listClearance
-            },
+            { paddingBottom: Math.max(bottomBarHeight, insets.bottom) + spacing.sm },
             isWideLayout &&
               !embedded && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
@@ -384,8 +383,7 @@ export function HostWorkspaceList({
         />
       )}
       {bots.sheets}
-      {/* A passing notice takes the one toast; the default-branch notice returns after it. */}
-      <TransientToast message={notice ?? defaultBranchNotice.toast} bottomInset={bottomBarHeight} />
+      <TransientToast message={notice} bottomInset={bottomBarHeight} />
     </>
   )
 }
