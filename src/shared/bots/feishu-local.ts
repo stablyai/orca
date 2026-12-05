@@ -38,6 +38,7 @@ export const FeishuGroupPolicy = lazyZodSchema(() =>
     senders: z
       .array(FeishuOpenId)
       .max(200)
+      .default([])
       .transform((values) => [...new Set(values)])
   })
 )

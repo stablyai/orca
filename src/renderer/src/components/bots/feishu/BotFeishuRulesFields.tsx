@@ -48,14 +48,14 @@ export function BotFeishuRulesFields({
         <p className="text-xs text-muted-foreground">
           {t(
             'bots.feishu.dmAllowlistHelp',
-            'The owner is always allowed. Add other open IDs that may direct-message this bot, one per line. People on this list can use the bot like its owner; what they can do depends on the bot’s permission mode, so only add people you trust.'
+            'The owner is always allowed. Add other open IDs that may direct-message this bot, one per line. Trusted members use the bot’s normal tools and permissions; owner-only actions remain limited to your DM.'
           )}
         </p>
       </div>
       {showGroup ? (
         <details className="text-sm" open>
           <summary className="cursor-pointer font-medium">
-            {t('bots.feishu.groupSettings', 'Group chats (optional)')}
+            {t('bots.feishu.groupSettings', 'Group chats')}
           </summary>
           <div className="mt-3 grid gap-3">
             <div className="grid gap-1.5">
@@ -78,7 +78,7 @@ export function BotFeishuRulesFields({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="feishu-group-senders">
-                {t('bots.feishu.groupSenders', 'Group sender open IDs (optional)')}
+                {t('bots.feishu.groupSenders', 'Trusted group sender open IDs')}
               </Label>
               <Textarea
                 id="feishu-group-senders"
@@ -98,14 +98,28 @@ export function BotFeishuRulesFields({
             <p id="feishu-group-help" className="text-xs text-muted-foreground">
               {t(
                 'bots.feishu.groupHelp',
-                'The bot answers group messages only when someone @mentions it in one of these groups. Leave the sender list empty to allow every group member, or list the open IDs that may use the bot.'
+                'Group access takes two steps: allow each group chat ID, then add the open IDs that may @mention the bot there. An empty sender list means nobody is trusted in any allowed group. Trusted senders use the bot’s normal tools and permissions.'
+              )}
+            </p>
+            {groupChatIds.trim() && !groupSenders.trim() ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {t(
+                  'bots.feishu.groupNoSenders',
+                  'This group is allowed, but no sender is trusted yet. Allow at least one sender above; until then, the bot will not respond in this group.'
+                )}
+              </p>
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'bots.feishu.groupRepliesVisible',
+                'Everyone in a group can see the bot’s replies to that group.'
               )}
             </p>
             {groupInvalid ? (
               <p role="alert" className="text-xs text-destructive">
                 {t(
                   'bots.feishu.groupInvalid',
-                  'Add at least one group chat ID (oc_…). Group sender open IDs are optional (ou_…).'
+                  'Add at least one group chat ID (oc_…). A group with no trusted senders will not respond.'
                 )}
               </p>
             ) : null}

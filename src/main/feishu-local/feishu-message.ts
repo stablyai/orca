@@ -120,10 +120,7 @@ export function readFeishuGroupMessage(
   }
   const { mentions, root_id, thread_id, content, ...original } = data.message
   const sender = data.sender.sender_id.open_id
-  if (
-    !policy?.chatIds.includes(original.chat_id) ||
-    (policy.senders.length > 0 && !policy.senders.includes(sender))
-  ) {
+  if (!policy?.chatIds.includes(original.chat_id) || !policy.senders.includes(sender)) {
     return null
   }
   const keys = new Set(
@@ -173,7 +170,7 @@ export function readFeishuGroupRefusal(
   if (!policy?.chatIds.includes(data.message.chat_id)) {
     return { refusal: { kind: 'group', id: data.message.chat_id } }
   }
-  if (policy.senders.length > 0 && !policy.senders.includes(sender)) {
+  if (!policy.senders.includes(sender)) {
     return { refusal: { kind: 'group-sender', id: sender } }
   }
   return null
