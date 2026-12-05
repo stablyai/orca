@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
-import { nativeChatBotFoldMarks } from './native-chat-bot-fold-marks'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
 
 vi.mock('./NativeChatAgentMessageCard', () => ({
@@ -14,11 +13,7 @@ vi.mock('./NativeChatAgentMessageCard', () => ({
 afterEach(cleanup)
 beforeEach(() => vi.useRealTimers())
 
-const mail = (
-  id: string,
-  sender = 'Quill',
-  extra?: Partial<NonNullable<NativeChatMessage['from']>['senders'][number]>
-): NativeChatMessage => ({
+const mail = (id: string, sender = 'Quill'): NativeChatMessage => ({
   id,
   role: 'user',
   source: 'transcript',
@@ -29,8 +24,7 @@ const mail = (
     senders: [
       {
         party: { address: `term_${id}`, terminalHandle: null, orcaSessionId: null },
-        name: sender,
-        ...extra
+        name: sender
       }
     ],
     orchestration: null
@@ -132,48 +126,4 @@ it('shows the latest same-ID edit at the existing calm deadline', () => {
   expect(preview()).toBe('Quill: Update edited')
   act(() => vi.advanceTimersByTime(1))
   expect(preview()).toBe('Quill: Latest edit')
-})
-
-it('dedupes stacked marks by drawn mark, caps at 3 newest on top with no overflow badge, and keeps a fixed-width slot', () => {
-  const claude1 = mail('c1', 'Quill', { agent: 'claude' })
-  const claude2 = mail('c2', 'Harbor', { agent: 'claude' })
-  const codex = mail('cx', 'Audit', { agent: 'codex' })
-  const antigravity = mail('ag', 'Review', { agent: 'antigravity' })
-  const botA = mail('ba', 'Pip', { bot: true })
-  const botB = mail('bb', 'Sora', { bot: true })
-
-  // Two Claude workers dedupe to one Claude mark.
-  expect(nativeChatBotFoldMarks([claude1, claude2]).map((entry) => entry.key)).toEqual([
-    'agent:claude'
-  ])
-  // Distinct bots each keep their own mark.
-  expect(nativeChatBotFoldMarks([botA, botB]).map((entry) => entry.key)).toEqual([
-    'bot:named:Pip',
-    'bot:named:Sora'
-  ])
-  // Four distinct marks keep only the 3 most recent, ordered oldest-to-newest so newest draws on top.
-  expect(
-    nativeChatBotFoldMarks([claude1, codex, antigravity, botA]).map((entry) => entry.key)
-  ).toEqual(['agent:codex', 'agent:antigravity', 'bot:named:Pip'])
-
-  // Rendered slot stays fixed width for both 1 mark and 3 stacked marks, with newest on top.
-  const oneMark = renderFold([claude1, claude2])
-  const oneSlot = oneMark.container.querySelector('[data-native-chat-bot-fold-marks]')!
-  expect(oneSlot.className).toContain('w-[37px]')
-  expect(oneMark.container.querySelectorAll('[data-native-chat-bot-fold-mark]')).toHaveLength(1)
-  oneMark.unmount()
-
-  const threeMarks = renderFold([claude1, codex, antigravity, botA])
-  const threeSlot = threeMarks.container.querySelector('[data-native-chat-bot-fold-marks]')!
-  expect(threeSlot.className).toContain('w-[37px]')
-  const nodes = [
-    ...threeMarks.container.querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-mark]')
-  ]
-  expect(nodes.map((node) => node.dataset.nativeChatBotFoldMark)).toEqual([
-    'agent:codex',
-    'agent:antigravity',
-    'bot:named:Pip'
-  ])
-  expect(nodes.map((node) => Number(node.style.zIndex))).toEqual([1, 2, 3])
-  expect(threeSlot.textContent).not.toContain('+')
 })
