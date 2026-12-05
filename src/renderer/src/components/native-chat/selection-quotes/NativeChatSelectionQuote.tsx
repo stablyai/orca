@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { useRef, type RefObject } from 'react'
 import { useAppStore } from '../../../store/index'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import {
@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from './native-chat-transcript-selection'
 import { SelectionAddToChatPopover } from './SelectionAddToChatPopover'
+import { quoteSourceMessageId, rememberNativeChatQuoteSource } from './native-chat-quote-sources'
 
 function copyTranscriptSelectionOnSelect(root: HTMLElement): void {
   if (!useAppStore.getState().settings?.terminalClipboardOnSelect) {
@@ -41,15 +42,24 @@ export function NativeChatSelectionQuote({
   composerRef: RefObject<NativeChatQuoteTarget | null>
   enabled: boolean
 }): React.JSX.Element {
+  // The message of the selection the popover offers, for the sent quote's way back.
+  const offeredSource = useRef<string | null>(null)
   return (
     <SelectionAddToChatPopover
       rootRef={rootRef}
       enabled={enabled}
-      readQuotable={(root) =>
-        composerRef.current?.acceptsText() ? readNativeChatQuotableSelection(root) : null
-      }
+      readQuotable={(root) => {
+        const quotable = composerRef.current?.acceptsText()
+          ? readNativeChatQuotableSelection(root)
+          : null
+        offeredSource.current = quotable ? quoteSourceMessageId(quotable.range) : null
+        return quotable
+      }}
       onSelectionSettled={copyTranscriptSelectionOnSelect}
-      onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
+      onAdd={(text) => {
+        rememberNativeChatQuoteSource(text, offeredSource.current)
+        composerRef.current?.appendText(formatNativeChatQuote(text))
+      }}
     />
   )
 }

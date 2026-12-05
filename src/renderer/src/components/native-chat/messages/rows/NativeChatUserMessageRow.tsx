@@ -18,6 +18,7 @@ import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatReplyAction } from '../actions/NativeChatReplyAction'
 import { NativeChatReplyQuoteChip } from '../../composer/reply/NativeChatReplyQuoteChip'
 import { nativeChatReplyQuoteOf } from '../../composer/reply/native-chat-reply-quote'
+import { NativeChatSentQuoteSources } from '../../selection-quotes/NativeChatSentQuoteSources'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
@@ -172,6 +173,7 @@ export function NativeChatUserMessageRow({
                 enablePreview={runtimeContext !== undefined}
               />
               {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+              <NativeChatSentQuoteSources markdown={shownMarkdown} />
               <NativeChatUserMessageBody
                 messageId={message.id}
                 markdown={shownMarkdown}
