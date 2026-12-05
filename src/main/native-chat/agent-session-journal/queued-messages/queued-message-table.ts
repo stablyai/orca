@@ -3,13 +3,19 @@ import type { AgentJournalCursor } from '../../../../shared/agent-session/journa
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 // Derive cards from journal rows; read the legacy table only for import. Handoff outcomes return
 // refusals, requeue proven non-delivery, and spend uncertain or accepted sends.
 
 export type QueuedMessageState = 'waiting' | 'dispatched' | 'returned' | 'withdrawn'
 
+/** Pre-switch queued cards require explicit Send on the new harness; publish as a plain hold. */
+export const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
+
 /** Per-card conversion hold; unknown reasons remain held, retired reasons derive from queue pauses. */
-export type QueuedMessageHoldReason = typeof QUEUED_MESSAGE_PAUSED_SEND_FAILED
+export type QueuedMessageHoldReason =
+  | typeof QUEUED_MESSAGE_PAUSED_SEND_FAILED
+  | typeof QUEUED_MESSAGE_HELD_PROVIDER_SWITCH
 
 /** Edited legacy uncertain deliveries require explicit Send; publish as a plain hold. */
 export const QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED = 'delivery_unconfirmed'
@@ -37,6 +43,7 @@ export type QueuedMessageRow = {
    *  it. Null on cards from builds before it was recorded, which read as queued before any Stop. */
   queuedAt: AgentJournalCursor | null
   options?: AgentSessionExecutionOptions
+  targetSelection?: StructuredAgentSessionTargetSelection
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

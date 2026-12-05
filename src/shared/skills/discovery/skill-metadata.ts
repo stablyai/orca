@@ -5,11 +5,11 @@ type FrontmatterValue = string | string[]
 
 function stripQuotePair(value: string): string {
   const trimmed = value.trim()
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1)
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replace(/\\(["\\])/g, '$1')
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'")
   }
   return trimmed
 }
@@ -61,8 +61,22 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
       continue
     }
 
-    data[key] = stripQuotePair(value)
+    const isPlainScalar = !/^["']/.test(value)
+    const folded = [value]
     index += 1
+    // YAML folds a scalar's more-indented continuation lines into one space-joined value;
+    // a plain scalar ends at an inline ' #' comment.
+    while (index < lines.length && /^\s+[^\s#]/.test(lines[index])) {
+      const continuation = lines[index].trim()
+      index += 1
+      const commentStart = isPlainScalar ? continuation.search(/\s#/) : -1
+      if (commentStart !== -1) {
+        folded.push(continuation.slice(0, commentStart))
+        break
+      }
+      folded.push(continuation)
+    }
+    data[key] = stripQuotePair(folded.join(' '))
   }
   return data
 }

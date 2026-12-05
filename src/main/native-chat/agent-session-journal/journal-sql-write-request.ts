@@ -4,11 +4,18 @@ import type { JournalSqlCommand } from './journal-sql-command'
 import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 import { applyJournalWriterEffect } from './journal-writer-effects'
+import type { JournalLegacyCustody } from './database/journal-legacy-custody'
 
 export type JournalSqlWriteRequest = {
   id: number
   urgent?: true
-  command: Exclude<JournalSqlRequest['command'], { type: 'close' } | { type: 'promote' }>
+  command: Exclude<
+    JournalSqlRequest['command'],
+    | { type: 'close' }
+    | { type: 'promote' }
+    | { type: 'stored-output-writes' }
+    | { type: 'text-tail-writes' }
+  >
 }
 export type JournalSqlCommitResponse = Extract<
   JournalSqlResponse,
@@ -20,6 +27,7 @@ export type JournalSqlWriteContext = {
   executor: JournalSqlCommand
   forks: JournalForkStages
   stateDirectory: string
+  legacyCustody: JournalLegacyCustody | undefined
   /** Whether the destination a durable retirement save names is still the open database. */
   destinationCurrent: (
     operation: Extract<
@@ -29,14 +37,14 @@ export type JournalSqlWriteContext = {
   ) => boolean
 }
 
-/** One request inside the writer's open transaction; its fork changes roll back with it. */
+/** A writer request's fork changes roll back with its savepoint. */
 export async function applyJournalSqlWriteRequest(
   context: JournalSqlWriteContext,
   request: JournalSqlWriteRequest
 ): Promise<JournalSqlCommitResponse> {
   const { database, executor, forks, stateDirectory } = context
   const { command, id } = request
-  const checkpoint = forks.checkpoint()
+  const checkpoint = journalSqlLeavesForksAlone(request) ? undefined : forks.checkpoint()
   try {
     if (command.type === 'maintenance') {
       if (
@@ -64,13 +72,32 @@ export async function applyJournalSqlWriteRequest(
           type: 'effects',
           id,
           results: command.effects.map((effect) =>
-            applyJournalWriterEffect(database, stateDirectory, effect)
+            applyJournalWriterEffect(database, stateDirectory, effect, [], context.legacyCustody)
           )
         }
   } catch (error) {
-    forks.rollback(checkpoint)
+    if (checkpoint) {
+      forks.rollback(checkpoint)
+    }
     throw error
   }
+}
+
+/** Sweep reads never touch fork stages, so take no fork snapshot. */
+export function journalSqlLeavesForksAlone(request: Pick<JournalSqlRequest, 'command'>): boolean {
+  const { command } = request
+  return (
+    command.type === 'effects' &&
+    command.effects.length > 0 &&
+    command.effects.every(
+      (effect) =>
+        effect.kind === 'sweep' &&
+        (effect.operation.kind === 'legacy-custody-gate' ||
+          effect.operation.kind === 'legacy-custody-end' ||
+          effect.operation.kind === 'resume' ||
+          (effect.operation.kind === 'candidate' && !effect.operation.mark))
+    )
+  )
 }
 
 /** A durable retirement save or a fork install raises the whole transaction's sync level. */

@@ -23,7 +23,9 @@ import type { StructuredAgentRuntimeMetadata } from '../installation/structured-
 import { recaptureHostShellEnvironment } from '../environment/structured-agent-shell-environment'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
+import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 export type StructuredAgentAvailabilityReader = (
   agents: readonly AgentSessionAgentAvailability[]
@@ -86,7 +88,8 @@ async function observeHostAgent(
 /** Resolve chat program without spawn; bare names miss unless relative PATH entries require workspace resolution. */
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
-  runtime: HealthRuntime
+  runtime: HealthRuntime,
+  cachedOnly = false
 ): Promise<NonNullable<AgentSessionAgentAvailability['chatProgram']>> {
   if (!chatProgram) {
     return 'unknown'
@@ -95,8 +98,8 @@ async function observeChatProgram(
   let settings: LaunchEnvironmentSettings
   try {
     settings = runtime.requireStore().getSettings()
-    shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
-    const { command, env } = chatProgram.resolve(shellEnv, settings)
+    shellEnv = await resolveHostStructuredAgentLaunchEnvironment(agent, settings, cachedOnly)
+    const { command, env } = await chatProgram.resolve(shellEnv, settings)
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
       return 'available'
@@ -137,6 +140,15 @@ export async function structuredAgentChatProgramNeedsInstall(
   )
 }
 
+/** One-shot single-agent check without spawning or starting the shared availability monitor. */
+export async function structuredAgentChatProgramInstalled(
+  agent: string,
+  runtime: HealthRuntime
+): Promise<boolean> {
+  const metadata = structuredAgentRuntimeMetadata(agent)
+  return metadata ? chatProgramInstalled(await observeChatProgram(metadata, runtime, true)) : false
+}
+
 /** Refresh shell facts on install, settings or agent Refresh; retain health without readers for immediate later subscription. */
 export function installStructuredAgentAvailability(
   store: Pick<RuntimeStore, 'onSettingsChanged'> | null,
@@ -151,12 +163,14 @@ export function installStructuredAgentAvailability(
     void (capture ? recaptureHostShellEnvironment() : Promise.resolve())
       .catch(() => undefined)
       .then(() =>
-        Promise.all(
-          STRUCTURED_AGENT_RUNTIME_METADATA.map(
-            async (agent): Promise<AgentSessionAgentAvailability> => ({
-              ...(await observeHostAgent(agent, runtime)),
-              chatProgram: await observeChatProgram(agent, runtime)
-            })
+        withCliCommandLookupPass(() =>
+          Promise.all(
+            STRUCTURED_AGENT_RUNTIME_METADATA.map(
+              async (agent): Promise<AgentSessionAgentAvailability> => ({
+                ...(await observeHostAgent(agent, runtime)),
+                chatProgram: await observeChatProgram(agent, runtime)
+              })
+            )
           )
         )
       )

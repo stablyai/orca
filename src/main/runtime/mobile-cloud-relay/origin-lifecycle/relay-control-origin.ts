@@ -61,6 +61,8 @@ export class RelayControlOrigin {
       relayHostId: options.relayHostId,
       generation: 0,
       createSocket: options.createDataSocket,
+      prepareEarlyE2EE: (transport, metadata, e2eeHelloJson) =>
+        options.mobileSocketWiring.prepareEarlyRelayE2EE(transport, metadata, e2eeHelloJson),
       onConnectionClosed: (connectionId) => options.onConnectionReleased(connectionId, this),
       onDataDialSettled: (connectionId, openedAfterMs, attached) => {
         // Closing terminates sockets mid-dial; that is not evidence about the path.

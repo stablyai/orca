@@ -19,7 +19,10 @@ import type {
   DispatchContextRow,
   MessageType
 } from '../../../../orchestration/db/orchestration-records'
-import type { WorkerTerminalResourceRow } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import {
+  workerKeepOpenReason,
+  type WorkerTerminalResourceRow
+} from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { RpcContext } from '../../../core'
 import { startWorker } from '../worker/worker-start-method'
 import {
@@ -50,8 +53,9 @@ export type FollowUpContext = Pick<
 export function planWorkerFollowUp(
   db: OrchestrationDb,
   dispatchId: string,
-  type: MessageType
+  params: { type?: MessageType; interrupt?: boolean } | MessageType = 'status'
 ): WorkerFollowUpPlan | undefined {
+  const type = typeof params === 'string' ? params : (params.type ?? 'status')
   return planSemanticWorkerFollowUp(
     dispatchId,
     db.getDispatchContextById(dispatchId),
@@ -164,6 +168,8 @@ export async function startWorkerFollowUp(args: {
   takesMailOf?: string
   /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
   forItem?: string
+  /** `send --for <message id>`: the question this follow-up is started to answer. */
+  forQuestion?: string
 }): Promise<WorkerFollowUpOutcome> {
   const { ctx, db } = args
   const { latest, resource } = args.plan
@@ -185,7 +191,8 @@ export async function startWorkerFollowUp(args: {
         taskTitle: subject,
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
-          : {})
+          : {}),
+        ...(args.forQuestion !== undefined ? { forQuestion: args.forQuestion } : {})
       },
       // The send's own receipt is already pending; the follow-up only names what it accepted.
       { ...ctx, orchestrationMutation: undefined },
@@ -238,6 +245,12 @@ export async function startWorkerFollowUp(args: {
     !freshInstead
   ) {
     carryWorkerResumeSession(db, started.dispatchId, resource)
+    // Keep open belongs to the conversation, not its closed terminal. Read the snapshot taken before
+    // placement, because closing the leftover shell clears it on the live row.
+    const keptOpen = workerKeepOpenReason(resource)
+    if (keptOpen) {
+      db.retainWorkerTerminalResource(started.dispatchId, keptOpen)
+    }
   }
   return { kind: 'started', receipt: started }
 }

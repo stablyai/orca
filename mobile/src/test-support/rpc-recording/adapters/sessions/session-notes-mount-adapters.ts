@@ -1,4 +1,5 @@
 import type * as UseMobileSessionMarkdownActionsModule from '../../../../files/session-documents/use-mobile-session-markdown-actions'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import type * as UseQuickCommandsModule from '../../../../terminal/quick-commands/use-quick-commands'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'
@@ -49,7 +50,8 @@ export function sessionNotesMountAdapters(
             setLeaveDrafts: () => {},
             markdownSaveSeqRef: { current: new Map() },
             markdownSaveInFlightRef: { current: new Set() },
-            showToast: (message: string) => effect('toast', { message }),
+            showToast: (toast: string | ToastContent) =>
+              effect('toast', { message: toastContent(toast).message }),
             readMarkdownTab: () => {
               effect('read-markdown-tab', {})
               return Promise.resolve()
