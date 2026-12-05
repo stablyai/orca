@@ -1,47 +1,95 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AppState } from '@/store/types'
+// @vitest-environment happy-dom
 
-const runtime = vi.hoisted((): { context: 'wsl' | 'host' } => ({ context: 'wsl' }))
-// The workspace's own runtime; switching it is what the test does.
-vi.mock('@/runtime/hosts/preflight/local-preflight-context', () => ({
-  getLocalAgentPreflightContext: () => runtime.context
-}))
-vi.mock('@/runtime/hosts/preflight/local-preflight-context-key', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  localAgentInventoryContextKey: (context: string) => `ctx:${context}`
-}))
+import { renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { useAppStore } from '@/store'
+import { TEST_REPO } from '@/store/repos/repo.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import {
   AGENT_DETECTION_LOCAL_TARGET_KEY,
-  parseAgentDetectionTargetKey,
-  withLocalDetectionContext
+  useAgentDetectionTargetForWorktree
 } from './useAgentDetectionTarget'
-import { readDetectedAgentsForTarget } from './agent-detection-target-inventory'
+import {
+  readDetectedAgentsForTarget,
+  readDetectedAgentsForWorktree
+} from './agent-detection-target-inventory'
 
-beforeEach(() => {
-  runtime.context = 'wsl'
+const platform = vi.hoisted((): { value: NodeJS.Platform } => ({ value: 'win32' }))
+vi.mock('@/app-shell/platform/renderer-app-platform', () => ({
+  getRendererAppPlatform: () => platform.value
+}))
+
+const WSL_WORKTREE = makeWorktree({
+  id: `${TEST_REPO.id}::wsl`,
+  repoId: TEST_REPO.id,
+  path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo'
 })
-afterEach(() => {
-  vi.restoreAllMocks()
+const HOST_WORKTREE = makeWorktree({
+  id: `${TEST_REPO.id}::host`,
+  repoId: TEST_REPO.id,
+  path: 'C:\\repo'
 })
 
-// The shared list holds whichever local context detected last; a WSL workspace must not show it.
-it("reads the workspace runtime's own agent list, not the last one any context wrote", () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked helpers read nothing else from state.
-  const state = {
-    detectedAgentIds: ['claude'],
-    localDetectedAgentIdsByContext: { 'ctx:wsl': ['codex'], 'ctx:host': ['claude'] },
-    remoteDetectedAgentIds: {},
-    runtimeDetectedAgentIds: {}
-  } as unknown as AppState
-  const read = () =>
-    readDetectedAgentsForTarget(
-      state,
-      parseAgentDetectionTargetKey(
-        withLocalDetectionContext(AGENT_DETECTION_LOCAL_TARGET_KEY, state, 'repo::C:/w')
-      )!
-    )
+function contextKeyFor(worktreeId: string): string {
+  return localAgentInventoryContextKey(
+    getLocalAgentPreflightContext(useAppStore.getState(), 'win32', {}, worktreeId)
+  )
+}
 
-  expect(read()).toEqual(['codex'])
-  runtime.context = 'host'
-  expect(read()).toEqual(['claude'])
+function seed(sharedList: 'host' | 'wsl'): void {
+  useAppStore.setState({
+    repos: [TEST_REPO],
+    worktreesByRepo: { [TEST_REPO.id]: [WSL_WORKTREE, HOST_WORKTREE] },
+    settings: getDefaultSettings('/synthetic'),
+    activeWorktreeId: HOST_WORKTREE.id
+  })
+  const wslKey = contextKeyFor(WSL_WORKTREE.id)
+  expect(wslKey).not.toBe(contextKeyFor(HOST_WORKTREE.id))
+  useAppStore.setState({
+    // The shared list holds whichever local context detected last.
+    detectedAgentIds: sharedList === 'host' ? ['claude'] : ['codex'],
+    localDetectedAgentIdsByContext: { host: ['claude'], [wslKey]: ['codex'] }
+  })
+}
+
+function readThroughHook(worktreeId: string) {
+  const { result } = renderHook(() => useAgentDetectionTargetForWorktree(worktreeId))
+  return readDetectedAgentsForTarget(useAppStore.getState(), result.current!)
+}
+
+describe('local agent detection by runtime context', () => {
+  beforeEach(() => {
+    platform.value = 'win32'
+  })
+
+  it('a WSL-runtime workspace reads its own list after a Windows probe wrote the shared one', () => {
+    seed('host')
+    expect(readThroughHook(WSL_WORKTREE.id)).toEqual(['codex'])
+    expect(readDetectedAgentsForWorktree(useAppStore.getState(), WSL_WORKTREE.id)).toEqual([
+      'codex'
+    ])
+  })
+
+  it('a Windows-host workspace reads its own list after a WSL probe wrote the shared one', () => {
+    seed('wsl')
+    expect(readThroughHook(HOST_WORKTREE.id)).toEqual(['claude'])
+    expect(readDetectedAgentsForWorktree(useAppStore.getState(), HOST_WORKTREE.id)).toEqual([
+      'claude'
+    ])
+  })
+
+  it('keeps the bare local target when every local probe ran on the native host', () => {
+    seed('host')
+    useAppStore.setState({ localDetectedAgentIdsByContext: { host: ['claude'] } })
+    expect(
+      renderHook(() => useAgentDetectionTargetForWorktree(HOST_WORKTREE.id)).result.current
+    ).toEqual({ kind: 'local' })
+    platform.value = 'darwin'
+    expect(
+      renderHook(() => useAgentDetectionTargetForWorktree(WSL_WORKTREE.id)).result.current
+    ).toEqual({ kind: AGENT_DETECTION_LOCAL_TARGET_KEY })
+  })
 })

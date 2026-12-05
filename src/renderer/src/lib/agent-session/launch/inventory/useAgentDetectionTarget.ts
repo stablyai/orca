@@ -9,8 +9,7 @@ import { parseExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { AgentDetectionTarget } from './useDetectedAgents'
 import type { AppState } from '@/store/types'
-import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { getLocalDetectionContextKey } from './local-detection-context-key'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 
 export const AGENT_DETECTION_LOCAL_TARGET_KEY = 'local'
@@ -109,8 +108,7 @@ export function parseAgentDetectionTargetKey(
 
 /**
  * The target key with a local workspace's own runtime context: a WSL-runtime and a native
- * workspace both resolve to `local`, and the shared list without a context holds whichever
- * context detected last, so a runtime switch could show the other runtime's agents.
+ * workspace both resolve to `local`, and the shared list holds whichever context detected last.
  */
 export function getContextualAgentDetectionTargetKeyForWorktree(
   state: AppState,
@@ -132,16 +130,16 @@ export function withLocalDetectionContext(
   if (key !== AGENT_DETECTION_LOCAL_TARGET_KEY || worktreeId === null) {
     return key
   }
-  // The same key ensureDetectedAgents(worktreeId) stores this workspace's enabled list under.
-  const contextKey = localAgentInventoryContextKey(
-    getLocalAgentPreflightContext(state, undefined, undefined, worktreeId)
-  )
-  return `${AGENT_DETECTION_LOCAL_TARGET_KEY}:${encodeURIComponent(worktreeId)}:${encodeURIComponent(contextKey)}`
+  const contextKey = getLocalDetectionContextKey(state, worktreeId)
+  return contextKey === null
+    ? key
+    : `${AGENT_DETECTION_LOCAL_TARGET_KEY}:${encodeURIComponent(worktreeId)}:${encodeURIComponent(contextKey)}`
 }
 
 export function useAgentDetectionTargetForWorktree(
   worktreeId: string | null
 ): AgentDetectionTarget | undefined {
+  // A primitive key: the menu re-renders only when the workspace's target or context changes.
   const key = useAppStateValue((s) =>
     getContextualAgentDetectionTargetKeyForWorktree(s, worktreeId)
   )
