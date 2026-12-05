@@ -4,7 +4,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
+  realpath,
   renameSync,
   rmSync,
   statSync,
@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import {
-  acquireOrcadInstanceLock,
+  acquireOrcadInstanceLock as acquire,
   ORCAD_LOCK_FILE_NAME,
   type OrcadInstanceLockHooks
 } from './orcad-instance-lock'
@@ -48,6 +48,13 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 const roots: string[] = []
+const locks: ReturnType<typeof acquire>[] = []
+
+function acquireOrcadInstanceLock(...args: Parameters<typeof acquire>): ReturnType<typeof acquire> {
+  const lock = acquire(...args)
+  locks.push(lock)
+  return lock
+}
 
 function makeRoot(): string {
   const root = mkdtempSync(join(tmpdir(), 'orcad-lock-'))
@@ -84,6 +91,9 @@ function persistedRecord(overrides: Partial<OrcadLockRecord> = {}): OrcadLockRec
 afterEach(() => {
   afterLockRename.next = null
   afterLockRename.failNext = false
+  for (const lock of locks.splice(0).toReversed()) {
+    lock.release()
+  }
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -310,10 +320,10 @@ describe('acquireOrcadInstanceLock', () => {
 })
 
 describe('instance lock heartbeat', () => {
-  function withHeartbeat(run: () => void): void {
+  async function withHeartbeat(run: () => void | Promise<void>): Promise<void> {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     try {
-      run()
+      await run()
     } finally {
       vi.useRealTimers()
     }
@@ -348,26 +358,61 @@ describe('instance lock heartbeat', () => {
       successor.release()
     }))
 
-  it('binds a directory alias when native realpath fails', () => {
+  it('binds a directory alias when native realpath fails', async () => {
     const parent = makeRoot()
     const root = join(parent, 'profile')
     const alias = join(parent, 'alias')
-    const native = vi.spyOn(realpathSync, 'native').mockImplementation(() => {
+    const native = vi.spyOn(realpath, 'native').mockImplementation(() => {
       throw new Error('native realpath unavailable')
     })
     let lock: ReturnType<typeof acquireOrcadInstanceLock> | undefined
     try {
       lock = acquireOrcadInstanceLock(root, hooks())
       symlinkSync(root, alias, 'junction')
-      expect(findOrcadProfileLock(alias)?.ownsProfile()).toBe(true)
+      expect((await findOrcadProfileLock(alias))?.ownsProfile()).toBe(true)
     } finally {
       lock?.release()
       native.mockRestore()
     }
   })
 
+  it('does not bind a delayed lookup to the next acquisition', async () => {
+    const root = makeRoot()
+    const directory = join(root, 'state')
+    mkdirSync(directory)
+    const lock = acquireOrcadInstanceLock(root, hooks())
+    const native = realpath.native
+    const ready = Promise.withResolvers<void>()
+    const resolving = vi.spyOn(realpath, 'native').mockImplementation((...args) => {
+      if (args[0] === directory) {
+        void ready.promise.then(() => native(...args))
+      } else {
+        native(...args)
+      }
+    })
+    let successor: ReturnType<typeof acquireOrcadInstanceLock> | undefined
+    try {
+      const staleLookup = findOrcadProfileLock(directory)
+      lock.release()
+      successor = acquireOrcadInstanceLock(root, hooks())
+      ready.resolve()
+      const stale = await staleLookup
+      const revoked = new Int32Array(new SharedArrayBuffer(4))
+      revoked[0] = 1
+      stale?.onEnd(revoked, () => {})
+      expect(stale?.ownsProfile()).toBe(false)
+      expect(Atomics.load(revoked, 0)).toBe(0)
+      expect((await findOrcadProfileLock(directory))?.ownsProfile()).toBe(true)
+    } finally {
+      ready.resolve()
+      resolving.mockRestore()
+      lock.release()
+      successor?.release()
+    }
+  })
+
   it('revokes the bound profile generation even with another containing lock', () =>
-    withHeartbeat(() => {
+    withHeartbeat(async () => {
       const parent = makeRoot()
       const root = join(parent, 'profile')
       const directory = join(root, '..journal')
@@ -379,7 +424,7 @@ describe('instance lock heartbeat', () => {
         hooks({ scope: 'service' })
       )
       mkdirSync(directory)
-      const held = findOrcadProfileLock(directory)!
+      const held = (await findOrcadProfileLock(directory))!
       const permit = new Int32Array(new SharedArrayBuffer(4))
       permit[0] = 1
       const stop = vi.fn(() => expect(Atomics.load(permit, 0)).toBe(0))
@@ -400,7 +445,7 @@ describe('instance lock heartbeat', () => {
       let successor: ReturnType<typeof acquireOrcadInstanceLock> | undefined
       try {
         expect(held.ownsProfile()).toBe(true)
-        expect(findOrcadProfileLock(join(root, 'backend-service'))).toBe(held)
+        expect(await findOrcadProfileLock(join(root, 'backend-service'))).toBe(held)
         writeFileSync(
           service.path,
           JSON.stringify({ ...service.record, nonce: 'service-successor' })
@@ -415,7 +460,7 @@ describe('instance lock heartbeat', () => {
         expect(last).toHaveBeenCalledOnce()
         expect(onExclusivityLost).toHaveBeenCalledOnce()
         expect(removed).not.toHaveBeenCalled()
-        expect(findOrcadProfileLock(parent)?.ownsProfile()).toBe(true)
+        expect((await findOrcadProfileLock(parent))?.ownsProfile()).toBe(true)
         const late = vi.fn()
         disposed[0] = 1
         held.onEnd(disposed, late)
@@ -426,8 +471,9 @@ describe('instance lock heartbeat', () => {
         lock.release()
         const fresh = new Int32Array(new SharedArrayBuffer(4))
         fresh[0] = 1
-        findOrcadProfileLock(directory)?.onEnd(fresh, () => {})
-        expect(findOrcadProfileLock(directory)?.ownsProfile()).toBe(true)
+        const freshOwner = await findOrcadProfileLock(directory)
+        freshOwner?.onEnd(fresh, () => {})
+        expect(freshOwner?.ownsProfile()).toBe(true)
         expect(Atomics.load(fresh, 0)).toBe(1)
         expect(Atomics.load(permit, 0)).toBe(0)
         successor.release()

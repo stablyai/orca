@@ -1,6 +1,7 @@
 // Holding the lock means re-proving it on every heartbeat, not only at acquisition.
-import { dirname } from 'node:path'
-import { realpathSync, statSync, unlinkSync, utimesSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { realpath, statSync, unlinkSync, utimesSync } from 'node:fs'
+import { promisify } from 'node:util'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { startOrcadLockHeartbeat } from './orcad-lock-clone-machine'
 import { readBoundedLockFile } from './orcad-instance-lock-reclaim'
@@ -21,6 +22,7 @@ export type OrcadInstanceLock = {
 }
 
 type OrcadProfileLock = {
+  root: Promise<string | undefined>
   ownsProfile(): boolean
   onEnd(permit: Int32Array, stop: () => void): () => void
   confirmLoss(holder: OrcadLockRecord): void
@@ -28,32 +30,43 @@ type OrcadProfileLock = {
 
 const ownedProfileLocks = new Map<string, OrcadProfileLock>()
 
-function canonicalDirectory(directory: string): string | undefined {
+async function canonicalDirectory(directory: string): Promise<string | undefined> {
   try {
-    return realpathSync.native(directory)
+    return await promisify(realpath.native)(directory)
   } catch {
     try {
-      return realpathSync(directory)
+      return await promisify(realpath)(directory)
     } catch {
       return undefined
     }
   }
 }
 
-export function findOrcadProfileLock(
+export async function findOrcadProfileLock(
   directory: string
-): Pick<OrcadProfileLock, 'ownsProfile' | 'onEnd'> | undefined {
+): Promise<Pick<OrcadProfileLock, 'ownsProfile' | 'onEnd'> | undefined> {
   if (ownedProfileLocks.size === 0) {
     return undefined
   }
-  const canonical = canonicalDirectory(directory)
+  // Capture the acquisitions before yielding so an old lookup cannot bind to a successor.
+  const candidates = [...ownedProfileLocks.values()]
+  const canonical = await canonicalDirectory(directory)
+  if (!canonical) {
+    return undefined
+  }
   let closest = ''
-  for (const root of ownedProfileLocks.keys()) {
-    if (canonical && root.length > closest.length && isDescendantOrEqualExact(canonical, root)) {
+  let match: OrcadProfileLock | undefined
+  for (const candidate of candidates) {
+    const root = await candidate.root
+    if (!root) {
+      return undefined
+    }
+    if (root.length >= closest.length && isDescendantOrEqualExact(canonical, root)) {
       closest = root
+      match = candidate
     }
   }
-  return ownedProfileLocks.get(closest)
+  return match
 }
 
 function lockIsAbsent(lockPath: string): boolean {
@@ -123,7 +136,7 @@ export function holdOrcadInstanceLock(
     profile: boolean
   }
 ): OrcadInstanceLock {
-  const root = profile ? canonicalDirectory(dirname(lockPath)) : undefined
+  const root = profile ? resolve(dirname(lockPath)) : undefined
   const listeners = new Set<{ permit: Int32Array; stop: () => void }>()
   let released = false
   let ended = false
@@ -153,6 +166,7 @@ export function holdOrcadInstanceLock(
     }
   }
   const held: OrcadProfileLock = {
+    root: root === undefined ? Promise.resolve(undefined) : canonicalDirectory(root),
     ownsProfile: () => {
       if (ended) {
         return false
@@ -188,6 +202,7 @@ export function holdOrcadInstanceLock(
   }
   if (root !== undefined) {
     const previous = ownedProfileLocks.get(root)
+    ownedProfileLocks.delete(root)
     ownedProfileLocks.set(root, held)
     previous?.confirmLoss(record)
   }

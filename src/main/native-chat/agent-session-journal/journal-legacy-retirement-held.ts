@@ -11,7 +11,10 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { isLegacyProofLayout, type LegacySourceHeld } from './journal-legacy-retirement-state'
 import type { JournalLegacyProof, LegacyProofObservation } from './journal-legacy-proof'
-import type { LegacyJournalRetirementOutcome } from './journal-legacy-retirement-outcome'
+import {
+  legacyProofFailureOutcome,
+  type LegacyJournalRetirementOutcome
+} from './journal-legacy-retirement-outcome'
 import type { JournalSqlMaintenanceResult } from './journal-sql-maintenance'
 import type { JournalSqlOwner } from './journal-sql-owner'
 
@@ -42,9 +45,11 @@ export async function readRetirementState(
 /** Time spent waiting (for idle, or pacing), so active time counts only the work. */
 export function legacyProofWaits(): {
   timed: <A extends unknown[], R>(wait: (...args: A) => Promise<R>) => (...args: A) => Promise<R>
-  waitedMs: () => number
+  measure: <R>(work: () => Promise<R>) => Promise<R>
+  activeMs: () => number
 } {
   let waited = 0
+  let active = 0
   return {
     timed:
       (wait) =>
@@ -56,7 +61,16 @@ export function legacyProofWaits(): {
           waited += performance.now() - started
         }
       },
-    waitedMs: () => waited
+    measure: async (work) => {
+      const started = performance.now()
+      const previouslyWaited = waited
+      try {
+        return await work()
+      } finally {
+        active += performance.now() - started - (waited - previouslyWaited)
+      }
+    },
+    activeMs: () => active
   }
 }
 
@@ -226,6 +240,37 @@ export async function legacySourceUnchanged(
 
 export type FinishedWalk = LegacyProofObservation & { walked: JournalLegacyProof['walked'] }
 
+export function heldLegacyProof(
+  proof: JournalLegacyProof,
+  { walked, ...observation }: FinishedWalk
+): LegacySourceHeld {
+  return {
+    version: 2,
+    phase: 'held',
+    layout: proof.layout,
+    ...observation,
+    counts: walked.counts,
+    whole: walked.whole
+  }
+}
+
+export function unprovenLegacyJournalOutcome(
+  proof: JournalLegacyProof,
+  observation: (LegacyProofObservation & { walBytes: string }) | null,
+  later: boolean
+): Partial<LegacyJournalRetirementOutcome> {
+  const reason = observation ? proof.refusalReason : undefined
+  return reason
+    ? {
+        outcome: 'refused',
+        reason,
+        artifact: proof.refusalArtifact ?? 'unknown',
+        completeness: 'partial',
+        sourceBytes: observation ? sourceBytes(observation) : null
+      }
+    : { outcome: 'deferred', defer: later ? 'not_reconciled' : 'same_version' }
+}
+
 /** The walk that finished for this original into this store, if one did. */
 export function walkedFor(
   finished: FinishedWalk | undefined,
@@ -233,4 +278,30 @@ export function walkedFor(
 ): JournalLegacyProof['walked'] | undefined {
   const same = finished?.proof === observation?.proof && finished?.store === observation?.store
   return same ? finished?.walked : undefined
+}
+
+export function retirementFailureOutcome(
+  error: unknown,
+  stopping: boolean,
+  input: {
+    proof: JournalLegacyProof
+    deletes: boolean
+    observation?: LegacyProofObservation & { walBytes: string }
+    finishedWalk?: FinishedWalk
+    activeMs: number
+    startedAt?: number
+  }
+): Partial<LegacyJournalRetirementOutcome> {
+  const { proof, observation, finishedWalk, startedAt } = input
+  return {
+    ...legacyProofFailureOutcome(
+      error,
+      walkedFor(finishedWalk, observation) ?? proof.walked,
+      proof.finished && input.deletes,
+      stopping
+    ),
+    sourceBytes: observation ? sourceBytes(observation) : null,
+    activeMs: input.activeMs,
+    elapsedMs: startedAt === undefined ? null : performance.now() - startedAt
+  }
 }
