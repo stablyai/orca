@@ -319,7 +319,6 @@ describe.skipIf(process.platform !== 'darwin')('createAppProfile from a profile 
     const resources = join(work.appPath, 'Contents', 'Resources')
     const boot = join(resources, 'app', 'boot.js')
     const load = createRequire(boot)
-    // oxlint-disable-next-line typescript/no-implied-eval -- the loader is a generated CommonJS file; this runs it with a fake electron.
     new Function('require', 'process', readFileSync(boot, 'utf8'))(
       (id: string) => (id === 'electron' ? { app: electronApp } : load(id)),
       { resourcesPath: resources }
