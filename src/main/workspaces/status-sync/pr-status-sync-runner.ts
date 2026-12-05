@@ -16,6 +16,7 @@ import {
   planPRStatusSync,
   type PRStatusSyncRow
 } from '../../../shared/workspace/status/pr-status-sync'
+import { worktreeMetaIdentityKey } from '../../../shared/worktree/identity'
 import { listWorkspaceCleanupOwnedRepos } from '../cleanup/workspace-cleanup-host-evidence'
 
 const STARTUP_DELAY_MS = 30_000
@@ -46,6 +47,8 @@ export async function syncWorkspaceStatusFromPRs(
   const rows: PRStatusSyncRow[] = []
   // The saved status each move is planned from; a write skips the move if it changed since.
   const savedStatus = new Map<string, string | undefined>()
+  // A bare id: selector matches every host's same-id row; identity: names this host's row alone.
+  const selectors = new Map<string, string>()
   for (const worktree of await runtime.readResolvedWorktrees()) {
     const repo = repos.get(worktree.repoId)
     if (
@@ -56,6 +59,10 @@ export async function syncWorkspaceStatusFromPRs(
     }
     const pr = readWorkspaceReviewPR(worktree, repo, prCache)
     savedStatus.set(worktree.id, worktree.workspaceStatus)
+    selectors.set(
+      worktree.id,
+      `identity:${worktree.identity?.key ?? worktreeMetaIdentityKey(worktree.id, worktree)}`
+    )
     rows.push({
       worktreeId: worktree.id,
       status: getWorkspaceStatus(worktree, statuses),
@@ -69,11 +76,14 @@ export async function syncWorkspaceStatusFromPRs(
   }
   for (const { worktreeId, ...updates } of planPRStatusSync(rows, statuses)) {
     const ifWorkspaceStatus = updates.workspaceStatus ? savedStatus.get(worktreeId) : undefined
-    await runtime.updateManagedWorktreeMeta(
-      `id:${worktreeId}`,
-      ifWorkspaceStatus ? { ...updates, ifWorkspaceStatus } : updates,
-      undefined
-    )
+    // One workspace's failed write must not skip the rest of the pass.
+    await runtime
+      .updateManagedWorktreeMeta(
+        selectors.get(worktreeId) ?? `id:${worktreeId}`,
+        ifWorkspaceStatus ? { ...updates, ifWorkspaceStatus } : updates,
+        undefined
+      )
+      .catch((error: unknown) => console.warn(`[pr-status-sync] ${worktreeId} not updated:`, error))
   }
 }
 
