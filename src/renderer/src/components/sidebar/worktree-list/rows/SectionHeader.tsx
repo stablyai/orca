@@ -314,7 +314,7 @@ export function renderWorktreeSectionHeaderRow(
               'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
               // Reserve the actions' width only while they overlay the host label.
               hostContext &&
-                'can-hover:group-hover:pr-18 can-hover:group-has-[button:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
+                'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
               (isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
                 'cursor-grab active:cursor-grabbing'
             )}
