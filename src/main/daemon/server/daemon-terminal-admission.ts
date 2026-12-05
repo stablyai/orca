@@ -134,11 +134,15 @@ export class DaemonTerminalAdmission {
         terminalWindowsPowerShellImplementation: payload.terminalWindowsPowerShellImplementation,
         shellReadySupported: payload.shellReadySupported,
         historySeedChunks,
+        ...(process.platform !== 'win32' && payload.historySeedAfterContent === true
+          ? { historySeedAfterContent: true }
+          : {}),
         startupIngress: parsePtyStartupIngressIntent(payload.startupIngress),
         ...(payload.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: payload.shellReadyTimeoutMs }
           : {}),
         ...(payload.agentSessionEnsure ? { agentSessionEnsure: payload.agentSessionEnsure } : {}),
+        ...(payload.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
         spawnAdmission: {
           clientId,
           declaredIntent: isSpawnIntent(payload.spawnIntent) ? payload.spawnIntent : null,
@@ -192,13 +196,21 @@ export class DaemonTerminalAdmission {
       ...(result.launchNote !== undefined ? { launchNote: result.launchNote } : {}),
       wslDistro: result.wslDistro,
       ...(result.historySeeded !== undefined ? { historySeeded: result.historySeeded } : {}),
+      ...(result.historySeedShellPosition
+        ? { historySeedShellPosition: result.historySeedShellPosition }
+        : {}),
       ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
       ...(result.cwdReadableByDaemon !== undefined
         ? { cwdReadableByDaemon: result.cwdReadableByDaemon }
         : {}),
       ...(result.inputClosed ? { inputClosed: true as const } : {}),
       // The gate's count as this spawn left it, so a start can report it with no request of its own.
-      ...(result.isNew ? { hostTerminalUsage: this.options.hostTerminalUsage() } : {})
+      ...(result.isNew
+        ? {
+            hostTerminalUsage: this.options.hostTerminalUsage(),
+            releaseUsersRecorded: true as const
+          }
+        : {})
     }
   }
 

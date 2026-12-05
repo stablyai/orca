@@ -5,23 +5,24 @@ import type {
   GitStatusEntry
 } from '../../../../../../shared/git/status/git-status-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BranchPicker } from '../branches/BranchPicker'
-import { CommitArea } from '../commit/commit-area'
-import { UncommittedEntryRow } from '../listing/uncommitted-entry-row'
-import { resolveCommitAreaPrimaryAction } from '../review/source-control-primary-action'
-import type {
-  PrimaryAction,
-  PrimaryActionInputs
-} from '../review/source-control-primary-action-types'
+import type { PrimaryAction } from '../review/source-control-primary-action-types'
+import { GitGraphOpenButton } from '../sync/git-graph-open-button'
 import { SourceControlChangeScopeBar } from './change-scope-bar'
 import { ALL_CHANGES_SCOPE, type SourceControlChangeScope } from './change-scope'
 import { SourceControlHeaderOverflowMenu } from './header-overflow-menu'
 import { SourceControlHeaderToolbar } from './header-toolbar'
 import { OperationRow } from './operation-row'
+import { SourceControlViewModeToggle } from './view-mode-toggle'
 import type { SourceControlPanelReadyProps } from './panel-props'
-import { resolveDropdownItems } from './source-control-dropdown-items'
+import {
+  FixtureCommitComposer,
+  FixtureFileRows,
+  FixtureFolderCard
+} from './source-control-header-fixture-layout'
 
 type Scenario = {
   branch?: string
@@ -35,6 +36,9 @@ type Scenario = {
   filterQuery?: string
   scope?: SourceControlChangeScope
   graphSupported?: boolean
+  viewMode?: SourceControlViewMode
+  layout?: 'folderCard' | 'noGit'
+  clean?: boolean
   /** A paused rebase on this branch, which replaces the HEAD row. */
   rebasing?: string
 }
@@ -82,7 +86,7 @@ function summaryFor(scenario: Scenario): GitBranchCompareSummary {
     compareRef: scenario.branch ?? 'feature/settings-panel',
     headOid: 'h1',
     mergeBase: 'm1',
-    changedFiles: 34,
+    changedFiles: scenario.clean ? 0 : 34,
     commitsAhead: scenario.ahead ?? 0,
     commitsBehind: scenario.behind ?? 0
   }
@@ -95,75 +99,36 @@ function summaryFor(scenario: Scenario): GitBranchCompareSummary {
   return { ...base, status: 'ready' }
 }
 
-function Composer() {
-  const inputs = {
-    stagedCount: 0,
-    hasUnstagedChanges: true,
-    hasStageableChanges: true,
-    hasPartiallyStagedChanges: false,
-    hasMessage: false,
-    hasUnresolvedConflicts: false,
-    isCommitting: false,
-    isRemoteOperationActive: false,
-    upstreamStatus: { hasUpstream: true, ahead: 0, behind: 0 }
-  } satisfies PrimaryActionInputs
-  return (
-    <CommitArea
-      worktreeId="fixture-workspace"
-      groupId={null}
-      commitMessage=""
-      commitError={null}
-      commitFailureRecoveryPrompt={null}
-      pushRecovery={null}
-      remoteActionError={null}
-      isCommitting={false}
-      isFixingCommitFailureWithAI={false}
-      isFixingPushFailureWithAI={false}
-      sourceControlAiActionsVisible
-      aiAgentConfigured
-      isGenerating={false}
-      generateError={null}
-      stagedCount={0}
-      hasPartiallyStagedChanges={false}
-      hasUnresolvedConflicts={false}
-      isRemoteOperationActive={false}
-      inFlightRemoteOpKind={null}
-      primaryAction={resolveCommitAreaPrimaryAction(inputs)}
-      dropdownItems={resolveDropdownItems(inputs)}
-      onCommitMessageChange={() => {}}
-      onGenerate={() => {}}
-      onCancelGenerate={() => {}}
-      onFixCommitFailureWithAI={() => false}
-      onFixPushFailureWithAI={() => false}
-      onPrimaryAction={() => {}}
-      onDropdownAction={() => {}}
-    />
-  )
-}
-
 function Panel(scenario: Scenario) {
   const [filterQuery, setFilterQuery] = useState(scenario.filterQuery ?? '')
   const [filterExpanded, setFilterExpanded] = useState(scenario.filterExpanded ?? false)
   const [changeScope, setChangeScope] = useState(scenario.scope ?? ALL_CHANGES_SCOPE)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [viewMode, setViewMode] = useState(scenario.viewMode ?? 'list')
+  const isFolderCard = scenario.layout === 'folderCard'
+  const hasGit = scenario.layout !== 'noGit'
+  const files = scenario.clean ? [] : FILES
   const branch = scenario.branch ?? 'feature/settings-panel'
-  const headDisplay = scenario.detached
-    ? getWorktreeGitIdentityDisplay({ head: '3f9c2a1d8e7b6c5a4f3e2d1c0b9a8f7e6d5c4b3a' })
-    : getWorktreeGitIdentityDisplay({ branch })
-  const summary = summaryFor(scenario)
+  const headDisplay = hasGit
+    ? getWorktreeGitIdentityDisplay(
+        scenario.detached ? { head: '3f9c2a1d8e7b6c5a4f3e2d1c0b9a8f7e6d5c4b3a' } : { branch }
+      )
+    : null
+  const summary = hasGit ? summaryFor(scenario) : null
   const lines = scenario.lines === undefined ? { added: 1530, removed: 145 } : scenario.lines
-  const branchLineTotal: GitBranchLineTotal | null = lines ? { ...lines, mergeBase: 'm1' } : null
+  const branchLineTotal: GitBranchLineTotal | null =
+    hasGit && lines ? { ...lines, mergeBase: 'm1' } : null
   const graphSupport = { support: scenario.graphSupported ?? true, recheck: () => {} }
   const panelActions = {
-    sourceControlViewMode: 'list' as const,
+    sourceControlViewMode: viewMode,
     viewModeToggleDisabled: false,
-    onToggleViewMode: () => {},
+    onToggleViewMode: () => setViewMode((mode) => (mode === 'tree' ? 'list' : 'tree')),
     onChangeBaseRef: () => {},
     onRefreshBranchCompare: () => {},
-    branchCompareRefreshDisabled: false,
-    diffCommentCount: 2,
+    branchCompareRefreshDisabled: !hasGit,
+    diffCommentCount: hasGit && !scenario.clean ? 2 : 0,
     onExpandNotes: () => {},
-    onOpenGitGraph: () => {},
+    onOpenGitGraph: hasGit ? () => {} : undefined,
     gitGraphDisabled: graphSupport.support !== true
   }
   const filter = {
@@ -172,19 +137,19 @@ function Panel(scenario: Scenario) {
     onFilterQueryChange: setFilterQuery,
     onFilterExpandedChange: setFilterExpanded
   }
-  const review = scenario.review === undefined ? 'create' : scenario.review
+  const review = hasGit && scenario.review === undefined ? 'create' : scenario.review
   const model = {
-    branchEntries: FILES.map((entry) => ({ ...entry, added: 40, removed: 4 })),
+    branchEntries: files.map((entry) => ({ ...entry, added: 40, removed: 4 })),
     branchLineTotal,
     branchSummary: summary,
     changeScope,
     changeScopeMenuOpen: menuOpen,
     commitScopeFiles:
       changeScope.kind === 'commit'
-        ? { commitId: changeScope.commit.id, status: 'ready', entries: FILES }
+        ? { commitId: changeScope.commit.id, status: 'ready', entries: files }
         : null,
     compareBaseRef: 'origin/main',
-    entries: FILES.map((entry) => ({ ...entry, added: 12, removed: 3 })),
+    entries: files.map((entry) => ({ ...entry, added: 12, removed: 3 })),
     gitHistoryContextKey: 'fixture-history',
     gitHistoryState: { status: 'ready', result: null },
     openAllDiffs: () => {},
@@ -201,7 +166,7 @@ function Panel(scenario: Scenario) {
     worktreePath: '/workspace/settings-panel',
     model
   } as unknown as SourceControlPanelReadyProps
-  return (
+  const content = (
     <div className="flex flex-col bg-sidebar text-foreground">
       <SourceControlHeaderToolbar
         {...filter}
@@ -223,15 +188,13 @@ function Panel(scenario: Scenario) {
         }
         headDisplay={headDisplay}
         visibleCreatePrHeaderAction={
-          review === 'create' || review === 'creating'
+          review === 'create'
             ? createPrAction(false)
-            : review === 'disabled'
+            : review === 'disabled' || review === 'creating'
               ? createPrAction(true)
               : null
         }
         hostedReview={review === 'open' ? OPEN_REVIEW : null}
-        isCreatePrIntentInFlight={false}
-        isCreatingPr={review === 'creating'}
         onCreatePrHeaderClick={() => {}}
         onOpenHostedReviewInChecks={() => {}}
         suppressedGitHubPRNumber={review === 'unlinked' ? 812 : null}
@@ -239,7 +202,7 @@ function Panel(scenario: Scenario) {
         panelActions={panelActions}
         onRefreshBranchCompare={() => {}}
         branchSummary={summary}
-        compareBaseRef="origin/main"
+        compareBaseRef={hasGit ? 'origin/main' : null}
         branchLineTotal={branchLineTotal}
         operationRow={
           scenario.rebasing ? (
@@ -252,41 +215,47 @@ function Panel(scenario: Scenario) {
             />
           ) : null
         }
-        toolsInFileListHeader
+        graphControl={
+          isFolderCard ? (
+            <GitGraphOpenButton
+              worktreeId={props.currentWorktreeId}
+              support={graphSupport}
+              onOpen={() => {}}
+            />
+          ) : null
+        }
+        toolsInFileListHeader={hasGit}
       />
-      <div className="pt-1">
-        <Composer />
-        <div className="border-t border-border">
-          <SourceControlChangeScopeBar
-            {...props}
-            graphSupported={graphSupport.support === true}
-            filter={filter}
-            overflowMenu={
-              <SourceControlHeaderOverflowMenu
-                panelActions={panelActions}
-                triggerClassName="size-5"
-              />
-            }
-          />
+      {hasGit ? (
+        <div className="pt-1">
+          <FixtureCommitComposer hasChanges={files.length > 0} />
+          <div className="border-t border-border">
+            <SourceControlChangeScopeBar
+              {...props}
+              graphSupported={graphSupport.support === true}
+              filter={isFolderCard ? null : filter}
+              overflowMenu={
+                isFolderCard ? null : (
+                  <>
+                    <SourceControlViewModeToggle panelActions={panelActions} className="size-5" />
+                    <SourceControlHeaderOverflowMenu
+                      panelActions={panelActions}
+                      triggerClassName="size-5"
+                    />
+                  </>
+                )
+              }
+            />
+          </div>
+          <FixtureFileRows files={files} viewMode={viewMode} />
         </div>
-        {FILES.map((entry) => (
-          <UncommittedEntryRow
-            key={entry.path}
-            entryKey={entry.path}
-            entry={entry}
-            currentWorktreeId="fixture-workspace"
-            worktreePath="/workspace/settings-panel"
-            onRevealInExplorer={() => {}}
-            onOpen={() => {}}
-            onStage={async () => {}}
-            onResolveConflict={async () => {}}
-            onUnstage={async () => {}}
-            onDiscard={() => {}}
-            commentCount={0}
-          />
-        ))}
-      </div>
+      ) : null}
     </div>
+  )
+  return isFolderCard ? (
+    <FixtureFolderCard changes={files.length}>{content}</FixtureFolderCard>
+  ) : (
+    content
   )
 }
 
@@ -363,7 +332,7 @@ export const compareFailed = defineFixture({
 })
 export const nothingToShow = defineFixture({
   width: panelWidth(264),
-  render: () => <Panel lines={null} />
+  render: () => <Panel clean lines={null} review={null} />
 })
 export const creatingPr = defineFixture({
   width: panelWidth(240),
@@ -393,6 +362,23 @@ export const uncommittedMinimum = uncommitted.minimum
 export const uncommittedNarrow = uncommitted.narrow
 export const uncommittedStandard = uncommitted.standard
 export const uncommittedWide = uncommitted.wide
+
+const folderCard = variants({ layout: 'folderCard', filterExpanded: true, filterQuery: 'settings' })
+export const treeView = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel scope={{ kind: 'uncommitted' }} behind={45} viewMode="tree" />
+})
+
+export const folderCardMinimum = folderCard.minimum
+export const folderCardNarrow = folderCard.narrow
+export const folderCardStandard = folderCard.standard
+export const folderCardWide = folderCard.wide
+
+const noGit = variants({ layout: 'noGit', filterExpanded: true, filterQuery: 'settings' })
+export const noGitMinimum = noGit.minimum
+export const noGitNarrow = noGit.narrow
+export const noGitStandard = noGit.standard
+export const noGitWide = noGit.wide
 
 export const commitScope = defineFixture({
   width: panelWidth(240),

@@ -15,6 +15,7 @@ import {
   nativeChatTurnFoldRow
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { nativeChatRowRendersContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { drawsNonSuppressedUsageLimitRow } from './native-chat-usage-limit-notice-row'
 import { nativeChatMarkdownImageSources } from '../../markdown/native-chat-markdown-image-sources'
 import { NATIVE_CHAT_SUBAGENT_HEAD_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
@@ -29,8 +30,11 @@ import {
   nativeChatRowSpeaksOrActs
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-trailing-run'
 import { nativeChatTranscriptWorkRuns } from '../../tools/runs/native-chat-transcript-work-runs'
-import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
-import { markNativeChatActivityJoins } from './native-chat-activity-row-joins'
+import { nativeChatGroupedSlots, type BotChatSlotFields } from './native-chat-bot-chat-folds'
+import {
+  markNativeChatActivityJoins,
+  markNativeChatTurnContinuations
+} from './native-chat-activity-row-joins'
 import {
   nativeChatAgentRowHasImages,
   nativeChatAgentRowWords
@@ -110,7 +114,7 @@ export type NativeChatMessageSlot = {
   itemNotes?: readonly NativeChatMessage[]
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
   followsActivity?: boolean
-}
+} & BotChatSlotFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
 
@@ -146,7 +150,8 @@ export function buildNativeChatTranscript(
     lifecycleWorking,
     subagentHeads = NO_SUBAGENT_HEADS,
     liveReasoningId = null,
-    forkOffer
+    forkOffer,
+    usageLimitNoticeDraws
   } = input
   const settledTurnKeys = new Set(
     Object.entries(turnStatuses.completedByTurn)
@@ -179,7 +184,7 @@ export function buildNativeChatTranscript(
   )
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id))
+    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
   )
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
@@ -214,7 +219,7 @@ export function buildNativeChatTranscript(
     }
   }
   for (const [index, message] of messages.entries()) {
-    if (quiet.rows.has(index)) {
+    if (!input.unfoldBotUpdates && quiet.rows.has(index)) {
       continue
     }
     pushHeadsBefore(message)
@@ -232,13 +237,14 @@ export function buildNativeChatTranscript(
     const turnDiff = endsTurn ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
-    const folded = foldedRows.has(index) || undrawn.rows.has(index)
+    const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
     // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
     const drawsRow =
       receipt !== undefined ||
       (!folded &&
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
+        drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         message.id !== liveReasoningId)
     if (drawsRow || status || turnDiff || openedPullRequests) {
       slots.push({
@@ -250,7 +256,7 @@ export function buildNativeChatTranscript(
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
-        ...(leaving.rows.has(index)
+        ...(!input.unfoldBotUpdates && leaving.rows.has(index)
           ? { leaving: 'row' as const }
           : status !== undefined && leaving.turns.has(turnKey!) && { leaving: 'bar' as const }),
         folded,
@@ -269,10 +275,8 @@ export function buildNativeChatTranscript(
     }
   }
   pushHeadsBefore(undefined)
-  const drawn = nativeChatBotItemNoteClusters(
-    nativeChatTranscriptWorkRuns(slots, typography),
-    typography
-  )
+  // Item notes cluster; a bot's chat folds its background updates instead.
+  const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(slots, typography), input)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
@@ -321,22 +325,7 @@ export function buildNativeChatTranscript(
   if (latestResponse?.kind === 'message' && !undrawn.inLaterTurn(latestResponse)) {
     latestResponse.latestResponse = true
   }
-  for (let index = 0; index < drawn.length - 1; index += 1) {
-    const slot = drawn[index]!
-    const next = drawn[index + 1]!
-    if (
-      slot.kind === 'message' &&
-      next.kind === 'message' &&
-      slot.turnKey !== undefined &&
-      next.turnKey === slot.turnKey &&
-      // The agent's own next step, not a notice or task row that trails its answer.
-      (next.message.role === 'assistant' || next.message.role === 'reasoning') &&
-      next.drawsMessage &&
-      next.leaving !== 'row'
-    ) {
-      slot.continuesTurn = true
-    }
-  }
+  markNativeChatTurnContinuations(drawn)
   markNativeChatResponseActionsHang(drawn, typography)
   markNativeChatActivityJoins(drawn, typography)
   markNativeChatBarsOverCompaction(drawn, typography)

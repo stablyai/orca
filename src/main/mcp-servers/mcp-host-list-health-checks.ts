@@ -5,7 +5,7 @@ import type { BotToolProblem } from '../../shared/bot-tools'
 
 type Problems = Record<string, BotToolProblem>
 /** One request under way, and the client that made it. */
-type WaitingRequest = { readonly client: string }
+type WaitingRequest = { readonly client: string; readonly cancel: () => void }
 type Check = {
   controller: AbortController
   result: Promise<Problems>
@@ -15,7 +15,11 @@ type Check = {
 const checks = new Map<string, Check>()
 
 function leave(key: string, check: Check, request: WaitingRequest): void {
-  if (!check.waiting.delete(request) || check.waiting.size > 0) {
+  if (!check.waiting.delete(request)) {
+    return
+  }
+  request.cancel()
+  if (check.waiting.size > 0) {
     return
   }
   check.controller.abort()
@@ -27,7 +31,7 @@ function leave(key: string, check: Check, request: WaitingRequest): void {
 /**
  * Runs `run` for `key`, or joins the run under way. `client` names the asker for
  * `cancelHostListHealthChecks`; `signal` ending (its request cancelled or its connection gone)
- * drops this request's interest too.
+ * drops this request's interest too and settles this caller immediately.
  */
 export async function joinHostListHealthCheck(
   key: string,
@@ -49,16 +53,23 @@ export async function joinHostListHealthCheck(
         }
       })
     }
+    // Avoid unhandled rejection if all callers cancel via their per-caller race before `started` rejects.
+    created.result.catch(() => {})
     checks.set(key, created)
     check = created
   }
   const joined = check
-  const request: WaitingRequest = { client }
+  let cancelSelf!: () => void
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    cancelSelf = () => reject(new Error('stopped'))
+  })
+  cancelled.catch(() => {})
+  const request: WaitingRequest = { client, cancel: cancelSelf }
   joined.waiting.add(request)
   const letGo = (): void => leave(key, joined, request)
   signal?.addEventListener('abort', letGo, { once: true })
   try {
-    return await joined.result
+    return await Promise.race([joined.result, cancelled])
   } finally {
     signal?.removeEventListener('abort', letGo)
     joined.waiting.delete(request)

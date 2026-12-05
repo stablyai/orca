@@ -3,6 +3,15 @@ import { translate } from '@/i18n/i18n'
 
 /** A server's page couldn't open in its own session, where the return reaches the server. */
 export const CONNECT_NOT_ROUTED = 'not_routed'
+/** A server's page had no bot workspace to open in, since the server has no bot. */
+export const CONNECT_NO_BOT = 'no_bot'
+
+/** A server's sign-in pages open only in one of its bots' workspaces, so with none it needs one. */
+export function botHostNeedsBotMessage(host: string): string {
+  return translate('bots.host.createBotToConnect', 'Create a bot on {{host}} to connect this.', {
+    host
+  })
+}
 
 /** A setup's signed-out failure this window's own sign-in answers: no server named, or this computer's account failed. */
 export function signedOutHere(
@@ -49,6 +58,8 @@ export function hostSetupErrorMessage(
         '{{service}}’s page has to open in Orca’s browser for {{host}}. Reconnect {{host}}, then start again.',
         { service, host: hostName ?? '' }
       )
+    case CONNECT_NO_BOT:
+      return botHostNeedsBotMessage(hostName ?? '')
     default:
       return null
   }

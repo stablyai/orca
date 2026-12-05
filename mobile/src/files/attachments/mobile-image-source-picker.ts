@@ -17,6 +17,7 @@ import type {
 } from '../../platform/media-picking/media-picker-contract'
 
 const MOBILE_IMAGE_READ_CHUNK_BYTES = 256 * 1024
+export const MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT = 10
 
 /** Library picks that agents and the page's canvas can read: HEIC arrives as JPEG on both platforms. */
 export function agentReadableLibraryImageOptions(): ImagePicker.ImagePickerOptions {
@@ -101,19 +102,23 @@ async function* pickFromLibrary(
     mediaTypes: ['images'],
     base64: false,
     allowsMultipleSelection: multiple,
-    ...(multiple ? { selectionLimit: 0, orderedSelection: true } : {}),
+    ...(multiple
+      ? { selectionLimit: MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT, orderedSelection: true }
+      : {}),
     ...agentReadableLibraryImageOptions()
   })
   if (result.canceled) {
     return
   }
-  for (const asset of result.assets) {
-    if (!asset.uri) {
-      continue
-    }
+  const usable = result.assets.filter((asset) => Boolean(asset.uri))
+  const capped = multiple ? usable.slice(0, MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT) : usable
+  for (let index = 0; index < capped.length; index += 1) {
+    const asset = capped[index]!
     const base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
     if (base64) {
-      yield { base64, uri: asset.uri }
+      yield index + 1 < capped.length
+        ? { base64, uri: asset.uri, hasMore: true }
+        : { base64, uri: asset.uri }
     }
   }
 }
@@ -131,16 +136,17 @@ async function* pickFromFiles(
   if (result.canceled) {
     return
   }
-  for (const asset of result.assets) {
-    if (!asset.uri) {
-      continue
-    }
+  const usable = result.assets.filter((asset) => Boolean(asset.uri))
+  for (let index = 0; index < usable.length; index += 1) {
+    const asset = usable[index]!
     const base64 = await readUriAsBase64(asset.uri, asset.size, createFile)
     if (base64) {
       const fileName = isPickedImageMime(asset.mimeType)
         ? undefined
         : asset.name.trim() || 'attachment'
-      yield { base64, uri: asset.uri, fileName }
+      yield index + 1 < usable.length
+        ? { base64, uri: asset.uri, fileName, hasMore: true }
+        : { base64, uri: asset.uri, fileName }
     }
   }
 }

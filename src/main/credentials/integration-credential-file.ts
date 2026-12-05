@@ -34,14 +34,14 @@ export async function writeEncryptedCredential(
 export function writeCredentialFileAtomic(
   path: string,
   data: Buffer,
-  shouldPublish?: () => boolean,
+  shouldPublish?: () => boolean | Promise<boolean>,
   requirePrivateWindowsFile = false
 ): Promise<boolean> {
   return inCredentialFileOrder(path, async () => {
     let published = false
     await stageCredentialFile(path, data, {
       syncFile: true,
-      shouldPublish: () => (published = shouldPublish?.() ?? true),
+      shouldPublish: async () => (published = (await shouldPublish?.()) ?? true),
       requirePrivateWindowsFile
     })
     return published

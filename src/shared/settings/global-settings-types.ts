@@ -30,6 +30,7 @@ import type { CtrlTabOrderMode } from '../workspace-layout/tab-groups/tab-types'
 import type { TerminalQuickCommand } from '../terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { ZcodePlanSite } from '../agent-accounts/usage-credentials/zcode-plan-sites'
+import type { GitDiffEncoding } from '../git/diff/git-diff-encoding'
 import type {
   AgentDashboardMode,
   BranchPrefixStrategy,
@@ -75,9 +76,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   appIcon: AppIconId
   appFontFamily: string
   editorAutoSave: boolean
-  /** Days a release must be public before Orca offers it; absent/0 offers releases immediately. */
-  updateDelayDays?: number
-  automaticUpdates?: boolean
   editorAutoSaveDelayMs: number
   editorMinimapEnabled: boolean
   /** Inline git blame after the cursor line; the status-bar item is separate. */
@@ -124,10 +122,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalCursorBlink: boolean
   terminalThemeDark: string
   terminalCustomThemes?: TerminalCustomTheme[]
-  terminalDividerColorDark: string
   terminalUseSeparateLightTheme: boolean
   terminalThemeLight: string
-  terminalDividerColorLight: string
   /** Mirror the terminal palette into Claude Code's theme; off restores the theme Orca replaced. */
   claudeCodeThemeSync: boolean
   /** `pending` until the offer toast shows at the next Claude launch, then `settled`. */
@@ -135,7 +131,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalInactivePaneOpacity: number
   terminalActivePaneOpacity: number
   terminalPaneOpacityTransitionMs: number
-  terminalDividerThicknessPx: number
   terminalBackgroundOpacity?: number
   /** xterm minimumContrastRatio floor for terminal panes (#10754). Undefined keeps the automatic,
    *  background-luminance-gated floor (3 dark / 4.5 light); 1 disables contrast correction so TUIs
@@ -293,6 +288,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Where the Floating Workspace toggle is shown; defaults to the floating button for discoverability. */
   floatingTerminalTriggerLocation: FloatingTerminalTriggerLocation
   diffDefaultView: 'inline' | 'side-by-side'
+  diffGuessFileEncoding?: boolean
+  diffFileEncoding?: GitDiffEncoding
   diffWordWrap: boolean
   diffShowWhitespace: boolean
   /** Opt-in: single-file diffs collapse unchanged regions, as the combined diff view already does; optional for legacy settings. */
@@ -329,6 +326,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalHiddenDeliveryGate?: boolean
   /** Kill switch for main's model query responder (Phase 5); active only when both Phase-4 gates are also on. */
   terminalModelQueryAuthority?: boolean
+  /** Kill switch for hidden-output tail replay on reveal; active only when terminalHiddenDeliveryGate is also on. */
+  terminalHiddenOutputTailReplay?: boolean
   /** New-workspace agent: null chooses first detected, blank launches no agent, otherwise select that TuiAgent. */
   defaultTuiAgent: TuiAgent | 'blank' | null
   /** @deprecated Retained for older peers; setup-only is now a per-create choice. */

@@ -5,14 +5,18 @@ import { useAppStore } from '../../store'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
 import { watchAccessRequests } from '@/lib/bot-access-requests'
-import { openAccessRequestLink, openBotLinkHome } from '@/lib/bot-link-open'
+import { openAccessRequestLink, openBotLinkHome, openBotLinkItem } from '@/lib/bot-link-open'
 import { openBotShareLink } from '@/components/bots/sharing/bot-share-receive-open'
-import { botGitHubErrorMessage } from '@/components/bots/github/bot-github-copy'
-import { botLinearErrorMessage } from '@/components/bots/linear/bot-linear-copy'
+import {
+  CONNECTOR_SETTINGS_PANE,
+  connectorConnectedMessage,
+  connectorTripErrorMessage
+} from '@/components/bots/connector-trip-copy'
 import { redeemConnectorLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { readTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 function openBotLink(outcome: BotDeepLinkOutcome): void {
   if (outcome.kind === 'chat') {
@@ -27,6 +31,8 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
     )
   } else if (outcome.kind === 'home') {
     void openBotLinkHome(outcome.botId, outcome.conversation ?? null)
+  } else if (outcome.kind === 'bot-item') {
+    void openBotLinkItem(outcome.botId, outcome.botItem)
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
   } else if (outcome.kind === 'bot-share') {
@@ -37,25 +43,20 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
   } else if (outcome.kind === 'connector-link') {
     // The "Open Orca" fallback of a connect trip: redeemed at once; an open setup dialog carries on.
     const { source, token } = outcome
+    if (source === 'slack' && !readTeamSharingOffered()) {
+      return
+    }
     void redeemConnectorLink(source, token).then((result) => {
       if (isConnectorSetupOpen()) {
         return
       }
       if (!result.ok) {
-        toast.error(
-          source === 'linear'
-            ? botLinearErrorMessage(result.error, null)
-            : botGitHubErrorMessage(result.error, null)
-        )
+        toast.error(connectorTripErrorMessage(source, result.error, null))
         return
       }
-      toast.success(
-        source === 'linear'
-          ? translate('bots.linear.connect.connected', 'Linear connected.')
-          : translate('bots.github.connect.connected', 'GitHub connected.')
-      )
+      toast.success(connectorConnectedMessage(source))
       const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-      openSettingsTarget({ pane: 'bots', repoId: null })
+      openSettingsTarget({ pane: CONNECTOR_SETTINGS_PANE[source], repoId: null })
       openSettingsPage()
     })
   }

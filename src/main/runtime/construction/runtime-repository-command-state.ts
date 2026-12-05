@@ -1,6 +1,10 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { splitWorktreeId } from '../../../shared/worktree/id'
 import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
+import { createScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
+import type { RuntimeWorkspaceCatalog } from '../workspaces/catalog/workspace-catalog'
 import type { RuntimeTerminalAgentStatus } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
@@ -25,7 +29,10 @@ import { ClientHostedBrowserRowPublisher } from '../browser/client-pages/client-
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
 import { isWslMoveWorktreeBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
-import { worktreeRowTarget } from '../../persistence/host-qualified-worktree-meta'
+import {
+  readWorktreeMetaForHost,
+  worktreeRowTarget
+} from '../../persistence/host-qualified-worktree-meta'
 import {
   createBranchSwitchHost,
   storeBackedBranchSwitchSources
@@ -121,12 +128,66 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     recordPROutcome: (...args) => this.hostPRCache?.record(...args)
   })
 
+  protected abstract hasFreshResolvedWorktreeCache(): boolean
+  protected abstract resolveExplicitWorktreeIdScoped(
+    ...args: Parameters<RuntimeWorkspaceCatalog['resolveExplicitWorktreeIdScoped']>
+  ): ReturnType<RuntimeWorkspaceCatalog['resolveExplicitWorktreeIdScoped']>
+
   /** Set only on a renderer-less host (orcad), whose served PR reads must fill its own cache. */
   hostPRCache: HostPRCache | null = null
 
-  /** The rows orcad's PR cache backfill reads; the resolved snapshot is shared with worktree.ps. */
-  async listHostPRCacheWorktrees(): Promise<{ worktrees: readonly Worktree[]; repos: Repo[] }> {
-    return { worktrees: await this.listResolvedWorktrees(), repos: runtimeVisibleRepos(this.store) }
+  /** Rows PR cache backfill reads; targeted calls resolve only the requested repos so slow unrelated repos cannot stall them. */
+  async listHostPRCacheWorktrees(
+    worktreeIds?: readonly string[]
+  ): Promise<{ worktrees: readonly Worktree[]; repos: Repo[] }> {
+    const repos = runtimeVisibleRepos(this.store)
+    if (worktreeIds === undefined) {
+      return { worktrees: await this.listResolvedWorktrees(), repos }
+    }
+    if (worktreeIds.length === 0) {
+      return { worktrees: [], repos: [] }
+    }
+    if (this.hasFreshResolvedWorktreeCache()) {
+      return { worktrees: await this.listResolvedWorktrees(), repos }
+    }
+    const targetRepoIds = new Set<string>()
+    const uniqueIds: string[] = []
+    const seen = new Set<string>()
+    for (const id of worktreeIds) {
+      if (seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      const repoId = splitWorktreeId(id)?.repoId
+      if (repoId) {
+        targetRepoIds.add(repoId)
+      }
+      const meta = this.store
+        ? (readWorktreeMetaForHost(this.store, id, LOCAL_EXECUTION_HOST_ID) ??
+          this.store.getWorktreeMeta(id))
+        : undefined
+      // Known metadata without a linked PR needs no Git listing; missing metadata still resolves in case of path aliases.
+      if (meta && (typeof meta.linkedPR !== 'number' || meta.linkedPR <= 0)) {
+        continue
+      }
+      uniqueIds.push(id)
+    }
+    if (uniqueIds.length === 0) {
+      return { worktrees: [], repos: [] }
+    }
+    const targetRepos = repos.filter((repo) => targetRepoIds.has(repo.id))
+    const reads = createScopedWorktreeReads()
+    const resolved = await Promise.all(
+      uniqueIds.map((id) =>
+        this.resolveExplicitWorktreeIdScoped(id, LOCAL_EXECUTION_HOST_ID, reads)
+      )
+    )
+    return {
+      worktrees: resolved.filter((worktree): worktree is NonNullable<typeof worktree> =>
+        Boolean(worktree)
+      ),
+      repos: targetRepos
+    }
   }
 
   protected readonly gitHubRepositoryQueries = new LazyRuntimeGitHubRepositoryQueryCommands({
@@ -201,17 +262,23 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   })
 
   protected readonly clientHostedBrowserRows = new ClientHostedBrowserRowPublisher({
-    listClientPages: (worktreeId) => getRuntimeBrowserPageRegistry(this).listPages(worktreeId),
+    listClientPages: (worktreeId) => getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId),
     getClientPage: (browserPageId) => getRuntimeBrowserPageRegistry(this).getPage(browserPageId),
     hasLivePlacement: (browserPageId) =>
       getBrowserHostLeaseRegistry(this).getPlacement(browserPageId) !== undefined,
     resolveDeviceName: (pairedDeviceId) => this.getPairedDeviceNameFn(pairedDeviceId),
+    isOwnerDevice: (pairedDeviceId) => this.botShareDevices?.isOwnerDevice(pairedDeviceId) ?? false,
     getEmitter: () => {
       const notifier = this.notifier
       const send = notifier?.clientHostedBrowserRowsChanged
       return send ? (event) => send.call(notifier, event) : null
     }
   })
+
+  /** Host rows follow which computers are the owner's: re-read once pairing loads or devices change. */
+  republishClientHostedBrowserRows(): void {
+    this.clientHostedBrowserRows.publishAll()
+  }
 
   protected readonly persistedClientHostedBrowserWorktreeIds = new Set<string>()
 }
