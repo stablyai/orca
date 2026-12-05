@@ -46,8 +46,9 @@ export function AppRail({
   style?: React.CSSProperties
 }): React.JSX.Element {
   const t = useTranslate()
+  const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
-    decodeRailListState(useAppStore(selectRailListState))
+    decodeRailListState(railListState)
   const settingsActive = useAppStore((s) => s.activeView === 'settings')
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
@@ -174,8 +175,9 @@ export function AppRail({
         ?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-    // The shown set is a dep so a sample taken for a change that moved nothing on the rail is consumed, not kept.
-  }, [renderedKey, shownDestinationsKey])
+    // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
+    // consumed, not kept for a later unrelated transition.
+  }, [renderedKey, shownDestinationsKey, railListState])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
