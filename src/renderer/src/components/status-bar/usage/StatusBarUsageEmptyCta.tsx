@@ -11,9 +11,11 @@ import { getUsageOwnerHostScope, type RemoteUsageOwner } from './use-owner-usage
 
 // Name the empty usage surface and route setup to its owning host; client-local setup cannot fill a remote bar.
 export function StatusBarUsageEmptyCta({
-  remoteOwner
+  remoteOwner,
+  onBeforeOpen
 }: {
   remoteOwner: RemoteUsageOwner | null
+  onBeforeOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
@@ -28,13 +30,14 @@ export function StatusBarUsageEmptyCta({
     if (!hostScope) {
       return
     }
+    onBeforeOpen?.()
     openSettingsTarget({
       pane: 'accounts',
       repoId: null,
       hostScope
     })
     openSettingsPage()
-  }, [openSettingsPage, openSettingsTarget, recordFeatureInteraction, remoteOwner])
+  }, [onBeforeOpen, openSettingsPage, openSettingsTarget, recordFeatureInteraction, remoteOwner])
 
   const label = remoteOwner
     ? t('auto.components.status.bar.StatusBarUsageEmptyCta.remoteLabel', 'No usage on {{host}}', {

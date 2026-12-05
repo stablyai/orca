@@ -134,7 +134,16 @@ function scopeAccountRows(
     }
     const reading = entry.rateLimits?.usageMetadata?.readingAccount
     if (target.runtime === 'wsl' && entry.rateLimits && !reading?.wslDistro) {
-      return false
+      const attempt = entry.rateLimits.usageMetadata?.attemptedAccount
+      if (
+        reading ||
+        !(entry.rateLimits.status === 'error' || entry.rateLimits.error) ||
+        !attempt?.wslDistro ||
+        attempt.accountId !== entry.accountId ||
+        !matchesRuntime(own.provider, target, attempt)
+      ) {
+        return false
+      }
     }
     if (reading && own.usageTarget) {
       if (!matchesRuntime(own.provider, target, reading)) {

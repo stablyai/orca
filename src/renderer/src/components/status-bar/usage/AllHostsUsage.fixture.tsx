@@ -90,6 +90,24 @@ const localUsage = createEmptyRateLimitState({
   ]
 })
 
+function unavailable(provider: ProviderRateLimits['provider']): ProviderRateLimits {
+  return { provider, session: null, weekly: null, status: 'unavailable', updatedAt: 0, error: null }
+}
+
+const emptyUsage = createEmptyRateLimitState({
+  claude: unavailable('claude'),
+  codex: unavailable('codex'),
+  opencodeGo: unavailable('opencode-go'),
+  kimi: unavailable('kimi'),
+  minimax: unavailable('minimax'),
+  grok: unavailable('grok'),
+  cursor: unavailable('cursor'),
+  copilot: unavailable('copilot'),
+  zcode: unavailable('zcode'),
+  muse: unavailable('muse'),
+  deepseek: unavailable('deepseek')
+})
+
 function host(id: string, name: string): PublicKnownRuntimeEnvironment {
   return {
     id,
@@ -145,7 +163,12 @@ const SNAPSHOTS: Record<string, { snapshot: ProviderAccountsSnapshot; offline?: 
   'spare-laptop': { snapshot: snapshot(createEmptyRateLimitState()) }
 }
 
-function usageFixture(view: 'all' | 'focused', mode: StatusBarUsageMode = 'verbose') {
+function usageFixture(
+  view: 'all' | 'focused',
+  mode: StatusBarUsageMode = 'verbose',
+  empty = false,
+  dismissed = false
+) {
   return defineFixture({
     width: 560,
     store: {
@@ -156,7 +179,8 @@ function usageFixture(view: 'all' | 'focused', mode: StatusBarUsageMode = 'verbo
         host('spare-laptop', 'Spare laptop')
       ],
       runtimeEnvironmentCatalogHydrated: true,
-      rateLimits: localUsage,
+      rateLimits: empty ? emptyUsage : localUsage,
+      usageEmptyStateDismissed: dismissed,
       statusBarUsageMode: mode,
       statusBarVisible: true,
       statusBarItems: ['claude', 'codex'],
@@ -166,7 +190,8 @@ function usageFixture(view: 'all' | 'focused', mode: StatusBarUsageMode = 'verbo
       fetchInactiveCodexAccountUsage: async () => {}
     },
     setup: () => {
-      window.api.claudeAccounts.list = async () => localClaude
+      window.api.claudeAccounts.list = async () =>
+        empty ? { accounts: [], activeAccountId: null } : localClaude
       window.api.codexAccounts.list = async () => localCodex
       window.api.runtimeEnvironments.subscribe = async ({ selector }, handlers) => {
         const host = SNAPSHOTS[selector]
@@ -196,14 +221,21 @@ function usageFixture(view: 'all' | 'focused', mode: StatusBarUsageMode = 'verbo
       }
       for (let attempt = 0; attempt < 50; attempt++) {
         const allHostsOption = Array.from(
-          frame.ownerDocument.querySelectorAll<HTMLButtonElement>('button[role="radio"]')
+          frame.ownerDocument.querySelectorAll<HTMLElement>('[role="menuitemradio"]')
         ).find((option) => option.textContent === 'All hosts')
         if (allHostsOption) {
           allHostsOption.click()
-          return
+          for (let wait = 0; wait < 50; wait++) {
+            if (frame.ownerDocument.querySelector('[data-usage-all-hosts]')) {
+              return
+            }
+            await new Promise((resolve) => setTimeout(resolve, 20))
+          }
+          throw new Error('All hosts view did not appear')
         }
         await new Promise((resolve) => setTimeout(resolve, 20))
       }
+      throw new Error('All hosts option did not appear')
     },
     render: () => (
       <div className="flex h-[760px] flex-col justify-end bg-background">
@@ -216,3 +248,8 @@ function usageFixture(view: 'all' | 'focused', mode: StatusBarUsageMode = 'verbo
 export const allHosts = usageFixture('all')
 export const allHostsCompact = usageFixture('all', 'compact')
 export const focusedHost = usageFixture('focused')
+
+export const focusedHostCompact = usageFixture('focused', 'compact')
+export const emptyAll = usageFixture('all', 'verbose', true)
+export const emptyDismissed = usageFixture('all', 'verbose', true, true)
+export const emptyFocused = usageFixture('focused', 'verbose', true)

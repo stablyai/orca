@@ -517,3 +517,40 @@ it('treats selection as unknown when the reading belongs to another runtime', ()
     null
   ])
 })
+
+it('retains a first failed WSL attempt without attributing unowned quota', () => {
+  const ubuntu = {
+    ...account('ubuntu', 'ubuntu@example.com'),
+    managedAuthRuntime: 'wsl' as const,
+    wslDistro: 'Ubuntu'
+  }
+  const attempt = { accountId: 'ubuntu', runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+  const failed: ProviderRateLimits = {
+    ...reading('claude'),
+    session: null,
+    status: 'error',
+    error: 'failed',
+    usageMetadata: { attemptedAccount: attempt }
+  }
+  const own = {
+    roster: {
+      ...roster,
+      accounts: [ubuntu],
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null } }
+    },
+    usageTarget: { runtime: 'wsl' as const, wslDistro: 'Ubuntu' },
+    inactiveAccounts: [{ accountId: 'ubuntu', rateLimits: failed, updatedAt: 0, isFetching: false }]
+  }
+  const row = hostUsageRows([], { claude: own }).find((item) => item.accountId === 'ubuntu')!
+  expect([row.snapshotState, row.limits.session]).toEqual(['error', null])
+  const unowned = {
+    ...failed,
+    status: 'ok' as const,
+    error: null,
+    session: reading('claude').session
+  }
+  const unknownRow = hostUsageRows([], {
+    claude: { ...own, inactiveAccounts: [{ ...own.inactiveAccounts[0], rateLimits: unowned }] }
+  }).find((item) => item.accountId === 'ubuntu')!
+  expect([unknownRow.snapshotState, unknownRow.limits.session]).toEqual([null, null])
+})

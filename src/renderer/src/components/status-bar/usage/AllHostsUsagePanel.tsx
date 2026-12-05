@@ -307,6 +307,7 @@ export function AllHostsUsagePanel({
   const refreshLocal = useAppStore((s) => s.refreshRateLimits)
   const { localAccounts, localRosterPending, refreshRoster } = useAllHostsLocalRoster()
   const [refreshing, setRefreshing] = useState(false)
+  const refreshPending = useRef(false)
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -316,12 +317,17 @@ export function AllHostsUsagePanel({
   }, [])
   const [refreshers] = useState(() => new Map<string, () => Promise<void>>())
   const refreshAll = () => {
+    if (refreshPending.current) {
+      return
+    }
+    refreshPending.current = true
     refreshRoster()
     setRefreshing(true)
     void Promise.allSettled([
       refreshLocal(),
       ...[...refreshers.values()].map((refresh) => refresh())
     ]).then(() => {
+      refreshPending.current = false
       if (mounted.current) {
         setRefreshing(false)
       }
