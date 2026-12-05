@@ -72,7 +72,7 @@ Ensure no issues in: Security, Cross-platform support (Linux, Windows, Mac), Rem
 - [ ] I explained what changed and why (ELI5, the user-facing before/after, the mechanism, and why over the alternatives)
 - [ ] I stated the risk: what could break, for whom, and how to back it out
 - [ ] Before/after screenshots or videos attached for UI changes, or `N/A` with reason
-- [ ] Screenshots use seeded/fixture data or mockups only (no real chats, repos, accounts, paths or tokens visible)
+- [ ] Screenshots, GIFs and videos use seeded/fixture data or mockups; any real chats, repos, accounts, paths or tokens are cropped or blurred
 - [ ] Self-reviewed for correctness, security, and performance
 - [ ] Cross-platform, SSH/remote, and path/shortcut impact considered (or N/A)
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass (or CI will cover; local preferred)
