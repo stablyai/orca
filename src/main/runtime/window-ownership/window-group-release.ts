@@ -187,14 +187,7 @@ export async function executeGroupRelease(
     // Unknown layout (a paired host offline) or empty groups: the claims drop and nothing moves.
     const committed: Committed =
       layout && tabIds.length > 0
-        ? await moveBack(
-            ctx,
-            ws,
-            tabIds,
-            held,
-            params.reason,
-            closedItem ? { closedItem, closingFromWindowKey: params.windowKey } : {}
-          )
+        ? await moveBack(ctx, ws, tabIds, held, params.reason)
         : await runCommit(
             ctx,
             ws,
@@ -212,7 +205,8 @@ export async function executeGroupRelease(
           fromWindowKey: params.windowKey,
           toWindowKey: receiver,
           reason: params.reason,
-          ...(closedItem ? { closedItem } : {})
+          ...(closedItem ? { closedItem } : {}),
+          ...(tabIds.length > 0 ? { tabIds } : {})
         })
       }
       if (closesWindow && !state.frozenForQuit) {

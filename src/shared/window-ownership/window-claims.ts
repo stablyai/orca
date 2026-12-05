@@ -94,10 +94,10 @@ export type WindowOwnershipSnapshot = {
   /** Sparse map of non-main workspace owners; absent means main. */
   readonly ownerByWorkspace: Readonly<Record<string, string>>
   /** Sparse: per split workspace, the tabs each tab window holds (absent with no tab window). */
-  readonly splitByWorkspace?: Readonly<
-    Record<string, readonly { readonly windowKey: string; readonly tabIds: readonly string[] }[]>
-  >
+  readonly splitByWorkspace?: Readonly<Record<string, readonly WorkspaceSplitWindow[]>>
 }
+
+export type WorkspaceSplitWindow = Readonly<{ windowKey: string; tabIds: readonly string[] }>
 
 export type WorkspaceIdentity = HostScopedWorktreeKey
 

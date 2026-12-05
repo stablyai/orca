@@ -6,7 +6,6 @@ import type { WindowClaimMutationResult } from '../../../shared/window-ownership
 import {
   MAIN_WINDOW_KEY,
   type GroupWindowClaim,
-  type WindowClaim,
   type WindowClaims,
   type WindowOwnershipView,
   type WorkspaceIdentity
@@ -44,8 +43,6 @@ export type HeldInput = { readonly byPty: Map<string, string>; readonly delivere
 export type Committed = { ok: true } | { ok: false; code: 'commit_failed' | 'target_failed' }
 
 export type CommitExtra = {
-  readonly closedItem?: WindowClaim
-  readonly closingFromWindowKey?: string
   /** The sender's share when a client's command runs as a transfer (S6/S7). */
   readonly visibility?: LayoutClientVisibility
   /** Read inside the commit, after `mutate` ran. */
@@ -169,8 +166,6 @@ function commitGroups(
       reason,
       insideLayoutWrite: extra.insideLayoutWrite,
       forceHolderSync: [ws],
-      ...(extra.closedItem ? { closedItem: extra.closedItem } : {}),
-      ...(extra.closingFromWindowKey ? { closingFromWindowKey: extra.closingFromWindowKey } : {}),
       ...(extra.targetView ? { resolveTargetView: extra.targetView } : {})
     })
     if (result.ok) {

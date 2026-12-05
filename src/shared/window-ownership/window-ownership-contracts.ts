@@ -73,7 +73,8 @@ export type TransferReason =
 export type OwnershipReleaseRequest = {
   readonly transferId: string
   readonly workspaces: readonly WorkspaceIdentity[]
-  /** Set when only these tabs of `workspaces` move (a tab or group transfer); hold just their panes. */
+  /** Set for a group transfer: only these groups (or tabs not yet in their own group) of `workspaces` leave. */
+  readonly groupIds?: readonly string[]
   readonly tabIds?: readonly string[]
 }
 
@@ -88,6 +89,8 @@ export type OwnershipMovedNotice = {
   readonly toWindowKey: string
   readonly reason: TransferReason
   readonly closedItem?: WindowClaim
+  /** Set for a group transfer: the moved tabs, in strip order. */
+  readonly tabIds?: readonly string[]
 }
 
 export type OwnershipMoveFailedNotice = {
