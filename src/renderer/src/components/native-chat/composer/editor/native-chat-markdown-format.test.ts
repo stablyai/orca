@@ -3,6 +3,7 @@ import {
   headingLevelAt,
   markdownFormatEdit,
   markdownTableInsert,
+  type MarkdownFormatCommand,
   type MarkdownFormatEdit
 } from './native-chat-markdown-format'
 
@@ -236,5 +237,57 @@ describe('markdown formatting round trips', () => {
     const table = '| a |\n| --- |\n| 1 |'
     const edit = markdownFormatEdit(table, 2, 2, 'tableDeleteRow')
     expect(applyEdit(table, edit)).toBe(table)
+  })
+})
+
+describe('markdown formatting keeps what the message says', () => {
+  const run = (
+    text: string,
+    command: MarkdownFormatCommand,
+    from = 0,
+    to: number = text.length
+  ): string => applyEdit(text, markdownFormatEdit(text, from, to, command))
+
+  it('puts the caret inside a cell, so what is typed next stays in the table', () => {
+    const typed = (text: string, at: number, command: MarkdownFormatCommand): string => {
+      const edit = markdownFormatEdit(text, at, at, command)
+      const next = applyEdit(text, edit)
+      return `${next.slice(0, edit.selectionStart)}new${next.slice(edit.selectionStart)}`
+    }
+    const table = '| a |\n| --- |\n| x |'
+    expect(typed(table, 16, 'tableInsertRowBelow')).toBe('| a |\n| --- |\n| x |\n| new |')
+    expect(typed(table, 16, 'tableInsertColumnRight')).toBe('| a |  |\n| --- | --- |\n| x | new |')
+    expect(typed(`${table}\n| y |`, 16, 'tableDeleteRow')).toBe('| a |\n| --- |\n| ynew |')
+    const wide = '| a | b |\n| --- | --- |\n| 1 | 2 |'
+    expect(typed(wide, 26, 'tableDeleteColumn')).toBe('| b |\n| --- |\n| 2new |')
+  })
+
+  it('does not remove characters that only look like markers', () => {
+    expect(run('** hello **', 'bold')).toBe('** hello **')
+    expect(run('1234567890. account', 'numberedList')).toBe('1. 1234567890. account')
+    expect(run('    - literal', 'bulletList')).toBe('    - literal')
+    expect(run('`x]y`', 'link')).toBe('[`x]y`](https://)')
+  })
+
+  it('escapes what clearing would turn into new syntax', () => {
+    expect(run('_a`_`', 'clearFormatting')).toBe('\\_a\\_')
+    expect(run('`\\`*hi*', 'clearFormatting', 0, 3)).toBe('\\\\*hi*')
+    expect(run('[docs][d]\n\n[d]: https://example.com', 'clearFormatting', 0, 9)).toBe(
+      'docs\n\n[d]: https://example.com'
+    )
+  })
+
+  it('styles the text of a block, never its markers', () => {
+    expect(run('# hello', 'bold')).toBe('# **hello**')
+    expect(run('- item', 'bold')).toBe('- **item**')
+    expect(run('| a |\n| --- |\n| 1 |', 'bold')).toBe('| **a** |\n| --- |\n| **1** |')
+    expect(run('#\thello', 'heading2')).toBe('## hello')
+    expect(run('## hello ##', 'paragraph')).toBe('hello')
+  })
+
+  it('reads the table around a bare carriage return', () => {
+    const text = 'intro\rtext\n\n| a |\n| --- |'
+    const delimiter = text.length - 2
+    expect(run(text, 'tableDelete', delimiter, delimiter)).toBe('intro\rtext\n\n')
   })
 })

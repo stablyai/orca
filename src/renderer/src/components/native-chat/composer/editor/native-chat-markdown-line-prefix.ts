@@ -1,8 +1,10 @@
+import type { Nodes } from 'mdast'
 import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   columns,
   leadingSpace
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
 
 /** Replaces text in [from, to) with `insert`, then selects [selectionStart, selectionEnd). */
 export type MarkdownFormatEdit = {
@@ -19,12 +21,13 @@ export type LinePrefixCommand = 'bulletList' | 'numberedList' | 'taskList' | 'qu
 
 const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
   bulletList: /^(\s*)[-*+] (?!\[[ xX]\] )/,
-  numberedList: /^(\s*)\d+[.)] /,
+  numberedList: /^(\s*)\d{1,9}[.)] /,
   taskList: /^(\s*)[-*+] \[[ xX]\] /,
   quote: /^(\s*)> /
 }
 
-const ANY_LINE_PREFIX = /^(\s*)(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] |> )/
+// A tenth digit makes a number text, not a list marker.
+const ANY_LINE_PREFIX = /^(\s*)(?:[-*+] (?:\[[ xX]\] )?|\d{1,9}[.)] |> )/
 const NUMBERED_ITEM = /^[ \t]*(\d{1,9})[.)] /
 const NEST_MARKER = /^(?:[-*+]|\d{1,9}[.)]) +/
 
@@ -42,6 +45,39 @@ export function edit(
   selectionEnd: number
 ): MarkdownFormatEdit {
   return { from, to, insert, selectionStart, selectionEnd }
+}
+
+/** The numbers, from 0, of the lines the given nodes cover, a code block's fences included. */
+export function linesOf(nodes: readonly Nodes[]): Set<number> {
+  const lines = new Set<number>()
+  for (const { position } of nodes) {
+    for (let line = position!.start.line; line <= position!.end.line; line++) {
+      lines.add(line - 1)
+    }
+  }
+  return lines
+}
+
+/** Lines no style or marker may touch: code, rules, definitions and HTML. */
+export function literalLines(nodes: readonly Nodes[]): Set<number> {
+  return linesOf(
+    nodes.filter(
+      ({ type, position }) =>
+        type === 'code' ||
+        type === 'thematicBreak' ||
+        type === 'definition' ||
+        (type === 'html' && position!.start.column === 1)
+    )
+  )
+}
+
+/** Lines a list or heading marker would break: the literal ones, tables and underlined headings. */
+export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
+  const setext = nodes.filter(
+    ({ type, position }) => type === 'heading' && position!.end.line > position!.start.line
+  )
+  const whole = linesOf([...nodes.filter(({ type }) => type === 'table'), ...setext])
+  return new Set([...literalLines(nodes), ...whole])
 }
 
 type LineBlock = { start: number; end: number; lines: string[] }
@@ -130,11 +166,16 @@ function addLinePrefix(
   command: LinePrefixCommand,
   lines: readonly string[],
   above: readonly string[],
-  below: readonly string[]
+  below: readonly string[],
+  literal: (index: number) => boolean
 ): { selected: string[]; moved: string[] } {
   const number = numberer(above)
   const nest = nester()
-  const selected = lines.map((line) => {
+  const selected = lines.map((line, index) => {
+    if (literal(index)) {
+      // A quote goes around code from the margin; a list leaves such a line as it is.
+      return command === 'quote' ? `${LINE_MARKERS.quote}${line}` : line
+    }
     const prefix = ANY_LINE_PREFIX.exec(line)
     const indent = prefix ? prefix[1] : /^\s*/.exec(line)![0]
     const rest = line.slice(prefix ? prefix[0].length : indent.length)
@@ -183,14 +224,26 @@ export function linePrefixEdit(
 ): MarkdownFormatEdit {
   const block = lineBlock(text, start, end)
   const pattern = LINE_PREFIX[command]
-  if (block.lines.every((line) => pattern.test(line))) {
+  const nodes = markdownNodes(text)
+  const first = text.slice(0, block.start).split('\n').length - 1
+  const quote = command === 'quote'
+  const code = quote ? linesOf(nodes.filter(({ type }) => type === 'code')) : unmarkableLines(nodes)
+  const literal = (index: number): boolean => code.has(first + index)
+  // A marker counts only where the parser reads it, so a `>` or `-` that is code stays.
+  const quoted = linesOf(nodes.filter(({ type }) => type === 'blockquote'))
+  const marked = (line: string, index: number): boolean =>
+    pattern.test(line) && (quote ? quoted.has(first + index) : !literal(index))
+  if (!quote && block.lines.every((_, index) => literal(index))) {
+    return edit(start, start, '', start, end)
+  }
+  if (block.lines.every((line, index) => marked(line, index) || (!quote && literal(index)))) {
     return transformLines(text, start, end, (lines) =>
-      lines.map((line) => line.replace(pattern, '$1'))
+      lines.map((line, index) => (marked(line, index) ? line.replace(pattern, '$1') : line))
     )
   }
   const above = text.slice(0, block.start).split('\n').slice(0, -1)
   const below = block.end < text.length ? text.slice(block.end + 1).split('\n') : []
-  const { selected, moved } = addLinePrefix(command, block.lines, above, below)
+  const { selected, moved } = addLinePrefix(command, block.lines, above, below, literal)
   const replaced = below.slice(0, moved.length).reduce((sum, line) => sum + line.length + 1, 0)
   return edit(
     block.start,

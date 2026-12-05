@@ -1,13 +1,15 @@
 import { renderTableRow } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
 import type { TextRange } from './native-chat-composer-input'
+import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
 import { clearInlineEdit } from './native-chat-markdown-clear'
-import { wrapEdit } from './native-chat-markdown-inline'
+import { insideLine, wrapEdit } from './native-chat-markdown-inline'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
 import {
   edit,
   lineBlock,
   linePrefixEdit,
   transformLines,
+  unmarkableLines,
   type MarkdownFormatEdit
 } from './native-chat-markdown-line-prefix'
 
@@ -51,20 +53,59 @@ const TABLE_OPERATIONS: Record<TableCommand, TableOperation> = {
   tableDelete: 'deleteTable'
 }
 
-const HEADING_MARKER = /^#{1,6} /
+// The quote and list markers a heading's hashes go after, and the indent they allow.
+const HEADING_LEAD =
+  /^(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?))*[ \t]{0,3}/
+const HEADING_MARKER = /^#{1,6}(?:[ \t]+|$)/
+const HEADING_CLOSER = /(?:^|[ \t]+)#+[ \t]*$/
 const TABLE_LABEL = 'Column'
 const LINK_TARGET = 'https://'
 
+/** A line's container markers, its heading level (0 for none) and its text without either. */
+function headingParts(line: string): { lead: string; level: number; body: string } {
+  const lead = HEADING_LEAD.exec(line)![0]
+  const rest = line.slice(lead.length)
+  const marker = HEADING_MARKER.exec(rest)
+  return marker
+    ? {
+        lead,
+        level: marker[0].trim().length,
+        body: rest.slice(marker[0].length).replace(HEADING_CLOSER, '')
+      }
+    : { lead, level: 0, body: rest }
+}
+
+/** The selected lines a heading can go on, with their numbers within the selection. */
+function headingLines(text: string, start: number, end: number) {
+  const block = lineBlock(text, start, end)
+  const first = text.slice(0, block.start).split('\n').length - 1
+  const skip = unmarkableLines(markdownNodes(text))
+  // A blank line within a selection stays blank.
+  const usable = new Set(
+    block.lines.flatMap((line, index) =>
+      skip.has(first + index) || (block.lines.length > 1 && line.trim() === '') ? [] : [index]
+    )
+  )
+  return { lines: block.lines, usable }
+}
+
 /** Sets the heading level of each selected line; level 0 is a paragraph. Repeating a level removes it. */
 function headingEdit(text: string, start: number, end: number, level: number): MarkdownFormatEdit {
-  return transformLines(text, start, end, (lines) => {
-    const wanted = level === 0 ? null : `${'#'.repeat(level)} `
-    const alreadyThere = wanted !== null && lines.every((line) => line.startsWith(wanted))
-    return lines.map((line) => {
-      const rest = line.replace(HEADING_MARKER, '')
-      return wanted === null || alreadyThere ? rest : `${wanted}${rest}`
+  const { lines, usable } = headingLines(text, start, end)
+  if (usable.size === 0) {
+    return edit(start, start, '', start, end)
+  }
+  const remove =
+    level === 0 || [...usable].every((index) => headingParts(lines[index]).level === level)
+  return transformLines(text, start, end, () =>
+    lines.map((line, index) => {
+      if (!usable.has(index)) {
+        return line
+      }
+      const { lead, body } = headingParts(line)
+      return `${lead}${remove ? '' : `${'#'.repeat(level)} `}${body}`
     })
-  })
+  )
 }
 
 function tableCommandEdit(
@@ -87,11 +128,8 @@ function blockPrefix(text: string, start: number): string {
 
 /** The heading level all the selected lines share, 0 for plain lines; null when they differ. */
 export function headingLevelAt(text: string, start: number, end: number): number | null {
-  const levels = new Set(
-    lineBlock(text, start, end).lines.map(
-      (line) => HEADING_MARKER.exec(line)?.[0].trim().length ?? 0
-    )
-  )
+  const { lines, usable } = headingLines(text, start, end)
+  const levels = new Set([...usable].map((index) => headingParts(lines[index]).level))
   return levels.size === 1 ? [...levels][0] : null
 }
 
@@ -131,28 +169,43 @@ function insertBlock(
 }
 
 function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit {
-  const selected = text.slice(start, end)
-  if (selected === '') {
+  if (start === end) {
     const label = 'text'
     return edit(start, end, `[${label}](${LINK_TARGET})`, start + 1, start + 1 + label.length)
   }
-  const label = linkLabel(selected)
-  const targetStart = start + label.length + 3
-  return edit(
-    start,
-    end,
-    `[${label}](${LINK_TARGET})`,
-    targetStart,
-    targetStart + LINK_TARGET.length
+  // On one line the link goes after the heading, list or quote markers.
+  const [from, to] = text.slice(start, end).includes('\n')
+    ? [start, end]
+    : insideLine(text, start, end)
+  const label = linkLabel(text.slice(from, Math.max(from, to)))
+  const link = `[${label}](${LINK_TARGET})`
+  const next = text.slice(0, from) + link + text.slice(to)
+  // Inside code, or across blocks, the brackets would only be characters.
+  const linked = markdownNodes(next).some(
+    ({ type, position }) => type === 'link' && position!.start.offset === from
   )
+  if (from >= to || !linked) {
+    return edit(start, start, '', start, end)
+  }
+  const targetStart = from + label.length + 3
+  return edit(from, to, link, targetStart, targetStart + LINK_TARGET.length)
 }
 
 /** A bracket without a partner would end the label early, so it is escaped; pairs stay. */
 function linkLabel(text: string): string {
   const open: number[] = []
   const unmatched = new Set<number>()
+  const code = markdownNodes(text).filter(({ type }) => type === 'inlineCode')
   // An escaped character is consumed with its backslash, so it opens and closes nothing.
   for (const match of text.matchAll(/\\[\s\S]|[[\]]/g)) {
+    // In a code span a bracket is code: it ends nothing, and a backslash would show.
+    const inCode = code.some(
+      ({ position }) =>
+        match.index >= position!.start.offset! && match.index < position!.end.offset!
+    )
+    if (inCode) {
+      continue
+    }
     if (match[0] === '[') {
       open.push(match.index)
     } else if (match[0] === ']' && open.pop() === undefined) {

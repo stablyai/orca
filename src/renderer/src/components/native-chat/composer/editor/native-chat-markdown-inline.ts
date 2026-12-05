@@ -1,8 +1,15 @@
 import type { Nodes } from 'mdast'
 import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
-import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
+import {
+  edit,
+  linesOf,
+  literalLines,
+  type MarkdownFormatEdit
+} from './native-chat-markdown-line-prefix'
 
 export type WrapCommand = 'bold' | 'italic' | 'strike' | 'inlineCode'
+
+type Range = [from: number, to: number]
 
 const WRAP_MARKERS: Record<WrapCommand, string> = {
   bold: '**',
@@ -11,8 +18,36 @@ const WRAP_MARKERS: Record<WrapCommand, string> = {
   inlineCode: '`'
 }
 
+const NODE_TYPES: Record<WrapCommand, Nodes['type']> = {
+  bold: 'strong',
+  italic: 'emphasis',
+  strike: 'delete',
+  inlineCode: 'inlineCode'
+}
+
 // The list, heading and quote markers a line's inline style has to go after.
-const LINE_LEAD = /^[ \t]*(?:(?:(?:[-*+]|\d{1,9}[.)]) (?:\[[ xX]\] )?|#{1,6} |>) *)*/
+const LINE_LEAD =
+  /^[ \t]*(?:(?:(?:[-*+]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?|#{1,6}[ \t]|>)[ \t]*)*/
+
+/** Whether a node of the command's style starts within `opens` and ends within `closes`. */
+function parsed(
+  nodes: readonly Nodes[],
+  command: WrapCommand,
+  opens: Range,
+  closes: Range
+): boolean {
+  return nodes.some(({ type, position }) => {
+    const from = position!.start.offset!
+    const to = position!.end.offset!
+    return (
+      type === NODE_TYPES[command] &&
+      from >= opens[0] &&
+      from <= opens[1] &&
+      to >= closes[0] &&
+      to <= closes[1]
+    )
+  })
+}
 
 function runEnding(text: string, char: string): number {
   let count = 0
@@ -50,46 +85,55 @@ function carries(run: number, marker: string): boolean {
   return marker === '**' ? run === 2 || run === 3 : run === marker.length
 }
 
-function toggleWrap(text: string, start: number, end: number, marker: string): MarkdownFormatEdit {
+/** Removes the markers only where the parser reads them as the style; at a bare caret, anywhere. */
+function toggleWrap(
+  text: string,
+  start: number,
+  end: number,
+  command: WrapCommand,
+  nodes: readonly Nodes[]
+): MarkdownFormatEdit {
+  const marker = WRAP_MARKERS[command]
+  const size = marker.length
   const selected = text.slice(start, end)
   const char = marker[0]
+  const before = runEnding(text.slice(0, start), char)
+  const after = runAfter(text, end, char)
   if (
-    carries(runEnding(text.slice(0, start), char), marker) &&
-    carries(runAfter(text, end, char), marker)
+    carries(before, marker) &&
+    carries(after, marker) &&
+    (start === end ||
+      parsed(nodes, command, [start - before, start - size], [end + size, end + after]))
   ) {
-    return edit(
-      start - marker.length,
-      end + marker.length,
-      selected,
-      start - marker.length,
-      end - marker.length
-    )
+    return edit(start - size, end + size, selected, start - size, end - size)
   }
+  const leading = runStarting(selected, char)
+  const trailing = runEnding(selected, char)
   if (
-    selected.length >= marker.length * 2 &&
-    carries(runStarting(selected, char), marker) &&
-    carries(runEnding(selected, char), marker)
+    selected.length >= size * 2 &&
+    carries(leading, marker) &&
+    carries(trailing, marker) &&
+    parsed(nodes, command, [start, start + leading - size], [end - trailing + size, end])
   ) {
-    const inner = selected.slice(marker.length, selected.length - marker.length)
+    const inner = selected.slice(size, selected.length - size)
     return edit(start, end, inner, start, start + inner.length)
   }
-  return edit(
-    start,
-    end,
-    `${marker}${selected}${marker}`,
-    start + marker.length,
-    end + marker.length
-  )
+  return edit(start, end, `${marker}${selected}${marker}`, start + size, end + size)
 }
 
 /** Code holding backticks needs a longer fence, padded when the code starts or ends with one. */
-function inlineCode(text: string, start: number, end: number): MarkdownFormatEdit {
+function inlineCode(
+  text: string,
+  start: number,
+  end: number,
+  nodes: readonly Nodes[]
+): MarkdownFormatEdit {
   const selected = text.slice(start, end)
   if (!selected.includes('`')) {
-    return toggleWrap(text, start, end, '`')
+    return toggleWrap(text, start, end, 'inlineCode', nodes)
   }
   const span = /^(`+)( ?)((?:(?!\1)[\s\S])*?)\2\1$/.exec(selected)
-  if (span) {
+  if (span && parsed(nodes, 'inlineCode', [start, start], [end, end])) {
     return edit(start, end, span[3], start, start + span[3].length)
   }
   const longest = Math.max(...selected.match(/`+/g)!.map((run) => run.length))
@@ -105,76 +149,116 @@ function inlineCode(text: string, start: number, end: number): MarkdownFormatEdi
 
 function wrapOne(
   text: string,
-  start: number,
-  end: number,
-  command: WrapCommand
+  [start, end]: Range,
+  command: WrapCommand,
+  nodes: readonly Nodes[]
 ): MarkdownFormatEdit {
   return command === 'inlineCode'
-    ? inlineCode(text, start, end)
-    : toggleWrap(text, start, end, WRAP_MARKERS[command])
+    ? inlineCode(text, start, end, nodes)
+    : toggleWrap(text, start, end, command, nodes)
 }
 
-/** The numbers, from 0, of the lines the given nodes cover, a code block's fences included. */
-function linesOf(nodes: readonly Nodes[]): Set<number> {
-  const lines = new Set<number>()
-  for (const { position } of nodes) {
-    for (let line = position!.start.line; line <= position!.end.line; line++) {
-      lines.add(line - 1)
+/** Lines emphasis must not touch: the literal ones and a setext underline. */
+function fixedLines(nodes: readonly Nodes[]): Set<number> {
+  const lines = literalLines(nodes)
+  for (const { type, position } of nodes) {
+    if (type === 'heading' && position!.end.line > position!.start.line) {
+      lines.add(position!.end.line - 1)
     }
   }
   return lines
 }
 
 /** Moves a range's edges out of any code span: a marker there would become part of the code. */
-function outsideSpans(spans: readonly Nodes[], from: number, to: number): [number, number] {
+function outsideSpans(spans: readonly Nodes[], [from, to]: Range): Range {
   const around = (at: number) =>
     spans.find(({ position }) => position!.start.offset! < at && position!.end.offset! > at)
       ?.position
   return [around(from)?.end.offset ?? from, around(to)?.start.offset ?? to]
 }
 
-/** Emphasis cannot cross a block, so each selected line is styled on its own. */
-function wrapLines(
+/** The part of a one-line range that emphasis may go around: past the line's block markers. */
+export function insideLine(text: string, from: number, to: number): Range {
+  const lineStart = from === 0 ? 0 : text.lastIndexOf('\n', from - 1) + 1
+  const newline = text.indexOf('\n', lineStart)
+  const line = text.slice(lineStart, newline === -1 ? text.length : newline)
+  const lead = LINE_LEAD.exec(line)![0]
+  // A heading's closing hashes are markers too.
+  const closer = /#{1,6}[ \t]+$/.test(lead) ? (/[ \t]+#+[ \t]*$/.exec(line)?.[0].length ?? 0) : 0
+  return [Math.max(from, lineStart + lead.length), Math.min(to, lineStart + line.length - closer)]
+}
+
+/**
+ * The runs of the selection to style, each on its own since emphasis cannot cross a block: a
+ * line's text past its markers, or a table row's cells.
+ */
+function styledRanges(
   text: string,
   start: number,
   end: number,
   command: WrapCommand,
-  spans: readonly Nodes[],
-  blockLines: ReadonlySet<number>
-): MarkdownFormatEdit {
-  let at = start
+  nodes: readonly Nodes[]
+): Range[] {
+  const fixed = fixedLines(nodes)
+  const spans = nodes.filter(({ type }) => type === 'inlineCode')
+  const cells = nodes.filter((node) => node.type === 'tableCell')
+  const tables = linesOf(nodes.filter(({ type }) => type === 'table'))
+  const lines = text.slice(start, end).split('\n')
   const first = text.slice(0, start).split('\n').length - 1
-  const lines = text
-    .slice(start, end)
-    .split('\n')
-    .map((line, index) => {
-      const open = at
-      at += line.length + 1
-      const [from, to] = outsideSpans(spans, open, open + line.length)
-      // Lines of code stay as they are.
-      if (blockLines.has(first + index) || from >= to) {
-        return { lead: line, body: '', tail: '' }
-      }
-      const part = line.slice(from - open, to - open)
-      const atLineStart = from === 0 || text[from - 1] === '\n'
-      const lead = (atLineStart ? LINE_LEAD : /^\s*/).exec(part)![0]
-      const body = part.slice(lead.length).trimEnd()
-      return {
-        lead: line.slice(0, from - open) + lead,
-        body,
-        tail: line.slice(from - open + lead.length + body.length)
-      }
+  let at = start
+  return lines.flatMap((line, index) => {
+    const open = at
+    const close = open + line.length
+    at = close + 1
+    const number = first + index
+    if (fixed.has(number)) {
+      return []
+    }
+    const ranges: Range[] = tables.has(number)
+      ? cells
+          .filter((cell) => cell.position!.start.line - 1 === number && cell.children.length > 0)
+          .map((cell) => [
+            Math.max(open, cell.children[0].position!.start.offset!),
+            Math.min(close, cell.children.at(-1)!.position!.end.offset!)
+          ])
+      : [insideLine(text, open, close)]
+    return ranges.flatMap((range): Range[] => {
+      // The code button has to reach into a span to remove it; the other styles must not.
+      const [from, to] =
+        command === 'inlineCode' && lines.length === 1 ? range : outsideSpans(spans, range)
+      const part = text.slice(from, Math.max(from, to))
+      // A marker beside a space opens or closes nothing, so the outer spaces stay outside.
+      const begin = from + part.length - part.trimStart().length
+      return part.trim() ? [[begin, begin + part.trim().length]] : []
     })
-  const toggled = (body: string): string => wrapOne(body, 0, body.length, command).insert
-  const wrapped = (body: string): boolean => toggled(body).length < body.length
-  const unwrap = lines.every(({ body }) => !body || wrapped(body))
-  const next = lines
-    .map(({ lead, body, tail }) => {
-      const keep = !body || (!unwrap && wrapped(body))
-      return `${lead}${keep ? body : toggled(body)}${tail}`
-    })
-    .join('\n')
-  return edit(start, end, next, start, start + next.length)
+  })
+}
+
+function applied(text: string, edits: readonly MarkdownFormatEdit[]): string {
+  let next = ''
+  let copied = 0
+  for (const change of edits) {
+    next += text.slice(copied, change.from) + change.insert
+    copied = change.to
+  }
+  return next + text.slice(copied)
+}
+
+/** The wraps whose markers are read as the style, not left behind as literal characters. */
+function takingHold(
+  text: string,
+  wraps: readonly MarkdownFormatEdit[],
+  command: WrapCommand
+): MarkdownFormatEdit[] {
+  const nodes = markdownNodes(applied(text, wraps))
+  let shift = 0
+  return wraps.filter((wrap) => {
+    const from = wrap.from + shift
+    const open = wrap.selectionStart - wrap.from
+    const inner = wrap.selectionEnd + shift
+    shift += wrap.insert.length - (wrap.to - wrap.from)
+    return parsed(nodes, command, [from - 2, from], [inner + open, inner + open + 2])
+  })
 }
 
 /** Adds the inline style to the selection, or removes it when the selection already has it. */
@@ -185,19 +269,37 @@ export function wrapEdit(
   command: WrapCommand
 ): MarkdownFormatEdit {
   const nodes = markdownNodes(text)
-  const blockLines = linesOf(nodes.filter(({ type }) => type === 'code'))
-  const spans = nodes.filter(({ type }) => type === 'inlineCode')
-  if (text.slice(start, end).includes('\n')) {
-    return wrapLines(text, start, end, command, spans, blockLines)
+  const unchanged = edit(start, start, '', start, end)
+  if (start === end) {
+    const inCode =
+      fixedLines(nodes).has(text.slice(0, start).split('\n').length - 1) ||
+      (command !== 'inlineCode' &&
+        nodes.some(
+          ({ type, position }) =>
+            type === 'inlineCode' &&
+            position!.start.offset! < start &&
+            position!.end.offset! > start
+        ))
+    const [at] = insideLine(text, start, start)
+    return inCode ? unchanged : wrapOne(text, [at, at], command, nodes)
   }
-  // The code button has to reach into a span to remove it; the other styles must not.
-  const [from, to] = command === 'inlineCode' ? [start, end] : outsideSpans(spans, start, end)
-  const part = text.slice(from, to)
-  const onlyCode = from > to || ((from !== start || to !== end) && !part.trim())
-  if (onlyCode || blockLines.has(text.slice(0, start).split('\n').length - 1)) {
-    return edit(start, start, '', start, end)
+  const toggles = styledRanges(text, start, end, command, nodes).map((range) =>
+    wrapOne(text, range, command, nodes)
+  )
+  const adds = (toggle: MarkdownFormatEdit): boolean =>
+    toggle.insert.length > toggle.to - toggle.from
+  const wraps = toggles.filter(adds)
+  // A selection styled throughout loses the style; otherwise the rest of it gains it.
+  const changes = wraps.length === 0 ? toggles : takingHold(text, wraps, command)
+  if (changes.length === 0) {
+    return unchanged
   }
-  // A marker beside a space opens or closes nothing, so the outer spaces stay outside.
-  const at = from + part.length - part.trimStart().length
-  return wrapOne(text, at, at + part.trim().length, command)
+  if (toggles.length === 1) {
+    return changes[0]
+  }
+  const from = Math.min(start, changes[0].from)
+  const to = Math.max(end, changes.at(-1)!.to)
+  const next = applied(text, changes)
+  const insert = next.slice(from, next.length - (text.length - to))
+  return edit(from, to, insert, from, from + insert.length)
 }

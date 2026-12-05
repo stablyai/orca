@@ -27,6 +27,7 @@ type Table = { first: number; rows: Row[] }
 type RowPlan = {
   rows: Row[]
   caretLine: number
+  caretCell: number
   removed?: MarkdownTextChange[][]
   dropped?: number
 }
@@ -78,15 +79,21 @@ function planRowInsert(table: Table, caret: number, above: boolean): RowPlan | n
   const at = above ? caret : Math.max(caret, SEPARATOR) + 1
   const columns = splitTableCells(rows[0].body).length
   const row = { prefix: rows[SEPARATOR].prefix, body: renderTableRow(Array(columns).fill('')) }
-  return { rows: [...rows.slice(0, at), row, ...rows.slice(at)], caretLine: at }
+  return { rows: [...rows.slice(0, at), row, ...rows.slice(at)], caretLine: at, caretCell: 0 }
 }
 
-function planRowDelete(table: Table, caret: number): RowPlan | null {
+/** The caret does not stay on the delimiter row, which holds no text. */
+function textLine(line: number): number {
+  return line === SEPARATOR ? 0 : line
+}
+
+function planRowDelete(table: Table, caret: number, caretCell: number): RowPlan | null {
   if (caret <= SEPARATOR) {
     return null
   }
   const rows = table.rows.filter((_, index) => index !== caret)
-  return { rows, caretLine: Math.min(caret, rows.length - 1), dropped: caret }
+  const caretLine = textLine(Math.min(caret, rows.length - 1))
+  return { rows, caretLine, caretCell, dropped: caret }
 }
 
 function planColumnInsert(
@@ -101,7 +108,9 @@ function planColumnInsert(
     const fill = index === SEPARATOR ? '---' : ''
     return { prefix, body: renderTableRow([...cells.slice(0, at), fill, ...cells.slice(at)]) }
   })
-  return { rows, caretLine }
+  const columns = splitTableCells(table.rows[0].body).length
+  const added = Math.min(side === 'left' ? caretCell : caretCell + 1, columns)
+  return { rows, caretLine: textLine(caretLine), caretCell: added }
 }
 
 function planColumnDelete(table: Table, caretLine: number, caretCell: number): RowPlan | null {
@@ -115,7 +124,19 @@ function planColumnDelete(table: Table, caretLine: number, caretCell: number): R
     prefix,
     body: applyMarkdownTextEdit(body, { changes: removed[index], selection: NO_SELECTION })
   }))
-  return { rows, caretLine, removed }
+  const caretCellAfter = Math.min(column, columns - 2)
+  return { rows, caretLine: textLine(caretLine), caretCell: caretCellAfter, removed }
+}
+
+/** Where typing goes in a cell: after its text, or after the first space of an empty one. */
+function caretInCell(body: string, column: number): number {
+  const ranges = cellRanges(body)
+  const { from, to } = ranges[Math.min(column, ranges.length - 1)]
+  if (from < to) {
+    return to
+  }
+  const spaces = from - body.slice(0, from).trimEnd().length
+  return from - Math.max(0, spaces - 1)
 }
 
 /** Where each cell's text sits in a row, as `splitTableCells` splits it. */
@@ -169,7 +190,7 @@ function planFor(
     case 'insertColumnRight':
       return planColumnInsert(table, caretLine, caretCell, 'right')
     case 'deleteRow':
-      return planRowDelete(table, caretLine)
+      return planRowDelete(table, caretLine, caretCell)
     case 'deleteColumn':
       return planColumnDelete(table, caretLine, caretCell)
   }
@@ -215,7 +236,12 @@ export function tableEdit(
     return null
   }
   const next = plan.rows.map((row) => row.prefix + row.body)
-  const caretAt = blockStart + lineOffset(next, plan.caretLine) + next[plan.caretLine].length
+  const target = plan.rows[plan.caretLine]
+  const caretAt =
+    blockStart +
+    lineOffset(next, plan.caretLine) +
+    target.prefix.length +
+    caretInCell(target.body, plan.caretCell)
   return {
     from: blockStart,
     to: blockEnd,

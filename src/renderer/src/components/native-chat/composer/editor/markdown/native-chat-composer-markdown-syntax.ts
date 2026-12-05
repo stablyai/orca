@@ -52,9 +52,12 @@ export type MarkdownChunk = { kind: 'markdown' | 'code'; line: number; from: num
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
 
+const DEFINITION_LINE = /^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm
+
 /** Every node of the text as the preview reads it, parents before their children. */
 export function markdownNodes(text: string): Nodes[] {
-  const nodes: Nodes[] = [parser.parse(text)]
+  // A bare CR is a line break to the parser but not to the editor; same length keeps offsets.
+  const nodes: Nodes[] = [parser.parse(text.replaceAll('\r', ' '))]
   for (let at = 0; at < nodes.length; at++) {
     const node = nodes[at]
     if ('children' in node) {
@@ -92,6 +95,11 @@ export function readMarkdownSyntax(
   const syntax: MarkdownSyntax = { marks: [], lines: [], bullets: [], tasks: [], code: [] }
   const blocks = new Map<string, Omit<MarkdownSyntax, 'code'>>()
   const chunks = [...markdownChunks(text)]
+  // A `[label][ref]` link needs its definition, which usually sits in another block.
+  const definitions = chunks
+    .filter(({ kind }) => kind === 'markdown')
+    .flatMap(({ from, to }) => text.slice(from, to).match(DEFINITION_LINE) ?? [])
+    .join('\n')
   for (const chunk of chunks) {
     if (chunk.kind === 'code') {
       syntax.code.push(codeBlock(text, chunk))
@@ -101,8 +109,9 @@ export function readMarkdownSyntax(
     if (source.length > MAX_PARSED_BLOCK || delimiterCount(source) > MAX_DELIMITERS) {
       continue
     }
-    const block = blocks.get(source) ?? previous.get(source) ?? parseBlock(source)
-    blocks.set(source, block)
+    const key = definitions && source.includes('[') ? `${source}\n\n${definitions}` : source
+    const block = blocks.get(key) ?? previous.get(key) ?? parseBlock(key)
+    blocks.set(key, block)
     const at = <T extends Range>(range: T): T => ({
       ...range,
       from: range.from + chunk.from,
@@ -213,7 +222,7 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
         const style = offset === 0 ? 'table-header' : offset === 1 ? 'table-separator' : 'table'
         block.lines.push({ line, style })
       }
-    } else if (node.type === 'link') {
+    } else if (node.type === 'link' || node.type === 'linkReference') {
       // `[label](address)` and `<address>` hide what surrounds the label; a bare address is all label.
       const first = node.children.at(0)?.position?.start.offset ?? from
       const last = node.children.at(-1)?.position?.end.offset ?? to
