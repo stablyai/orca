@@ -13,7 +13,12 @@ import { orcadBoundPort } from '../../managed-server/lifecycle/orcad-managed-bou
 import { managedOrcadInstallDir } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { wakeStoppedManagedOrcad } from '../../managed-server/lifecycle/orcad-managed-wake'
 import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
-import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
+import {
+  slotLiveness,
+  type OrcadSlotOptions
+} from '../../managed-server/activation/orcad-recovery-slot'
+import { orcadLivenessProvenExited } from '../../managed-server/install/orcad-remote-launch'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { readRemoteOrcadBuildHash } from '../../managed-server/install/orcad-remote-build-hash'
 import {
   requestOrcadTerminalCensus,
@@ -85,6 +90,7 @@ export type WslOrcadIncumbentDependencies = {
     target: WslOrcadHostTarget
   ) => Promise<StartedPortForward>
   census: typeof requestOrcadTerminalCensus
+  liveness: typeof slotLiveness
 }
 
 const DEFAULT_DEPENDENCIES: WslOrcadIncumbentDependencies = {
@@ -99,7 +105,8 @@ const DEFAULT_DEPENDENCIES: WslOrcadIncumbentDependencies = {
       localPort: 0,
       label: `Orca server in WSL: ${target.label} (update check)`
     }),
-  census: requestOrcadTerminalCensus
+  census: requestOrcadTerminalCensus,
+  liveness: slotLiveness
 }
 
 /** Wake reboot/idle-stopped incumbent, census its daemon, then close the temporary bridge before returning. */
@@ -130,8 +137,8 @@ export async function readWslOrcadIncumbent(
       const because = wakeBlockedReason(wake, record.active)
       return because ? unreadableBecause(because) : UNREADABLE
     }
-  } catch {
-    return UNREADABLE
+  } catch (error) {
+    return await stoppedIncumbent(args, record.active, error, dependencies)
   }
   const counts = updateTerminalCounts((options) =>
     countIncumbentTerminals(args, readiness, activatedAt, dependencies, options)
@@ -141,6 +148,42 @@ export async function readWslOrcadIncumbent(
     readiness,
     recount: counts.recountCensus,
     releaseAdmission: counts.releaseIncumbentAdmission
+  }
+}
+
+/**
+ * A wake that failed may leave the incumbent dead, e.g. after an app update ended it (#52171).
+ * A proven-dead orcad runs no terminals itself; only daemons may, which the candidate can probe.
+ */
+async function stoppedIncumbent(
+  args: IncumbentArgs,
+  version: string,
+  error: unknown,
+  dependencies: WslOrcadIncumbentDependencies
+): Promise<WslOrcadIncumbent> {
+  const remoteDir = managedOrcadInstallDir(args.context, version)
+  const provenStopped = async (): Promise<boolean> =>
+    orcadLivenessProvenExited(await dependencies.liveness(args.slot, remoteDir))
+  try {
+    if (!(await provenStopped())) {
+      return UNREADABLE
+    }
+  } catch {
+    return UNREADABLE
+  }
+  const census: OrcadTerminalCensus = {
+    ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    inProcessSessions: 0,
+    incumbentStopped: true,
+    unansweredBecause: `orcad ${version} is not running and could not be started: ${errorMessage(error)}`
+  }
+  return {
+    census,
+    readiness: null,
+    // The activation recounts under its fence; another client may have started the slot since.
+    recount: async () =>
+      (await provenStopped().catch(() => false)) ? census : UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    releaseAdmission: async () => {}
   }
 }
 

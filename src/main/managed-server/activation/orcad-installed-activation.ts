@@ -12,6 +12,7 @@ import { launchAndJudgeOrcadSlot } from './orcad-candidate-launch-verdict'
 import { recountLostInProcessCount } from './orcad-update-plan'
 import {
   asksCandidateForLiveDaemons,
+  awaitsCandidateDaemonProbe,
   censusForLockedRecord,
   countedLockedRecord,
   orcadUpdatePlanner,
@@ -99,10 +100,7 @@ export async function activateInstalledOrcad(
     )
   }
   const asksCandidate = asksCandidateForLiveDaemons(census, options.force)
-  if (
-    plan.action === 'defer' &&
-    !(asksCandidate && plan.code === 'orcad_update_daemon_protocol_unverifiable')
-  ) {
+  if (plan.action === 'defer' && !awaitsCandidateDaemonProbe(census, plan, asksCandidate)) {
     return deferred(plan)
   }
   const preflight = await preflightOrcadCandidate(
