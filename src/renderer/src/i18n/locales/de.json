@@ -693,6 +693,38 @@
       "hoverReadFailed": "Das Element unter dem Mauszeiger konnte nicht gelesen werden",
       "noHover": "Kein Element unter dem Mauszeiger",
       "copyFailed": "Kopieren fehlgeschlagen"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} hat um {{permission}} gebeten, und Orca hat das abgelehnt.",
+        "deniedFromThisPage": "Diese Seite hat um {{permission}} gebeten, und Orca hat das abgelehnt.",
+        "media": "Zugriff auf Kamera oder Mikrofon",
+        "pointerLock": "die Zeigersperre",
+        "storageAccess": "Zugriff auf eigene Cookies und Speicher beim Einbetten auf dieser Seite",
+        "topLevelStorageAccess": "Cookie-Zugriff im Namen einer eingebetteten Website",
+        "geolocation": "deinen Standort",
+        "notifications": "Benachrichtigungen",
+        "clipboardRead": "Zugriff auf deine Zwischenablage",
+        "idleDetection": "die Erlaubnis zur Erkennung deiner Inaktivität",
+        "displayCapture": "die Erlaubnis zur Bildschirmaufnahme",
+        "windowManagement": "Bildschirminformationen und Fensterplatzierung über mehrere Bildschirme",
+        "keyboardLock": "die Erlaubnis zur Erfassung von Tastatureingaben",
+        "openExternal": "die Erlaubnis zum Öffnen eines Links außerhalb von Orca",
+        "fileSystem": "Zugriff auf deine Dateien oder Ordner",
+        "hid": "Zugriff auf ein verbundenes Eingabegerät (HID)",
+        "usb": "Zugriff auf ein USB-Gerät",
+        "serial": "Zugriff auf ein serielles Gerät",
+        "midi": "Zugriff auf deine MIDI-Geräte",
+        "midiSysex": "Zugriff auf systemexklusive MIDI-Nachrichten",
+        "mediaKeySystem": "Zugriff auf die Wiedergabe geschützter Medien",
+        "speakerSelection": "die Erlaubnis zur Auswahl eines Audioausgabegeräts"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} hat ein neues Fenster in deinem Standardbrowser geöffnet.",
+        "openedExternalFromSite": "Eine Website hat ein neues Fenster in deinem Standardbrowser geöffnet.",
+        "blockedFromOrigin": "{{origin}} hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt.",
+        "blockedFromSite": "Eine Website hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt."
+      }
     }
   },
   "editor": {
