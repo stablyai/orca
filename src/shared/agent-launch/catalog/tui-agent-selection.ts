@@ -2,6 +2,24 @@ import type { TuiAgent } from './tui-agent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import { isTuiAgent } from './tui-agent-config'
 
+export function installedAgentRefusal(
+  agent: TuiAgent,
+  installed: readonly string[],
+  disabled?: readonly TuiAgent[]
+) {
+  const enabled = isTuiAgentEnabled(agent, disabled)
+  if (enabled && installed.includes(agent)) {
+    return null
+  }
+  return {
+    code: 'agent_unconfigured',
+    message: enabled
+      ? `Agent ${agent} is not installed on this host.`
+      : `Agent ${agent} is disabled on this host.`,
+    data: { agent, reason: enabled ? 'notInstalled' : 'disabled' }
+  }
+}
+
 // Match desktop catalog order: this determines fallback priority without a selected default.
 export const TUI_AGENT_AUTO_PICK_ORDER = [
   'claude',
@@ -17,14 +35,15 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'trae',
   'muse',
   'dsh',
+  'reasonix',
   'qoder',
   'qoder-cn',
   'zcode',
   'pi',
   'omp',
   'prime-agent',
-  'gemini',
   'antigravity',
+  'gemini',
   'aider',
   'goose',
   'amp',
@@ -65,8 +84,9 @@ export function pickTuiAgent(
   }
   const disabledSet = new Set(normalizeDisabledTuiAgents(disabled))
   const detectedSet = detected instanceof Set ? detected : new Set(detected)
+  // Another build's host can name an agent this one doesn't know as its default.
   if (
-    preferred &&
+    isTuiAgent(preferred) &&
     (detectedSet.has(preferred) || chosenUsable?.(preferred)) &&
     !disabledSet.has(preferred)
   ) {
@@ -78,6 +98,11 @@ export function pickTuiAgent(
     }
   }
   return null
+}
+
+/** A saved default naming an agent this build doesn't know falls back to automatic selection. */
+export function normalizeDefaultTuiAgent(value: unknown): TuiAgent | 'blank' | null {
+  return value === 'blank' || isTuiAgent(value) ? value : null
 }
 
 export function normalizeDisabledTuiAgents(value: unknown): TuiAgent[] {

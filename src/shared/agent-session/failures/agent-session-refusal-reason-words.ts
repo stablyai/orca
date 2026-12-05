@@ -103,11 +103,14 @@ const REASON_WORDS = {
     // Name the agent that ended before an answer, with sending a message as the next step.
     promptOwnerEnded: { fact: 'providerExited', action: 'nothingLeft' },
     optionRejected: causeWords('optionRejected', 'retry'),
+    pickDropsApprovals: causeWords('pickDropsApprovals', 'actFirst'),
     providerStarting: AGENT_STARTING,
     goalsUnsupported: causeWords('goalsUnsupported', 'hostFinding'),
+    goalsDisabled: causeWords('goalsDisabled', 'actFirst'),
     providerRejected: causeWords('agentRefused', 'retry'),
     providerStartFailed: { fact: 'providerStartFailed', action: 'retry' },
     savedConversationMissing: { fact: 'savedConversationMissing', action: 'goElsewhere' },
+    claudeBackgroundSessionOwned: { fact: 'claudeBackgroundSessionOwned', action: 'actFirst' },
     notSignedIn: { fact: 'notSignedIn', action: 'actFirst' },
     cliMissing: { fact: 'cliMissing', action: 'actFirst' },
     historyTooLarge: { fact: 'historyTooLarge', action: 'goElsewhere' },
@@ -118,8 +121,10 @@ const REASON_WORDS = {
     historyInOtherAccount: { fact: 'historyInOtherAccount', action: 'actFirst' },
     claudeAccountFolderMissing: { fact: 'claudeAccountFolderMissing', action: 'actFirst' },
     claudeAccountSetupFailed: { fact: 'claudeAccountSetupFailed', action: 'retry' },
+    codexSystemHomeMissing: { fact: 'codexSystemHomeMissing', action: 'actFirst' },
     agentCommandNotRunnable: { fact: 'agentCommandNotRunnable', action: 'actFirst' },
     runtimeNotInstalled: { fact: 'runtimeNotInstalled', action: 'actFirst' },
+    autoPermissionUnavailable: { fact: 'autoPermissionUnavailable', action: 'actFirst' },
     fullAccessAsRoot: { fact: 'fullAccessAsRoot', action: 'actFirst' },
     botToolsNeedStatusHooks: { fact: 'botToolsNeedStatusHooks', action: 'actFirst' },
     botToolsGatewayOutdated: { fact: 'botToolsGatewayOutdated', action: 'actFirst' },
@@ -190,6 +195,8 @@ const REASON_WORDS = {
     journalCorrupt: causeWords('historyUnusable', 'hostFinding'),
     // Says its step despite 'retry' unless a Retry stands beside it: the phone often has none.
     journalUnavailable: causeWords('historyUnavailable', 'retry', 'tryAgain'),
+    // The step stays beside a Retry: retrying before space is freed fails again.
+    journalStorageFull: causeWords('diskFull', 'actFirst', 'freeDiskSpace'),
     // Writes meet newer/read-only databases; reads meet this chat, opened only by an update.
     journalWrittenByNewerOrca: {
       ...causeWords('savedByNewerOrca', 'updateOrca', 'updateOrcaToKeepUsing'),

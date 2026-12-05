@@ -27,6 +27,8 @@ import { createKeyedTrailingEdgeCoalescer } from '../../../runtime/client/events
 export type BrowserManagerSettings = {
   keybindings?: KeybindingOverrides
   mobileEmulatorEnabled?: boolean
+  /** Absent = inactive, so guests never claim the floating chords by default. */
+  floatingWorkspaceShortcutsActive?: boolean
 }
 
 /** A link a headless serve page asked to open as an Orca tab beside it. */
@@ -122,6 +124,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     browserTabId: string | null,
     payload: BrowserDownloadFinishedEvent
   ): void
+  protected abstract stopOversizedRemoteDownload(download: ActiveDownload): boolean
   protected abstract settleClientHostedDownload(
     download: ActiveDownload,
     status: BrowserDownloadFinishedEvent['status'],
@@ -289,7 +292,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   resolvePagePromptTarget(guest: Electron.WebContents): BrowserPagePromptTarget | null {
     const context = this.getRendererContextForGuest(guest.id)
     if (context) {
-      return context
+      return { ...context, standaloneWindow: !this.tabIdByWebContentsId.has(guest.id) }
     }
     // Loading can start before renderer registration.
     const awaitingRegistration =

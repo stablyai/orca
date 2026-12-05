@@ -1,4 +1,8 @@
 import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
@@ -51,7 +55,10 @@ export class AcpTurnFailures {
     turn: string | undefined,
     extension: AcpDialectNotification | undefined
   ): ProviderTimelineEvent[] {
-    const notice = extension?.disposition === 'map' ? extension.failure?.failureDetail : undefined
+    const notice =
+      extension?.disposition === 'map'
+        ? (extension.failure?.failureFrame ?? extension.failure?.failureDetail)
+        : undefined
     if (notice && this.dialect.sessionLostNotice?.(notice)) {
       this.lost = new Error(notice)
     }
@@ -136,6 +143,7 @@ export class AcpTurnFailures {
     if (
       written &&
       written.text === (diagnostic?.text ?? '') &&
+      written.frame === evidence.frame &&
       written.notSignedIn === authenticationRequired &&
       written.modelNotSelected === evidence.modelNotSelected &&
       written.usageLimited === usageLimited &&
@@ -171,7 +179,15 @@ export class AcpTurnFailures {
                 text:
                   diagnostic?.text ??
                   this.dialect.failedTurnText?.(stopReason) ??
-                  `${this.agentName ?? 'The agent'} ended this turn with an error.`
+                  `${this.agentName ?? 'The agent'} ended this turn with an error.`,
+                // The agent's own line, under Details, behind the sentence drawn from it.
+                ...(evidence.frame && {
+                  providerFrame: {
+                    provider: this.agentName ?? 'agent',
+                    kind: 'failure-notice',
+                    payload: boundPayload(evidence.frame, PROVIDER_FRAME_PAYLOAD_LIMITS)
+                  }
+                })
               })
         },
         join

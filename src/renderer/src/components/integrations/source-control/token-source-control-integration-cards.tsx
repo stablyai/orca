@@ -1,13 +1,23 @@
 import { ExternalLink, GitPullRequestArrow } from 'lucide-react'
+import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
 } from '../presentation/integration-card-shell'
 import { usePreflightCardStatuses } from './source-control-preflight-card-status'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { tokenProviderStatusLabel } from './token-source-control-status'
+import { GiteaServerUrlForm } from './GiteaServerUrlForm'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+
+// Why: placeholders keep env var names verbatim in every language; tags let translators move them.
+const GITEA_ENV_NAMES = { tokenEnv: 'ORCA_GITEA_TOKEN', baseUrlEnv: 'ORCA_GITEA_API_BASE_URL' }
+const GITEA_ENV_COMPONENTS = {
+  tokenEnv: <span className="font-mono text-[11px]" />,
+  baseUrlEnv: <span className="font-mono text-[11px]" />
+}
 
 export function AzureDevOpsIntegrationCard(): React.JSX.Element {
   const t = useTranslate()
@@ -182,6 +192,11 @@ export function GiteaIntegrationCard(): React.JSX.Element {
         t
       )}
     >
+      {status !== 'checking' && configured ? (
+        <IntegrationCardDetails>
+          <GiteaServerUrlForm onSaved={refresh} />
+        </IntegrationCardDetails>
+      ) : null}
       {status !== 'checking' && !configured ? (
         <IntegrationCardDetails>
           <p className="text-xs text-muted-foreground">
@@ -191,32 +206,24 @@ export function GiteaIntegrationCard(): React.JSX.Element {
                 'Gitea status is not available in this runtime yet.'
               )
             ) : status === 'not-configured' ? (
-              <>
-                {t(
-                  'auto.components.settings.token.source.control.integration.cards.fcbe0469fd',
-                  'Public repositories are detected from their git remote. Set'
-                )}{' '}
-                <span className="font-mono text-[11px]">
-                  {t(
-                    'auto.components.settings.token.source.control.integration.cards.6d5c2a3005',
-                    'ORCA_GITEA_TOKEN'
-                  )}
-                </span>{' '}
-                {t(
-                  'auto.components.settings.token.source.control.integration.cards.6da9dfa5de',
-                  'for private repositories, and set'
-                )}{' '}
-                <span className="font-mono text-[11px]">
-                  {t(
-                    'auto.components.settings.token.source.control.integration.cards.709057ad91',
-                    'ORCA_GITEA_API_BASE_URL'
-                  )}
-                </span>{' '}
-                {t(
-                  'auto.components.settings.token.source.control.integration.cards.60708f23da',
-                  'only when Orca cannot derive the API URL from the remote.'
-                )}
-              </>
+              <Trans
+                i18n={i18n}
+                defaults={
+                  statuses.giteaTokenConfigured && !statuses.giteaBaseUrl
+                    ? t(
+                        'settings.integrations.gitea.tokenNeedsServerUrlMessage',
+                        '<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.',
+                        GITEA_ENV_NAMES
+                      )
+                    : t(
+                        'settings.integrations.gitea.configureServerUrlMessage',
+                        'Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories.',
+                        GITEA_ENV_NAMES
+                      )
+                }
+                values={GITEA_ENV_NAMES}
+                components={GITEA_ENV_COMPONENTS}
+              />
             ) : (
               t(
                 'auto.components.settings.token.source.control.integration.cards.19fb419c12',
@@ -224,6 +231,7 @@ export function GiteaIntegrationCard(): React.JSX.Element {
               )
             )}
           </p>
+          {status !== 'unavailable' ? <GiteaServerUrlForm onSaved={refresh} /> : null}
           <div className="flex items-center gap-2">
             <Button
               variant="outline"

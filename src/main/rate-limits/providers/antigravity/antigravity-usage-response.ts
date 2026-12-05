@@ -1,4 +1,5 @@
 import type {
+  ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -21,6 +22,27 @@ export type AntigravityUsageReading = {
   weekly: RateLimitWindow | null
   buckets: AntigravityUsageBucket[]
   description: string | null
+}
+
+export function projectAntigravityUsageLimits(
+  reading: AntigravityUsageReading,
+  updatedAt: number
+): ProviderRateLimits {
+  return {
+    provider: 'antigravity',
+    session: reading.session,
+    weekly: reading.weekly,
+    buckets: reading.buckets,
+    updatedAt,
+    error: null,
+    status: 'ok',
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      lastSuccessfulSource: 'cli',
+      credentialSource: 'antigravity-cli'
+    }
+  }
 }
 
 type RawBucket = {
@@ -177,7 +199,7 @@ function findInStdoutEnvelopes<T>(stdout: string, read: (value: unknown) => T | 
 }
 
 export function parseAntigravityUsageStdout(stdout: string): AntigravityUsageReading | null {
-  return findInStdoutEnvelopes(stdout, parseAntigravityUsageEnvelope)
+  return findInStdoutEnvelopes(stdout, (value) => parseAntigravityUsageEnvelope(value))
 }
 
 /** agy's own error text from a `{"status":"ERROR","error":…}` print envelope. */

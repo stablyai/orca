@@ -1,4 +1,4 @@
-import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-work'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { app } from 'electron'
@@ -17,11 +17,79 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import { compareVersions } from '../releases/updater-fallback'
-import { PRE_QUIT_CLEANUP_TIMEOUT_MS, REQUIRED_PRE_QUIT_CLEANUP_TIMEOUT_MS } from './updater-state'
+import {
+  AUTO_UPDATE_RETRY_INTERVAL_MS,
+  PRE_QUIT_CLEANUP_TIMEOUT_MS,
+  REQUIRED_PRE_QUIT_CLEANUP_TIMEOUT_MS,
+  type UpdateInstallTrigger
+} from './updater-state'
 import { UpdaterCheckState } from './updater-check-state'
 import { releaseServeSupervisorPark } from './serve-supervisor-install-park'
+import {
+  managesUpdates,
+  teamAllowsUpdate,
+  type TeamUpdatePolicy
+} from '../releases/updater-release-policy'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
+  protected configureTeamReleaseChannel(
+    team: TeamUpdatePolicy | undefined,
+    includePrerelease: boolean
+  ): void {
+    const managed = Boolean(team?.updateChannel || team?.minimumVersion || team?.forceUpdates)
+    if (managed || this.teamControlledPrerelease) {
+      this.getAutoUpdater().allowPrerelease = includePrerelease
+      this.teamControlledPrerelease = managed
+    }
+  }
+
+  protected pinTeamApprovedReleaseFeed(
+    url: string,
+    policy: TeamUpdatePolicy | undefined,
+    tags: readonly string[]
+  ): void {
+    this.teamUpdateApproval = { policy, tags }
+    this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(url))
+  }
+
+  protected allowsCurrentTeamUpdate(version: string): boolean {
+    const routine = this.activeUpdateSource === 'release' && !this.isPinnedBuildActive
+    const policy = this.getTeamUpdatePolicy?.()
+    return teamAllowsUpdate(policy, this.teamUpdateApproval, app.getVersion(), version, routine)
+  }
+
+  protected holdUpdateForTeamPolicy(version: string, scheduleRetry = true): boolean {
+    if (this.allowsCurrentTeamUpdate(version)) {
+      return false
+    }
+    if (this.autoUpdater) {
+      this.autoUpdater.autoInstallOnAppQuit = false
+    }
+    this.finishActiveUpdateCheckAttempt()
+    this.clearBackgroundCheckLaunchPending()
+    this.clearAvailableUpdateContext()
+    this.restoreReleaseUpdateSource()
+    this.sendStatus({ state: 'error', ...updaterCodedMessage('teamUpdatePolicy') })
+    if (scheduleRetry) {
+      this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
+    }
+    return true
+  }
+
+  protected shouldDeferTeamMacStaging(): boolean {
+    return process.platform === 'darwin' && managesUpdates(this.getTeamUpdatePolicy?.())
+  }
+
+  protected shouldAcceptDownloadedUpdate(version: string, obsolete: boolean): boolean {
+    // MacUpdater reads this flag after it emits update-downloaded, before handing the ZIP to Squirrel.
+    if (this.autoUpdater && this.shouldDeferTeamMacStaging()) {
+      this.macTeamDownloadDeferred = true
+      this.autoUpdater.autoInstallOnAppQuit = false
+    }
+    return !obsolete && !this.holdUpdateForTeamPolicy(version)
+  }
+
   protected getKnownReleaseUrl(): string | undefined {
     return this.availableReleaseUrl ?? undefined
   }
@@ -79,41 +147,50 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     return `${userInitiated ? 'user' : 'auto'}:${message}`
   }
 
-  protected canProceedWithInstall(version: string, automatic: boolean): boolean {
-    if (automatic && this.getAutomaticUpdates?.() !== true) {
+  protected canProceedWithInstall(version: string, trigger: UpdateInstallTrigger): boolean {
+    if (
+      this.holdUpdateForTeamPolicy(version) ||
+      (trigger === 'team-policy' && !this.isRequiredTeamUpdate(version))
+    ) {
+      this.resetQuitForUpdateState()
+      this.sendToMainWindow('updater:quitAndInstallAborted')
+      return false
+    }
+    const automatic = trigger === 'automatic'
+    if (automatic && !this.isAutomaticDownloadAndInstallEnabled()) {
       this.cancelAutomaticInstall(version)
       return false
     }
 
     const wslHold = wslMoveInstallHold()
-    const hold = wslHold
-      ? { message: wslHold.message }
-      : automatic && hasInProcessTerminalSessions()
-        ? { ...updaterCodedMessage('automaticInstallTerminalBusy'), retryable: false }
-        : null
-    if (!hold) {
+    if (!wslHold && !(automatic && hasAutomaticInstallBlockingWork())) {
       return true
     }
 
-    if (wslHold) {
-      recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
-    }
     this.resetQuitForUpdateState()
     this.sendToMainWindow('updater:quitAndInstallAborted')
+    if (!wslHold) {
+      // Live sessions deliberately hold the restart; the update stays ready and a later check retries.
+      this.sendStatus({ state: 'downloaded', version, automaticInstallHeld: true }, { force: true })
+      return false
+    }
+    recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
     this.sendInstallFailureStatus({
       state: 'error',
       version,
       retryAction: 'install',
-      ...hold
+      message: wslHold.message
     })
     return false
   }
 
-  protected async prepareAutomaticInstall(version: string): Promise<boolean> {
+  protected abstract isRequiredTeamUpdate(version: string): boolean
+
+  protected async prepareRendererForInstall(version: string): Promise<boolean> {
     const window = this.getMainWindow()
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      this.cancelAutomaticInstallPreparation = await prepareRendererForUpdate(window.webContents)
-      if (!this.cancelAutomaticInstallPreparation) {
+      this.cancelRendererInstallPreparation = await prepareRendererForUpdate(window.webContents)
+      if (!this.cancelRendererInstallPreparation) {
         this.resetQuitForUpdateState()
         this.sendInstallFailureStatus({
           state: 'error',
@@ -134,8 +211,8 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   }
 
   protected resetQuitForUpdateState(): void {
-    this.cancelAutomaticInstallPreparation?.()
-    this.cancelAutomaticInstallPreparation = null
+    this.cancelRendererInstallPreparation?.()
+    this.cancelRendererInstallPreparation = null
     this.quitAndInstallInProgress = false
     this.quittingForUpdate = false
     this.updateInstallCommitted = false
@@ -162,7 +239,9 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
 
   /** Force repeated failures through the preload abort relay or identical retries leave the renderer stuck at its restart checkpoint. */
   protected sendInstallFailureStatus(status: UpdateStatus): void {
-    this.sendStatus(status, { force: true })
+    this.sendStatus(status.state === 'error' ? { ...status, failurePhase: 'install' } : status, {
+      force: true
+    })
   }
 
   /** Preserve the native failure cause, including Linux manual-install instructions, for local and remote clients. */

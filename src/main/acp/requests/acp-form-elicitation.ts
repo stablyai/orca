@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   isAgentSessionQuestionAnswered,
   isValidAgentSessionQuestionAnswers,
@@ -15,36 +16,51 @@ const OTHER_SUFFIXES = ['__other', '_custom', '_other'] as const
 const OTHER_CHOICE = 'other'
 const NOT_SHOWN_ANSWER = `Not shown to the user: Orca shows at most ${MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS} questions at once. Ask again.`
 
-const choiceSchema = z.looseObject({
-  const: z.string(),
-  title: z.string().optional(),
-  description: z.string().optional()
-})
-const propertySchema = z.looseObject({
-  type: z.enum(['string', 'boolean', 'array']),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  format: z.string().optional(),
-  default: z.unknown().optional(),
-  minLength: z.number().optional(),
-  enum: z.array(z.string()).optional(),
-  oneOf: z.array(choiceSchema).optional(),
-  items: z
-    .looseObject({ enum: z.array(z.string()).optional(), anyOf: z.array(choiceSchema).optional() })
-    .optional()
-})
-const formSchema = z.object({
-  mode: z.literal('form'),
-  message: z.string(),
-  requestedSchema: z.looseObject({
-    properties: z.record(z.string(), propertySchema),
-    required: z.array(z.string()).optional()
+const choiceSchema = lazyZodSchema(() =>
+  z.looseObject({
+    const: z.string(),
+    title: z.string().optional(),
+    description: z.string().optional()
   })
-})
+)
+const propertySchema = lazyZodSchema(() =>
+  z.looseObject({
+    type: z.enum(['string', 'boolean', 'array', 'number', 'integer']),
+    title: z.string().optional(),
+    description: z.string().optional(),
+    format: z.string().optional(),
+    default: z.unknown().optional(),
+    minLength: z.number().optional(),
+    enum: z.array(z.string()).optional(),
+    oneOf: z.array(choiceSchema).optional(),
+    items: z
+      .looseObject({
+        enum: z.array(z.string()).optional(),
+        anyOf: z.array(choiceSchema).optional()
+      })
+      .optional()
+  })
+)
+const formSchema = lazyZodSchema(() =>
+  z.object({
+    mode: z.literal('form'),
+    message: z.string(),
+    requestedSchema: z.looseObject({
+      properties: z.record(z.string(), propertySchema),
+      required: z.array(z.string()).optional()
+    })
+  })
+)
 
 type Choice = { value: string; label: string; description?: string }
 type Property = z.infer<typeof propertySchema>
-type Field = { key: string; otherKey?: string; choices?: Choice[]; question: AgentJournalQuestion }
+type Field = {
+  key: string
+  otherKey?: string
+  choices?: Choice[]
+  writeIn: boolean
+  question: AgentJournalQuestion
+}
 
 const unsupportedForm = () => new AcpRpcError(-32602, 'Unsupported ACP elicitation form')
 
@@ -75,6 +91,21 @@ function fieldChoices(
   return choices
 }
 
+function isNumberField(property: Property): boolean {
+  return property.type === 'number' || property.type === 'integer'
+}
+
+// A number field sends its text as a number when it reads as one, otherwise as typed.
+function textFieldValue(property: Property, text: string): number | string {
+  if (!isNumberField(property)) {
+    return text
+  }
+  const value = Number(text)
+  return (property.type === 'integer' ? Number.isInteger(value) : Number.isFinite(value))
+    ? value
+    : text
+}
+
 function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefined {
   if (property.type === 'boolean') {
     return undefined
@@ -82,8 +113,12 @@ function choiceList(property: Property): z.infer<typeof choiceSchema>[] | undefi
   return property.type === 'array' ? property.items?.anyOf : property.oneOf
 }
 
-/** Keeps form field identity while presenting choices and text on the existing question card. */
-export function acpFormElicitationPresentation(params: unknown): AcpRequestPresentation {
+/** Keeps form field identity while presenting choices and text on the existing question card.
+ *  With `writeIns`, a choice field also takes typed text as its value (added to an array's). */
+export function acpFormElicitationPresentation(
+  params: unknown,
+  { writeIns = false }: { writeIns?: boolean } = {}
+): AcpRequestPresentation {
   const parsed = formSchema.safeParse(params)
   if (!parsed.success) {
     throw unsupportedForm()
@@ -134,6 +169,7 @@ export function acpFormElicitationPresentation(params: unknown): AcpRequestPrese
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
+    const writeIn = writeIns && property.type !== 'boolean'
     const id = `q${index + 1}`
     const ownText = [property.title, property.description].filter(Boolean)
     // The form message is shared context, so it opens only the first card (or stands in for a bare field).
@@ -148,22 +184,27 @@ export function acpFormElicitationPresentation(params: unknown): AcpRequestPrese
         label: choice.value === property.default ? `${choice.label} (Recommended)` : choice.label,
         ...(choice.description ? { description: choice.description } : {})
       })),
-      ...(!choices || otherKey ? { freeTextQuestionId: id } : {}),
+      ...(!choices || otherKey || writeIn ? { freeTextQuestionId: id } : {}),
       // The form's schema lets an optional field be left out; a required one must be answered.
       ...(required.has(key) ? {} : { skippable: true as const }),
       ...(!choices
         ? {
             freeTextInput: {
-              ...(required.has(key) && (property.minLength ?? 0) >= 1 ? {} : { allowEmpty: true }),
+              ...(isNumberField(property) || (required.has(key) && (property.minLength ?? 0) >= 1)
+                ? {}
+                : { allowEmpty: true }),
               ...(typeof property.default === 'string'
                 ? { multiline: true, initialValue: property.default }
                 : {}),
-              ...(property.description ? { placeholder: property.description } : {})
+              ...(property.description ? { placeholder: property.description } : {}),
+              ...(isNumberField(property) || property.format !== undefined
+                ? { typedValue: true as const }
+                : {})
             }
           }
         : {})
     }
-    return { key, otherKey, choices, question }
+    return { key, otherKey, choices, writeIn, question }
   })
   const questions = fields.map((field) => field.question)
   // Clients without `questions` read the top-level fields, which can carry only one single-choice question.
@@ -190,15 +231,15 @@ export function acpFormElicitationPresentation(params: unknown): AcpRequestPrese
       if (!answers || !isValidAgentSessionQuestionAnswers(questions, answers)) {
         throw new AcpRpcError(-32602, 'Question answer does not match the offered questions')
       }
-      const content: Record<string, string | boolean | string[]> = {}
-      for (const { key, otherKey, choices, question } of fields) {
+      const content: Record<string, string | number | boolean | string[]> = {}
+      for (const { key, otherKey, choices, writeIn, question } of fields) {
         const answer = answers.find((entry) => entry.questionId === question.id)!
         // Validation admits a skip only for an optional field, which the form content leaves out.
         if (!isAgentSessionQuestionAnswered(question, answer)) {
           continue
         }
         if (!choices) {
-          content[key] = answer.other ?? ''
+          content[key] = textFieldValue(properties[key]!, answer.other ?? '')
           continue
         }
         const values = answer.optionIds.map(
@@ -206,6 +247,9 @@ export function acpFormElicitationPresentation(params: unknown): AcpRequestPrese
         )
         if (otherChoiceKeys.has(key) && answer.other?.trim()) {
           values.push(OTHER_CHOICE)
+        }
+        if (writeIn && answer.other?.trim()) {
+          values.push(answer.other)
         }
         if (question.multiSelect) {
           content[key] = values

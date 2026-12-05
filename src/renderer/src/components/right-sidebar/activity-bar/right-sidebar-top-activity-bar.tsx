@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type {
   ActiveRightSidebarTab,
   ActivityBarPosition
@@ -13,7 +13,8 @@ import type { TopActivityBarLayout } from './activity-bar-overflow'
 import { SortableActivityButton } from './sortable-activity-button'
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 
-import { ActivityBarPositionMenu, useActivityBarContextPlugin } from './activity-bar-position-menu'
+import { ActivityBarPositionMenuHost } from './lazy-activity-bar-position-menu'
+import { useActivityBarContextPlugin } from './use-activity-bar-context-plugin'
 import {
   RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME,
   RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_CLASS_NAME,
@@ -32,8 +33,11 @@ export function RightSidebarTopActivityBar({
   onChangeActivityBarPosition,
   arrangementItems,
   hiddenActiveItem,
-  isBotPage = false
+  isBotPage = false,
+  placement = 'titlebar'
 }: {
+  /** With desktop window chrome the tabs leave the titlebar for the top of the panel card. */
+  placement?: 'titlebar' | 'card'
   arrangementItems: ActivityBarItem[]
   hiddenActiveItem?: ActivityBarItem
   isBotPage?: boolean
@@ -48,6 +52,7 @@ export function RightSidebarTopActivityBar({
   onChangeActivityBarPosition: (pos: ActivityBarPosition) => void
 }): React.JSX.Element {
   const contextPlugin = useActivityBarContextPlugin()
+  const [contextMenuOpen, setContextMenuOpen] = useState(false)
   const pillGap = topActivityLayout.visibleItems.some((item) => item.labeledTab) && 'gap-0.5'
   const tabs = (
     <SortableContext
@@ -84,10 +89,43 @@ export function RightSidebarTopActivityBar({
       stripItemIds={stripItemIds}
     />
   )
+  if (hasDesktopWindowChrome && placement === 'titlebar') {
+    return (
+      <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden right-sidebar-header-inset right-sidebar-header-drag">
+        <TooltipProvider>
+          <div
+            className={cn(
+              'ml-auto flex shrink-0 items-center pr-1',
+              RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
+            )}
+          >
+            {closeButton}
+          </div>
+        </TooltipProvider>
+      </div>
+    )
+  }
   return (
-    <ContextMenu>
-      <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-border right-sidebar-header-inset right-sidebar-header-drag">
-        {!hasDesktopWindowChrome && (
+    <ContextMenu onOpenChange={setContextMenuOpen}>
+      {hasDesktopWindowChrome ? (
+        <TooltipProvider>
+          <ContextMenuTrigger
+            asChild
+            onContextMenu={contextPlugin.onContextMenu}
+            onPointerDown={contextPlugin.onPointerDown}
+          >
+            <div
+              ref={topActivityStripRef}
+              className={RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_CLASS_NAME}
+            >
+              {/* Keep navigation in the body so custom desktop titlebars remain visually native and uncrowded. */}
+              <div className={cn('flex min-w-0 flex-1 shrink items-center', pillGap)}>{tabs}</div>
+              {overflowMenu}
+            </div>
+          </ContextMenuTrigger>
+        </TooltipProvider>
+      ) : (
+        <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden right-sidebar-header-inset right-sidebar-header-drag">
           <TooltipProvider>
             <ContextMenuTrigger
               asChild
@@ -114,39 +152,10 @@ export function RightSidebarTopActivityBar({
               {closeButton}
             </div>
           </TooltipProvider>
-        )}
-        {hasDesktopWindowChrome && (
-          <TooltipProvider>
-            <div
-              className={cn(
-                'ml-auto flex shrink-0 items-center pr-1',
-                RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
-              )}
-            >
-              {closeButton}
-            </div>
-          </TooltipProvider>
-        )}
-      </div>
-      {hasDesktopWindowChrome && (
-        <TooltipProvider>
-          <ContextMenuTrigger
-            asChild
-            onContextMenu={contextPlugin.onContextMenu}
-            onPointerDown={contextPlugin.onPointerDown}
-          >
-            <div
-              ref={topActivityStripRef}
-              className={RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_CLASS_NAME}
-            >
-              {/* Keep navigation in the body so custom desktop titlebars remain visually native and uncrowded. */}
-              <div className={cn('flex min-w-0 flex-1 shrink items-center', pillGap)}>{tabs}</div>
-              {overflowMenu}
-            </div>
-          </ContextMenuTrigger>
-        </TooltipProvider>
+        </div>
       )}
-      <ActivityBarPositionMenu
+      <ActivityBarPositionMenuHost
+        open={contextMenuOpen}
         currentPosition={activityBarPosition}
         onChangePosition={onChangeActivityBarPosition}
         pluginKey={contextPlugin.pluginKey}

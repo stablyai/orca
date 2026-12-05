@@ -1,4 +1,5 @@
 import type { UpdateStatus } from '../../shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '../../shared/updater/updater-failure-copy'
 import type { ElectronAutoUpdater } from './electron-updater-loader'
 
 export type UpdaterHandlerContext = {
@@ -30,6 +31,7 @@ export type UpdaterHandlerContext = {
   failMacStaging: (error: unknown) => void
   isAwaitingMacStaging: () => boolean
   isMacStagingDeferredToInstall: () => boolean
+  shouldAcceptDownloadedUpdate: (version: string, obsolete: boolean) => boolean
   watchMacStaging: (version: string) => void
   shouldDeferMacQuitForInstall: () => boolean
   recordCompletedUpdateCheck: () => void
@@ -40,7 +42,7 @@ export type UpdaterHandlerContext = {
     source?: 'event' | 'promise' | 'fallback-promise',
     sourceError?: unknown
   ) => Promise<void>
-  sendErrorStatus: (message: string, userInitiated?: boolean) => void
+  sendErrorStatus: (failure: string | UpdaterCodedMessage, userInitiated?: boolean) => void
   sendStatus: (status: UpdateStatus) => void
   publishUpdateOffer: (
     status: UpdateStatus,

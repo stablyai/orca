@@ -8,10 +8,12 @@ import {
   type SpawnSyncReturns,
   type ExecFileSyncOptions
 } from 'node:child_process'
+import { constants, getPriority, setPriority } from 'node:os'
 import {
   nativeExecutableResolver,
   type NativeExecutableSelection
 } from './native-executable-resolution'
+import { resolveWindowsPathExecutable } from './windows-path-executable'
 
 type AttemptObserver = (file: string, args: readonly string[], blockMs: number) => void
 
@@ -44,6 +46,25 @@ function spawnFailure(error: unknown): boolean {
   )
 }
 
+// Chromium's kPresentation nice (base/threading/platform_thread_linux.cc).
+const CHROMIUM_UI_THREAD_NICE = -8
+
+/** Chromium runs Electron's UI thread at nice -8 and children copy it, so reset theirs (#14639). */
+export function dropInheritedNiceBoost(pid: number | undefined): void {
+  if (process.platform !== 'linux' || !pid) {
+    return
+  }
+  try {
+    // Only -8 is reset so a user-chosen nice passes through; raising a
+    // same-user child's nice needs no privilege.
+    if (getPriority(pid) === CHROMIUM_UI_THREAD_NICE) {
+      setPriority(pid, constants.priority.PRIORITY_NORMAL)
+    }
+  } catch {
+    /* Best effort: the child may already be gone. */
+  }
+}
+
 export function spawnNativeProcess(
   program: string,
   args: readonly string[],
@@ -52,18 +73,22 @@ export function spawnNativeProcess(
   observe?: AttemptObserver
 ): ChildProcess {
   let startedAt = performance.now()
+  // A shell owns lookup of its command line; qualifying it would corrupt the command.
+  const safeProgram = options.shell ? program : resolveWindowsPathExecutable(program, options.env)
   // Node cleans spawn timeout/abort state on exit, which a failed candidate never emits.
   const selected =
     eligible(options) && options.timeout === undefined && options.signal === undefined
-      ? (selection ?? nativeExecutableResolver.resolve(program, options.env))
-      : { program, file: program }
+      ? (selection ?? nativeExecutableResolver.resolve(safeProgram, options.env))
+      : { program: safeProgram, file: safeProgram }
   const file = nativeExecutableResolver.file(selected, options.env)
   const launch = (binary: string): ChildProcess => {
     try {
-      return spawn(binary, [...args], {
+      const child = spawn(binary, [...args], {
         ...options,
-        ...(binary !== program ? { argv0: options.argv0 || program } : {})
+        ...(binary !== safeProgram ? { argv0: options.argv0 || safeProgram } : {})
       })
+      dropInheritedNiceBoost(child.pid)
+      return child
     } finally {
       observe?.(binary, args, performance.now() - startedAt)
       startedAt = performance.now()
@@ -73,21 +98,21 @@ export function spawnNativeProcess(
   try {
     child = launch(file)
   } catch (error) {
-    if (file === program || !spawnFailure(error)) {
+    if (file === safeProgram || !spawnFailure(error)) {
       throw error
     }
-    const fallback = launch(program)
+    const fallback = launch(safeProgram)
     if (fallback.pid && fallback.pid > 0) {
       nativeExecutableResolver.nativeFallbackStarted(selected)
     }
     return fallback
   }
-  if (file === program || (child.pid && child.pid > 0)) {
+  if (file === safeProgram || (child.pid && child.pid > 0)) {
     return child
   }
   // No operation started; Node owns closing this private failed handle and its pipes.
   child.on('error', () => {})
-  const fallback = launch(program)
+  const fallback = launch(safeProgram)
   if (fallback.pid && fallback.pid > 0) {
     nativeExecutableResolver.nativeFallbackStarted(selected)
   }
@@ -134,16 +159,18 @@ function runNativeSync<T>(
   observe?: AttemptObserver
 ): T {
   let startedAt = performance.now()
+  // A shell owns lookup of its command line; qualifying it would corrupt the command.
+  const safeProgram = options.shell ? program : resolveWindowsPathExecutable(program, options.env)
   const deadline = options.timeout && options.timeout > 0 ? startedAt + options.timeout : null
   const selected = eligible(options)
-    ? nativeExecutableResolver.resolve(program, options.env)
-    : { program, file: program }
+    ? nativeExecutableResolver.resolve(safeProgram, options.env)
+    : { program: safeProgram, file: safeProgram }
   const file = nativeExecutableResolver.file(selected, options.env)
   const launch = (binary: string): T => {
     try {
       return run(binary, {
         ...options,
-        ...(binary !== program ? { argv0: options.argv0 || program } : {}),
+        ...(binary !== safeProgram ? { argv0: options.argv0 || safeProgram } : {}),
         ...(deadline ? { timeout: Math.max(1, Math.ceil(deadline - performance.now())) } : {})
       })
     } catch (error) {
@@ -159,14 +186,14 @@ function runNativeSync<T>(
     result = launch(file)
   } catch (error) {
     if (
-      file === program ||
+      file === safeProgram ||
       !noChildSyncFailure(error) ||
       (deadline && performance.now() >= deadline)
     ) {
       throw error
     }
     try {
-      const fallback = launch(program)
+      const fallback = launch(safeProgram)
       if (started(fallback)) {
         nativeExecutableResolver.nativeFallbackStarted(selected)
       }
@@ -185,11 +212,11 @@ function runNativeSync<T>(
     }
   }
   if (
-    file !== program &&
+    file !== safeProgram &&
     noChildSyncFailure(result) &&
     (!deadline || performance.now() < deadline)
   ) {
-    result = launch(program)
+    result = launch(safeProgram)
     if (started(result)) {
       nativeExecutableResolver.nativeFallbackStarted(selected)
     }

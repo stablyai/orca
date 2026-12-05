@@ -1,6 +1,8 @@
 import type { KeybindingReasonCode } from './keybinding-diagnostic-copy'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 
+export type { MainKeyInput } from './main-key-input'
+
 export type KeybindingScope =
   | 'global'
   | 'tabs'
@@ -111,7 +113,9 @@ export type KeybindingActionId =
   | 'fileExplorer.copyPath'
   | 'fileExplorer.copyRelativePath'
   | 'fileExplorer.delete'
+  | 'fileExplorer.toggleDotfiles'
   | 'settings.search'
+  | 'page.search'
   | 'terminal.copySelection'
   | 'terminal.selectAll'
   | 'terminal.paste'
@@ -159,6 +163,10 @@ export type KeybindingFileSnapshot = {
   commonOverrides: KeybindingOverrides
   platformOverrides: Partial<Record<KeybindingPlatform, KeybindingOverrides>>
   diagnostics: KeybindingFileDiagnostic[]
+  /** Published with `overrides` so readers never pair this predicate with another map; absent = inactive. */
+  floatingWorkspaceShortcutsActive?: boolean
+  /** Increases with every publish from one source; readers drop a snapshot older than one they applied. */
+  generation?: number
 }
 
 export type PlatformBindings = {

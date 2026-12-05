@@ -1,7 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -35,9 +34,7 @@ import {
 } from './structured-agent-session-status-ownership'
 
 export class StructuredAgentSessionStatusFeed {
-  private readonly ownership = new StructuredAgentSessionStatusOwnership(() =>
-    this.deps.statusSink?.()
-  )
+  private readonly ownership = new StructuredAgentSessionStatusOwnership(() => this.deps)
   private readonly subscriptions = new StructuredAgentSessionStatusSubscriptions()
   private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
@@ -74,6 +71,12 @@ export class StructuredAgentSessionStatusFeed {
     this.revokeLive(sessionId)
     this.forget(sessionId)
     this.published.delete(sessionId)
+  }
+
+  /** Deleted chats' sessions, none live: their rows leave here and every reader, also later ones. */
+  remove: StructuredAgentSessionStatusSubscriptions['remove'] = (sessions) => {
+    sessions.forEach(({ sessionId }) => this.forget(sessionId))
+    this.subscriptions.remove(sessions)
   }
 
   /** Drop sink roster membership; a live chat keeps its row with refreshed child projections. */
@@ -221,8 +224,10 @@ export class StructuredAgentSessionStatusFeed {
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
     const reportOnly = !inputChanged && permissionReportOnly(previous, summary)
     if (!summaryChanged && !inputChanged) {
-      if (publication && projection.work) {
-        this.published.set(sessionId, { ...publication, work: projection.work })
+      if (publication) {
+        // Keep the journal clock current for explicit reads without broadcasting duplicate statuses.
+        publication.summary = summary
+        publication.work = projection.work ?? publication.work
       }
       if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
         this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
@@ -292,6 +297,9 @@ export class StructuredAgentSessionStatusFeed {
   drainChildWork = (sessionId?: string): Promise<void> =>
     this.deps.drainChildWork?.(sessionId) ?? Promise.resolve()
 
+  readCommandDetail = (id: string, childWorkId: string) =>
+    this.ownership.readCommandDetail(id, childWorkId)
+
   readChildWork(sessionId: string): AgentChildWorkView[] | undefined {
     try {
       return this.ownership.readChildWork(sessionId)
@@ -315,8 +323,7 @@ export class StructuredAgentSessionStatusFeed {
     }
   }
 
-  readChildWorkRecords = (sessionId: string): AgentChildWorkRecord[] | undefined =>
-    this.ownership.readChildWorkRecords(sessionId)
+  readChildWorkRecords = (sessionId: string) => this.ownership.readChildWorkRecords(sessionId)
 
   private sink(
     summary: AgentSessionStatusSummary,

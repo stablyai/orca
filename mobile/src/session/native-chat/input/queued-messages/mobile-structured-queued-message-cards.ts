@@ -1,6 +1,7 @@
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
@@ -26,7 +27,9 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
 function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName: string | undefined,
-  statedFailures: readonly AgentSessionFailureFact[]
+  statedFailures: readonly AgentSessionFailureFact[],
+  t: Translate,
+  hostUpdate: string | undefined
 ): string | null {
   switch (card.hold) {
     case 'returned': {
@@ -36,7 +39,7 @@ function queuedMessageCardCaption(
       }
       return notice === 'withdrawn'
         ? 'Stopped before it was sent'
-        : mobileAgentSessionWriteNoticeText(notice)
+        : mobileAgentSessionWriteNoticeText(notice, t, hostUpdate)
     }
     case 'paused':
       // Absent or unknown (newer host) marker: a plain pause, promising no release rule.
@@ -57,11 +60,14 @@ function queuedMessageCardCaption(
 export function mobileQueuedMessageCards(
   queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
   submissions: readonly AgentJournalSubmission[],
+  t: Translate,
   facts: {
     agentWorking?: boolean
     queuePaused?: boolean
     agentName?: string
     statedFailures?: readonly AgentSessionFailureFact[]
+    /** The chat's computer's shared update line, so a returned card's update notice names it. */
+    hostUpdate?: string
   } = {}
 ): MobileQueuedMessageCard[] {
   return projectQueuedMessageCards(queuedMessages, submissions, facts).map((card) => ({
@@ -74,6 +80,12 @@ export function mobileQueuedMessageCards(
       )
     }),
     needsAttention: queuedMessageCardNeedsAttention(card),
-    caption: queuedMessageCardCaption(card, facts.agentName, facts.statedFailures ?? [])
+    caption: queuedMessageCardCaption(
+      card,
+      facts.agentName,
+      facts.statedFailures ?? [],
+      t,
+      facts.hostUpdate
+    )
   }))
 }

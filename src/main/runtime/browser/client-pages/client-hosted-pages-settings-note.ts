@@ -9,7 +9,7 @@ export function clientHostedPagesSettingsNote(
   runtime: WeakKey,
   setting: HostSetting
 ): ClientHostedPagesSettingsNote {
-  if (getRuntimeBrowserPageRegistry(runtime).listPages().length === 0) {
+  if (getRuntimeBrowserPageRegistry(runtime).everyPage().length === 0) {
     return {}
   }
   const pages = 'Pages of this host that render on a paired desktop'
@@ -17,6 +17,6 @@ export function clientHostedPagesSettingsNote(
     clientHostedPagesNote:
       setting === 'identity'
         ? `${pages} use that desktop's browser identity, not this host's. Change it there in Settings › Browser.`
-        : `${pages} run no extensions.`
+        : `${pages} don't run this host's extensions; on an up-to-date desktop, Default-profile pages run that desktop's own.`
   }
 }

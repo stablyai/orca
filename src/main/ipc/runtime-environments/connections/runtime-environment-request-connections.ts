@@ -30,21 +30,17 @@ import {
 } from './runtime-environment-transport-generation'
 import { noteRuntimeEnvironmentSharedControlContact } from '../status/runtime-environment-contact-loss'
 import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-client-declaration'
+import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
+import * as relayLink from './runtime-environment-relay-link'
+import { noteOneLinkHostCapabilities } from './runtime-environment-one-link'
+import { noteRemoteRuntimeConnectionReady } from './runtime-environment-connection-ready'
 
-type CachedRuntimeConnection = {
-  pairingKey: string
-  connection: RemoteRuntimeRequestConnection
-}
-
-type CachedSharedControlConnection = {
-  pairingKey: string
-  connection: RemoteRuntimeSharedControlConnection
-  answeredAt: () => number | null
-}
-
-const requestConnections = new Map<string, CachedRuntimeConnection>()
-const sharedControlConnections = new Map<string, CachedSharedControlConnection>()
+import { noteRuntimeEnvironmentTransportPublished } from './runtime-environment-transport-publication'
+import {
+  requestConnections,
+  sharedControlConnections
+} from './runtime-environment-connection-caches'
 
 export const {
   getRuntimeEnvironmentStatusOwner,
@@ -53,6 +49,7 @@ export const {
   getRuntimeEnvironmentStatusSnapshot,
   getRuntimeEnvironmentStatusSnapshots,
   getOwnedRuntimeEnvironmentStatusOwner,
+  listRuntimeEnvironmentStatusOwnerIds,
   retireRuntimeEnvironmentStatusOwner
 } = createRuntimeEnvironmentStatusOwnerRegistry({
   closeRemoteRuntimeRequestConnection,
@@ -60,7 +57,12 @@ export const {
   sendRemoteRuntimeSharedControlRequest,
   ensureRemoteRuntimeSharedControlConnection,
   reconnectRemoteRuntimeSharedControlConnection,
-  pauseRemoteRuntimeSharedControlRetry
+  pauseRemoteRuntimeSharedControlRetry,
+  // After each verified status the host may become one link (runtime-environment-one-link.ts).
+  noteRemoteRuntimeHostCapabilities: (environmentId, pairedConnection, hostCapabilities) =>
+    noteOneLinkHostCapabilities(environmentId, pairedConnection, hostCapabilities, () =>
+      getSharedControlConnection(environmentId, pairedConnection)
+    )
 })
 
 /** Consult owned authenticated transports without acquiring another host channel. */
@@ -90,12 +92,15 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
       pairingKey,
       connection: new RemoteRuntimeRequestConnection(
         pairedConnection,
-        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+        // Work that waits on a ready connection starts when the socket is, whatever opened it.
+        () => noteRemoteRuntimeConnectionReady(environmentId)
       )
     }
     requestConnections.set(environmentId, cached)
+    noteRuntimeEnvironmentTransportPublished(environmentId)
   }
-  return cached.connection.request(method, params, timeoutMs, signal)
+  return cached.connection.request<TResult>(method, params, timeoutMs, signal)
 }
 
 export function closeRemoteRuntimeRequestConnection(environmentId: string): void {
@@ -116,13 +121,15 @@ export function sendRemoteRuntimeSharedControlRequest<TResult>(
   signal?: AbortSignal,
   prepareRequest?: RuntimeRequestPreparation,
   prepareGuard?: RuntimeRequestGuard,
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  idlePassive?: boolean
 ): Promise<RuntimeRpcResponse<TResult>> {
   const connection = getSharedControlConnection(environmentId, pairedConnection)
   return connection.request(method, params, timeoutMs, envelope, signal, {
     prepareRequest,
     prepareGuard,
-    responseTimeoutMs
+    responseTimeoutMs,
+    idlePassive
   })
 }
 
@@ -141,7 +148,10 @@ export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
     call.timeoutMs,
     undefined,
     call.signal,
-    { beforeSend: () => void (statusSocket = shared.socketGeneration.peek()) }
+    {
+      beforeSend: () => void (statusSocket = shared.socketGeneration.peek()),
+      idlePassive: call.idlePassive
+    }
   )
   if (!status.ok || status.result.runtimeId !== expectedRuntimeId) {
     return null
@@ -160,7 +170,12 @@ export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
       call.timeoutMs,
       call.envelope,
       call.signal,
-      { beforeSend, prepareRequest: call.prepareRequest, prepareGuard: call.prepareGuard }
+      {
+        beforeSend,
+        prepareRequest: call.prepareRequest,
+        prepareGuard: call.prepareGuard,
+        idlePassive: call.idlePassive
+      }
     )
   } catch (error) {
     if (socketChanged) {
@@ -194,6 +209,7 @@ export function subscribeRemoteRuntimeSharedControlRequest<TResult>(
 }
 
 export function closeRemoteRuntimeSharedControlConnection(environmentId: string): void {
+  relayLink.releaseRemoteRuntimeOneLink(environmentId)
   const cached = sharedControlConnections.get(environmentId)
   sharedControlConnections.delete(environmentId)
   clearSharedControlAnswerSource(environmentId)
@@ -234,6 +250,9 @@ export function ensureRemoteRuntimeSharedControlConnection(
   }
 }
 
+// A woken host's held control socket reopens at once, replaying its streams (#46567).
+onWslHostIdleStopCleared(reconnectRemoteRuntimeSharedControlConnection)
+
 export function retryRemoteRuntimeSharedControlConnectionsNow(): void {
   for (const { connection } of sharedControlConnections.values()) {
     connection.retryNow()
@@ -256,16 +275,18 @@ function getSharedControlConnection(
     const connection: RemoteRuntimeSharedControlConnection =
       new RemoteRuntimeSharedControlConnection(pairedConnection, {
         environmentId,
-        clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
         ...sharedControlEnvironmentPolicy(environmentId),
         // Ws pongs can come from a relay hop or a runtime whose request path is stuck (#39785).
         appHeartbeat: {},
+        // Ready for one link; a direct host uses it once its status lists binary channels.
+        ...relayLink.controlLinkOptions(environmentId, pairedConnection),
         // R39: every ready socket, including after a reconnect, re-declares this installation, and
         // the Orca account it is signed in to.
         onReady: async () => {
           const request = (method: string, params: unknown, timeoutMs: number) =>
             connection.request(method, params, timeoutMs)
           declarePairedDesktopAccount(request)
+          noteRemoteRuntimeConnectionReady(environmentId)
           await declareWslHostClient(environmentId, request)
         },
         // Wall-clock time includes suspend, expiring pre-sleep answers.
@@ -294,6 +315,8 @@ function getSharedControlConnection(
       })
     cached = { pairingKey, answeredAt: () => answeredAt, connection }
     sharedControlConnections.set(environmentId, cached)
+    noteRuntimeEnvironmentTransportPublished(environmentId)
+    relayLink.claimRelayOneLink(environmentId, pairedConnection, connection)
     const entry = cached
     // Ready requires this socket's own server frame, which stamps its answer time.
     setSharedControlAnswerSource(environmentId, entry.connection, () =>

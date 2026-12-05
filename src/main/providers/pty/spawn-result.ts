@@ -1,17 +1,22 @@
+import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { DaemonLaunchNote } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalLaunchResult } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { OpenCodeCliCapabilities } from '../../../shared/agent-launch/startup/opencode-cli-version'
+import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
 export type PtySpawnResult = TerminalLaunchResult & {
   /** Execution-host probe; absent on older hosts and reattachments. */
   openCodeCapabilities?: OpenCodeCliCapabilities
   agentSessionEnsure?: AgentSessionClaimedSpawnResult
+  /** The host recorded the shell as a user of the runtime releases it names; older daemons omit it. */
+  releaseUsersRecorded?: true
+  /** Terminals on the spawning host after this spawn; absent from older and remote hosts. */
+  hostTerminalUsage?: HostTerminalUsage
   /** App-routable id; remote relay-local handles cannot route renderer/runtime IPC. */
   id: string
   /** Opaque provider-owned identity for this process behind a reusable PTY id. */
@@ -65,12 +70,5 @@ export type PtySpawnResult = TerminalLaunchResult & {
   /** Requested session expired before reattach; renderer reports that a new shell started. */
   sessionExpired?: boolean
   /** Crash-history restore: spawn in saved cwd and replay scrollback as read-only history. */
-  coldRestore?: {
-    scrollback: string
-    cwd: string
-    /** Optional for compatibility with restore payloads from older app code. */
-    cols?: number
-    rows?: number
-    oscLinks?: TerminalOscLinkRange[]
-  }
+  coldRestore?: TerminalColdRestore
 }

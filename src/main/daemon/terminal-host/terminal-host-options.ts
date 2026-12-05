@@ -21,6 +21,7 @@ export type TerminalHostOptions = {
     terminalShellArgs?: string[]
     terminalWindowsWslDistro?: string | null
     terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
+    useRustPtyHost?: boolean
     onCreationDisposition?: (disposition: PtyCreationDisposition) => void
     assertCreateAllowed?: () => void
     isCanceled?: () => boolean
@@ -28,6 +29,8 @@ export type TerminalHostOptions = {
   }) => SubprocessHandle | Promise<SubprocessHandle>
   // Login-session death detection needs exits even when no viewer is attached.
   onSessionReaped?: (sessionId: string) => void
+  /** A watched foreground agent's process exited; the session itself lives on. */
+  onSessionForegroundChange?: (sessionId: string) => void
   /** Use an injected file-log sink because detached daemon stdio is ignored. */
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
   // Finish shutdown checkpoints in-process before native teardown.

@@ -1,3 +1,4 @@
+import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
 import {
@@ -5,10 +6,9 @@ import {
   getClientCreationActionPolicy
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
+  assertBrowserPageIdUnused,
   buildBrowserPage,
-  buildWorkspaceFromPage,
-  findPage,
-  findWorkspace
+  buildWorkspaceFromPage
 } from '../pages/browser-page-records'
 import { getBrowserSessionProfileHostId } from '../hosts/browser-host-state'
 import { resolveNewBrowserTabProfile } from '../profiles/browser-new-tab-profile'
@@ -38,15 +38,10 @@ export function createBrowserTabActions(
     createBrowserTab: (worktreeId, url, options) => {
       options?.validateLinkPlacement?.(get())
       assertManagedBrowserMaterializationAllowed(get(), options?.browserRuntimeEnvironmentId)
-      const workspaceId = createBrowserUuid()
       const browserPageId = options?.browserPageId
-      if (
-        browserPageId &&
-        (findWorkspace(get().browserTabsByWorktree, browserPageId) ||
-          findPage(get().browserPagesByWorkspace, browserPageId))
-      ) {
-        throw new Error(`Browser page ${browserPageId} already exists`)
-      }
+      // A frame-drawn server names the tab by its page, so the frame that lists it is this tab.
+      const workspaceId = (options?.namedByPage && browserPageId) || createBrowserUuid()
+      assertBrowserPageIdUnused(get(), browserPageId)
       const page = buildBrowserPage(
         workspaceId,
         worktreeId,
@@ -56,6 +51,9 @@ export function createBrowserTabActions(
         browserPageId,
         options?.docLocation
       )
+      if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
+        queueKagiPrivateInitialNavigation(page.id, url)
+      }
       if (
         !options?.browserRuntimeEnvironmentId &&
         !options?.docLocation &&
@@ -123,6 +121,7 @@ export function createBrowserTabActions(
               ...(options?.validateLinkPlacement
                 ? { validatePlacement: options.validateLinkPlacement }
                 : {}),
+              ...(options?.namedByPage ? { id: workspaceId } : {}),
               entityId: workspaceId,
               label: browserTab.title,
               targetGroupId: options?.targetGroupId,

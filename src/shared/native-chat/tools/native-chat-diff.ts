@@ -1,3 +1,6 @@
+import { countLinesLikeSplit } from '../../source-control/diff/large-diff-render-limit'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+
 export type NativeChatDiffLineKind = 'add' | 'del' | 'context' | 'meta'
 
 export type NativeChatDiffLine = {
@@ -34,12 +37,17 @@ export function isFileHeaderPair(lines: readonly string[], index: number): boole
 }
 
 /** Locates the file headers and rules that are structure rather than content. */
-function scanDiffStructure(lines: string[]): DiffStructure {
+function scanDiffStructure(lines: string[], headerLineIndices: ReadonlySet<number>): DiffStructure {
   const metaIndices = new Set<number>()
   let isStructuredDiff = false
   let inHunk = false
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? ''
+    if (headerLineIndices.has(index)) {
+      metaIndices.add(index)
+      inHunk = false
+      continue
+    }
     if (line.startsWith('@@')) {
       inHunk = true
       isStructuredDiff ||= HUNK_HEADER.test(line)
@@ -71,7 +79,7 @@ function toLines(value: unknown, maxLines: number): { lines: string[]; truncated
   if (typeof value !== 'string') {
     return { lines: [], truncated: false }
   }
-  const clipped = value.slice(0, MAX_DIFF_CHARS)
+  const clipped = sliceAtCodeUnitLimit(value, MAX_DIFF_CHARS)
   const lines = clipped.split('\n', maxLines + 1)
   const truncated = value.length > MAX_DIFF_CHARS || lines.length > maxLines
   const bounded = lines.slice(0, maxLines)
@@ -81,18 +89,31 @@ function toLines(value: unknown, maxLines: number): { lines: string[]; truncated
   return { lines: bounded, truncated }
 }
 
-function patchTextFromToolInput(value: Record<string, unknown>): string | null {
+type PatchText = {
+  text: string
+  /** Line indices of the ---/+++ headers written for each change, known to be headers rather than content. */
+  headerLineIndices: ReadonlySet<number>
+}
+
+const NO_HEADER_LINES: ReadonlySet<number> = new Set()
+
+function patchTextFromToolInput(
+  value: Record<string, unknown>,
+  maxLines: number
+): PatchText | null {
   if (typeof value.patch === 'string') {
-    return value.patch
+    return { text: value.patch, headerLineIndices: NO_HEADER_LINES }
   }
   if (typeof value.diff === 'string') {
-    return value.diff
+    return { text: value.diff, headerLineIndices: NO_HEADER_LINES }
   }
   if (!Array.isArray(value.changes)) {
     return null
   }
   const sections: string[] = []
+  const headerLineIndices = new Set<number>()
   let length = 0
+  let sectionStartLine = 0
   for (const entry of value.changes) {
     if (typeof entry !== 'object' || entry === null) {
       continue
@@ -108,14 +129,22 @@ function patchTextFromToolInput(value: Record<string, unknown>): string | null {
         : null
     const nextPath = kind && typeof kind.move_path === 'string' ? kind.move_path : path
     const section = `--- ${path}\n+++ ${nextPath}\n${change.diff}`
+    // Headers past the line cap are never shown, so their lines need no counting.
+    const showsHeader = sectionStartLine < maxLines
+    if (showsHeader) {
+      headerLineIndices.add(sectionStartLine).add(sectionStartLine + 1)
+    }
     length += section.length + (sections.length > 0 ? 1 : 0)
     sections.push(section)
     // Keep the extra character that tells toLines the diff was truncated.
     if (length > MAX_DIFF_CHARS) {
       break
     }
+    if (showsHeader) {
+      sectionStartLine += 2 + countLinesLikeSplit(change.diff)
+    }
   }
-  return sections.length > 0 ? sections.join('\n') : null
+  return sections.length > 0 ? { text: sections.join('\n'), headerLineIndices } : null
 }
 
 export function diffFromToolCall(
@@ -127,9 +156,9 @@ export function diffFromToolCall(
     return null
   }
   const value = input as Record<string, unknown>
-  const patchText = patchTextFromToolInput(value)
+  const patchText = patchTextFromToolInput(value, maxLines)
   if (patchText !== null) {
-    return diffFromText(patchText, maxLines)
+    return diffFromText(patchText.text, maxLines, patchText.headerLineIndices)
   }
   const oldLines = toLines(value.old_string ?? value.oldString ?? value.old, maxLines)
   const newLines = toLines(
@@ -151,13 +180,14 @@ export function diffFromToolCall(
 
 export function diffFromText(
   text: string,
-  maxLines = DEFAULT_MAX_DIFF_LINES
+  maxLines = DEFAULT_MAX_DIFF_LINES,
+  headerLineIndices: ReadonlySet<number> = NO_HEADER_LINES
 ): NativeChatDiffLine[] | null {
   if (text.length === 0) {
     return null
   }
   const bounded = toLines(text, maxLines)
-  const { metaIndices, isStructuredDiff } = scanDiffStructure(bounded.lines)
+  const { metaIndices, isStructuredDiff } = scanDiffStructure(bounded.lines, headerLineIndices)
   let added = 0
   let removed = 0
   const lines = bounded.lines.map((line, index): NativeChatDiffLine => {

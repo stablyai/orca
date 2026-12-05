@@ -11,3 +11,13 @@ export function workspaceSessionPartitionHostId(
 ): ExecutionHostId {
   return parseExecutionHostId(executionHostId)?.id ?? LOCAL_EXECUTION_HOST_ID
 }
+
+// Unresolved remote ownership can spill renderer rows into local as well as the host partition.
+export function workspaceSessionPartitionIdsForHost(
+  hostId: string | null | undefined
+): ExecutionHostId[] {
+  const parsed = parseExecutionHostId(hostId)
+  return parsed && parsed.id !== LOCAL_EXECUTION_HOST_ID
+    ? [LOCAL_EXECUTION_HOST_ID, parsed.id]
+    : [LOCAL_EXECUTION_HOST_ID]
+}

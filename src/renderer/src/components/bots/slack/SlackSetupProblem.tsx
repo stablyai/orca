@@ -12,7 +12,13 @@ import { connectRuntimeEnvironmentAndRecordStatus } from '@/components/status-ba
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { BotHostOutage } from '../use-bot-host-outage'
-import type { BotSlackSetupStep } from './use-bot-slack-setup'
+import type { BotSlackSetupStep } from './slack-setup-step'
+import {
+  slackSetupProblemDetails,
+  type SlackSetupProblem
+} from '../../../../../shared/bots/slack-setup-problem-details'
+
+export type { SlackSetupProblem }
 
 /** Slack refused the saved token itself; `slack_refused` is any refusal, so it keeps its own words. */
 const TOKEN_REJECTED = 'grant_expired'
@@ -22,12 +28,6 @@ const failedForHost = (step: BotSlackSetupStep): boolean =>
   step.kind === 'failed' &&
   !step.local &&
   (step.code === BOT_SLACK_DESKTOP_ERRORS.failed || !step.code)
-
-export type SlackSetupProblem =
-  | { kind: 'reconnecting' | 'offline'; code: string; environmentId: string }
-  | { kind: 'other-user' | 'expired'; teamId: string }
-  /** `mine`: this desktop's own token was refused, so the new one is saved here. */
-  | { kind: 'token-rejected'; code: string; teamId?: string; mine?: true }
 
 /** The step's known failure, or null for every other step, and for failures still said in one line. */
 export function slackSetupProblem(
@@ -53,6 +53,7 @@ export function slackSetupProblem(
         : null
     case 'checking':
     case 'pick':
+    case 'prepare':
     case 'token':
     case 'setting-up':
     case 'ready':
@@ -100,36 +101,6 @@ export function useResumeWhenHostReturns(
   return failedBefore ? null : outage
 }
 
-function problemCode(problem: SlackSetupProblem): string {
-  switch (problem.kind) {
-    case 'other-user':
-      return 'other_user'
-    case 'expired':
-      return 'link_expired'
-    case 'reconnecting':
-    case 'offline':
-    case 'token-rejected':
-      return problem.code || 'unknown'
-  }
-}
-
-/** The technical lines under Details, for whoever reads them out to support. */
-export function slackSetupProblemDetails(
-  problem: SlackSetupProblem,
-  where: { botName: string; hostName: string | null }
-): string {
-  const teamId = 'teamId' in problem ? problem.teamId : undefined
-  return [
-    `code: ${problemCode(problem)}`,
-    `computer: ${where.hostName ?? 'this computer'}`,
-    `bot: ${where.botName}`,
-    ...(problem.kind === 'reconnecting' || problem.kind === 'offline'
-      ? [`connection: ${problem.kind}`]
-      : []),
-    ...(teamId ? [`workspace: ${teamId}`] : [])
-  ].join('\n')
-}
-
 function problemWords(
   t: Translate,
   problem: SlackSetupProblem,
@@ -144,7 +115,7 @@ function problemWords(
         }),
         next: t(
           'bots.slack.problem.reconnectingNext',
-          'Slack setup starts again by itself once {{host}} is back. You don’t need to start over or paste a token.',
+          'Orca will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }
@@ -153,7 +124,7 @@ function problemWords(
         headline: t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName }),
         next: t(
           'bots.slack.problem.offlineNext',
-          'Check that Orca is running on {{host}}, then reconnect. Slack setup starts again once {{host}} is back.',
+          'Check that Orca is running on {{host}}, then reconnect. Orca will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }

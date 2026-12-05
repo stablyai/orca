@@ -1,21 +1,19 @@
 // The machine side of the connector: one held poll, two confirmations per delivery, and turn events back.
 import { z } from 'zod'
 import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../shared/concurrency/abort-signal-reason'
+import {
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_PATHS,
   ConnectorPollResponse,
   type ConnectorCloudFeature,
-  type ConnectorReplyResponse,
   type ConnectorEvent
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import {
-  UNREADABLE_ANSWER,
-  connectorStop,
-  type ConnectorFailure,
-  type ConnectorResult
-} from './connector-cloud-request'
+import { UNREADABLE_ANSWER, connectorStop, type ConnectorFailure } from './connector-cloud-request'
 import { ConnectorActiveConversations } from './connector-active-conversations'
 import { ConnectorDeliveryAcks } from './connector-delivery-acks'
 import { connectorHelloSaid, sayConnectorHello } from './connector-hello'
@@ -31,11 +29,12 @@ import * as pollControl from './connector-poll-control'
 import { ConnectorOutboxSender } from './connector-outbox'
 import { ConnectorEventRequests } from './connector-event-requests'
 import { ConnectorClientSnapshots, type ConnectorClientHello } from './connector-snapshot-trace'
-import { ConnectorWakePolls } from './connector-wake-channel'
+import { ConnectorWakePolls } from './connector-wake-polls'
 
 // The cloud forgets a machine's running workers once it has been silent 15 minutes (its last-seen is
 // a minute coarse); back from a silence near that, a fresh hello's snapshot restates them.
 const HELLO_AFTER_SILENCE_MS = 10 * 60_000
+const REVIEW_FEATURE: ConnectorCloudFeature = 'review'
 
 export type { ConnectorPollClientOptions } from './connector-machine'
 
@@ -136,18 +135,17 @@ export class ConnectorPollClient {
    */
   sayChanged(): void {
     // Checked once the hello in flight lands: a change during the first one is not left to the next cycle.
-    const say = (): Promise<ConnectorFailure | null> =>
-      this.helloRev !== null ? this.helloIfOwed() : Promise.resolve(null)
+    const say = () => (this.helloRev === null ? null : this.helloIfOwed())
     this.saying = this.saying.then(say, say)
     // Waiting out a 409's spread with no hello: the next cycle says it now.
     this.respread.cut()
   }
 
   /** Posts an agent's reply to its conversation's thread while this client runs. */
-  reply(body: ConnectorReplyBody): Promise<ConnectorResult<ConnectorReplyResponse>> {
-    const review = this.features?.has('review' satisfies ConnectorCloudFeature)
-    const sent = review ? body : foldConnectorReview(body)
-    return this.posted(postConnectorReply(this.transport, sent, this.stopped.signal, this.random))
+  reply(body: ConnectorReplyBody, proceed?: () => boolean) {
+    const sent = this.features?.has(REVIEW_FEATURE) ? body : foldConnectorReview(body)
+    const { transport, stopped, random } = this
+    return this.posted(postConnectorReply(transport, sent, stopped.signal, random, proceed))
   }
 
   /** Posts as a bot in one of its app's channels while this client runs. */
@@ -157,29 +155,31 @@ export class ConnectorPollClient {
     )
   }
 
-  /** Resolves once the cloud took a hello from this client, once it stops, or once `signal` aborts. */
-  helloTaken(signal: AbortSignal): Promise<void> {
-    const taken = (): boolean => this.helloRev !== null && this.botsSaid
-    return this.until(taken, AbortSignal.any([this.stopped.signal, signal]))
+  /** Resolves after an accepted hello, a stop, or the setup wait's deadline. */
+  helloTaken(): Promise<void> {
+    const signal = AbortSignal.any([this.stopped.signal, AbortSignal.timeout(10_000)])
+    const hello = this.until(() => this.helloRev !== null && this.botsSaid, signal)
+    return waitForPromiseWithSignal(hello, signal).catch((error: unknown) =>
+      isAbortSignalReason(signal, error) ? undefined : Promise.reject(error)
+    )
   }
 
-  /** Resolves once the cloud took the current hello, no linked turn or worker runs, and nothing is owed; or once stopped. */
+  /** Resolves after the current hello and all work settle, or once stopped. */
   settled(): Promise<void> {
-    return this.until(() => this.nothingOwed(), this.stopped.signal)
+    const helloCurrent = (): boolean =>
+      this.helloRev !== null &&
+      JSON.stringify(connectorHelloSaid(this.options.machine, this.features)) === this.helloSaid
+    return this.until(
+      () => this.idle && this.options.events.owed === 0 && helloCurrent(),
+      this.stopped.signal
+    )
   }
 
   private readonly until = (done: () => boolean, signal: AbortSignal): Promise<void> =>
     pollControl.waitUntil(done, () => this.saying, signal)
 
-  private nothingOwed(): boolean {
-    return (
-      this.helloRev !== null &&
-      JSON.stringify(connectorHelloSaid(this.options.machine, this.features)) === this.helloSaid &&
-      this.deliveries.settled &&
-      this.options.events.owed === 0 &&
-      this.posting === 0 &&
-      this.active.idle
-    )
+  get idle(): boolean {
+    return this.deliveries.settled && !this.posting && this.active.idle
   }
 
   private posted<T>(post: Promise<T>): Promise<T> {

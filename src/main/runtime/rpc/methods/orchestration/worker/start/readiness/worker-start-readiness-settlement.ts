@@ -6,8 +6,13 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { RunRow, TaskRow } from '../../../../../../orchestration/db/orchestration-records'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
+import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import {
+  agentStartCeilingText,
+  deliverWorkerDispatchPreamble
+} from './deliver-worker-dispatch-preamble'
 import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
+import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
@@ -39,6 +44,10 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
+  startupPromptCarried?: boolean
+  /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
+  carriedPromptDelivery?: RuntimeTerminalPromptDelivery
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
@@ -57,22 +66,26 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
   db.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
   const deliveryStartedAt = Date.now()
-  const delivery = await deliverWorkerDispatchPreamble({
-    runtime,
-    db,
-    structuredSession,
-    terminalHandle,
-    dispatchId: args.dispatchId,
-    dispatchDepth: args.dispatchDepth,
-    runId: run.id,
-    taskId: task.id,
-    taskSpec: task.spec,
-    coordinatorHandle: args.coordinatorHandle,
-    devMode: args.devMode,
-    requestId: args.requestId,
-    launchedAgent: args.launchedAgent,
-    readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
-  })
+  const delivery = args.startupPromptCarried
+    ? {
+        prompt: args.carriedPromptDelivery
+      }
+    : await deliverWorkerDispatchPreamble({
+        runtime,
+        db,
+        structuredSession,
+        terminalHandle,
+        dispatchId: args.dispatchId,
+        dispatchDepth: args.dispatchDepth,
+        runId: run.id,
+        taskId: task.id,
+        taskSpec: task.spec,
+        coordinatorHandle: args.coordinatorHandle,
+        devMode: args.devMode,
+        requestId: args.requestId,
+        launchedAgent: args.launchedAgent,
+        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
+      })
   effects.push({
     kind: 'dispatch_input',
     role: 'agent',
@@ -87,6 +100,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     delivery.structuredTurnStart ??
     (await observeWorkerTurnStart({
       runtime,
+      db,
+      dispatchId: args.dispatchId,
       terminalHandle,
       prompt: promptDelivery,
       // Why: a delivery that waited out a held Windows paste must still fit the client's grace.
@@ -111,6 +126,31 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const queuedOnOwnWorker =
     turnStart.queued === true &&
     db.getWorkerTerminalResourceByOwner(args.dispatchId)?.ownership_state === 'owned'
+  if (turnStart.agentStarting && !alreadySettled) {
+    // Its agent has not attached yet: the host hands the held brief over when it does.
+    const worker = db.markWorkerStartUnknown(
+      args.dispatchId,
+      WORKER_AGENT_STARTING_STAGE,
+      turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent),
+      effects
+    )
+    return {
+      runId: run.id,
+      taskId: task.id,
+      dispatchId: args.dispatchId,
+      state: 'starting',
+      stage: worker.stage,
+      setup: args.setupReceipt,
+      launch: args.launchReceipt,
+      mode: args.mode,
+      timeoutMs: args.timeoutMs,
+      effects,
+      residualResources: [],
+      nextCommands: [`orca orchestration worker-show --dispatch ${args.dispatchId} --json`],
+      next: `Worker ${terminalHandle} (Dispatch ${args.dispatchId}) is live, but its agent hasn't finished starting. Orca holds the task and hands it over once the agent is up; the worker then runs it and reports as usual. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, Orca sends you an error report. Sending the task again would run it twice once the agent is up.`,
+      ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {})
+    }
+  }
   if (turnStart.verdict === 'unobserved' && !queuedOnOwnWorker && !alreadySettled) {
     // Keep authority and terminal for recovery reports, but never claim ready for an unobserved turn.
     effects.push({

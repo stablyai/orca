@@ -2,114 +2,137 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { callAntigravityAccounts } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useManagedRuntimeInstall } from '@/runtime/hosts/installation/use-managed-runtime-install'
+import {
+  callAntigravityAccounts,
+  reorderAntigravityAccounts,
+  selectAntigravityAccount
+} from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { useAppStore } from '@/store/index'
+import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
+import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import {
+  handleRunningAntigravityTerminalsAfterSelect,
+  readAntigravityRunningSessionsPolicy
+} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
+import { antigravityAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
+import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type {
-  ProviderRateLimits,
-  RateLimitState
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { localAccountRuntimeTargetKey } from '../../../../../../shared/agent-accounts/local-account-runtime'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
-import { ManagedRuntimeInstallRow } from '../../../managed-runtime/ManagedRuntimeInstallRow'
-import { antigravityChatSignInRunning } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
-import { AntigravityChatSignInRow } from '../../../provider-accounts/AntigravityChatSignInRow'
-import {
-  antigravityChatDescription,
-  antigravityChatSignInBlocked,
-  antigravityProviderSignInShown,
-  type AntigravityChatDescription
-} from '../../../provider-accounts/antigravity-chat-runtime-sign-in-policy'
-import { useAntigravityChatSignIn } from '../../../provider-accounts/use-antigravity-chat-sign-in'
+import { clearAntigravityChatSignInError } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
+import { AntigravityChatAuthRows } from '../../../provider-accounts/AntigravityChatAuthRows'
+import { useAntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { ChatUnavailableOnWindowsNote } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { structuredChatUnavailableOnPlatform } from '../../../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { useRecheckOnce } from './use-recheck-once'
 import { useOnLaterChange } from './use-on-later-change'
-import { AntigravityGoogleSignInChoice } from '../../../provider-accounts/AntigravityGoogleSignInChoice'
-import { AntigravityAgySignInButton } from '../../../provider-accounts/AntigravityAgySignInButton'
+import { useAntigravityAccountRun } from './use-antigravity-account-run'
+import {
+  announceAntigravityAccountSwitch,
+  announceAntigravityAccountSwitchFailure
+} from '@/lib/provider-accounts/antigravity-account-switch-toasts'
+import { useAgyLoginChange } from './use-agy-login-change'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import {
-  AntigravityTerminalAccountRows,
-  type AntigravityAccountAction
-} from './AntigravityTerminalAccountRows'
+  AntigravityAgyAccountRows,
+  type AntigravityAccountAction,
+  type AntigravityAccountError
+} from './AntigravityAgyAccountRows'
+import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
 
-function usageMatchesTarget(provenance: string, target: AntigravityAccountTarget): boolean {
-  if (target.runtime === 'host' || target.wslDistro) {
-    return (
-      provenance ===
-      localAccountRuntimeTargetKey({
-        runtime: target.runtime,
-        wslDistro: target.wslDistro ?? null
-      })
-    )
-  }
-  // The host names the default distro; this client does not know it.
-  return provenance.startsWith('wsl:')
-}
-
-const AGY_CHECK_SETTLE_MS = 8_000
 export function AntigravityAccountsSection({
   owner,
+  accountSwitchingEnabled,
+  reorderEnabled,
   target,
   label,
   ownerPlatform
 }: {
   owner: RuntimeClientTarget
+  accountSwitchingEnabled: boolean
+  reorderEnabled: boolean
   target: AntigravityAccountTarget
   label: string
   ownerPlatform?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const runningSessionsPolicy = useAppStore(
+    (s) => s.settings?.antigravityAccountSwitchRunningSessions
+  )
+  const updateSettings = useAppStore((s) => s.updateSettings)
   const [state, setState] = useState<AntigravityAccountState | null>(null)
-  const [usage, setUsage] = useState<ProviderRateLimits | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const pending = useRef(false)
-  const rereadQueued = useRef(false)
+  const [error, setError] = useState<AntigravityAccountError | null>(null)
   const mounted = useRef(true)
+  // Reads can answer out of order (the mount read and a login-change re-read); the newest wins.
+  const reads = useRef({ issued: 0, applied: 0 })
+  // The error a failed read of the rows showed, which a later read that loads them answers.
+  const loadError = useRef<AntigravityAccountError | null>(null)
+  const { busy, run } = useAntigravityAccountRun(perform, mounted)
   const ownerKind = owner.kind
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
+  const remoteCanReorder = useRuntimeEnvironmentCapability(
+    reorderEnabled && state && state.accounts.length > 1 ? environmentId : null,
+    ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY
+  )
   const windowsHost = ownerPlatform === 'win32' && target.runtime === 'host'
   const runtime = target.runtime
   const wslDistro = target.wslDistro ?? null
   // Chats run on the host itself, never in a WSL distro.
   const chats = runtime !== 'wsl'
-  const chatRuntime = useManagedRuntimeInstall(owner, 'antigravity', chats)
-  const managedVersion =
-    chatRuntime.kind === 'active' &&
-    chatRuntime.snapshot.kind === 'known' &&
-    chatRuntime.snapshot.state.source === 'managed'
-      ? chatRuntime.snapshot.state.installedVersion
-      : null
-  // A remote host's sign-in finishes from the address pasted back into its row.
-  const chatSignIn = chats && chatRuntime.kind === 'active'
-  const signIn = useAntigravityChatSignIn(chatSignIn ? owner : null)
+  const chatsHere = chats && !structuredChatUnavailableOnPlatform('antigravity', ownerPlatform)
+  // The host finds agy as its chats do; an older host doesn't say, so its agent list answers.
+  const hostSays = state === null || state.agyInstalled !== undefined
+  const agents = useDetectedAgents(
+    !chats || hostSays
+      ? undefined
+      : environmentId
+        ? { kind: 'runtime', environmentId }
+        : { kind: 'local' },
+    'all'
+  )
+  // The user installs agy; signing it in runs it, so that waits until the host finds it.
+  const agyInstalled = !chats
+    ? null
+    : hostSays
+      ? (state?.agyInstalled ?? null)
+      : (agents.detectedIds?.includes('antigravity') ?? null)
+  const signIn = useAntigravityChatSignInControls({
+    owner,
+    label,
+    disabled: !chatsHere || agyInstalled !== true
+  })
+  const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
 
   useEffect(() => {
     mounted.current = true
     let cancelled = false
+    loadError.current = null
     const currentOwner: RuntimeClientTarget =
       ownerKind === 'environment' && environmentId
         ? { kind: 'environment', environmentId }
         : { kind: 'local' }
+    const read = ++reads.current.issued
     void callAntigravityAccounts(currentOwner, { runtime, wslDistro }, 'List').then(
       (next) => {
-        if (!cancelled) {
+        if (!cancelled && read > reads.current.applied) {
+          reads.current.applied = read
           setState(next)
         }
       },
       (cause: unknown) => {
-        if (!cancelled) {
-          setError(
-            cause instanceof Error ? cause.message : 'Antigravity accounts could not be loaded.'
-          )
+        // A newer read already showed the accounts; this older failure describes nothing on screen.
+        if (!cancelled && read > reads.current.applied) {
+          loadError.current = {
+            message:
+              cause instanceof Error ? cause.message : 'Antigravity accounts could not be loaded.',
+            accountId: null
+          }
+          setError(loadError.current)
         }
       }
     )
@@ -117,100 +140,89 @@ export function AntigravityAccountsSection({
       cancelled = true
       mounted.current = false
     }
-  }, [ownerKind, environmentId, runtime, wslDistro])
+  }, [ownerKind, environmentId, runtime, wslDistro, accountSwitchingEnabled])
 
-  // The rows don't wait for a cold agy check (1.5 s); once it has had time to answer, they read
-  // it again, so "isn't signed in" and its Sign in show without Refresh.
-  const agyUnanswered =
-    chats &&
-    state !== null &&
-    state.chatUsesAgy === undefined &&
-    state.chatAgySignedOut === undefined
-  useRecheckOnce(agyUnanswered, AGY_CHECK_SETTLE_MS, () => {
-    if (pending.current) {
-      return false
-    }
-    void run('List', undefined, true)
-    return true
-  })
-
-  /** `keepShown`: a background re-read, which leaves a Usage reading or error on screen. */
-  async function run(action: AntigravityAccountAction, accountId?: string, keepShown = false) {
-    if (pending.current) {
-      // A re-read asked for meanwhile (after a Google sign-in pick) runs once the current one ends.
-      rereadQueued.current ||= keepShown && action === 'List'
-      return
-    }
-    pending.current = true
+  /** `keepShown`: a background re-read, which leaves an error on screen. */
+  async function perform(
+    action: AntigravityAccountAction | 'Reorder',
+    argument: string | readonly string[] | undefined,
+    keepShown: boolean
+  ) {
+    const accountId = typeof argument === 'string' ? argument : undefined
     if (!keepShown) {
-      setBusy(true)
       setError(null)
-      setUsage(null)
     }
+    const apply = (read: number, next: AntigravityAccountState | null) => {
+      if (mounted.current && read > reads.current.applied) {
+        reads.current.applied = read
+        setState(next)
+      }
+    }
+    const read = ++reads.current.issued
     try {
-      if (action === 'Usage') {
-        const before = await callAntigravityAccounts(owner, target, 'List')
-        const snapshot = await callRuntimeRpc<{ rateLimits: RateLimitState }>(
+      if (action === 'Select' && accountId) {
+        const previous = state
+        const next = await selectAntigravityAccount(
           owner,
-          'accounts.list',
-          { refreshUsage: true }
+          target,
+          accountId,
+          readAntigravityRunningSessionsPolicy()
         )
-        const after = await callAntigravityAccounts(owner, target, 'List')
-        if (mounted.current) {
-          setState(after)
-        }
-        const account = before.currentAccount
-        // Native credentials may expose no subject, making two unidentified logins indistinguishable.
+        apply(read, next)
         if (
-          !account ||
-          !after.currentAccount ||
-          account.subject !== after.currentAccount.subject ||
-          account.authMethod !== after.currentAccount.authMethod
+          handleRunningAntigravityTerminalsAfterSelect({
+            owner,
+            target,
+            previous,
+            next,
+            accountId
+          }) !== 'handled'
         ) {
-          throw new Error('The native account changed while reading usage. Refresh usage again.')
+          announceAntigravityAccountSwitch(next, accountId, target.runtime === 'host')
         }
-        const usage = snapshot.rateLimits.antigravity
-        const provenance = usage?.usageMetadata?.authProvenance
-        // Usage follows the Accounts location; a reading from another runtime is another login's.
-        if (provenance && !usageMatchesTarget(provenance, target)) {
-          throw new Error(
-            'Antigravity usage was read from a different location. Refresh usage again.'
-          )
-        }
-        if (mounted.current) {
-          setUsage(usage)
-        }
-      } else {
-        const next = await callAntigravityAccounts(owner, target, action, accountId)
-        if (mounted.current) {
-          setState(next)
-        }
+        return
+      }
+      const next =
+        action === 'Reorder'
+          ? await reorderAntigravityAccounts(
+              owner,
+              target,
+              typeof argument === 'object' ? argument : []
+            )
+          : await callAntigravityAccounts(owner, target, action, accountId)
+      apply(read, next)
+      if (action === 'List' && next && loadError.current && mounted.current) {
+        const answered = loadError.current
+        loadError.current = null
+        setError((shown) => (shown === answered ? null : shown))
       }
     } catch (cause) {
-      if (action === 'Select' || action === 'Remove' || action === 'AddCurrent') {
+      if (action === 'Select') {
+        announceAntigravityAccountSwitchFailure(cause)
+      }
+      if (
+        action === 'Select' ||
+        action === 'Remove' ||
+        action === 'AddCurrent' ||
+        action === 'Reorder'
+      ) {
+        const reread = ++reads.current.issued
         try {
-          const observed = await callAntigravityAccounts(owner, target, 'List')
-          if (mounted.current) {
-            setState(observed)
-          }
+          apply(reread, await callAntigravityAccounts(owner, target, 'List'))
         } catch {
-          if (mounted.current) {
-            setState(null)
-          }
+          apply(reread, null)
         }
       }
-      // A background re-read fails quietly; the next one or Refresh shows the answer.
-      if (mounted.current && !keepShown) {
-        setError(cause instanceof Error ? cause.message : 'Antigravity account action failed.')
-      }
-    } finally {
-      pending.current = false
-      if (mounted.current) {
-        setBusy(false)
-      }
-      if (rereadQueued.current && mounted.current) {
-        rereadQueued.current = false
-        void run('List', undefined, true)
+      // A background re-read fails quietly, and a failed switch says why in its toast.
+      if (mounted.current && !keepShown && action !== 'Select') {
+        const shown = {
+          message: cause instanceof Error ? cause.message : 'Antigravity account action failed.',
+          accountId: accountId ?? null
+        }
+        if (action === 'List') {
+          loadError.current = shown
+        }
+        setError(shown)
       }
     }
   }
@@ -221,152 +233,48 @@ export function AntigravityAccountsSection({
       {title}
     </span>
   )
-  const runtimeRow =
-    chats && chatRuntime.kind === 'active' ? (
-      <ManagedRuntimeInstallRow
-        observation={chatRuntime}
-        agentLabel={t('accounts.antigravity.title', 'Antigravity')}
-        signInRunning={antigravityChatSignInRunning(signIn.flow)}
-      >
-        {(line, actions) => (
-          <div data-settings-row="" className="flex items-center justify-between gap-4 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t('accounts.antigravity.runtime', 'Runtime')}</p>
-              <div className="mt-0.5">{line}</div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">{actions}</div>
-          </div>
-        )}
-      </ManagedRuntimeInstallRow>
-    ) : null
-
-  const agyVersion = state?.chatAgyVersion
-  const chatDescriptions: Record<AntigravityChatDescription, string> = {
-    agySignedOut: t(
-      'accounts.antigravity.chatDescriptionAgySignedOut',
-      "New chats use agy, which isn't signed in yet. Run agy on this host to sign in."
-    ),
-    orcasAgy: managedVersion
-      ? t(
-          'accounts.antigravity.chatDescriptionOrcaAgyVersion',
-          "Chats run on Orca's agy (v{{version}}) and use agy's own sign-in.",
-          { version: managedVersion }
-        )
-      : t(
-          'accounts.antigravity.chatDescriptionOrcaAgy',
-          "Chats run on Orca's copy of agy and use agy's own sign-in."
-        ),
-    agy: agyVersion
-      ? t(
-          'accounts.antigravity.chatDescriptionAgyOwnSignInVersion',
-          "Chats run on your agy (v{{version}}) and use agy's own sign-in.",
-          { version: agyVersion }
-        )
-      : t(
-          'accounts.antigravity.chatDescriptionAgyOwnSignIn',
-          "Chats run on agy and use agy's own sign-in."
-        ),
-    installAgy: t(
-      'accounts.antigravity.chatDescriptionInstallAgy',
-      'Install agy below to use Chat. It signs in with its own account.'
-    ),
-    agySignedIn: agyVersion
-      ? t(
-          'accounts.antigravity.chatDescriptionAgyVersion',
-          "New chats run on your agy (v{{version}}) and its account below. This sign-in is used when agy isn't.",
-          { version: agyVersion }
-        )
-      : t(
-          'accounts.antigravity.chatDescriptionAgy',
-          "agy is signed in here, so new chats use agy's account below. This sign-in is used when agy isn't."
-        ),
-    orcaSignIn:
-      managedVersion && state?.chatUsesAgy === false
-        ? t(
-            'accounts.antigravity.chatDescriptionManagedVersion',
-            "New chats run on Orca's copy (v{{version}}), so Chat works without agy installed.",
-            { version: managedVersion }
-          )
-        : t(
-            'accounts.antigravity.chatDescription',
-            'Signs in through your browser, so Chat works without agy installed.'
-          )
-  }
-
-  const chatDescription = antigravityChatDescription(state, chatRuntime)
-  // A pick moves new chats between agy and Orca's server, which the rows' answer follows.
+  // A pick moves new chats between agy's own home and Orca's, which the description follows.
   const reread = () => void run('List', undefined, true)
-  // Removing, installing or switching the runtime moves the route; the rows read it again then.
-  const installKey =
-    chatRuntime.kind === 'active' && chatRuntime.snapshot.kind === 'known'
-      ? `${chatRuntime.snapshot.state.program}:${chatRuntime.snapshot.state.source}`
-      : null
-  useOnLaterChange(installKey, reread)
-  // Present only for the Google account method once the route has answered (see the host's
-  // chatGoogleSignInInUse); the choice stays hidden otherwise.
-  const inUse = state?.chatGoogleSignInInUse
-  const googleSignIn = inUse ? { inUse, changed: reread } : undefined
-  const chatRows =
-    chats && chatRuntime.kind === 'active' ? (
-      antigravityProviderSignInShown(chatRuntime) ? (
-        <AntigravityChatSignInRow
-          owner={owner}
-          label={label}
-          disabled={antigravityChatSignInBlocked(chatRuntime)}
-          runtime={runtimeRow}
-          googleSignIn={googleSignIn}
-          onSaved={reread}
-        />
-      ) : (
-        // No sign-in form: new chats run on agy, or Orca's server isn't installed or is changing.
-        // The choice shows wherever the host says Google-account chats run.
-        <>
-          {googleSignIn && (
-            <AntigravityGoogleSignInChoice owner={owner} {...googleSignIn} standalone />
-          )}
-          {runtimeRow}
-        </>
+  // Every sign-in that ends changes what the rows show: agy's new login, or, when cancelled or
+  // failed, its current one saved before the sign-in began. 'idle' once the status is read is a
+  // first value, so the first sign-in after mount re-reads too.
+  const flow = signIn.flow
+  const flowEnded = flow !== null && !signIn.signingIn
+  const endedFlow = !signIn.known
+    ? null
+    : flowEnded
+      ? `${flow.flowId ?? 'another client'}:${flow.phase}`
+      : 'idle'
+  // agy's login on the host doesn't change a WSL distro's.
+  const shown = useAgyLoginChange(owner, chats, state, reread, () => {
+    setError(null)
+    // The sign-in store follows the host's agy, which a WSL distro's login doesn't change.
+    if (chats) {
+      clearAntigravityChatSignInError(owner)
+    }
+  })
+  // A sign-in signs in the host's agy, not a WSL distro's; a hidden window reads once shown again.
+  useOnLaterChange(chats && shown ? endedFlow : null, reread)
+  const description = windowsHost
+    ? t(
+        'accounts.antigravity.descriptionWindows',
+        "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead."
       )
-    ) : null
+    : chats
+      ? t(
+          'accounts.antigravity.description',
+          "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead."
+        )
+      : t(
+          'accounts.antigravity.terminalDescription',
+          "Uses agy's own saved accounts. Switching applies to new agy sessions."
+        )
 
   return (
     <div id={ACCOUNTS_SECTION_IDS.antigravity} className="scroll-mt-6 space-y-6">
-      {chatRows ? (
-        <SettingsGroup
-          title={logoTitle(t('accounts.antigravity.chatTitle', 'Antigravity Chat'))}
-          description={chatDescriptions[chatDescription]}
-          action={
-            chatDescription === 'agySignedOut' ? (
-              <AntigravityAgySignInButton owner={owner} />
-            ) : undefined
-          }
-        >
-          {chatRows}
-        </SettingsGroup>
-      ) : null}
       <SettingsGroup
-        title={logoTitle(t('accounts.antigravity.terminalTitle', 'agy in the terminal'))}
-        description={
-          windowsHost
-            ? t(
-                'accounts.antigravity.terminalDescriptionWindows',
-                "Uses agy's own saved accounts. Switching applies to the host default agy credential."
-              )
-            : state?.chatUsesAgy === undefined && state?.chatAgySignedOut === undefined
-              ? t(
-                  'accounts.antigravity.terminalDescription',
-                  "Uses agy's own saved accounts. Switching applies to new agy sessions."
-                )
-              : state?.chatUsesAgy || state?.chatAgySignedOut
-                ? t(
-                    'accounts.antigravity.terminalDescriptionChats',
-                    "Uses agy's own saved accounts. Switching applies to new agy sessions and to Antigravity chats."
-                  )
-                : t(
-                    'accounts.antigravity.terminalDescriptionNoChats',
-                    "Uses agy's own saved accounts. Switching applies to new agy sessions, not to Antigravity chats."
-                  )
-        }
+        title={logoTitle(t('accounts.antigravity.title', 'Antigravity'))}
+        description={description}
         action={
           <Tooltip>
             <TooltipTrigger asChild>
@@ -390,18 +298,44 @@ export function AntigravityAccountsSection({
           </Tooltip>
         }
       >
-        <AntigravityTerminalAccountRows
+        {chatsHere ? <AntigravityChatAuthRows owner={owner} onSaved={reread} /> : null}
+        <AntigravityAgyAccountRows
           state={state}
-          usage={usage}
           error={error}
           busy={busy}
           windowsHost={windowsHost}
           run={(action, accountId) => void run(action, accountId)}
+          reorder={
+            reorderEnabled && (ownerKind === 'local' || remoteCanReorder)
+              ? (ids) => void run('Reorder', ids)
+              : undefined
+          }
+          {...(signInControls ? { signIn: signInControls } : {})}
         />
+        {chats ? (
+          <AntigravityAgyCliRow
+            owner={owner}
+            installed={agyInstalled}
+            checking={busy || agents.isRefreshing}
+            onCheckAgain={() => {
+              // An older host answers from its agent list, which a re-list alone doesn't refresh.
+              if (!hostSays) {
+                void agents.refresh()
+              }
+              void run('List')
+            }}
+          />
+        ) : null}
+        {/* A server's own setting applies there; this window passes its choice along. */}
+        {owner.kind === 'local' && runtime === 'host' ? (
+          <RunningSessionSwitchSetting
+            copy={antigravityAccountSwitchCopy(t)}
+            value={runningSessionsPolicy}
+            onChange={(value) => updateSettings({ antigravityAccountSwitchRunningSessions: value })}
+          />
+        ) : null}
       </SettingsGroup>
-      {chats &&
-      chatRuntime.kind !== 'active' &&
-      structuredChatUnavailableOnPlatform('antigravity', ownerPlatform) ? (
+      {chats && !chatsHere ? (
         <ChatUnavailableOnWindowsNote label={t('accounts.antigravity.title', 'Antigravity')} />
       ) : null}
     </div>

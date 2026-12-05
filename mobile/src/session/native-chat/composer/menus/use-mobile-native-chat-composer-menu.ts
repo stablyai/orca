@@ -1,4 +1,3 @@
-import { prepareQueuedMessageEditText } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-command'
 import { useEffect, useMemo, useState } from 'react'
 import {
   applyMentionSuggestion,
@@ -6,6 +5,7 @@ import {
   isSkillPickerTriggered
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { applyPickerSuggestion } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-triggers'
+import { markdownReturnEdit } from '../../../../../../src/shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   structuredAgentSessionModePickDraft,
   structuredAgentSessionPickEntersGoalMode
@@ -21,7 +21,6 @@ import {
   narrowedMenuItems,
   leadingSkillToken,
   MENU_ROWS_PER_GROUP,
-  mobileComposerCatalog,
   mobileComposerSkillTokens,
   type MobileComposerStructuredCatalog
 } from './mobile-native-chat-composer-menu'
@@ -35,6 +34,7 @@ import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-c
 import { useBotMentionField } from './mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
 import type { MentionBots } from './use-mobile-native-chat-mention-bots'
+import { useMobileNativeChatComposerCatalog } from './use-mobile-native-chat-composer-catalog'
 
 const NO_COMMANDS: readonly SlashCommandSuggestion[] = []
 /** Opening the menu from the + sheet narrows it to what that row named. */
@@ -73,6 +73,8 @@ export function useMobileNativeChatComposerMenu(input: {
   skillsOnly?: boolean
   /** Picking `/goal` enters goal mode instead of inserting the command; an edit has no goal mode. */
   goalMode?: { hostSetsGoals: boolean; enter?: () => void }
+  /** The field's text after an edit, without hidden characters the edit put in (a paste). */
+  stripFieldEdit?: (before: string, after: string) => string
   focusField: () => void
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
@@ -81,38 +83,14 @@ export function useMobileNativeChatComposerMenu(input: {
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
 
-  const reported = structuredCatalog?.reported
-  const acceptsText = useMemo(
-    () =>
-      prepareQueuedMessageEditText(
-        agent ?? 'codex',
-        reported,
-        input.goalMode?.hostSetsGoals === true,
-        input.interactionModeSupported === true,
-        structuredCatalog?.mcpPanel === true
-      ),
-    [
-      agent,
-      reported,
-      input.goalMode?.hostSetsGoals,
-      input.interactionModeSupported,
-      structuredCatalog?.mcpPanel
-    ]
-  )
-  const commandAvailable = useMemo(
-    () => (input.editing ? (name: string) => acceptsText(`/${name}`) : undefined),
-    [input.editing, acceptsText]
-  )
-  const catalog = useMemo(
-    () =>
-      mobileComposerCatalog({
-        agent,
-        structured: structuredCatalog,
-        discovery: skillDiscovery,
-        interactionModeSupported: input.interactionModeSupported
-      }),
-    [agent, skillDiscovery, structuredCatalog, input.interactionModeSupported]
-  )
+  const { catalog, commandAvailable } = useMobileNativeChatComposerCatalog({
+    agent,
+    structuredCatalog,
+    skillDiscovery,
+    editing: input.editing,
+    interactionModeSupported: input.interactionModeSupported,
+    hostSetsGoals: input.goalMode?.hostSetsGoals
+  })
   const skillTokens = useMemo(() => mobileComposerSkillTokens(catalog), [catalog])
   const skillToken = leadingSkillToken(value, skillTokens)
   const setDraft = (next: string): void => {
@@ -121,8 +99,17 @@ export function useMobileNativeChatComposerMenu(input: {
     }
     onChangeText(next)
   }
-  const onFieldChange = (shown: string): void => {
+  const onFieldChange = (typed: string): void => {
+    // Phones have no paste event, so every field edit is read for what it put in.
+    const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
     const edit = field.edit(shown)
+    // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop.
+    const markdown = markdownReturnEdit(value, edit.draft, cursor)
+    if (markdown) {
+      setDraft(markdown.text)
+      placeCaret(markdown.caret)
+      return
+    }
     const draft = skillToken ? draftAfterSkillEdit(value, edit.draft, skillToken) : edit.draft
     setDraft(draft)
     const caret = draft !== edit.draft ? 0 : edit.caret
@@ -187,6 +174,9 @@ export function useMobileNativeChatComposerMenu(input: {
       onNeedSkills?.()
     }
   }, [onNeedSkills, skillsTriggered, leadingSkillTriggered])
+  const openedBots = input.mentionBots?.opened
+  const botsOpen = mention !== null && !roomMentions
+  useEffect(() => openedBots?.(botsOpen), [openedBots, botsOpen])
   const mentionQuery = mention && !roomMentions ? botMenu.fileQuery(mention) : null
   useEffect(() => {
     if (mentionQuery !== null) {
@@ -278,7 +268,7 @@ export function useMobileNativeChatComposerMenu(input: {
     // A skill at the start becomes the leading chip; mid-prompt it stays plain text like desktop.
     const leadingSkill =
       row.kind === 'skill' && next.insertedToken && next.caret === row.token.length + 1
-    setDraft(leadingSkill ? `${row.token} ${value.slice(cursor).trimStart()}` : next.draft)
+    setDraft(leadingSkill ? `${row.token} ${next.draft.slice(next.caret).trimStart()}` : next.draft)
     if (row.kind === 'skill') {
       input.onPickSkill?.(row)
     }
@@ -303,6 +293,8 @@ export function useMobileNativeChatComposerMenu(input: {
 
   return {
     onFieldChange,
+    /** This chat's own commands, which the + sheet reads for /compact and /goal. */
+    commands: catalog.commands,
     skillToken,
     skillCount: skillTokens.size,
     rows,

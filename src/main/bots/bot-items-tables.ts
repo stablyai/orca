@@ -2,23 +2,28 @@
 // linking, and checking who may write.
 import type SyncDatabase from '../sqlite/sync-database'
 import {
-  BOT_ITEM_LIMITS,
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
-import { linkWords, type BotItemLinkInput } from './bot-items-input'
-import { eventRecordOf, itemRecordOf, linkRecordOf } from './bot-items-rows'
+import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
+import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
+import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
+import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
   /** The current write's first event, while one runs. */
   private action: number | null = null
+  /** A write is running: reads in it don't keep waiting asks, so a keep can never fail or slow it. */
+  private writing = false
+  private keeps: boolean | null = null
 
   constructor(
     protected readonly db: SyncDatabase,
-    /** A newer Orca changed this file: reads only. */
+    /** A newer Orca changed this file in a way this one can't follow: reads only. */
     readonly readOnly: boolean
   ) {}
 
@@ -28,13 +33,14 @@ export class BotItemsTables {
 
   protected transaction<T>(write: () => T): T {
     if (this.readOnly) {
-      throw new BotItemError(
-        'items_read_only',
-        'Items were updated by a newer Orca; update Orca to change them.'
-      )
+      const failure = botFailure('itemsReadOnly')
+      throw new BotItemError('items_read_only', botFailureEnglish(failure), {
+        botFailure: failure
+      })
     }
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null
+    this.writing = true
     try {
       const result = write()
       this.db.exec('COMMIT')
@@ -44,6 +50,7 @@ export class BotItemsTables {
       throw error
     } finally {
       this.action = null
+      this.writing = false
     }
   }
 
@@ -52,9 +59,19 @@ export class BotItemsTables {
     return row ? itemRecordOf(row) : null
   }
 
+  getStatus(uid: string): BotItemStatus | null {
+    const row = this.db.prepare('SELECT status FROM items WHERE uid = ?').get(uid)
+    return row ? statusOf(row.status) : null
+  }
+
   byNumber(number: number): BotItemRecord | null {
     const row = this.db.prepare('SELECT * FROM items WHERE number = ?').get(number)
     return row ? itemRecordOf(row) : null
+  }
+
+  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
+  newestNumber(): number {
+    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
   }
 
   links(uid: string): BotItemLinkRecord[] {
@@ -116,8 +133,22 @@ export class BotItemsTables {
            updated_at = ?, others_last_event_id = CASE WHEN ? THEN ? ELSE others_last_event_id END
          WHERE uid = ?`
       )
-      .run(id, now, now, Number(actor.kind !== 'owner'), id, uid)
+      // The owner's unseen mark, kept on the row: any event the owner didn't make.
+      .run(id, now, now, Number(botItemAuthorViewer(actor) !== BOT_ITEM_OWNER_VIEWER), id, uid)
     return id
+  }
+
+  /** The item's ask waiting on the owner, which can differ from its question (a later Needs you comment
+   *  that asks nothing, or a move an answer made): the kept one while the events since it can't have
+   *  changed it, else worked out from all its events. */
+  protected waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
+    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), !this.writing)
+  }
+
+  /** This file keeps each item's waiting ask, and this build may write it. */
+  protected keepsWaitingAsks(): boolean {
+    this.keeps ??= !this.readOnly && hasKeptWaitingAsks(this.db)
+    return this.keeps
   }
 
   protected requireItem(uid: string): BotItemRecord {
@@ -142,7 +173,7 @@ export class BotItemsTables {
     if (actor.kind === 'bot' && item.status === 'canceled' && this.canceledByOwner(item.uid)) {
       throw new BotItemError(
         'item_closed',
-        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text "..."\`) before reopening it.`
+        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) before reopening it.`
       )
     }
   }
@@ -228,26 +259,22 @@ export class BotItemsTables {
     }
   }
 
-  /** Adds the links not there yet, each once; up to 50 per item. */
+  /** Adds the links not there yet, each once, within the item's link bound. */
   protected insertLinks(uid: string, links: readonly BotItemLinkInput[], eventId: number): void {
     const held = new Set(this.links(uid).map(linkWords))
+    const fresh = new Map<string, BotItemLinkInput>()
     for (const link of links) {
-      if (held.has(linkWords(link))) {
-        continue
+      if (!held.has(linkWords(link))) {
+        fresh.set(linkWords(link), link)
       }
-      if (held.size >= BOT_ITEM_LIMITS.links) {
-        throw new BotItemError(
-          'invalid_argument',
-          `An item takes up to ${BOT_ITEM_LIMITS.links} links.`
-        )
-      }
-      held.add(linkWords(link))
-      this.db
-        .prepare(
-          `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES (?, ?, ?, ?)
-           ON CONFLICT (item_uid, kind, ref) DO NOTHING`
-        )
-        .run(uid, link.kind, link.ref, eventId)
+    }
+    assertBotItemLinkRoom(held.size, fresh.size)
+    const insert = this.db.prepare(
+      `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES (?, ?, ?, ?)
+       ON CONFLICT (item_uid, kind, ref) DO NOTHING`
+    )
+    for (const link of fresh.values()) {
+      insert.run(uid, link.kind, link.ref, eventId)
     }
   }
 }

@@ -79,14 +79,6 @@ export function collectRemoteAnswers(
     return [...messages]
   }
   const db = groups.runtime.getOrchestrationDb()
-  const statement = db.db.prepare(
-    `SELECT m.* FROM messages m
-     JOIN peer_mail_messages p ON p.message_id = m.id
-     JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
-     WHERE c.role = 'home' AND c.local_party = ? AND c.environment_id = ?
-       AND m.to_handle = ? AND m.thread_id = ?
-     ORDER BY m.sequence`
-  )
   const updated = new Map<string, BotGroupMessage>()
   const read: string[] = []
   groups.store.transaction(() => {
@@ -101,13 +93,7 @@ export function collectRemoteAnswers(
         if (ask.reply?.kind === 'answer') {
           return ask
         }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: m.* over messages returns its row shape.
-        const rows = statement.all(
-          address,
-          ask.environmentId,
-          address,
-          ask.requestId
-        ) as MessageRow[]
+        const rows = db.listBotGroupRemoteAnswerMessages(address, ask.environmentId, ask.requestId)
         read.push(...rows.filter((row) => row.read === 0).map((row) => row.id))
         const answer = rows.find((row) => isBotAnswer(row, ask.requestId))
         if (answer) {
@@ -190,16 +176,14 @@ function placeMail(groups: BotGroupRuntime, groupId: string, threadId: unknown):
 export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string): void {
   try {
     const db = groups.runtime.getOrchestrationDb()
-    const rows = db.db
-      .prepare('SELECT id, thread_id FROM messages WHERE to_handle = ? AND read = 0')
-      .all(botGroupRoomMailAddress(groupId))
+    const rows = db.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
     if (rows.length === 0) {
-      groups.changed()
+      groups.changed(groupId)
       return
     }
-    if (!db.db.prepare('SELECT 1 FROM bot_groups WHERE id = ?').get(groupId)) {
+    if (!db.botGroupExists(groupId)) {
       db.markAsRead(
-        rows.map((row) => String(row.id)),
+        rows.map((row) => row.id),
         { kind: 'orca' }
       )
       return
@@ -231,20 +215,16 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
   } catch (error) {
     console.warn('[bot-groups] could not read a remote member answer', error)
   }
-  groups.changed()
+  groups.changed(groupId)
 }
 
 /** At startup: settle room mail that arrived while this build wasn't running, as if it had just
  *  come. Each room's unread mail is one seek in the inbox index. */
 export function settleStoredRoomMail(groups: BotGroupRuntime): void {
   try {
-    const db = groups.runtime.getOrchestrationDb().db
-    const unread = db.prepare('SELECT 1 FROM messages WHERE to_handle = ? AND read = 0 LIMIT 1')
-    for (const row of db.prepare('SELECT id FROM bot_groups').all()) {
-      const groupId = String(row.id)
-      if (unread.get(botGroupRoomMailAddress(groupId))) {
-        remoteRoomMailArrived(groups, groupId)
-      }
+    const db = groups.runtime.getOrchestrationDb()
+    for (const groupId of db.listBotGroupIdsWithUnreadRoomMail()) {
+      remoteRoomMailArrived(groups, groupId)
     }
   } catch (error) {
     console.warn('[bot-groups] could not read stored remote member answers', error)

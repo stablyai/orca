@@ -1,4 +1,5 @@
 import { redactCredentialAssignments } from './credential-assignment-redaction'
+import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
@@ -88,7 +89,7 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
 }
 
 /** Idempotent so sink, bundle and server passes can safely repeat. */
-export function redactString(input: string): string {
+export function redactString(input: string, mode: RedactorMode = 'client'): string {
   if (typeof input !== 'string' || input.length === 0) {
     return input
   }
@@ -108,7 +109,7 @@ export function redactString(input: string): string {
   // Labeled redaction wins over coincidental .env-shaped substrings.
   out = redactEnvironmentLines(out)
 
-  return out
+  return mode === 'server' ? redactServerPaths(out) : out
 }
 
 /** Scan ASCII whitespace directly; defer non-ASCII semantics to the regex engine. */
@@ -188,7 +189,7 @@ export function redactValue(
     return value
   }
   if (typeof value === 'string') {
-    return redactString(value)
+    return redactString(value, mode)
   }
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
     return value
@@ -214,7 +215,10 @@ export function redactValue(
       if (shouldDropAttributeKey(k, mode)) {
         continue
       }
-      out[k] = redactValue(v, mode, seen)
+      out[k] =
+        mode === 'server' && typeof v === 'string' && isServerPathKey(k)
+          ? '[redacted:path]'
+          : redactValue(v, mode, seen)
     }
     return out
   }
@@ -230,7 +234,10 @@ export function redactAttributes(
     if (shouldDropAttributeKey(k, mode)) {
       continue
     }
-    out[k] = redactValue(v, mode)
+    out[k] =
+      mode === 'server' && typeof v === 'string' && isServerPathKey(k)
+        ? '[redacted:path]'
+        : redactValue(v, mode)
   }
   return out
 }
@@ -269,7 +276,7 @@ export function redactSpan(span: RedactableSpan, mode: RedactorMode = 'client'):
     attributes: redactAttributes(ev.attributes, mode)
   }))
   const exit: SpanExit = span.exit.cause
-    ? { _tag: span.exit._tag, cause: redactString(span.exit.cause) }
+    ? { _tag: span.exit._tag, cause: redactString(span.exit.cause, mode) }
     : { _tag: span.exit._tag }
   return {
     name: span.name,
