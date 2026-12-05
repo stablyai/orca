@@ -222,6 +222,9 @@ export function TerminalPaneSurface({
             }
             onSelectAll={contextMenu.onSelectAll}
             onPaste={() => void contextMenu.onPaste()}
+            onInsertAgentShellCommand={
+              contextMenuIsChatView ? undefined : () => void contextMenu.onInsertAgentShellCommand()
+            }
             onSplitRight={contextMenu.onSplitRight}
             onSplitDown={contextMenu.onSplitDown}
             keybindings={keybindings}

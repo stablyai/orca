@@ -10,28 +10,42 @@ export function readTerminalContextText(terminal: Pick<Terminal, 'buffer' | 'col
   return active.type === 'alternate' ? `${text}\n${readBufferText(alternate, 0, cols)}` : text
 }
 
-// Joins soft wraps before trimming so a printed space at a wrap boundary survives.
 function readBufferText(buffer: IBuffer, firstRow: number, cols: number): string {
-  const lines: string[] = []
+  const lines = readBufferLogicalLines(buffer, firstRow, cols).map((line) => line.text)
+  while (lines.at(-1) === '') {
+    lines.pop()
+  }
+  return lines.join('\n')
+}
+
+// Joins soft wraps before trimming so a printed space at a wrap boundary survives; row is where the line starts.
+export function readBufferLogicalLines(
+  buffer: IBuffer,
+  firstRow: number,
+  cols: number
+): { row: number; text: string }[] {
+  const lines: { row: number; text: string }[] = []
   let logicalLine = ''
+  let logicalRow = -1
   for (let row = firstRow; row < buffer.length; row++) {
     const line = buffer.getLine(row)
     if (!line) {
       continue
+    }
+    if (logicalRow === -1) {
+      logicalRow = row
     }
     const next = buffer.getLine(row + 1)
     // Why: alternate-buffer lines keep their old width after a shrink; only the visible columns count.
     const end = next?.isWrapped ? wrappedLineEnd(line, next, cols) : cols
     logicalLine += line.translateToString(false, 0, end)
     if (!next?.isWrapped) {
-      lines.push(logicalLine.trimEnd())
+      lines.push({ row: logicalRow, text: logicalLine.trimEnd() })
       logicalLine = ''
+      logicalRow = -1
     }
   }
-  while (lines.at(-1) === '') {
-    lines.pop()
-  }
-  return lines.join('\n')
+  return lines
 }
 
 // Keeps cursor-move gaps before a soft wrap but drops the blank cell left by a wide glyph that didn't fit.
