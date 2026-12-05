@@ -27,6 +27,7 @@ export type PluginRuntimeDelegate = {
     path: string
     branch: string
     displayName: string
+    activeTerminal?: { tabId: string; leafId?: string }
   } | null>
   listTerminals(
     worktreeSelector?: string,
@@ -90,7 +91,8 @@ export function bindPluginHostServices(input: {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
         branch: context.branch,
-        displayName: context.displayName
+        displayName: context.displayName,
+        ...(context.activeTerminal ? { activeTerminal: context.activeTerminal } : {})
       }
     },
     listWorktreeTerminals: async (worktreeId) => {

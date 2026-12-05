@@ -50,6 +50,8 @@ export type PluginWorktreeContext = {
   identityKey?: string
   branch: string
   displayName: string
+  /** The terminal tab the workspace shows, and its focused pane; absent when it shows no terminal. */
+  activeTerminal?: { tabId: string; leafId?: string }
 }
 
 /** Desktop-only sinks for frame methods and host confirmations; absent in headless serve. */

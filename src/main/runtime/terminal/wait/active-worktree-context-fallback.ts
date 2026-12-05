@@ -8,6 +8,10 @@ import {
   getActiveSidebarWorkspaceId,
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  HOST_TERMINAL_SURFACE_SEPARATOR,
+  toHostSessionTabId
+} from '../../../../shared/workspace-layout/terminal-surface-id'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
 
@@ -19,6 +23,40 @@ export type ActiveWorkspaceContext = {
   path: string
   branch: string
   displayName: string
+  /** The terminal tab the workspace shows, and its focused pane; absent when the active tab is not a terminal. */
+  activeTerminal?: { tabId: string; leafId?: string }
+}
+
+type ActiveTabSession = {
+  activeTabTypeByWorktree?: Record<string, string>
+  activeTabIdByWorktree?: Record<string, string | null>
+  terminalLayoutsByTabId?: Record<string, { activeLeafId?: string | null }>
+}
+
+/** The terminal tab a workspace's stored session shows, with its focused pane when it has one. */
+export function activeTerminalOfSession(
+  session: ActiveTabSession | null | undefined,
+  ...worktreeIds: readonly string[]
+): ActiveWorkspaceContext['activeTerminal'] {
+  const key = worktreeIds.find((id) => session?.activeTabIdByWorktree?.[id])
+  const tabId = key ? session?.activeTabIdByWorktree?.[key] : null
+  if (!key || !tabId || session?.activeTabTypeByWorktree?.[key] !== 'terminal') {
+    return undefined
+  }
+  // A tab mirrored from a paired server is `web-terminal-<hostTab>`; the server lists the host's own id.
+  const [hostTabId, hostLeafId] = toHostSessionTabId(tabId).split(HOST_TERMINAL_SURFACE_SEPARATOR)
+  const leafId = hostLeafId ?? session.terminalLayoutsByTabId?.[tabId]?.activeLeafId
+  return { tabId: hostTabId, ...(leafId ? { leafId } : {}) }
+}
+
+/** The context, plus the terminal tab its stored session shows. */
+export function withActiveTerminal(
+  context: ActiveWorkspaceContext,
+  session: ActiveTabSession | null | undefined,
+  focusedId: string
+): ActiveWorkspaceContext {
+  const activeTerminal = activeTerminalOfSession(session, context.worktreeId, focusedId)
+  return activeTerminal ? { ...context, activeTerminal } : context
 }
 
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
@@ -48,6 +86,40 @@ export function activeWorkspaceSelectorScopes(
   return hostId === LOCAL_EXECUTION_HOST_ID
     ? [{ requiredHostId: hostId }, undefined]
     : [{ requiredHostId: hostId }]
+}
+
+type ResolvedCatalogWorkspace = {
+  id: string
+  identity?: { key: string } | null
+  git: { path: string; branch: string }
+  displayName: string
+}
+
+/** The focused workspace: the local catalog's row, else the paired server's or the stored one. */
+export async function resolveFocusedWorkspaceContext(input: {
+  resolve: (
+    scope: { requiredHostId: ExecutionHostId } | undefined
+  ) => Promise<ResolvedCatalogWorkspace>
+  store: StoredWorkspaceContextStore | null | undefined
+  paired: PairedWorkspaceContextSource | null
+  worktreeId: string
+  hostId?: ExecutionHostId
+}): Promise<ActiveWorkspaceContext | null> {
+  for (const scope of activeWorkspaceSelectorScopes(input.hostId)) {
+    try {
+      const resolved = await input.resolve(scope)
+      return {
+        worktreeId: resolved.id,
+        ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
+        path: resolved.git.path,
+        branch: resolved.git.branch,
+        displayName: resolved.displayName
+      }
+    } catch {
+      // A remote worktree is not in the local catalog; project what the stored row knows.
+    }
+  }
+  return resolveRemoteWorkspaceContext(input.store, input.paired, input.worktreeId, input.hostId)
 }
 
 /** What `MobileRelayHostCatalog.workspaceContext` answers: a paired server's listed workspace. */
