@@ -126,6 +126,12 @@ async function ownSkillEntries(home: string, realHome: string): Promise<BotOwnSk
   return skills.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** skills/'s own skill folders, resolved, for an agent that is handed them rather than reading the
+ *  links: Pi loads a folder's .agents/skills only once the user trusts it, which a chat can't ask. */
+export async function botOwnSkillFolders(home: string): Promise<string[]> {
+  return (await ownSkillEntries(home, await realpath(home))).map((skill) => skill.folder)
+}
+
 /** The bot's skills as Settings and Share both read them: skills/, then every skill each agent's
  *  folder reaches (its links or managed copies into skills/ included), one entry per folder. */
 export async function readBotOwnSkills(

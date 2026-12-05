@@ -29,6 +29,8 @@ type SidebarHeaderProps = {
   activityTooltipTarget?: React.Ref<HTMLSpanElement>
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  /** Rail on: Activity portals its row count here, after the title. */
+  activityCountTarget?: React.Ref<HTMLSpanElement>
   /** Only with Bots present, so the sidebar never folds down to nothing. */
   collapsible?: boolean
   projectsCollapseTarget?: React.Ref<HTMLDivElement>
@@ -40,6 +42,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   activityTooltipTarget,
   onWorkspaceBoardMenuOpenChange,
   activityOptionsTarget,
+  activityCountTarget,
   collapsible = false,
   projectsCollapseTarget
 }: SidebarHeaderProps) {
@@ -105,7 +108,11 @@ const SidebarHeader = React.memo(function SidebarHeader({
           className="relative flex shrink-0 items-center empty:hidden"
         />
       }
-
+      summary={
+        inboxShowing ? (
+          <span ref={activityCountTarget} className="flex shrink-0 items-center empty:hidden" />
+        ) : undefined
+      }
       actions={
         <>
           {activityInbox ? null : (
