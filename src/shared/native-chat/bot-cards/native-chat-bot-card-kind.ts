@@ -2,6 +2,12 @@
 // to a kind here, and every kind records whether the phone draws it or shows the host's line, so a
 // new card can't reach one platform silently.
 import { parseNativeChatWebhookDirectiveLine } from '../visuals/native-chat-visual-directive'
+import {
+  BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+  BotCreateOfferSchema,
+  type BotCreateOfferRecord
+} from '../../bots/bot-proposal'
+import type { NativeChatTextBlock } from '../native-chat-types'
 import type {
   NativeChatBotCardFieldValues,
   NativeChatBotCardFields,
@@ -11,6 +17,22 @@ import type {
 
 type CardField = keyof NativeChatBotCardFieldValues
 type MessageCardField = keyof NativeChatBotMessageCardFieldValues
+export type NativeChatBotCardBlock = NativeChatBotCardFields &
+  Pick<NativeChatTextBlock, 'providerFrame'>
+
+function readCreateOffer(block: NativeChatBotCardBlock): BotCreateOfferRecord | undefined {
+  const frame = block.providerFrame
+  if (frame?.provider !== 'orca' || frame.kind !== BOT_CREATE_OFFER_DESTINATION_FRAME_KIND) {
+    return block.botCreateOffer
+  }
+  try {
+    const { head, truncated } = frame.payload
+    const offer = truncated ? undefined : BotCreateOfferSchema.safeParse(JSON.parse(head)).data
+    return offer?.proposal.destination ? offer : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** Each status-line card field's reader and kind, in reading order. */
 const STATUS_LINE_CARDS = {
@@ -28,12 +50,18 @@ const STATUS_LINE_CARDS = {
     block.botImportDone ? ({ kind: 'importDone', value: block.botImportDone } as const) : null,
   botRequest: (block: NativeChatBotCardFields) =>
     block.botRequest ? ({ kind: 'botRequest', value: block.botRequest } as const) : null,
+  sentSessionRequest: (block: NativeChatBotCardFields) =>
+    block.sentSessionRequest
+      ? ({ kind: 'sentSessionRequest', value: block.sentSessionRequest } as const)
+      : null,
   googleSetup: (block: NativeChatBotCardFields) =>
     block.googleSetup ? ({ kind: 'googleSetup', value: block.googleSetup } as const) : null,
   composioSetup: (block: NativeChatBotCardFields) =>
     block.composioSetup ? ({ kind: 'composioSetup', value: block.composioSetup } as const) : null,
-  botCreateOffer: (block: NativeChatBotCardFields) =>
-    block.botCreateOffer ? ({ kind: 'createOffer', value: block.botCreateOffer } as const) : null
+  botCreateOffer: (block: NativeChatBotCardBlock) => {
+    const value = readCreateOffer(block)
+    return value ? ({ kind: 'createOffer', value } as const) : null
+  }
 } satisfies {
   [F in CardField]: (block: NativeChatBotCardFields) => {
     kind: string
@@ -93,7 +121,7 @@ function firstCard<Input, Card>(
 }
 
 /** Every card a status line carries, in reading order. Each client picks the kinds it draws. */
-export function nativeChatBotCardsOf(block: NativeChatBotCardFields): NativeChatBlockBotCard[] {
+export function nativeChatBotCardsOf(block: NativeChatBotCardBlock): NativeChatBlockBotCard[] {
   const cards: NativeChatBlockBotCard[] = []
   for (const read of Object.values(STATUS_LINE_CARDS)) {
     const card = read(block)
@@ -105,7 +133,7 @@ export function nativeChatBotCardsOf(block: NativeChatBotCardFields): NativeChat
 }
 
 /** The first card a status line carries, in reading order; the one the desktop draws. */
-export function nativeChatBotCardOf(block: NativeChatBotCardFields): NativeChatBlockBotCard | null {
+export function nativeChatBotCardOf(block: NativeChatBotCardBlock): NativeChatBlockBotCard | null {
   return nativeChatBotCardsOf(block)[0] ?? null
 }
 
@@ -121,25 +149,7 @@ export function nativeChatBotDirectiveCardOf(line: string): NativeChatDirectiveB
   return firstCard<string, NativeChatDirectiveBotCard>(DIRECTIVE_CARDS, line)
 }
 
-/** How the phone shows each kind. `phoneFallback` kinds show the host's line until their PR lands. */
-export const NATIVE_CHAT_BOT_CARD_ON_PHONE = {
-  memoryUpdated: 'phoneCard',
-  connectorOffer: 'phoneCard',
-  importPlan: 'phoneFallback',
-  importDone: 'phoneFallback',
-  botRequest: 'phoneCard',
-  googleSetup: 'phoneFallback',
-  composioSetup: 'phoneFallback',
-  createOffer: 'phoneCard',
-  toolAdded: 'phoneCard',
-  webhook: 'phoneCard'
-} as const satisfies Record<NativeChatBotCardKind, 'phoneCard' | 'phoneFallback'>
-
-type OnPhone = typeof NATIVE_CHAT_BOT_CARD_ON_PHONE
-
-/** The phone's renderer map: a `phoneCard` kind without a renderer fails the typecheck. */
+/** The phone's renderer map: a kind without a renderer fails the typecheck; one returning null shows the host's line. */
 export type NativeChatPhoneBotCardRenderers<Render, Context> = {
-  [K in NativeChatBotCardKind]: OnPhone[K] extends 'phoneFallback'
-    ? 'phoneFallback'
-    : (card: NativeChatBotCardValues[K], context: Context) => Render
+  [K in NativeChatBotCardKind]: (card: NativeChatBotCardValues[K], context: Context) => Render
 }

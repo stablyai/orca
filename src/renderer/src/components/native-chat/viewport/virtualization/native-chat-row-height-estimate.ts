@@ -10,6 +10,7 @@ import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
   nativeChatUserMessageFolds
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
+import { shownRowCount } from '../../../../../../shared/list-overflow'
 
 export type NativeChatRowContentMetrics = {
   role: NativeChatMessage['role']
@@ -20,8 +21,8 @@ export type NativeChatRowContentMetrics = {
   userFolds: boolean
   imageCount: number
   toolCount: number
-  /** One status row per subagent. */
-  subagentCount: number
+  /** One closed summary row per subagent group; its rows exist only once opened. */
+  subagentGroupCount: number
 }
 
 export type NativeChatRowChromeMetrics = {
@@ -60,9 +61,9 @@ export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
 const TURN_DIFF_PX = 28
 const RECEIPT_PX = 56
-/** How far assistant prose's controls hang below the row (`-mb-5`) when they may; a row that keeps
+/** How far assistant prose's controls hang below the row (`-mb-1`) when they may; a row that keeps
  *  them in flow is that much taller. */
-const AGENT_CONTROLS_OVERHANG_PX = 20
+const AGENT_CONTROLS_OVERHANG_PX = 4
 const ROW_MIN_PX = 24
 /** Charge internal gap-5 only; the virtualizer owns inter-row gaps, which would otherwise compound drift. */
 export const NATIVE_CHAT_ROW_GAP_PX = 20
@@ -95,39 +96,48 @@ export function estimateNativeChatTextLines(
 
 const metricsCache = new WeakMap<
   NativeChatMessage,
-  { charsPerLine: number; lineHeightPx: number; metrics: NativeChatRowContentMetrics }
+  {
+    charsPerLine: number
+    maxLines: number
+    truncated: boolean
+    metrics: NativeChatRowContentMetrics
+  }
 >()
 
-/** Cache per message identity so streaming rederives metrics only for changed rows. */
+/** Cache per message identity so streaming and line-height changes reuse wrapped line counts. */
 export function nativeChatRowContentMetrics(
   message: NativeChatMessage,
   typography = DEFAULT_ROW_TYPOGRAPHY
 ): NativeChatRowContentMetrics {
+  const maxLines = Math.ceil(ROW_MAX_PX / typography.lineHeightPx)
   const cached = metricsCache.get(message)
   if (
     cached?.charsPerLine === typography.charsPerLine &&
-    cached.lineHeightPx === typography.lineHeightPx
+    (!cached.truncated || cached.maxLines === maxLines || cached.metrics.textLines >= maxLines)
   ) {
     return cached.metrics
   }
   const content = deriveNativeChatRowContent(withoutSentImagePromptMarkers(message))
-  const maxLines = Math.ceil(ROW_MAX_PX / typography.lineHeightPx)
-  const markdown = nativeChatProseToMarkdown(
-    content.prose,
-    Math.max(601, Math.ceil(maxLines * Math.max(1, typography.charsPerLine)))
-  )
+  const scanLimit = Math.ceil(maxLines * Math.max(1, typography.charsPerLine))
+  const charBudget = Math.max(601, scanLimit)
+  const markdown = nativeChatProseToMarkdown(content.prose, charBudget)
+  const textLines = estimateNativeChatTextLines(markdown, typography.charsPerLine, maxLines)
+  // Surrogate-safe slicing can stop 1 code unit shy of charBudget; any limit hit means more text may follow.
+  const truncated =
+    textLines >= maxLines || markdown.length >= scanLimit || markdown.length >= charBudget - 1
   const metrics: NativeChatRowContentMetrics = {
     role: message.role,
     compactAgentMessage: agentMessageIsCompact(message),
-    textLines: estimateNativeChatTextLines(markdown, typography.charsPerLine, maxLines),
+    textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
-    subagentCount: content.subagentGroups.reduce((count, group) => count + group.agents.length, 0)
+    subagentGroupCount: content.subagentGroups.length
   }
   metricsCache.set(message, {
     charsPerLine: typography.charsPerLine,
-    lineHeightPx: typography.lineHeightPx,
+    maxLines,
+    truncated,
     metrics
   })
   return metrics
@@ -144,7 +154,7 @@ export function nativeChatWorkRunContentMetrics(
     userFolds: false,
     imageCount: headIsLead ? head.imageCount : 0,
     toolCount: 1,
-    subagentCount: 0
+    subagentGroupCount: 0
   }
 }
 
@@ -171,7 +181,7 @@ export function estimateNativeChatRowHeight(
     height = RECEIPT_PX * scale
     partCount = 1
   } else if (chrome.folded === true) {
-    height = content.subagentCount * STATUS_ROW_PX * scale
+    height = content.subagentGroupCount * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
   } else if (content.compactAgentMessage) {
     height = COMPACT_AGENT_MESSAGE_PX * scale
@@ -195,7 +205,7 @@ export function estimateNativeChatRowHeight(
       // A run is one collapsed header by default; its members only exist while open.
       height += TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
     }
-    height += content.subagentCount * STATUS_ROW_PX * scale
+    height += content.subagentGroupCount * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
   }
   if (chrome.hasStatus) {
@@ -203,15 +213,9 @@ export function estimateNativeChatRowHeight(
     partCount += 1
   }
   if (chrome.hasTurnDiff) {
-    height +=
-      TURN_DIFF_PX *
-      scale *
-      (1 +
-        Math.min(chrome.turnDiffFileCount ?? 0, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT) +
-        (chrome.turnDiffFileCount !== undefined &&
-        chrome.turnDiffFileCount > NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
-          ? 1
-          : 0))
+    const files = chrome.turnDiffFileCount ?? 0
+    const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
+    height += TURN_DIFF_PX * scale * (1 + shownFiles + (shownFiles < files ? 1 : 0))
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

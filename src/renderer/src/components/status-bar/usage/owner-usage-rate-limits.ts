@@ -15,6 +15,8 @@ import {
 } from '../composition/status-bar-provider-visibility'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { describeOwnerNotSetUp } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
+import type { OwnerAccountsFailure } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
+import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 
 /** Whose usage the status bar shows: this device, or the remote host that owns the accounts. */
 export type OwnerUsageState =
@@ -31,8 +33,7 @@ export type OwnerUsageState =
       lastKnown: RateLimitState | null
     }
 
-/** A host that answers without usage is reachable, so "cannot reach" would be false. */
-export type OwnerUsageFailureReason = 'unreachable' | 'usage-not-published'
+export type OwnerUsageFailureReason = OwnerAccountsFailure | 'unsupported-owner'
 
 type UsageProviderKey = {
   [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null ? K : never
@@ -45,18 +46,20 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   gemini: 'gemini',
   opencodeGo: 'opencode-go',
   kimi: 'kimi',
-  antigravity: 'antigravity',
   minimax: 'minimax',
   grok: 'grok',
+  antigravity: 'antigravity',
   cursor: 'cursor',
+  copilot: 'copilot',
   zcode: 'zcode',
-  muse: 'muse'
+  muse: 'muse',
+  deepseek: 'deepseek'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
 const USAGE_PROVIDER_KEYS = Object.keys(USAGE_PROVIDER_IDS) as UsageProviderKey[]
 
-function mapProviders(
+export function mapProviders(
   build: (key: UsageProviderKey) => ProviderRateLimits | null
 ): Pick<RateLimitState, UsageProviderKey> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one entry per UsageProviderKey.
@@ -66,11 +69,18 @@ function mapProviders(
   >
 }
 
-function describeUnverifiableOwner(
+export function describeUnverifiableOwner(
   ownerLabel: string,
   reason: OwnerUsageFailureReason,
   t: Translate = translate
 ): string {
+  if (reason === 'unsupported-owner') {
+    return t(
+      'auto.components.status.bar.tooltip.unsupportedOwner',
+      'Usage unavailable for {{server}}',
+      { server: ownerLabel }
+    )
+  }
   return reason === 'usage-not-published'
     ? t(
         'auto.components.status.bar.tooltip.remoteOwnerNoUsage',
@@ -95,20 +105,35 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,
     grokAuthConfigured: partial.grokAuthConfigured === true,
     cursorAuthConfigured: partial.cursorAuthConfigured === true,
+    copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
+    deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
+    antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
     inactiveClaudeAccounts: partial.inactiveClaudeAccounts ?? [],
     inactiveCodexAccounts: partial.inactiveCodexAccounts ?? [],
     antigravityAccounts: partial.antigravityAccounts ?? []
   }
 }
 
+export function isOwnerReturnToLocal(
+  previousOwner: AccountOwner | null,
+  owner: AccountOwner | null
+): boolean {
+  return (
+    previousOwner?.target.kind === 'environment' &&
+    previousOwner.wslHostDistro === null &&
+    owner?.target.kind === 'local' &&
+    owner.wslHostDistro === null
+  )
+}
+
 export function isOwnerNotSetUpPlaceholder(provider: ProviderRateLimits): boolean {
   return provider.usageMetadata?.ownerNotSetUp !== undefined
 }
 
-function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
+export function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
   const provider = local[key]
   return (
     (provider != null && (isProviderConfigured(provider) || hasUsageData(provider))) ||
@@ -118,9 +143,13 @@ function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boolean {
 
 // Why: these credentials live in this device's safe storage, so the host cannot reuse them.
 function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): boolean {
-  return key === 'minimax'
-    ? local.minimaxApiKeyConfigured || local.minimaxCookieConfigured
-    : key === 'zcode' && local.zcodePlanApiKeyConfigured === true
+  if (key === 'minimax') {
+    return local.minimaxApiKeyConfigured || local.minimaxCookieConfigured
+  }
+  if (key === 'zcode') {
+    return local.zcodePlanApiKeyConfigured === true
+  }
+  return key === 'deepseek' && local.deepseekApiKeyConfigured === true
 }
 
 // Only explicit setup failures qualify; unavailable can also mean an old CLI or an account switch without a reading.
@@ -132,9 +161,11 @@ const NOT_SET_UP_FAILURE_KINDS: ReadonlySet<UsageRateLimitFailureKind> = new Set
 const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'minimax',
   'zcode',
-  'cursor',
   'antigravity',
-  'muse'
+  'cursor',
+  'copilot',
+  'muse',
+  'deepseek'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */
@@ -180,7 +211,7 @@ function describePlaceholder(
     : null
 }
 
-function ownerPlaceholderSnapshot(
+export function ownerPlaceholderSnapshot(
   key: UsageProviderKey,
   error: string,
   usageMetadata: UsageRateLimitMetadata

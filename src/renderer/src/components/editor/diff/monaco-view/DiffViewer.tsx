@@ -2,7 +2,7 @@ import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-o
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DiffEditor, type DiffOnMount } from '@monaco-editor/react'
-import type { editor } from 'monaco-editor'
+import type { IDisposable, editor } from 'monaco-editor'
 import { useAppStore } from '@/store/index'
 import {
   diffViewStateCache,
@@ -35,6 +35,7 @@ import {
   syncDiffEditorOriginalWordWrap
 } from './diff-editor-word-wrap-options'
 import { buildDiffEditorHideUnchangedOptions } from './diff-editor-hide-unchanged-options'
+import { restoreDiffViewStateWhileLayoutSettles } from './diff-view-state-restore'
 import { useDiffEditorRegistration } from '../review/diff-navigation-context'
 import { preserveDiffViewStateAcrossModelSwaps } from './diff-model-swap-view-state'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
@@ -47,6 +48,7 @@ import {
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { cn } from '@/lib/class-names'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
+import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
 
 export default function DiffViewer({
   modelKey,
@@ -123,10 +125,10 @@ export default function DiffViewer({
   }, [scrollToDiffCommentId, diffComments, worktreeId])
 
   // A draft keeps its captured owner across a same-tab rename but saves under the file's current path.
-  const relativePathRef = useRef(relativePath)
+  const propsRef = useRef({ relativePath, language, onSave, originalContent, modifiedContent })
   useLayoutEffect(() => {
-    relativePathRef.current = relativePath
-  }, [relativePath])
+    propsRef.current = { relativePath, language, onSave, originalContent, modifiedContent }
+  }, [relativePath, language, onSave, originalContent, modifiedContent])
   const handleCreateComment = useCallback(
     async ({
       lineNumber,
@@ -150,7 +152,7 @@ export default function DiffViewer({
       const result = await (commentOwner
         ? addDiffComment(commentOwner, {
             worktreeId,
-            filePath: relativePathRef.current,
+            filePath: propsRef.current.relativePath,
             source: 'diff',
             startLine,
             lineNumber,
@@ -198,6 +200,14 @@ export default function DiffViewer({
     onPendingScrollConsumed: () => setScrollToDiffCommentId(null)
   })
 
+  // Note navigation scrolls after the cached restore; end the settle window so it can't pull the view back.
+  const viewStateRestoreRef = useRef<IDisposable | null>(null)
+  useEffect(() => {
+    if (pendingScrollForThisViewer) {
+      viewStateRestoreRef.current?.dispose()
+    }
+  }, [pendingScrollForThisViewer, modifiedEditor])
+
   useDiffViewerFirstChangeAutoScroll({
     diffEditorRef,
     modifiedEditor,
@@ -212,6 +222,7 @@ export default function DiffViewer({
     cancelAnimationFrame(wordWrapMountFrameRef.current)
     wordWrapOptionsSubRef.current?.dispose()
     wordWrapOptionsSubRef.current = null
+    viewStateRestoreRef.current = null
     // Capture the exact instance before clearing; unregister ignores stale identities.
     const fallenBackEditor = diffEditorRef.current
     diffEditorRef.current = null
@@ -222,14 +233,14 @@ export default function DiffViewer({
   }, [unregisterDiffEditor])
 
   const onSaveRef = useRef(onSave)
-  onSaveRef.current = onSave
   const onContentChangeRef = useRef(onContentChange)
-  onContentChangeRef.current = onContentChange
+  useLayoutEffect(() => {
+    onSaveRef.current = onSave
+    onContentChangeRef.current = onContentChange
+  })
 
   const { setupCopy, toastNode } = useContextualCopySetup()
 
-  const propsRef = useRef({ relativePath, language, onSave })
-  propsRef.current = { relativePath, language, onSave }
   const currentDiffModelPaths = useDiffViewerLargeDiffLifecycle({
     limited: renderLimit.limited,
     modelKey,
@@ -260,8 +271,7 @@ export default function DiffViewer({
 
       const originalEditor = diffEditor.getOriginalEditor()
       const modifiedEditor = diffEditor.getModifiedEditor()
-      const cleanupCommandPaletteShortcuts = installMonacoDiffCommandPaletteShortcuts(diffEditor)
-      diffEditor.onDidDispose(cleanupCommandPaletteShortcuts)
+      diffEditor.onDidDispose(installMonacoDiffCommandPaletteShortcuts(diffEditor))
       modifiedEditor.onDidDispose(() => {
         if (diffEditorRef.current !== diffEditor) {
           return
@@ -271,11 +281,14 @@ export default function DiffViewer({
         lineNumberOptionsSubRef.current = null
         wordWrapOptionsSubRef.current?.dispose()
         wordWrapOptionsSubRef.current = null
+        viewStateRestoreRef.current = null
         unregisterDiffEditor(diffEditor)
         diffEditorRef.current = null
         setModifiedEditor(null)
       })
       diffEditor.onDidDispose(preserveDiffViewStateAcrossModelSwaps(diffEditor).dispose)
+      // Before the content listener attaches, so reconciling never reads as a user edit.
+      syncKeptDiffModelsOnMount(diffEditor, propsRef)
 
       setupCopy(originalEditor, monaco, filePath, propsRef)
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
@@ -283,17 +296,15 @@ export default function DiffViewer({
 
       // Restore cursor and selection across both panes alongside scroll.
       const savedViewState = diffViewStateCache.get(modelKey)
-      if (savedViewState) {
-        requestAnimationFrame(() => diffEditor.restoreViewState(savedViewState))
-      }
+      viewStateRestoreRef.current = savedViewState
+        ? restoreDiffViewStateWhileLayoutSettles(diffEditor, savedViewState)
+        : null
       // Auto-scroll runs separately after decorator view zones mount.
 
       if (editable) {
         const cleanupSaveShortcut = installEditorSaveShortcut(
           modifiedEditor.getContainerDomNode(),
-          () => {
-            onSaveRef.current?.(modifiedEditor.getValue())
-          }
+          () => onSaveRef.current?.(modifiedEditor.getValue())
         )
         const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(originalEditor)
         const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modifiedEditor)

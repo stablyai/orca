@@ -1,4 +1,6 @@
 import type { AgentSessionMutationResult } from '../../../../../src/shared/agent-session/agent-session-wire'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../../src/shared/bots/shared-bot-hosts'
+import { RpcRefusedError } from '../../../transport/rpc/rpc-refused-error'
 import type {
   AgentSessionWireRefusalCode,
   AgentSessionRefusalReference
@@ -18,9 +20,11 @@ import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import '../../../transport/connection/stable-logical-rpc-client'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS } from '../composer/delivery/mobile-native-chat-send'
+import { translate } from '../../../i18n/mobile-i18n'
+import { queueBatchBlockText } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUE_BATCH_METHOD } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 
 export const STRUCTURED_SEND_TIMEOUT_MS = 15_000
 
@@ -32,12 +36,19 @@ export type StructuredAgentSessionMutationCallResult<TValue> =
       message: string
       failure: AgentSessionWriteFailure
     }
-  | { status: 'failed'; message: string; failure: AgentSessionWriteFailure }
+  | {
+      status: 'failed'
+      message: string
+      failure: AgentSessionWriteFailure
+      /** The code a shared agent's away host was answered with here (`SHARED_BOT_HOST_ERRORS`). */
+      sharedHostCode?: string
+    }
   | { status: 'unknown' }
 
 export type StructuredAgentSessionMutationResult<TValue> =
   | { status: 'accepted'; value: TValue; sameFence: boolean }
-  | { status: 'rejected' }
+  /** `failure`: why the host refused, when it answered. */
+  | { status: 'rejected'; failure?: AgentSessionWriteFailure }
   | { status: 'unknown' }
 
 export type StructuredAgentSessionMutate = <TValue>(
@@ -46,26 +57,21 @@ export type StructuredAgentSessionMutate = <TValue>(
   fields: Record<string, unknown>
 ) => Promise<StructuredAgentSessionMutationResult<TValue>>
 
-class AgentSessionRpcResponseError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    /** A thrown refusal's reason rides here; its message is only the bare code. */
-    readonly data?: unknown
-  ) {
-    super(message)
-  }
-}
-
 export function agentSessionReadFailureRefusal(failure: unknown) {
   return readAgentSessionErrorRefusal(
     typeof failure === 'object' && failure !== null && 'error' in failure ? failure.error : failure
   )
 }
 
-export function agentSessionReadRefusalText(refusal: AgentSessionRefusalReference): string {
+/** `hostUpdate`: the chat's computer's shared update line, so a too-old computer is named. */
+export function agentSessionReadRefusalText(
+  refusal: AgentSessionRefusalReference,
+  hostUpdate?: string
+): string {
   return mobileAgentSessionWriteNoticeText(
-    agentSessionWriteNoticeParts(agentSessionRefusalFailure(refusal), 'read-history')
+    agentSessionWriteNoticeParts(agentSessionRefusalFailure(refusal), 'read-history'),
+    translate,
+    hostUpdate
   )
 }
 
@@ -98,11 +104,7 @@ export async function callAgentSession<TResult>(
     ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {})
   })
   if (!response.ok) {
-    throw new AgentSessionRpcResponseError(
-      response.error.code,
-      response.error.message,
-      response.error.data
-    )
+    throw new RpcRefusedError(response.error.code, response.error.message, response.error.data)
   }
   return response.result as TResult
 }
@@ -120,6 +122,9 @@ function phoneWriteKind(
   fingerprintMethod: string,
   fields: Record<string, unknown>
 ): AgentSessionWriteKind {
+  if (fingerprintMethod === QUEUE_BATCH_METHOD) {
+    return 'send'
+  }
   const write = agentSessionWriteKindForMethod(fingerprintMethod, fields)
   return write === 'send' ? 'composer-send' : write
 }
@@ -129,11 +134,14 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
   method: string
   fingerprintMethod: string
   sessionId: string
-  expectedRuntimeFence: number
+  /** Null only for a host that takes no fence (`sendsWithoutFence`). */
+  expectedRuntimeFence: number | null
   fields: Record<string, unknown>
   clientOperationId?: string
   timeoutMs?: number
   agentName?: string
+  /** The chat's computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
 }): Promise<StructuredAgentSessionMutationCallResult<TValue>> {
   const {
     client,
@@ -144,7 +152,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     fields,
     clientOperationId,
     timeoutMs,
-    agentName
+    agentName,
+    hostUpdate
   } = args
   const context = agentName ? { agentName } : {}
   try {
@@ -168,7 +177,9 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     )
     if (
       !result.ok &&
-      (method === 'agentSession.cancel' || method === 'agentSession.conversationCommand') &&
+      (method === 'agentSession.cancel' ||
+        method === 'agentSession.conversationCommand' ||
+        method === QUEUE_BATCH_METHOD) &&
       result.refusal.code === 'agent_session_operation_unknown'
     ) {
       return { status: 'unknown' }
@@ -180,22 +191,36 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     return {
       status: 'refused',
       code: result.refusal.code,
-      message: mobileAgentSessionWriteNoticeText(
-        agentSessionWriteNoticeParts(failure, phoneWriteKind(fingerprintMethod, fields), context)
-      ),
+      message:
+        (method === QUEUE_BATCH_METHOD && result.refusal.code === 'agent_session_operation_invalid'
+          ? queueBatchBlockText(result.refusal.message, translate)
+          : undefined) ??
+        mobileAgentSessionWriteNoticeText(
+          agentSessionWriteNoticeParts(failure, phoneWriteKind(fingerprintMethod, fields), context),
+          translate,
+          hostUpdate
+        ),
       failure
     }
   } catch (error) {
+    const shared = sharedHostSendAnswer(error)
+    if (shared) {
+      return shared
+    }
     const answered =
-      error instanceof AgentSessionRpcResponseError
-        ? agentSessionThrownFailure(error, error.code)
-        : null
+      error instanceof RpcRefusedError ? agentSessionThrownFailure(error, error.code) : null
     if (answered && answered.kind !== 'unconfirmed') {
       // The host turned the request away before running it; its text is written for a log.
       return {
         status: 'failed',
         message: mobileAgentSessionWriteNoticeText(
-          agentSessionWriteNoticeParts(answered, phoneWriteKind(fingerprintMethod, fields), context)
+          agentSessionWriteNoticeParts(
+            answered,
+            phoneWriteKind(fingerprintMethod, fields),
+            context
+          ),
+          translate,
+          hostUpdate
         ),
         failure: answered
       }
@@ -203,16 +228,35 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     if (
       isRpcDeliveryUnknown(error) ||
       isLogicalClientCutoverError(error) ||
-      error instanceof AgentSessionRpcResponseError
+      error instanceof RpcRefusedError
     ) {
       return { status: 'unknown' }
     }
     return {
       status: 'failed',
       message: mobileAgentSessionWriteNoticeText(
-        agentSessionWriteNoticeParts({ kind: 'failed' }, phoneWriteKind(fingerprintMethod, fields))
+        agentSessionWriteNoticeParts({ kind: 'failed' }, phoneWriteKind(fingerprintMethod, fields)),
+        translate
       ),
       failure: { kind: 'failed' }
     }
   }
+}
+
+/** A send to a shared agent's host that is away: held for it, or why it couldn't be. */
+function sharedHostSendAnswer(error: unknown): {
+  status: 'failed'
+  message: string
+  failure: AgentSessionWriteFailure
+  sharedHostCode: string
+} | null {
+  const codes: readonly string[] = Object.values(SHARED_BOT_HOST_ERRORS)
+  return error instanceof RpcRefusedError && codes.includes(error.code)
+    ? {
+        status: 'failed',
+        message: error.message,
+        failure: { kind: 'failed' },
+        sharedHostCode: error.code
+      }
+    : null
 }

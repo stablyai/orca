@@ -1,4 +1,5 @@
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
@@ -16,7 +17,6 @@ import type {
   DurableProfileStateMutation,
   StoreRuntimeState
 } from '../loading-store/store-runtime-state'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   applyLayout,
   applyEditorFileRenamesInPartitions,
@@ -33,9 +33,9 @@ import { moveTabAcrossPartitions } from './pane-moves/cross-partition-tab-move'
 import { writeRestorable } from './command-application/restorable-write'
 import { raisingBindingGenerations } from './pane-ownership/layout-command-binding-generations'
 import {
-  keepPartitionEditorViews,
-  partitionEditorViewsOf
-} from '../loading-store/workspace-sessions/layout-editor-views'
+  keepPartitionHeldLayout,
+  partitionHeldLayoutOf
+} from '../loading-store/workspace-sessions/held-layouts'
 import { assignWorkspaceSessionPartition } from './pane-ownership/terminal-topology-membership'
 import {
   repairDuplicatePtyPanesMutation,
@@ -44,10 +44,15 @@ import {
 
 /** Scope publication so readers reload only changed partitions. */
 function writingOnly<T>(
-  hostIds: readonly ExecutionHostId[],
+  hostIds: readonly WorkspaceSessionPartitionId[],
   mutate: () => DurableProfileStateMutation<T>
 ): () => DurableProfileStateMutation<T> {
-  return () => ({ ...mutate(), writtenHostIds: hostIds })
+  return () => {
+    const result = mutate()
+    // A refusal reports no workspaces and writes nothing.
+    const refused = result.persist === false && !result.writtenWorkspaces
+    return { ...result, writtenHostIds: refused ? [] : hostIds }
+  }
 }
 
 type LayoutCommandRuntime = Pick<
@@ -57,7 +62,7 @@ type LayoutCommandRuntime = Pick<
   | 'dirtyProfileStateDomains'
   | 'writesFrozen'
   | 'ptyBindingGenerations'
-  | 'layoutEditorViews'
+  | 'heldLayouts'
 >
 
 const layoutCommandPersistenceContext = Symbol('LayoutCommandPersistence')
@@ -177,9 +182,9 @@ export class LayoutCommandPersistence {
         {
           hostId: from,
           session: commit.getSession(from),
-          views: partitionEditorViewsOf(runtime, from)
+          views: partitionHeldLayoutOf(runtime, from)
         },
-        { hostId: to, session: commit.getSession(to), views: partitionEditorViewsOf(runtime, to) },
+        { hostId: to, session: commit.getSession(to), views: partitionHeldLayoutOf(runtime, to) },
         command,
         run?.visibility
       )
@@ -188,8 +193,8 @@ export class LayoutCommandPersistence {
       }
       const viewRestores = moved.views
         ? [
-            keepPartitionEditorViews(runtime, from, moved.views.from),
-            keepPartitionEditorViews(runtime, to, moved.views.to)
+            keepPartitionHeldLayout(runtime, from, moved.views.from),
+            keepPartitionHeldLayout(runtime, to, moved.views.to)
           ]
         : []
       const sessionRestores = (

@@ -11,6 +11,7 @@ import {
   type StartupCommandStaging
 } from '../../../shared/shell/launch/startup-command-staging'
 import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import {
@@ -121,14 +122,24 @@ export function activateLocalPtySession(args: {
   })
   const initialOutput =
     ownerBackend === 'windows-conpty' ? createGitBashConsoleCapacityDetector(4096) : null
+  const fencedProc: pty.IPty & {
+    fencedWrite?: (expectedFgPgid: number, data: string) => void
+  } = proc
   const startupIngress = new PtyStartupIngress({
     ...(spawn.startupIngress ? { intent: spawn.startupIngress } : {}),
+    suppressColorQueryReplies: agentSuppressesOscColorQueryReplies(spawn.launchAgent),
     ownerBackend,
     readForegroundGroup: ptyForegroundGroupReader(proc),
     write: (data) => proc.write(data),
+    ...(typeof fencedProc.fencedWrite === 'function'
+      ? { fencedWrite: (fgPgid: number, data: string) => fencedProc.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: emitIngressData
   })
   startupIngressByPty.set(id, startupIngress)
+  if (spawn.startupNotice && spawn.command) {
+    startupIngress.accept(spawn.startupNotice)
+  }
 
   const readiness = createLocalPtyShellReadinessSession({
     id,

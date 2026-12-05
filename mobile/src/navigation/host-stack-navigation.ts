@@ -12,7 +12,7 @@ export type HostStackNavigationState = Readonly<{
 export type HostStackNavigationRoute = Readonly<{
   key?: string
   name: string
-  params?: Readonly<{ hostId?: unknown; worktreeId?: unknown; groupId?: unknown }>
+  params?: Readonly<Partial<Record<'hostId' | 'worktreeId' | 'groupId' | 'executionHost', unknown>>>
   state?: HostStackNavigationState
 }>
 
@@ -32,6 +32,13 @@ export type HostStackPushAction = Readonly<{
   type: 'PUSH'
   target: string
   payload: HostStackRouteTarget
+}>
+
+export type HostStackPopAction = Readonly<{
+  type: 'POP'
+  target: string
+  source: string
+  payload: { count: number }
 }>
 
 export type HostStackSetParamsAction = Readonly<{
@@ -77,7 +84,7 @@ export const HOST_SESSION_ROUTE = '[hostId]/session/[worktreeId]'
 export const HOST_GROUP_ROUTE = '[hostId]/group/[groupId]'
 const HOST_INDEX_ROUTE = '[hostId]/index'
 
-// A session opened in its host list's place (Home's agent rows), so Back leaves the host instead of showing the list.
+// A session opened in its host list's place (Home's agent and bot rows), so Back leaves the host instead of showing the list.
 export const STANDALONE_SESSION_PARAM = 'standalone'
 
 export function isStandaloneSessionHref(href: string): boolean {
@@ -185,7 +192,13 @@ export function navigateToHostStackRoute(
       type: 'SET_PARAMS',
       target: hostState.key,
       source: focused.key,
-      payload: { params: target.params }
+      // A pane request names its whole item intent: without an item it ends an earlier one.
+      payload: {
+        params:
+          isSessionRoute(target) && target.params.paneKey
+            ? { botItem: '', ...target.params }
+            : target.params
+      }
     })
     return SETTLED_NAVIGATION
   }

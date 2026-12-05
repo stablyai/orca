@@ -2,6 +2,7 @@ import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecy
 import type { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DaemonPtyPhysicalOwner } from './subprocess-handle'
+import { dropInheritedNiceBoost } from '@orca/process-host/native-process-spawn'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type * as pty from 'node-pty'
 import {
@@ -9,17 +10,16 @@ import {
   wrapShellSpawnForMacosTccAttribution
 } from '../../providers/shell-launch/macos/tcc-login-shell'
 import type { WindowsShellSpawnAttempt } from '../../providers/shell-launch/windows/shell-fallback-chain'
+import { spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
+import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-retirement'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { wrapPtySpawnInTerminalScope } from '../process-scopes/terminal-scopes-runtime'
 import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-startup-input-reader'
 
-async function loadNodePty(): Promise<typeof pty> {
-  return import('node-pty')
-}
-
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
   signalProcess?: (signal: string) => void
+  fencedWrite?: (expectedFgPgid: number, data: string) => void
   // node-pty emits these when its master stream retires; writes then become silent no-ops.
   on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void
   // False once node-pty's _close() retired the master; Windows never emits 'close' for that.
@@ -55,6 +55,7 @@ export async function spawnNativeDaemonPty(args: {
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
   primaryArgsRespawnSafe?: boolean
+  useRustPtyHost?: boolean
   signal?: AbortSignal
   assertCreateAllowed?: () => void
   onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
@@ -70,7 +71,6 @@ export async function spawnNativeDaemonPty(args: {
     assertWslDistroAllowed(shellPath, shellArgs)
     const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
     const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
-    const nodePty = await loadNodePty()
     // Establish the host job before spawning so Windows PTYs inherit membership.
     if (process.platform === 'win32') {
       assignHostProcessToKillOnCloseJob()
@@ -81,17 +81,22 @@ export async function spawnNativeDaemonPty(args: {
     args.creationWork?.join(attempt.promise)
     let proc: pty.IPty
     try {
-      proc = nodePty.spawn(wrapped.file, wrapped.args, {
+      proc = await spawnUnifiedPty(wrapped.file, wrapped.args, {
         name: args.env.TERM ?? 'xterm-256color',
         cols: args.cols,
         rows: args.rows,
         cwd,
         env: wrapped.env,
-        // Bundled ConPTY provides the wrap-marker behavior xterm expects.
-        ...(process.platform === 'win32' ? { useConptyDll: true } : {})
+        ...(args.useRustPtyHost === true ? { useRustPtyHost: true } : {}),
+        ...(args.signal ? { signal: args.signal } : {})
       })
+      // Linux-only, and an older process-host left by a partial update lacks it (#51055).
+      if (process.platform === 'linux') {
+        dropInheritedNiceBoost(proc.pid)
+      }
     } catch (error) {
-      attempt.resolve({ kind: 'failed', completion: Promise.resolve() })
+      const retirement = takePtySpawnRetirement(error)
+      attempt.resolve({ kind: 'failed', completion: retirement ?? Promise.resolve() })
       throw error
     }
     const physical = createDaemonPtyPhysicalOwner(proc, shellPath)
@@ -103,6 +108,10 @@ export async function spawnNativeDaemonPty(args: {
       recover: physical.recover
     })
     physical.observeExit()
+    if (args.signal?.aborted) {
+      await physical.recover()
+      args.signal.throwIfAborted()
+    }
     reportsChildExitStatus = hostReportsChildExitStatus(tcc.file)
     try {
       args.onMacosTccSpawnStrategy?.(tcc.file === shellPath ? 'direct' : 'wrapped')

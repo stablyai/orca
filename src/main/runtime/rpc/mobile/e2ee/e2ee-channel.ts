@@ -20,9 +20,9 @@ import {
   type DeviceKeyResolution
 } from './mobile-e2ee-auth-validation'
 import {
-  isMobileE2EEOutboundItemWithinLimit,
+  mobileE2EEReplyMethod,
   trackMobileE2EEOutboundBudgetClose,
-  type MobileE2EEOutboundBudgetEmitter
+  type MobileE2EEOutboundBudgetClose
 } from './mobile-e2ee-outbound-admission'
 import { parseRemoteRuntimeJsonText } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import type { MobileE2EEOutboundMemoryBudget } from './mobile-e2ee-outbound-memory-budget'
@@ -44,6 +44,8 @@ export type E2EEChannelOptions = {
   transportContext?: DesktopMobileE2EEV2Context
   requireV2?: boolean
   outboundMemoryBudget?: MobileE2EEOutboundMemoryBudget
+  /** Pre-completed v2 hello/ready from relay upgrade headers; skips awaiting_hello. */
+  initialV2Session?: DesktopMobileE2EEV2Session
 }
 
 export class E2EEChannel {
@@ -93,10 +95,15 @@ export class E2EEChannel {
     this.outbound = new MobileE2EEDesktopOutboundOwner(
       ws,
       () => Boolean(this.sharedKey),
-      () => this.closeForOutboundBudget('queue'),
+      (close) => this.closeForOutboundBudget(close),
       this.capabilitySource,
       options.outboundMemoryBudget
     )
+
+    if (options.initialV2Session) {
+      this.v2Session = options.initialV2Session
+      this.state = 'awaiting_auth'
+    }
 
     this.handshakeTimer = setTimeout(() => {
       this.onError(4002, 'E2EE handshake timeout')
@@ -126,7 +133,6 @@ export class E2EEChannel {
       this.handleHello(raw)
       return
     }
-
     if (this.v2Session) {
       this.handleV2RawMessage(raw)
       return
@@ -166,8 +172,9 @@ export class E2EEChannel {
     const reply = createLegacyReplySenders({
       ws: this.ws,
       outbound: this.outbound,
+      request: plaintext,
       getSharedKey: () => this.sharedKey,
-      onOversize: () => this.closeForOutboundBudget('size')
+      onOversize: (close) => this.closeForOutboundBudget(close)
     })
     this.messageHandler?.(plaintext, reply.text, reply.binary)
   }
@@ -186,13 +193,11 @@ export class E2EEChannel {
     try {
       const parsed = parseRemoteRuntimeJsonText(raw)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        this.onError(4001, 'Invalid handshake message')
-        return
+        return this.onError(4001, 'Invalid handshake message')
       }
       hello = { ...parsed }
     } catch {
-      this.onError(4001, 'Invalid handshake message')
-      return
+      return this.onError(4001, 'Invalid handshake message')
     }
 
     if (hello.type === 'e2ee_hello' && hello.v === 2) {
@@ -242,7 +247,7 @@ export class E2EEChannel {
     const authentication = authenticateMobileE2EE({
       plaintext,
       v2Session: this.v2Session,
-      v2TokenCapabilities: this.transportContext.transport === 'direct',
+      transport: this.transportContext.transport,
       resolveDevice: this.resolvers.resolveAuthenticatedDevice,
       resolveDeviceKey: this.resolvers.resolveAuthenticatedDeviceKey
     })
@@ -265,11 +270,7 @@ export class E2EEChannel {
     this.onReady(this, authenticatedDevice)
     this.sendEncryptedControl(
       this.v2Session
-        ? {
-            type: 'e2ee_authenticated',
-            v: 2,
-            transcriptHashB64: this.v2Session.transcriptHashB64
-          }
+        ? { type: 'e2ee_authenticated', v: 2, transcriptHashB64: this.v2Session.transcriptHashB64 }
         : { type: 'e2ee_authenticated' }
     )
   }
@@ -283,39 +284,39 @@ export class E2EEChannel {
       onDecryptSuccess: () => (this.consecutiveFailures = 0),
       onAuth: (plaintext) => this.handleAuth(plaintext),
       onBinary: (plaintext) => this.binaryMessageHandler?.(plaintext),
-      onText: (plaintext) =>
+      onText: (plaintext) => {
+        const method = mobileE2EEReplyMethod(plaintext)
         this.messageHandler?.(
           plaintext,
-          (response) => this.enqueueV2({ kind: 'text', plaintext: response }),
-          (response, options) => this.enqueueV2({ kind: 'binary', plaintext: response }, options)
-        ),
+          (response) => this.enqueueV2({ kind: 'text', plaintext: response }, method),
+          (response, options) =>
+            this.enqueueV2({ kind: 'binary', plaintext: response }, method, options)
+        )
+      },
       onProtocolError: () => this.onError(4001, 'Invalid binary message before authentication')
     })
   }
 
   private enqueueV2(
     item: V2OutboundItem,
+    method: string,
     options?: RpcBinary.RpcBinarySendOptions
   ): RpcBinary.RpcBinarySendResult {
     if (!this.v2Session || this.ws.readyState !== this.ws.OPEN) {
       return false
     }
-    if (!isMobileE2EEOutboundItemWithinLimit(item)) {
-      this.closeForOutboundBudget('size')
-      return false
-    }
-    return this.outbound.enqueueV2(item, this.v2Session, options)
+    return this.outbound.enqueueV2(item, this.v2Session, method, options)
   }
 
   // Both budget closes kill the remote session: size identifies an oversized producer, queue a backed-up link.
-  private closeForOutboundBudget(emitter: MobileE2EEOutboundBudgetEmitter): void {
-    trackMobileE2EEOutboundBudgetClose(emitter)
+  private closeForOutboundBudget(close: MobileE2EEOutboundBudgetClose): void {
+    trackMobileE2EEOutboundBudgetClose(close)
     this.onError(1013, 'Outbound reply buffer overflow')
   }
 
   private sendEncryptedControl(message: unknown): void {
     if (this.v2Session) {
-      this.enqueueV2({ kind: 'text', plaintext: JSON.stringify(message) })
+      this.enqueueV2({ kind: 'text', plaintext: JSON.stringify(message) }, 'control')
     } else if (this.ws.readyState === this.ws.OPEN && this.sharedKey) {
       const frame = encrypt(JSON.stringify(message), this.sharedKey)
       this.outbound.sendLegacyFrame(frame)
@@ -328,11 +329,8 @@ export class E2EEChannel {
       clearTimeout(this.handshakeTimer)
       this.handshakeTimer = null
     }
-    this.sharedKey = null
-    this.authenticatedDevice = null
-    this.v2Session = null
-    this.messageHandler = null
-    this.binaryMessageHandler = null
+    this.sharedKey = this.authenticatedDevice = this.v2Session = null
+    this.messageHandler = this.binaryMessageHandler = null
     this.outbound.dispose()
   }
 }

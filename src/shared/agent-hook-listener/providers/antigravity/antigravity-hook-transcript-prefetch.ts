@@ -1,0 +1,209 @@
+import { parseHookPayloadForPrefetch } from '../../hook-envelope'
+import { readFirstString } from '../../interactive-tool'
+import type { HookListenerState } from '../../listener-state'
+import { extractPromptText } from '../../prompt-fields'
+import { readString } from '../../tool-input-preview'
+import {
+  readFirstTranscriptRecordAsync,
+  readLastAssistantFromTranscriptAsync
+} from '../../transcript-reader'
+import {
+  isAntigravityChildConversationHook,
+  isAntigravityStopFailed,
+  isAntigravityStopStillBusy
+} from './antigravity-event-rules'
+import {
+  createCoalescedAntigravityReader,
+  createSerializedAntigravityReader,
+  readAntigravityUserPromptWithStatCache
+} from './antigravity-transcript-async-reads'
+import {
+  classifyAndCacheAntigravityTranscriptOrigin,
+  createPrefetchedAntigravityTranscriptReads,
+  type AntigravityTranscriptOrigin,
+  type PrefetchedAntigravityTranscriptReads
+} from './antigravity-transcript-prefetch-scope'
+
+// Why: longer than multi-second AV opens so a slow open completes cleanly, while a hung open cannot stall a pane forever.
+const HOOK_PREFETCH_MAX_MS = 20_000
+
+const ANTIGRAVITY_STATUS_EVENTS = new Set([
+  'PreInvocation',
+  'PostInvocation',
+  'PreToolUse',
+  'PostToolUse',
+  'Stop'
+])
+
+const readCoalescedOrigin = createCoalescedAntigravityReader<unknown>()
+const readSerializedText = createSerializedAntigravityReader<string | undefined>()
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return isRecord(value) ? value : undefined
+}
+
+function hookPayloadOf(body: unknown): Record<string, unknown> | undefined {
+  const envelope = asRecord(body)
+  const raw = envelope?.payload
+  if (raw === undefined || (typeof raw === 'string' && raw.trim() === '')) {
+    return {}
+  }
+  return envelope && typeof raw === 'string'
+    ? asRecord(parseHookPayloadForPrefetch(envelope, raw))
+    : asRecord(raw)
+}
+
+function hookPaneKeyOf(body: unknown): string | undefined {
+  const paneKey = asRecord(body)?.paneKey
+  return typeof paneKey === 'string' && paneKey.trim() ? paneKey.trim() : undefined
+}
+
+/** Reads off the event loop every Antigravity transcript field this hook's normalization would need (#55044). */
+export async function prefetchAntigravityHookTranscriptReads(
+  state: HookListenerState,
+  body: unknown,
+  reads: PrefetchedAntigravityTranscriptReads = createPrefetchedAntigravityTranscriptReads()
+): Promise<PrefetchedAntigravityTranscriptReads> {
+  const paneKey = hookPaneKeyOf(body)
+  const payload = hookPayloadOf(body)
+  if (!paneKey || !payload) {
+    return reads
+  }
+  const transcriptPath = readFirstString(payload, ['transcriptPath', 'transcript_path'])
+  if (!transcriptPath) {
+    return reads
+  }
+  const wanted = () => !reads.closed
+  let origin: AntigravityTranscriptOrigin | undefined =
+    state.antigravityTranscriptCache.origins.get(transcriptPath)
+  if (origin === undefined && wanted()) {
+    const firstRecord = await readCoalescedOrigin(
+      transcriptPath,
+      paneKey,
+      wanted,
+      (keepReading) => readFirstTranscriptRecordAsync(transcriptPath, keepReading),
+      undefined
+    )
+    origin = classifyAndCacheAntigravityTranscriptOrigin(state, transcriptPath, firstRecord)
+  }
+  const resolvedOrigin = origin ?? 'unknown'
+  reads.origins.set(transcriptPath, resolvedOrigin)
+
+  if (!wanted()) {
+    return reads
+  }
+  const envelope = asRecord(body) ?? {}
+  const eventName =
+    readFirstString(envelope, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']) ??
+    readFirstString(payload, ['hook_event_name', 'hookEventName'])
+  if (!eventName || !ANTIGRAVITY_STATUS_EVENTS.has(eventName)) {
+    return reads
+  }
+  const conversationId = readFirstString(payload, ['conversationId', 'conversation_id'])
+  const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
+  const lastStatus = state.lastStatusByPaneKey.get(paneKey)
+  const knownRootId =
+    existingWork?.subagentParent ??
+    (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined)
+  if (
+    isAntigravityChildConversationHook(
+      payload,
+      conversationId,
+      knownRootId,
+      existingWork,
+      resolvedOrigin
+    )
+  ) {
+    return reads
+  }
+  if (
+    eventName !== 'PreInvocation' &&
+    eventName !== 'Stop' &&
+    state.antigravityCompletedTranscriptByPaneKey.get(paneKey) === transcriptPath
+  ) {
+    return reads
+  }
+  const needsPrompt =
+    extractPromptText(payload).text.length === 0 &&
+    (eventName === 'PreInvocation' || !state.lastPromptByPaneKey.get(paneKey))
+  if (needsPrompt && wanted()) {
+    const prompt = await readSerializedText(
+      `prompt:${transcriptPath}`,
+      paneKey,
+      wanted,
+      (keepReading) => readAntigravityUserPromptWithStatCache(state, transcriptPath, keepReading),
+      undefined
+    )
+    reads.userPrompts.set(transcriptPath, prompt)
+  }
+  if (
+    reads.stopReplies &&
+    eventName === 'Stop' &&
+    !isAntigravityStopStillBusy(payload) &&
+    !(isAntigravityStopFailed(payload) && readString(payload, 'error')) &&
+    !readString(payload, 'last_assistant_message') &&
+    wanted()
+  ) {
+    const reply = await readSerializedText(
+      `stop:${transcriptPath}`,
+      paneKey,
+      wanted,
+      (keepReading) => readLastAssistantFromTranscriptAsync(transcriptPath, keepReading),
+      undefined
+    )
+    reads.stopReplies.set(transcriptPath, reply)
+  }
+  return reads
+}
+
+/** Prefetches within a time bound; any read still pending afterwards stops at its next chunk and never blocks sync normalize. */
+export async function prefetchAntigravityHookTranscriptReadsWithin(
+  state: HookListenerState,
+  body: unknown,
+  options?: { includeStopReply?: boolean }
+): Promise<PrefetchedAntigravityTranscriptReads> {
+  const reads = createPrefetchedAntigravityTranscriptReads(options)
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, HOOK_PREFETCH_MAX_MS)
+    timer.unref?.()
+    const done = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    prefetchAntigravityHookTranscriptReads(state, body, reads).then(done, done)
+  })
+  reads.closed = true
+  return reads
+}
+
+/** Serializes Antigravity hook prefetches per pane in arrival order so a fast hook cannot overtake a slow transcript read. */
+export class AntigravityHookTranscriptPrefetcher {
+  private readonly tails = new Map<string, Promise<void>>()
+
+  /** Call `release` once the hook is normalized and applied. */
+  async prefetch(
+    state: HookListenerState,
+    body: unknown,
+    options?: { includeStopReply?: boolean }
+  ): Promise<{ reads: PrefetchedAntigravityTranscriptReads; release: () => void }> {
+    const key = hookPaneKeyOf(body) ?? ''
+    const previous = this.tails.get(key)
+    let release!: () => void
+    const turn = new Promise<void>((resolve) => {
+      release = () => {
+        if (this.tails.get(key) === turn) {
+          this.tails.delete(key)
+        }
+        resolve()
+      }
+    })
+    this.tails.set(key, turn)
+    await previous
+    const reads = await prefetchAntigravityHookTranscriptReadsWithin(state, body, options)
+    return { reads, release }
+  }
+}

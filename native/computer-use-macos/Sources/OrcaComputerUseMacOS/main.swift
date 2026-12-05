@@ -6,6 +6,7 @@ import Foundation
 import ImageIO
 import OrcaComputerUseMacOSCore
 import ScreenCaptureKit
+import Security
 
 private let providerName = "orca-computer-use-macos"
 private let providerVersion = "1.0.0"
@@ -468,8 +469,16 @@ final class Provider {
             let inSpaces = WindowSpaces.windowsInAnySpace(unlisted) ?? Set(unlisted)
             // Why: kAXWindowsAttribute leaves out windows on other Spaces; skip the lookup when the app stopped answering.
             if status != .cannotComplete {
+                // Why: the app still returns its main and focused window from another Space, which the remote-token
+                // scan misses until something has read that window once.
+                for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] where !inSpaces.isSubset(of: elements.keys) {
+                    if let window = copyElement(appElement, attribute), let id = windowNumber(window), inSpaces.contains(id) {
+                        elements[id] = window
+                    }
+                }
                 let live = Set(all.map(\.windowId))
-                elements.merge(otherSpaceWindows(pid: app.pid, windowIds: inSpaces, live: live)) { listed, _ in listed }
+                let wanted = inSpaces.subtracting(elements.keys)
+                elements.merge(otherSpaceWindows(pid: app.pid, windowIds: wanted, live: live)) { listed, _ in listed }
             }
             unreadable = inSpaces.subtracting(elements.keys)
         }
@@ -2770,7 +2779,7 @@ private final class TreeRenderer {
         let placeholder = reader.placeholderString(element)
         let rawActions = reader.actions(element)
         let rowSummary = reader.rowTextSummary(element, role: role)
-        let roleDescription = reader.stringAttribute(element, kAXRoleDescriptionAttribute as String)
+        let roleDescription = reader.roleDescription(element, role: role)
         let title = reader.stringAttribute(element, kAXTitleAttribute as String)
         let label = reader.stringAttribute(element, kAXDescriptionAttribute as String)
         let url = reader.stringAttribute(element, kAXURLAttribute as String)
@@ -2870,7 +2879,7 @@ private final class TreeRenderer {
             let role = reader.stringAttribute(child, kAXRoleAttribute as String) ?? "AXUnknown"
             return SnapshotRenderNode(
                 role: role,
-                roleDescription: reader.stringAttribute(child, kAXRoleDescriptionAttribute as String),
+                roleDescription: reader.roleDescription(child, role: role),
                 title: reader.stringAttribute(child, kAXTitleAttribute as String),
                 label: reader.stringAttribute(child, kAXDescriptionAttribute as String),
                 value: reader.valueString(child, role: role),
@@ -2954,6 +2963,7 @@ private final class AXSnapshotReader {
     }
 
     private var elementsByHash: [CFHashCode: [ElementCache]] = [:]
+    private static let standardRoleDescriptions = StandardRoleDescriptions.system()
 
     func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
         guard let value = copyAttribute(element, attribute) else { return nil }
@@ -3042,6 +3052,12 @@ private final class AXSnapshotReader {
             return number.stringValue
         }
         return nil
+    }
+
+    /// A standard description reads in English whatever the app's language; the app's own wording stays as written.
+    func roleDescription(_ element: AXUIElement, role: String) -> String? {
+        guard let description = stringAttribute(element, kAXRoleDescriptionAttribute as String) else { return nil }
+        return Self.standardRoleDescriptions.english(role: role, description: description) ?? description
     }
 
     func placeholderString(_ element: AXUIElement) -> String? {
@@ -3495,6 +3511,7 @@ private struct WindowCapture {
 
     private static func captureImage(windowId: CGWindowID, bounds: CGRect) -> CapturedImage? {
         if ProcessInfo.processInfo.environment["ORCA_COMPUTER_USE_SCK_SCREENSHOTS"] == "1",
+           #available(macOS 14, *),
            let image = captureImageWithScreenCaptureKit(windowId: windowId, bounds: bounds) {
             return CapturedImage(image: image, engine: "screenCaptureKit")
         }
@@ -3504,6 +3521,7 @@ private struct WindowCapture {
         return nil
     }
 
+    @available(macOS 14, *)
     private static func captureImageWithScreenCaptureKit(windowId: CGWindowID, bounds: CGRect) -> CGImage? {
         try? BlockingAsync.run(timeout: 3) {
             let content = try await SCShareableContent.current
@@ -4489,6 +4507,7 @@ private final class PermissionDragAssistantController: NSWindowController {
         let isVisible: Bool
     }
 
+    private static let systemSettingsBundleIdentifier = "com.apple.systempreferences"
     private let fallbackVisibleFrame: NSRect?
     private let onRefreshPermissions: () -> Void
     private let onClose: () -> Void
@@ -4651,7 +4670,7 @@ private final class PermissionDragAssistantController: NSWindowController {
 
     private func systemSettingsIsFrontmost() -> Bool {
         let bundleId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        return bundleId == "com.apple.systempreferences" || bundleId == "com.apple.SystemSettings"
+        return bundleId == Self.systemSettingsBundleIdentifier || bundleId == "com.apple.SystemSettings"
     }
 
     private func positionNearSettingsWindow(_ settingsFrame: NSRect) {
@@ -4688,12 +4707,18 @@ private final class PermissionDragAssistantController: NSWindowController {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return nil
         }
+        let settingsProcessIdentifiers = Set(
+            NSRunningApplication.runningApplications(withBundleIdentifier: Self.systemSettingsBundleIdentifier)
+                .map(\.processIdentifier)
+        )
         var occludingFrames: [NSRect] = []
         for windowInfo in windows {
             guard let frame = cgWindowFrame(windowInfo), isNormalWindow(windowInfo), frame.width > 0, frame.height > 0 else {
                 continue
             }
-            if isSystemSettingsWindow(windowInfo), frame.width > 520, frame.height > 360 {
+            // Why: kCGWindowOwnerName is UI-localized ("系统设置"), so match the Settings process by bundle id.
+            if let pid = windowInfo[kCGWindowOwnerPID as String] as? pid_t, settingsProcessIdentifiers.contains(pid),
+               frame.width > 520, frame.height > 360 {
                 return SettingsWindowState(
                     frame: appKitFrameForCGWindowFrame(frame),
                     isVisible: !isWindowFullyCovered(frame, by: occludingFrames)
@@ -4702,13 +4727,6 @@ private final class PermissionDragAssistantController: NSWindowController {
             occludingFrames.append(frame)
         }
         return nil
-    }
-
-    private func isSystemSettingsWindow(_ windowInfo: [String: Any]) -> Bool {
-        guard let ownerName = windowInfo[kCGWindowOwnerName as String] as? String else {
-            return false
-        }
-        return ownerName == "System Settings" || ownerName == "System Preferences"
     }
 
     private func isNormalWindow(_ windowInfo: [String: Any]) -> Bool {
@@ -5128,7 +5146,7 @@ private final class SocketListener: @unchecked Sendable {
             }
             close(fd)
         }
-        let authorizedPeer = peerProcessId(fd).map(isAuthorizedAgentPeer) == true
+        let authorizedPeer = isAuthorizedAgentPeer(fd: fd)
         let decoder = JSONDecoder()
         AgentConnectionRequestLoop.run(readLine: { readLine(from: fd) }) { line in
             guard let data = line.data(using: .utf8),
@@ -5209,13 +5227,92 @@ private func peerProcessId(_ fd: Int32) -> pid_t? {
     return result == 0 && pid > 0 ? pid : nil
 }
 
-private func isAuthorizedAgentPeer(_ pid: pid_t) -> Bool {
-    guard let command = processCommand(pid),
+private func peerAuditToken(_ fd: Int32) -> audit_token_t? {
+    var token = audit_token_t()
+    var length = socklen_t(MemoryLayout<audit_token_t>.size)
+    let result = withUnsafeMutablePointer(to: &token) { pointer in
+        getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, pointer, &length)
+    }
+    return result == 0 && length == socklen_t(MemoryLayout<audit_token_t>.size) ? token : nil
+}
+
+private struct CodeSigningIdentity {
+    let teamIdentifier: String?
+    let hardenedRuntime: Bool
+}
+
+private func codeSigningIdentity(_ code: SecCode) -> CodeSigningIdentity? {
+    var staticCode: SecStaticCode?
+    guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess,
+          let staticCode
+    else {
+        return nil
+    }
+    var info: CFDictionary?
+    guard SecCodeCopySigningInformation(
+        staticCode,
+        SecCSFlags(rawValue: kSecCSSigningInformation),
+        &info
+    ) == errSecSuccess,
+          let dict = info as? [String: Any]
+    else {
+        return nil
+    }
+    let teamId = dict[kSecCodeInfoTeamIdentifier as String] as? String
+    let flags = (dict[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+    return CodeSigningIdentity(
+        teamIdentifier: teamId?.isEmpty == false ? teamId : nil,
+        hardenedRuntime: flags & SecCodeSignatureFlags.runtime.rawValue != 0
+    )
+}
+
+// Why read from this helper's own signature: it is the one input a local attacker cannot change
+// without also changing the code identity that holds the TCC grants.
+private let requiredPeerTeamIdentifier: String? = {
+    var selfCode: SecCode?
+    guard SecCodeCopySelf([], &selfCode) == errSecSuccess,
+          let selfCode,
+          let identity = codeSigningIdentity(selfCode)
+    else {
+        return nil
+    }
+    return AgentPeerSigningPolicy.requiredPeerTeamIdentifier(
+        helperTeamIdentifier: identity.teamIdentifier,
+        helperHasHardenedRuntime: identity.hardenedRuntime
+    )
+}()
+
+private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: String) -> Bool {
+    var token = auditToken
+    let tokenData = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
+    let attributes = [kSecGuestAttributeAudit as String: tokenData] as CFDictionary
+    var guestCode: SecCode?
+    guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
+          let guestCode,
+          SecCodeCheckValidity(guestCode, [], nil) == errSecSuccess,
+          let peerTeamId = codeSigningIdentity(guestCode)?.teamIdentifier
+    else {
+        return false
+    }
+    return peerTeamId == expectedTeamId
+}
+
+private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
+    guard let pid = peerProcessId(fd),
+          let command = processCommand(pid),
           command.contains("/out/main/computer-sidecar.js")
               || command.contains("/Contents/Resources/app.asar.unpacked/out/main/computer-sidecar.js")
     else {
         return false
     }
+    // Release-signed helpers require cryptographic SecCode verification via LOCAL_PEERTOKEN.
+    if let expectedTeamId = requiredPeerTeamIdentifier {
+        guard let auditToken = peerAuditToken(fd) else {
+            return false
+        }
+        return isSignedBySameTeam(auditToken: auditToken, expectedTeamId: expectedTeamId)
+    }
+    // Dev helpers (ad-hoc or locally signed) are driven by an ad-hoc Electron, so they match bundle ids.
     if isTrustedOrcaApplication(pid) {
         return true
     }
@@ -5310,34 +5407,38 @@ private func printPermissionStatus() {
 
 private let selfResponsibleMarker = "ORCA_COMPUTER_USE_SELF_RESPONSIBLE"
 
-// Why: Orca spawns this probe directly to own its PID, so TCC must be told to judge this helper, not Orca.
-private func becomeSelfResponsible() {
+// Why: TCC judges the spawner's responsible app, so the probe and dev agents disclaim it to be judged as this helper.
+private func becomeSelfResponsible(required: Bool) {
     typealias ResponsiblePid = @convention(c) (pid_t) -> pid_t
     typealias SetDisclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Bool) -> Int32
+    func fail(_ message: String) {
+        fputs("\(message)\n", stderr)
+        if required {
+            exit(70)
+        }
+    }
     let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
     guard let responsibleSymbol = dlsym(defaultHandle, "responsibility_get_pid_responsible_for_pid"),
           let disclaimSymbol = dlsym(defaultHandle, "responsibility_spawnattrs_setdisclaim")
     else {
-        fputs("permission status needs macOS responsibility disclaim\n", stderr)
-        exit(70)
+        return fail("computer-use helper needs macOS responsibility disclaim")
     }
     if unsafeBitCast(responsibleSymbol, to: ResponsiblePid.self)(getpid()) == getpid() {
         return
     }
     guard getenv(selfResponsibleMarker) == nil else {
-        fputs("permission status helper is still attributed to its parent\n", stderr)
-        exit(70)
+        return fail("computer-use helper is still attributed to its parent")
     }
     setenv(selfResponsibleMarker, "1", 1)
     var attributes: posix_spawnattr_t?
     posix_spawnattr_init(&attributes)
-    // SETEXEC replaces this image in place, so the PID Orca owns stays the probe's PID.
+    // SETEXEC replaces this image in place, so the PID Orca owns stays the helper's PID.
     posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETEXEC))
     _ = unsafeBitCast(disclaimSymbol, to: SetDisclaim.self)(&attributes, true)
     let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
     let status = posix_spawn(nil, executable, nil, &attributes, CommandLine.unsafeArgv, environ)
-    fputs("failed to re-exec permission status helper: \(String(cString: strerror(status)))\n", stderr)
-    exit(70)
+    posix_spawnattr_destroy(&attributes)
+    fail("failed to re-exec computer-use helper: \(String(cString: strerror(status)))")
 }
 
 private func runStdio() {
@@ -5447,6 +5548,9 @@ let permissionLocale = arguments.firstIndex(of: "--locale").flatMap { index -> S
 }
 let permissionCopy = PermissionWindowCopy(localeIdentifier: permissionLocale)
 if arguments.first == "--agent" {
+    if arguments.contains("--self-responsible") {
+        becomeSelfResponsible(required: false)
+    }
     guard arguments.count >= 2 else {
         fputs("usage: orca-computer-use-macos --agent <socket-path> --token-file <token-path>\n", stderr)
         exit(2)
@@ -5472,7 +5576,7 @@ if arguments.first == "--agent" {
         copy: permissionCopy
     )
 } else if arguments.first == "--permission-status" {
-    becomeSelfResponsible()
+    becomeSelfResponsible(required: true)
     printPermissionStatus()
 } else {
     runStdio()

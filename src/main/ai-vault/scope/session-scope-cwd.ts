@@ -1,4 +1,5 @@
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
 import {
   openTranscriptReadStream,
   readTranscriptSlice,
@@ -26,12 +27,17 @@ import { parseJsonObject } from '../parsing/session-json-object'
 import { clineManifestCwd } from '../scanners/cline/session-scanner-cline-parser'
 import {
   cursorChatMetaUnavailable,
-  readCursorChatMeta
+  readCursorChatMeta,
+  readCursorDesktopProjectCwd
 } from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import { readCursorAcpSessionMeta } from '../scanners/cursor/session-scanner-cursor-acp-meta'
+import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { rovoSessionCwd } from '../scanners/session-scanner-rovo-metadata'
 import { grokSessionCwd } from '../scanners/grok/session-scanner-grok-parser'
 import { listedKiroMetadata } from '../scanners/kiro/session-scanner-kiro-parser'
+import { kiroV3ManifestCwd } from '../scanners/kiro/session-scanner-kiro-v3-parser'
 import { openCodeSessionCwd } from '../scanners/opencode/session-scanner-opencode-parser'
+import { geminiSessionContext } from '../scanners/gemini/session-scanner-gemini-parsers'
 
 type HeadRecord = Record<string, unknown>
 
@@ -80,6 +86,7 @@ async function readDocumentCwd(
   if (content === null) {
     return null
   }
+  noteAiVaultScanContentRead(signal, Buffer.byteLength(content))
   try {
     return { cwd: cwdOf(content) }
   } catch {
@@ -93,14 +100,45 @@ function jsonRecord(content: string): Record<string, unknown> | null {
 
 const SESSION_HEADER = head((record) => (record.type === 'session' ? record.cwd : undefined))
 
+export async function matchesScopeCwd(
+  candidate: SessionFileCandidate,
+  cwd: string | null,
+  inScope: (cwd: string | null, filePath: string) => boolean,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const filePath = candidate.file.path
+  return inScope(
+    cwd ??
+      (candidate.agent === 'cursor' ? await readCursorDesktopProjectCwd(filePath, signal) : null),
+    filePath
+  )
+}
+
 const CURSOR: SessionScopeCwdSource = {
   kind: 'read',
   readCwd: async ({ file }, signal) => {
+    if (isCursorAcpSessionStorePath(file.path)) {
+      const acp = await settledRead(() => readCursorAcpSessionMeta(file.path, signal), signal)
+      return acp && { cwd: acp.cwd }
+    }
     const meta = await settledRead(() => readCursorChatMeta(file.path, signal), signal)
     if (meta) {
       return { cwd: meta.cwd }
     }
     return file.sidecar === 'none' && !cursorChatMetaUnavailable(file.path) ? { cwd: null } : null
+  }
+}
+
+/** JSONL sessions name their folder in Gemini's opening context; legacy documents record none. */
+const GEMINI: SessionScopeCwdSource = {
+  kind: 'read',
+  readCwd: async ({ file }, signal) => {
+    if (!file.path.endsWith('.jsonl')) {
+      return { cwd: null }
+    }
+    const cwdOf = (record: HeadRecord): unknown => geminiSessionContext(record)?.cwd
+    const cwd = await readTranscriptHeadCwd(file, { cwdOf }, signal)
+    return cwd === null ? null : { cwd }
   }
 }
 
@@ -117,8 +155,9 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   omp: SESSION_HEADER,
   'prime-agent': SESSION_HEADER,
   openclaw: SESSION_HEADER,
+  dsh: SESSION_HEADER,
   droid: head((record) => (record.type === 'session_start' ? record.cwd : undefined)),
-  gemini: { kind: 'none' },
+  gemini: GEMINI,
   grok: document((content) => {
     const summary = jsonRecord(content)
     return summary ? grokSessionCwd(summary) : null
@@ -128,9 +167,10 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
     return metadata ? rovoSessionCwd(metadata) : null
   }),
   cline: document(clineManifestCwd),
+  // V2 records `cwd`; V3 manifests record `workspacePaths`.
   kiro: document((content) => {
     const metadata = listedKiroMetadata(content)
-    return metadata ? extractString(metadata.cwd) : null
+    return metadata ? (extractString(metadata.cwd) ?? kiroV3ManifestCwd(metadata)) : null
   }),
   cursor: CURSOR,
   // Legacy session files; database rows (`<db>#<id>`) are already filtered by directory in SQL.
@@ -204,6 +244,7 @@ export async function readTranscriptHeadCwd(
       }
       return null
     }
+    noteAiVaultScanContentRead(signal, head.length)
     const lines = head.toString('utf8').split(/\r?\n/)
     // A slice shorter than asked ended at EOF, so its last line is complete too.
     const complete = head.length < length ? lines : lines.slice(0, -1)

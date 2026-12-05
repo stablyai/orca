@@ -19,39 +19,67 @@ import {
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
-import { claudeMessageWithoutSyntheticText } from '../structured/journal/claude-internal-message-content'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeTranscriptRowFrame } from './claude-local-command-reply'
+import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
+import { isAgentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/journal-tool-output-cap'
+
+/** Prompt UUID candidates for a transcript row; non-user rows never match native user prompts. */
+export function claudeTranscriptPromptUuids(row: Record<string, unknown>): string[] {
+  if (row.type !== 'user' && row.type !== 'attachment') {
+    return []
+  }
+  const attachment = row.attachment
+  const source =
+    attachment && typeof attachment === 'object' && 'source_uuid' in attachment
+      ? attachment.source_uuid
+      : undefined
+  return [row.uuid, source].filter((uuid): uuid is string => typeof uuid === 'string')
+}
 
 /** Every saved item used by the projection is a conditional commit dependency, even if equal. */
 export async function createClaudeTranscriptItemReader(
   reads: Pick<AgentSessionJournalReads, 'historyItems' | 'claudeHistoryPrompts'>,
   sessionId: string,
   promptUuids: readonly string[],
-  itemIds: readonly string[]
+  itemIds: readonly string[],
+  /** The running turn this import itself catches up (a gone run's): its rows may join it. */
+  ownRunningTurnItemId?: string,
+  signal?: AbortSignal
 ) {
   const dependencies = new Map<string, AgentJournalRenderItem>()
   const journal = createJournalHistoryItems()
   const loaded = new Set<string>()
+  const checkedPrompts = new Set<string>()
+  const initialPromptUuids = [...new Set(promptUuids)]
   const localPrompts = new Map(
-    (await reads.claudeHistoryPrompts(sessionId, promptUuids)).map(({ uuid, itemId }) => [
-      uuid,
-      itemId
-    ])
+    (initialPromptUuids.length
+      ? await reads.claudeHistoryPrompts(sessionId, initialPromptUuids, signal)
+      : []
+    ).map(({ uuid, itemId }) => [uuid, itemId])
   )
+  for (const uuid of initialPromptUuids) {
+    checkedPrompts.add(uuid)
+  }
   const load = async (keys: readonly string[]) => {
     const missing = keys.filter((key) => !loaded.has(key))
     if (!missing.length) {
       return
     }
-    const items = await reads.historyItems(missing)
+    const items = await reads.historyItems(missing, { signal })
     journal.adopt(items)
     for (const { key } of items) {
       loaded.add(key)
     }
   }
-  const initial = await reads.historyItems([...itemIds, ...localPrompts.values()], {
-    includeOpeners: true
-  })
+  const initialKeys = [...itemIds, ...localPrompts.values()]
+  const initial = initialKeys.length
+    ? await reads.historyItems(initialKeys, {
+        includeOpeners: true,
+        signal
+      })
+    : []
   journal.adopt(initial)
   for (const { key } of initial) {
     loaded.add(key)
@@ -80,7 +108,12 @@ export async function createClaudeTranscriptItemReader(
     const scope = item.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
     if (scope.kind === 'turn') {
       const parent = saved(scope.turnItemId)
-      if (!parent || parent.body.kind !== 'turn' || parent.body.state === 'running') {
+      const running = parent?.body.kind === 'turn' && parent.body.state === 'running'
+      if (
+        !parent ||
+        parent.body.kind !== 'turn' ||
+        (running && scope.turnItemId !== ownRunningTurnItemId)
+      ) {
         throw new Error('unsettled-history-turn')
       }
     }
@@ -99,31 +132,39 @@ export async function createClaudeTranscriptItemReader(
     }
     return scope
   }
-  const loadRow = async (row: Record<string, unknown>, providerSessionId: string) => {
-    const attachment = row.attachment
-    const source =
-      attachment && typeof attachment === 'object' && 'source_uuid' in attachment
-        ? attachment.source_uuid
-        : undefined
-    const uuids = [row.uuid, source].filter((uuid): uuid is string => typeof uuid === 'string')
-    const prompts = await reads.claudeHistoryPrompts(sessionId, uuids)
+  const loadRows = async (rows: readonly Record<string, unknown>[], providerSessionId: string) => {
+    const unchecked = [
+      ...new Set(
+        rows.flatMap(claudeTranscriptPromptUuids).filter((uuid) => !checkedPrompts.has(uuid))
+      )
+    ]
+    const prompts = unchecked.length
+      ? await reads.claudeHistoryPrompts(sessionId, unchecked, signal)
+      : []
+    for (const uuid of unchecked) {
+      checkedPrompts.add(uuid)
+    }
     for (const { uuid, itemId } of prompts) {
       localPrompts.set(uuid, itemId)
     }
     const keys = [
-      ...claudeTranscriptItemKeys(row, providerSessionId),
-      ...prompts.map(({ itemId }) => itemId)
+      ...new Set([
+        ...rows.flatMap((row) => claudeTranscriptItemKeys(row, providerSessionId)),
+        ...prompts.map(({ itemId }) => itemId)
+      ])
     ]
     const missing = keys.filter((key) => !loaded.has(key))
     if (missing.length) {
-      const items = await reads.historyItems(missing, { includeOpeners: true })
+      const items = await reads.historyItems(missing, { includeOpeners: true, signal })
       journal.adopt(items)
       for (const { key } of items) {
         loaded.add(key)
       }
     }
   }
-  return { saved, localPrompt, scopeOf, promptScope, dependencies, load, loadRow }
+  const loadRow = (row: Record<string, unknown>, providerSessionId: string) =>
+    loadRows([row], providerSessionId)
+  return { saved, localPrompt, scopeOf, promptScope, dependencies, load, loadRow, loadRows }
 }
 
 export type ClaudeTranscriptItemReader = Awaited<
@@ -135,15 +176,15 @@ export function claudeTranscriptItemKeys(
   row: Record<string, unknown>,
   providerSessionId: string
 ): string[] {
-  const frame = claudeMessageWithoutSyntheticText({
-    ...row,
-    session_id: row.sessionId,
-    parent_tool_use_id: null
-  })
+  const frame = claudeTranscriptRowFrame(row)
   if (!frame) {
     return []
   }
   const keys: string[] = []
+  const boundary = claudeCompactionIdentity(frame)
+  if (boundary) {
+    keys.push(agentJournalItemKey(boundary))
+  }
   const envelope = readClaudeMessageEnvelope(frame)
   if (envelope?.role === 'assistant') {
     if (envelope.messageId && typeof row.apiBlockIndex === 'number') {
@@ -192,12 +233,22 @@ export function claudeRestoredItemBody(
   existing: AgentJournalItemBody
 ): AgentJournalItemBody {
   if (body.kind === 'tool-call' && existing.kind === 'tool-call') {
-    return body.state === 'running'
-      ? existing
-      : { ...existing, ...body, name: existing.name, input: existing.input }
+    if (body.state === 'running') {
+      return existing
+    }
+    const restored = { ...existing, ...body, name: existing.name, input: existing.input }
+    // The transcript holds the whole of an output the journal saved cut: the saved copy stands.
+    return body.output && existing.output && isWholeOfCutOutput(body.output.head, existing.output)
+      ? { ...restored, output: existing.output }
+      : restored
   }
   if (body.kind === 'message' && body.role === 'reasoning' && existing.kind === 'message') {
     return { ...existing, ...body }
+  }
+  // The live boundary can carry sizes the saved transcript omits.
+  if (isAgentSessionCompactionRow(existing) && existing.compaction) {
+    const saved = isAgentSessionCompactionRow(body) ? body.compaction : undefined
+    return { ...existing, compaction: { ...saved, ...existing.compaction } }
   }
   return body
 }

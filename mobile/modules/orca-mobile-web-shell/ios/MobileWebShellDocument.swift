@@ -40,12 +40,15 @@ private enum NetworkBlockRuleList {
   }
 }
 
-/// CSP fences fetch/XHR; document-start script blocks unobservable WebSocket and service-worker APIs.
+/// CSP fences fetch/XHR; document-start script blocks unobservable WebSocket, WebRTC and service-worker APIs.
 /// Match Android; both non-configurable and non-writable prevent page replacement.
 private let networkApiBlocker = """
   (function(){
   var deny=function(){throw new TypeError('Network access is disabled')};
   try{Object.defineProperty(globalThis,'WebSocket',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'RTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'webkitRTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
+  try{Object.defineProperty(globalThis,'mozRTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
   try{Object.defineProperty(Navigator.prototype,'serviceWorker',{get:function(){return undefined},configurable:false})}catch(_){}
   try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:false,writable:false})}catch(_){}
   })();
@@ -479,12 +482,8 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
           self.loadWhenIsolated()
         }
         return
-      case .failed:
-        self.keyboardPreparationPending = false
-        self.failPropUpdate(.documentLoadFailed)
-        return
       }
-      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak window] in
+      let beginLoad = { [weak self, weak window] in
         guard let self else { return }
         self.keyboardPreparationPending = false
         guard let window, self.webView.window === window, window.isKeyWindow,
@@ -496,6 +495,11 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
         self.pendingDocumentUrl = nil
         self.loadState.shellLoadStarted()
         self.webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+      }
+      if delay > 0 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: beginLoad)
+      } else {
+        beginLoad()
       }
     }
   }

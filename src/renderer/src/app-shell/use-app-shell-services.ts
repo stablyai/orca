@@ -13,6 +13,7 @@ import { useRadixBodyPointerEventsRecovery } from './useRadixBodyPointerEventsRe
 import { useOsc52ClipboardDefaultOnNotice } from '../components/terminal-pane/clipboard/osc52-clipboard-default-on-notice'
 import { useWindowsTerminalFontWeightNotice } from '../components/terminal-pane/appearance/windows-terminal-font-weight-notice'
 import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-session-tabs-sync/use-local-structured-session-tabs-sync'
+import { useTeammateViewLifetime } from '../runtime/teammate-view/teammate-view-lifetime'
 import { useHostStructuredAgentsSync } from '../runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { useLegacyChatRenameMigration } from '../runtime/native-chat/naming/legacy-chat-rename-migration'
 import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
@@ -22,10 +23,11 @@ import { useBrowserIdentityMigrationNotice } from '../components/settings/browse
 import { useBrowserClientHostedDownloadNotices } from '../components/browser-pane/navigate/browser-client-hosted-download-notices'
 import { useCodexTerminalServerIsolationNotice } from '../components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice'
 import { useClaudeThemeSyncOffer } from '../components/terminal-pane/provider-notices/claude-theme-sync/claude-theme-sync-offer'
+import { usePerfNotices } from '../components/perf-notices/use-perf-notices'
 import { useVisibleHostedReviewRefresh } from '../store/slices/hosted-review/refresh/use-visible-hosted-review-refresh'
 import { useProfileStateSaveDelayNotice } from './storage/use-profile-state-save-delay-notice'
 import { useBotHomeTabPlacement } from '../components/bots/bot-home-tab-placement'
-import { useRemoteUnsavedEditorReport } from '../runtime/workspace-cleanup/remote-unsaved-editor-report'
+import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved-editor-host-report'
 
 /** Keep subscriptions above surfaces that unmount or never appear on Landing. */
 export function useAppShellServices(): void {
@@ -38,6 +40,7 @@ export function useAppShellServices(): void {
   useClosedEditorTabCleanup()
   useRadixBodyPointerEventsRecovery()
   useLocalStructuredSessionTabsSync()
+  useTeammateViewLifetime()
   useBotHomeTabPlacement()
   useHostStructuredAgentsSync()
   useLegacyChatRenameMigration()
@@ -45,7 +48,7 @@ export function useAppShellServices(): void {
   useIpcEvents()
   useProfileStateSaveDelayNotice()
   useRemoteRuntimeRecoveryTriggers()
-  useRemoteUnsavedEditorReport()
+  useUnsavedEditorHostReport()
   useVisibleHostedReviewRefresh({ enabled: workspaceSessionReady })
   useTerminalViewerColorPublication()
   useReadOnScreenAttention()
@@ -59,4 +62,5 @@ export function useAppShellServices(): void {
   useBrowserClientHostedDownloadNotices()
   useCodexTerminalServerIsolationNotice()
   useClaudeThemeSyncOffer()
+  usePerfNotices()
 }

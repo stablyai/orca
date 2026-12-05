@@ -15,6 +15,8 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   opencode: 'OpenCode',
   opencode2: 'OpenCode 2',
   'mimo-code': 'MiMo Code',
+  kilo: 'Kilocode',
+  cline: 'Cline',
   cursor: 'Cursor',
   aider: 'Aider',
   pi: 'Pi',
@@ -24,6 +26,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   'command-code': 'Command Code',
   grok: 'Grok',
   hermes: 'Hermes',
+  goose: 'Goose',
   devin: 'Devin',
   ante: 'Ante',
   trae: 'Trae',
@@ -32,13 +35,15 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   zcode: 'ZCode',
   dsh: 'DeepSeek Harness',
   dsb: 'DeepSeek Build',
-  jcode: 'Jcode'
+  reasonix: 'Reasonix',
+  jcode: 'Jcode',
+  kiro: 'Kiro'
 }
 
 export function formatAgentTypeLabel(agentType: AgentType | null | undefined): string {
   if (!agentType || agentType === 'unknown') {
     return 'Agent'
   }
-  // Capitalize well-known names nicely; pass through custom names as-is
-  return WELL_KNOWN_LABELS[agentType] ?? agentType
+  // Own-property check avoids Object.prototype hits like __proto__ or constructor.
+  return Object.hasOwn(WELL_KNOWN_LABELS, agentType) ? WELL_KNOWN_LABELS[agentType]! : agentType
 }

@@ -18,6 +18,9 @@ import {
   mapCodexRateLimitWindow
 } from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
+import { parseUsageRetryAfterMs } from '../usage-retry-after'
+
+const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
 type BackendRateLimitWindow = {
   used_percent?: number
@@ -72,9 +75,46 @@ export async function fetchCodexRateLimitsViaBackend(
   if (!headers || signal.aborted) {
     return null
   }
-  const response = await request('https://chatgpt.com/backend-api/wham/usage', { headers, signal })
+  return requestCodexBackendUsage(request, headers, signal)
+}
+
+/** One usage GET with resolved auth headers; null when the response has no usable reading. */
+export async function requestCodexBackendUsage(
+  request: CodexBackendRequest,
+  headers: Record<string, string>,
+  signal: AbortSignal
+): Promise<ProviderRateLimits | null> {
+  const response = await request(CODEX_USAGE_URL, { headers, signal })
   if (!response.ok) {
     await cancelUnreadResponseBody(response)
+    if (response.status === 429) {
+      const now = Date.now()
+      const retryAfter = parseUsageRetryAfterMs(response.headers.get('retry-after'), now)
+      return {
+        provider: 'codex',
+        session: null,
+        weekly: null,
+        updatedAt: now,
+        error: 'Codex usage is temporarily rate limited.',
+        status: 'error',
+        usageMetadata: {
+          source: 'web',
+          failureKind: 'rate-limited',
+          ...(retryAfter !== null ? { retryAtMs: now + retryAfter } : {})
+        }
+      }
+    }
+    if (response.status === 401) {
+      return {
+        provider: 'codex',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: `GET ${CODEX_USAGE_URL} failed: 401 Unauthorized`,
+        status: 'error',
+        usageMetadata: { source: 'web', failureKind: 'stale-token' }
+      }
+    }
     return null
   }
   const payload = (await response.json()) as BackendUsageResponse
@@ -131,7 +171,7 @@ export async function supplementCodexUsageWindows(
   }
   try {
     const backend = await fetchCodexRateLimitsViaBackend(request, options)
-    if (!backend) {
+    if (backend?.status !== 'ok') {
       return limits
     }
     const rateLimitResetCredits = backend.rateLimitResetCredits ?? limits.rateLimitResetCredits

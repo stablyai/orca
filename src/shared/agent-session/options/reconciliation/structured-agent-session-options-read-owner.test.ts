@@ -1,70 +1,63 @@
 import { expect, it, vi } from 'vitest'
-import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent-session-options-read-owner'
+import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
 import { createStructuredSessionSelectionController } from '../selection/structured-agent-session-selection-operations'
 import { createStructuredAgentSessionOptionState } from '../structured-agent-session-options'
-import { structuredAgentSessionShownSnapshot } from '../view/structured-agent-session-option-view'
-import { getAgentSessionOptionCatalog } from '../agent-session-option-catalog'
+import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent-session-options-read-owner'
 
-it('keeps retained catalog evidence across same-owner resets and retires failed/away observations', async () => {
-  const seed = getAgentSessionOptionCatalog('codex')!
-  const initial = () => createStructuredAgentSessionOptionState('codex', seed)
-  const reader = createStructuredAgentSessionOptionsReadOwner(initial())
-  const context = {
-    owner: ['host', 'chat'],
-    reset: ['live'],
-    sessionId: 'chat',
-    fence: 1,
-    seed: initial,
-    controller: createStructuredSessionSelectionController(() => {}),
-    eligible: true,
-    optionCatalog: seed,
-    newLaunch: false,
-    coherentCatalog: true,
-    authority: () => 'same-host',
-    isCurrent: () => true,
-    request: async () => ({
+it.each(['account order', 'failed read'])(
+  'keeps recovery invalidated by %s hidden until the next accepted options read',
+  async (cause) => {
+    vi.useFakeTimers()
+    const seed = () => createStructuredAgentSessionOptionState('claude')
+    const reader = createStructuredAgentSessionOptionsReadOwner(seed())
+    const owner = ['claude', 'session-a']
+    const recovered: AgentSessionOptionsResult = {
       models: [],
-      modelsKnown: false as const,
-      sessionNeverStarted: true,
-      current: { defaulted: [], acceptedInputSources: {} }
-    })
-  }
-  const shown = () =>
-    structuredAgentSessionShownSnapshot(reader.getSnapshot().optionState).find(
-      ({ id }) => id === 'model'
-    )?.kind.currentValue
-  const catalog = {
-    origin: 'probe' as const,
-    fetchedAt: 1,
-    listingNamesConfiguredModel: true,
-    models: [
-      {
-        id: 'gpt-native',
-        label: 'GPT Native',
-        isDefault: true,
-        defaultEffort: 'medium',
-        efforts: [{ value: 'medium', label: 'Medium' }]
+      current: {},
+      acceptsImages: true,
+      canSwitchAccount: cause === 'account order',
+      accountRecovery: { kind: 'account', id: 'next', validUntil: 10_000, turnItemId: 'cut' }
+    }
+    let unavailable = false
+    const detach = reader.attach({
+      owner,
+      reset: [],
+      sessionId: 'session-a',
+      fence: 1,
+      seed,
+      controller: createStructuredSessionSelectionController(() => {}),
+      eligible: true,
+      optionCatalog: null,
+      newLaunch: false,
+      coherentCatalog: false,
+      authority: () => 'host',
+      isCurrent: () => true,
+      request: async () => {
+        if (unavailable) {
+          throw new Error('options unavailable')
+        }
+        return structuredClone(recovered)
       }
-    ]
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(reader.supportFor(owner)?.result.accountRecovery).toMatchObject({ id: 'next' })
+
+      unavailable = true
+      reader.invalidate(cause === 'account order' ? { accountRecoveryOwner: owner } : undefined)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(reader.supportFor(owner)?.result).toMatchObject({
+        canSwitchAccount: false,
+        acceptsImages: true
+      })
+      expect(reader.supportFor(owner)?.result.accountRecovery).toBeUndefined()
+
+      unavailable = false
+      await vi.runAllTimersAsync()
+      expect(reader.supportFor(owner)?.result.accountRecovery).toMatchObject({ id: 'next' })
+    } finally {
+      detach()
+      vi.useRealTimers()
+    }
   }
-  let detach = reader.attach(context)
-  reader.receiveCatalog(catalog, 'settled')
-  await vi.waitFor(() => expect(shown()).toBe('gpt-native'))
-  detach()
-  detach = reader.attach({ ...context, reset: ['unverifiable'] })
-  await vi.waitFor(() => expect(reader.getSnapshot().optionState.sessionNeverStarted).toBe(true))
-  expect(shown()).toBe('gpt-native')
-  reader.receiveCatalog(null, 'settled')
-  expect(shown()).toBeUndefined()
-  detach()
-  detach = reader.attach({ ...context, reset: ['live-again'] })
-  await vi.waitFor(() => expect(reader.getSnapshot().optionState.sessionNeverStarted).toBe(true))
-  expect(shown()).toBeUndefined()
-  reader.receiveCatalog(catalog, 'settled')
-  expect(shown()).toBe('gpt-native')
-  reader.markAway()
-  expect(shown()).toBeUndefined()
-  reader.receiveCatalog(catalog, 'settled')
-  expect(shown()).toBeUndefined()
-  detach()
-})
+)

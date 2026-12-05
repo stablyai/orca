@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { totalTaskCount } from '../db/tasks/task-status-queries'
 import type { MessageRow, CoordinatorStatus } from '../db/orchestration-records'
 import { reconcileLifecycleMessage } from '../workers/lifecycle/lifecycle-reconciliation'
 import type { CoordinatorRuntime, WorktreeDrift } from './coordinator-runtime-contract'
@@ -112,12 +113,16 @@ export class Coordinator {
       }
 
       // Stopping with incomplete tasks makes the run fail.
-      const tasks = this.db.listTasks()
-      const allDone = tasks.every((t) => t.status === 'completed' || t.status === 'failed')
+      const counts = this.db.countTasksByStatus()
+      const allDone =
+        counts.pending === 0 &&
+        counts.ready === 0 &&
+        counts.dispatched === 0 &&
+        counts.blocked === 0
       const failedTasks = [
         ...new Set([
           ...this.state.failedTasks,
-          ...tasks.filter((task) => task.status === 'failed').map((task) => task.id)
+          ...(counts.failed > 0 ? this.db.listTaskIdsByStatus('failed') : [])
         ])
       ]
       const finalStatus =
@@ -145,13 +150,13 @@ export class Coordinator {
   // Tasks must be pre-created until decomposition is implemented.
   private async decompose(): Promise<void> {
     this.state.phase = 'decomposing'
-    const existing = this.db.listTasks()
-    if (existing.length === 0) {
+    const total = totalTaskCount(this.db.countTasksByStatus())
+    if (total === 0) {
       throw new Error(
         'No tasks found. Create tasks with orchestration.taskCreate before running the coordinator.'
       )
     }
-    this.opts.onLog(`Found ${existing.length} tasks in DAG`)
+    this.opts.onLog(`Found ${total} tasks in DAG`)
     this.state.phase = 'dispatching'
   }
 
@@ -192,7 +197,10 @@ export class Coordinator {
       }
     }
 
-    this.db.markAsRead(messages.map((m) => m.id))
+    this.db.markAsRead(
+      messages.map((m) => m.id),
+      { kind: 'orca' }
+    )
   }
 
   private handleLifecycleMessage(msg: MessageRow): void {
@@ -227,8 +235,8 @@ export class Coordinator {
       return
     }
 
-    const dispatched = this.db.listTasks({ status: 'dispatched' })
-    let slotsAvailable = this.opts.maxConcurrent - dispatched.length
+    const dispatchedCount = this.db.countTasksWithStatus('dispatched')
+    let slotsAvailable = this.opts.maxConcurrent - dispatchedCount
     if (slotsAvailable <= 0) {
       return
     }
@@ -284,7 +292,8 @@ export class Coordinator {
           nestedWorkerMaxDepth:
             this.runtime.getNestedWorkerMaxDepth?.() ?? NESTED_WORKER_MAX_DEPTH_DEFAULT,
           onLog: this.opts.onLog,
-          onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId)
+          onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId),
+          starter: this.db.getCoordinatorRun(this.state.runId)?.starter_person ?? null
         })
         if (result === 'stale-base-refused') {
           terminals.unshift(targetHandle)

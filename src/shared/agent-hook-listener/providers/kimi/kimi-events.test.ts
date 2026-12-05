@@ -1,32 +1,25 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
+import { agentMainAgentVerdict } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import { createHookListenerState } from '../../listener-state'
-import { normalizeAndAccept } from '../../normalization/agent-hook-listener-test-harness'
+import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 
-// Kimi Code 2.6.3 payloads captured from a real Esc cancel.
-const envelope = {
-  session_id: 'session_44329939-0bb6-49a3-bd51-aba81e98e673',
-  cwd: '/tmp/ws',
-  client_type: 'kimi_code_cli',
-  session_title: 'Reply with one word: ok'
-}
+// Kimi fires StopFailure when a turn ends on an error.
+it('marks a Kimi turn that ends with StopFailure as failed, and Stop as not failed', () => {
+  const verdictFor = (eventName: string) => {
+    const row = normalizeHookPayload(
+      createHookListenerState(),
+      'kimi',
+      {
+        paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+        env: 'env-1',
+        payload: JSON.stringify({ hook_event_name: eventName, session_id: 's1' })
+      },
+      'env-1'
+    )
+    expect(row?.payload.state).toBe('done')
+    return agentMainAgentVerdict(row!.payload)
+  }
 
-describe('Kimi hook events', () => {
-  it('settles a cancelled turn as interrupted on Interrupt, which Kimi sends instead of Stop', () => {
-    const state = createHookListenerState()
-    normalizeAndAccept(state, 'kimi', {
-      ...envelope,
-      hook_event_name: 'UserPromptSubmit',
-      prompt: [{ type: 'text', text: 'Reply with one word: ok' }],
-      is_steer: false
-    })
-
-    expect(
-      normalizeAndAccept(state, 'kimi', {
-        ...envelope,
-        hook_event_name: 'Interrupt',
-        turn_id: 0,
-        reason: 'cancelled'
-      })?.payload
-    ).toMatchObject({ state: 'done', interrupted: true, prompt: 'Reply with one word: ok' })
-  })
+  expect(verdictFor('StopFailure')).toBe('failure')
+  expect(verdictFor('Stop')).toBeNull()
 })

@@ -3,14 +3,52 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import type { JournalQueuePauseMarks } from './queued-messages/queued-message-pause-marks'
 import {
   createQueuePauseContext,
+  failedQueueTurnSequence,
   type QueuePauseContext
 } from './queued-messages/queued-message-pause'
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from './journal-sql-accepted-inputs'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { JournalSqlScope } from './journal-sql-scope'
+import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { readJournalSqlTurnUsageLimit } from './journal-sql-status-cuts'
 
 type Target = { sessionId: string; epoch: string }
+
+/** Reads only stop/acceptance head fields without scanning failed-turn usage-limit status rows. */
+export function readJournalDomainQueueStopState(
+  db: Database.Database,
+  target: Target
+): {
+  marks: JournalQueuePauseMarks
+  latestAcceptedTurnSequence: number
+  latestPersonAcceptedTurnSequence: number
+} {
+  const head = db
+    .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json, queue_resumed_sequence,
+    ${JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS}
+    FROM journal_chat_state head WHERE session_id=? AND epoch=?`)
+    .get(target.sessionId, target.epoch)
+  if (!head) {
+    throw new Error('journal queue pause targets a retired chat epoch')
+  }
+  return {
+    marks: {
+      latestStop:
+        head.queue_latest_stop_json === null
+          ? null
+          : JSON.parse(String(head.queue_latest_stop_json)),
+      ...(head.queue_manual_stop_json === null
+        ? {}
+        : { manualStop: JSON.parse(String(head.queue_manual_stop_json)) }),
+      resumedSequence: Number(head.queue_resumed_sequence),
+      reopenedSequence: 0
+    },
+    latestAcceptedTurnSequence: Number(head.latest_accepted ?? 0),
+    latestPersonAcceptedTurnSequence: Number(head.latest_person_accepted ?? 0)
+  }
+}
 
 /** Clear membership is selected only for the caller's bounded current-card page. */
 export function readJournalDomainQueuePauseContext(
@@ -66,13 +104,25 @@ export function readJournalDomainQueuePauseContext(
     latestAcceptedTurnSequence: Number(head.latest_accepted ?? 0),
     latestPersonAcceptedSequence: Number(head.latest_person_accepted ?? 0)
   }
+  const { failedAt, turnItemId } = readJournalDomainQueueFailure(db, target)
   return createQueuePauseContext(
     {
       epoch: target.epoch,
       marks,
       ...accepted,
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
-      failedAt: readJournalDomainQueueFailure(db, target),
+      failedAt,
+      ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
+        ? {
+            failedAtUsageLimit:
+              readJournalSqlTurnUsageLimit(
+                new JournalSqlStatusContext(
+                  new JournalSqlScope(db, target.sessionId, target.epoch)
+                ),
+                turnItemId
+              ) !== null
+          }
+        : {}),
       reopenFloor
     },
     clearMembers

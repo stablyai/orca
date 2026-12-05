@@ -11,7 +11,7 @@ import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { StructuredAgentSessionAdapterPermission } from './structured-agent-session-adapter-permission'
+import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport
@@ -36,10 +36,8 @@ import type { StructuredAgentSessionAtRestCommands } from '../options/structured
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type {
-  AgentSessionCloseObserver,
-  StructuredAgentSessionAdapterStop
-} from './structured-agent-session-adapter-stop'
+import type { AgentSessionCloseObserver } from './structured-agent-session-adapter-stop'
+import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
@@ -71,6 +69,13 @@ export type AgentSessionAcquisition = {
   acquisitionGeneration: string
   /** The account home this child launched under, when its launch follows the selection. */
   accountHome?: AgentSessionAccountHome
+  /** The home a chat with no conversation yet moved to at this launch, which it keeps. */
+  movedAccountHome?: AgentSessionAccountHome
+  /** Which saved account this child launched on, when the home alone can't say (see
+   *  `launchAccountKey`). */
+  accountKey?: string
+  /** Billing/auth identity recorded on `launchedAccount.accountId` when distinct from `accountKey`. */
+  launchedAccountId?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
@@ -82,6 +87,8 @@ export type StructuredAgentSessionCommandRun = {
   running: AgentJournalTurnItem
   /** Only agents declaring `compactInstructions` receive this. */
   instructions?: string
+  /** Orca compacts an idle chat on its own. */
+  idle?: true
 }
 
 /** Commands may answer in place without echoing provider items. */
@@ -96,6 +103,8 @@ export type AgentSessionDispatchOutcome =
   | ({
       state: 'accepted'
       providerIdentity: AgentJournalItemIdentity
+      /** The running turn it joined, which another send opened. */
+      answeredInTurn?: AgentJournalAnsweredTurnIdentity
     } & AgentSessionRanOptionsEvidence)
   /** Transport admission stays pending until provider acknowledgement; elapsed time never proves unknown delivery. */
   | ({ state: 'admitted' } & AgentSessionRanOptionsEvidence)
@@ -129,6 +138,8 @@ export type StructuredAgentSessionEndedEvent = {
   observedAt?: number
   /** Failed startup proves none of its handed-over work ran. */
   startupUnanswered?: true
+  /** A kept agent that had ended before this acquisition reattached it: no send reached it. */
+  endedBeforeAcquire?: true
 }
 
 /** Readiness never waits for optional option reports. */
@@ -177,8 +188,6 @@ export type StructuredAgentSessionSetOptionInput = {
   /** Stop/close/quit aborts cannot wait for hung option writes; self-bounded adapters may ignore the signal. */
   signal?: AbortSignal
 }
-
-type AdapterControls = StructuredAgentSessionAdapterStop & StructuredAgentSessionAdapterPermission
 
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
@@ -255,7 +264,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     command: StructuredAgentSessionCommandRun
   }): Promise<AgentSessionCommandAdmission>
-  /** Rejection proves refusal; thrown changes have unknown effects. */
+  /** Rejection proves refusal (goalsDisabled: the agent's config turns goals off); thrown changes have unknown effects. */
   changeThreadGoal?(input: {
     sessionId: string
     fence: number
@@ -264,13 +273,15 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     replacesGoal: boolean
     executionOptions?: AgentSessionExecutionOptions
     signal?: AbortSignal
-  }): Promise<{ ok: true } | { ok: false; rejected: string }>
+  }): Promise<{ ok: true } | { ok: false; rejected: string; goalsDisabled?: true }>
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
+  /** Narrow declared steering to the live acquisition's negotiated support. */
+  steeringMode?(sessionId: string): 'inject' | 'queue' | undefined
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
     sessionId: string
@@ -288,6 +299,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   heldSends?(sessionId: string): ReadonlySet<string> | undefined
   /** Prove this acquisition’s root alive for lease renewal; absent/false falls back to PID probing. */
   holdsLiveProviderProcess?(sessionId: string, acquisitionGeneration: string): boolean
+  /** This acquisition reattached a kept agent that had already ended; it only replays its output. */
+  endedBeforeAcquire?(sessionId: string, acquisitionGeneration: string): boolean
   /** This exact acquisition's ending before the host committed it ready, as the adapter reads it. */
   startupEnding?(
     sessionId: string,
@@ -312,6 +325,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): Promise<void | Readonly<Record<string, string>>>
   /** Opt in only when setOption can update idle metadata without a provider turn. */
   canSetOptionWhileIdle?(input: StructuredAgentSessionSetOptionInput): boolean
+  /** A saved model pick, even of the unchanged value; a child on a provider fallback applies it next turn. */
+  noteModelPick?(input: { sessionId: string; fence: number }): void
   /** Finite live compiler facts for this exact child, without a proposed card. */
   captureMessageSteeringInputs?(input: {
     sessionId: string
@@ -339,6 +354,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   copyConversation?(
     input: StructuredAgentSessionConversationCopyInput
   ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
+  /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
+  catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<void>
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:
    *  through the live child holding that conversation, otherwise at rest. Best effort. */
   renameProviderSession?(input: {
@@ -356,6 +373,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   stopProviderNaming?(): void
   /** The session gained its first, or lost its last, reader that shows prompt suggestions. */
   promptSuggestionInterestChanged?(sessionId: string, wanted: boolean): void
+  /** Prepare an open provider session for chat deletion before closing it (e.g. interrupt/unsubscribe subtree). */
+  prepareChatDelete?(sessionId: string, rootThreadIds?: readonly string[]): Promise<void>
   /** True proves child exit; root/processless verdicts throw only after finalization (stopAgentSessionProviderRoot). */
   closeSession?(
     sessionId: string,

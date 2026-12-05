@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
+import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
 import type { PhoneBot } from './host-bots-operations'
+import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 type HostBotsEntry = {
@@ -10,6 +12,12 @@ type HostBotsEntry = {
   statusByBotId: ReadonlyMap<string, BotRowStatus>
   /** Each bot's Needs you items that aren't stale, by bot id; empty from an older host. */
   needsYou: Readonly<Record<string, number>>
+  /** This host's Orca Cloud link. A list that omits it clears a status kept from an older read. */
+  connectorStatus?: ConnectorCloudStatus
+  /** Its Orca Cloud answers an event in that event's thread; false from an older host. */
+  threadReplies: boolean
+  /** Each bot's work that is someone else's, as the list read it, which its panel's count leaves out. */
+  othersWork?: Readonly<Record<string, BotOthersWork>>
 }
 
 const entries = new Map<string, HostBotsEntry>()
@@ -26,14 +34,18 @@ function subscribe(listener: () => void): () => void {
 
 export function publishHostBots(
   key: string,
-  read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> & Partial<Pick<HostBotsEntry, 'needsYou'>>
+  read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
+    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
 ): void {
-  const { bots, hideBotCreated, needsYou = {} } = read
+  const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
   entries.set(key, {
     bots,
     hideBotCreated,
     needsYou,
-    statusByBotId: entries.get(key)?.statusByBotId ?? new Map()
+    connectorStatus,
+    threadReplies,
+    statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
+    ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })
   notify()
 }
@@ -68,6 +80,19 @@ export function publishHostBotStatuses(
   notify()
 }
 
+/** Takes the list's read of each bot's others' work, so its panel counts as its row does. */
+export function publishHostBotOthersWork(
+  key: string,
+  othersWork: Readonly<Record<string, BotOthersWork>> | undefined
+): void {
+  const entry = entries.get(key)
+  if (!entry || entry.othersWork === othersWork) {
+    return
+  }
+  entries.set(key, { ...entry, othersWork })
+  notify()
+}
+
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   return useSyncExternalStore(
     subscribe,
@@ -92,6 +117,26 @@ export function useHostBotById(botId: string): PhoneBot | null {
     subscribe,
     () => botById(botId),
     () => null
+  )
+}
+
+const NO_BOTS: readonly PhoneBot[] = []
+
+function botsListing(botId: string): readonly PhoneBot[] {
+  for (const entry of entries.values()) {
+    if (entry.bots.some((candidate) => candidate.id === botId)) {
+      return entry.bots
+    }
+  }
+  return NO_BOTS
+}
+
+/** Every bot on the computer that lists this one; empty until a list holding it has been read. */
+export function useHostBotsListing(botId: string): readonly PhoneBot[] {
+  return useSyncExternalStore(
+    subscribe,
+    () => botsListing(botId),
+    () => NO_BOTS
   )
 }
 

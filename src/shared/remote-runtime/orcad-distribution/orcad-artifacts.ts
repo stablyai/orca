@@ -16,7 +16,9 @@ export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export function isOrcadExecutableArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:rg|spawn-helper|orca-provider-exec|journal-file-lock)$/.test(filename)
+  return /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)$/.test(
+    filename
+  )
 }
 
 export function orcadBunRuntimeFilename(target: string): string {
@@ -162,7 +164,11 @@ export function orcadTemplatePackagedRipgrep(
   if (reference === undefined) {
     return null
   }
-  if (schemaVersion !== 4 || reference !== true || target.startsWith('darwin-')) {
+  if (
+    reference !== true ||
+    (schemaVersion === 4 && target.startsWith('darwin-')) ||
+    (schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6)
+  ) {
     throw new Error(`Invalid packaged ripgrep reference for ${target}`)
   }
   return orcadRipgrepArtifact(target)
@@ -221,8 +227,11 @@ export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
       throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} names an unsafe asset path: ${String(path)}`)
     }
     const slotPath = `${ORCAD_MOBILE_WEB_DIR}/${path}`
-    // The asset's brotli copy, served to phones that inflate it; mirrors mobileWebBundleBrotliPath.
-    return 'brotliByteLength' in entry ? [slotPath, `${slotPath}.br`] : [slotPath]
+    // Compressed non-entrypoint assets ship only as .br; entrypoint stays raw for direct HTML checks.
+    if ('brotliByteLength' in entry) {
+      return path === 'index.html' ? [slotPath, `${slotPath}.br`] : [`${slotPath}.br`]
+    }
+    return [slotPath]
   })
   return filenames.sort(compareCodeUnits)
 }
@@ -261,6 +270,9 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'bots-db-worker-entry.js' },
   // Codex launch trust grants edit configs and the ownership ledger in this worker thread.
   { filename: 'codex-project-trust-worker-entry.js' },
+  { filename: 'codex-history-disk-usage-worker-entry.js' },
+  { filename: 'codex-account-copies-worker-entry.js' },
+  { filename: 'codex-rollout-history-references-worker-entry.js' },
   // Orchestration read queries (connector worker activity) run in this worker thread, off the event loop.
   { filename: 'orchestration-reader-entry.js' },
   { filename: ORCAD_PORT_SCAN_COMMAND_WORKER_ENTRY },
@@ -301,6 +313,38 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
 export const ORCAD_VERSION_FILENAME = '.version'
 export const ORCAD_TEMPLATE_MANIFEST_FILENAME = 'orcad-template.json'
 export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
+
+const PACKAGED_COMMON_ALLOWED_PREFIXES = [
+  'app.asar.unpacked/out/mobile-web/',
+  'app.asar.unpacked/out/cli/',
+  'node_modules/'
+] as const
+
+/** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
+export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.includes('\\') ||
+    value.includes('\0') ||
+    value.includes(':')
+  ) {
+    return false
+  }
+  if (!PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix))) {
+    return false
+  }
+  return value
+    .split('/')
+    .every(
+      (segment) =>
+        segment !== '' &&
+        segment !== '.' &&
+        segment !== '..' &&
+        !segment.endsWith('.') &&
+        !segment.endsWith(' ')
+    )
+}
 
 /** Written last by the installer; its absence means a torn install. */
 export const ORCAD_INSTALL_COMPLETE_FILENAME = '.install-complete'

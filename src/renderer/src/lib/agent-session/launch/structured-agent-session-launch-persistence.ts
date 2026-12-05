@@ -20,6 +20,7 @@ const tombstones = new Map<string, ExecutionHostId>()
 const remoteTombstoneCancelledAt = new Map<string, number>()
 const REMOTE_TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000
 let loaded = false
+let launchSlotSignatures: ReadonlyMap<string, string> | undefined
 
 function load(): void {
   if (loaded) {
@@ -107,6 +108,7 @@ function serializeTombstone(sessionId: string, executionHostId: ExecutionHostId)
 }
 
 function writeRecords(): void {
+  launchSlotSignatures = undefined
   if (typeof localStorage === 'undefined') {
     return
   }
@@ -152,7 +154,10 @@ export function readStructuredAgentLaunchRecords(): readonly StructuredAgentLaun
 
 /** Each worktree's live local launch slots (target group and tab) as one comparable string, read in
  *  one pass, so a cached tab session can tell whether a worktree's slots changed. */
-export function structuredLaunchSlotSignatures(): Map<string, string> {
+export function structuredLaunchSlotSignatures(): ReadonlyMap<string, string> {
+  if (launchSlotSignatures) {
+    return launchSlotSignatures
+  }
   const slotsByWorktree = new Map<string, string[]>()
   for (const record of readStructuredAgentLaunchRecords()) {
     const worktreeId = record.surfaceAddress?.worktreeId
@@ -161,13 +166,14 @@ export function structuredLaunchSlotSignatures(): Map<string, string> {
     }
     const slots = slotsByWorktree.get(worktreeId) ?? []
     slots.push(
-      `${record.surfaceAddress?.targetGroupId ?? ''}\u0000${structuredAgentSessionTabId(record.sessionId)}`
+      `${record.surfaceAddress?.targetGroupId ?? ''}\u0000${record.tabId ?? structuredAgentSessionTabId(record.sessionId)}`
     )
     slotsByWorktree.set(worktreeId, slots)
   }
-  return new Map(
+  launchSlotSignatures = new Map(
     [...slotsByWorktree].map(([worktreeId, slots]) => [worktreeId, slots.sort().join('\u0001')])
   )
+  return launchSlotSignatures
 }
 
 export function structuredLaunchSlotIds(worktreeId: string, groupId?: string): Set<string> {
@@ -177,7 +183,7 @@ export function structuredLaunchSlotIds(worktreeId: string, groupId?: string): S
       record.lifecycle !== 'failed' &&
       record.surfaceAddress?.worktreeId === worktreeId &&
       (!groupId || record.surfaceAddress.targetGroupId === groupId)
-        ? [structuredAgentSessionTabId(record.sessionId)]
+        ? [record.tabId ?? structuredAgentSessionTabId(record.sessionId)]
         : []
     )
   )
@@ -287,6 +293,7 @@ export function retireAbsentStructuredAgentLaunchCancellationTombstonesPersisted
 }
 
 export function resetStructuredAgentLaunchPersistenceForTests(): void {
+  launchSlotSignatures = undefined
   records.clear()
   tombstones.clear()
   remoteTombstoneCancelledAt.clear()

@@ -2,7 +2,10 @@ import type { JournalForkInstall } from './journal-fork-stages'
 import type { JournalSendAdmission } from './journal-send-admission'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type { AgentSessionQueuedMessageMoveAnchor } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type {
+  AgentSessionQueueBatch,
+  AgentSessionQueuedMessageMoveAnchor
+} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionProviderContextBoundary } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
   AgentJournalEpochReason,
@@ -44,6 +47,9 @@ import type { AgentSessionRewindRecord } from '../../../shared/agent-session/lif
 import type { JournalRewindCut } from './journal-domain-rewind-cut'
 
 /** The writer chooses the projection epoch; callers identify only their live open handle. */
+/** A fence recovers the last run's obligations; `keptWriter`: its writer still runs, so nothing is settled. */
+export type JournalOpenRecovery = { fence: number } | 'keptWriter'
+
 export type JournalWriterTarget = { sessionId: string; epoch: string; ownerToken: string }
 
 export type JournalWriterCoreOperation =
@@ -78,11 +84,21 @@ export type JournalWriterCommand = {
   facts?: JournalWriterHostFacts
   /** The host's clock at admission, so host-staged receipts agree with the row's time. */
   savedAt?: number
+  /** Scheduling only: the chat has a send in flight, so this write goes ahead of bulk work. */
+  urgent?: true
 }
 
 export type JournalWriterInputOperation =
   | ({ kind: 'send-admission' } & JournalSendAdmission)
   | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
+  | {
+      kind: 'queue-batch'
+      batch: AgentSessionQueueBatch
+      clientMessageId: string
+      fence: number
+      /** Switching is released, so a card picked for another agent can't join the batch. */
+      picksApply?: true
+    }
   | { kind: 'edit-lease'; operation: JournalDomainEditLeaseOperation }
   | {
       kind: 'submission'
@@ -102,7 +118,7 @@ export type JournalWriterInputOperation =
         messageId: string
         body: AgentJournalMessageItem
         requireAttachments?: true
-        holdReason?: QueuedMessageHoldReason
+        holdReason?: string
         options?: AgentSessionExecutionOptions
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
@@ -112,7 +128,8 @@ export type JournalWriterInputOperation =
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
   | { kind: 'queue-withdraw'; messageIds: readonly string[] }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
-  | { kind: 'queue-steer'; messageId: string }
+  /** keepQueued releases a hold only: a card picked for another agent never joins the running turn. */
+  | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
   | { kind: 'queue-reopen-mark'; fence: number; since?: number }
   | { kind: 'pending-unknown'; fence: number; reason?: string }
   | { kind: 'pending-reject'; fence: number; rejection: AgentJournalDispatchRejection }
@@ -134,6 +151,8 @@ export type JournalWriterInputOperation =
       fence: number
       /** The host's current-work answer, read on its lane just before this command. */
       liveTurnId: string | null
+      /** The connector's cloud tells a message this Stop takes back with its turn (stop_covered). */
+      coversConnectorFollowUps?: true
     }
   | { kind: 'goal-withdraw'; identity: AgentJournalItemIdentity; fence: number }
   | {
@@ -142,7 +161,7 @@ export type JournalWriterInputOperation =
       body: AgentJournalMessageItem
       options: JournalItemAppendOptions
     }
-  | { kind: 'open'; recover?: { fence: number } }
+  | { kind: 'open'; recover?: JournalOpenRecovery }
   | JournalWriterContextOperation
   | JournalWriterSettlementOperation
 

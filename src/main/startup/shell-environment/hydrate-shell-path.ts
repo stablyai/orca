@@ -1,10 +1,9 @@
 import type { ChildProcess } from 'node:child_process'
 import { delimiter, win32 as pathWin32 } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { ShellHydrationFailureReason } from '../../../shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
-import { SHELL_PATH_DELIMITER as DELIMITER, shellPathProbe } from './shell-path-probe'
+import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
 import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
 import { bindShellProbeLifetime } from './shell-probe-lifetime'
 
@@ -22,7 +21,7 @@ export type HydrationResult =
       failureReason: Exclude<ShellHydrationFailureReason, 'none'>
     }
 
-let cached: Promise<HydrationResult> | null = null
+let cached: { result: Promise<HydrationResult>; pending: boolean } | null = null
 let probeQueue = Promise.resolve()
 // Snapshot before main-body seeding: nvm may prefer seeded node over its default alias. Capture Windows Path casing too, including Git Bash nvm layouts.
 const LAUNCH_PATH_KEY =
@@ -68,37 +67,6 @@ export function resolveProfileLoadingShell(): string | null {
 export const resolveProfileLoadingFallbackShell = (): string | null =>
   configuredWindowsFallbackShell
 
-function parseCapturedPath(stdout: string, pathDelimiter: string = delimiter): string[] {
-  // Why: rc-file banners and colored prompts can leak escapes into the captured output.
-  const cleaned = stripAnsiEscapeSequences(stdout)
-  const first = cleaned.indexOf(DELIMITER)
-  if (first === -1) {
-    return []
-  }
-  const second = cleaned.indexOf(DELIMITER, first + DELIMITER.length)
-  if (second === -1) {
-    return []
-  }
-  const value = cleaned.slice(first + DELIMITER.length, second).trim()
-  if (!value) {
-    return []
-  }
-  // Preserve first-match-wins shell order while deduplicating.
-  return [
-    ...new Set(
-      value
-        .split(pathDelimiter)
-        .map((s) => s.trim())
-        .filter(Boolean)
-    )
-  ]
-}
-
-/** @internal - tests need a launch PATH the runner's own environment cannot supply. */
-export function _setLaunchPathForTests(value: string, key = 'PATH'): void {
-  launchPathOverride = { key, value }
-}
-
 function isLaunchPathKey(name: string, key: string): boolean {
   return process.platform === 'win32' ? name.toLowerCase() === key.toLowerCase() : name === key
 }
@@ -116,12 +84,19 @@ function applyLaunchPath(env: NodeJS.ProcessEnv, key: string, value: string | nu
   env[key] = value
 }
 
+/** Copy `env` with Orca's launch PATH, so profiles add their entries to a clean PATH, not Orca's merged one. */
+export function withLaunchPath(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const next = { ...env }
+  applyLaunchPath(
+    next,
+    launchPathOverride?.key ?? LAUNCH_PATH_KEY,
+    launchPathOverride?.value ?? LAUNCH_PATH
+  )
+  return next
+}
+
 function shellProbeEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, [PROBE_MARKER_ENV_VAR]: '1' }
-  const key = launchPathOverride?.key ?? LAUNCH_PATH_KEY
-  const value = launchPathOverride?.value ?? LAUNCH_PATH
-  applyLaunchPath(env, key, value)
-  return env
+  return withLaunchPath({ ...process.env, [PROBE_MARKER_ENV_VAR]: '1' })
 }
 
 /** Run a synchronous launcher without passing Orca's seeded PATH to its child. */
@@ -220,7 +195,8 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
 }
 
 type HydrateOptions = {
-  force?: boolean
+  /** An automatic refresh can join a probe already in progress. */
+  force?: boolean | 'if-idle'
   /** Override for tests — defaults to running `spawn` against the real shell. */
   spawner?: (shell: string) => Promise<HydrationResult>
   /** Override for tests — defaults to `pickShell()`. */
@@ -229,16 +205,21 @@ type HydrateOptions = {
 
 /** Cache the profile-loading shell probe for this process; force re-probe after tool installation. */
 export function hydrateShellPath(options: HydrateOptions = {}): Promise<HydrationResult> {
-  if (cached && !options.force) {
-    return cached
+  if (cached && (!options.force || (options.force === 'if-idle' && cached.pending))) {
+    return cached.result
   }
   const platform = process.platform
   const configurationVersion = windowsShellConfigurationVersion
   const shell =
     options.shellOverride !== undefined ? options.shellOverride : resolveProfileLoadingShell()
   if (!shell) {
-    cached = Promise.resolve({ segments: [], ok: false, failureReason: 'no_shell' })
-    return cached
+    const result = Promise.resolve<HydrationResult>({
+      segments: [],
+      ok: false,
+      failureReason: 'no_shell'
+    })
+    cached = { result, pending: false }
+    return result
   }
   const spawner = options.spawner ?? spawnShellAndReadPath
   const fallbackShell = options.shellOverride === undefined ? configuredWindowsFallbackShell : null
@@ -267,13 +248,18 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
     }
     return result
   })
-  cached = hydration
-  // Evict rejected cache promises so later callers can re-probe.
-  hydration.catch(() => {
-    if (cached === hydration) {
-      cached = null
+  const entry = { result: hydration, pending: true }
+  cached = entry
+  void hydration.then(
+    () => {
+      entry.pending = false
+    },
+    () => {
+      if (cached === entry) {
+        cached = null
+      }
     }
-  })
+  )
   return hydration
 }
 

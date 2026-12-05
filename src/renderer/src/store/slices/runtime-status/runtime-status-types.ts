@@ -1,3 +1,4 @@
+import type { PairedDeviceIds } from './paired-device-id-slot'
 import type {
   RuntimeEnvironmentStatus,
   RuntimeHostStatusSnapshot
@@ -12,6 +13,8 @@ export type RuntimeStatusSlice = {
   runtimeEnvironmentCatalogHydrated: boolean
   runtimeEnvironmentCatalogSettled: boolean
   runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
+  /** Effective paired device id per environment; health and transport writes keep its identity. */
+  pairedDeviceIdByEnvironmentId: PairedDeviceIds
   removedRuntimeEnvironmentIds: ReadonlySet<string>
   setRuntimeEnvironments: (environments: readonly PublicKnownRuntimeEnvironment[]) => void
   setRuntimeEnvironmentStatus: (
@@ -21,7 +24,12 @@ export type RuntimeStatusSlice = {
   ) => void
   clearRuntimeEnvironmentStatus: (environmentId: string) => void
   retainRuntimeEnvironmentStatuses: (environmentIds: Iterable<string>) => void
-  refreshRuntimeEnvironmentStatus: (environmentId: string, timeoutMs?: number) => Promise<boolean>
+  /** `force` is for a check the user asked for; background refreshes respect the host's failure backoff. */
+  refreshRuntimeEnvironmentStatus: (
+    environmentId: string,
+    timeoutMs?: number,
+    options?: { force?: true }
+  ) => Promise<boolean>
   hydrateRuntimeEnvironmentStatuses: () => Promise<void>
 }
 
@@ -36,11 +44,13 @@ export type RuntimeStatusStoreState = RuntimeStatusSlice &
       | 'settings'
       | 'remoteBrowserPageHandlesByPageId'
       | 'retainRuntimeDetectedAgents'
+      | 'setRuntimeAgentOrchestrationByPaneKey'
       | 'retainRuntimeTerminalQuickCommands'
       | 'retainEnvironmentSshState'
       | 'clearRuntimeDetectedAgents'
       | 'markEnvironmentSshStateStale'
       | 'purgeStaleRuntimeHostState'
+      | 'forgetAgentCliUpdateHosts'
       | 'clearHostWorkspaceStatuses'
       | 'pairedTerminalTabCloseIntentsByEnvironment'
       | 'recordPairedTerminalTabCloseIntent'

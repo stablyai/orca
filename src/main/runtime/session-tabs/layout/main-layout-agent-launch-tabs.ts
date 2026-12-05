@@ -1,3 +1,4 @@
+import { noteRequestWrite } from '../../../persistence/request-write-scope'
 // Main-owned early launch tabs are written before launch and withdrawn through main close; paired-runtime workspaces retain window relay.
 import { OrcaRuntimeWithCloseStructuredAgentSessionTab } from '../chat/structured-session-tab-close'
 import type {
@@ -10,6 +11,7 @@ import { parseExecutionHostId } from '../../../../shared/execution-host/executio
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
+import { windowOwns } from '../person/person-workspace-target'
 
 /** Where the tab landed against where the launch asked for it, as the window reports it. */
 function placementFallback(
@@ -30,12 +32,20 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
   ): RuntimePtyWorktreeRecord | null
 
   /** Whether a running process holds this pane now: such a pane is attached to, never launched into. */
-  hasLiveTerminalForPaneKey(paneKey: string): boolean {
-    const pty = this.getPtyRecordForPaneKey(paneKey)
+  hasLiveTerminalForPaneKey(paneKey: string, context?: TerminalIdentityReadContext): boolean {
+    return this.getLivePtyIdForPaneKey(paneKey, context) !== null
+  }
+
+  getLivePtyIdForPaneKey(paneKey: string, context?: TerminalIdentityReadContext): string | null {
+    const pty = this.getPtyRecordForPaneKey(paneKey, context)
+    if (!pty) {
+      return null
+    }
     // Main's bound terminal may survive listing gaps; only certified exit frees its pane.
-    return ORCA_LAYOUT_OWNER_IS_MAIN
-      ? !!pty && this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
-      : pty?.connected === true
+    const live = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
+      : pty.connected === true
+    return live ? pty.ptyId : null
   }
 
   /** Whether main's layout holds the tab's workspace, so main writes the tab itself. */
@@ -100,7 +110,11 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>,
     shownByMain: NonNullable<AgentLaunchTabPublishRequest['shownByMain']>
   ): void {
-    if (!this.notifier?.publishAgentLaunchTab || !this.getAvailableAuthoritativeWindow()) {
+    if (
+      !windowOwns(request.worktreeId) ||
+      !this.notifier?.publishAgentLaunchTab ||
+      !this.hasAuthoritativeWindow()
+    ) {
       return
     }
     // Window display is advisory; launch never waits or fails on it.
@@ -117,7 +131,10 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
       return false
     }
     // The verdict is a report: a failed take-back leaves an idle pane, never a failed launch.
-    void this.takeBackLaunchPane(pane).catch((error: unknown) => {
+    const takingBack = this.takeBackLaunchPane(pane)
+    // Both steps, close and its last-pane fallback, count as the withdrawing request's write.
+    noteRequestWrite(takingBack)
+    void takingBack.catch((error: unknown) => {
       console.warn('[agent-launch] could not take back a withdrawn launch pane', error)
     })
     return true

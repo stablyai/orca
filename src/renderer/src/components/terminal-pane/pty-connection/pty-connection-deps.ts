@@ -36,6 +36,8 @@ export type PtyConnectionDeps = {
   startup?: PtyPaneStartup
   /** The pane's previous PTY; main stops it before this connection's first fresh spawn. */
   replacesPtyId?: string
+  /** The user's Restart of this pane, even when its terminal already exited (no `replacesPtyId`). */
+  restartsPane?: true
   /** Ownership acquired before clearing the old binding; released on spawn settlement or disposal. */
   releaseResumeInPlace?: () => void
   restoredLeafId?: string | null
@@ -67,7 +69,12 @@ export type PtyConnectionDeps = {
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   isPtyShutdownPending: (ptyId: string) => boolean
   updateTabTitle: (tabId: string, title: string) => void
-  setRuntimePaneTitle: (tabId: string, paneId: number, title: string) => void
+  setRuntimePaneTitle: (
+    tabId: string,
+    paneId: number,
+    title: string,
+    options?: { alsoTabTitle?: boolean; rawTitle?: string; syncRuntimeGraph?: boolean }
+  ) => void
   clearRuntimePaneTitle: (tabId: string, paneId: number) => void
   updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void
   markTerminalBell: WorkspaceAttentionSlice['markTerminalBell']

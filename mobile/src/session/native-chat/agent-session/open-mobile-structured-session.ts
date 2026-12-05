@@ -7,7 +7,6 @@ import {
   type StructuredSessionOpenTarget
 } from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { isStructuredAgentId } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { structuredAgentSessionPaneKey } from '../../../../../src/shared/agent-session/view/structured-agent-session-projection'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   structuredOpenLocation,
@@ -18,6 +17,8 @@ import {
 import { sessionTabActivate } from '../../tabs/mobile-session-tab-write-operations'
 import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
+import { chatPaneKey } from '../../../../../src/shared/agent-session/view/chat-pane-address'
+import { worktreeIdentityKey } from '../../../../../src/shared/worktree/id'
 
 /** The workspace client already carries executionHost; a single budget includes connect waits. */
 export async function openMobileStructuredSession(args: {
@@ -37,7 +38,11 @@ export async function openMobileStructuredSession(args: {
   }
   const deadline = Date.now() + 15_000
   const generation = args.client.getGeneration?.()
+  // A bot link's open stops when the desktop reports its server connection reset, rather than
+  // letting advisory inventory failures carry it on to activate or reveal through the next one.
+  let relayReset = false
   const current = () =>
+    !relayReset &&
     !args.signal?.aborted &&
     args.current() &&
     args.client.getState() === 'connected' &&
@@ -64,13 +69,16 @@ export async function openMobileStructuredSession(args: {
         }),
       { signal: args.signal, timeoutMs }
     )
+    if (args.botLinkTarget && isRelayResetReply(reply)) {
+      relayReset = true
+    }
     if (!current()) {
       throw new Error('Opening cancelled')
     }
     return reply
   }
   const tabs = new Map<string, readonly StructuredSessionOpenTab[]>(
-    args.inventory ? [[args.inventory.worktreeId, args.inventory.tabs]] : []
+    args.inventory ? [[worktreeIdentityKey(args.inventory.worktreeId), args.inventory.tabs]] : []
   )
   const party = async (
     operation: typeof structuredOpenLocation | typeof structuredOpenParty,
@@ -102,7 +110,7 @@ export async function openMobileStructuredSession(args: {
     current,
     locate: (address, messageIds) => party(structuredOpenLocation, address, messageIds),
     open: (address, messageIds) => party(structuredOpenParty, address, messageIds),
-    tabs: (target) => tabs.get(target.worktreeId) ?? [],
+    tabs: (target) => tabs.get(worktreeIdentityKey(target.worktreeId)) ?? [],
     refresh: async (target) => {
       const reply = await stage((options) =>
         structuredOpenTabs.request(args.client, { worktree: `id:${target.worktreeId}` }, options)
@@ -117,7 +125,7 @@ export async function openMobileStructuredSession(args: {
             ? [{ id: tab.id, sessionId: tab.sessionId, agent: tab.agent }]
             : []
         )
-      tabs.set(target.worktreeId, rows)
+      tabs.set(worktreeIdentityKey(target.worktreeId), rows)
     },
     activate: async (tab, target) => {
       if (!isStructuredAgentId(tab.agent)) {
@@ -170,11 +178,24 @@ export async function openMobileStructuredSession(args: {
   })
 }
 
+function isRelayResetReply(reply: unknown): boolean {
+  return (
+    typeof reply === 'object' &&
+    reply !== null &&
+    'ok' in reply &&
+    reply.ok === false &&
+    'error' in reply &&
+    typeof reply.error === 'object' &&
+    reply.error !== null &&
+    'code' in reply.error &&
+    reply.error.code === 'remote_runtime_unavailable'
+  )
+}
+
 export function mobileStructuredSessionHref(
   hostId: string,
-  target: StructuredSessionOpenTarget,
-  tab: StructuredSessionOpenTab
+  target: StructuredSessionOpenTarget
 ): string {
-  const paneKey = structuredAgentSessionPaneKey(tab.id, target.sessionId)
+  const paneKey = chatPaneKey(target.sessionId)
   return `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?paneKey=${encodeURIComponent(paneKey)}`
 }
