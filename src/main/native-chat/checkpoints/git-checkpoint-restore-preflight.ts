@@ -6,14 +6,13 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { snapshotDirectoryTree, snapshotPolicyFilesForPath } from './git-checkpoint-file-identity'
-import { chunkPathspecs, listLfsFilteredPaths } from './git-checkpoint-lfs-filters'
+import { chunkPathspecs, listUnionLfsFilteredPaths } from './git-checkpoint-lfs-filters'
 import {
   isSafeWslHostPosixPath,
   resolveContainedHostTarget
 } from './git-checkpoint-path-containment'
 import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
-import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-restore-clean'
 import {
   listCheckpointGitlinkPaths,
   listPopulatedSubmodules
@@ -59,6 +58,8 @@ export async function preflightRestoreTargets(input: {
   longPaths: readonly string[]
   scratchEnv: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
+  liveAttrsEnv?: NodeJS.ProcessEnv
+  syncLiveAttributes?: (attrPathsFromTop: readonly string[]) => Promise<void>
   gitInfoExcludePath?: string | null
 }): Promise<Map<string, ApprovedDirectorySnapshot>> {
   const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
@@ -128,6 +129,15 @@ export async function preflightRestoreTargets(input: {
     cwd: input.topLevel,
     ...(input.wslDistro ? { wslDistro: input.wslDistro } : {})
   }
+  const checkLfs = (paths: readonly string[]) =>
+    listUnionLfsFilteredPaths({
+      target: topTarget,
+      paths,
+      lfsFilters: input.lfsFilters,
+      env: input.scratchEnv,
+      liveAttrsEnv: input.liveAttrsEnv,
+      syncLiveAttributes: input.syncLiveAttributes
+    })
   if (blockingFiles.size > 0) {
     const ancestors = [...blockingFiles]
     const stdin = `${ancestors.join('\0')}\0`
@@ -152,10 +162,7 @@ export async function preflightRestoreTargets(input: {
       )
     }
     if (input.lfsFilters.length > 0) {
-      const lfsAnc = await listLfsFilteredPaths(topTarget, ancestors, input.lfsFilters, {
-        env: input.scratchEnv
-      })
-      const firstLfsAnc = [...lfsAnc][0]
+      const firstLfsAnc = [...(await checkLfs(ancestors))][0]
       if (firstLfsAnc) {
         throw new Error(
           `Cannot restore checkpoint: Git LFS file "${firstLfsAnc}" blocks a checkpoint directory and would be permanently deleted.`
@@ -222,10 +229,7 @@ export async function preflightRestoreTargets(input: {
       )
     }
     if (untrackedEntries.length > 0 && input.lfsFilters.length > 0) {
-      const lfsInside = await listLfsFilteredPaths(topTarget, untrackedEntries, input.lfsFilters, {
-        env: input.scratchEnv
-      })
-      const firstLfs = [...lfsInside][0]
+      const firstLfs = [...(await checkLfs(untrackedEntries))][0]
       if (firstLfs) {
         const owner = findOwnerDirectory(collidingDirs, firstLfs)
         throw new Error(
@@ -257,26 +261,6 @@ export async function preflightRestoreTargets(input: {
     })
   }
   return approvedDirs
-}
-
-/** On WSL with host-side moves/deletions, verify expanded clean targets have safe Windows-host paths before mutating disk. */
-export async function preflightWslCleanPaths(
-  target: CheckpointGitTarget,
-  longPaths: readonly string[],
-  env: NodeJS.ProcessEnv,
-  wslDistro: string,
-  lfsFilters: readonly string[],
-  protectedLfsPaths?: Set<string>
-): Promise<void> {
-  await discoverCleanTargetsPreservingLfs({
-    target,
-    longPaths,
-    env,
-    wslDistro,
-    lfsFilters,
-    ...(protectedLfsPaths ? { protectedLfsPaths } : {}),
-    validateHostPaths: true
-  })
 }
 
 /** Preflight every expected submodule checkpoint ref and WSL path safety before mutating any parent files. */

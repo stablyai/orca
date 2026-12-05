@@ -5503,7 +5503,8 @@
       "trustFailed": "无法将设置脚本设为可信"
     },
     "worktreeCreateRetry": {
-      "createFailed": "创建工作区失败"
+      "createFailed": "创建工作区失败",
+      "hostBusy": "此主机繁忙，请稍后重试"
     },
     "jiraConnect": {
       "title": "连接 Jira",
