@@ -32,6 +32,7 @@ export function useMcpServerProblems(
     .join('\0')
   const runKey = signature ? `${signature}\u0002${refreshCount}` : ''
   const succeeded = useRef<{ client: RpcClient; runKey: string } | null>(null)
+  const [replayed, setReplayed] = useState(0)
   useEffect(() => {
     if (!client || !online || !runKey) {
       succeeded.current = null
@@ -69,13 +70,17 @@ export function useMcpServerProblems(
         // Nothing else may end the effect (the same servers), so let go of the check now.
         void mcpServerProblemsCancel.request(client, { requestId }).catch(() => {})
       }
+      if (missedNotices) {
+        succeeded.current = null
+        setReplayed((count) => count + 1)
+      }
     })
     return () => {
       live = false
       stopListening()
       void mcpServerProblemsCancel.request(client, { requestId }).catch(() => {})
     }
-  }, [client, online, runKey, signature, answered])
+  }, [client, online, runKey, signature, answered, replayed])
   return stale
     ? NO_SHOWN_PROBLEMS
     : signature && loaded.signature === signature
