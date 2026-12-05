@@ -225,7 +225,13 @@ describe('LspService', () => {
       crashed.disposed = true
       throw new Error('server exited')
     })
-    crashed.dispose.mockResolvedValueOnce('unverified')
+    crashed.dispose.mockResolvedValue('unverified')
+    const lateHover = deferred<undefined>()
+    crashed.hover.mockImplementationOnce(async () => {
+      await lateHover.promise
+      throw new Error('server exited')
+    })
+    const hover = service.hover(requestArgs())
 
     await expect(service.changeDocument(documentArgs({ content: 'int b;' }))).rejects.toThrow(
       'clangd may still be running after it was stopped'
@@ -244,6 +250,74 @@ describe('LspService', () => {
       state: 'available',
       languageId: 'c'
     })
+    expect(mocks.instances).toHaveLength(2)
+
+    // A late failure of the retired session must not block the server again.
+    lateHover.resolve(undefined)
+    await expect(hover).resolves.toBeNull()
+    await expect(
+      service.getStatus({ worktreePath: '/repo', languageId: 'c' })
+    ).resolves.toMatchObject({ state: 'available' })
+    await service.disposeAll()
+  })
+
+  it('keeps an unverified-teardown block when another language on the same server starts', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ content: 'int a;' }))
+    const crashed = mocks.instances[0]
+    crashed.changeDocument.mockImplementationOnce(async () => {
+      crashed.disposed = true
+      throw new Error('server exited')
+    })
+    crashed.dispose.mockResolvedValueOnce('unverified')
+    const initializing = deferred<undefined>()
+    mocks.setOnCreateSession((session) => {
+      session.initialize.mockImplementationOnce(() => initializing.promise)
+    })
+    const cpp = service.openDocument(
+      documentArgs({ filePath: '/repo/main.cpp', languageId: 'cpp' })
+    )
+    await vi.advanceTimersByTimeAsync(0)
+
+    await expect(service.changeDocument(documentArgs({ content: 'int b;' }))).rejects.toThrow(
+      'clangd may still be running'
+    )
+    initializing.resolve(undefined)
+    await expect(cpp).resolves.toMatchObject({ state: 'available', languageId: 'cpp' })
+
+    await expect(service.openDocument(documentArgs({ content: 'int c;' }))).rejects.toThrow(
+      'clangd may still be running'
+    )
+    expect(mocks.instances).toHaveLength(2)
+    await service.disposeAll()
+  })
+
+  it('does not let the idle timer of a retired session evict its replacement', async () => {
+    const service = new LspService()
+    await service.openDocument(documentArgs({ content: 'int a;' }))
+    const retired = mocks.instances[0]
+    const closing = deferred<undefined>()
+    retired.closeDocument.mockImplementationOnce(async (filePath: string) => {
+      await closing.promise
+      retired.documents.delete(filePath)
+    })
+    retired.changeDocument.mockImplementationOnce(async () => {
+      retired.disposed = true
+      throw new Error('server exited')
+    })
+
+    const close = service.closeDocument(documentArgs())
+    await vi.advanceTimersByTimeAsync(0)
+    await expect(service.changeDocument(documentArgs({ content: 'int b;' }))).rejects.toThrow(
+      'server exited'
+    )
+    await service.openDocument(documentArgs({ filePath: '/repo/other.c', content: 'int o;' }))
+    closing.resolve(undefined)
+    await close
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(service.getStats().activeSessions).toBe(1)
+    await service.hover(requestArgs({ filePath: '/repo/other.c' }))
     expect(mocks.instances).toHaveLength(2)
     await service.disposeAll()
   })

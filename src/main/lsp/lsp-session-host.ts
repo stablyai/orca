@@ -66,3 +66,19 @@ export function publishDiagnostics(event: LspDiagnosticsEvent): void {
 export function publishStartupFailure(event: LspStartupFailureEvent): void {
   publishToWindows('lsp:startupFailure', event)
 }
+
+/** Logs a failure and marks the server unavailable for this worktree in every window. */
+export function announceStartupFailure(
+  context: Omit<LspStartupFailureEvent, 'reason' | 'failedAt'>,
+  failure: { reason: string; failedAt: number }
+): void {
+  console.warn(`[lsp:${context.languageId}] ${failure.reason}`)
+  publishStartupFailure({
+    worktreePath: context.worktreePath,
+    languageId: context.languageId,
+    reason: failure.reason,
+    failedAt: failure.failedAt,
+    connectionId: context.connectionId,
+    runtimeEnvironmentId: context.runtimeEnvironmentId
+  })
+}

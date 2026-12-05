@@ -7,14 +7,15 @@ import type { LspDocumentTracker } from './lsp-document-tracker'
 import { LspProcessSession } from './lsp-process-session'
 import { describeSessions, type LspServiceStats, type ManagedSession } from './lsp-session-types'
 import {
+  announceStartupFailure,
   assertLocalHost,
   publishDiagnostics,
-  publishStartupFailure,
   sessionKey,
   unsupportedHostReason,
   workspaceDataDirFor,
   type SessionKey
 } from './lsp-session-host'
+import { LspSessionRetirement } from './lsp-session-retirement'
 import { LspStartupFailureTracker, type LspStartupFailure } from './lsp-startup-failure'
 
 export { assertLocalHost, sessionKey, unsupportedHostReason, type SessionKey }
@@ -26,9 +27,9 @@ export class LspSessionPool {
   private readonly sessions = new Map<SessionKey, ManagedSession>()
   private readonly pendingSessions = new Map<SessionKey, Promise<ManagedSession>>()
   private readonly initializingSessions = new Set<LspProcessSession>()
-  private readonly disposingSessions = new Map<SessionKey, Promise<void>>()
   private readonly startupFailures = new LspStartupFailureTracker()
   private disposed = false
+  private readonly retirement = new LspSessionRetirement(this.startupFailures, () => this.disposed)
   private authorizeWorkspaceRoot: ((worktreePath: string) => Promise<void>) | null = null
 
   constructor(private readonly documents: LspDocumentTracker) {}
@@ -88,11 +89,16 @@ export class LspSessionPool {
     // Keep the server warm for quick tab switches, then tear down once no documents remain open.
     entry.idleTimer = setTimeout(() => {
       entry.idleTimer = null
-      if (entry.session.getOpenDocumentCount() > 0 || entry.activeRequests > 0) {
+      // A retired session's timer must not evict the replacement stored under its key.
+      if (
+        this.sessions.get(entry.key) !== entry ||
+        entry.session.getOpenDocumentCount() > 0 ||
+        entry.activeRequests > 0
+      ) {
         return
       }
       this.sessions.delete(entry.key)
-      void this.retireTracked(entry)
+      void this.retirement.track(entry)
     }, IDLE_SESSION_TTL_MS)
     entry.idleTimer.unref?.()
   }
@@ -118,12 +124,12 @@ export class LspSessionPool {
     this.cancelIdleDispose(entry)
     // A late failure from a retired session must not evict the replacement stored under its key.
     if (this.sessions.get(entry.key) !== entry) {
-      await this.retire(entry)
+      await this.retirement.retire(entry)
       return
     }
     this.sessions.delete(entry.key)
     this.clearTrackedDiagnostics(entry.key, entry.connectionId)
-    await this.retireTracked(entry)
+    await this.retirement.track(entry)
   }
 
   getStats(): LspServiceStats {
@@ -135,11 +141,10 @@ export class LspSessionPool {
     const sessions = Array.from(this.sessions.values())
     const initializing = Array.from(this.initializingSessions)
     const pending = Array.from(this.pendingSessions.values())
-    const disposing = Array.from(this.disposingSessions.values())
+    const disposing = this.retirement.drain()
     this.sessions.clear()
     this.initializingSessions.clear()
     this.pendingSessions.clear()
-    this.disposingSessions.clear()
     this.startupFailures.clearAll()
     this.documents.clear()
     await Promise.allSettled([
@@ -165,7 +170,7 @@ export class LspSessionPool {
     if (this.disposed) {
       throw new Error('LSP service is shutting down')
     }
-    const pendingDispose = this.disposingSessions.get(key)
+    const pendingDispose = this.retirement.pending(key)
     if (pendingDispose) {
       await pendingDispose
     }
@@ -196,7 +201,7 @@ export class LspSessionPool {
       }
     } catch (error) {
       this.sessions.delete(key)
-      await this.retireTracked(entry)
+      await this.retirement.track(entry)
       throw error
     }
     return entry
@@ -240,59 +245,22 @@ export class LspSessionPool {
       if (this.disposed) {
         throw new Error('LSP service is shutting down')
       }
-      this.startupFailures.clear(server.command, args.worktreePath)
+      this.startupFailures.clearAfterStart(server.command, args.worktreePath)
       return entry
     } catch (error) {
-      const blocked = await this.retire(entry)
+      const blocked = await this.retirement.retire(entry)
       if (this.disposed) {
         throw new Error('LSP service is shutting down')
       }
       const failure =
         blocked ?? (await this.startupFailures.recordFromError(server, args.worktreePath, error))
       if (!blocked) {
-        this.announceFailure(entry, failure)
+        announceStartupFailure(entry, failure)
       }
       throw new Error(failure.reason)
     } finally {
       this.initializingSessions.delete(entry.session)
     }
-  }
-
-  /** Registered before anything yields, so a replacement under the same key waits for the verdict. */
-  private retireTracked(entry: ManagedSession): Promise<void> {
-    const disposing = this.retire(entry)
-      .then(() => undefined)
-      .finally(() => {
-        if (this.disposingSessions.get(entry.key) === disposing) {
-          this.disposingSessions.delete(entry.key)
-        }
-      })
-    this.disposingSessions.set(entry.key, disposing)
-    return disposing
-  }
-
-  /** An unverified teardown blocks this server for the worktree until a retry, so no replacement
-   *  shares workspace data with a process that may have survived. */
-  private async retire(entry: ManagedSession): Promise<LspStartupFailure | null> {
-    const result = await entry.session.dispose().catch(() => 'unverified')
-    if (result !== 'unverified' || this.disposed) {
-      return null
-    }
-    const failure = this.startupFailures.recordUnverifiedTeardown(entry.server, entry.worktreePath)
-    this.announceFailure(entry, failure)
-    return failure
-  }
-
-  private announceFailure(entry: ManagedSession, failure: LspStartupFailure): void {
-    console.warn(`[lsp:${entry.languageId}] ${failure.reason}`)
-    publishStartupFailure({
-      worktreePath: entry.worktreePath,
-      languageId: entry.languageId,
-      reason: failure.reason,
-      failedAt: failure.failedAt,
-      connectionId: entry.connectionId,
-      runtimeEnvironmentId: entry.runtimeEnvironmentId
-    })
   }
 
   private async reopenTrackedDocuments(entry: ManagedSession): Promise<void> {

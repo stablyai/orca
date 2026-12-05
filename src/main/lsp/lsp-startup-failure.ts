@@ -228,6 +228,14 @@ export class LspStartupFailureTracker {
     return failure
   }
 
+  /** Another language on the same command must not lift an unverified-teardown block. */
+  clearAfterStart(command: string, worktreePath: string): void {
+    const entryKey = this.key(command, worktreePath)
+    if (this.failures.get(entryKey)?.expiresAt !== Number.POSITIVE_INFINITY) {
+      this.failures.delete(entryKey)
+    }
+  }
+
   clear(command: string, worktreePath: string): void {
     this.failures.delete(this.key(command, worktreePath))
   }
