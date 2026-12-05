@@ -15,17 +15,11 @@ export function useOptInOnlyExperimentRows(
   const live = getOptInOnlyExperimentVisibility(settings)
   const [seenOn, setSeenOn] = useState(live)
   // Why during render: settings can load after Settings mounts, and a later switch-on must latch too.
-  if (
-    (live.agentDashboard && !seenOn.agentDashboard) ||
-    (live.terminalAttention && !seenOn.terminalAttention)
-  ) {
+  if (live.agentDashboard && !seenOn.agentDashboard) {
     setSeenOn({
-      agentDashboard: seenOn.agentDashboard || live.agentDashboard,
-      terminalAttention: seenOn.terminalAttention || live.terminalAttention
+      agentDashboard: true
     })
   }
   const agentDashboard = hiddenExperimentalUnlocked || seenOn.agentDashboard || live.agentDashboard
-  const terminalAttention =
-    hiddenExperimentalUnlocked || seenOn.terminalAttention || live.terminalAttention
-  return useMemo(() => ({ agentDashboard, terminalAttention }), [agentDashboard, terminalAttention])
+  return useMemo(() => ({ agentDashboard }), [agentDashboard])
 }

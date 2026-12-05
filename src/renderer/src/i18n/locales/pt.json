@@ -6929,17 +6929,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "não lido",
-            "f10d307468": "conclusão",
-            "5f067ba0f9": "agente",
-            "7695fd30e9": "notificação",
-            "8facf10138": "sino",
-            "edc49480a1": "painel",
-            "268e99d957": "destaque",
-            "01567f19ca": "atenção",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Destaque persistente do painel para eventos de sino do terminal e conclusão de agente.",
-            "9e4ddf776d": "Atenção do terminal",
             "agentHibernation": {
               "agent": "agente",
               "agents": "agentes",
@@ -7430,9 +7419,6 @@
           "9f30095d49": "Permissões do Agente"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Mantém um destaque visível no nível do painel após eventos de sino do terminal ou conclusão de agente, até que você interaja com esse painel. Experimental enquanto ajustamos o sinal.",
-          "ec897e8d89": "Atenção do terminal",
-          "88b7613afb": "Destaque persistente do painel para eventos de sino do terminal e conclusão de agente.",
           "agentHibernation": {
             "copy": "Para terminais de agente em segundo plano ociosos após a janela de inatividade configurada e retoma as sessões suportadas quando você as reabre. O modo de suspensão do agente preserva as opções de inicialização de agentes iniciados pelo Orca. Agentes iniciados manualmente podem ser retomados com seus padrões atuais do Orca. Experimental enquanto ajustamos o modelo de segurança.",
             "description": "Para terminais de agente em segundo plano ociosos após a janela de inatividade configurada e retoma as sessões suportadas quando você as reabre.",

@@ -9379,9 +9379,6 @@
           "515baa0f5c": "Enregistrement de l'écran"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Maintient un surlignage au niveau du volet après une sonnerie de terminal ou la fin d'un agent, jusqu'à ce que vous interagissiez avec ce volet. Expérimental pendant que nous ajustons le signal.",
-          "ec897e8d89": "Attention du terminal",
-          "88b7613afb": "Surlignage persistant du volet pour les sonneries de terminal et les fins d'agents.",
           "agentHibernation": {
             "copy": "Arrête les terminaux d'agents en arrière-plan inactifs après la fenêtre d'inactivité configurée et reprend les sessions prises en charge quand vous les rouvrez. La mise en veille des agents conserve les options de lancement pour les agents démarrés par Orca. Les agents démarrés manuellement peuvent reprendre avec vos valeurs par défaut Orca actuelles. Expérimental pendant que nous ajustons le modèle de sécurité.",
             "description": "Arrête les terminaux d'agents en arrière-plan inactifs après la fenêtre d'inactivité configurée et reprend les sessions prises en charge quand vous les rouvrez.",
@@ -11568,17 +11565,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "expérimental",
-            "7b79081695": "non lu",
-            "f10d307468": "achèvement",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notification",
-            "8facf10138": "cloche",
-            "edc49480a1": "volet",
-            "268e99d957": "surlignage",
-            "01567f19ca": "attention",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Surlignage persistant du volet pour les sonneries de terminal et les fins d'agents.",
-            "9e4ddf776d": "Attention du terminal",
             "agentHibernation": {
               "agent": "agent",
               "agents": "agents",

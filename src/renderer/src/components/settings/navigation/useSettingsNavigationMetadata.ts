@@ -79,7 +79,6 @@ export function buildSettingsNavigationMetadata(
     floatingWorkspaceShortcutsActive = false,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
-    showTerminalAttentionExperiment = false,
     isLinearConnected = false,
     accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
@@ -104,7 +103,6 @@ export function buildSettingsNavigationMetadata(
     floatingWorkspaceShortcutsActive?: boolean
     isDev?: boolean
     showAgentDashboardExperiment?: boolean
-    showTerminalAttentionExperiment?: boolean
     isLinearConnected?: boolean
     accountSelfDeleteAvailable?: boolean
     mcpServersAvailable?: boolean
@@ -145,8 +143,7 @@ export function buildSettingsNavigationMetadata(
     floatingWorkspaceShortcutsActive,
     isDev,
     optInOnlyExperiments: {
-      agentDashboard: showAgentDashboardExperiment,
-      terminalAttention: showTerminalAttentionExperiment
+      agentDashboard: showAgentDashboardExperiment
     },
     isLinearConnected,
     accountSelfDeleteAvailable,
@@ -263,7 +260,6 @@ export function useSettingsNavigationMetadata(
               floatingWorkspaceShortcutsActive,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              showTerminalAttentionExperiment: optInOnlyExperiments.terminalAttention,
               isLinearConnected,
               accountSelfDeleteAvailable,
               mcpServersAvailable,
@@ -295,7 +291,6 @@ export function useSettingsNavigationMetadata(
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       optInOnlyExperiments.agentDashboard,
-      optInOnlyExperiments.terminalAttention,
       isLinearConnected,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
