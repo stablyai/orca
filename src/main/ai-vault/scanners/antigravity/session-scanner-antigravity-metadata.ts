@@ -116,7 +116,7 @@ function workspaceUriPath(uri: unknown): string | undefined {
 }
 
 /** A launcher that ran from its own scratch dir records that dir beside the folders it was given. */
-const SCRATCH_DIR_RE = /[\\/](?:tmp|temp)[\\/]/i
+const SCRATCH_DIR_RE = /[\\/](?:tmp|temp)(?=[\\/]|$)/i
 
 function isScratchOrHomePath(path: string): boolean {
   const normalized = normalizeRuntimePathForComparison(path)

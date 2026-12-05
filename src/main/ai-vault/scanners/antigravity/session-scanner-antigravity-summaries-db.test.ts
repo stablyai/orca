@@ -152,18 +152,30 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
       {
         conversation_id: 'two-projects',
         workspace_uris: JSON.stringify([uri(project), uri(second)])
+      },
+      {
+        conversation_id: 'temp-folder-last-segment',
+        workspace_uris: JSON.stringify([uri(join(homedir(), 'temp')), uri(project)])
+      },
+      {
+        conversation_id: 'template-is-not-temp',
+        workspace_uris: JSON.stringify([uri(join(homedir(), 'template')), uri(project)])
       }
     ])
 
     const resolved = await readLocalAntigravitySummaryWorkspaces(dbPath, [
       'bridge-first',
       'home-first',
-      'two-projects'
+      'two-projects',
+      'temp-folder-last-segment',
+      'template-is-not-temp'
     ])
 
     expect(resolved?.get('bridge-first')).toBe(project)
     expect(resolved?.get('home-first')).toBe(project)
     expect(resolved?.get('two-projects')).toBe(project)
+    expect(resolved?.get('temp-folder-last-segment')).toBe(project)
+    expect(resolved?.get('template-is-not-temp')).toBe(join(homedir(), 'template'))
   })
 
   it('prefers history.jsonl, skips DB when resolved, and preserves sessions on fallback failures', async () => {
