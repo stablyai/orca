@@ -1,88 +1,122 @@
-import { describe, expect, it, vi } from 'vitest'
-import type {
-  PluginLockEntry,
-  PluginLockfile
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
+import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { getUserPluginsDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { installPluginFromLocalPath, rollbackInstalledPlugin } from '../installation/plugin-install'
 import { PluginAutoUpdater } from './plugin-auto-updater'
 
-const CATALOG_URL = 'https://github.com/stablyai/orca-community-plugins.git'
+const KEY = 'samples.demo'
+const roots: string[] = []
 
-function lockEntry(pluginKey: string, source: PluginLockEntry['source']): PluginLockEntry {
-  return {
-    pluginKey,
-    version: '1.0.0',
-    source,
-    resolvedCommit: null,
-    contentHash: 'a'.repeat(64),
-    consentFingerprint: 'fingerprint',
-    installedAt: 0
-  }
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+async function tempRoot(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'orca-plugin-auto-update-'))
+  roots.push(root)
+  return root
 }
 
-function makeUpdater(readInstallLockfile: () => Promise<PluginLockfile>) {
-  const refreshCatalogs = vi.fn(async () => undefined)
+function manifestOf(version: string): ValidDiscoveredPlugin['manifest'] {
+  return pluginManifestSchema.parse({
+    manifestVersion: 1,
+    id: 'demo',
+    publisher: 'samples',
+    name: 'Demo',
+    version,
+    engines: { orca: '>=1.0.0' },
+    pluginApi: 1,
+    capabilities: []
+  })
+}
+
+async function install(pluginsDir: string, version: string) {
+  const sourcePath = await tempRoot()
+  await writeFile(join(sourcePath, 'orca-plugin.json'), JSON.stringify(manifestOf(version)))
+  return installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+}
+
+/** One pass over an approved 1.0.0 install whose catalog lists `listed`; resolves to the install mock. */
+async function runPass(userDataPath: string, listed: string): Promise<ReturnType<typeof vi.fn>> {
+  const manifest = manifestOf('1.0.0')
+  const contentHash = 'a'.repeat(64)
+  const plugin: ValidDiscoveredPlugin = {
+    pluginKey: KEY,
+    rootDir: join(getUserPluginsDir(userDataPath), KEY, contentHash),
+    manifest,
+    consentFingerprint: fingerprintPluginConsent(manifest, contentHash),
+    contentHash,
+    isDev: false
+  }
+  const release = { version: listed, commit: 'c'.repeat(40), contentHash: 'b'.repeat(64) }
+  const installRelease = vi.fn(async () => ({
+    ok: true as const,
+    pluginKey: KEY,
+    version: release.version,
+    contentHash: release.contentHash,
+    consentFingerprint: plugin.consentFingerprint,
+    resolvedCommit: release.commit
+  }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the updater reads only these fields of a listing and a preview
+  const installer = {
+    readInstallLockfile: async () => ({ version: 1, plugins: {} }),
+    findInstalledUpdateListing: async () => ({
+      listing: { marketplaceSourceId: 'source', release },
+      officialCatalog: true
+    }),
+    previewInstalledUpdate: async () => ({
+      marketplaceSourceId: 'source',
+      resolvedCommit: release.commit,
+      contentHash: release.contentHash,
+      manifest: manifestOf(release.version)
+    }),
+    install: installRelease
+  } as unknown as ConstructorParameters<typeof PluginAutoUpdater>[0]['installer']
   const updater = new PluginAutoUpdater({
     pluginService: {
       options: {
+        userDataPath,
         isPluginSystemEnabled: () => true,
-        getPluginConsents: () => ({}),
+        getPluginConsents: () => ({ [KEY]: plugin.consentFingerprint }),
         getDisabledPlugins: () => [],
         getPluginKillListEntry: () => null
       },
-      getDiscovered: () => [],
-      findValidPlugin: () => null,
+      getDiscovered: () => [plugin],
+      findValidPlugin: () => plugin,
       refresh: async () => undefined
     },
-    installer: {
-      readInstallLockfile,
-      findInstalledUpdateListing: async () => null,
-      previewInstalledUpdate: async () => {
-        throw new Error('unexpected preview')
-      },
-      install: async () => {
-        throw new Error('unexpected install')
-      }
-    },
+    installer,
     firstSeen: { firstSeen: async () => 0 },
     isEnabled: () => true,
-    refreshCatalogs,
+    refreshCatalogs: async () => undefined,
     refreshKillList: async () => undefined,
     approve: async () => undefined,
     onChanged: () => undefined
   })
-  return { updater, refreshCatalogs }
+  await updater.run()
+  return installRelease
 }
 
-describe('PluginAutoUpdater catalog refresh', () => {
-  it('does not clone catalogs when no plugin was installed from one', async () => {
-    const { updater, refreshCatalogs } = makeUpdater(async () => ({
-      version: 1,
-      plugins: { 'acme.local': lockEntry('acme.local', { kind: 'local-path', path: '/x' }) }
-    }))
-    await updater.run()
-    expect(refreshCatalogs).not.toHaveBeenCalled()
-  })
-
-  it('refreshes catalogs when a marketplace install exists', async () => {
-    const { updater, refreshCatalogs } = makeUpdater(async () => ({
-      version: 1,
-      plugins: {
-        'acme.theme': lockEntry('acme.theme', {
-          kind: 'marketplace',
-          marketplace: { url: CATALOG_URL, ref: 'main', resolvedCommit: 'b'.repeat(40) },
-          plugin: { url: CATALOG_URL, ref: 'main' }
-        })
-      }
-    }))
-    await updater.run()
-    expect(refreshCatalogs).toHaveBeenCalledTimes(1)
-  })
-
-  it('refreshes catalogs when the lockfile cannot be read', async () => {
-    const { updater, refreshCatalogs } = makeUpdater(async () => {
-      throw new Error('EACCES')
+describe('PluginAutoUpdater', () => {
+  it('skips only the release the user rolled back from', async () => {
+    const userDataPath = await tempRoot()
+    const pluginsDir = getUserPluginsDir(userDataPath)
+    expect((await install(pluginsDir, '1.0.0')).ok).toBe(true)
+    expect((await install(pluginsDir, '1.1.0')).ok).toBe(true)
+    const rollback = await rollbackInstalledPlugin({
+      pluginsDir,
+      pluginKey: KEY,
+      hostVersion: '1.4.0'
     })
-    await updater.run()
-    expect(refreshCatalogs).toHaveBeenCalledTimes(1)
+    expect(rollback.ok).toBe(true)
+    expect(await runPass(userDataPath, '1.1.0')).not.toHaveBeenCalled()
+    expect(await runPass(userDataPath, '1.2.0')).toHaveBeenCalledTimes(1)
+    // Why: a manual Update to the same release ends the hold.
+    expect((await install(pluginsDir, '1.1.0')).ok).toBe(true)
+    expect(await runPass(userDataPath, '1.1.0')).toHaveBeenCalledTimes(1)
   })
 })

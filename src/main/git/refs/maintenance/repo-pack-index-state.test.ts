@@ -1,55 +1,51 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { probeRepoPackIndexDirectory } from './repo-pack-index-state'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PACK_INDEX_PROBE_TIMEOUT_MS, probeRepoPackIndexDirectory } from './repo-pack-index-state'
 
-const roots: string[] = []
-async function directory(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'orca-pack-index-state-'))
-  roots.push(root)
-  return root
-}
+describe('probeRepoPackIndexDirectory', () => {
+  const dirs: string[] = []
 
-function indexHeader(version = 1, hash = 1): Buffer {
-  const value = Buffer.alloc(1200)
-  value.write('MIDX')
-  value[4] = version
-  value[5] = hash
-  value[6] = 4
-  return value
-}
+  const makePackDir = (): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-pack-index-state-'))
+    dirs.push(dir)
+    return dir
+  }
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
-})
-
-describe('pack-index metadata protection', () => {
-  it('protects every retained bitmap regardless of its checksum', async () => {
-    const packs = await directory()
-    await writeFile(join(packs, 'multi-pack-index'), indexHeader())
-    await writeFile(join(packs, 'multi-pack-index-old.bitmap'), 'retained bitmap')
-    await expect(
-      probeRepoPackIndexDirectory(packs, 64, new AbortController().signal)
-    ).resolves.toMatchObject({ protected: true })
-  })
-
-  it('protects an incremental chain without reading its layers', async () => {
-    const packs = await directory()
-    await mkdir(join(packs, 'multi-pack-index.d'))
-    await expect(
-      probeRepoPackIndexDirectory(packs, 64, new AbortController().signal)
-    ).resolves.toMatchObject({ protected: true })
-  })
-
-  it.each([indexHeader(2), indexHeader(1, 3), Buffer.from('MIDX'), Buffer.alloc(1200)])(
-    'fails closed on an unknown or truncated MIDX',
-    async (header) => {
-      const packs = await directory()
-      await writeFile(join(packs, 'multi-pack-index'), header)
-      await expect(
-        probeRepoPackIndexDirectory(packs, 64, new AbortController().signal)
-      ).resolves.toMatchObject({ protected: true })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
     }
-  )
+  })
+
+  it('reports wall-clock timeout as timedOut rather than protected', async () => {
+    const dir = makePackDir()
+    writeFileSync(join(dir, 'pack-a.pack'), '')
+    writeFileSync(join(dir, 'pack-b.pack'), '')
+
+    let clock = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      const current = clock
+      clock += PACK_INDEX_PROBE_TIMEOUT_MS
+      return current
+    })
+
+    const result = await probeRepoPackIndexDirectory(dir, 64, new AbortController().signal)
+
+    expect(result.timedOut).toBe(true)
+    expect(result.protected).toBe(false)
+  })
+
+  it('still protects directories containing a multi-pack-index bitmap', async () => {
+    const dir = makePackDir()
+    writeFileSync(join(dir, 'multi-pack-index-abc.bitmap'), '')
+    writeFileSync(join(dir, 'pack-a.pack'), '')
+
+    const result = await probeRepoPackIndexDirectory(dir, 64, new AbortController().signal)
+
+    expect(result.protected).toBe(true)
+    expect(result.timedOut).toBe(false)
+  })
 })

@@ -26,6 +26,30 @@ export function createNativeChatReplyRevealTracker(): NativeChatReplyRevealTrack
   }
 }
 
+/** A tracker held for one transcript scope, replaced when a reused surface shows another one. */
+export type ScopedNativeChatReplyRevealTracker = {
+  scopeKey: string
+  tracker: NativeChatReplyRevealTracker
+}
+
+export function createScopedNativeChatReplyRevealTracker(
+  scopeKey: string
+): ScopedNativeChatReplyRevealTracker {
+  return { scopeKey, tracker: createNativeChatReplyRevealTracker() }
+}
+
+/** Starts fresh when the scope changes, so another transcript's rows cannot begin this one's tail. */
+export function nativeChatReplyRevealTrackerFor(
+  held: ScopedNativeChatReplyRevealTracker,
+  scopeKey: string
+): NativeChatReplyRevealTracker {
+  if (held.scopeKey !== scopeKey) {
+    held.scopeKey = scopeKey
+    held.tracker = createNativeChatReplyRevealTracker()
+  }
+  return held.tracker
+}
+
 /** Update once per row/message change during render so first paint sees correct reveal state; idempotent. */
 export function trackNativeChatReplyRows(
   state: NativeChatReplyRevealTracker,
@@ -60,4 +84,19 @@ export function trackNativeChatReplyRows(
     state.loadedMessageIds = loadedMessageIds
   }
   return state.reveals
+}
+
+/** Keeps only `key`'s reveal, for an owner that draws one block at a time, so blocks it has moved
+ *  past are released. */
+export function keepOnlyNativeChatReveal(
+  reveals: NativeChatReplyReveals,
+  key: string | undefined
+): NativeChatReplyReveals {
+  for (const held of [...reveals.begun, ...reveals.drawn.keys()]) {
+    if (held !== key) {
+      reveals.begun.delete(held)
+      reveals.drawn.delete(held)
+    }
+  }
+  return reveals
 }

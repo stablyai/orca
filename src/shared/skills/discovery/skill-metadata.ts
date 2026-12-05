@@ -1,14 +1,15 @@
+import { ownRetainedString } from '../../text/own-retained-string'
 import type { SkillFrontmatterSummary } from './skills'
 
 type FrontmatterValue = string | string[]
 
 function stripQuotePair(value: string): string {
   const trimmed = value.trim()
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1)
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replace(/\\(["\\])/g, '$1')
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'")
   }
   return trimmed
 }
@@ -60,8 +61,22 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
       continue
     }
 
-    data[key] = stripQuotePair(value)
+    const isPlainScalar = !/^["']/.test(value)
+    const folded = [value]
     index += 1
+    // YAML folds a scalar's more-indented continuation lines into one space-joined value;
+    // a plain scalar ends at an inline ' #' comment.
+    while (index < lines.length && /^\s+[^\s#]/.test(lines[index])) {
+      const continuation = lines[index].trim()
+      index += 1
+      const commentStart = isPlainScalar ? continuation.search(/\s#/) : -1
+      if (commentStart !== -1) {
+        folded.push(continuation.slice(0, commentStart))
+        break
+      }
+      folded.push(continuation)
+    }
+    data[key] = stripQuotePair(folded.join(' '))
   }
   return data
 }
@@ -103,9 +118,10 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
     typeof descriptionValue === 'string' && descriptionValue.trim()
       ? descriptionValue.trim()
       : firstParagraph(body)
+  // Cached summaries must not pin the decoded SKILL.md they were sliced from.
   return {
-    name: name || null,
-    description: description || null
+    name: name ? ownRetainedString(name) : null,
+    description: description ? ownRetainedString(description) : null
   }
 }
 
@@ -123,6 +139,6 @@ export function declaredSkillMetadata(
     name.trim() &&
     typeof description === 'string' &&
     description.trim()
-    ? { name: name.trim(), description: description.trim() }
+    ? { name: ownRetainedString(name.trim()), description: ownRetainedString(description.trim()) }
     : null
 }

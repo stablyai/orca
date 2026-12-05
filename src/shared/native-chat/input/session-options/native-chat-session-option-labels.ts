@@ -14,6 +14,7 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   thinking: 'Thinking',
   standard: 'Standard',
   none: 'None',
+  off: 'Off',
   minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
@@ -26,10 +27,14 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   mediumShort: 'Med',
   xhighShort: 'XHigh',
   fast: 'Fast',
+  noEffortLevels: 'No effort levels',
+  notSet: 'Not set',
   toggleOption: 'Toggle {{value0}}',
   chooseInAgentPicker: 'Choose in agent picker…',
   setWhenSessionStarts: 'Set when the session starts.',
   availableAfterSessionStarts: 'Available after the session starts.',
+  modelsLoading: 'Loading models…',
+  signInForModels: 'Sign in to see the models you can use.',
   sessionOptions: 'Session options'
 } as const
 
@@ -47,6 +52,7 @@ export const sayNativeChatSessionOptionEnglish: NativeChatSessionOptionSay = (id
 
 const LEVEL_IDS = {
   none: 'none',
+  off: 'off',
   minimal: 'minimal',
   low: 'low',
   medium: 'medium',
@@ -152,6 +158,10 @@ export function nativeChatSessionOptionDisabledReason(
       return say('setWhenSessionStarts')
     case 'available-after-session-start':
       return say('availableAfterSessionStarts')
+    case 'models-loading':
+      return say('modelsLoading')
+    case 'sign-in-for-models':
+      return say('signInForModels')
     case undefined:
       return null
   }

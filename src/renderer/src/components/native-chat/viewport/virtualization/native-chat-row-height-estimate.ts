@@ -10,6 +10,7 @@ import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
   nativeChatUserMessageFolds
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
+import { shownRowCount } from '../../../../../../shared/list-overflow'
 
 export type NativeChatRowContentMetrics = {
   role: NativeChatMessage['role']
@@ -95,31 +96,39 @@ export function estimateNativeChatTextLines(
 
 const metricsCache = new WeakMap<
   NativeChatMessage,
-  { charsPerLine: number; lineHeightPx: number; metrics: NativeChatRowContentMetrics }
+  {
+    charsPerLine: number
+    maxLines: number
+    truncated: boolean
+    metrics: NativeChatRowContentMetrics
+  }
 >()
 
-/** Cache per message identity so streaming rederives metrics only for changed rows. */
+/** Cache per message identity so streaming and line-height changes reuse wrapped line counts. */
 export function nativeChatRowContentMetrics(
   message: NativeChatMessage,
   typography = DEFAULT_ROW_TYPOGRAPHY
 ): NativeChatRowContentMetrics {
+  const maxLines = Math.ceil(ROW_MAX_PX / typography.lineHeightPx)
   const cached = metricsCache.get(message)
   if (
     cached?.charsPerLine === typography.charsPerLine &&
-    cached.lineHeightPx === typography.lineHeightPx
+    (!cached.truncated || cached.maxLines === maxLines || cached.metrics.textLines >= maxLines)
   ) {
     return cached.metrics
   }
   const content = deriveNativeChatRowContent(withoutSentImagePromptMarkers(message))
-  const maxLines = Math.ceil(ROW_MAX_PX / typography.lineHeightPx)
-  const markdown = nativeChatProseToMarkdown(
-    content.prose,
-    Math.max(601, Math.ceil(maxLines * Math.max(1, typography.charsPerLine)))
-  )
+  const scanLimit = Math.ceil(maxLines * Math.max(1, typography.charsPerLine))
+  const charBudget = Math.max(601, scanLimit)
+  const markdown = nativeChatProseToMarkdown(content.prose, charBudget)
+  const textLines = estimateNativeChatTextLines(markdown, typography.charsPerLine, maxLines)
+  // Surrogate-safe slicing can stop 1 code unit shy of charBudget; any limit hit means more text may follow.
+  const truncated =
+    textLines >= maxLines || markdown.length >= scanLimit || markdown.length >= charBudget - 1
   const metrics: NativeChatRowContentMetrics = {
     role: message.role,
     compactAgentMessage: agentMessageIsCompact(message),
-    textLines: estimateNativeChatTextLines(markdown, typography.charsPerLine, maxLines),
+    textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
@@ -127,7 +136,8 @@ export function nativeChatRowContentMetrics(
   }
   metricsCache.set(message, {
     charsPerLine: typography.charsPerLine,
-    lineHeightPx: typography.lineHeightPx,
+    maxLines,
+    truncated,
     metrics
   })
   return metrics
@@ -203,15 +213,9 @@ export function estimateNativeChatRowHeight(
     partCount += 1
   }
   if (chrome.hasTurnDiff) {
-    height +=
-      TURN_DIFF_PX *
-      scale *
-      (1 +
-        Math.min(chrome.turnDiffFileCount ?? 0, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT) +
-        (chrome.turnDiffFileCount !== undefined &&
-        chrome.turnDiffFileCount > NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
-          ? 1
-          : 0))
+    const files = chrome.turnDiffFileCount ?? 0
+    const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
+    height += TURN_DIFF_PX * scale * (1 + shownFiles + (shownFiles < files ? 1 : 0))
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

@@ -15,18 +15,24 @@ import {
   retireRuntimeBrowserClientPage
 } from '../../runtime/browser/client-pages/browser-client-page-close'
 import {
+  canPlacePairedPage,
   createBrowserClientPage,
   createBrowserPageOnPairedHost,
   DEFAULT_BROWSER_PROFILE_ID,
-  hasPairedPageHost,
-  openBrowserUrlOnClient
+  hasPairedPageHost
 } from '../../runtime/browser/client-pages/browser-client-page-opening'
 import {
+  openBrowserUrlOnClient,
   opensOnPairedDesktop,
   pairedDesktopTabMismatch
 } from '../../runtime/browser/client-pages/server-agent-tab-placement'
 import { hiddenEngineTabRefusal } from './orcad-hidden-engine-refusal'
 import { cloneBrowserClientPage } from '../../runtime/browser/client-pages/browser-client-page-clone'
+import {
+  orcadBrowserProfileId,
+  orcadProfileLabel,
+  resolveTargetClientPage
+} from './orcad-client-page-profiles'
 import {
   BrowserClientPageQueries,
   yieldClientPageSelection,
@@ -77,6 +83,11 @@ export function orcadClientPageCommand(
       orcadProfileLabel,
       engineAvailable() ? engineTabs(forward) : null
     )
+  if (name === 'browserOwnListTabs') {
+    // A teammate's own list never reaches the engine.
+    return (...args: Parameters<RuntimeBrowserCommands['browserOwnListTabs']>) =>
+      logicalTabs().browserOwnListTabs(args[0])
+  }
   if (name === 'browserOpenUrlOnClient') {
     return (...args: Parameters<RuntimeBrowserCommands['browserOpenUrlOnClient']>) =>
       openBrowserUrlOnClient(host, args[0], args[1]?.signal)
@@ -95,7 +106,19 @@ export function orcadClientPageCommand(
       }
       return engineAvailable()
         ? forward(args)
-        : closeBrowserPageWithoutEngine(host, params, browserUnavailableError)
+        : closeBrowserPageWithoutEngine(
+            host,
+            params,
+            canPlacePairedPage(host)
+              ? () =>
+                  params.page
+                    ? new BrowserError(
+                        'browser_tab_not_found',
+                        `Browser page ${params.page} was not found`
+                      )
+                    : new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
+              : browserUnavailableError
+          )
     }
   }
   if (name === 'browserTabAnnotations') {
@@ -125,23 +148,9 @@ export function orcadClientPageCommand(
   if (name === 'browserTabProfileClone') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabProfileClone']>) => {
       const params = args[0]
-      const pages = host.getRuntimeBrowserPageRegistry()
-      const workspaceId = params.worktree
-        ? (await host.resolveBrowserWorkspace(params.worktree)).id
-        : undefined
-      const source = params.page
-        ? pages.getPage(params.page)
-        : workspaceId !== undefined
-          ? pages.listPages(workspaceId).find((page) => page.active)
-          : undefined
+      const source = await resolveTargetClientPage(host, params)
       if (!source) {
         return forward(args)
-      }
-      if (workspaceId !== undefined && source.workspaceId !== workspaceId) {
-        throw new BrowserError(
-          'browser_tab_not_found',
-          `Browser page ${source.browserPageId} was not found in this worktree`
-        )
       }
       const profile = orcadProfileLabel(orcadBrowserProfileId(params.profileId))
       const created = await cloneBrowserClientPage(host, source, profile.id)
@@ -153,11 +162,26 @@ export function orcadClientPageCommand(
       }
     }
   }
+  if (name === 'browserTabSetProfile') {
+    return async (...args: Parameters<RuntimeBrowserCommands['browserTabSetProfile']>) => {
+      const page = await resolveTargetClientPage(host, args[0])
+      if (!page) {
+        return forward(args)
+      }
+      // Desktop pages here are always on the default profile, so the only valid switch is a no-op.
+      const profile = orcadProfileLabel(orcadBrowserProfileId(args[0].profileId))
+      return {
+        browserPageId: page.browserPageId,
+        profileId: profile.id,
+        profileLabel: profile.label
+      }
+    }
+  }
   const query = LOGICAL_TAB_QUERIES.find((candidate) => candidate === name)
   if (query) {
     return (...args: unknown[]) => {
-      const hasClientPages = host.getRuntimeBrowserPageRegistry().listPages().length > 0
-      if (!hasClientPages && (engineAvailable() || !hasPairedPageHost(host))) {
+      const hasClientPages = host.getRuntimeBrowserPageRegistry().everyPage().length > 0
+      if (!hasClientPages && (engineAvailable() || !canPlacePairedPage(host))) {
         return forward(args)
       }
       return callTabQuery(logicalTabs(), query, args)
@@ -191,7 +215,7 @@ function createTab(
     if (
       hasEngine &&
       browserTabCreateClientPageStartsActive(params?.activate) &&
-      host.getRuntimeBrowserPageRegistry().listPages().length > 0
+      host.getRuntimeBrowserPageRegistry().pagesOf().length > 0
     ) {
       await yieldClientPageSelection(host, params?.worktree)
     }
@@ -288,21 +312,6 @@ function callTabQuery(
         index: typeof params.index === 'number' ? params.index : undefined,
         focus: typeof params.focus === 'boolean' ? params.focus : undefined
       })
-  }
-}
-
-// orcad lacks a registry to describe non-default profiles to the desktop.
-function orcadBrowserProfileId(profileId: string | undefined): string {
-  if (profileId !== undefined && profileId !== DEFAULT_BROWSER_PROFILE_ID) {
-    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
-  }
-  return DEFAULT_BROWSER_PROFILE_ID
-}
-
-function orcadProfileLabel(browserProfileId: string): { id: string; label: string } {
-  return {
-    id: browserProfileId,
-    label: browserProfileId === DEFAULT_BROWSER_PROFILE_ID ? 'Default' : browserProfileId
   }
 }
 

@@ -1,7 +1,5 @@
 import { normalizeHostTurnRevision } from '../../../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
-import { readAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import { trackEmptyPaneKeyHook } from './server-transport-rules'
-import { normalizeAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import { restoreShedStatusFields } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import {
   MAX_PANE_KEY_LEN,
@@ -24,6 +22,7 @@ import {
 import { isValidPiProviderSessionOnly } from './server-status-identity'
 import {
   normalizeRemoteEnvelopeFields,
+  resolveStatedPayload,
   type RemoteAgentStatusEnvelope
 } from './server-remote-envelope-normalization'
 import { AgentHookServerIngestStructuredChildren } from './server-ingest-structured-children'
@@ -100,23 +99,22 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       return
     }
     let tabId = paneKey !== physicalPaneKey ? parsedPaneKey.tabId : reportedTabId
+    const fields = normalizeRemoteEnvelopeFields(envelope)
+    const { hostTurnEnd, claudeSettledRequests, ...envelopeFields } = fields
     const {
       hookEventName,
       source,
       providerPromptId,
-      grokPromptBoundary,
       opensTurn,
-      hostTurnEnd,
       compactTrigger,
-      worktreeId,
-      promptInteractionKey,
-      toolUseId,
-      claudeSettledRequests,
-      toolAgentId,
-      teammateName,
-      toolAgentType,
-      providerSession
-    } = normalizeRemoteEnvelopeFields(envelope)
+      worktreeId: reportedWorktreeId,
+      providerSession,
+      agentPresence
+    } = envelopeFields
+    const worktreeId = this.filedHookWorkspace(paneKey, reportedWorktreeId, trimmedConnectionId)
+    if (worktreeId === null) {
+      return
+    }
     if (envelope.statusUnavailable === true && envelope.payload === null) {
       const previous = this.state.lastStatusByPaneKey.get(paneKey)
       if (
@@ -136,7 +134,8 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     if (age !== undefined && (typeof age !== 'number' || !Number.isSafeInteger(age) || age < 0)) {
       return
     }
-    const validatedPayload = normalizeAgentStatusPayload(envelope.payload)
+    const shownRow = this.state.lastStatusByPaneKey.get(paneKey)
+    const validatedPayload = resolveStatedPayload(envelope, fields, shownRow, trimmedConnectionId)
     if (!validatedPayload) {
       return
     }
@@ -147,15 +146,17 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     ) {
       return
     }
-    // Restore shed fields only against a matching digest and turn.
+    // Later restatements are matched on worktree and session, so one that omits either must not clear it.
+    const restatedRow = envelope.restatesClientRow === true ? shownRow : undefined
+    // Restore shed fields only against a matching digest and turn; a restated row supplies that turn.
     let normalizedPayload = restoreShedStatusFields(
       validatedPayload,
       envelope.shedFields,
-      this.state.lastStatusByPaneKey.get(paneKey)?.payload
+      shownRow?.payload
     )
     if (
       envelope.providerSessionOnly === true &&
-      !readAgentProcessPresence(envelope.agentPresence)?.ended &&
+      !agentPresence?.ended &&
       !isValidPiProviderSessionOnly(providerSession, normalizedPayload.agentType)
     ) {
       return
@@ -164,6 +165,17 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     const effectiveSource =
       source ??
       (envelope.source === undefined && validatedPayload.agentType === 'omp' ? 'omp' : undefined)
+    const remoteRootProof = this.relaySessions.rootProof(
+      trimmedConnectionId,
+      physicalPaneKey,
+      envelope.agentPresence
+    )
+    const retainedLaunchTokenHash = envelope.launchToken?.trim()
+      ? undefined
+      : this.retainedOwnerLaunchTokenHash(paneKey, {
+          worktreeId,
+          connectionId: trimmedConnectionId
+        })
     const statusDisposition = this.getAgentStatusDisposition(paneKey, {
       source: effectiveSource,
       rawSource: envelope.source,
@@ -172,12 +184,9 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       hasExplicitPrompt: envelope.hasExplicitPrompt === true,
       opensTurn,
       launchToken: envelope.launchToken,
-      retainedLaunchTokenHash: envelope.launchToken?.trim()
-        ? undefined
-        : this.retainedOwnerLaunchTokenHash(paneKey, {
-            worktreeId,
-            connectionId: trimmedConnectionId
-          })
+      // Relays strip unproven processes, so a missing process is not proof the host is rootless.
+      processRooted: remoteRootProof.rooted === true,
+      retainedLaunchTokenHash
     })
     if (statusDisposition === 'suppress') {
       return
@@ -252,9 +261,11 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       expectedEnv: this.env
     })
     const event: IncomingAgentHookEvent = {
+      ...envelopeFields,
+      ...hostTurnEnd,
+      ...remoteRootProof,
+      ...(claudeSettledRequests ? { claudeSettledRequests } : {}),
       paneKey,
-      agentPresence: readAgentProcessPresence(envelope.agentPresence),
-      ...this.relaySessions.rootProof(trimmedConnectionId, physicalPaneKey, envelope.agentPresence),
       source: effectiveSource,
       ...(restartedAuthority?.authorityRestartId
         ? { authorityRestartId: restartedAuthority.authorityRestartId }
@@ -262,24 +273,12 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
       launchToken: statusDisposition === 'restart' ? undefined : envelope.launchToken,
       tabId,
-      worktreeId,
+      worktreeId: worktreeId ?? restatedRow?.worktreeId,
       connectionId: trimmedConnectionId,
       hasExplicitPrompt: envelope.hasExplicitPrompt === true ? true : undefined,
-      promptInteractionKey,
-      hookEventName,
-      providerPromptId,
-      grokPromptBoundary,
-      opensTurn,
-      compactTrigger,
-      toolUseId,
-      ...(claudeSettledRequests ? { claudeSettledRequests } : {}),
-      toolAgentId,
-      teammateName,
-      toolAgentType,
-      providerSession,
+      providerSession: providerSession ?? restatedRow?.providerSession,
       providerSessionOnly: envelope.providerSessionOnly === true ? true : undefined,
       isReplay: envelope.isReplay === true ? true : undefined,
-      ...hostTurnEnd,
       claudeRunningNonAgentTask:
         typeof envelope.claudeRunningNonAgentTask === 'boolean'
           ? envelope.claudeRunningNonAgentTask
@@ -292,17 +291,19 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       payload: normalizedPayload
     }
     this.recordCurrentAuthorityObservation(event)
+    const tasks = this.state.claudeRunningNonAgentTasksByPaneKey
     this.applyNormalizedStatus(
       event,
-      applyClaudeBackgroundWork
-        ? () => {
-            if (envelope.claudeRunningNonAgentTask) {
-              this.state.claudeRunningNonAgentTaskPaneKeys.add(paneKey)
-            } else {
-              this.state.claudeRunningNonAgentTaskPaneKeys.delete(paneKey)
-            }
+      () => {
+        if (applyClaudeBackgroundWork) {
+          if (envelope.claudeRunningNonAgentTask) {
+            tasks.set(paneKey, [])
+          } else {
+            tasks.delete(paneKey)
           }
-        : undefined,
+        }
+        this.observeRemoteModelWaitHook(event)
+      },
       'hook',
       typeof age === 'number' ? Math.max(0, Date.now() - age) : undefined
     )

@@ -1,35 +1,31 @@
-// The bot panel's head: the bot's name and "agent · computer", the filter (on Items) and the gear for
-// settings, then the tabs with Items' Needs you count; and the Items filter sheet.
-import { Text, View } from 'react-native'
-import { ListFilter, Settings } from 'lucide-react-native'
-import {
-  botItemFilterChat,
-  type BotItemChatChoice,
-  type BotItemFilter
-} from '../../../src/shared/bots/bot-item-groups'
+// The Items page's bar: Back (Close, docked), the bot's name and "agent · computer", the Needs you only
+// toggle (on Items) and the gear for settings, then the tabs with Items' Needs you count.
+import { ChevronLeft, ListFilter, Settings, X } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { MobileBotItemStatusIcon } from './items/MobileBotItemStatusIcon'
+import { triggerSelection } from '../platform/haptics/haptics'
+import { layout, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 
 export type PanelTab = 'items' | 'chats' | 'files'
 
 export function MobileBotPanelHeader(props: {
   name: string
   sub: string
+  docked: boolean
+  onBack: () => void
   tab: PanelTab
   onTab: (tab: PanelTab) => void
   needsYou: number
-  filterActive: boolean
-  onFilter: () => void
+  /** Items show only what needs you. */
+  needsYouOnly: boolean
+  onNeedsYouOnly: () => void
   onSettings: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { needsYou } = props
   const segments = [
@@ -41,12 +37,7 @@ export function MobileBotPanelHeader(props: {
             accessibilityLabel: t('bots.panel.itemsNeedYou', 'Items, {{count}} need you', {
               count: needsYou
             }),
-            trailing: (
-              <View style={styles.count}>
-                <MobileBotItemStatusIcon status="needs_you" size={6} />
-                <Text style={styles.countText}>{needsYou}</Text>
-              </View>
-            )
+            trailing: <MobileBotNeedsYouCount count={needsYou} />
           }
         : {})
     },
@@ -54,91 +45,63 @@ export function MobileBotPanelHeader(props: {
     { value: 'files' as const, label: t('bots.panel.files', 'Files') }
   ]
   return (
-    <>
-      <SheetHeader
-        title={props.name}
-        subtitle={props.sub}
-        trailingButtons={
-          <>
-            {props.tab === 'items' ? (
-              <NavBarButton
-                icon={ListFilter}
-                accessibilityLabel={t('bots.items.filter.label', 'Filter items')}
-                active={props.filterActive}
-                onPress={props.onFilter}
-              />
-            ) : null}
+    <NavBar
+      leading={
+        props.docked ? (
+          <NavBarButton
+            icon={X}
+            accessibilityLabel={t('components.sheetHeader.close', 'Close')}
+            onPress={props.onBack}
+          />
+        ) : (
+          <NavBarButton
+            icon={ChevronLeft}
+            accessibilityLabel={t('common.back', 'Back')}
+            onPress={props.onBack}
+          />
+        )
+      }
+      grouped
+      style={styles.bar}
+      title={props.name}
+      subtitle={props.sub}
+      trailing={
+        <>
+          {props.tab === 'items' ? (
             <NavBarButton
-              icon={Settings}
-              accessibilityLabel={t('bots.sheet.settings', 'Settings')}
-              onPress={props.onSettings}
+              icon={ListFilter}
+              accessibilityLabel={t('bots.items.filter.needsYou', 'Needs you only')}
+              active={props.needsYouOnly}
+              onPress={() => {
+                triggerSelection()
+                props.onNeedsYouOnly()
+              }}
             />
-          </>
-        }
-      />
-      <MobileSegmentedControl
-        segments={segments}
-        selected={props.tab}
-        onSelect={props.onTab}
-        scrollWhenCrowded
-        tabs
-        style={styles.segmented}
-        testIDPrefix="bot-panel-tab-"
-      />
-    </>
-  )
-}
-
-/** The desktop's two filters: one chat, and Needs you only. */
-export function MobileBotItemsFilterSheet(props: {
-  visible: boolean
-  onClose: () => void
-  chats: readonly BotItemChatChoice[]
-  filter: BotItemFilter
-  onFilter: (filter: BotItemFilter) => void
-}) {
-  const t = useMobileTranslation()
-  const { filter, onFilter } = props
-  return (
-    <ActionSheetModal
-      visible={props.visible}
-      title={t('bots.items.filter.label', 'Filter items')}
-      onClose={props.onClose}
-      actions={[
-        {
-          id: 'all',
-          label: t('bots.items.filter.all', 'All chats'),
-          checked: filter.chatIds === null,
-          onPress: () => onFilter({ ...filter, chatIds: null })
-        },
-        ...props.chats.map((chat) => ({
-          id: chat.chatId,
-          label:
-            chat.kind === 'home'
-              ? t('bots.items.homeChat', 'Home Chat')
-              : (chat.title ?? t('bots.items.chatFallback', 'Chat')),
-          ...(chat.count > 0 ? { status: String(chat.count) } : {}),
-          checked: botItemFilterChat(filter) === chat.chatId,
-          onPress: () => onFilter({ ...filter, chatIds: [chat.chatId] })
-        })),
-        {
-          id: 'needsYou',
-          label: t('bots.items.filter.needsYou', 'Needs you only'),
-          renderIcon: () => <MobileBotItemStatusIcon status="needs_you" />,
-          checked: filter.needsYou,
-          onPress: () => onFilter({ ...filter, needsYou: !filter.needsYou })
-        }
-      ]}
+          ) : null}
+          <NavBarButton
+            icon={Settings}
+            accessibilityLabel={t('bots.sheet.settings', 'Settings')}
+            onPress={props.onSettings}
+          />
+        </>
+      }
+      accessory={
+        <MobileSegmentedControl
+          segments={segments}
+          selected={props.tab}
+          onSelect={props.onTab}
+          scrollWhenCrowded
+          onSheet
+          tabs
+          style={styles.segmented}
+          testIDPrefix="bot-panel-tab-"
+        />
+      }
     />
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  segmented: { marginBottom: spacing.sm },
-  count: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  countText: {
-    fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    fontVariant: ['tabular-nums']
-  }
+const stylesSheet = themedStyleSheet((colors) => ({
+  bar: { backgroundColor: colors.sheetSurface },
+  segmented: { marginHorizontal: layout.groupInset, marginVertical: spacing.sm }
 }))

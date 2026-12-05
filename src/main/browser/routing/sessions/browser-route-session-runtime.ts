@@ -1,5 +1,7 @@
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import { setBrowserSessionRedirectUnspecifiedToLoopback } from '../../sessions/requests/browser-session-request-gate'
 import { installBrowserRoutePartitionPolicies } from './browser-session-route-policies'
+import { validateBrowserRouteProfile } from './browser-route-profile-validation'
 import { session, webContents } from 'electron'
 import { setBrowserClientRouteWebContentsProbe } from '../../client-hosts/file-transfers/browser-client-download-routing'
 import type { BrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-store'
@@ -40,17 +42,9 @@ const bindingStore = {
 }
 
 export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
-  validateProfile: (browserProfileId, metadata) => {
-    if (metadata) {
-      if (BrowserClientProfileMetadata.parse(metadata).id !== browserProfileId) {
-        throw new Error('browser_route_partition_profile_unavailable')
-      }
-    } else {
-      browserSessionRegistry.requireRouteBrowserProfile(browserProfileId)
-    }
-  },
+  validateProfile: validateBrowserRouteProfile,
   getSession: (partition) => session.fromPartition(partition),
-  setupPolicies: ({ partition, browserProfileId, profileMetadata }) => {
+  setupPolicies: async ({ partition, browserProfileId, profileMetadata, viewer }) => {
     // Default profiles arrive without metadata.
     const profile = profileMetadata
       ? { ...BrowserClientProfileMetadata.parse(profileMetadata), partition, source: null }
@@ -59,9 +53,19 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
       throw new Error('browser_route_partition_profile_unavailable')
     }
     // Keep remote profile permissions in the session; their ids may collide with local profiles.
-    return installBrowserRoutePartitionPolicies(profile, partition, { sitePermissions: 'session' })
+    // The server's agents can script these pages, so pages never read the desktop clipboard.
+    await installBrowserRoutePartitionPolicies(profile, partition, {
+      sitePermissions: 'session',
+      clipboardRead: false
+    })
+    // A teammate's 0.0.0.0/[::] would go direct to this machine; it means the host's loopback.
+    setBrowserSessionRedirectUnspecifiedToLoopback(
+      session.fromPartition(partition),
+      viewer === 'teammate'
+    )
   },
   clearPolicies: ({ partition }) => {
+    setBrowserSessionRedirectUnspecifiedToLoopback(session.fromPartition(partition), false)
     browserSessionRegistry.clearRoutePartitionPolicies(partition)
   },
   retirePageAuthority: (retirement) =>
@@ -90,9 +94,11 @@ export const browserRouteWebContentsRegistry = new BrowserRouteWebContentsRegist
     browserRouteSessionRegistry.retirePreparedPagesOwnedByRenderer(rendererWebContentsId),
   reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked),
   popupReleased: (opener) => browserManager.invalidateGuestMemoryProtection(opener),
-  openNewTabPopup: (source, request, observed) =>
-    browserManager.openNewTabPopup(source, request, observed),
-  releaseAgentLead: (openerWebContentsId) => browserManager.releaseAgentLead(openerWebContentsId)
+  openNewTabPopup: (source, request, observed, childOpener) =>
+    browserManager.openNewTabPopup(source, request, observed, childOpener),
+  releaseAgentLead: (openerWebContentsId) => browserManager.releaseAgentLead(openerWebContentsId),
+  isAgentCommandShownHere: (webContentsId) => browserManager.isAgentCommandShownHere(webContentsId),
+  isPersonCommandRunning: (webContentsId) => browserManager.isPersonCommandRunning(webContentsId)
 })
 routeWebContentsRegistryRef.current = browserRouteWebContentsRegistry
 

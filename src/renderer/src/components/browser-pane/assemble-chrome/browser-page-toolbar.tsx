@@ -1,4 +1,7 @@
 import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-guest-metadata-cache'
+import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
+import { useLocalBrowserPageSiteDisplaySource } from './toolbar/browser-page-site-display-source'
+import { applyBrowserViewportPreset } from './viewport/browser-viewport-preset-apply'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { useAppStore } from '@/store/index'
@@ -80,7 +83,7 @@ export function BrowserPageToolbar({
   onOpenFind,
   shareableArtifactFile,
   currentBrowserUrl,
-  externalUrl
+  onOpenExternal
 }: {
   browserPageId: string
   workspaceId: string
@@ -120,8 +123,11 @@ export function BrowserPageToolbar({
   onOpenFind: () => void
   shareableArtifactFile: { filePath: string } | null
   currentBrowserUrl: string
-  externalUrl: string | null
+  onOpenExternal: (() => void) | null
 }): React.JSX.Element {
+  const siteDisplaySource = useLocalBrowserPageSiteDisplaySource(browserPageId)
+  const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void =>
+    applyBrowserViewportPreset(browserPageId, nextId)
   const localHtmlFilePath = getShareableBrowserArtifactFile(currentBrowserUrl)?.filePath ?? null
   // Why the URL check first: every other page skips the workspace-owner lookup on each store write.
   const canOpenSourceFile = useAppStore(
@@ -189,8 +195,10 @@ export function BrowserPageToolbar({
               <BrowserPasswordSaveButton browserPageId={browserPageId} isActive={isActive} />
               <BrowserPageStateChips
                 browserPageId={browserPageId}
+                siteDisplaySource={siteDisplaySource}
                 url={currentBrowserUrl}
                 viewportPresetId={viewportPresetId}
+                onApplyViewportPreset={applyViewportPreset}
                 isActive={isActive}
               />
               {openSourceFile ? <BrowserOpenSourceFileButton onOpen={openSourceFile} /> : null}
@@ -199,7 +207,15 @@ export function BrowserPageToolbar({
                   sourceKey={shareableArtifactFile.filePath}
                   size="icon-xs"
                   variant="muted-field-icon"
-                  createRequest={() => readBrowserHtmlArtifactRequest(currentBrowserUrl)}
+                  createRequest={async () =>
+                    withSharedVisualImages(
+                      await readBrowserHtmlArtifactRequest(currentBrowserUrl),
+                      {
+                        target: { kind: 'local' },
+                        path: shareableArtifactFile.filePath
+                      }
+                    )
+                  }
                 />
               ) : null}
             </>
@@ -208,6 +224,8 @@ export function BrowserPageToolbar({
           loadFailed={loadFailed}
         />
       }
+      reloadLabel={reloadButtonLabel}
+      reloadShowsStop={reloadButtonLabelKind === 'stop'}
       reloadControl={
         <BrowserReloadControl
           menuOpen={reloadMenuOpen}
@@ -246,15 +264,18 @@ export function BrowserPageToolbar({
           extensionDiscoveryTarget={extensionDiscoveryTarget}
           currentProfileId={sessionProfileId}
           workspaceId={workspaceId}
+          worktreeId={worktreeId}
           browserPageId={browserPageId}
           viewportPresetId={viewportPresetId}
+          onApplyViewportPreset={applyViewportPreset}
+          siteDisplaySource={siteDisplaySource}
           isActive={isActive}
           isBlankTab={isBlankTab}
           pageActions={{
             onFind: onOpenFind,
             onHardReload: () => runReloadTrigger('hard-reload'),
             onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),
-            onOpenExternal: externalUrl ? () => void window.api.shell.openUrl(externalUrl) : null
+            onOpenExternal
           }}
           extensionsSub={
             extensionToolbar ? (

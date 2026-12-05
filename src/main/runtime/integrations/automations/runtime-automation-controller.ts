@@ -20,40 +20,22 @@ import type {
   AutomationDestination,
   AutomationUpdatePreconditions
 } from '../../../../shared/automations/ownership/automation-owner-precondition'
-import { runAutomationNowFenced } from '../../../automations/dispatch/refused-manual-run'
 import type { EventRunOptions } from '../../../automations/automation-trigger-runs'
 import { paginateAutomationRuns } from '../../../../shared/automations/history/automation-run-cursor'
-import {
-  copyRuntimeAutomationPatchValues,
-  hasRuntimeAutomationUpdateValue
-} from './runtime-automation-update-value'
-import {
-  updateRuntimeAutomations,
-  type RuntimeAutomationBatchUpdate
-} from './runtime-automation-batch-update'
-import {
-  assertAutomationRunContextMatchesTarget,
-  type RuntimeAutomationCreateInput,
-  type RuntimeAutomationUpdateInput
+import * as BatchUpdate from './runtime-automation-batch-update'
+import type {
+  RuntimeAutomationCreateInput,
+  RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
-import { assertBotPlacesUnchanged } from '../../../automations/bot-automation-place-refs'
 import type { Bot } from '../../../../shared/bot-types'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
-import { botAutomationCreateRules, patchBotAutomationUpdate } from './runtime-automation-bot-update'
-import {
-  assertAutomationBotAtWrite,
-  botAutomationAgent,
-  botAutomationTarget,
-  requireCreatableAutomationBot,
-  assertThreadReplies,
-  resolveRuntimeAutomationTarget,
-  type BotChatLookup,
-  type RuntimeAutomationTargetResolvers
-} from './runtime-automation-target'
+import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
+import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
 
 export class RuntimeAutomationController {
-  private service: AutomationService | null = null
+  /** Null until the runtime starts automations. */
+  service: AutomationService | null = null
   /** Set once this host can make webhooks. */
   readonly webhooks = new AutomationWebhookSaves()
 
@@ -64,7 +46,7 @@ export class RuntimeAutomationController {
   /** Who a rule's from= names, where this host's Orca Cloud takes it; set with the connector. */
   triggerPeople: (bot: Bot) => TriggerPeopleSearch | null = () => null
   /** Which rules this host's Orca Cloud takes (CloudTriggers); set with the connector. */
-  cloudTriggers = () => ({ own: false, github2: false, workflows: false })
+  cloudTriggers = () => NO_CLOUD_TRIGGERS
   /** A bot's chat a run may continue; set with the runtime, which reads its chats. */
   botChat: BotChatLookup = async () => null
 
@@ -95,14 +77,14 @@ export class RuntimeAutomationController {
     return this.store.listAutomations()
   }
 
-  listRuns(automationId?: string): AutomationRun[] {
+  listRuns(automationId?: string) {
     if (!this.store?.listAutomationRuns) {
       throw new Error('runtime_unavailable')
     }
     return this.store.listAutomationRuns(automationId)
   }
 
-  listRunsByAutomation(automationIds: readonly string[]): Map<string, AutomationRun[]> {
+  listRunsByAutomation(automationIds: readonly string[]) {
     if (!this.store?.listAutomationRunsByAutomation) {
       throw new Error('runtime_unavailable')
     }
@@ -140,14 +122,30 @@ export class RuntimeAutomationController {
     destination?: AutomationDestination,
     /** Runs after the target resolves, right before the write; a throw refuses it (a plugin
      *  creator that lost its approval meanwhile). */
-    beforeWrite?: () => void
+    beforeWrite?: () => void,
+    pendingOfferBotId?: string
   ): Promise<Automation> {
     const store = this.store
     if (!store?.createAutomation) {
       throw new Error('runtime_unavailable')
     }
-    const createAutomation = store.createAutomation.bind(store)
-    const bot = requireCreatableAutomationBot(store, input, this.webhooks)
+    const [
+      {
+        assertAutomationBotAtWrite,
+        botAutomationAgent,
+        botAutomationTarget,
+        requireCreatableAutomationBot,
+        assertThreadReplies,
+        resolveRuntimeAutomationTarget
+      },
+      { assertAutomationRunContextMatchesTarget },
+      { botAutomationCreateRules }
+    ] = await Promise.all([
+      import('./runtime-automation-target'),
+      import('./runtime-automation-run-context'),
+      import('./runtime-automation-bot-update')
+    ])
+    const bot = requireCreatableAutomationBot(store, input, this.webhooks, pendingOfferBotId)
     assertThreadReplies(this.takesThreadReplies, input.bot)
     const target = bot
       ? botAutomationTarget(bot)
@@ -160,8 +158,8 @@ export class RuntimeAutomationController {
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
-      assertAutomationBotAtWrite(store, botTarget)
-      const automation = createAutomation(
+      assertAutomationBotAtWrite(store, botTarget, pendingOfferBotId)
+      const automation = store.createAutomation!(
         {
           creationKey: input.creationKey,
           name: input.name,
@@ -208,6 +206,19 @@ export class RuntimeAutomationController {
     }
     const updateAutomation = store.updateAutomation.bind(store)
     const current = this.show(id)
+    const [
+      { copyRuntimeAutomationPatchValues, hasRuntimeAutomationUpdateValue },
+      { assertAutomationBotAtWrite, assertThreadReplies, resolveRuntimeAutomationTarget },
+      { assertAutomationRunContextMatchesTarget },
+      { assertBotPlacesUnchanged },
+      { patchBotAutomationUpdate }
+    ] = await Promise.all([
+      import('./runtime-automation-update-value'),
+      import('./runtime-automation-target'),
+      import('./runtime-automation-run-context'),
+      import('../../../automations/bot-automation-place-refs'),
+      import('./runtime-automation-bot-update')
+    ])
     const patch: AutomationUpdateInput = {}
     copyRuntimeAutomationPatchValues(updates, patch)
     const targetChanged =
@@ -269,8 +280,8 @@ export class RuntimeAutomationController {
   }
 
   /** `update` for many automations with one store write and one flush; moves need `update`. */
-  updateMany(entries: readonly RuntimeAutomationBatchUpdate[]) {
-    return updateRuntimeAutomations(this.store, entries)
+  updateMany(entries: readonly BatchUpdate.RuntimeAutomationBatchUpdate[]) {
+    return BatchUpdate.updateRuntimeAutomations(this.store, entries)
   }
 
   async delete(
@@ -290,6 +301,8 @@ export class RuntimeAutomationController {
     if (!this.service) {
       throw new Error('runtime_unavailable')
     }
+    const { runAutomationNowFenced } =
+      await import('../../../automations/dispatch/refused-manual-run')
     return await runAutomationNowFenced({
       automationId: id,
       service: this.service,

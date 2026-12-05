@@ -7,6 +7,13 @@ export function createRuntimeRpcAbortError(): Error {
   return error
 }
 
+export class RuntimeRpcDeadlineError extends Error {
+  constructor(method: string) {
+    super(`Runtime request timed out before ${method} completed`)
+    this.name = 'RuntimeRpcDeadlineError'
+  }
+}
+
 export async function callAbortableRuntimeEnvironment(
   environmentId: string,
   method: string,
@@ -14,7 +21,9 @@ export async function callAbortableRuntimeEnvironment(
   timeoutMs: number | undefined,
   signal: AbortSignal,
   expectedEnvironmentPairingRevision?: number,
-  expectedEnvironmentRuntimeId?: string
+  expectedEnvironmentRuntimeId?: string,
+  background?: boolean,
+  wake?: boolean
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (signal.aborted) {
     throw createRuntimeRpcAbortError()
@@ -29,7 +38,7 @@ export async function callAbortableRuntimeEnvironment(
       timeoutMs === undefined
         ? null
         : setTimeout(() => {
-            finish(() => reject(new Error(`Runtime request timed out before ${method} completed`)))
+            finish(() => reject(new RuntimeRpcDeadlineError(method)))
           }, timeoutMs)
     const finish = (complete: () => void): void => {
       if (settled) {
@@ -59,7 +68,9 @@ export async function callAbortableRuntimeEnvironment(
           params,
           timeoutMs,
           expectedEnvironmentPairingRevision,
-          expectedEnvironmentRuntimeId
+          expectedEnvironmentRuntimeId,
+          ...(background ? { background: true } : {}),
+          ...(wake ? { wake: true } : {})
         },
         {
           onResponse: (response) => finish(() => resolve(response)),

@@ -13,6 +13,8 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
     getPermissionStatus: () =>
       Promise.resolve({ supported: false, platform: getBrowserPlatform(), requested: false }),
     probeDelivery: () => Promise.resolve({ state: 'unsupported' as const, authoritative: false }),
-    playSound: () => Promise.resolve({ played: false, reason: 'missing-path' })
+    playSound: () => Promise.resolve({ played: false, reason: 'missing-path' }),
+    // The browser client's host never shows a native banner, so nothing asks it to play a sound.
+    onPlayRequested: () => () => {}
   }
 }

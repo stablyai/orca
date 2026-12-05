@@ -1,32 +1,77 @@
-// An HTML email or file as plain text: block ends become line breaks, tags go, entities are decoded.
-const ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' '
+import { decodeHtmlEntities } from '../../shared/text/html-entities'
+
+// Attribute text up to the tag's closing bracket. A quote opens a value only right after `=`, and
+// only when its closing quote follows, so `it's` in an unquoted value is plain text and a quoted
+// value may hold `>` or a `<` that cannot start markup. There is exactly one way to read any
+// attribute text, and no tag spans a `<` where a match could start, so a failed match never
+// rescans past the next possible tag and the whole pass stays linear.
+const NOT_MARKUP_START = '<(?![a-z/!?])'
+const QUOTED_VALUE = `\\s*(?:"(?:[^"<]|${NOT_MARKUP_START})*"|'(?:[^'<]|${NOT_MARKUP_START})*')`
+const ATTRIBUTES = `(?:[^<>=]|=(?:${QUOTED_VALUE}|(?!${QUOTED_VALUE})))*`
+
+// One markup token per match, leftmost first, so a tag inside a comment or quoted value is never
+// read as a tag of its own: a comment, a start or end tag (exact name), or a declaration such as a
+// doctype. A `<` not followed by a name stays text.
+const MARKUP = new RegExp(
+  [
+    '<!--[\\s\\S]*?(?:-->|$)',
+    `<(\\/?)([a-z][^\\s/<>]*)(?=[\\s/>])${ATTRIBUTES}>`,
+    '<[!?][^<>]*>'
+  ].join('|'),
+  'gi'
+)
+
+// Elements whose contents are never shown as message text.
+const HIDDEN = new Set(['script', 'style', 'head'])
+
+const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
+
+function tagToText(tagName: string, isEndTag: boolean): string {
+  if (tagName === 'br') {
+    return '\n'
+  }
+  if (isEndTag) {
+    return BLOCK_END.test(tagName) ? '\n' : ''
+  }
+  return tagName === 'li' ? '- ' : ''
 }
 
-export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '- ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, name: string) => {
-      if (name.startsWith('#')) {
-        const code =
-          name[1]?.toLowerCase() === 'x'
-            ? Number.parseInt(name.slice(2), 16)
-            : Number(name.slice(1))
-        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : ''
+function markupToText(html: string): string {
+  const markup = new RegExp(MARKUP)
+  // A hidden element with no end tag left keeps its text, and later ones skip the search.
+  const unclosed = new Set<string>()
+  let text = ''
+  let last = 0
+  for (let match = markup.exec(html); match; match = markup.exec(html)) {
+    text += html.slice(last, match.index)
+    last = markup.lastIndex
+    const [, slash, name] = match
+    if (!name) {
+      continue
+    }
+    const tagName = name.toLowerCase()
+    if (!slash && HIDDEN.has(tagName) && !unclosed.has(tagName)) {
+      const endTag = new RegExp(`<\\/${tagName}\\s*>`, 'gi')
+      endTag.lastIndex = last
+      if (endTag.test(html)) {
+        last = markup.lastIndex = endTag.lastIndex
+      } else {
+        unclosed.add(tagName)
       }
-      return ENTITIES[name.toLowerCase()] ?? entity
-    })
+      continue
+    }
+    text += tagToText(tagName, Boolean(slash))
+  }
+  return text + html.slice(last)
+}
+
+// An HTML email or file as plain text: block ends become line breaks, tags go, entities are decoded.
+export function htmlToText(html: string): string {
+  return decodeHtmlEntities(
+    markupToText(html)
+      // A plain space, not U+00A0, so the line-end trim below strips it.
+      .replace(/&nbsp;/gi, ' ')
+  )
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()

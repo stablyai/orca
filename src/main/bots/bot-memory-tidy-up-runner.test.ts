@@ -1,659 +1,661 @@
-import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import { makeTestBot } from './bot.test-fixture'
-import { BotLookAroundStore } from './bot-look-around-store'
-import { createBotMemoryHistory } from './bot-memory-history'
+import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
+import { BotLookAroundRunner, LOOK_RUN_LIMIT_MS } from './bot-look-around-runner'
 import { createBotMemoryRecord } from './bot-memory-record'
-import { TIDY_UP_FAILURES, type TidyUpChat } from './bot-memory-tidy-up'
-import { ASLEEP_RETRY_AFTER_MS } from './bot-look-around-state'
+import { UnsettledBotSessions } from './bot-unsettled-sessions'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
-import { testRunPower } from './bot-background-run.test-fixture'
+import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
+import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
+import { TIDY_UP_RUN_LIMIT_MS, tidyUpState } from './bot-memory-tidy-up'
 import type { BotTurnEnd } from './bot-run-turn-watch'
+import { EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
+import type { TidyUpFiles } from './bot-memory-ops-pilot'
 
-const HOME = '/home/me/.orca/bots/scout'
-const MEMORY = join(HOME, 'MEMORY.md')
-const ARCHIVE = join(HOME, 'memory', 'archive.md')
-const RELEASE = join(HOME, 'memory', 'release.md')
-const NIGHT = new Date(2026, 10, 6, 3, 5).getTime()
-const DAY = 24 * 60 * 60 * 1000
-const OWNER_CHAT: TidyUpChat = {
-  title: 'Release prep',
-  lines: [{ by: 'owner', text: 'Releases moved to Wednesdays' }]
+const NIGHT = new Date(2026, 10, 29, 6, 30).getTime()
+
+const unused = async (): Promise<never> => {
+  throw new Error('not used here')
 }
-const KEPT = [
-  '- 2026-10-02 times in Eastern',
-  '- 2026-10-04 staging is on Thursdays',
-  '- 2026-10-05 notes never name other products',
-  '- 2026-10-06 PRs open ready, not draft',
-  '- 2026-10-07 owner reviews UX changes',
-  '- 2026-10-08 no tinted rows',
-  '- 2026-10-09 estimates at build pace',
-  '- 2026-10-10 links use full paths'
-]
-const TUESDAYS = '- 2026-10-01 releases go out on Tuesdays'
-const BEFORE = [
-  '# Memory',
-  TUESDAYS,
-  KEPT[0],
-  '- 2026-10-03 times are in Eastern',
-  ...KEPT.slice(1),
-  ''
-].join('\n')
-const INDEX = ['# Memory', ...KEPT, '- 2026-11-06 releases go out on Wednesdays'].join('\n')
-const reply = (index: string, ...blocks: string[]): string =>
-  ['Here it is.', 'BEGIN MEMORY.md', index, 'END MEMORY.md', ...blocks].join('\n')
-const REPLACED = `BEGIN REPLACED\n${TUESDAYS}\nEND REPLACED`
 
-function harness(
-  options: {
-    memory?: string
-    chats?: TidyUpChat[]
-    reply?: string
-    duringRun?: (files: Map<string, string>) => void
-    failWrite?: string
-    busyAfterChats?: boolean
-    bot?: Partial<Bot>
-    /** Replaces the chat read, e.g. to hold it open or fail it. */
-    readChats?: () => Promise<TidyUpChat[]>
-    /** While the session is made, before its opening message is admitted. */
-    preparing?: () => void
-    /** Between the opening message's admission and its append, after which delivery starts. */
-    beforeAppend?: () => void
-    /** Replaces the run's turn end, e.g. to sleep the host through it. */
-    turnEnd?: () => Promise<BotTurnEnd>
-  } = {}
-) {
-  let now = NIGHT
-  const host = testRunPower(() => now)
-  const files = new Map([[MEMORY, options.memory ?? BEFORE]])
-  const write = (path: string, text: string): boolean => {
-    if (path === options.failWrite) {
-      throw new Error('EACCES')
-    }
-    files.set(path, text)
-    return true
+/** A bot home with no pilot marker, its MEMORY.md read by `readText`. */
+function files(readText: TidyUpFiles['readText']): TidyUpFiles {
+  return {
+    readText,
+    statFile: async () => null,
+    writeText: unused,
+    replaceText: unused,
+    makeDirectory: unused
   }
-  const fs = {
-    readText: async (path: string) => files.get(path) ?? null,
-    replaceText: async (path: string, expected: string, text: string) =>
-      files.get(path) === expected && write(path, text),
-    writeText: async (path: string, text: string, opts?: { exclusive?: boolean }) =>
-      !(opts?.exclusive && files.has(path)) && write(path, text),
-    makeDirectory: async () => {}
-  }
-  const stored = new Map<string, string>()
-  const history = createBotMemoryHistory(
-    {
-      read: async (id) => stored.get(id) ?? null,
-      write: async (id, text) => void (text === null ? stored.delete(id) : stored.set(id, text)),
-      bots: async () => [...stored.keys()]
-    },
-    () => now
-  )
-  const memory = createBotMemoryRecord(fs, history)
-  let bot = makeTestBot({ id: 'b1', agent: 'claude', ...options.bot })
-  let busy = false
-  const store = new BotLookAroundStore({ read: () => null, write: async () => {} }, () => {})
-  const startConversation = vi.fn(
-    async (
-      _bot: Bot,
-      input: {
-        sessionId?: string
-        beforeFirstMessage?: () => void | Promise<void>
-        beforeDelivery?: () => boolean
+}
+
+function rig(count: number) {
+  const bots = Array.from({ length: count }, (_, index): Bot => ({
+    id: `bot-${index}`,
+    name: `Bot ${index}`,
+    hostId: 'local',
+    folder: `bot-${index}`,
+    folderWorkspaceId: `fw-${index}`,
+    agent: 'codex',
+    avatar: null,
+    paused: false,
+    permissionMode: 'ask',
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    chatSessionId: null,
+    linear: null,
+    github: null,
+    createdAt: 0,
+    updatedAt: 0
+  }))
+  const states = new Map<string, BotLookState>()
+  const ends = new Map<string, (end: BotTurnEnd) => void>()
+  let live = 0
+  let peak = 0
+  const deps: BotTidyUpRunnerDeps = {
+    bots: () => bots,
+    store: {
+      get: (botId) => states.get(botId) ?? EMPTY_BOT_LOOK,
+      update: (botId, change) => {
+        const { state, result } = change(states.get(botId) ?? EMPTY_BOT_LOOK)
+        states.set(botId, state)
+        return result
       }
-    ) => {
-      options.duringRun?.(files)
-      // The session is made, then admitted right before its opening message, as Orca's create does.
-      options.preparing?.()
-      await input.beforeFirstMessage?.()
-      options.beforeAppend?.()
-      // After the append, the caller's last word before delivery.
-      ;(input.beforeDelivery?.() === false ? withdrawn : delivered).push(input.sessionId ?? 's')
-      return { sessionId: input.sessionId ?? 's', clientMessageId: 'm', fingerprint: 'f' }
-    }
-  )
-  const release = vi.fn(async (_sessionId: string) => undefined)
-  const delivered: string[] = []
-  const withdrawn: string[] = []
-  const turnOff = vi.fn(async (_bot: Bot, _lastError: string) => {
-    bot = { ...bot, tidyUp: { on: false } }
-  })
-  const noteTidied = vi.fn()
-  const runner = new BotTidyUpRunner({
-    bots: () => [bot],
-    store,
-    newChats: async () => {
-      if (options.readChats) {
-        return options.readChats()
-      }
-      busy = options.busyAfterChats === true
-      return options.chats ?? [OWNER_CHAT]
     },
-    busy: () => busy,
-    memory,
-    fs,
+    newChats: async () => [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }],
+    busy: () => false,
+    memory: { change: unused, history: async () => [] },
+    fs: files(async () => ''),
     memoryFiles: async () => [],
-    homeFolder: () => HOME,
-    sessions: { startConversation, release },
+    homeFolder: (bot) => `/homes/${bot.id}`,
+    sessions: {
+      startConversation: async (_bot, input) => {
+        live++
+        peak = Math.max(peak, live)
+        input.beforeDelivery?.()
+        return { sessionId: input.sessionId!, clientMessageId: 'm', fingerprint: 'f' }
+      },
+      release: async () => {}
+    },
     watchTurns: async () => ({
-      next: async () =>
-        options.turnEnd
-          ? options.turnEnd()
-          : { outcome: 'success' as const, message: options.reply ?? reply(INDEX, REPLACED) },
+      next: (send) =>
+        new Promise<BotTurnEnd>((resolve) =>
+          ends.set(send.sessionId, (end) => {
+            live--
+            resolve(end)
+          })
+        ),
       dispose: () => {}
     }),
-    stopTurn: async () => {},
+    stopTurn: async () => ({ outcome: 'accepted' }),
     turnRunning: () => false,
-    turnOff,
-    noteTidied,
-    power: host.power,
-    now: () => now
-  })
-  const settle = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await memory.after('b1', async () => undefined)
-  }
-  return {
-    runner,
-    host,
-    release,
-    delivered,
-    withdrawn,
-    setBusy: (value: boolean) => (busy = value),
-    files,
-    startConversation,
-    turnOff,
-    noteTidied,
-    last: () => store.get('b1').tidyUp?.last,
-    rows: () => history.list('b1'),
-    runs: () => store.get('b1').tidyUp?.runs ?? [],
-    through: () => store.get('b1').tidyUp?.through,
-    /** A tick, and the run it starts, to its end: every step here settles on the task queue. */
-    tick: async () => {
-      await runner.tick()
-      await settle()
+    noteTidied: () => {},
+    turnOff: async () => {},
+    power: {
+      settled: () => true,
+      checkFullWake: async () => true,
+      suspends: () => 0,
+      epoch: () => 0,
+      awakeNow: () => 0,
+      wallNow: () => 0,
+      holdAwake: () => () => {}
     },
-    tidyNow: async () => {
-      const outcome = runner.tidyNow('b1')
-      await settle()
-      return outcome
-    },
-    setNow: (time: number) => (now = time),
-    setBot: (patch: Partial<Bot>) => (bot = { ...bot, ...patch }),
-    now: () => now
+    now: () => NIGHT
   }
+  return { bots, states, ends, deps, peak: () => peak }
 }
 
-describe('Tidy-up', () => {
-  it('applies its draft as one History row, archiving what it left out before MEMORY.md loses it', async () => {
-    const { files, rows, tick } = harness()
-    await tick()
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-    expect(files.get(MEMORY)).toBe(`${INDEX}\n`)
-    expect(await rows()).toHaveLength(1)
-    expect((await rows())[0]).toMatchObject({ by: { kind: 'tidy-up' }, undoable: true })
-    expect(files.get(ARCHIVE)).toBe(
-      [
-        '# Archive',
-        '- 2026-10-01 ~~releases go out on Tuesdays~~ · replaced 2026-11-06',
-        '- 2026-10-03 times are in Eastern · moved 2026-11-06',
-        ''
-      ].join('\n')
-    )
-  })
-
-  it('files details into a topic file and keeps them out of the archive', async () => {
-    const pointer = '- 2026-11-06 Release steps and lessons: memory/release.md'
-    const index = [
-      '# Memory',
-      TUESDAYS,
-      KEPT[0],
-      '- 2026-10-03 times are in Eastern',
-      ...KEPT.slice(1, 6),
-      pointer
-    ]
-    const topic = ['# Release steps and lessons', ...KEPT.slice(6)].join('\n')
-    const { files, tick } = harness({
-      reply: reply(index.join('\n'), `BEGIN memory/release.md\n${topic}\nEND memory/release.md`)
-    })
-    await tick()
-
-    expect(files.get(MEMORY)).toBe(`${index.join('\n')}\n`)
-    expect(files.get(RELEASE)).toBe(`${topic}\n`)
-    expect(files.has(ARCHIVE)).toBe(false)
-  })
-
-  it('refuses to file a fact MEMORY.md never had, writing no topic file', async () => {
-    const pointer = '- 2026-11-06 Release steps: memory/release.md'
-    const { files, rows, runs, tick } = harness({
-      reply: reply(
-        `${INDEX}\n${pointer}`,
-        REPLACED,
-        'BEGIN memory/release.md\n# Release steps\n- 2026-11-06 production is public\nEND memory/release.md'
-      )
-    })
-    await tick()
-
-    expect(files.get(MEMORY)).toBe(BEFORE)
-    expect(files.has(RELEASE)).toBe(false)
-    expect(await rows()).toEqual([])
-    expect(runs()[0].error).toBe(
-      "The last tidy-up filed a line MEMORY.md doesn't have; new facts go in MEMORY.md, so nothing changed."
-    )
-  })
-
-  it('changes nothing and keeps its chats for the next night when the archive cannot be written', async () => {
-    const { files, rows, runs, through, tick } = harness({ failWrite: ARCHIVE })
-    await tick()
-
-    expect(files.get(MEMORY)).toBe(BEFORE)
-    expect(await rows()).toEqual([])
-    expect(runs()[0].error).toBe(
-      "The last tidy-up's changes couldn't be saved, so nothing changed."
-    )
-    expect(through()).toBeUndefined()
-  })
-
-  it("lets a chat's correction made while it ran win over its stale replacement", async () => {
-    const { files, runs, tick } = harness({
-      duringRun: (live) =>
-        live.set(MEMORY, BEFORE.replace(TUESDAYS, '- 2026-11-06 releases go out on Thursdays'))
-    })
-    await tick()
-
-    expect(files.get(MEMORY)).toBe(
-      BEFORE.replace(TUESDAYS, '- 2026-11-06 releases go out on Thursdays')
-    )
-    expect(runs()[0].error).toBe('MEMORY.md changed during the last tidy-up, so nothing changed.')
-  })
-
-  it('keeps a fact once when its draft drops a repeat of it', async () => {
-    const memory = `# Memory\n${KEPT[0]}\n${KEPT[0]}\n${KEPT.slice(1).join('\n')}\n`
-    const { files, tick } = harness({ memory, reply: reply(['# Memory', ...KEPT].join('\n')) })
-    await tick()
-
-    expect(files.get(MEMORY)).toBe(`${['# Memory', ...KEPT].join('\n')}\n`)
-  })
-
-  it('does not start when an owner turn began while it read the chats', async () => {
-    const { startConversation, tick } = harness({ busyAfterChats: true })
-    await tick()
-
-    expect(startConversation).not.toHaveBeenCalled()
-  })
-
-  it('turns itself off after 10 failed nights in a row, and then stays off', async () => {
-    const { setNow, startConversation, tick, turnOff } = harness({
-      reply: reply('# Memory\n- 2026-10-02 times in Eastern')
-    })
-    for (let night = 0; night < 11; night += 1) {
-      setNow(NIGHT + night * DAY)
-      await tick()
-    }
-
-    expect(startConversation).toHaveBeenCalledTimes(10)
-    expect(turnOff).toHaveBeenCalledTimes(1)
-    expect(turnOff.mock.calls[0][1]).toBe(
-      'The last tidy-up took out too many lines at once, so nothing changed.'
-    )
-  })
-
-  it('runs once a night after 3 AM, and only when the owner had new chats', async () => {
-    const quiet = harness({ chats: [] })
-    quiet.setNow(new Date(2026, 10, 6, 2, 59).getTime())
-    await quiet.tick()
-    quiet.setNow(NIGHT)
-    await quiet.tick()
-    expect(quiet.startConversation).not.toHaveBeenCalled()
-
-    const active = harness()
-    await active.tick()
-    active.setNow(NIGHT + 60 * 60 * 1000)
-    await active.tick()
-    expect(active.startConversation).toHaveBeenCalledTimes(1)
-    active.setNow(NIGHT + DAY)
-    await active.tick()
-    expect(active.startConversation).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps a summary of what it changed and says so once in the Home Chat', async () => {
-    const { last, noteTidied, rows, tick } = harness()
-    await tick()
-
-    expect(last()).toMatchObject({
-      chats: 1,
-      rowId: (await rows())[0].id,
-      learned: ['releases go out on Wednesdays'],
-      replaced: ['releases go out on Tuesdays'],
-      filed: [],
-      moved: 1,
-      merged: 0
-    })
-    expect(noteTidied).toHaveBeenCalledTimes(1)
-    expect(noteTidied.mock.calls[0][1]).toEqual({ botId: 'b1', changes: 3 })
-  })
-
-  it('tidies now with no new chats, again right after, but not while one runs', async () => {
-    const { runner, setNow, startConversation, tidyNow } = harness({ chats: [] })
-    setNow(new Date(2026, 10, 6, 14, 0).getTime())
-    expect(runner.tidyNow('b1')).toEqual({ started: true })
-    expect(await tidyNow()).toEqual({ refused: 'running' })
-    expect(await tidyNow()).toEqual({ started: true })
-    expect(startConversation).toHaveBeenCalledTimes(2)
-  })
-
-  it('once a week, skips the six nights after one that applied', async () => {
-    const { setNow, startConversation, tick } = harness({
-      bot: { tidyUp: { on: true, every: 'week' } }
-    })
-    for (let night = 0; night < 8; night += 1) {
-      setNow(NIGHT + night * DAY)
-      await tick()
-    }
-    expect(startConversation).toHaveBeenCalledTimes(2)
-  })
-
-  it('never starts a second run while a scheduled one is still reading its chats', async () => {
-    const read = Promise.withResolvers<TidyUpChat[]>()
-    let reading = false
-    const { runner, setNow, startConversation, tick } = harness({
-      readChats: () => ((reading = true), read.promise)
-    })
-    const ticked = tick()
-    await vi.waitFor(() => expect(reading).toBe(true))
-    setNow(NIGHT + 1)
-    expect(runner.tidyNow('b1')).toEqual({ refused: 'running' })
-    read.resolve([OWNER_CHAT])
-    await ticked
-    await tick()
-
-    expect(startConversation).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps its chats for later when it could not read them', async () => {
-    const { startConversation, through, runs, tidyNow } = harness({
-      readChats: async () => {
-        throw new Error('host unavailable')
-      }
-    })
-    await tidyNow()
-
-    expect(startConversation).not.toHaveBeenCalled()
-    expect(through()).toBeUndefined()
-    expect(runs()[0].error).toBe("The last tidy-up couldn't read its chats, so it didn't run.")
-  })
-
-  it('says nothing in the Home Chat when filing again changed no file', async () => {
-    const memory = ['# Memory', ...KEPT, ''].join('\n')
-    const filing = reply(
-      ['# Memory', ...KEPT].join('\n'),
-      `BEGIN memory/style.md\n# Style\n${KEPT[7]}\nEND memory/style.md`
-    )
-    const { files, noteTidied, setNow, tidyNow } = harness({ memory, reply: filing, chats: [] })
-    setNow(new Date(2026, 10, 6, 14, 0).getTime())
-    await tidyNow()
-    const after = new Map(files)
-    setNow(new Date(2026, 10, 6, 14, 11).getTime())
-    await tidyNow()
-
-    expect(files).toEqual(after)
-    expect(noteTidied).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('Tidy-up on a sleeping host', () => {
-  const HOUR = 60 * 60 * 1000
-  const asleepEnd = (sleep: (ms: number) => void, advance: (ms: number) => void) => async () => {
-    // The host sleeps half an hour mid-run, and the provider's connection dies with it.
-    sleep(30 * 60_000)
-    advance(30 * 60_000)
-    return {
-      outcome: 'failure' as const,
-      message: 'Connection lost while your computer was asleep'
+it('runs a night of due tidy-ups a few at a time, and every one ends (#52673)', async () => {
+  const { bots, states, ends, deps, peak } = rig(5)
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  for (let finished = 0; finished < bots.length;) {
+    await settle()
+    const turns = [...ends.entries()]
+    expect(turns.length).toBeLessThanOrEqual(TIDY_UP_CONCURRENCY)
+    for (const [sessionId, end] of turns) {
+      ends.delete(sessionId)
+      end({ outcome: 'failure', message: '' })
+      finished++
     }
   }
+  await settle()
+  expect(peak()).toBe(TIDY_UP_CONCURRENCY)
+  for (const bot of bots) {
+    const runs = tidyUpState(states.get(bot.id) ?? {}).runs
+    expect(runs).toHaveLength(1)
+    expect(runs[0].endedAt).toBeDefined()
+  }
+})
 
-  it('never starts in a dark wake, and starts on the first awake tick after', async () => {
-    const { host, setNow, startConversation, tick, through } = harness()
-    host.setSettled(false)
-    await tick()
-    expect(startConversation).not.toHaveBeenCalled()
-    expect(through()).toBeUndefined()
+it('moves a waiting run to the front when its bot is told to tidy now, with its new chats', async () => {
+  const { states, ends, deps } = rig(5)
+  let clock = NIGHT
+  deps.now = () => clock
+  const prompts: string[] = []
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => (prompts.push(input.text), start(bot, input))
+  const said = ['remember this']
+  deps.newChats = async () => [
+    { title: null, lines: said.map((text) => ({ by: 'owner' as const, text })) }
+  ]
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  const started = (botId: string) => tidyUpState(states.get(botId) ?? {}).runs.length > 0
+  expect(['bot-0', 'bot-1', 'bot-2', 'bot-3', 'bot-4'].filter(started)).toEqual(['bot-0', 'bot-1'])
+  clock += 60_000
+  said.push('my sister is called Ines')
+  expect(runner.tidyNow('bot-4')).toEqual({ started: true })
+  const [sessionId, end] = [...ends.entries()][0]
+  ends.delete(sessionId)
+  end({ outcome: 'failure', message: '' })
+  await settle()
+  await settle()
+  expect(started('bot-4')).toBe(true)
+  expect(started('bot-2')).toBe(false)
+  expect(prompts.at(-1)).toContain('my sister is called Ines')
+})
 
-    host.setSettled(true)
-    setNow(NIGHT + 20 * 60_000)
-    await tick()
-    expect(startConversation).toHaveBeenCalledTimes(1)
-    expect(through()).toBeDefined()
-  })
+it('ends runs whose reads hang past the limit before their slots go, and they never start late (#52673)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, deps, peak } = rig(3)
+    let awake = 0
+    let holds = 0
+    deps.power = { ...deps.power, awakeNow: () => awake, holdAwake: () => (holds++, () => {}) }
+    const late: (() => void)[] = []
+    const hung = new Set(['/homes/bot-0/MEMORY.md', '/homes/bot-1/MEMORY.md'])
+    deps.fs = files((path) =>
+      hung.has(path) ? new Promise((resolve) => late.push(() => resolve(''))) : Promise.resolve('')
+    )
+    const startedBots: string[] = []
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => (startedBots.push(bot.id), start(bot, input))
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedBots).toEqual([])
+    awake = 11 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(startedBots).toEqual(['bot-2'])
+    // The cut-off runs ended as timed out, and their reads settling later starts nothing.
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.endedAt).toBeDefined()
+    late.forEach((resolve) => resolve())
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(startedBots).toEqual(['bot-2'])
+    expect(peak()).toBe(1)
+    // Only the run that reached its agent held the host awake.
+    expect(holds).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
-  it('catches up a night the host slept through on its first awake tick, then waits for the next night', async () => {
-    // A bot from before Tidy-up kept when it was turned on counts as on since it was made: its
-    // first tick after the upgrade, at 10:30 past a night it slept through, catches that night up.
-    const { setNow, startConversation, tick } = harness()
-    setNow(NIGHT + 7.5 * HOUR)
-    await tick()
-    expect(startConversation).toHaveBeenCalledTimes(1)
-    setNow(NIGHT + 12 * HOUR)
-    await tick()
-    setNow(NIGHT + DAY - 10 * 60_000)
-    await tick()
-    expect(startConversation).toHaveBeenCalledTimes(1)
-    setNow(NIGHT + DAY)
-    await tick()
-    expect(startConversation).toHaveBeenCalledTimes(2)
-  })
-
-  it("records a run the host's sleep cut short as missed, keeps its chats, and tries again once awake", async () => {
-    let asleep = true
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    const h = harness({
-      turnEnd: async () =>
-        asleep
-          ? asleepEnd(ctx.h!.host.sleep, (ms) => ctx.h!.setNow(ctx.h!.now() + ms))()
-          : { outcome: 'success', message: reply(INDEX, REPLACED) }
-    })
-    ctx.h = h
-    await h.tick()
-    expect(h.runs()).toHaveLength(1)
-    expect(h.runs()[0]).toMatchObject({
-      error: TIDY_UP_FAILURES.asleep,
-      asleep: true
-    })
-    expect(h.runs()[0].alerted).toBeUndefined()
-    expect(h.through()).toBeUndefined()
-
-    // It waits a little after a run sleep cut short, then takes the same night.
-    asleep = false
-    h.setNow(h.now() + 5 * 60_000)
-    await h.tick()
-    expect(h.startConversation).toHaveBeenCalledTimes(1)
-    h.setNow(h.now() + ASLEEP_RETRY_AFTER_MS)
-    await h.tick()
-    expect(h.startConversation).toHaveBeenCalledTimes(2)
-    expect(h.runs()[1].error).toBeUndefined()
-    expect(h.through()).toBeDefined()
-  })
-
-  it('never gives up a night sleep keeps cutting short, and never turns itself off for it', async () => {
-    let cut = 0
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    const h = harness({
-      turnEnd: async () =>
-        cut++ < 12
-          ? asleepEnd(ctx.h!.host.sleep, (ms) => ctx.h!.setNow(ctx.h!.now() + ms))()
-          : { outcome: 'success', message: reply(INDEX, REPLACED) }
-    })
-    ctx.h = h
-    // Twelve runs in a row cut short through the night and morning, each tried again a quarter
-    // hour after the last; the thirteenth, once the host stays awake, applies.
-    for (let attempt = 0; attempt < 13; attempt += 1) {
-      await h.tick()
-      h.setNow(h.now() + ASLEEP_RETRY_AFTER_MS)
+it('does not start a waited Tidy now when an owner chat began while it read its chats again', async () => {
+  const { states, ends, deps } = rig(3)
+  let clock = NIGHT
+  deps.now = () => clock
+  let ownerTurn = false
+  deps.busy = () => ownerTurn
+  let reads = 0
+  deps.newChats = async (bot) => {
+    if (bot.id === 'bot-2' && ++reads === 2) {
+      ownerTurn = true
     }
-    expect(h.startConversation).toHaveBeenCalledTimes(13)
-    expect(h.turnOff).not.toHaveBeenCalled()
-    expect(h.through()).toBeDefined()
-  })
+    return [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }]
+  }
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  clock += 60_000
+  expect(runner.tidyNow('bot-2')).toEqual({ started: true })
+  const [sessionId, end] = [...ends.entries()][0]
+  ends.delete(sessionId)
+  end({ outcome: 'failure', message: '' })
+  await settle()
+  await settle()
+  expect(reads).toBe(2)
+  expect(tidyUpState(states.get('bot-2') ?? {}).runs).toEqual([])
+})
 
-  it('counts a draft Orca refused, or one it could not write, as missed when the host slept, and keeps its chats', async () => {
-    const options: Parameters<typeof harness>[0] = { failWrite: ARCHIVE }
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    options.turnEnd = async () => {
-      ctx.h!.host.suspend()
-      return { outcome: 'success', message: reply(INDEX, REPLACED) }
+it('starts no queued run once a headless host begins shutting down (#52673)', async () => {
+  // Fresh module instances, so the shutdown state set here never leaks into other tests.
+  vi.resetModules()
+  try {
+    const { markHostShuttingDown } = await import('../startup/quit/host-shutdown-state')
+    const { BotTidyUpRunner: Runner } = await import('./bot-memory-tidy-up-runner')
+    const { ends, deps } = rig(3)
+    const startedBots: string[] = []
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => (startedBots.push(bot.id), start(bot, input))
+    const runner = new Runner(deps)
+    await runner.tick()
+    await settle()
+    expect(startedBots).toEqual(['bot-0', 'bot-1'])
+    // What orcad's shutdown admission and managed stop set, as Electron's will-quit does.
+    markHostShuttingDown()
+    for (const [sessionId, end] of ends) {
+      ends.delete(sessionId)
+      end({ outcome: 'failure', message: '' })
     }
-    const h = harness(options)
-    ctx.h = h
-    await h.tick()
-    expect(h.runs()[0]).toMatchObject({ error: TIDY_UP_FAILURES.asleep, asleep: true })
-    // Nothing was written: the archive goes first, so MEMORY.md never lost a line.
-    expect(h.files.get(MEMORY)).toBe(BEFORE)
-    expect(h.through()).toBeUndefined()
+    await settle()
+    await settle()
+    expect(startedBots).toEqual(['bot-0', 'bot-1'])
+    expect(runner.slots.holds('bot-2')).toBe(false)
+  } finally {
+    vi.resetModules()
+  }
+})
 
-    // The retry, with the write working again, applies the night once.
-    options.failWrite = undefined
-    options.turnEnd = undefined
-    h.setNow(h.now() + ASLEEP_RETRY_AFTER_MS)
-    await h.tick()
-    expect(h.runs()[1].error).toBeUndefined()
-    expect(await h.rows()).toHaveLength(1)
-    expect(h.through()).toBeDefined()
-  })
+const VALID_DRAFT_REPLY = 'BEGIN MEMORY.md\n- 2026-11-29 remember this\nEND MEMORY.md'
 
-  it('never catches up a night it was not on for: a new or re-enabled Tidy-up waits for the night', async () => {
-    // Made at 2 PM: it waits for the night's hours.
-    const made = harness({ bot: { createdAt: NIGHT + 11 * HOUR } })
-    made.setNow(NIGHT + 11 * HOUR)
-    await made.tick()
-    expect(made.startConversation).not.toHaveBeenCalled()
-    made.setNow(NIGHT + DAY)
-    await made.tick()
-    expect(made.startConversation).toHaveBeenCalledTimes(1)
-
-    // Turned off and back on between two ticks at 2 PM: turning it on stamped when, so no tick
-    // ever saw it off, and it still waits for the night.
-    const back = harness()
-    back.setNow(NIGHT + 11 * HOUR)
-    back.setBot({ tidyUp: { on: true, since: NIGHT + 11 * HOUR } })
-    await back.tick()
-    expect(back.startConversation).not.toHaveBeenCalled()
-    back.setNow(NIGHT + DAY)
-    await back.tick()
-    expect(back.startConversation).toHaveBeenCalledTimes(1)
-  })
-
-  it('never starts in a dark wake that outlasts the settle, and starts once in full wake', async () => {
-    const { host, setNow, startConversation, tick, runs } = harness()
-    host.setFullWake(false)
-    await tick()
-    expect(startConversation).not.toHaveBeenCalled()
-    expect(runs()).toHaveLength(0)
-    host.setFullWake(true)
-    setNow(NIGHT + 20 * 60_000)
-    await tick()
-    expect(startConversation).toHaveBeenCalledTimes(1)
-  })
-
-  it('takes a run back, slot and all, when the host leaves full wake while its session is made', async () => {
-    let dark = true
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    const h = harness({ preparing: () => ctx.h!.host.setFullWake(!dark) })
-    ctx.h = h
-    await h.tick()
-    expect(h.startConversation).toHaveBeenCalledTimes(1)
-    expect(h.runs()).toHaveLength(0)
-    expect(h.through()).toBeUndefined()
-    expect(h.release).toHaveBeenCalledTimes(1)
-    expect(h.turnOff).not.toHaveBeenCalled()
-
-    // The next awake tick takes the same night.
-    dark = false
-    h.host.setFullWake(true)
-    h.setNow(NIGHT + 5 * 60_000)
-    await h.tick()
-    expect(h.runs()).toHaveLength(1)
-    expect(h.through()).toBeDefined()
-  })
-
-  it('takes a run back when its bot is turned off while its session is made', async () => {
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    const h = harness({ preparing: () => ctx.h!.setBot({ tidyUp: { on: false } }) })
-    ctx.h = h
-    await h.tick()
-    expect(h.runs()).toHaveLength(0)
-    expect(h.through()).toBeUndefined()
-  })
-
-  it('records a run cut short by a short reported suspend as missed', async () => {
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    const h = harness({
-      turnEnd: async () => {
-        // A two-second sleep: too short for the awake clock to notice, but the system said so.
-        ctx.h!.host.suspend()
-        return { outcome: 'failure', message: 'Connection lost while your computer was asleep' }
+it('bounds wedged stopUntilIdle runs on refused/unknown Stop so other bots progress while keeping same-bot ownership', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const running = new Set<string>()
+    const startedBots: string[] = []
+    const sessionByBot = new Map<string, string>()
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      startedBots.push(bot.id)
+      sessionByBot.set(bot.id, input.sessionId!)
+      if (bot.id === 'bot-0' || bot.id === 'bot-1') {
+        running.add(input.sessionId!)
       }
+      return start(bot, input)
+    }
+    deps.turnRunning = (sessionId) => running.has(sessionId)
+    let stopCalls = 0
+    deps.stopTurn = async (sessionId) => {
+      stopCalls++
+      if (sessionId === sessionByBot.get('bot-0')) {
+        return { outcome: 'refused', reason: 'agent_not_reachable' }
+      }
+      if (sessionId === sessionByBot.get('bot-1')) {
+        return { outcome: 'unknown', reason: 'writer_failed' }
+      }
+      return { outcome: 'accepted' }
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedBots).toEqual(['bot-0', 'bot-1'])
+
+    // Past the 10-minute awake turn limit and bounded stop grace window: bot-0 and bot-1 settle
+    // as timed out and release host permits so bot-2 runs.
+    awake = TIDY_UP_RUN_LIMIT_MS + 1
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(stopCalls).toBeGreaterThanOrEqual(2)
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(tidyUpState(states.get('bot-1') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(startedBots).toEqual(['bot-0', 'bot-1', 'bot-2'])
+
+    // Finish bot-2 cleanly.
+    const bot2Session = sessionByBot.get('bot-2')!
+    ends.get(bot2Session)?.({ outcome: 'failure', message: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tidyUpState(states.get('bot-2') ?? {}).runs[0]?.endedAt).toBeDefined()
+
+    // Same-bot ownership: while bot-0's wedged session is still running, bot-0 cannot overlap.
+    expect(runner.tidyNow('bot-0')).toEqual({ refused: 'busy' })
+    // Once the wedged session finally goes idle, bot-0 can run again.
+    running.delete(sessionByBot.get('bot-0')!)
+    expect(runner.tidyNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'failure', message: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('bounds stalled apply runs, fences late writers, preserves same-bot ownership, and lets other bots progress', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps, peak } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const memoryText = new Map<string, string>()
+    const writes: string[] = []
+    const lateReads: (() => void)[] = []
+    let readPhase = true
+    const fs: TidyUpFiles = {
+      readText: async (path) => {
+        if (
+          !readPhase &&
+          (path === '/homes/bot-0/MEMORY.md' || path === '/homes/bot-1/MEMORY.md')
+        ) {
+          return new Promise<string | null>((resolve) => lateReads.push(() => resolve('')))
+        }
+        return memoryText.get(path) ?? ''
+      },
+      statFile: async () => null,
+      writeText: async (path, text) => {
+        writes.push(path)
+        memoryText.set(path, text)
+        return true
+      },
+      replaceText: async (path, _before, after) => {
+        writes.push(path)
+        memoryText.set(path, after)
+        return true
+      },
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    deps.memory = createBotMemoryRecord(fs)
+    const startedBots: string[] = []
+    const sessionByBot = new Map<string, string>()
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      startedBots.push(bot.id)
+      sessionByBot.set(bot.id, input.sessionId!)
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedBots).toEqual(['bot-0', 'bot-1'])
+
+    // Both bots finish their LLM turn and enter apply; their MEMORY.md reads inside apply hang.
+    readPhase = false
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    ends.get(sessionByBot.get('bot-1')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lateReads).toHaveLength(2)
+
+    // Advance awake time past the apply bound: bot-0 and bot-1 time out and release host permits.
+    awake = 2 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(tidyUpState(states.get('bot-1') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(startedBots).toEqual(['bot-0', 'bot-1', 'bot-2'])
+
+    // Same-bot ownership: while bot-0's timed-out apply is still pending, bot-0 cannot start again.
+    expect(runner.tidyNow('bot-0')).toEqual({ refused: 'running' })
+
+    // Bot-2 completes and writes its own MEMORY.md cleanly.
+    ends.get(sessionByBot.get('bot-2')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+
+    // Late callbacks for bot-0 and bot-1 now resolve: fenced, so neither writes MEMORY.md,
+    // and once settled bot-0 is unblocked and peak concurrency never exceeded TIDY_UP_CONCURRENCY.
+    readPhase = true
+    lateReads.forEach((resolve) => resolve())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(runner.tidyNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'failure', message: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(peak()).toBeLessThanOrEqual(TIDY_UP_CONCURRENCY)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps applied memory and the watermark when the History read stalls', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const memoryText = new Map<string, string>()
+    const fs: TidyUpFiles = {
+      readText: async (path) => memoryText.get(path) ?? '',
+      statFile: async () => null,
+      writeText: async (path, text) => (memoryText.set(path, text), true),
+      replaceText: async (path, _before, after) => (memoryText.set(path, after), true),
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    const record = createBotMemoryRecord(fs)
+    deps.memory = {
+      change: record.change,
+      history: (botId) => (botId === 'bot-0' ? new Promise(() => {}) : record.history(botId))
+    }
+    const sessionByBot = new Map<string, string>()
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      sessionByBot.set(bot.id, input.sessionId!)
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    ends.get(sessionByBot.get('bot-1')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+
+    awake = 2 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    // Bot-0's applied memory and watermark are kept despite hung history; bot-2 ran.
+    expect(tidyUpState(states.get('bot-0') ?? {}).through).toBeDefined()
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(sessionByBot.has('bot-2')).toBe(true)
+    ends.get(sessionByBot.get('bot-2')!)?.({ outcome: 'failure', message: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('preserves Look around same-bot turn ownership when stopUntilIdle times out', async () => {
+  vi.useFakeTimers()
+  try {
+    const { bots, states, ends, deps } = rig(1)
+    bots[0].lookAround = { on: true, every: 'every-2h', weekdaysOnly: false, focus: '' }
+    let awake = 0
+    const running = new Set<string>()
+    const startedSessions: string[] = []
+    const released: string[] = []
+    deps.unsettled = new UnsettledBotSessions()
+    deps.turnRunning = (sessionId) => running.has(sessionId)
+    const tidy = new BotTidyUpRunner(deps)
+    const stop = vi.fn(async () => ({ outcome: 'refused', reason: 'agent_not_reachable' }) as const)
+    const runner = new BotLookAroundRunner({
+      unsettled: deps.unsettled,
+      bots: () => bots,
+      store: deps.store,
+      hadConversation: async () => true,
+      sessions: {
+        startConversation: async (bot, input) => {
+          startedSessions.push(input.sessionId!)
+          running.add(input.sessionId!)
+          return deps.sessions.startConversation(bot, input)
+        },
+        sendToChat: unused,
+        release: async (id) => {
+          released.push(id)
+        }
+      },
+      watchTurns: deps.watchTurns,
+      stopTurn: stop,
+      turnRunning: deps.turnRunning,
+      usageLimitOf: async () => null,
+      usageLimitContinues: async () => false,
+      closeSupersededLooks: async () => {},
+      turnOff: async () => {},
+      power: { ...deps.power, awakeNow: () => awake },
+      now: deps.now
     })
-    ctx.h = h
-    await h.tick()
-    expect(h.runs()[0]).toMatchObject({ error: TIDY_UP_FAILURES.asleep, asleep: true })
-    expect(h.runs()[0].alerted).toBeUndefined()
-  })
+    expect(runner.lookNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedSessions).toHaveLength(1)
 
-  it("withdraws a scheduled tidy-up's prompt when an owner turn begins before delivery, and tries the night again", async () => {
-    let owner = true
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    const h = harness({ beforeAppend: () => owner && ctx.h!.setBusy(true) })
-    ctx.h = h
-    await h.tick()
-    expect(h.withdrawn).toHaveLength(1)
-    expect(h.delivered).toEqual([])
-    expect(h.runs()).toHaveLength(0)
-    expect(h.through()).toBeUndefined()
-    expect(h.files.get(MEMORY)).toBe(BEFORE)
+    awake = LOOK_RUN_LIMIT_MS + 1
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(states.get('bot-0')?.runs[0]?.endedAt).toBeDefined()
+    // Wedged session is still running: Look now must refuse instead of overlapping.
+    expect(runner.lookNow('bot-0')).toEqual({ refused: 'running' })
+    expect(tidy.tidyNow('bot-0')).toEqual({ refused: 'busy' })
+    expect(startedSessions).toHaveLength(1)
+    expect(released).toEqual([])
+    const attempts = stop.mock.calls.length
+    await runner.tick()
+    expect(stop.mock.calls).toHaveLength(attempts)
 
-    owner = false
-    h.setBusy(false)
-    h.setNow(NIGHT + 5 * 60_000)
-    await h.tick()
-    expect(h.delivered).toHaveLength(1)
-    expect(h.through()).toBeDefined()
-  })
+    // Once the wedged session becomes idle, Look now can start a fresh session.
+    running.delete(startedSessions[0])
+    expect(runner.lookNow('bot-0')).toEqual({ started: true })
+    expect(released).toEqual([startedSessions[0]])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedSessions).toHaveLength(2)
+    ends.get(startedSessions[1])?.({ outcome: 'success', message: '' })
+    running.delete(startedSessions[1])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
-  it("withdraws a scheduled tidy-up's prompt when the host sleeps between admission and delivery", async () => {
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    const h = harness({ beforeAppend: () => ctx.h!.host.suspend() })
-    ctx.h = h
-    await h.tick()
-    expect(h.withdrawn).toHaveLength(1)
-    expect(h.delivered).toEqual([])
-    expect(h.runs()).toHaveLength(0)
-  })
+it('defers turning off Tidy-up while a timed-out apply is still in flight and skips turnOff if it commits', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(1)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    // Seed LOOK_FAILURES_TO_TURN_OFF - 1 prior failures so one more failure would turn Tidy-up off.
+    const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF - 1 }, (_, i) => ({
+      sessionId: `prior-${i}`,
+      startedAt: NIGHT - (i + 2) * 86_400_000,
+      endedAt: NIGHT - (i + 2) * 86_400_000 + 1000,
+      error: 'failed'
+    }))
+    states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
+    const memoryText = new Map<string, string>([['/homes/bot-0/MEMORY.md', '']])
+    let finishReplace: (() => void) | undefined
+    const fs: TidyUpFiles = {
+      readText: async (path) => memoryText.get(path) ?? '',
+      statFile: async () => null,
+      writeText: async (path, text) => (memoryText.set(path, text), true),
+      replaceText: async (path, _before, after) =>
+        new Promise<boolean>((resolve) => {
+          finishReplace = () => {
+            memoryText.set(path, after)
+            resolve(true)
+          }
+        }),
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    deps.memory = createBotMemoryRecord(fs)
+    const turnOff = vi.fn(async () => {})
+    const notes: number[] = []
+    deps.turnOff = turnOff
+    deps.noteTidied = (_bot, note) => notes.push(note.changes)
+    let sessionId = ''
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      sessionId = input.sessionId!
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionId)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
 
-  it('delivers Tidy now from a dark wake even if the host suspends before delivery', async () => {
-    const ctx: { h?: ReturnType<typeof harness> } = {}
-    const h = harness({ chats: [], beforeAppend: () => ctx.h!.host.suspend() })
-    ctx.h = h
-    h.host.setFullWake(false)
-    h.setNow(NIGHT + 11 * 60 * 60_000)
-    expect(await h.tidyNow()).toEqual({ started: true })
-    expect(h.runs()).toHaveLength(1)
-    expect(h.delivered).toHaveLength(1)
-  })
+    awake = 2 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(turnOff).not.toHaveBeenCalled()
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs.at(-1)?.error).toBeDefined()
+    expect(tidyUpState(states.get('bot-0') ?? {}).through).toBeUndefined()
+    expect(runner.tidyNow('bot-0')).toEqual({ refused: 'running' })
 
-  it("leaves a run this process started alone when its first tick closes a restart's cut-off runs", async () => {
-    const end = Promise.withResolvers<BotTurnEnd>()
-    const h = harness({ chats: [], turnEnd: () => end.promise })
-    h.setNow(NIGHT + 11 * 60 * 60_000)
-    expect(h.runner.tidyNow('b1')).toEqual({ started: true })
-    await vi.waitFor(() => expect(h.startConversation).toHaveBeenCalledTimes(1))
-    // The scheduler's first tick in this process comes while Tidy now is still running.
-    await h.runner.tick()
-    expect(h.runs()[0]?.endedAt).toBeUndefined()
-    end.resolve({ outcome: 'success', message: reply(INDEX, REPLACED) })
-    await vi.waitFor(() => expect(h.runs()[0]?.endedAt).toBeDefined())
-    expect(h.runs()[0]?.error).toBeUndefined()
-  })
+    // In-flight replaceText commits late: reconciled as success, so Tidy-up is NOT turned off.
+    finishReplace?.()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(turnOff).not.toHaveBeenCalled()
+    const after = tidyUpState(states.get('bot-0') ?? {})
+    expect(after.through).toBe(NIGHT)
+    expect(after.runs.at(-1)?.error).toBeUndefined()
+    expect(after.last?.learned).toHaveLength(1)
+    expect(notes).toEqual([1])
+    expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('runs stripExpiredAttachments after acquiring a slot and bounds it under the read timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    let activeStrip = 0
+    let peakStrip = 0
+    const promptsSent: string[] = []
+    const stripInputs: string[] = []
+    let stripCalls = 0
+    const memoryMarker = '- 2026-12-01 keep MEMORY.md verbatim: remember this'
+    const baseReadText = deps.fs.readText
+    deps.fs = {
+      ...deps.fs,
+      readText: async (path) =>
+        path.endsWith('/MEMORY.md') ? `${memoryMarker}\n` : baseReadText(path)
+    }
+    deps.stripExpiredAttachments = async (text) => {
+      stripCalls += 1
+      stripInputs.push(text)
+      activeStrip += 1
+      peakStrip = Math.max(peakStrip, activeStrip)
+      try {
+        // First two bots hang on attachment checks; third bot succeeds once a slot frees.
+        if (stripCalls <= TIDY_UP_CONCURRENCY) {
+          return await new Promise<string>(() => {})
+        }
+        return text.replace('remember this', 'remember sanitized')
+      } finally {
+        activeStrip -= 1
+      }
+    }
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      promptsSent.push(input.text)
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    // Only slot holders call stripExpiredAttachments; queued bot-2 has not started it yet.
+    expect(stripCalls).toBe(TIDY_UP_CONCURRENCY)
+    expect(peakStrip).toBe(TIDY_UP_CONCURRENCY)
+    expect(promptsSent).toEqual([])
+
+    // Timeout ends the hung attachment reads and frees slots so bot-2 runs with sanitized chats
+    // while MEMORY.md lines stay untouched.
+    awake = TIDY_UP_RUN_LIMIT_MS + 1
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.error).toBeDefined()
+    expect(tidyUpState(states.get('bot-1') ?? {}).runs[0]?.error).toBeDefined()
+    expect(promptsSent).toHaveLength(1)
+    expect(stripInputs.every((input) => !input.includes('keep MEMORY.md verbatim'))).toBe(true)
+    expect(promptsSent[0]).toContain(memoryMarker)
+    expect(promptsSent[0]).toContain('remember sanitized')
+
+    for (const [sessionId, end] of ends) {
+      ends.delete(sessionId)
+      end({ outcome: 'failure', message: '' })
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })

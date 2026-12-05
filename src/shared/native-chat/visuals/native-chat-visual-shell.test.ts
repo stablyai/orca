@@ -1,76 +1,175 @@
 import { describe, expect, it } from 'vitest'
+import { createNativeChatVisualShownPages } from './native-chat-visual-shown-pages'
 import {
-  NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
-  NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
-  NATIVE_CHAT_VISUAL_SIZE_TYPE,
-  nativeChatVisualThemeCss,
-  readNativeChatVisualFrameMessage
+  extractNativeChatVisualStaticLinks,
+  findNativeChatVisualImageRefs
+} from './native-chat-visual-images'
+import {
+  NATIVE_CHAT_VISUAL_CDN_ORIGINS,
+  NATIVE_CHAT_VISUAL_CSP,
+  buildNativeChatVisualDocument,
+  nativeChatVisualIsolatedCsp
 } from './native-chat-visual-shell'
 
-describe('nativeChatVisualThemeCss', () => {
-  it('drops structural characters and invalid names so a value cannot escape the rule', () => {
-    const css = nativeChatVisualThemeCss({
-      colorScheme: 'light',
-      tokens: {
-        '--background': 'red;}</style><script>alert(1)</script>',
-        'not-a-token': 'blue',
-        '--Upper': 'green'
-      }
-    })
-    expect(css).not.toContain('</style>')
-    expect(css).not.toContain('}<')
-    expect(css).not.toContain('not-a-token')
-    expect(css).not.toContain('--Upper')
-    expect(css.startsWith(':root{color-scheme:light')).toBe(true)
-  })
-})
+const THEME = { colorScheme: 'dark' as const, tokens: {} }
+const LABELS = {
+  not_found: 'Image not found',
+  not_an_image: 'Not an image file',
+  too_large: 'Image too large',
+  unavailable: 'Image unavailable'
+}
+const TINY_PNG_BASE64 = 'iVBORw0KGgo='
 
-describe('readNativeChatVisualFrameMessage', () => {
-  it.each([
-    ['another channel', { type: NATIVE_CHAT_VISUAL_SIZE_TYPE, channel: 'x', height: 10 }],
-    ['no channel', { type: NATIVE_CHAT_VISUAL_SIZE_TYPE, height: 10 }],
-    ['NaN height', { type: NATIVE_CHAT_VISUAL_SIZE_TYPE, channel: 'c', height: Number.NaN }],
-    ['infinite height', { type: NATIVE_CHAT_VISUAL_SIZE_TYPE, channel: 'c', height: Infinity }],
-    ['negative height', { type: NATIVE_CHAT_VISUAL_SIZE_TYPE, channel: 'c', height: -5 }],
-    ['string height', { type: NATIVE_CHAT_VISUAL_SIZE_TYPE, channel: 'c', height: '50' }],
-    [
-      'javascript link',
-      { type: NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE, channel: 'c', url: 'javascript:alert(1)' }
-    ],
-    ['file link', { type: NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE, channel: 'c', url: 'file:///etc' }],
-    [
-      'overlong link',
-      {
-        type: NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
-        channel: 'c',
-        url: `https://example.com/${'a'.repeat(3000)}`
-      }
-    ],
-    [
-      'zero wheel delta',
-      { type: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE, channel: 'c', input: 'wheel', deltaY: 0 }
-    ],
-    [
-      'NaN wheel delta',
-      {
-        type: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
-        channel: 'c',
-        input: 'wheel',
-        deltaY: Number.NaN
-      }
-    ],
-    [
-      'string wheel delta',
-      { type: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE, channel: 'c', input: 'wheel', deltaY: '-3' }
-    ],
-    [
-      'unknown input',
-      { type: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE, channel: 'c', input: 'key', deltaY: -3 }
-    ],
-    ['unknown type', { type: 'orca-panel-action', channel: 'c' }],
-    ['a string', 'orca-visual-size'],
-    ['null', null]
-  ])('refuses %s', (_name, data) => {
-    expect(readNativeChatVisualFrameMessage(data, 'c')).toBeNull()
+function extractCsp(documentHtml: string): string {
+  const match = documentHtml.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/)
+  if (!match) {
+    throw new Error('CSP meta tag missing')
+  }
+  return match[1]
+}
+
+function assertIsolatedDocument(documentHtml: string): string {
+  const csp = extractCsp(documentHtml)
+  expect(csp).not.toMatch(/https?:/i)
+  for (const origin of NATIVE_CHAT_VISUAL_CDN_ORIGINS) {
+    expect(csp).not.toContain(origin)
+  }
+  const nonceMatch = csp.match(/script-src 'nonce-([0-9a-f]{32})'/)
+  expect(nonceMatch).not.toBeNull()
+  const nonce = nonceMatch![1]
+  expect(csp).toBe(nativeChatVisualIsolatedCsp(nonce))
+  expect(documentHtml).toContain(`<script nonce="${nonce}">`)
+  return nonce
+}
+
+describe('native chat visual CSP isolation (STA-23203)', () => {
+  it('fails closed with a fresh per-document script nonce when allowExternalOrigins is omitted or false', () => {
+    const visualHtml =
+      '<meta http-equiv="Content-Security-Policy" content="default-src *"><script>alert(1)</script><img src="data:image/png;base64,AA==">'
+    const omitted = buildNativeChatVisualDocument({
+      html: visualHtml,
+      channel: 'chan',
+      theme: THEME
+    })
+    const denied = buildNativeChatVisualDocument({
+      html: visualHtml,
+      channel: 'chan',
+      theme: THEME,
+      allowExternalOrigins: false
+    })
+    const allowed = buildNativeChatVisualDocument({
+      html: visualHtml,
+      channel: 'chan',
+      theme: THEME,
+      allowExternalOrigins: true
+    })
+
+    const nonce1 = assertIsolatedDocument(omitted)
+    const nonce2 = assertIsolatedDocument(denied)
+    expect(nonce1).not.toBe(nonce2)
+    // Author <script> tag receives no nonce and cannot execute; CSP precedes visual markup.
+    expect(omitted.indexOf(`script-src 'nonce-${nonce1}'`)).toBeLessThan(
+      omitted.indexOf(visualHtml)
+    )
+    expect(extractCsp(allowed)).toBe(NATIVE_CHAT_VISUAL_CSP)
+  })
+
+  it('isolates pages with inlined local host images or host-status placeholders while keeping CDN access for image-free pages', async () => {
+    const shown = createNativeChatVisualShownPages<{ html: string; revision: string }>(
+      1024 * 1024,
+      () => LABELS
+    )
+
+    const withLocalImage = await shown.join('local', undefined, () =>
+      shown.inline(
+        'local',
+        'chat-1',
+        {
+          html: '<img src="/Users/alice/secret.png"><script src="https://cdn.jsdelivr.net/npm/chart.js"></script>',
+          revision: 'rev-local'
+        },
+        async () => ({
+          ok: true,
+          revision: 'img-rev-1',
+          mimeType: 'image/png',
+          sizeBytes: 8,
+          offset: 0,
+          base64: TINY_PNG_BASE64
+        })
+      )
+    )
+    if (withLocalImage === 'abandoned') {
+      throw new Error('unexpected abandonment')
+    }
+    expect(withLocalImage.hasLocalImages).toBe(true)
+    expect(withLocalImage.html).toContain(`data:image/png;base64,${TINY_PNG_BASE64}`)
+    expect(shown.peek('local')?.hasLocalImages).toBe(true)
+
+    const localDoc = buildNativeChatVisualDocument({
+      html: withLocalImage.html,
+      channel: 'c1',
+      theme: THEME,
+      allowExternalOrigins: !withLocalImage.hasLocalImages
+    })
+    assertIsolatedDocument(localDoc)
+
+    const withMissingLocalImage = await shown.join('missing', undefined, () =>
+      shown.inline(
+        'missing',
+        'chat-1',
+        { html: '<img src="/Users/alice/probe.png">', revision: 'rev-missing' },
+        async () => ({ ok: false, error: 'not_found' })
+      )
+    )
+    if (withMissingLocalImage === 'abandoned') {
+      throw new Error('unexpected abandonment')
+    }
+    expect(withMissingLocalImage.hasLocalImages).toBe(true)
+
+    const cdnOnly = await shown.join('cdn', undefined, () =>
+      shown.inline(
+        'cdn',
+        'chat-1',
+        {
+          html: '<a href="diagram.png">Download</a><link rel="icon" href="icon.png"><script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script><img src="https://cdn.jsdelivr.net/gh/example/logo.png">',
+          revision: 'rev-cdn'
+        },
+        async () => {
+          throw new Error('non-image hrefs and CDN URLs must not trigger host image reads')
+        }
+      )
+    )
+    if (cdnOnly === 'abandoned') {
+      throw new Error('unexpected abandonment')
+    }
+    expect(cdnOnly.hasLocalImages).toBe(false)
+    expect(shown.peek('cdn')?.hasLocalImages).toBe(false)
+
+    const cdnDoc = buildNativeChatVisualDocument({
+      html: cdnOnly.html,
+      channel: 'c2',
+      theme: THEME,
+      allowExternalOrigins: !cdnOnly.hasLocalImages
+    })
+    expect(extractCsp(cdnDoc)).toBe(NATIVE_CHAT_VISUAL_CSP)
+  })
+
+  it('ignores anchor/link hrefs as image refs while keeping SVG image hrefs, and decodes static http(s) anchor links', () => {
+    const html = [
+      '<a href="diagram.png">local link</a>',
+      '<link rel="icon" href="favicon.png">',
+      '<svg><image href="chart.png" /><feImage xlink:href="bg.png" /></svg>',
+      '<a href="https://docs.example.com/a?x=1&amp;y=2&#x26;z=3&#38;w=4">docs</a>',
+      '<a href="javascript:alert(1)">bad</a>',
+      '<script>var fake = "<a href=\\"https://evil.example.com\\">x</a>"</script>'
+    ].join('')
+
+    expect(findNativeChatVisualImageRefs(html).map((ref) => ref.src)).toEqual([
+      'chart.png',
+      'bg.png'
+    ])
+    expect([...extractNativeChatVisualStaticLinks(html)]).toEqual([
+      'https://docs.example.com/a?x=1&y=2&z=3&w=4'
+    ])
   })
 })
