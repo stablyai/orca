@@ -63,13 +63,14 @@ export function deriveGiteaCommitStatus(rollup: RawGiteaCombinedStatus | null): 
   if (!rollup) {
     return 'neutral'
   }
+  const statuses = rollup.statuses ?? []
+  // Gitea 1.26+ reports state "pending" for a commit with no statuses at all.
+  if (statuses.length === 0) {
+    return 'neutral'
+  }
   const combined = classifyGiteaStatus(rollup.state)
   if (combined !== 'neutral') {
     return combined
-  }
-  const statuses = rollup.statuses ?? []
-  if (statuses.length === 0) {
-    return 'neutral'
   }
 
   let hasPending = false
