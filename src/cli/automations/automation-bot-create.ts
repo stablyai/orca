@@ -303,6 +303,7 @@ export function editedBotTarget(
 export async function createBotAutomation(
   client: HandlerContext['client'],
   flags: Map<string, string | boolean>,
+  cwd: string,
   { bot, target }: { bot: Bot; target: AutomationBotTarget },
   schedule: { rrule: string; dtstart: number },
   on: AutomationEventTrigger[] | undefined,
@@ -317,7 +318,7 @@ export async function createBotAutomation(
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
   const saved = await client.call<{ automation: Automation }>('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
-    prompt: getPromptFlag(flags),
+    prompt: await getPromptFlag(flags, cwd),
     precheck: getPrecheckFlag(flags),
     agentId: botAutomationSetup(target, bot).agent,
     bot: target,
