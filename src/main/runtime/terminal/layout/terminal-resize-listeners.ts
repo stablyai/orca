@@ -58,6 +58,7 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     limit = DEFAULT_TERMINAL_LIST_LIMIT,
     opts: {
       handles?: readonly string[]
+      ptyId?: string
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
       takes?: (filedIn: string) => boolean
