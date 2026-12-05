@@ -14,6 +14,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
+import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
@@ -63,10 +64,14 @@ export type BotChatDependencies = {
   showTab: (bot: Bot, sessionId: string) => Promise<void>
   /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
   syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
-  /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
+  /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab.
+   *  Its Runs with work out follow `successor`, the Chat about to replace it. */
   closeChat: (
-    sessionId: string
+    sessionId: string,
+    successor?: string
   ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
+  /** The successor never started: the Runs it was handed stop naming it. */
+  releaseChatRuns?: (sessionId: string) => void
   /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
   dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
 }
@@ -318,7 +323,8 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
-    closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+    closeChat: (sessionId, successor) => closeReplacedBotChat(runtime, sessionId, successor),
+    releaseChatRuns: (sessionId) => retireChatRuns(runtime, sessionId),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
   })
 }
