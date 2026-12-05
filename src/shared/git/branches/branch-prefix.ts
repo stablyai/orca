@@ -41,19 +41,23 @@ function hasControlOrSpace(value: string): boolean {
 }
 
 /** Mirror relevant check-ref-format rules for live feedback, returning translatable reason codes. Git remains authoritative during creation. */
-export function getBranchPrefixIssue(rawPrefix: string): 'invalid-characters' | null {
+export function getBranchPrefixIssue(
+  rawPrefix: string,
+  refPathPlatform?: NodeJS.Platform
+): 'invalid-characters' | null {
   const normalized = normalizeBranchPrefix(rawPrefix)
   if (!normalized) {
     // Empty after normalization means "no prefix" — valid.
     return null
   }
-  // Git allows a trailing dot here because the branch name continues after the prefix.
+  // Git permits a dot before a slash, but a loose ref can use the prefix as a directory on Windows.
   if (
     hasControlOrSpace(normalized) ||
     INVALID_BRANCH_PREFIX_CHARS.test(normalized) ||
     normalized.includes('..') ||
     normalized.includes('@{') ||
     normalized.startsWith('-') ||
+    (refPathPlatform === 'win32' && normalized.endsWith('.')) ||
     normalized.split('/').some((seg) => seg.startsWith('.') || seg.endsWith('.lock'))
   ) {
     return 'invalid-characters'
@@ -62,8 +66,8 @@ export function getBranchPrefixIssue(rawPrefix: string): 'invalid-characters' | 
 }
 
 /** Fail configured prefixes early on worktree creation with clear errors instead of later check-ref-format failures. */
-export function assertBranchPrefixValid(prefix: string): void {
-  if (getBranchPrefixIssue(prefix) !== null) {
+export function assertBranchPrefixValid(prefix: string, refPathPlatform: NodeJS.Platform): void {
+  if (getBranchPrefixIssue(prefix, refPathPlatform) !== null) {
     throw new Error(
       `Branch prefix "${prefix}" contains characters git rejects — update it in Settings → Git`
     )

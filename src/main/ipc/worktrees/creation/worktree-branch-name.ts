@@ -28,7 +28,8 @@ export function computeBranchName(
 export function computeValidatedBranchName(
   sanitizedWorktreeName: string,
   settings: BranchPrefixSettings,
-  gitUsername: string | null
+  gitUsername: string | null,
+  refPathPlatform: NodeJS.Platform
 ): string {
   // Git rejects a ref component ending in .lock; only the branch is rewritten so the folder keeps its name.
   const sanitizedName = sanitizedWorktreeName
@@ -39,12 +40,12 @@ export function computeValidatedBranchName(
   if (prefix === null) {
     return sanitizedName
   }
-  if (getBranchPrefixIssue(prefix) !== null) {
+  if (getBranchPrefixIssue(prefix, refPathPlatform) !== null) {
     // Git username lookup can return error payloads; skip invalid derived prefixes but reject custom ones.
     if (settings.branchPrefix === 'git-username') {
       return sanitizedName
     }
-    assertBranchPrefixValid(prefix)
+    assertBranchPrefixValid(prefix, refPathPlatform)
   }
   return `${prefix}/${sanitizedName}`
 }

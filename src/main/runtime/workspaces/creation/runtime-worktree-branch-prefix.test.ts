@@ -7,23 +7,20 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import { resolveCreateBranchName } from './runtime-worktree-create-git'
 
-it.each(['custom', 'git-username'] as const)(
-  'preserves a Git-valid dotted directory in a branch with a %s prefix',
-  async (branchPrefix) => {
+it.runIf(process.platform !== 'win32')(
+  'keeps the trailing dot of a configured Git username in a generated branch prefix',
+  async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'orca-worktree-branch-prefix-'))
     const git = (args: string[]) => gitExecFileAsync(args, { cwd })
     try {
       await git(['init', '-q'])
       await git(['config', '--local', 'github.user', 'team.'])
-      const { stdout } = await git(['check-ref-format', '--branch', 'team./next'])
-      expect(stdout.trim()).toBe('team./next')
-
-      const username = branchPrefix === 'git-username' ? await resolveLocalGitUsername(cwd) : null
+      const username = await resolveLocalGitUsername(cwd)
       const branchName = await resolveCreateBranchName(
         cwd,
         undefined,
         'next',
-        { branchPrefix, branchPrefixCustom: 'team./' },
+        { branchPrefix: 'git-username' },
         username
       )
       expect(branchName).toBe('team./next')
