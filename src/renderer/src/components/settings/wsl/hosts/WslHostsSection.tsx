@@ -23,7 +23,12 @@ import {
 } from '../../../sidebar/host-admission/ssh/AddRemoteHostDialog'
 import { HostRemoveDialog } from '../../../sidebar/host-lifecycle/HostRemoveDialog'
 import { WslHostRestartAsWslHostDialog } from './WslHostRestartAsWslHostDialog'
-import { wslHostDeferredUpdateAction } from './wsl-host-deferred-update-action'
+import {
+  wslHostDeferredUpdateAction,
+  wslHostDeferredUpdateLine,
+  wslHostUpdateAnywayMessage,
+  wslHostUpdateAnywayRequest
+} from './wsl-host-deferred-update-action'
 import { WslHostDeferredUpdateButton } from './WslHostDeferredUpdateButton'
 import {
   openWslHostsExperimentalSetting,
@@ -44,10 +49,6 @@ import { wslHostStatusDetailMessage } from '../../../sidebar/host-admission/wsl/
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem } from '../../../ui/dropdown-menu'
-import {
-  managedServerOutcomeLabel,
-  uncountedForceUpdateMessage
-} from '../../runtime-environments/managed-servers/managed-server-copy'
 import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed-server-row-content'
 import { isOrcadUncountedTerminalsDeferral } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
@@ -227,11 +228,7 @@ export function WslHostsSection({
                           "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this."
                         )
                       : deferred
-                        ? `${t(
-                            'auto.components.settings.managedServers.row.deferredVersion',
-                            'Update to {{version}} deferred.',
-                            { version: deferred.candidateVersion }
-                          )} ${managedServerOutcomeLabel({ outcome: 'deferred', code: deferred.code }, t)}`
+                        ? wslHostDeferredUpdateLine(deferred, t)
                         : `${unavailableLabel ?? getWslHostRowDetail(status, t)}${
                             !unavailableLabel && status?.detail
                               ? ` — ${wslHostStatusDetailMessage(status)}`
@@ -245,7 +242,7 @@ export function WslHostsSection({
                   deferred?.forceable &&
                   deferred.incumbentVersion !== undefined ? (
                     <ConfirmStrip
-                      message={uncountedForceUpdateMessage(t)}
+                      message={wslHostUpdateAnywayMessage(deferred, t)}
                       confirmLabel={t(
                         'auto.components.settings.managedServers.row.updateAnyway',
                         'Update anyway'
@@ -255,10 +252,8 @@ export function WslHostsSection({
                       onConfirm={() => {
                         setConfirmingForceId(null)
                         // Update's admission, pinned to the build this deferral was decided over.
-                        void connect(environment.id, 'update', {
-                          incumbentVersion: deferred.incumbentVersion ?? null,
-                          uncounted: true
-                        })
+                        const { intent, pastLiveTerminals } = wslHostUpdateAnywayRequest(deferred)
+                        void connect(environment.id, intent, pastLiveTerminals)
                       }}
                       onKeep={() => setConfirmingForceId(null)}
                     />
@@ -286,6 +281,7 @@ export function WslHostsSection({
                       deferred={deferred}
                       disabled={connectingId !== null}
                       onUpdate={(r) => void connect(environment.id, r.intent, r.pastLiveTerminals)}
+                      onConfirmFirst={() => setConfirmingForceId(environment.id)}
                     />
                   ) : ready && !unavailableLabel ? null : (
                     <Button
