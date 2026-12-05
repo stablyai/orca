@@ -77,31 +77,55 @@ function seedChat(args: {
       )
     }
     const clear = args.contextClearSequence
-    db.prepare(
-      `INSERT INTO journal_items(
-         session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
-         owner_fence, hidden, root, kind, context_clear, payload_json
-       ) VALUES (?, 'epoch-1', 'clear-1', ?, 1, ?, 0, 1, 0, 1, 'status', 1, ?)`
-    ).run(
-      args.sessionId,
-      clear,
-      clear,
-      JSON.stringify({
-        itemId: 'clear-1',
-        revision: 1,
-        sequence: clear,
-        observedAt: args.lastActivityAt,
-        body: {
-          kind: 'status',
-          text: 'Context cleared',
-          presentation: 'context-cleared',
-          contextClear: { operationId: 'op-clear', afterFence: 1 }
-        }
-      })
-    )
+    insertDivider(db, args, { itemId: 'clear-1', epoch: 'epoch-1', sequence: clear, hidden: 0 })
+    // Controls: neither a hidden nor a retired-epoch divider may hide the current context's turns.
+    insertDivider(db, args, {
+      itemId: 'clear-hidden',
+      epoch: 'epoch-1',
+      sequence: clear + 100,
+      hidden: 1
+    })
+    insertDivider(db, args, {
+      itemId: 'clear-old-epoch',
+      epoch: 'epoch-0',
+      sequence: clear + 200,
+      hidden: 0
+    })
   } finally {
     db.close()
   }
+}
+
+function insertDivider(
+  db: Database,
+  args: { sessionId: string; lastActivityAt: number },
+  divider: { itemId: string; epoch: string; sequence: number; hidden: 0 | 1 }
+): void {
+  db.prepare(
+    `INSERT INTO journal_items(
+       session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
+       owner_fence, hidden, root, kind, context_clear, payload_json
+     ) VALUES (?, ?, ?, ?, 1, ?, 0, 1, ?, 1, 'status', 1, ?)`
+  ).run(
+    args.sessionId,
+    divider.epoch,
+    divider.itemId,
+    divider.sequence,
+    divider.sequence,
+    divider.hidden,
+    JSON.stringify({
+      itemId: divider.itemId,
+      revision: 1,
+      sequence: divider.sequence,
+      observedAt: args.lastActivityAt,
+      body: {
+        kind: 'status',
+        text: 'Context cleared',
+        presentation: 'context-cleared',
+        contextClear: { operationId: `op-${divider.itemId}`, afterFence: 1 }
+      }
+    })
+  )
 }
 
 describe('an Orca chat cleared with /new', () => {
