@@ -381,4 +381,36 @@ it('moves the tabs when another host partition only points at the old id as last
   await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
   expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
   expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('renamed-main')
+  // The WSL host's last-active pointer follows the move.
+  const wsl = store.getWorkspaceSession('runtime:wsl%3Aorca-qa-login')
+  expect(wsl.activeWorktreeId).toBe(forwardId)
+  expect(wsl.activeWorkspaceKey).toBe(`worktree:${forwardId}`)
+})
+
+it('still refuses when another host partition holds saved tab rows for the old id', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
+  written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 200 })
+  written.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
+  })
+  written.setWorkspaceSession(
+    {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [backslashId]: tabs(backslashId, 1) }
+    },
+    'runtime:wsl%3Aorca-qa-login'
+  )
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  expect(
+    store.adoptWorktreeIdentity(local(backslashId), forwardId, {
+      replaceDestinationMeta: true,
+      mergeDestination: true
+    })
+  ).toBe(false)
+  expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toHaveLength(4)
 })
