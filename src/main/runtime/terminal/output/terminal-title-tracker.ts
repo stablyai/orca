@@ -14,7 +14,8 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
     ptyId: string,
     rawTitle: string,
     normalizedTitle: string,
-    meta?: TerminalTitleFactMeta
+    meta?: TerminalTitleFactMeta,
+    options?: { status?: AgentStatus }
   ): boolean
   protected abstract confirmPtyAgentExit(ptyId: string, recoverCompletedHook?: boolean): void
   protected abstract classifyPtyTitleStatus(ptyId: string, rawTitle: string): AgentStatus | null
@@ -33,6 +34,10 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
       return null
     }
     return this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.getLastNormalizedTitle() ?? null
+  }
+
+  getTrackedNativePtyTitle(ptyId: string): string | null {
+    return this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.getLastNativeTitle() ?? null
   }
 
   /** Synthetic hook titles bypass both xterms; mobile snapshots must prefer main's tracker over serialized lastTitle. */
@@ -103,12 +108,21 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
               ...(meta?.staleWorkingTitleClear ? { staleWorkingTitleClear: true } : {})
             })
           }
-          const changed = this.applyTrackedPtyTitle(ptyId, rawTitle, normalizedTitle, meta)
+          const namedStatus = meta?.namedCodexStatus
+            ? (live?.programActivity ?? meta.namedCodexStatus)
+            : undefined
+          const changed = this.applyTrackedPtyTitle(
+            ptyId,
+            rawTitle,
+            normalizedTitle,
+            meta,
+            namedStatus ? { status: namedStatus } : undefined
+          )
           const identityOnlyTitle = this.isLiveCursorNativeTitle(rawTitle, meta)
           const tracksReplicatedStatus =
             live?.applyingChunk === true && this.mobileSessionTabListeners.size > 0
           const titleStatus = tracksReplicatedStatus
-            ? this.classifyPtyTitleStatus(ptyId, rawTitle)
+            ? (namedStatus ?? this.classifyPtyTitleStatus(ptyId, rawTitle))
             : null
           if (
             tracksReplicatedStatus &&

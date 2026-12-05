@@ -55,7 +55,7 @@ export function createAgentStatusTracker(
   onAgentExited?: () => void,
   initialTitle?: string
 ): {
-  handleTitle: (title: string) => void
+  handleTitle: (title: string, hookStatus?: AgentStatus) => void
   handleProgramActivity: (activity: AgentStatus | null) => void
   /** Adopt replayed activity without edges, as replayed titles move no status. */
   seedProgramActivity: (activity: AgentStatus | null) => void
@@ -72,11 +72,15 @@ export function createAgentStatusTracker(
   let programActivity: AgentStatus | null = null
   let lastTitle = initialTitle ?? ''
 
-  function transition(newStatus: AgentStatus | null, title: string): void {
+  function transition(newStatus: AgentStatus | null, title: string, hookDone = false): void {
     if (newStatus !== null) {
       restorableExitStatus = null
     }
-    if (lastStatus === 'working' && newStatus !== null && newStatus !== 'working') {
+    if (
+      newStatus !== null &&
+      newStatus !== 'working' &&
+      (lastStatus === 'working' || (hookDone && newStatus === 'idle' && lastStatus !== 'idle'))
+    ) {
       onBecameIdle(title, newStatus)
     }
     if (lastStatus !== 'working' && newStatus === 'working') {
@@ -94,9 +98,13 @@ export function createAgentStatusTracker(
   }
 
   return {
-    handleTitle(title: string): void {
+    handleTitle(title: string, hookStatus?: AgentStatus): void {
       lastTitle = title
-      transition(programActivity ?? detectAgentStatusFromTitle(title), title)
+      transition(
+        programActivity ?? hookStatus ?? detectAgentStatusFromTitle(title),
+        title,
+        hookStatus === 'idle'
+      )
     },
     handleProgramActivity(activity: AgentStatus | null): void {
       programActivity = activity
