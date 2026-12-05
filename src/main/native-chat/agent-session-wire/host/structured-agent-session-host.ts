@@ -147,6 +147,7 @@ export class StructuredAgentSessionHost {
     serialize: this.serialize,
     seal: (id) => this.runtimeState.sealEventSink(id),
     readCommands: this.clientDelivery.readCommandsSettled,
+    trackRefresh: (operation: Promise<void>) => this.tasks.trackAttach(operation),
     conversation: (sessionId) => this.lifetime.conversation(sessionId)
   }))
   sessionAgent = this.reads.sessionAgent
@@ -159,17 +160,16 @@ export class StructuredAgentSessionHost {
   handleAdapterEvent = (e: Parameters<EventRecovery['handle']>[0]) => this.eventRecovery.handle(e)
 
   // Keep inference so publishStatus stays required in the attach-context spread.
-  private lifetimeContext = () =>
-    ({
-      deps: this.deps,
-      runtimeState: this.runtimeState,
-      sessions: this.sessions,
-      now: () => this.now(),
-      publishStatus: this.clientDelivery.publishStatus,
-      generationEnded: this.clientDelivery.publishGenerationEnded,
-      wakeDelivery: (sessionId: string) => this.conversationDelivery.loop.wake(sessionId),
-      endExitedChild: this.eventRecovery.endExitedChildUnderSerialize
-    }) satisfies HostTypes.StructuredAgentSessionLifetimeContext
+  private lifetimeContext = () => ({
+    deps: this.deps,
+    runtimeState: this.runtimeState,
+    sessions: this.sessions,
+    now: () => this.now(),
+    publishStatus: this.clientDelivery.publishStatus,
+    generationEnded: this.clientDelivery.publishGenerationEnded,
+    wakeDelivery: (sessionId: string) => this.conversationDelivery.loop.wake(sessionId),
+    endExitedChild: this.eventRecovery.endExitedChildUnderSerialize
+  })
 
   private attachContext = (): HostTypes.StructuredAgentSessionAttachContext => ({
     ...this.lifetimeContext(),
