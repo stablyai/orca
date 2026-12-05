@@ -68,18 +68,9 @@
   }
 }
 
-.native-chat-markdown code[data-copied] {
-  position: relative;
-}
-
-/* Sits below the span so line one of a clipped transcript never hides it. */
-.native-chat-markdown code[data-copied]::after {
-  content: attr(data-copied);
-  position: absolute;
-  top: calc(100% + 0.25rem);
-  left: 50%;
-  z-index: 1;
-  transform: translateX(-50%);
+.native-chat-inline-code-copied {
+  position: fixed;
+  z-index: 90;
   border-radius: var(--radius-md);
   background: var(--foreground);
   padding: 0.125rem 0.5rem;

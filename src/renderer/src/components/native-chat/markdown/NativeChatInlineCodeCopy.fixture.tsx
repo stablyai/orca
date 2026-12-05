@@ -8,7 +8,12 @@ const CONTENT = [
   '',
   '```',
   'echo fenced code keeps its own copy button',
-  '```'
+  '```',
+  '',
+  '| Command | Purpose |',
+  '| --- | --- |',
+  '| `pnpm dev` | Start the app |',
+  '| `pnpm test` | Last row sits on the scroller bottom edge |'
 ].join('\n')
 
 // Exposed for the headless probe that checks what each click copied.
@@ -29,11 +34,21 @@ const render = (): React.JSX.Element => (
 
 export const idle = defineFixture({ width: 420, setup, render })
 
-export const copied = defineFixture({
+const clickCode = (selector: string) => (frame: HTMLElement) => {
+  frame.querySelector<HTMLElement>(selector)?.click()
+}
+
+export const copiedFirstLine = defineFixture({
   width: 420,
   setup,
   render,
-  interact: (frame) => {
-    frame.querySelector<HTMLElement>('p code')?.click()
-  }
+  interact: clickCode('p code')
+})
+
+// Tables scroll horizontally, so a bubble inside them would clip and flash a vertical scrollbar.
+export const copiedTableRow = defineFixture({
+  width: 420,
+  setup,
+  render,
+  interact: clickCode('tr:last-child code')
 })
