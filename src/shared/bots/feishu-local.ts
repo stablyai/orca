@@ -10,16 +10,19 @@ const FEISHU_AUTHORIZATION_ORIGINS = new Set([
   'https://accounts.feishu.cn',
   'https://accounts.larksuite.com'
 ])
+const FEISHU_LAUNCHER_ORIGINS = new Set(['https://open.feishu.cn', 'https://open.larksuite.com'])
+const FEISHU_LAUNCHER_PATH = '/page/launcher'
 
-/** Only the official device-authorization page may be displayed or opened. */
+/** Only the official device-authorization and launcher pages may be displayed or opened. */
 export function isFeishuAuthorizationUrl(value: string): boolean {
   try {
     const url = new URL(value)
     return (
       url.protocol === 'https:' &&
-      FEISHU_AUTHORIZATION_ORIGINS.has(url.origin) &&
       url.username === '' &&
-      url.password === ''
+      url.password === '' &&
+      (FEISHU_AUTHORIZATION_ORIGINS.has(url.origin) ||
+        (FEISHU_LAUNCHER_ORIGINS.has(url.origin) && url.pathname === FEISHU_LAUNCHER_PATH))
     )
   } catch {
     return false

@@ -176,11 +176,39 @@ describe('FeishuQrAuth', () => {
     expect(manager.status('bot-2', 'session-2')).toEqual({ status: 'waiting' })
   })
 
+  it('accepts the official launcher page for Feishu and Lark', async () => {
+    for (const url of [
+      'https://open.feishu.cn/page/launcher?user_code=FAKE-CODE&from=sdk&source=node-sdk%2Forca',
+      'https://open.larksuite.com/page/launcher?user_code=FAKE-CODE&from=sdk'
+    ]) {
+      const manager = new FeishuQrAuth({
+        createSessionId: () => 'session-launcher',
+        register: pendingRegister((options) => {
+          options.onQRCodeReady({ url, expireIn: 60 })
+        }),
+        connect: async () => {}
+      })
+
+      expect(await manager.begin('bot-1')).toEqual({
+        ok: true,
+        sessionId: 'session-launcher',
+        authUrl: url,
+        expireIn: 60
+      })
+      expect(manager.cancel('bot-1', 'session-launcher')).toBe(true)
+    }
+  })
+
   it('rejects an authorization URL outside the Feishu domains', async () => {
     for (const url of [
       'http://accounts.feishu.cn/open-apis/authen/v1/qr',
       'https://accounts.feishu.cn.example.test/open-apis/authen/v1/qr',
-      'https://example.test/open-apis/authen/v1/qr'
+      'https://example.test/open-apis/authen/v1/qr',
+      'http://open.feishu.cn/page/launcher',
+      'https://open.feishu.cn.evil.test/page/launcher',
+      'https://pass@open.feishu.cn/page/launcher',
+      'https://open.feishu.cn/page/launcher/extra',
+      'https://open.larksuite.com/page/other'
     ]) {
       let signal: AbortSignal | undefined
       const manager = new FeishuQrAuth({
