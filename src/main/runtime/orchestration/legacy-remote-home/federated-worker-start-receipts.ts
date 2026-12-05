@@ -5,6 +5,7 @@ export function isKnownRemoteStartFailure(code: string): boolean {
     'invalid_argument',
     // Refused before the remote attached anything: the worker start failed.
     'selector_not_found',
+    'worker_workspace_gone',
     'agent_unconfigured',
     'worktree_not_found_on_server',
     'terminal_worktree_mismatch',

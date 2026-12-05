@@ -178,6 +178,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     const called = await callRemoteStartWithRetryLaunchFallback({
       ...launchPlan,
       inherited: params.inheritedLaunchPreferences,
+      retryWorktree: params,
       onFallback: (dropped) => {
         launch = dropped.requestedLaunch
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
