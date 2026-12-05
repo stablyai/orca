@@ -1,6 +1,7 @@
 import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
@@ -47,7 +48,7 @@ export type ExternalEditorLaunchSpec =
   | ExternalEditorShellLaunchSpec
 
 function escapeWindowsPathForShell(pathValue: string): string {
-  return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : `"${pathValue}"`
+  return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : quoteWindowsCmdArgument(pathValue)
 }
 
 function escapePathForShell(pathValue: string, platform: NodeJS.Platform): string {
@@ -181,8 +182,8 @@ function buildShellLaunchSpec(
       kind: 'shell',
       hideWindowsConsole: !shouldShowWindowsConsole(command, platform, { shellCommand: true }),
       spawnCmd: getCmdExePath(),
-      // cmd does not understand Node's backslash quote escaping; /s strips only these outer quotes.
-      spawnArgs: ['/d', '/s', '/c', `"${shellCommand}"`],
+      // cmd does not understand Node's backslash quote escaping; /v:off disables delayed !VAR! expansion and /s strips only these outer quotes.
+      spawnArgs: ['/d', '/v:off', '/s', '/c', `"${shellCommand}"`],
       windowsVerbatimArguments: true
     }
   }

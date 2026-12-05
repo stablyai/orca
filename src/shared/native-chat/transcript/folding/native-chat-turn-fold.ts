@@ -243,7 +243,8 @@ export function nativeChatTurnAnswerRows(
     }
     if (row.draws && row.role === 'reasoning') {
       lastThought.set(row.turnKey, index)
-    } else if (row.draws) {
+    } else if (row.draws && !row.outlivesTurn) {
+      // Durable task/roster cards outlive the turn and do not stand as post-reply work.
       if (previous !== undefined && row.quietMarker && latest.has(row.turnKey)) {
         beforeMarker.set(index, previous)
       }
