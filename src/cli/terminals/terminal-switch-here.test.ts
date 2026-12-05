@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseArgs } from '../arguments/args'
+import { findCommandSpec, parseArgs } from '../arguments/args'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { formatCommandHelp } from '../discovery/help'
-import { findCommandSpec } from '../arguments/args'
 import { COMMAND_SPECS } from '../specs'
 
 const localCall = vi.hoisted(() => vi.fn())

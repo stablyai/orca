@@ -1,7 +1,6 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import type {
-  RuntimeTerminalFocus,
   RuntimeTerminalListResult,
   RuntimeTerminalRead,
   RuntimeTerminalRename,
@@ -21,7 +20,8 @@ import {
   formatTerminalSetPaneTitle,
   formatTerminalShow,
   formatTerminalSplit,
-  formatTerminalWait
+  formatTerminalWait,
+  type TerminalFocusResult
 } from './terminal-format'
 import { printResult } from '../output/command-result-output'
 import {
@@ -62,7 +62,7 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
   const here = flags.get('here') === true
   if (here && client.isRemote) {
     // 'caller' validates the handle without moving the host's own window.
-    const result = await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
+    const result = await client.call<TerminalFocusResult>('terminal.focus', {
       terminal,
       navigation: 'caller'
     })
@@ -72,7 +72,7 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
     printResult(result, json, formatTerminalFocus)
     return
   }
-  const result = await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
+  const result = await client.call<TerminalFocusResult>('terminal.focus', {
     terminal,
     navigation: 'host'
   })

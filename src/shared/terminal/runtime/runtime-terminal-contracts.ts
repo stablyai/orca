@@ -319,8 +319,6 @@ export type RuntimeTerminalFocus = {
   tabId: string
   worktreeId: string
   navigated?: boolean
-  /** Set by `terminal switch --here`: whether this machine's window showed the terminal. */
-  revealedHere?: boolean
 }
 
 export type RuntimeTerminalClose = {

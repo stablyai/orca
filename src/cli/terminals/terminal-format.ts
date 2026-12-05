@@ -250,7 +250,10 @@ export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): st
   return `Split pane ${result.split.handle} in tab ${result.split.tabId}`
 }
 
-export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): string {
+/** `terminal switch --here` adds whether this machine's window showed the terminal. */
+export type TerminalFocusResult = { focus: RuntimeTerminalFocus & { revealedHere?: boolean } }
+
+export function formatTerminalFocus(result: TerminalFocusResult): string {
   if (result.focus.revealedHere !== undefined) {
     return result.focus.revealedHere
       ? `Showed terminal ${result.focus.handle} on this machine.`
