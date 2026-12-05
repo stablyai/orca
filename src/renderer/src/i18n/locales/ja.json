@@ -22820,6 +22820,7 @@
           "columnSize": "サイズ",
           "about": {
             "parakeetV3": "高速。ヨーロッパの {{languages}} 言語。",
+            "parakeetUltra": "Moondream がファインチューニング。ヨーロッパの {{languages}} 言語。",
             "parakeetV2": "高速。英語専用で、英語では最も正確です。",
             "parakeetUnifiedEn": "英語のみ。話すそばから文字が表示されます。",
             "whisperTiny": "最小のダウンロード。音声入力のお試しに。",
