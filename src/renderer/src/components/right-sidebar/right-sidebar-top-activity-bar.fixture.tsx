@@ -79,7 +79,7 @@ function BotPageBar({
   return (
     <div className="bg-app-canvas text-foreground" style={{ width }}>
       <RightSidebarTopActivityBar {...barProps} />
-      <div className="ml-pane-card-gap h-24 rounded-l-md border-y border-l border-sidebar-border bg-sidebar">
+      <div className="ml-pane-card-gap h-24 rounded-l-md border-y border-l border-[color-mix(in_srgb,var(--sidebar-border)_50%,var(--app-canvas))] dark:border-transparent bg-sidebar">
         {windowChrome ? <RightSidebarTopActivityBar {...barProps} placement="card" /> : null}
       </div>
     </div>
