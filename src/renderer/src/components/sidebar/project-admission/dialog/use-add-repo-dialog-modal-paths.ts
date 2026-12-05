@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -11,6 +10,7 @@ import {
   type DroppedHostPath
 } from '../host-selection/add-repo-wsl-host-folder-picker'
 import type { AddRepoDialogEntryRequest } from './add-repo-dialog-types'
+import { addRepoDialogPreferredHostId } from './add-repo-dialog-preferred-host'
 
 function isExecutionHostId(value: unknown): value is ExecutionHostId {
   return typeof value === 'string' && parseExecutionHostId(value) !== null
@@ -90,14 +90,16 @@ export function useAddRepoDialogModalPaths(
     return readDroppedHostPath({ droppedHostPath: droppedHostPathData })
   }, [droppedHostPathData, entryRequest])
   const pickedLocalPaths = entryRequest?.kind === 'picked-local-paths' ? entryRequest.paths : null
+  const localPath = droppedLocalPath || addOnThisComputerPath
   return {
-    droppedLocalPath: droppedLocalPath || addOnThisComputerPath,
+    droppedLocalPath: localPath,
     pickedLocalPaths,
     droppedHostPath,
-    preferredHostId:
-      entryRequest?.hostId ??
-      droppedHostPath?.hostId ??
-      (addOnThisComputerPath ? LOCAL_EXECUTION_HOST_ID : null),
+    preferredHostId: addRepoDialogPreferredHostId({
+      entryRequest,
+      droppedHostPath,
+      droppedLocalPath: localPath
+    }),
     entryRequest
   }
 }

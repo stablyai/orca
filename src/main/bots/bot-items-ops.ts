@@ -1,6 +1,9 @@
 // The items store's calls the bots DB worker answers, and their async shape on the main side. Each
 // call is one request, and each write is one transaction in the worker.
 import type { BotItemsStore } from './bot-items-store'
+import type { Bot } from '../../shared/bot-types'
+import type { BotNeedsYouCounts } from '../../shared/bots/bot-change-scope'
+import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
 
 export const BOT_ITEMS_OPS = [
   'get',
@@ -57,6 +60,32 @@ export type BotItemsRemote = {
   [K in BotItemsOp]: BotItemsStore[K] extends (...args: infer A) => infer R
     ? (...args: A) => Promise<R>
     : never
+}
+
+export type BotNeedsYouCountOptions = {
+  legacy?: boolean
+  teammate?: { accountId: string; botId: string } | null
+}
+
+export function readBotNeedsYouCounts(
+  store: BotItemsRemote | null,
+  bots: readonly Bot[],
+  now: number,
+  { legacy, teammate }: BotNeedsYouCountOptions
+): BotNeedsYouCounts | Promise<BotNeedsYouCounts> {
+  if (!store) {
+    return { counts: {}, othersLast: {}, at: now }
+  }
+  const scopedBots = teammate ? bots.filter(({ id }) => id === teammate.botId) : bots
+  const legacyDays = legacy
+    ? Object.fromEntries(scopedBots.map((bot) => [bot.id, botItemStaleDays(bot.itemsStale)]))
+    : undefined
+  return store.needsYou(
+    scopedBots.map(({ id }) => id),
+    now,
+    legacyDays,
+    { actsForAccounts: teammate ? [teammate.accountId] : null }
+  )
 }
 
 /** Wraps each store call on the main side, as a caller that tracks writes needs. */

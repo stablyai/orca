@@ -1,4 +1,5 @@
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
+import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
 import { runTerminalCreation, type PendingTerminalCreation } from './terminal-creation-work'
 import type { Session } from '../sessions/session'
@@ -312,13 +313,24 @@ export class TerminalHost {
   }
 
   isKilled = (sessionId: string): boolean => this.killedTombstones.has(sessionId)
-  listSessions = (): SessionInfo[] =>
-    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners)
+  listSessions = (sessionIds?: readonly string[]): SessionInfo[] =>
+    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners, sessionIds)
   hasLiveSessions = (): boolean => hasLiveTerminalHostSessions(this.sessions)
 
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
   killLiveSessionGroupsSync(): void {
     killLiveSessionGroupsSync(this.sessions.values())
+  }
+
+  getHandoverAccess(): TerminalHostHandoverAccess {
+    return {
+      sessions: this.sessions,
+      pendingCreations: this.pendingCreations,
+      getKilledTombstoneIds: () => this.killedTombstones.list(),
+      addKilledTombstone: (id) => this.killedTombstones.record(id),
+      onAdoptedSessionExit: (id) => this.handleSessionExit(id, undefined),
+      reportReadinessEvent: this.reportReadinessEvent
+    }
   }
 
   dispose(): Promise<void> {

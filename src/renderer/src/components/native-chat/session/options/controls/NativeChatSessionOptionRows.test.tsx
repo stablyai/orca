@@ -46,35 +46,67 @@ const SHAPES: SessionOptionDescriptor[][] = [
   []
 ]
 
-it('reserves the same Fast and Ultracode width beside the track in every footer', () => {
-  for (const options of SHAPES) {
-    const { container } = render(
-      <NativeChatSessionOptionRows
-        options={options}
-        shownReason={null}
-        pendingIds={new Set()}
-        divided={false}
-        layout="inline"
-        onSet={() => {}}
-        onAction={() => {}}
-      />
-    )
-    const chips = container.querySelector<HTMLElement>('.grid.shrink-0')!
-    // The track is the region's only neighbour, so its length depends on nothing the agent offers.
-    expect(chips.parentElement!.children).toHaveLength(2)
-    expect(chips.previousElementSibling!.contains(screen.getByRole('slider'))).toBe(true)
-    const sizer = chips.firstElementChild!
-    expect(sizer.textContent).toBe('FastUltracode')
-    expect([...sizer.children].every((child) => child.classList.contains('invisible'))).toBe(true)
-    cleanup()
+// What each footer must show in its chip slot, in order, after the track.
+const CHIPS = ['Ultracode|fastMode', 'serviceTier', '']
+
+it('puts effort, Ultracode and speed on one row whose track and label column match for every agent', () => {
+  for (const layout of ['inline', 'menu'] as const) {
+    SHAPES.forEach((options, shape) => {
+      const { container } = render(
+        <NativeChatSessionOptionRows
+          options={options}
+          shownReason={null}
+          pendingIds={new Set()}
+          divided={false}
+          layout={layout}
+          onSet={() => {}}
+          onAction={() => {}}
+        />
+      )
+      const slider = screen.queryByRole('slider')
+      // The in-chat picker draws nothing for a model without options.
+      expect(slider === null).toBe(layout === 'menu' && options.length === 0)
+      if (slider) {
+        const placeholder = [...container.querySelectorAll('.invisible')].find(
+          (node) => node.textContent === 'Fast'
+        )!
+        const chips = placeholder.parentElement!.parentElement!
+        const row = chips.parentElement!
+        // The track is the slot's only neighbour, so its length depends on nothing the agent offers.
+        expect(row.children).toHaveLength(2)
+        expect(chips.previousElementSibling!.contains(slider)).toBe(true)
+        expect(chips.firstElementChild!.textContent).toBe('FastUltracode')
+        const shown = [...chips.lastElementChild!.children].map(
+          (chip) =>
+            chip.querySelector('[data-option-id]')?.getAttribute('data-option-id') ??
+            chip.textContent
+        )
+        expect(shown.join('|')).toBe(CHIPS[shape])
+        // Nothing sits on a row of its own: every option is inside this one.
+        for (const node of container.querySelectorAll('[data-option-id]')) {
+          expect(row.contains(node)).toBe(true)
+        }
+        const label = slider.previousElementSibling!
+        expect(
+          [...label.querySelectorAll(':scope > .invisible')]
+            .map((node) => node.textContent)
+            .join('|')
+        ).toBe('Default|None|Off|Min|Low|Med|High|XHigh|Max|Ultra|—')
+      }
+      cleanup()
+    })
   }
 })
 
-it("shows no chosen effort on a launch draft's Default stop, and an unreported live one as unset", () => {
+it("shows no chosen effort on a launch draft's Default stop, and an unreported live one as the agent default", () => {
   const levels = (choices: string[]): SessionOptionDescriptor => {
     const descriptor = effort(choices)
     return descriptor.kind.type === 'select'
-      ? { ...descriptor, kind: { ...descriptor.kind, currentValue: undefined } }
+      ? {
+          ...descriptor,
+          valueSource: 'unknown',
+          kind: { ...descriptor.kind, currentValue: undefined }
+        }
       : descriptor
   }
   for (const [options, expected] of [
@@ -95,7 +127,7 @@ it("shows no chosen effort on a launch draft's Default stop, and an unreported l
       />
     )
     const slider = screen.getByRole('slider')
-    expect(slider.getAttribute('aria-valuetext')).toBe(expected ?? 'Not set')
+    expect(slider.getAttribute('aria-valuetext')).toBe(expected ?? 'Default')
     cleanup()
   }
 })
