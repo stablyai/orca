@@ -191,7 +191,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['input'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'An agent in an Orca terminal is about to run a tool. Claude Code waits for the answer: return `{ deny }` to refuse the call (the agent sees the reason) or change `input` with `next`; the person is still asked as usual. Other agents only report the call, so their results are ignored. Agents on SSH or WSL hosts are not hooked yet.'
+      'An agent in an Orca terminal is about to run a tool. Claude Code waits for the answer: return `{ deny }` to refuse the call (the agent sees the reason) or change `input` with `next`; the person is still asked as usual. Other agents only report the call, so their results are ignored. Agents on paired `orcad` hosts (SSH, or WSL running `orcad`) are observed the same way: `{ deny }` and `next` change nothing, and `workspaceId` and `terminalId` identify the workspace and terminal on that host. The legacy Windows WSL bridge is not hooked yet. For agents on paired hosts, calls are not repeated while the Desktop stays connected, and calls made while the connection to the host is down or being re-established are missed, which local hooks do not do. A plugin cannot count calls exactly across a reconnect or a retry window and must not treat the feed from a paired host as a complete record of what its agents ran.'
   },
   'agent.tool.after': {
     payload: agentToolAfterHookPayloadSchema,
@@ -199,7 +199,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: [],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'An agent in an Orca terminal finished a tool call (successfully or not). Observe only: Orca does not wait for it.'
+      'An agent in an Orca terminal finished a tool call (successfully or not). Observe only: Orca does not wait for it. For agents on paired `orcad` hosts, results are ignored, calls are not repeated while the Desktop stays connected, and calls made while the connection to the host is down or being re-established are missed, which local hooks do not do. A plugin cannot count calls exactly across a reconnect or a retry window and must not treat the feed from a paired host as a complete record of what its agents ran.'
   },
   'editor.save.before': {
     payload: editorSaveBeforeHookPayloadSchema,
