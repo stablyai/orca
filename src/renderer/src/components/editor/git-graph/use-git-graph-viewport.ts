@@ -4,33 +4,35 @@ import { flushSync } from 'react-dom'
 export const GIT_GRAPH_ROW_HEIGHT = 24
 const OVERSCAN = 12
 
-function visibleRange(top: number, height: number) {
+function visibleRange(top: number, height: number, headerHeight: number) {
+  const viewportHeight = Math.max(0, height - headerHeight)
   return {
     first: Math.floor(top / GIT_GRAPH_ROW_HEIGHT),
-    last: height > 0 ? Math.ceil((top + height) / GIT_GRAPH_ROW_HEIGHT) - 1 : -1
+    last: viewportHeight > 0 ? Math.ceil((top + viewportHeight) / GIT_GRAPH_ROW_HEIGHT) - 1 : -1
   }
 }
 
 export function useGitGraphViewport(
   count: number,
   getInitialOffset: () => number,
-  onOffsetChange: (offset: number) => void
+  onOffsetChange: (offset: number) => void,
+  headerHeight = 0
 ) {
   const scroll = useRef<HTMLDivElement>(null)
-  const [range, setRange] = useState(() => visibleRange(getInitialOffset(), 0))
+  const [range, setRange] = useState(() => visibleRange(getInitialOffset(), 0, headerHeight))
   const measured = useRef(range)
   const readRange = useCallback(() => {
     const element = scroll.current
     if (!element) {
       return
     }
-    const next = visibleRange(element.scrollTop, element.clientHeight)
+    const next = visibleRange(element.scrollTop, element.clientHeight, headerHeight)
     if (measured.current.first === next.first && measured.current.last === next.last) {
       return
     }
     measured.current = next
     return next
-  }, [scroll])
+  }, [headerHeight, scroll])
   const measure = useCallback(() => {
     const next = readRange()
     if (next) {
@@ -68,16 +70,17 @@ export function useGitGraphViewport(
       }
       const start = index * GIT_GRAPH_ROW_HEIGHT
       const end = start + GIT_GRAPH_ROW_HEIGHT
+      const viewportHeight = Math.max(GIT_GRAPH_ROW_HEIGHT, element.clientHeight - headerHeight)
       const max = Math.max(0, element.scrollHeight - element.clientHeight)
-      if (end >= element.scrollTop + element.clientHeight) {
-        element.scrollTop = index === count - 1 ? max : Math.min(max, end - element.clientHeight)
+      if (end >= element.scrollTop + viewportHeight) {
+        element.scrollTop = index === count - 1 ? max : Math.min(max, end - viewportHeight)
       } else if (start <= element.scrollTop) {
         element.scrollTop = start
       }
       onOffsetChange(element.scrollTop)
       measure()
     },
-    [count, onOffsetChange, measure]
+    [count, headerHeight, onOffsetChange, measure]
   )
   const lastVisible = Math.min(count - 1, range.last)
   const first = Math.max(0, Math.min(count - 1, range.first) - OVERSCAN)
