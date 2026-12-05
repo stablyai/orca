@@ -21,6 +21,8 @@ export type DetectedWorktreeRefreshReleaseOutcome =
 export type DetectedWorktreeRefreshLease = {
   waiterLeaseId: WaiterLeaseId
   providerRequestId: ProviderRequestId
+  /** `performance.now()` when the shared provider request began; every lease joining it gets this. */
+  listingStartedAt: number
   result: Promise<HostQualifiedDetectedWorktreeResult>
   release(reason: DetectedWorktreeRefreshReleaseReason): DetectedWorktreeRefreshReleaseOutcome
 }
@@ -48,6 +50,7 @@ type LeaseWaiter = {
 type ProviderInvocation = {
   publicKey: string
   request: ListDetectedWorktreesArgs
+  startedAt: number
   waiters: Map<WaiterLeaseId, LeaseWaiter>
   settled: boolean
   cancelAttempted: boolean
@@ -173,6 +176,7 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
     const invocation: ProviderInvocation = {
       publicKey,
       request,
+      startedAt: performance.now(),
       waiters: new Map(),
       settled: false,
       cancelAttempted: false,
@@ -241,6 +245,7 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
     return {
       waiterLeaseId,
       providerRequestId: invocation.request.providerRequestId,
+      listingStartedAt: invocation.startedAt,
       result,
       release: (reason) => {
         if (waiter.settled) {

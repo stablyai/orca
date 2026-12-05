@@ -76,6 +76,7 @@
                 },
                 { "el": "LineAgents", "when": "place.compactLine" },
                 { "el": "LineAgentMore", "when": "place.compactLine" },
+                { "el": "TaskGroupsToggle", "when": "vars.inlineAgents" },
                 {
                   "el": "Title",
                   "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
@@ -112,7 +113,7 @@
                 },
                 {
                   "el": "Row",
-                  "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle",
+                  "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle || vars.inlineAgents",
                   "props": { "push": true, "keep": true, "align": "center", "gap": "sm" },
                   "children": [
                     {
@@ -139,16 +140,15 @@
                     },
                     {
                       "el": "Row",
-                      "when": "vars.newStyle",
+                      "when": "vars.newStyle || vars.inlineAgents",
                       "props": { "keep": true, "align": "center", "gap": "sm", "inset": "end" },
                       "children": [
                         {
                           "el": "TitlePrSlot",
-                          "when": "!vars.metaRowTrailing && vars.titlePr"
+                          "when": "vars.newStyle && !vars.metaRowTrailing && vars.titlePr"
                         },
-                        {
-                          "el": "TitleStatus"
-                        }
+                        { "el": "TitleStatus", "when": "vars.newStyle" },
+                        { "el": "NewConversation", "when": "vars.inlineAgents && !ws.isRenaming" }
                       ]
                     }
                   ]

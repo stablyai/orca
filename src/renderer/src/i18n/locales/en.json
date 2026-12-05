@@ -2977,7 +2977,8 @@
                     "pr": {
                       "suppression": "Update the remote runtime to unlink GitHub pull requests"
                     }
-                  }
+                  },
+                  "agentTaskGroups": "Update Orca on the host to share task groups with this device"
                 }
               }
             }
@@ -3052,7 +3053,10 @@
         },
         "ui": {
           "66e3bd7ce6": "Sent to {{value0}}",
-          "53883b7bc3": "Couldn't send to {{value0}}"
+          "53883b7bc3": "Couldn't send to {{value0}}",
+          "agentTaskGroupActions": {
+            "saveRefused": "Couldn't save the task group change on this workspace's host."
+          }
         },
         "jira": {
           "856083302c": "Jira connection was superseded by a newer request."
@@ -9390,6 +9394,49 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "AgentTaskGroupMenuItems": {
+          "newGroup": "New Task Group…",
+          "moveTo": "Move to Task Group",
+          "ungroup": "Remove from Group"
+        },
+        "AgentTaskGroupSection": {
+          "newConversation": "New Conversation",
+          "expand": "Expand {{name}}",
+          "collapse": "Collapse {{name}}",
+          "actions": "Task group actions",
+          "moveUp": "Move Up",
+          "moveDown": "Move Down",
+          "delete": "Remove Group",
+          "chatCount_one": "{{count}} chat",
+          "chatCount_other": "{{count}} chats",
+          "edit": "Edit…"
+        },
+        "AgentTaskGroupDialog": {
+          "defaultName": "New Task Group",
+          "editTitle": "Edit Task Group",
+          "createTitle": "New Task Group",
+          "description": "Task groups organize conversations in this workspace. They share its files and create no branch or worktree.",
+          "name": "Name",
+          "folder": "Folder (optional)",
+          "browse": "Browse…",
+          "outside": "Pick a folder inside this workspace.",
+          "folderHint": "New conversations in this group start here. Leave empty to use the workspace's root.",
+          "cancel": "Cancel",
+          "save": "Save",
+          "create": "Create",
+          "createFailed": "Couldn't create the task group: this workspace has as many as it can hold."
+        },
+        "WorktreeCardTaskGroupsToggle": {
+          "expand": "Show task groups",
+          "collapse": "Hide task groups"
+        },
+        "WorktreeCardNewConversationButton": {
+          "label": "New Conversation"
+        },
+        "AgentTaskGroupDestinationMenu": {
+          "branch": "No task group",
+          "addTo": "Add to: {{value0}}"
         }
       },
       "shared": {

@@ -1,4 +1,5 @@
 import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
+import type { AgentTaskGroupsMoveMutation } from '../../../shared/agent-task-groups/agent-task-groups'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -148,7 +149,7 @@ export type WorktreeApi = {
   updateMeta: (args: {
     worktreeId: string
     executionHostId?: ExecutionHostId
-    updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
+    updates: Partial<WorktreeMeta> & DiffCommentBaseMutation & AgentTaskGroupsMoveMutation
   }) => Promise<Worktree | null>
   listLineage: (args?: { sinceRevision?: string }) => Promise<{
     unchanged?: boolean

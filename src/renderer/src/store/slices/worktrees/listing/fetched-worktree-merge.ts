@@ -44,6 +44,7 @@ import {
   preserveConcurrentDisplayName,
   preserveConcurrentManualOrder
 } from './worktree-concurrent-field-preservation'
+import { preserveConcurrentAgentTaskGroups } from './worktree-concurrent-task-groups'
 
 export function mergeFetchedWorktrees(
   _set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
@@ -91,16 +92,23 @@ export function mergeFetchedWorktrees(
     const matchesRefreshHost = (worktree: Worktree): boolean =>
       worktreeMatchesHost(worktree, args.hostId, matchOptions)
     const currentWorktrees = s.worktreesByRepo[args.repoId]
-    const preservedWorktrees = preserveConcurrentDisplayName(
-      preserveConcurrentManualOrder(
-        args.refresh.result.worktrees,
+    const preservedWorktrees = preserveConcurrentAgentTaskGroups(
+      preserveConcurrentDisplayName(
+        preserveConcurrentManualOrder(
+          args.refresh.result.worktrees,
+          args.requestStartedWorktrees,
+          currentWorktrees,
+          matchesRefreshHost
+        ),
         args.requestStartedWorktrees,
         currentWorktrees,
         matchesRefreshHost
       ),
       args.requestStartedWorktrees,
       currentWorktrees,
-      matchesRefreshHost
+      args.hostId,
+      matchesRefreshHost,
+      args.refresh.listingStartedAt
     )
     const refreshResult =
       preservedWorktrees === args.refresh.result.worktrees
