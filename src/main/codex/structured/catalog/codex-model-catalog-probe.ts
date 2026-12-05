@@ -20,6 +20,7 @@ import { isMissingProviderExecutable } from '../../../provider-process/provider-
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { runCodexAppServerSession } from '../../app-server/codex-app-server-session'
 import { fetchCodexModelCatalogListing } from './codex-structured-model-catalog'
+import { codexModelProfileFiles } from './codex-configured-provider-models'
 import { codexProjectConfigIsolationArgs } from './codex-project-config-isolation'
 import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import {
@@ -109,13 +110,14 @@ export function createCodexModelCatalogProbe(
       resolvePath(accountHomePath) === resolvePath(resolveOrcaManagedCodexHomePath())
         ? getSystemCodexHomePath()
         : accountHomePath
+    const modelProfileFiles = await codexModelProfileFiles(sourceHome)
     return {
       inputStamp: await agentModelCatalogInputStamp({
         command,
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(sourceHome, 'config.toml')],
+        configFiles: [join(sourceHome, 'config.toml'), ...modelProfileFiles],
         credentialFiles: [...new Set([sourceHome, accountHomePath])].map((home) =>
           join(home, 'auth.json')
         )
@@ -199,6 +201,7 @@ export function createCodexModelCatalogProbe(
             const listing = await fetchCodexModelCatalogListing({
               connection: rpc,
               cwd,
+              modelProfileFiles,
               operation: runOperation,
               timeoutMs: null,
               publish: observe
