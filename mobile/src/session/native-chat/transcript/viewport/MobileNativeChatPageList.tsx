@@ -260,6 +260,12 @@ export function MobileNativeChatPageList({
   useImperativeHandle(
     ref,
     () => ({
+      preserveReadingPlace: () => {
+        const s = scroller()
+        if (s) {
+          notePlace(s)
+        }
+      },
       scrollToEnd: () => {
         const s = scroller()
         if (s) {
@@ -276,7 +282,7 @@ export function MobileNativeChatPageList({
         }
       }
     }),
-    [isFollowing, scroller, unhold, write]
+    [isFollowing, notePlace, scroller, unhold, write]
   )
 
   useMobileNativeChatPageItemJump({

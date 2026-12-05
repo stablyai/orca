@@ -41,6 +41,7 @@ export function isAtTail(event: MobileScrollTailMetrics): boolean {
 }
 
 export type MobileNativeChatListHandle = {
+  preserveReadingPlace?: () => void
   scrollToOffset: (params: { animated: boolean; offset: number }) => void
   scrollToEnd: (params: { animated: boolean }) => void
 }
@@ -178,6 +179,7 @@ export function useMobileNativeChatTailFollow(args: {
     clearUserScrollSettle()
     userScrollActiveRef.current = false
     setFollowing(false)
+    listRef.current?.preserveReadingPlace?.()
   }, [clearUserScrollSettle, setFollowing])
 
   const beginUserScroll = useCallback(() => {

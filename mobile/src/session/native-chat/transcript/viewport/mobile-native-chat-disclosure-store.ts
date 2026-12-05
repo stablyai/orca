@@ -6,13 +6,10 @@ import { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import type { MobileNativeChatRootPosition } from './mobile-native-chat-scroll-root-handle'
 
-export type MobileNativeChatRunScroll = MobileNativeChatRootPosition
-
 export type MobileNativeChatDisclosureStore = {
   read: (key: string) => boolean | undefined
   write: (key: string, open: boolean) => void
-  // Keep scroll offsets outside React state so scrolling a run cannot rerender the transcript.
-  runScroll: Map<string, MobileNativeChatRunScroll>
+  releaseFollow?: () => void
   roots: MobileNativeChatScrollRoots
 }
 
@@ -27,35 +24,43 @@ export const MAX_DISCLOSURES = 512
 type ScopedDisclosures = {
   scopeKey: string
   open: ReadonlyMap<string, boolean>
-  runScroll: Map<string, MobileNativeChatRunScroll>
+  scrollPositions: Map<string, MobileNativeChatRootPosition>
   roots: MobileNativeChatScrollRoots
 }
 
-type KeptDisclosures = Map<string, Pick<ScopedDisclosures, 'open' | 'runScroll'>>
+type KeptDisclosures = Map<string, Pick<ScopedDisclosures, 'open' | 'scrollPositions'>>
 
 function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDisclosures {
   const chat = kept.get(scopeKey)
-  const runScroll = chat?.runScroll ?? new Map<string, MobileNativeChatRunScroll>()
+  const scrollPositions = chat?.scrollPositions ?? new Map<string, MobileNativeChatRootPosition>()
   return {
     scopeKey,
     open: chat?.open ?? new Map(),
-    runScroll,
-    roots: new MobileNativeChatScrollRoots(runScroll, MAX_DISCLOSURES)
+    scrollPositions,
+    roots: new MobileNativeChatScrollRoots(scrollPositions, MAX_DISCLOSURES)
   }
 }
 
-export function useMobileNativeChatDisclosures(scopeKey: string): MobileNativeChatDisclosureStore {
+export function useMobileNativeChatDisclosures(
+  scopeKey: string,
+  releaseFollow?: () => void
+): MobileNativeChatDisclosureStore {
   // One view serves every tab, so each chat keeps what the reader opened, under the run keys this view gave it.
   const [kept] = useState<KeptDisclosures>(() => new Map())
   const [state, setState] = useState(() => chatDisclosuresOf(kept, scopeKey))
   if (state.scopeKey !== scopeKey) {
     setState(chatDisclosuresOf(kept, scopeKey))
   }
-  const { open, runScroll, roots } = state
+  const { open, scrollPositions, roots } = state
   useLayoutEffect(() => () => roots.dispose(), [roots])
   useLayoutEffect(() => {
-    setBoundedScopeCacheEntry(kept, state.scopeKey, { open, runScroll }, MAX_CACHED_TRANSCRIPTS)
-  }, [kept, state.scopeKey, open, runScroll])
+    setBoundedScopeCacheEntry(
+      kept,
+      state.scopeKey,
+      { open, scrollPositions },
+      MAX_CACHED_TRANSCRIPTS
+    )
+  }, [kept, state.scopeKey, open, scrollPositions])
   const write = useCallback(
     (key: string, next: boolean) => {
       if (!next) {
@@ -80,14 +85,15 @@ export function useMobileNativeChatDisclosures(scopeKey: string): MobileNativeCh
     [roots]
   )
   return useMemo(
-    () => ({ read: (key: string) => open.get(key), write, runScroll, roots }),
-    [open, write, runScroll, roots]
+    () => ({ read: (key: string) => open.get(key), write, roots, releaseFollow }),
+    [open, write, roots, releaseFollow]
   )
 }
 
 export function useMobileNativeChatDisclosure(
   key: string | undefined,
-  initialOpen: boolean
+  initialOpen: boolean,
+  releaseFollowOnOpen = false
 ): [boolean, (next: boolean) => void] {
   const store = useContext(MobileNativeChatDisclosureContext)
   const [local, setLocal] = useState({ key, initialOpen, open: initialOpen })
@@ -95,14 +101,18 @@ export function useMobileNativeChatDisclosure(
     local.key === key && local.initialOpen === initialOpen ? local.open : initialOpen
   const open = key !== undefined && store ? (store.read(key) ?? localOpen) : localOpen
   const write = store?.write
+  const releaseFollow = store?.releaseFollow
   const setOpen = useCallback(
     (next: boolean) => {
+      if (next && !open && releaseFollowOnOpen) {
+        releaseFollow?.()
+      }
       setLocal({ key, initialOpen, open: next })
       if (key !== undefined && write) {
         write(key, next)
       }
     },
-    [initialOpen, key, write]
+    [initialOpen, key, open, releaseFollow, releaseFollowOnOpen, write]
   )
   return [open, setOpen]
 }
