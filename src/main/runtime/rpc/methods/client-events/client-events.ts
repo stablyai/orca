@@ -30,6 +30,8 @@ import {
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
+import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
+import { needsLegacyBotCounts } from '../bots-list-facts'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
   return ctx.clientKind === 'runtime' &&
@@ -42,6 +44,18 @@ function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
 }
 
 let clientEventSubscriptionSeq = 0
+
+// Older desktops share one age-filtered read per item notice.
+const legacyBotCounts = new WeakMap<BotNeedsYouCounts, Promise<BotNeedsYouCounts | null>>()
+
+function legacyCountsForNotice(runtime: RpcContext['runtime'], counts: BotNeedsYouCounts) {
+  let legacy = legacyBotCounts.get(counts)
+  if (!legacy) {
+    legacy = runtime.botItems.needsYouCounts(counts.at, { legacy: true }).catch(() => null)
+    legacyBotCounts.set(counts, legacy)
+  }
+  return legacy
+}
 
 export const CLIENT_EVENT_METHODS = [
   defineStreamingMethod({
@@ -64,6 +78,9 @@ export const CLIENT_EVENT_METHODS = [
       const tabLists = (list: string) =>
         callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)
       await new Promise<void>((resolve) => {
+        const legacyNeedsYou = !tracker && needsLegacyBotCounts(ctx)
+        let lastBotNotice = Promise.resolve()
+        let subscribed = true
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
         const unsubscribe = runtime.onClientEvent(
           (event) => {
@@ -79,6 +96,24 @@ export const CLIENT_EVENT_METHODS = [
             }
             // A teammate's own marks reach their streams alone (the tracker's decision), never the owner's.
             if (event.type === 'activityMarksChanged' && event.accountId && !tracker) {
+              return
+            }
+            if (event.type === 'botsChanged' && legacyNeedsYou) {
+              const { needsYou, ...notice } = event
+              const read =
+                needsYou && clientKind !== 'mobile'
+                  ? legacyCountsForNotice(runtime, needsYou)
+                  : null
+              lastBotNotice = lastBotNotice
+                .then(async () => {
+                  const legacy = await read
+                  if (subscribed) {
+                    deliver(legacy ? { ...notice, needsYou: legacy } : notice)
+                  }
+                })
+                .catch((error: unknown) =>
+                  console.warn('[bots] sending legacy bot counts failed', error)
+                )
               return
             }
             deliver(event)
@@ -124,6 +159,7 @@ export const CLIENT_EVENT_METHODS = [
         runtime.registerSubscriptionCleanup(
           subscriptionId,
           () => {
+            subscribed = false
             unsubscribe()
             unregisterHostVolunteer?.()
             unregisterCardRenderer?.()

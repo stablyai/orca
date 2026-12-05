@@ -2,6 +2,7 @@ import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { providerRelayAgentReattachable } from './provider-relay-agent-capabilities'
+import { providerRelayLaunchClaimed } from './provider-relay-shared-agents'
 
 /** Chats whose detached agent the daemon idle-stopped: it stops only work that had ended, so
  *  nothing of theirs was cut and restart offers leave them alone. */
@@ -49,6 +50,7 @@ export async function keepListedProviderRelays(
     if (
       !newer &&
       !info.attached &&
+      !providerRelayLaunchClaimed(info.chatKey) &&
       typeof info.agent === 'string' &&
       !providerRelayAgentReattachable(info.agent)
     ) {

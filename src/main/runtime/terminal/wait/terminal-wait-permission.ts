@@ -234,8 +234,14 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     )
   }
 
-  protected async preparePtyScreenBeforeEnter(ptyId: string): Promise<void> {
-    if (!this.isPtyAwaitingUserInput(ptyId) && this.isAntigravityMailGuardTarget(ptyId)) {
+  protected async preparePtyScreenBeforeEnter(
+    ptyId: string,
+    options?: { deferred?: boolean }
+  ): Promise<void> {
+    if (
+      !this.isPtyAwaitingUserInput(ptyId) &&
+      (options?.deferred === true || this.isAntigravityMailGuardTarget(ptyId))
+    ) {
       await this.catchUpTrustedScreen(ptyId)
     }
   }

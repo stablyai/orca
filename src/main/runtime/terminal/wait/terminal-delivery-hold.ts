@@ -47,6 +47,7 @@ export function evaluatePtyDeliveryHold(args: {
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
   agent: TerminalAgent | null
+  providerHasDraft?: boolean
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
     return 'prompt'
@@ -58,7 +59,9 @@ export function evaluatePtyDeliveryHold(args: {
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
-  const draft = !!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())
+  const draft =
+    (!!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())) ||
+    args.providerHasDraft === true
   const typedAt = facts.readLastDrivingInputAt(ptyId)
   const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)
   // A held mailbox notice is a draft Orca typed: no later notice is typed over it.

@@ -262,6 +262,8 @@ export async function deleteOrcaChat(
     retireChatRuns(runtime, record.sessionId)
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
+    // Drop hidden Git checkpoint refs and kept capture indexes owned by this chat.
+    void host.deleteSessionCheckpoints(record.sessionId)
   }
   if (bot) {
     for (const record of chat.records) {

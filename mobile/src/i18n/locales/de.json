@@ -421,8 +421,8 @@
     "hostStatus": {
       "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
       "continuedOutsideRewound": "Außerhalb dieses Chats fortgesetzt. Die obigen früheren Antworten sind nicht mehr im Verlauf dieser Unterhaltung enthalten.",
-      "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
-      "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
+      "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
+      "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
       "historyItemTooLarge": "Dieser Teil des Chats war zu groß für die Anzeige.",
       "historyRepaired": "Ein Teil des Chatverlaufs konnte nicht geladen werden."
     },
@@ -499,6 +499,10 @@
       "defaultTitle": "Visualisierung",
       "openFullscreen": "{{title}} im Vollbild öffnen",
       "retryHint": "Versucht, die Visualisierung erneut zu laden",
+      "imageNotFound": "Bild nicht gefunden",
+      "imageNotAnImage": "Keine Bilddatei",
+      "imageTooLarge": "Bild zu groß",
+      "imageUnavailable": "Bild nicht verfügbar",
       "unavailable": "Visualisierung nicht verfügbar"
     },
     "notice": {
@@ -520,7 +524,11 @@
       "forkedFrom": "Abgezweigt von",
       "notSignedIn": "{{agent}} ist nicht angemeldet.",
       "signInAccountHint": "Meldet dieses Konto auf dem Computer, auf dem dieser Chat läuft, erneut an",
-      "signedInSendAgain": "Angemeldet. Erneut senden."
+      "signedInSendAgain": "Angemeldet. Erneut senden.",
+      "compactionTokens": "{{before}} → {{after}} Tokens",
+      "compactionTokensBefore": "von {{before}} Tokens",
+      "compactionTokensAfter": "jetzt {{after}} Tokens",
+      "idleCompaction": "Kontext im Leerlauf komprimiert"
     },
     "ciResultLine": {
       "failingLead": "CI fehlgeschlagen bei",
@@ -800,7 +808,8 @@
       "toggleDetails": "Details zum Durchgang ein-/ausblenden",
       "workedFor": "{{value0}} lang gearbeitet",
       "working": "Arbeitet…",
-      "workingFor": "Arbeitet seit {{value0}}"
+      "workingFor": "Arbeitet seit {{value0}}",
+      "compacting": "Kontext wird komprimiert…"
     },
     "usageLimit": {
       "reached": "{{agent}} hat das Nutzungslimit erreicht.",
@@ -3499,7 +3508,7 @@
       "providerRateLimited": "{{agent}} hat das Ratenlimit erreicht und versucht es erneut.",
       "providerUnavailable": "{{agent}} konnte nicht antworten, weil der Dienst ausgelastet ist. Wähle ein anderes Modell oder warte kurz und sende erneut.",
       "providerSafetyStopped": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Überprüfe deine Anfrage und sende sie erneut.",
-      "providerResponseFailed": "{{agent}} konnte diese Antwort nicht abschließen. Öffnen Sie die Details für weitere Informationen.",
+      "providerResponseFailed": "{{agent}} konnte diese Antwort nicht abschließen. Öffne die Details für weitere Informationen.",
       "providerResponseFailedQuoted": "{{agent}} konnte diese Antwort nicht abschließen: {{detail}}.",
       "selectedModel": "das ausgewählte Modell",
       "providerRejected": "{{agent}} hat diese Nachricht nicht angenommen.",
@@ -4076,7 +4085,6 @@
       "deleteWord": "Wort löschen",
       "deleteLine": "Bis Zeilenanfang löschen",
       "shortcuts": "Tastenkürzel",
-      "functionKeys": "Funktionstasten",
       "add": "Hinzufügen"
     },
     "terminalPaneView": {
@@ -5523,7 +5531,8 @@
       "trustFailed": "Das Einrichtungsskript konnte nicht als vertrauenswürdig markiert werden."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Arbeitsbereich konnte nicht erstellt werden."
+      "createFailed": "Arbeitsbereich konnte nicht erstellt werden.",
+      "hostBusy": "Dieser Host ist ausgelastet. Versuche es gleich erneut."
     },
     "jiraConnect": {
       "title": "Jira verbinden",
@@ -6684,7 +6693,6 @@
         "replyTo": "Antwort an {{name}}…",
         "replyingTo": "Antwort auf:",
         "showLess": "Weniger anzeigen",
-        "fileOnComputer": "Öffne {{name}} auf deinem Computer.",
         "hideReplyingTo": "Ausblenden"
       },
       "link": {

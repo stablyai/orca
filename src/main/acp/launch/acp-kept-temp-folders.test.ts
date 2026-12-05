@@ -663,4 +663,52 @@ describe('acp-kept-temp-folders', () => {
       await host.dispose()
     }
   })
+
+  it('re-probes absent relayId owners before removing when the cached sweep listing predates their spawn deadline', async () => {
+    const root = await makeTempDir('orca-kept-temp-late-relay-')
+    const lateDir = join(root, 'run-late-live')
+    await mkdir(lateDir, { recursive: true })
+    const lateOwner: AcpKeptTempOwner = {
+      version: 1,
+      attemptId: 'late-live',
+      agent: 'antigravity',
+      createdAtMs: 9_000,
+      spawnDeadlineAtMs: 40_000,
+      daemon: { instance: 'd-late', pid: 4001, startedAtMs: 1_000 },
+      relayId: 'r-late-live'
+    }
+    await writeFile(join(lateDir, ACP_KEPT_TEMP_OWNER_FILE), JSON.stringify(lateOwner))
+    const request = vi.fn(async (_type: string, payload?: unknown) => {
+      const relayIds =
+        payload &&
+        typeof payload === 'object' &&
+        'relayIds' in payload &&
+        Array.isArray(payload.relayIds)
+          ? payload.relayIds
+          : undefined
+      return {
+        daemonInstance: 'd-late',
+        spawnFencedThroughMs: 10_000,
+        // Simulate a live relay spawned after the initial full sweep listing snapshot was taken.
+        relays: relayIds?.includes('r-late-live')
+          ? [
+              relayInfo({
+                relayId: 'r-late-live',
+                chatKey: acpSharedRelayChatKeyForAttempt('antigravity', 'late-live')
+              })
+            ]
+          : []
+      }
+    })
+    const client = fakeDaemonClient('d-late', 4001, 1_000, request)
+    await expect(
+      sweepAcpKeptTempRoot(root, { listClients: async () => [client] })
+    ).resolves.toEqual({ scanned: 1, removed: 0, preserved: 1 })
+    expect(await exists(lateDir)).toBe(true)
+    expect(request).toHaveBeenCalledWith(
+      'relayList',
+      { spawnFenceProof: true, relayIds: ['r-late-live'] },
+      3_000
+    )
+  })
 })
