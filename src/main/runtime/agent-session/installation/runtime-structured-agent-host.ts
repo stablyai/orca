@@ -136,7 +136,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     })
     return {
       isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
-      isAccountSwitchingEnabled: () => settings().experimentalAccountSwitching === true,
+      isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>
         hostId === undefined
@@ -147,9 +147,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           ? Infinity
           : automaticAccountSwitchAfter(settings(), provider),
       switchAccountAfterLimit: async (input) => {
-        if (settings().experimentalAccountSwitching !== true) {
-          return
-        }
         const { provider } = input
         const rateLimits = this.accounts.usageRateLimits()
         const store = this.requireStore()
@@ -223,10 +220,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         })
       },
       readAccountRecovery: async (input) => {
-        if (
-          this.requireStore().getSettings().experimentalAccountSwitching !== true ||
-          (input.record.provider !== 'claude' && input.record.provider !== 'codex')
-        ) {
+        if (input.record.provider !== 'claude' && input.record.provider !== 'codex') {
           return undefined
         }
         const { resolveNextAccount } =

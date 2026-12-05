@@ -15,6 +15,10 @@ const {
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const { verifyNativeBinaryFormat } = require('../../native-build/native-binary-format.mjs')
 const {
+  COMPAT_SLOT_GLIBC_FLOOR,
+  verifyLinuxGlibcFloor
+} = require('../../native-build/linux/verify-linux-glibc-floor.cjs')
+const {
   isOrcadNativeBinaryArtifact,
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
@@ -151,7 +155,14 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
     }
   }
   requireContent(join(targetDir, ORCAD_SERVER_TARGET_FILENAME), target, `${target} server target`)
-  if (!standalone) {
+  if (standalone) {
+    const orcadExe = targetPlatform === 'win32' ? 'orcad.exe' : 'orcad'
+    requireContent(
+      join(targetDir, '.build-hash'),
+      requireSha256(files[orcadExe], `${target} ${orcadExe} checksum`).slice(0, 16),
+      `${target} .build-hash`
+    )
+  } else {
     requireContent(
       join(targetDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME),
       pinnedNodeRuntimeAsset(target).executableSha256,
@@ -279,6 +290,38 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
       manifest.schemaVersion,
       standalone
     )
+  }
+  if (Object.hasOwn(manifest, 'targetAliases')) {
+    if (!standalone) {
+      throw new Error(
+        '[verify-packaged-orcad-template] targetAliases requires schemaVersion 6 standalone-bun'
+      )
+    }
+    const aliases = requireRecord(manifest.targetAliases, 'targetAliases')
+    for (const [alias, canonical] of Object.entries(aliases)) {
+      if (
+        typeof canonical !== 'string' ||
+        Object.hasOwn(manifestTargets, alias) ||
+        !Object.hasOwn(manifestTargets, canonical)
+      ) {
+        throw new Error(
+          `[verify-packaged-orcad-template] invalid targetAliases entry ${alias} -> ${String(canonical)}`
+        )
+      }
+      if (alias === 'linux-x64-glibc217') {
+        if (canonical !== 'linux-x64-glibc') {
+          throw new Error(
+            `[verify-packaged-orcad-template] linux-x64-glibc217 must alias linux-x64-glibc, got ${canonical}`
+          )
+        }
+        if (process.platform === 'linux') {
+          verifyLinuxGlibcFloor(join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, canonical), {
+            targetArch: 'x64',
+            glibcFloor: COMPAT_SLOT_GLIBC_FLOOR
+          })
+        }
+      }
+    }
   }
   console.log(
     `[verify-packaged-orcad-template] OK — verified ${expectedTargets.length} ${standalone ? 'standalone Bun' : 'Node'} targets`

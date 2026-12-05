@@ -1,5 +1,9 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import {
+  ORCAD_UPDATE_CHATS_RUNNING_CODE,
+  ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
   describeOrcadLiveWork,
   isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus
@@ -52,6 +56,8 @@ export type OrcadUpdateDeferCode =
   | 'orcad_update_strands_live_terminals'
   | 'orcad_update_daemon_protocol_unverifiable'
   | 'orcad_update_ends_in_process_terminals'
+  | typeof ORCAD_UPDATE_CHATS_RUNNING_CODE
+  | typeof ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
 
 /** Defer live-session mixed-build pairs unless the operator chooses force; force cannot authorize an unsupported daemon protocol. */
 export function planOrcadUpdate(input: {
@@ -171,6 +177,29 @@ export function planOrcadUpdate(input: {
           'daemon will be preserved across the restart, and the outgoing version directory ' +
           'stays pinned against GC.'
       ]
+    }
+  }
+  // A chat's provider runs inside orcad, so the restart ends its turn though terminals survive;
+  // passing live terminals never covers that. Only full force (which accepts losses) goes on.
+  const chats = input.census.chatSessions
+  if (liveSessions > 0 && typeof chats === 'number' && chats > 0 && input.force !== true) {
+    return {
+      action: 'defer',
+      code: ORCAD_UPDATE_CHATS_RUNNING_CODE,
+      reason:
+        `${chats} chat${chats === 1 ? ' runs' : 's run'} on this host, and restarting its server ` +
+        'would end their current turns. Update when they finish.'
+    }
+  }
+  // Servers from before chat counts, or a count that failed, may still run chats. Said up front so
+  // plain Update doesn't offer passing terminals that would only stop here.
+  if (liveSessions > 0 && typeof chats !== 'number' && input.force !== true) {
+    return {
+      action: 'defer',
+      code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+      reason:
+        'This host’s server did not report whether chats run on it, and restarting it would ' +
+        'end their current turns. Update when the host is idle.'
     }
   }
   if (liveSessions > 0 && !input.force) {

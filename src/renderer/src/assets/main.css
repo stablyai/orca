@@ -66,6 +66,7 @@
   --color-chat-foreground: var(--chat-foreground);
   --color-chat-foreground-strong: var(--chat-foreground-strong);
   --color-chat-foreground-faint: var(--chat-foreground-faint);
+  --color-chat-hint: var(--chat-hint);
   --color-chat-unread: var(--chat-unread);
   --color-chat-user-surface: var(--chat-user-surface);
   --color-chat-user-border: var(--chat-user-border);
@@ -293,6 +294,7 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 100%;
+  --chat-hint-mix: 72%;
   --chat-user-mix: 4%;
   --chat-user-border-mix: 7%;
   --chat-code-mix: 2%;
@@ -466,6 +468,7 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 83%;
+  --chat-hint-mix: 67%;
   --chat-user-mix: 7%;
   --chat-user-border-mix: 6%;
   --chat-code-mix: 3.5%;
@@ -978,6 +981,12 @@ body[data-modal-overlay-open]
       var(--chat-source-muted-foreground) var(--chat-faint-mix),
       var(--chat-canvas)
     )
+  );
+  /* A composer's idle hint: about 3:1 on the default composer, paler than faint text. */
+  --chat-hint: color-mix(
+    in srgb,
+    var(--chat-foreground-faint) var(--chat-hint-mix),
+    var(--chat-canvas)
   );
   --chat-user-surface: var(
     --chat-user-message,
@@ -4180,7 +4189,7 @@ html.native-shell .app-layout {
     border-width: 0;
   }
   57% {
-    max-width: 104px;
+    max-width: 90px;
     padding-inline: 8px;
     border-width: 1px;
   }

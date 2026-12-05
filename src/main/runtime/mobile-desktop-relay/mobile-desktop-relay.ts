@@ -15,6 +15,8 @@ import {
 } from './mobile-desktop-relay-link'
 import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
+import { RuntimeClientHostWatch } from './runtime-client-host-watch'
+import type { RelayedRuntimeClients } from './relayed-runtime-clients'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
 import {
@@ -39,11 +41,13 @@ export class MobileDesktopRelay {
   private readonly links = new Map<string, RelayLink>()
   private readonly grants: DelegatedPhoneGrantCache
   private readonly stopRetirementWatch: () => void
+  readonly runtimeHosts: RuntimeClientHostWatch
 
   constructor(
     private readonly options: RelayedDesktopDefaults & {
       hosts: MobileDesktopRelayHosts
       listPhones: ListRelayedPhones
+      runtimeClients?: RelayedRuntimeClients
       relayedPhoneServers: RelayedPhoneServers
       allocateStreamId: () => number
       prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
@@ -54,6 +58,9 @@ export class MobileDesktopRelay {
       options.listPhones,
       options.relayedPhoneServers
     )
+    this.runtimeHosts = new RuntimeClientHostWatch(options, this.links, this.grants, (link, why) =>
+      this.endLink(link, unavailable(why))
+    )
     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
       this.retireEnvironment(environmentId)
     )
@@ -61,6 +68,7 @@ export class MobileDesktopRelay {
 
   dispose(): void {
     this.stopRetirementWatch()
+    this.runtimeHosts.dispose()
     for (const link of this.links.values()) {
       this.endLink(link, unavailable('The paired desktop stopped relaying.'))
     }
@@ -188,6 +196,7 @@ export class MobileDesktopRelay {
   }
 
   closePhoneConnection(connectionId: string): void {
+    this.runtimeHosts.connectionClosed(connectionId)
     for (const link of this.links.values()) {
       if (link.phone.connectionId === connectionId) {
         this.endLink(link, null)
@@ -248,29 +257,18 @@ export class MobileDesktopRelay {
   }
 
   private async open(link: RelayLink, openingMethod: string): Promise<OpenedRelayLink> {
-    const { phone } = link
     const host = await link.setup.within(link.prepare(this.options.hosts, openingMethod))
     if (!host) {
       throw unavailable('The server is not configured on this computer.')
     }
-    // One budget covers the whole open, so a phone's open still answers in time.
-    const grants = await link.setup.within(this.grants.get(host, phone.deviceId))
-    if (grants.kind === 'update-needed') {
-      throw unavailable('The server needs an Orca update to open its workspaces from a phone.')
-    }
-    // Sync can outlive phone departure or server retirement; never open a stale link.
-    if (!this.isCurrent(link)) {
-      throw unavailable('The relayed request was cancelled.')
-    }
-    const grant = grants.grants.get(phone.deviceId)
-    if (!grant || grants.refused.has(phone.deviceId)) {
-      throw unavailable('The server does not accept this phone.')
-    }
+    const { grant, refused } = await this.runtimeHosts.grantForOpen(link, host, () =>
+      this.isCurrent(link)
+    )
     return openRelayedPhoneSocket(
       link,
       host,
       grant,
-      grants,
+      { refused },
       () => this.isCurrent(link),
       (error) => this.endLink(link, error)
     )
