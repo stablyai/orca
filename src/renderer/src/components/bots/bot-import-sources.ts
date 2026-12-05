@@ -10,6 +10,8 @@ export type BotImportSourcesRead =
   | { status: 'ready'; sources: BotImportSource[] }
   | { status: 'failed' }
 
+const LOADING: BotImportSourcesRead = { status: 'loading' }
+
 export async function readBotImportSources(hostId: ExecutionHostId): Promise<BotImportSource[]> {
   const { sources } = await callRuntimeRpc<{ sources: BotImportSource[] }>(
     botHostTarget(hostId),
@@ -24,20 +26,27 @@ export function useBotImportSources(
   enabled: boolean,
   hostId: ExecutionHostId
 ): BotImportSourcesRead {
-  const [read, setRead] = useState<BotImportSourcesRead>({ status: 'loading' })
+  const [snapshot, setSnapshot] = useState<{
+    enabled: boolean
+    hostId: ExecutionHostId
+    read: BotImportSourcesRead
+  }>({ enabled, hostId, read: LOADING })
+  const current = snapshot.enabled === enabled && snapshot.hostId === hostId
+  if (!current) {
+    setSnapshot({ enabled, hostId, read: LOADING })
+  }
   useEffect(() => {
     if (!enabled) {
       return
     }
     let live = true
-    setRead({ status: 'loading' })
     readBotImportSources(hostId).then(
-      (sources) => live && setRead({ status: 'ready', sources }),
-      () => live && setRead({ status: 'failed' })
+      (sources) => live && setSnapshot({ enabled, hostId, read: { status: 'ready', sources } }),
+      () => live && setSnapshot({ enabled, hostId, read: { status: 'failed' } })
     )
     return () => {
       live = false
     }
   }, [enabled, hostId])
-  return read
+  return current ? snapshot.read : LOADING
 }

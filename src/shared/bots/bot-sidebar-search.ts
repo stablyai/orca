@@ -74,13 +74,16 @@ export function parseBotSearchQuery(query: string): BotSearchQuery | null {
 
 type IndexedText = FoldedBotSearchText & { wordStarts: number[] }
 
-function indexText(text: string): IndexedText {
+export function indexBotSearchText(text: string): IndexedText {
   const folded = foldBotSearchText(text)
   const wordStarts = [...folded.folded.matchAll(WORD)].map((match) => match.index)
   return { ...folded, wordStarts }
 }
 
-function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
+export function matchIndexedBotSearchText(
+  text: IndexedText,
+  query: BotSearchQuery
+): BotSearchRange[] | null {
   const at = text.folded.indexOf(query.phrase)
   if (at !== -1) {
     return [sourceRange(text, at, at + query.phrase.length)]
@@ -103,7 +106,7 @@ function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[
 /** Where `query` matches `text`, in `text`'s own offsets; null when it doesn't. */
 export function matchBotSearchText(text: string, query: string): BotSearchRange[] | null {
   const parsed = parseBotSearchQuery(query)
-  return parsed ? matchIndexed(indexText(text), parsed) : null
+  return parsed ? matchIndexedBotSearchText(indexBotSearchText(text), parsed) : null
 }
 
 /** Sorted, with overlapping or touching ranges joined, for marking. */
@@ -162,14 +165,14 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
   const indexed: IndexedEntry<E>[] = shown.map((entry) => {
     return {
       entry,
-      name: indexText(nameOf(entry)),
+      name: indexBotSearchText(nameOf(entry)),
       purpose: null
     }
   })
   const shownIds = new Set(shown.map((entry) => entry.id))
   const hiddenPaused = all
     .filter((entry) => entry.kind === 'bot' && entry.bot.paused && !shownIds.has(entry.id))
-    .map((entry) => indexText(nameOf(entry)))
+    .map((entry) => indexBotSearchText(nameOf(entry)))
   return (query, currentPurposeOf = purposeOf) => {
     const parsed = parseBotSearchQuery(query)
     if (!parsed) {
@@ -179,17 +182,17 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
     const byPurpose: BotSearchMatch<E>[] = []
     for (const item of indexed) {
       const { entry, name } = item
-      const nameRanges = matchIndexed(name, parsed)
+      const nameRanges = matchIndexedBotSearchText(name, parsed)
       if (nameRanges) {
         byName.push({ entry, nameRanges, purpose: null })
         continue
       }
       const text = entry.kind === 'bot' ? currentPurposeOf(entry) : null
       if (text !== (item.purpose?.text ?? null)) {
-        item.purpose = text ? { text, indexed: indexText(text) } : null
+        item.purpose = text ? { text, indexed: indexBotSearchText(text) } : null
       }
       const { purpose } = item
-      const purposeRanges = purpose ? matchIndexed(purpose.indexed, parsed) : null
+      const purposeRanges = purpose ? matchIndexedBotSearchText(purpose.indexed, parsed) : null
       if (purpose && purposeRanges) {
         byPurpose.push({
           entry,
@@ -200,7 +203,9 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
     }
     return {
       matches: [...byName, ...byPurpose],
-      hiddenPausedMatches: hiddenPaused.filter((name) => matchIndexed(name, parsed) !== null).length
+      hiddenPausedMatches: hiddenPaused.filter(
+        (name) => matchIndexedBotSearchText(name, parsed) !== null
+      ).length
     }
   }
 }

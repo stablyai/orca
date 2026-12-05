@@ -30118,7 +30118,6 @@
       "namePlaceholder": "Nommez votre groupe",
       "useSuggestion": "Utiliser « {{name}} »",
       "picked": "Sélection : {{count}}",
-      "filter": "Filtrer les bots",
       "pickTwo": "Sélectionnez au moins 2 bots",
       "sameComputer": "Les bots d’un groupe doivent être sur le même ordinateur.",
       "pairedComputersOnly": "Les groupes ne peuvent ajouter que des bots provenant d’ordinateurs associés.",

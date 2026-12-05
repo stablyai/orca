@@ -1,6 +1,6 @@
 // Import from another app: pick a bot OpenClaw, Hermes or OpenBot keeps on this computer, or an export the
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
-import React, { useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { Button } from '@/components/ui/button'
@@ -33,7 +33,7 @@ import {
   ImportBotExportFields,
   type ImportBotExport
 } from './ImportBotExportFields'
-import { importPickKey, ImportBotSourceTitle } from './ImportBotSourceTitle'
+import { importPickKey, ImportBotSourceList } from './ImportBotSourceList'
 import { NewBotPictureButton } from './NewBotPictureButton'
 import { useBotAgentMenu } from './use-bot-agent-choices'
 import { useBotCreateHost } from './bot-create-hosts'
@@ -41,6 +41,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { useBotAgentSetup } from './use-bot-agent-setup'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
+import { useBotPickSearch } from './use-bot-pick-search'
+import { useImportBotDialogLifecycle } from './use-import-bot-dialog-lifecycle'
 
 export type ImportPick = { source: BotImportSource; bot: BotImportCandidate }
 
@@ -59,7 +61,7 @@ export function ImportBotDialog({
   const hostChoice = useBotCreateHost(open)
   const { hostId, blocked } = hostChoice.host
   const read = useBotImportSources(open, hostId)
-  const [picked, setPicked] = useState<ImportPick | null>(null)
+  const [picked, setPicked] = useState<{ key: string; hostId: typeof hostId } | null>(null)
   // With bots found, the owner can still bring over an export instead.
   const [fromExport, setFromExport] = useState(false)
   const [exported, setExported] = useState<ImportBotExport>(NO_EXPORT)
@@ -70,31 +72,41 @@ export function ImportBotDialog({
   const agentSetup = useBotAgentSetup(menu, hostId)
   const picture = useNewBotPicture(useNewBotHostLooks(hostId))
   const [creating, setCreating] = useState(false)
+  const actionInFlight = useRef(false)
   // Kept by the dialog, not its picture button, so a run outlives the popover; only dismissing the dialog
   // ends it.
   const { intake, face } = useNewBotDialogPicture(picture, creating)
 
-  const picks =
-    read.status === 'ready'
-      ? read.sources.flatMap((source) => source.bots.map((bot) => ({ source, bot })))
-      : []
+  const candidates = useMemo(
+    () =>
+      read.status === 'ready'
+        ? read.sources.flatMap((source) =>
+            source.bots.map((bot) => {
+              const item = { source, bot }
+              return {
+                item,
+                key: importPickKey(item),
+                name: bot.name,
+                source: BOT_IMPORT_APP_LABELS[source.app]
+              }
+            })
+          )
+        : [],
+    [read]
+  )
   // With nothing found there is nothing to pick: straight to asking the old bot.
-  const nothingFound = read.status !== 'loading' && picks.length === 0
+  const nothingFound = read.status !== 'loading' && candidates.length === 0
   const exporting = nothingFound || fromExport
   // A pick from another computer's list, before the host changed, gives way to this one's first.
   const pick = exporting
     ? null
-    : (picks.find((entry) => picked && importPickKey(entry) === importPickKey(picked)) ??
-      picks[0] ??
-      null)
+    : ((
+        candidates.find((entry) => picked?.hostId === hostId && picked.key === entry.key) ??
+        candidates[0]
+      )?.item ?? null)
+  const pickedKey = pick ? importPickKey(pick) : null
   const exportPaths = exportImportPaths(exported)
-  // A bot imported before starts unnamed: Update it, or name a new bot to make another.
-  const name = typedName ?? (pick && !pick.bot.importedAs ? pick.bot.name : '')
-  const trimmedName = name.trim()
-  const again = pick?.bot.importedAs && !trimmedName ? pick.bot.importedAs : null
-  const existing = again
-    ? (readHostBots(hostId).find((bot) => bot.id === again.botId) ?? null)
-    : null
+  const { name, again, existing, action } = resolveTarget(pick, typedName)
   const suggestion =
     exporting && typedName === null && exportPaths
       ? (botNameFromExportFolder(exportPaths.path)?.slice(0, BOT_NAME_MAX_LENGTH) ?? null)
@@ -109,24 +121,24 @@ export function ImportBotDialog({
           { host: hostChoice.host.label }
         )
       : null
-  const ready =
-    !notOnServer && Boolean(trimmedName) && (exporting ? exportPaths !== null : pick !== null)
-  // Enter and the Create button share this, so neither creates before the agents are known.
-  const canCreate = ready && !creating && !intake.reading && !blocked && choices.length > 0
-
-  const close = (): void => {
-    setPicked(null)
-    setFromExport(false)
-    setExported(NO_EXPORT)
-    setTypedName(null)
-    intake.dismiss()
-    picture.reset()
-    // A run handed to the bot made goes on; any other ends here.
-    face.reset()
-    agentSetup.reset()
-    hostChoice.reset()
-    onOpenChange(false)
-  }
+  const { nameInput, sourceListRef, close } = useImportBotDialogLifecycle({
+    open,
+    hostId,
+    showingSources: !exporting,
+    onOpenChange,
+    reset: () => {
+      setPicked(null)
+      setFromExport(false)
+      setExported(NO_EXPORT)
+      setTypedName(null)
+      intake.dismiss()
+      picture.reset()
+      // A run handed to the bot made goes on; any other ends here.
+      face.reset()
+      agentSetup.reset()
+      hostChoice.reset()
+    }
+  })
 
   const handleManageHosts = useManageHostsSettingsAction(
     (typedName !== null && typedName.trim().length > 0) ||
@@ -138,36 +150,81 @@ export function ImportBotDialog({
     close
   )
 
-  const create = async (): Promise<void> => {
-    const importFrom = exporting
-      ? exportPaths && {
-          app: 'export' as const,
-          path: exportPaths.path,
-          ...(exportPaths.files.length ? { files: exportPaths.files } : {}),
-          name: trimmedName,
-          ...(exported.reply.trim() ? { reply: exported.reply } : {})
-        }
-      : pick && {
-          app: pick.source.app,
-          path: pick.bot.absolutePath,
-          agent: pick.bot.agent,
-          name: pick.bot.name
-        }
-    if (!canCreate || !importFrom) {
+  // What the name field, the footer and the search shortcut would do with `target`.
+  function resolveTarget(target: ImportPick | null, draftName: string | null) {
+    // A bot imported before starts unnamed: Update it, or name a new bot to make another.
+    const name = draftName ?? (target && !target.bot.importedAs ? target.bot.name : '')
+    const trimmedName = name.trim()
+    const again = target?.bot.importedAs && !trimmedName ? target.bot.importedAs : null
+    const existing = again
+      ? (readHostBots(hostId).find((bot) => bot.id === again.botId) ?? null)
+      : null
+    const paths = exportImportPaths(exported)
+    const importFrom: NonNullable<Parameters<typeof createBot>[1]['importFrom']> | null =
+      nothingFound || fromExport
+        ? hostId === LOCAL_EXECUTION_HOST_ID && paths
+          ? {
+              app: 'export',
+              path: paths.path,
+              ...(paths.files.length ? { files: paths.files } : {}),
+              name: trimmedName,
+              ...(exported.reply.trim() ? { reply: exported.reply } : {})
+            }
+          : null
+        : target && {
+            app: target.source.app,
+            path: target.bot.absolutePath,
+            agent: target.bot.agent,
+            name: target.bot.name
+          }
+    // Update opens the earlier bot, so it needs none of what creating one does.
+    const action =
+      !open || creating
+        ? null
+        : again
+          ? existing && target
+            ? { kind: 'update' as const, existing, target }
+            : null
+          : importFrom && trimmedName && !intake.reading && !blocked && choices.length > 0
+            ? { kind: 'create' as const, name: trimmedName, importFrom }
+            : null
+    return { name, trimmedName, again, existing, action }
+  }
+
+  const selectPick = (next: ImportPick): void => {
+    setPicked({ key: importPickKey(next), hostId })
+    setTypedName(null)
+  }
+
+  // Enter, the footer button and the search shortcut all act through here, once at a time.
+  async function runAction(next: typeof action): Promise<void> {
+    if (!next || actionInFlight.current) {
       return
     }
-    setCreating(true)
-    const follow = followedByPicture(face, { hostId, name: trimmedName })
+    actionInFlight.current = true
     try {
+      if (next.kind === 'update') {
+        close()
+        // The bot an earlier import made gets the new things, instead of a second bot.
+        await openBotHomeTab(next.existing, {
+          draft: t('bots.import.updateDraft', 'Bring over anything new from {{name}} in {{app}}.', {
+            name: next.target.bot.name,
+            app: BOT_IMPORT_APP_LABELS[next.target.source.app]
+          })
+        })
+        return
+      }
+      setCreating(true)
+      const follow = followedByPicture(face, { hostId, name: next.name })
       // The bot exists once this resolves, whatever opening it does.
       const bot = await follow(
         createBot(hostId, {
-          name: trimmedName,
+          name: next.name,
           ...agentSetup.setup,
           avatar: picture.avatar,
           avatarColor: picture.avatarColor,
           avatarOutfit: picture.avatarOutfit,
-          importFrom
+          importFrom: next.importFrom
         }).then(picture.saveUpload)
       )
       const opened = await openCreatedBot(bot)
@@ -178,37 +235,49 @@ export function ImportBotDialog({
     } catch (error) {
       toast.error(botErrorMessage(error))
     } finally {
+      actionInFlight.current = false
       setCreating(false)
     }
   }
 
-  // The bot an earlier import made gets the new things, instead of a second bot.
-  const update = async (): Promise<void> => {
-    if (!existing || !pick) {
-      return
+  const search = useBotPickSearch({
+    candidates,
+    scope: hostId,
+    enabled: open && !exporting && read.status === 'ready',
+    isPicked: (item) => importPickKey(item) === pickedKey,
+    isDisabled: () => creating,
+    onPick: selectPick,
+    // Only the highlighted row, never a pick the search has hidden.
+    onSubmit: (target) => {
+      if (!target || actionInFlight.current) {
+        return
+      }
+      const samePick = importPickKey(target) === pickedKey
+      const next = resolveTarget(target, samePick ? typedName : null).action
+      if (next) {
+        if (!samePick) {
+          selectPick(target)
+        }
+        void runAction(next)
+      }
     }
-    close()
-    await openBotHomeTab(existing, {
-      draft: t('bots.import.updateDraft', 'Bring over anything new from {{name}} in {{app}}.', {
-        name: pick.bot.name,
-        app: BOT_IMPORT_APP_LABELS[pick.source.app]
-      })
-    })
-  }
+  })
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : !creating && close())}>
-      <DialogContent size="confirm" scrollable showCloseButton={false}>
+      <DialogContent
+        size="confirm"
+        scrollable
+        showCloseButton={false}
+        onEscapeKeyDown={search.onEscapeKeyDown}
+      >
         <DialogHeader>
           <DialogTitle className="min-w-0">
-            <ImportBotSourceTitle
-              picks={picks}
-              picked={pick}
-              onPick={(next) => {
-                setPicked(next)
-                setTypedName(null)
-              }}
-            />
+            {pick
+              ? t('bots.import.titleFrom', 'Import from {{source}}', {
+                  source: BOT_IMPORT_APP_LABELS[pick.source.app]
+                })
+              : t('bots.import.title', 'Import from another app')}
           </DialogTitle>
           {exporting ? (
             <DialogDescription>
@@ -237,6 +306,7 @@ export function ImportBotDialog({
           }
         >
           <Input
+            ref={nameInput}
             aria-label={t('bots.new.name', 'Name')}
             autoFocus
             autoComplete="off"
@@ -250,8 +320,12 @@ export function ImportBotDialog({
             }
             onChange={(event) => setTypedName(event.target.value)}
             onKeyDown={(event) => {
-              if (!takeSuggestionOnTab(event, suggestion, setTypedName) && event.key === 'Enter') {
-                void (again ? update() : create())
+              if (
+                !takeSuggestionOnTab(event, suggestion, setTypedName) &&
+                event.key === 'Enter' &&
+                !event.repeat
+              ) {
+                void runAction(action)
               }
             }}
           />
@@ -268,6 +342,17 @@ export function ImportBotDialog({
             </BotNameSuggestion>
           ) : null}
         </NewBotPictureButton>
+        {!exporting && candidates.length > 1 ? (
+          <ImportBotSourceList
+            key={hostId}
+            ref={sourceListRef}
+            search={search}
+            pickedKey={pickedKey}
+            poppedKey={picked?.hostId === hostId ? picked.key : null}
+            disabled={creating}
+            onPick={selectPick}
+          />
+        ) : null}
         {/* New bot's own Computer and Agent fields, so both dialogs pick where a bot runs the same way. */}
         {again ? null : (
           <BotRunsOnPicker
@@ -281,7 +366,7 @@ export function ImportBotDialog({
             onManageHosts={handleManageHosts}
           />
         )}
-        {picks.length > 0 ? (
+        {candidates.length > 0 ? (
           <button
             type="button"
             className="-mt-1 self-start justify-self-start rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
@@ -315,11 +400,21 @@ export function ImportBotDialog({
             {t('bots.new.cancel', 'Cancel')}
           </Button>
           {again ? (
-            <Button type="button" size="sm" disabled={!existing} onClick={() => void update()}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!action}
+              onClick={() => void runAction(action)}
+            >
               {t('bots.import.update', 'Update {{bot}}', { bot: again.name })}
             </Button>
           ) : (
-            <Button type="button" size="sm" disabled={!canCreate} onClick={() => void create()}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!action}
+              onClick={() => void runAction(action)}
+            >
               {creating
                 ? t('bots.import.importing', 'Importing…')
                 : t('bots.import.import', 'Import')}
