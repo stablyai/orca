@@ -3666,6 +3666,7 @@
   "resourceManager": {
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
+    "memoryUnavailable": "Memory unavailable",
     "pty": {
       "count_one": "{{count}} PTY",
       "count_other": "{{count}} PTYs",
@@ -3676,6 +3677,8 @@
       "endRefusedCount_one": "Could not end {{count}} terminal.",
       "endRefusedCount_other": "Could not end {{count}} terminals."
     },
+    "terminalsNotMeasured_one": "{{count}} terminal not measured",
+    "terminalsNotMeasured_other": "{{count}} terminals not measured",
     "terminalsWithNoTab_one": "{{count}} terminal with no tab",
     "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },
