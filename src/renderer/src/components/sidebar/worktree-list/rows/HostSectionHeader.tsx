@@ -9,6 +9,7 @@ import { HostSectionHeaderMenu } from './HostSectionHeaderMenu'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import { getHostHeaderDetail } from './host-header-detail'
 import { getVmStateLabel, VmStateIcon } from '../../workspace-card/surface/WorktreeCardVmStateBadge'
+import { HostSidebarIcon } from '../../host-lifecycle/HostSidebarIcon'
 
 function SectionMetricsBadge({ count }: { count: number }): React.JSX.Element {
   const t = useTranslate()
@@ -104,6 +105,11 @@ export function HostSectionHeader({
   // A suspended VM is asleep on purpose: muted like disconnected, but never an error.
   const isSuspended = row.health === 'suspended'
   const detail = getHostHeaderDetail(row, t)
+  const appearance = row.sidebarAppearance
+  const iconOnly = appearance?.displayMode === 'icon-only'
+  const nameOnly = appearance?.displayMode === 'name-only'
+  const useSelectedIcon = appearance?.displayMode === 'icon-label' || iconOnly
+  const displayLabel = translateHostDisplayLabel(row)
   return (
     <div className="px-2 pt-1">
       {/* Why: outlined card + server glyph marks hosts as machines, not mere groups. */}
@@ -112,6 +118,7 @@ export function HostSectionHeader({
         tabIndex={0}
         data-host-header-drag-id={row.hostId}
         aria-expanded={!row.collapsed}
+        aria-label={iconOnly ? displayLabel : undefined}
         className={cn(
           'group/host-header flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border px-2 text-left transition-all',
           onDragPointerDown && 'cursor-grab active:cursor-grabbing',
@@ -131,7 +138,21 @@ export function HostSectionHeader({
           }
         }}
       >
-        {row.vmState ? (
+        {nameOnly ? null : useSelectedIcon && appearance ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
+                <HostSidebarIcon
+                  name={appearance.icon}
+                  className="size-3.5 text-muted-foreground"
+                />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {displayLabel}
+            </TooltipContent>
+          </Tooltip>
+        ) : row.vmState ? (
           <VmHostIcon state={row.vmState} muted={isSuspended} />
         ) : isDisconnected ? (
           <ServerOff className="size-3.5 shrink-0 text-muted-foreground/80" />
@@ -141,14 +162,16 @@ export function HostSectionHeader({
         {row.vmState ? null : <HostHeaderHealthIcon health={row.health} />}
         {/* Why: badge hugs the label (like repo headers) instead of floating by the hover controls. */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span
-            className={cn(
-              'min-w-0 truncate text-[12px] font-semibold leading-4',
-              isDisconnected || isSuspended ? 'text-muted-foreground' : 'text-foreground'
-            )}
-          >
-            {translateHostDisplayLabel(row)}
-          </span>
+          {!iconOnly ? (
+            <span
+              className={cn(
+                'min-w-0 truncate text-[12px] font-semibold leading-4',
+                isDisconnected || isSuspended ? 'text-muted-foreground' : 'text-foreground'
+              )}
+            >
+              {displayLabel}
+            </span>
+          ) : null}
           {detail ? (
             <span
               className={cn(

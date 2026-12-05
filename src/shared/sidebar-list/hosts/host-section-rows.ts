@@ -14,6 +14,7 @@ import type {
 import type { RuntimeCompatVerdict } from '../../remote-runtime/protocol/protocol-compat'
 import type { RuntimeHostBlockedReason } from '../../remote-runtime/host-status/runtime-host-status'
 import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
+import type { HostSidebarAppearance } from '../../execution-host/appearance/host-sidebar-appearance'
 import type { Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
 import {
@@ -31,6 +32,7 @@ export type HostHeaderRow = {
   hostId: ExecutionHostId
   kind: ExecutionHostKind
   label: string
+  sidebarAppearance?: HostSidebarAppearance
   isDefaultLocalLabel?: boolean
   detail: string
   health: ExecutionHostHealth
@@ -51,6 +53,7 @@ export type HostSectionOption = {
   id: ExecutionHostId
   kind: ExecutionHostKind
   label: string
+  sidebarAppearance?: HostSidebarAppearance
   isDefaultLocalLabel?: boolean
   detail: string
   health: ExecutionHostHealth
@@ -299,6 +302,7 @@ export function addHostSectionRows(args: {
       hostId: host.id,
       kind: host.kind,
       label: host.label,
+      sidebarAppearance: host.sidebarAppearance,
       isDefaultLocalLabel: host.isDefaultLocalLabel,
       detail: host.detail,
       health: host.health,

@@ -34,7 +34,7 @@ import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/sess
 import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { buildHostHeaderMenuModel } from '../../host-lifecycle/host-header-menu-items'
 import { selectStartableStoppedWslDistro } from '../../../wsl-host-stopped/use-stopped-wsl-host'
-import { HostRenameDialog } from '../../host-lifecycle/HostRenameDialog'
+import { HostAppearanceDialog } from '../../host-lifecycle/HostAppearanceDialog'
 import { HostRemoveDialog } from '../../host-lifecycle/HostRemoveDialog'
 import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog'
 import { resolveHostRemoval } from '../../host-lifecycle/host-rename-remove'
@@ -76,7 +76,7 @@ export function HostSectionHeaderMenuBody({
   onBusyChange: (busy: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [renameOpen, setRenameOpen] = useState(false)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [repairOpen, setRepairOpen] = useState(false)
   const mountedRef = useMountedRef()
@@ -256,9 +256,9 @@ export function HostSectionHeaderMenuBody({
           {translateHostDisplayLabel(row)}
         </DropdownMenuLabel>
         {model.actions.includes('rename') && (
-          <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
+          <DropdownMenuItem onSelect={() => setAppearanceOpen(true)}>
             <Pencil className="size-3.5" />
-            {t('auto.components.sidebar.HostSectionHeaderMenu.8d1e2f3a4b', 'Rename…')}
+            {t('auto.components.sidebar.HostSectionHeaderMenu.appearance', 'Appearance…')}
           </DropdownMenuItem>
         )}
         {model.actions.includes('ssh-reconnect') && (
@@ -297,9 +297,9 @@ export function HostSectionHeaderMenuBody({
           </>
         )}
       </DropdownMenuContent>
-      <HostRenameDialog
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
+      <HostAppearanceDialog
+        open={appearanceOpen}
+        onOpenChange={setAppearanceOpen}
         hostId={row.hostId}
         derivedLabel={row.label}
       />
