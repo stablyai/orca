@@ -58,10 +58,11 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
   '--worktree-sidebar-active-border': 'Border of the current workspace row',
   '--host-badge': 'Execution-host badge on workspaces (for example `Local`, an SSH host)',
   '--host-badge-foreground': 'Text on `--host-badge`',
-  '--tab-bar': 'Strip behind tabs, including the title bar when tabs sit in it',
-  '--tab-active': 'Active tab',
+  '--tab-bar':
+    'Strip behind tabs (including the title bar when tabs sit in it), the seams between split groups, and the area behind pane cards',
+  '--tab-active': 'Active tab pill',
   '--tab-active-foreground': 'Active tab text, and inactive tab text on hover',
-  '--tab-active-indicator': 'Line marking the active tab and the active right sidebar tool',
+  '--tab-active-indicator': 'Deprecated (ignored; accepted so existing themes load without errors)',
   '--tab-inactive': 'Inactive tabs',
   '--tab-inactive-foreground': 'Inactive tab text',
   '--split-divider': 'Divider between split tab groups',
@@ -103,11 +104,9 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
 // or fall back differently per surface.
 const OMITTED_DESCRIPTIONS: Partial<Record<PluginAppThemeToken, string>> = {
   '--tab-active':
-    'light: same as `--tab-bar`; dark: `--foreground` mixed into `--tab-bar`, up to 11%, as deep as keeps the active tab text and line as readable as at 6% (never under 6%)',
-  '--tab-inactive':
-    'light: `--foreground` mixed into `--tab-bar`, up to 8%, as deep as keeps tab text as readable as at 4% (never under 4%); dark: same as `--tab-bar`',
-  '--tab-active-indicator':
-    'tab line: same as `--tab-active-foreground`; right sidebar tool line: same as `--foreground`',
+    'light: `--foreground` mixed into `--tab-bar`, up to 10%, as deep as keeps active tab text as readable as at 4% (never under 4%); dark: `--foreground` mixed into `--tab-bar`, up to 14%, as deep as keeps active tab text as readable as at 6% (never under 6%)',
+  '--tab-active-indicator': 'ignored',
+  '--tab-inactive': 'transparent over `--tab-bar`',
   '--worktree-sidebar-active-border': 'a mix of `--worktree-sidebar-border`',
   '--chat-user-message': '`--foreground` mixed lightly into the chat background',
   '--chat-bold-foreground': 'the chat text color around it',

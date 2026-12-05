@@ -11,9 +11,13 @@ export type DiscardConfirmationCopy = {
   deleteAction: boolean
 }
 
-/** Discard deletes untracked files; staged additions retain their index version. */
+/** Discard deletes untracked and intent-to-add files; staged additions retain their index version. */
 export function discardDeletesEntryFile(entry: Pick<GitStatusEntry, 'area' | 'status'>): boolean {
-  return entry.area === 'untracked' || entry.status === 'untracked'
+  if (entry.area === 'untracked' || entry.status === 'untracked') {
+    return true
+  }
+  // Worktree-side A and R rows come only from intent-to-add entries, which discard deletes.
+  return entry.area === 'unstaged' && (entry.status === 'added' || entry.status === 'renamed')
 }
 
 export function getDiscardEntryConfirmationCopy(

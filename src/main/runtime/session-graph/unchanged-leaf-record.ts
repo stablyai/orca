@@ -126,6 +126,17 @@ export class LeafRecordReuse {
   /** Main's republish resends the same leaf objects, so a record built from one is known equal to it. */
   private readonly builtFrom = new WeakMap<RuntimeLeafRecord, RuntimeSyncedLeaf>()
   private readonly keys = new WeakMap<RuntimeSyncedLeaf, string>()
+  private processlessChanges: string[] | null = null
+
+  noteProcesslessChange = (leafKey: string): void => {
+    ;(this.processlessChanges ??= []).push(leafKey)
+  }
+
+  takeProcesslessChanges(): readonly string[] | null {
+    const changes = this.processlessChanges
+    this.processlessChanges = null
+    return changes
+  }
 
   keyOf(leaf: RuntimeSyncedLeaf, make: (tabId: string, leafId: string) => string): string {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -149,6 +160,14 @@ export class LeafRecordReuse {
 
   /** The leaf's record for this sync: kept when a rebuild would match it; with the switch off, always built. */
   record(leafKey: string, input: SyncLeafRecordInput): RuntimeLeafRecord {
+    const { existing, ptyId, leaf } = input
+    if (
+      ptyId === null
+        ? existing?.ptyId !== null || existing.leafId !== leaf.leafId
+        : existing?.ptyId === null
+    ) {
+      this.noteProcesslessChange(leafKey)
+    }
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return buildSyncedLeafRecord(input)
     }

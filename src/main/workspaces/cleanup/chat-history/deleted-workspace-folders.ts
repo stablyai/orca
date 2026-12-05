@@ -163,7 +163,11 @@ async function linkTargets(path: string): Promise<{ targets: string[]; complete:
   }
 }
 
-export async function readListedFolders(store: RuntimeStore): Promise<ListedFolders> {
+export async function readListedFolders(
+  store: RuntimeStore,
+  signal?: AbortSignal
+): Promise<ListedFolders> {
+  signal?.throwIfAborted()
   const listed: ListedFolders = {
     present: new Set(),
     claims: new Set(),
@@ -199,6 +203,7 @@ export async function readListedFolders(store: RuntimeStore): Promise<ListedFold
     return proven
   }
   for (const listedPath of new Set(listedPaths(store))) {
+    signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     listed.complete &&= complete
     if (targets.length > 1) {
@@ -253,12 +258,14 @@ async function isInsideListedFolder(directory: string, listed: ListedFolders): P
  */
 export async function readWorkspaceParents(
   store: RuntimeStore,
-  listed: ListedFolders
+  listed: ListedFolders,
+  signal?: AbortSignal
 ): Promise<{ scopePaths: string[]; ids: Set<Identity> }> {
   const settings = store.getSettings()
   const scopePaths: string[] = []
   const ids = new Set<Identity>()
   for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
+    signal?.throwIfAborted()
     // This host's own path rules: a POSIX repo name can contain `\\`, as worktree creation keeps it.
     const repoName = basename(repo.path).replace(/\.git$/, '')
     // A WSL distro's transcripts carry Linux paths this process cannot check for absence.
@@ -325,13 +332,18 @@ export async function isStillGone(
 }
 
 /** Whether every listed symlink still leads where it did when `listed` was read. */
-export async function listedLinksUnchanged(listed: ListedFolders): Promise<boolean> {
+export async function listedLinksUnchanged(
+  listed: ListedFolders,
+  signal?: AbortSignal
+): Promise<boolean> {
   for (const [folder, recorded] of listed.ancestorLinks) {
+    signal?.throwIfAborted()
     if ((await readAncestorLink(folder)) !== recorded) {
       return false
     }
   }
   for (const [listedPath, recorded] of listed.links) {
+    signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     if (!complete || targets.join('\0') !== recorded) {
       return false

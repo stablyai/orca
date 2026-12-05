@@ -54,11 +54,11 @@ const IDLE_MEMO_MAX = 500
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = { text: string; given: () => void }
 
-/** A chat's notes for the turn starting now. */
+/** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
 export type BotTurnNoteRead = (
   sessionId: string,
   botId: string,
-  message: Pick<AgentJournalMessageItem, 'automationRun'>,
+  message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun'>,
   clientMessageId?: string
 ) => Promise<BotTurnNote | null>
 

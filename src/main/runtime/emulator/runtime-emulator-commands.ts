@@ -12,7 +12,7 @@ import { RuntimeEmulatorAttach, type RuntimeEmulatorAttachParams } from './runti
 import { setConfiguredAndroidSdkPath } from '../../emulator/android/android-sdk-host-discovery'
 import type { EmulatorGesturePoint } from '../../emulator/emulator-gesture-sender'
 import { assertWorktreeInputNotShadowedByDeviceHub } from '../../emulator/emulator-pane-input-check'
-import type { EmulatorActiveSession, EmulatorSessionInfo } from '../../emulator/emulator-types'
+import type { EmulatorActiveSession } from '../../emulator/emulator-types'
 import type { SimulatorDevice } from '../../emulator/simctl-simulator-devices'
 import type { EmulatorDevice } from '../../emulator/backends/emulator-backend'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -34,6 +34,8 @@ export type RuntimeEmulatorCommandHost = {
   getAuthoritativeWindowId(): number
   getSettings(): EmulatorHostSettings
   updateEmulatorSettings?(updates: Pick<GlobalSettings, 'mobileEmulatorRecentDevices'>): void
+  /** Runs `cleanup` when that socket closes. */
+  onConnectionClosed?(key: string, cleanup: () => void, connectionId: string): void
 }
 
 type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
@@ -44,8 +46,10 @@ export class RuntimeEmulatorCommands {
     this.attachCommands = new RuntimeEmulatorAttach(
       host,
       () => this.requireEmulatorBridge(),
-      (worktreeId, info, focus) => {
-        this.notifyRendererEmulatorAutoAttach(worktreeId, info)
+      (worktreeId, info, focus, openTab = true) => {
+        // `openTab: false`: only a pane the window already shows takes the session.
+        const shown = openTab ? {} : { openTab }
+        this.sendToRenderer('ui:emulatorAutoAttach', { worktreeId, info, ...shown })
         if (focus) {
           this.notifyRendererEmulatorPaneFocus(worktreeId)
         }
@@ -158,8 +162,8 @@ export class RuntimeEmulatorCommands {
     })
   }
 
-  emulatorAttach(params: RuntimeEmulatorAttachParams) {
-    return this.attachCommands.attach(params)
+  emulatorAttach(params: RuntimeEmulatorAttachParams, options?: { showsHostWindow?: boolean }) {
+    return this.attachCommands.attach(params, options)
   }
 
   async emulatorList(
@@ -306,10 +310,6 @@ export class RuntimeEmulatorCommands {
   // Match browser pane focus: never navigate to a different workspace.
   private notifyRendererEmulatorPaneFocus(worktreeId: string): void {
     this.sendToRenderer('emulator:pane-focus', { worktreeId })
-  }
-
-  private notifyRendererEmulatorAutoAttach(worktreeId: string, info: EmulatorSessionInfo): void {
-    this.sendToRenderer('ui:emulatorAutoAttach', { worktreeId, info })
   }
 
   async emulatorExecRaw(params: {

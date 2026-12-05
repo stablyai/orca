@@ -1,4 +1,5 @@
 import { markFullResync } from '@/store/record-transitions/keyed-record-transitions'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   type WorkspaceKey,
@@ -6,6 +7,10 @@ import {
   isWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../../../../shared/workspace/identity/person-workspace-key'
 import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import {
@@ -29,6 +34,8 @@ import { addHydratedSshWorktreePlaceholders } from './workspace-terminal-ssh-pla
 import { retainUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss'
 import { restoreActiveTabIdByWorktree } from './workspace-terminal-active-tabs'
 import { retainPairedTerminalTabCloseIntentsForCatalog } from '../../../runtime/web-session-tabs-sync/closing/paired-terminal-tab-close-intents'
+import { knownRuntimeHostIds } from '../../../runtime/hosts/known-runtime-host-ids'
+import { agentHomeHostId } from '../../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export function createWorkspaceTerminalHydrationActions(
   set: TerminalStoreSet,
@@ -84,9 +91,16 @@ export function createWorkspaceTerminalHydrationActions(
                 tabsByWorktree
               })?.id ?? null)
             : null
+        const normalizedSessionActiveWorktreeId =
+          session.activeWorktreeId && isPersonWorkspaceKey(session.activeWorktreeId)
+            ? homeOfPersonWorkspace(session.activeWorktreeId)
+            : session.activeWorktreeId
         const activeWorktreeId = (() => {
-          if (session.activeWorktreeId && validWorktreeIds.has(session.activeWorktreeId)) {
-            return session.activeWorktreeId
+          if (
+            normalizedSessionActiveWorktreeId &&
+            validWorktreeIds.has(normalizedSessionActiveWorktreeId)
+          ) {
+            return normalizedSessionActiveWorktreeId
           }
           // An empty workspace is valid; fall back from active repo to avoid a blank landing screen.
           return fallbackActiveWorktreeId
@@ -97,16 +111,32 @@ export function createWorkspaceTerminalHydrationActions(
             ? activeWorktreeId
             : worktreeWorkspaceKey(activeWorktreeId)
           : null
+        // A shared agent's Home restores on its live share's host, healing a save from an ended share.
         const activeWorkspaceExecutionHostId =
-          activeWorkspaceKey && session.activeWorkspaceExecutionHostId
-            ? session.activeWorkspaceExecutionHostId
+          activeWorkspaceKey && activeWorktreeId
+            ? (agentHomeHostId(activeWorktreeId, {
+                current: session.activeWorkspaceExecutionHostId,
+                rows: selectFolderWorkspaces(s)
+              }) ??
+              session.activeWorkspaceExecutionHostId ??
+              null)
             : null
         // Follow the canonical row that inherited the PTY or restart loses focus on a still-mounted session.
         const restoredActiveTabId = session.activeTabId
           ? (canonicalTabIdBySubsumedTabId.get(session.activeTabId) ?? session.activeTabId)
           : null
+        const normalizedFallbackTabId =
+          normalizedSessionActiveWorktreeId !== session.activeWorktreeId && activeWorktreeId
+            ? (session.activeTabIdByWorktree?.[activeWorktreeId] ?? null)
+            : null
         const activeTabId =
-          restoredActiveTabId && validTabIds.has(restoredActiveTabId) ? restoredActiveTabId : null
+          normalizedSessionActiveWorktreeId !== session.activeWorktreeId
+            ? normalizedFallbackTabId && validTabIds.has(normalizedFallbackTabId)
+              ? normalizedFallbackTabId
+              : null
+            : restoredActiveTabId && validTabIds.has(restoredActiveTabId)
+              ? restoredActiveTabId
+              : null
         const activeRepoId =
           session.activeRepoId &&
           runtimeSessionPlaceholders.repos.some((repo) => repo.id === session.activeRepoId)
@@ -181,14 +211,15 @@ export function createWorkspaceTerminalHydrationActions(
           // Only main’s session carries close records; SSH pull hydration must preserve the mirror when absent.
           closedTerminalTabTombstonesByTabId:
             session.closedTerminalTabTombstonesByTabId ?? s.closedTerminalTabTombstonesByTabId,
-          // Pull merges omit intents; only startup replaces them wholesale before snapshots can hide tabs. Filter against any catalog already loaded to discard servers removed while closed.
+          // Pull merges omit intents; only startup replaces them wholesale before snapshots can hide tabs. Filter against the known hosts once loaded to discard servers removed while closed.
           pairedTerminalTabCloseIntentsByEnvironment: retainPairedTerminalTabCloseIntentsForCatalog(
             session.pairedTerminalTabCloseIntentsByEnvironment ??
               s.pairedTerminalTabCloseIntentsByEnvironment,
-            {
-              hydrated: s.runtimeEnvironmentCatalogHydrated,
-              environmentIds: s.runtimeEnvironments.map((environment) => environment.id)
-            }
+            knownRuntimeHostIds(
+              s.runtimeEnvironmentCatalogHydrated
+                ? s.runtimeEnvironments.map((environment) => environment.id)
+                : null
+            )
           ),
           automaticAgentResumeClaimsByTabId: {},
           sleepingAgentSessionsByPaneKey,
