@@ -15,11 +15,27 @@ function extractSessionId(params: unknown): string | null {
     : null
 }
 
+type RouterFallback = {
+  onNotification?: (sessionId: string, method: string, params: unknown) => boolean
+  onRequest?: (
+    sessionId: string,
+    method: string,
+    params: unknown,
+    context: AcpRequestContext
+  ) => Promise<unknown> | undefined
+  observeNotification?: (method: string, params: unknown) => void
+}
+
 export class AcpSharedServerSessionRouter {
   private readonly sessions = new Map<string, AcpSharedServerLease>()
   private readonly closingReservations = new Map<string, AcpSharedServerLease>()
   private readonly earlyBySession = new Map<string, { method: string; params: unknown }[]>()
   private inFlightSessionCreates = 0
+  private fallback?: RouterFallback
+
+  setFallback(fallback: RouterFallback): void {
+    this.fallback = fallback
+  }
 
   beginSessionCreate(): void {
     this.inFlightSessionCreates += 1
@@ -82,6 +98,7 @@ export class AcpSharedServerSessionRouter {
   }
 
   routeNotification(method: string, params: unknown): void {
+    this.fallback?.observeNotification?.(method, params)
     const sessionId = extractSessionId(params)
     if (!sessionId) {
       return
@@ -89,6 +106,9 @@ export class AcpSharedServerSessionRouter {
     const lease = this.sessions.get(sessionId)
     if (lease) {
       lease.deliverNotification(method, params)
+      return
+    }
+    if (this.fallback?.onNotification?.(sessionId, method, params)) {
       return
     }
     if (this.inFlightSessionCreates > 0) {
@@ -115,6 +135,12 @@ export class AcpSharedServerSessionRouter {
     const lease = sessionId ? this.sessions.get(sessionId) : undefined
     if (lease) {
       return lease.handleRequest(method, params, context)
+    }
+    if (sessionId) {
+      const parked = this.fallback?.onRequest?.(sessionId, method, params, context)
+      if (parked !== undefined) {
+        return parked
+      }
     }
     if (method === 'session/request_permission') {
       return { outcome: { outcome: 'cancelled' } }

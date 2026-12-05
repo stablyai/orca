@@ -19,7 +19,10 @@ import type { AcpLaunchGate } from '../launch/acp-launch-gate'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import type { AcpSharedServer } from './acp-shared-server'
+import type { AcpSharedServerKeep } from './acp-shared-server-keep'
+import type { KeptAcpSharedServerState } from './acp-shared-server-keep-state'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
+import type { AcpSharedServerRelayBinding } from './acp-shared-server-relay'
 
 export type AcpSharedServerHost = {
   readonly pid: number | undefined
@@ -31,6 +34,7 @@ export type AcpSharedServerHost = {
   readonly exitStatus: ProviderProcessExit | null
   readonly lastCloseResult: Readonly<ManagedProviderProcess['lastCloseResult']>
   readonly lostBeforeExit: Error | undefined
+  readonly keep?: AcpSharedServerKeep
   stderrTail(): string
   initialize(): Promise<InitializeResponse>
   authenticate(methodId: string): Promise<AuthenticateResponse>
@@ -106,6 +110,9 @@ export type AcpSharedServerConfig = {
   spawnProcess?: SpawnAcpSharedServerProcess
   managed?: AcpSharedServerProcess
   relayPlacement?: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
+  relay?: AcpSharedServerRelayBinding
+  savedState?: KeptAcpSharedServerState
+  logger?: StructuredAgentSessionLogger
   cleanupTemp?: () => Promise<void>
   handshakeTimeoutMs?: number
   sessionCloseTimeoutMs?: number
@@ -114,6 +121,8 @@ export type AcpSharedServerConfig = {
 export type AcpSharedServerOpenInput = {
   launch: ProviderProcessLaunch
   sessionId?: string
+  keepable?: boolean
+  keptOnly?: boolean
   credentialStoreKey?: string
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]

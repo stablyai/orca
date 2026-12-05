@@ -76,6 +76,12 @@ export function sendLeaseCancel(
   return notify('session/cancel', { sessionId, ...withAcpMeta(options.meta) })
 }
 
+import { registerPooledProviderRelayChat } from '../../provider-relay/app-provider-relays'
+import type { AcpPromptTracking } from '../process/acp-structured-connection'
+import type { AcpSessionStarted } from '../protocol/acp-session-setup'
+import type { AcpKeptLeaseHandle, AcpSharedServerKeep } from './acp-shared-server-keep'
+import type { AcpSharedServerHost } from './acp-shared-server-types'
+
 export function sendLeasePrompt(
   prompts: AcpPromptRequest,
   invoke: LeaseInvoker,
@@ -83,7 +89,8 @@ export function sendLeasePrompt(
   prompt: PromptRequest['prompt'],
   meta: AcpMeta,
   received?: (response: PromptResponse) => void,
-  rejected?: (error: unknown) => void
+  rejected?: (error: unknown) => void,
+  onId?: (id: number) => void
 ): Promise<PromptResponse> {
   const params: PromptRequest = { sessionId, prompt, ...withAcpMeta(meta) }
   return prompts.run((release) =>
@@ -97,6 +104,7 @@ export function sendLeasePrompt(
       },
       null,
       {
+        ...(onId ? { onId } : {}),
         rejected: (err) => {
           if (!prompts.willRetry(err)) {
             release()
@@ -108,15 +116,127 @@ export function sendLeasePrompt(
   )
 }
 
+export function sendTrackedLeasePrompt(input: {
+  keep: AcpSharedServerKeep | undefined
+  chatId: string | undefined
+  prompts: AcpPromptRequest
+  invoke: LeaseInvoker
+  providerSessionId: string
+  prompt: PromptRequest['prompt']
+  meta: AcpMeta
+  received?: (response: PromptResponse) => void
+  rejected?: (error: unknown) => void
+  tracking?: AcpPromptTracking
+}): Promise<PromptResponse> {
+  const { keep, chatId, providerSessionId } = input
+  let trackedId: number | null = null
+  const endPrompt = (): void => {
+    if (trackedId !== null && keep) {
+      const id = trackedId
+      trackedId = null
+      if (chatId) {
+        keep.state.recordPromptSettled(chatId, id, keep.ackFloor.currentSeq)
+      }
+      keep.ackFloor.notePromptEnd(providerSessionId, id)
+    }
+  }
+  return sendLeasePrompt(
+    input.prompts,
+    input.invoke,
+    providerSessionId,
+    input.prompt,
+    input.meta,
+    (res) => {
+      endPrompt()
+      input.received?.(res)
+    },
+    (err) => {
+      endPrompt()
+      input.rejected?.(err)
+    },
+    (id) => {
+      trackedId = id
+      if (keep) {
+        keep.ackFloor.notePromptStart(providerSessionId, id)
+        if (chatId) {
+          keep.state.recordPromptStart(chatId, {
+            requestId: id,
+            clientMessageId: input.tracking?.clientMessageId ?? '',
+            ...(input.tracking?.commandTurnId
+              ? { commandTurnId: input.tracking.commandTurnId }
+              : {}),
+            sentAtSeq: keep.ackFloor.currentSeq
+          })
+        }
+      }
+    }
+  )
+}
+
+export function recordLeaseSessionStart(
+  keep: AcpSharedServerKeep | undefined,
+  chatId: string | undefined,
+  workload: string | undefined,
+  started: AcpSessionStarted
+): void {
+  if (!keep || !chatId || !workload) {
+    return
+  }
+  const startMethod =
+    started.kind === 'new'
+      ? 'session/new'
+      : started.kind === 'load'
+        ? 'session/load'
+        : 'session/resume'
+  keep.state.recordSessionStart({
+    chatId,
+    workload,
+    providerSessionId: started.sessionId,
+    startMethod,
+    startResponse: started.response
+  })
+}
+
+export function registerPooledLease(
+  host: AcpSharedServerHost,
+  lease: AcpKeptLeaseHandle & { readonly kept: unknown; readonly keepable: boolean },
+  isClosed: () => boolean
+): () => void {
+  if (!host.keep || !lease.sessionId || !lease.keepable) {
+    return () => {}
+  }
+  return registerPooledProviderRelayChat(lease.sessionId, {
+    reattached: () => lease.kept !== null && !isClosed() && !host.exited,
+    keepable: () => lease.keepable && !isClosed() && !host.exited,
+    detachForQuit: async (open) => {
+      host.keep?.detachForQuit(lease, open)
+      return true
+    }
+  })
+}
+
 export function sendLeaseSetModel(
   invoke: LeaseInvoker,
   sessionId: string,
   modelId: string,
   meta: AcpMeta,
-  timeoutMs: number | null
+  timeoutMs: number | null,
+  keep?: AcpSharedServerKeep,
+  chatId?: string
 ): Promise<SetSessionModelResponse> {
   const params: SetSessionModelRequest = { sessionId, modelId, ...withAcpMeta(meta) }
-  return invoke('session/set_model', params, SetSessionModelResponseSchema, undefined, timeoutMs)
+  return invoke(
+    'session/set_model',
+    params,
+    SetSessionModelResponseSchema,
+    undefined,
+    timeoutMs
+  ).then((res) => {
+    if (chatId) {
+      keep?.state.recordModelChange(chatId, modelId)
+    }
+    return res
+  })
 }
 
 export function sendLeaseSetConfigOption(
@@ -126,7 +246,9 @@ export function sendLeaseSetConfigOption(
   value: SetSessionConfigOptionRequest['value'],
   meta: AcpMeta,
   received: ((response: SetSessionConfigOptionResponse) => void) | undefined,
-  timeoutMs: number | null
+  timeoutMs: number | null,
+  keep?: AcpSharedServerKeep,
+  chatId?: string
 ): Promise<SetSessionConfigOptionResponse> {
   const params = { configId, sessionId, ...withAcpMeta(meta) }
   const request =
@@ -139,5 +261,10 @@ export function sendLeaseSetConfigOption(
     SetSessionConfigOptionResponseSchema,
     received,
     timeoutMs
-  )
+  ).then((res) => {
+    if (chatId && Array.isArray(res.configOptions)) {
+      keep?.state.recordConfigOptions(chatId, res.configOptions)
+    }
+    return res
+  })
 }

@@ -1,6 +1,12 @@
 import type { AcpAgentConnection, AcpAgentConnectionOptions } from './acp-agent-connection'
 import type { AcpKeptSession } from './acp-kept-session'
+import type { AcpKeptSessionLike } from '../shared-server/acp-shared-server-kept-lease'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+
+export type AcpPromptTracking = {
+  clientMessageId: string
+  commandTurnId?: string
+}
 
 export type AcpStructuredConnection = Pick<
   AcpAgentConnection,
@@ -10,7 +16,6 @@ export type AcpStructuredConnection = Pick<
   | 'forkSession'
   | 'listSessions'
   | 'start'
-  | 'prompt'
   | 'cancel'
   | 'setConfigOption'
   | 'setModel'
@@ -30,9 +35,18 @@ export type AcpStructuredConnection = Pick<
   | 'close'
   | 'processTreeUnproven'
 > & {
+  prompt: (
+    prompt: Parameters<AcpAgentConnection['prompt']>[0],
+    meta?: Parameters<AcpAgentConnection['prompt']>[1],
+    received?: Parameters<AcpAgentConnection['prompt']>[2],
+    rejected?: Parameters<AcpAgentConnection['prompt']>[3],
+    tracking?: AcpPromptTracking
+  ) => ReturnType<AcpAgentConnection['prompt']>
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
-  readonly kept?: AcpAgentConnection['kept']
+  readonly kept?: AcpKeptSessionLike | null
+  /** Daemon relay id backing this connection (dedicated or shared), for stable request card ids. */
+  readonly relayId?: string
   /** Multiplexed onto a shared ACP server process; single-chat recovery must never signal its PID. */
   readonly shared?: true
   /** True when the shared server is still open and serving live sibling leases (not a failed solo stop). */

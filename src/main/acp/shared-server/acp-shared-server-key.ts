@@ -196,13 +196,14 @@ export function buildPooledSharedServerConfig(
   cleanupTemp: (() => Promise<void>) | undefined,
   hooks: Pick<
     AcpSharedServerConfig,
-    'onFreed' | 'onRetired' | 'onStopping' | 'managed' | 'relayPlacement'
+    'onFreed' | 'onRetired' | 'onStopping' | 'managed' | 'relayPlacement' | 'relay' | 'savedState'
   >
 ): AcpSharedServerConfig {
   return {
     clientInfo: input.clientInfo,
     clientCapabilities: input.clientCapabilities,
     onDiagnostic: input.options.onDiagnostic,
+    logger: input.logger,
     spawnProcess: poolConfig.spawnProcess,
     handshakeTimeoutMs: poolConfig.handshakeTimeoutMs,
     sessionCloseTimeoutMs: poolConfig.sessionCloseTimeoutMs,
