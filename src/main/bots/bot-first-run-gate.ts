@@ -1,6 +1,7 @@
 // A bot's first run ends when the owner's turn ends, or when its SOUL.md was set up outside the
-// chat. The end is a store write: when that write fails, the rules must not come back, and it is
-// tried again until it lands — the bot home's end note carries it over a restart meanwhile.
+// chat. Both writes race: once either the store or the bot home acknowledges the end, it survives
+// a restart; a kill before any acknowledgement loses it like any unacknowledged write (state is
+// kept at the last acknowledged write — the same contract bot.json's avatar revision follows).
 export type BotFirstRunGate = {
   /** The rules a turn of a bot in first run rides; null once its first run is over. */
   rules: (botId: string, sessionId: string) => string | null
@@ -39,20 +40,27 @@ export function createBotFirstRunGate(deps: {
       return existing
     }
     const attempt = (async () => {
-      let noteError: unknown
-      try {
-        await endNote?.leave(botId)
-      } catch (error) {
-        noteError = error
-        console.warn("[bots] leaving a bot's first-run end note failed", botId, error)
-      }
-      try {
-        await deps.endFirstRun(botId)
-      } catch (error) {
-        console.warn("[bots] ending a bot's first run failed", botId, error)
-        if (!endNote || noteError !== undefined) {
-          throw error
+      const noteWrite = endNote
+        ? endNote.leave(botId).then(
+            () => true,
+            (error: unknown) => {
+              console.warn("[bots] leaving a bot's first-run end note failed", botId, error)
+              return false
+            }
+          )
+        : null
+      let storeError: unknown
+      const storeWrite = deps.endFirstRun(botId).then(
+        () => true,
+        (error: unknown) => {
+          storeError = error
+          console.warn("[bots] ending a bot's first run failed", botId, error)
+          return false
         }
+      )
+      const [noteOk, storeOk] = await Promise.all([noteWrite, storeWrite])
+      if (!noteOk && !storeOk) {
+        throw storeError
       }
     })()
     pending.set(botId, attempt)
