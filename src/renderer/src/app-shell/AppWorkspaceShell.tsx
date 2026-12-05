@@ -201,7 +201,8 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
-  const roundContentLeftCorners = !layout.workspaceWindowMode && layout.showSidebar && layout.sidebarOpen
+  const roundContentLeftCorners =
+    !layout.workspaceWindowMode && layout.showSidebar && layout.sidebarOpen
   const leftSidebarBackdropColor = layout.leftSidebarStyle?.['--worktree-sidebar']
   const workspaceShellRowStyle: LeftSidebarStyleVariables | undefined =
     roundContentLeftCorners && leftSidebarBackdropColor

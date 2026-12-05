@@ -1970,6 +1970,12 @@ html.native-shell .app-layout {
   -webkit-app-region: no-drag;
 }
 
+/* Popped-out workspace header sits over the borderless tab strip, sharing the app canvas with no extra seam. */
+.titlebar.workspace-window-header {
+  background: var(--app-canvas);
+  border-bottom: none;
+}
+
 /* Reserve the same 36px header height for macOS traffic lights and sidebar chrome. */
 .titlebar-left {
   height: var(--app-header-height);

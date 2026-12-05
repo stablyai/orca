@@ -124,7 +124,10 @@ export function WorkspaceWindowHeader({
     : t('window.workspaceHeader.moveBackToMain', 'Move back to main window')
 
   return (
-    <header className="titlebar w-full shrink-0 pr-2" data-testid="workspace-window-header">
+    <header
+      className="titlebar workspace-window-header w-full shrink-0 pr-1.5"
+      data-testid="workspace-window-header"
+    >
       <div className="flex h-full min-w-0 flex-1 items-center gap-2">
         <WindowHeaderLeadingChrome isFullScreen={layout.isFullScreen} />
 
@@ -157,12 +160,12 @@ export function WorkspaceWindowHeader({
         <div className="flex-1 min-w-4" />
       </div>
 
-      <div className="titlebar-no-drag flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="outline"
-              size="xs"
+              variant="strip-pill"
+              size="strip-pill"
               disabled={movingBack}
               onClick={handleMoveBack}
               data-testid="workspace-window-move-back"
@@ -180,8 +183,8 @@ export function WorkspaceWindowHeader({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="ghost"
-              size="icon-xs"
+              variant="strip-icon"
+              size="strip-icon"
               aria-label={t('window.workspaceHeader.moreActions', 'Window actions')}
               data-testid="workspace-window-more-menu"
               {...keepPaneFocusPressProps}

@@ -59,12 +59,13 @@ export function TabWindowStripTrailing(): React.JSX.Element {
 
   return (
     <div
-      className="titlebar-no-drag flex shrink-0 items-center gap-1.5 pl-2 pr-1"
+      className="flex shrink-0 items-center gap-1.5 pl-2 pr-1.5"
+      data-terminal-focus-release-surface="true"
       data-testid="tab-window-header"
     >
       {workspaceLabel ? (
         <span
-          className="max-w-40 truncate text-xs text-muted-foreground"
+          className="max-w-40 truncate text-xs text-tab-inactive-foreground"
           data-testid="tab-window-origin"
         >
           {t('window.tabHeader.from', 'from {{name}}', { name: workspaceLabel })}
@@ -73,8 +74,8 @@ export function TabWindowStripTrailing(): React.JSX.Element {
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
-            variant="outline"
-            size="xs"
+            variant="strip-pill"
+            size="strip-pill"
             disabled={movingBack || !ref}
             onClick={moveBack}
             data-testid="tab-window-move-back"
@@ -92,8 +93,8 @@ export function TabWindowStripTrailing(): React.JSX.Element {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            variant="ghost"
-            size="icon-xs"
+            variant="strip-icon"
+            size="strip-icon"
             aria-label={t('window.workspaceHeader.moreActions', 'Window actions')}
             data-testid="tab-window-more-menu"
             {...keepPaneFocusPressProps}

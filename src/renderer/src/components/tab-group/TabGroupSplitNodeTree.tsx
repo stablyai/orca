@@ -79,9 +79,7 @@ function SplitNode({
           edges.left &&
           !isPersonWorkspaceKey(worktreeId)
         }
-        stripLeading={
-          tabWindow && edges.top && edges.left ? <TabWindowStripLeading /> : undefined
-        }
+        stripLeading={tabWindow && edges.top && edges.left ? <TabWindowStripLeading /> : undefined}
         stripTrailing={
           tabWindow && edges.top && edges.right ? <TabWindowStripTrailing /> : undefined
         }
