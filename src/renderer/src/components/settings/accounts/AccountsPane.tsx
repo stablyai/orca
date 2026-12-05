@@ -7,6 +7,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
+import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 import {
   getAccountsCodexSearchEntries,
   getAccountsGrokSearchEntries,
@@ -44,6 +45,7 @@ import { renderAccountsLocationSection } from './scope/accounts-pane-location-se
 import { isSystemDefaultActive } from './scope/system-default-lanes'
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
 import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
+import { renderGeminiAccountsSection } from './providers/accounts-pane-gemini-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
 import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
@@ -349,6 +351,10 @@ export function AccountsPane({
       : null,
     claudeSectionShown ? renderClaudeAccountsSection(model, t, intlLocale) : null,
     codexSectionShown ? renderCodexAccountsSection(model, t, intlLocale) : null,
+    // A paired web client can't change its server's setting yet.
+    !isWebClientLocation()
+      ? localSection(getAccountsGeminiSearchEntries(), renderGeminiAccountsSection(model, t))
+      : null,
     matches(getAccountsAntigravitySearchEntries()) ? (
       <AntigravityAccountsSection
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}

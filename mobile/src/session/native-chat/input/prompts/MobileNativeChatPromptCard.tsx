@@ -20,6 +20,7 @@ import {
   type MobileNativeChatPromptCardHeader
 } from './MobileNativeChatPromptCardTitle'
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
+import type { MobileNativeChatAskAttachTo } from './use-mobile-native-chat-ask-attachments'
 import { activeMobileNativeChatPrompt } from './use-mobile-prompt-typing-deferral'
 import {
   useMobileNativeChatLowerGeometry,
@@ -46,6 +47,7 @@ export function MobileNativeChatPromptCard({
   onRespondPermission,
   question,
   onAnswerQuestion,
+  questionAttachTo,
   notice,
   asker,
   queue
@@ -70,9 +72,10 @@ export function MobileNativeChatPromptCard({
   onCollapsePrompt?: () => void
   collapsedPrompt?: MobileNativeChatCollapsedPrompt | null
   permission?: MobileChatPermission | null
-  onRespondPermission?: (send: string) => Promise<boolean>
+  onRespondPermission?: (send: string, words?: string) => Promise<boolean>
   question?: MobileChatQuestion | null
   onAnswerQuestion?: (text: string, prompt?: MobileChatQuestion['prompt']) => Promise<boolean>
+  questionAttachTo?: Omit<MobileNativeChatAskAttachTo, 'scope'> | null
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
@@ -111,7 +114,7 @@ export function MobileNativeChatPromptCard({
         // Re-aimed options stay one occurrence, so an in-flight answer keeps its card locked.
         key={JSON.stringify({ ...permission, options: undefined })}
         permission={permission}
-        onRespond={async (send) => (await onRespondPermission?.(send)) ?? false}
+        onRespond={async (send, words) => (await onRespondPermission?.(send, words)) ?? false}
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
         onAnswerInTerminal={onAnswerInTerminal}
@@ -122,6 +125,7 @@ export function MobileNativeChatPromptCard({
         key={mobileChatQuestionKey(question)}
         question={question}
         onAnswer={async (text, prompt) => (await onAnswerQuestion?.(text, prompt)) ?? false}
+        attachTo={questionAttachTo}
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
         autoFocus={!collapsedPrompt}

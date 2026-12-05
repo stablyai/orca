@@ -6,6 +6,7 @@ import { getAntigravityAccountService } from '../../../../antigravity/native-acc
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
 import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
+import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
 import {
   withAntigravityChatBackend,
   type AgyLaunchSettingsRuntime
@@ -13,7 +14,10 @@ import {
 import { forgetAgyLogin } from './agy-login-change'
 import { answerAntigravityTerminalsAsk } from './antigravity-terminals-ask-answer'
 import type { AntigravityAccountService } from '../../../../antigravity/native-account-service'
-import type { AntigravitySelectionGuard } from '../../../../antigravity/native-account-selection-commit'
+import type {
+  AntigravityAccountSwitchDetails,
+  AntigravitySelectionGuard
+} from '../../../../antigravity/native-account-selection-commit'
 type SelectionRuntime = Pick<
   OrcaRuntimeService,
   'getUsageRateLimits' | 'onAntigravityAccountSwitched'
@@ -45,42 +49,71 @@ export async function applyAntigravityAccountSelection(
   { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
   guard?: AntigravitySelectionGuard
 ): Promise<AntigravityAccountSelectResult> {
-  // Undefined until agy's login is written; then the selection it replaced, which agy already
-  // running in a terminal still holds (read in the same serialized step).
-  const switched: { previous?: string | null } = {}
-  const wrote = (previous: string | null) => {
+  // Undefined until agy's login is written; then the selection/login it replaced (read in the same serialized step).
+  const switched: {
+    previous?: string | null
+    outgoingAccountId?: string | null
+    previousSelected?: string | null
+    wroteNative?: boolean
+  } = {}
+  const wrote = (previous: string | null, details?: AntigravityAccountSwitchDetails) => {
     switched.previous = previous
+    switched.outgoingAccountId = details ? details.displacedNativeAccountId : previous
+    switched.previousSelected = details ? details.previousSelectedAccountId : previous
+    switched.wroteNative = details?.wroteNative === true
   }
   const rateLimits = runtime.getUsageRateLimits?.()
   const state = await service.selectAccount(accountId, wrote, guard).catch((error: unknown) => {
     const from = switched.previous
     if (from !== undefined) {
       if (target.runtime === 'host') {
+        if (switched.wroteNative) {
+          AGY_HOST_SELECTION.notePendingRepair(accountId, from)
+          retireAgySharedServers('all')
+        }
         forgetAgyLogin(runtime)
         if (guard) {
           void runtime.onAntigravityAccountSwitched({ from, to: null, keepRunning: true })
         }
       }
       void rateLimits
-        ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: from })
+        ?.refreshForAntigravityAccountChange(target, {
+          outgoingAccountId: switched.outgoingAccountId
+        })
         .catch(() => {})
     }
     throw error
   })
+  const repairedSameSelection =
+    switched.wroteNative === true && switched.previousSelected === accountId
+  const pendingRepair = target.runtime === 'host' && AGY_HOST_SELECTION.hasPendingRepair(accountId)
+  const repairingHost = target.runtime === 'host' && (repairedSameSelection || pendingRepair)
+  if (target.runtime === 'host' && (repairingHost || switched.previous !== undefined)) {
+    // Retire pooled servers BEFORE notifying selection listeners so idle chats on drained pre-repair
+    // servers (including B-labelled ones) release in the single selection sweep without duplicate scans.
+    retireAgySharedServers(repairingHost ? 'all' : { exceptAccountKey: accountId })
+  }
+  const verified =
+    target.runtime === 'host'
+      ? AGY_HOST_SELECTION.noteVerifiedLogin(accountId, { repaired: repairedSameSelection })
+      : { repaired: false }
+  const repaired = verified.repaired
+  const changed = switched.previous !== undefined || repaired
+  const terminalFrom =
+    switched.previous !== undefined ? switched.previous : (verified.pendingFrom ?? null)
   // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
   void (
-    switched.previous !== undefined
+    changed
       ? rateLimits?.refreshForAntigravityAccountChange(target, {
-          outgoingAccountId: switched.previous
+          outgoingAccountId:
+            switched.previous !== undefined
+              ? switched.outgoingAccountId
+              : (verified.pendingFrom ?? null)
         })
       : rateLimits?.syncAntigravityAccountsSnapshot(target)
   )?.catch(() => {})
-  if (target.runtime === 'host') {
-    // agy's login now verifiably holds it: chats a failed move held back follow at their next send.
-    AGY_HOST_SELECTION.prepared({ key: accountId, target: accountId })
-  }
   // Chats and terminals here run only on the host's agy; a WSL distro's run their own.
-  if (target.runtime !== 'host' || switched.previous === undefined) {
+  if (target.runtime !== 'host' || !changed) {
     return state
   }
   // What chats listed belongs to the previous account; bump sign-in revision so open chats refresh.
@@ -91,8 +124,9 @@ export async function applyAntigravityAccountSelection(
     auth: currentSignIn.auth === 'signedOut' ? 'unknown' : currentSignIn.auth
   })
   const terminals = runtime.onAntigravityAccountSwitched({
-    from: switched.previous,
+    from: terminalFrom,
     to: accountId,
+    ...(repaired ? { repair: true as const } : {}),
     ...(guard ? { keepRunning: true } : {}),
     ...(movesRunningSessions ? { movesRunningSessions } : {}),
     ...(runningSessions ? { runningSessions } : {})

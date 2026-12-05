@@ -15,7 +15,7 @@ import {
   stampAttributedAntigravityReading
 } from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { RateLimitServiceAntigravityQuotaEvidence } from './service-antigravity-quota-evidence'
+import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
 import { hasKnownProvenanceChange } from './service-result-policy'
 
 type AntigravityAccountRead = {
@@ -23,7 +23,7 @@ type AntigravityAccountRead = {
   login: AntigravityUsageLoginToken | null
 }
 
-export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceAntigravityQuotaEvidence {
+export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFetchPolicy {
   protected abstract fetchAntigravityOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
@@ -98,7 +98,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const targetKey = localAccountRuntimeTargetKey(target)
     const recorder = this.antigravityAccountUsageRecorder
     const previous = this.state.antigravity
-    const outgoingId = options?.outgoingAccountId ?? previous?.usageMetadata?.account?.id ?? null
+    const outgoingId =
+      options?.outgoingAccountId !== undefined
+        ? options.outgoingAccountId
+        : (previous?.usageMetadata?.account?.id ?? null)
     const stampedId = previous?.usageMetadata?.account?.id
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     this.abortAntigravityUsageFetch()
@@ -204,7 +207,6 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       target,
       targetKey,
       networkProxySettings: this.networkProxySettingsResolver?.(),
-      accountSwitchingEnabled: this.accountSwitchingEnabled,
       isStillValid
     })
     if (!rawAntigravity || !isStillValid()) {

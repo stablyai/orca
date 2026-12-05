@@ -1,6 +1,6 @@
 // Bot items in the inbox: which are listed (every Needs you item you haven't cleared), which are read, and the
-// writes behind reading or re-marking them. Per-item marks are this device's; the bot's seen cursor on its host
-// still advances once every listed item of that bot is read, so a paired phone sees them read too.
+// writes behind reading or re-marking them. Per-item marks sync through the bot's host to paired devices; the bot's
+// seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
@@ -62,6 +62,30 @@ export function withBotItemsNeedingYou(
   return next
 }
 
+/**
+ * `items` is the visible Needs you group. `open` includes snoozed items for mark pruning.
+ */
+export function botItemsInNeedsYou(
+  read: readonly BotItem[],
+  now: number
+): { items: BotItem[]; open: BotItem[]; deadline: number | null } {
+  const items: BotItem[] = []
+  const open: BotItem[] = []
+  let nextWake = Infinity
+  for (const item of read) {
+    if (item.status !== 'needs_you') {
+      continue
+    }
+    open.push(item)
+    if (item.snoozedUntil !== null && item.snoozedUntil > now) {
+      nextWake = Math.min(nextWake, item.snoozedUntil)
+    } else {
+      items.push(item)
+    }
+  }
+  return { items, open, deadline: nextWake < Infinity ? nextWake : null }
+}
+
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
   `item:${botRefKey(bot)}:${item.uid}`
 
@@ -83,7 +107,8 @@ export function buildBotItemEntries(
     for (const item of items ?? []) {
       const key = itemEntryKey(bot, item)
       const mark = readBotItemMark(marks, bot, item)
-      if (!todo && isBotItemCleared(mark, item) && openedKey !== key) {
+      const cleared = !todo && isBotItemCleared(mark, item)
+      if (cleared && openedKey !== key) {
         continue
       }
       entries.push({
@@ -93,6 +118,7 @@ export function buildBotItemEntries(
         bot,
         item,
         read: !isBotItemUnread(item, seen, mark),
+        ...(cleared ? { openedOnly: true as const } : {}),
         ...(todo ? { todo: true as const } : {})
       })
     }

@@ -230,7 +230,6 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
             accounts: this.antigravityAccounts
           }),
           recorder: this.antigravityAccountUsageRecorder,
-          accountSwitchingEnabled: this.accountSwitchingEnabled,
           networkProxySettings: this.networkProxySettingsResolver?.()
         },
         flightSignal

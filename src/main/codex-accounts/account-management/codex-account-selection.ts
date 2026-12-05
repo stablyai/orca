@@ -194,11 +194,12 @@ export class CodexAccountSelection {
       accountId,
       effectiveTarget
     )
-    this.saveSettings({
+    const patch = {
       activeCodexManagedAccountId:
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
-    })
+    }
+    this.saveSettings(patch)
     await this.dependencies.configMirror.safeSyncToManagedHomes()
     this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
     if (

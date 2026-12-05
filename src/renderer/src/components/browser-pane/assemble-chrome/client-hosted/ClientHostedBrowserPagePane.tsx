@@ -115,8 +115,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
 
   useBrowserClientHostedPopupNotices(browserTab.id)
   useBrowserClientHostedPermissionNotices(browserTab.id)
-  useClientHostedBrowserIntroTour(isActive && !attachmentError && placement !== null)
-  useBrowserPageFindShortcuts({ ...shortcutOwner, setFindOpen })
+  useClientHostedBrowserIntroTour(runtimeEnvironmentId, isActive && !attachmentError && !!placement)
+  const openFind = useBrowserPageFindShortcuts({ ...shortcutOwner, setFindOpen })
   useBrowserPageWebviewShortcuts({
     ...shortcutOwner,
     isActiveRef,
@@ -359,7 +359,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
           dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}
           navigateToUrl={navigateToUrl}
           annotateTools={annotate.tools}
-          onOpenFind={() => setFindOpen(true)}
+          onOpenFind={openFind}
         />
       </div>
       <div {...sidePanelRoom} className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>

@@ -83,6 +83,9 @@ export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
 // too: a host shows Waiting only to a client that reads it, and as In progress to one that doesn't.
 export const BOTS_ITEM_WAITING_CAPABILITY = 'bots.item-waiting.v1' as const
 
+/** This client can display Needs you items after the age cutoff. */
+export const BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY = 'bots.persistent-needs-you.v1' as const
+
 // Clients send this when they draw an item's `wait_ended` events; an older client draws an unknown event
 // as a blank line, so the host leaves those events out of its reads.
 export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const
@@ -103,6 +106,26 @@ export const BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY = 'bots.slack-post-as.v1' as 
 // Host lets a phone run Google's sign-in (google.signIn.start/wait/cancel), its page in Orca's browser there;
 // an older host refuses those calls, so the phone hands that step to the computer.
 export const BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY = 'bots.google-phone-sign-in.v1' as const
+
+// Host lets a teammate's Orca that advertises it work in a shared agent's workspaces (its home and its
+// workers' worktrees), each list scoped to them; an older host, or a teammate's older Orca, keeps chats and files.
+export const BOTS_SHARE_WORKSPACES_CAPABILITY = 'bots.share-workspaces.v1' as const
+
+// Host lets a workspace teammate's connection act in another teammate's workspace of the shared agent,
+// as the owner's window does (`teammateView` on its device-key auth); an older host refuses that auth.
+export const BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY = 'bots.share-teammate-views.v1' as const
+
+// Host lets a workspace teammate's connection act in the owner's own workspace of the shared agent
+// (`teammateView` naming the owner); an older host refuses that view.
+export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as const
+
+// Host lets a teammate add, sign in to and remove the shared agent's connectors as its owner does; an
+// older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
+export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
+
+// Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
+// owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
+export const BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY = 'bots.share-paired-owner-views.v1' as const
 
 // Host lets a phone finish a sign-in in its own browser when nothing can show the page: Linear's and GitHub's
 // trip ends at "Open Orca" (bots.connect.start `returnTo`), and Google's address is pasted (google.finishSignIn).
@@ -158,6 +181,11 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
+  BOTS_SHARE_WORKSPACES_CAPABILITY,
+  BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
+  BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
+  BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
