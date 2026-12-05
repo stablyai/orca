@@ -152,6 +152,28 @@ describe('NativeChatQuestionCard', () => {
     expect(document.activeElement).toBe(rows[0])
   })
 
+  it('keeps Shift+Enter as a newline and submits the Other answer on a plain Enter', () => {
+    const onAnswer = vi.fn()
+    renderCard({
+      prompt: tabsOrSpaces,
+      freeTextInputs: [{ multiline: true }],
+      onAnswer
+    })
+    const field = container.querySelector<HTMLTextAreaElement>('textarea')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(field, '1. tabs\n2. spaces')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // Shift+Enter is left to the textarea, which inserts the line break itself.
+    expect(pressKey({ key: 'Enter', shiftKey: true }, field).defaultPrevented).toBe(false)
+    expect(onAnswer).not.toHaveBeenCalled()
+
+    expect(pressKey({ key: 'Enter' }, field).defaultPrevented).toBe(true)
+    expect(onAnswer).toHaveBeenCalledWith([{ indices: [], other: '1. tabs\n2. spaces' }])
+  })
+
   it('shows a picked preview, keeps it on a second click, and confirms the digit-named option with Enter', () => {
     vi.useFakeTimers()
     container.setAttribute('data-native-chat-root', 'true')
