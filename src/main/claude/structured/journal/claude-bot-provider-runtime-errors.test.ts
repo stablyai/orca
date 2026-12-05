@@ -405,4 +405,136 @@ describe('Claude Bot provider runtime error classification (M-A10)', () => {
     expect(serialized).not.toContain(fakeKey)
     expect(serialized).toContain('[REDACTED]')
   })
+
+  it('redacts active provider API key from pooled usage-limit assistant frames without api_error fields', () => {
+    const { sink, appended } = createMemorySink()
+    const fakeKey = 'gw_live_pooled_assistant_no_api_error_778899'
+    const translator = createClaudeJournalTranslator({
+      sink,
+      botProviderId: () => 'prov-pooled-assistant',
+      botProviderSecrets: () => [fakeKey]
+    })
+
+    translator.handle({
+      type: 'message',
+      sessionId: 'sess-pooled-assistant',
+      observedAt: 1000,
+      startsTurn: true,
+      message: {
+        type: 'assistant',
+        session_id: 'claude-pooled-1',
+        uuid: 'u-pooled-assistant-1',
+        parent_tool_use_id: null,
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'text',
+              text: `API Error: Request rejected (429) · All available accounts have exhausted a shared session or weekly usage limit for key ${fakeKey}. Earliest reset at 2026-12-06T00:00:00Z.`
+            }
+          ]
+        }
+      }
+    })
+
+    const warningRows = appended.filter(
+      (entry) => entry.body.kind === 'status' && entry.body.tone === 'warning'
+    )
+    expect(warningRows.length).toBeGreaterThan(0)
+    const serialized = JSON.stringify(appended)
+    expect(serialized).not.toContain(fakeKey)
+    expect(serialized).toContain('[REDACTED]')
+  })
+
+  it('redacts active provider API key from compact_error compactionFailure detail reaching terminal failure rows via usageLimits.result', () => {
+    const fixedNowMs = Date.parse('2026-12-05T12:00:00Z')
+    vi.useFakeTimers()
+    vi.setSystemTime(fixedNowMs)
+    try {
+      const { sink, appended } = createMemorySink()
+      const fakeKey = 'gw_live_compact_error_secret_334455'
+      const translator = createClaudeJournalTranslator({
+        sink,
+        botProviderId: () => 'prov-compact-secret',
+        botProviderSecrets: () => [fakeKey]
+      })
+
+      translator.beginCommand({
+        clientMessageId: 'cmd-compact-1',
+        turnId: 'turn-compact-1',
+        providerSessionId: 'claude-compact-1',
+        sentUuid: 'u-compact-sent-1',
+        identity: { provider: 'claude', sessionId: 'claude-compact-1', uuid: 'u-compact-cmd-1' },
+        resultIdentity: {
+          provider: 'claude',
+          sessionId: 'claude-compact-1',
+          uuid: 'u-compact-res-1'
+        },
+        running: {
+          kind: 'turn',
+          turnId: 'turn-compact-1',
+          state: 'running',
+          startedAt: 1000
+        }
+      })
+
+      // Record a rejecting rate limit during the command so usageLimits.result handles the failure
+      translator.handle({
+        type: 'message',
+        sessionId: 'sess-compact-secret',
+        observedAt: 1050,
+        message: {
+          type: 'rate_limit_event',
+          session_id: 'claude-compact-1',
+          rate_limit_info: {
+            rateLimitType: 'five_hour',
+            status: 'rejected',
+            resetsAt: Math.floor(fixedNowMs / 1000) + 3600
+          }
+        }
+      })
+
+      // Earlier system frame carries compact_error containing the active provider key
+      translator.handle({
+        type: 'message',
+        sessionId: 'sess-compact-secret',
+        observedAt: 1080,
+        message: {
+          type: 'system',
+          subtype: 'status',
+          session_id: 'claude-compact-1',
+          uuid: 'u-compact-fail-1',
+          parent_tool_use_id: null,
+          compact_result: 'failed',
+          compact_error: `API Error: 429 compaction rejected for key ${fakeKey}`
+        }
+      })
+
+      // Command result frame routes compactionFailure.detail.text through usageLimits.result -> terminal failure row
+      translator.handle({
+        type: 'message',
+        sessionId: 'sess-compact-secret',
+        observedAt: 1100,
+        message: {
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          session_id: 'claude-compact-1',
+          user_message_uuid: 'u-compact-sent-1',
+          api_error_status: 429,
+          result: ''
+        }
+      })
+
+      const warningRows = appended.filter(
+        (entry) => entry.body.kind === 'status' && entry.body.tone === 'warning'
+      )
+      expect(warningRows.length).toBeGreaterThan(0)
+      const serialized = JSON.stringify(appended)
+      expect(serialized).not.toContain(fakeKey)
+      expect(serialized).toContain('[REDACTED]')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -140,7 +140,7 @@ export function createClaudeJournalTranslator(
       deps.botProviderId,
       deps.botProviderSecrets
     ),
-    usageLimits: new ClaudeUsageLimits(),
+    usageLimits: new ClaudeUsageLimits(undefined, deps.botProviderSecrets),
     threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
     botProviderSecrets: deps.botProviderSecrets
   }

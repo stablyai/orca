@@ -23,6 +23,10 @@ import {
   claudeCompactionRow
 } from '../journal/claude-journal-compactions'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  redactProviderSecrets,
+  redactProviderSecretsDeep
+} from '../../../../shared/bots/bot-provider-errors'
 
 export type ClaudeCommandTurn = {
   identity: AgentJournalItemIdentity
@@ -71,7 +75,8 @@ export function claudeCommandCurrentTurn(start: ClaudeCommandStart): ClaudeCurre
 /** Return true for command output that must stay off the reply timeline. */
 export function observeClaudeCommandFrame(
   command: ClaudeCommandTurn | null,
-  message: Record<string, unknown>
+  message: Record<string, unknown>,
+  secrets: readonly string[] = []
 ): boolean {
   if (!command) {
     return false
@@ -83,7 +88,9 @@ export function observeClaudeCommandFrame(
       command.compactedRow ??= claudeCompactionRow(message)
     } else if (message.compact_result === 'failed') {
       const words = claudeText(message.compact_error)
-      const detail = words === null ? undefined : providerDiagnostic(words, 'person')
+      const safeWords =
+        words !== null && secrets.length > 0 ? redactProviderSecrets(words, secrets) : words
+      const detail = safeWords === null ? undefined : providerDiagnostic(safeWords, 'person')
       command.failed = detail ? { detail } : {}
     }
     return false
@@ -99,20 +106,25 @@ export function absorbClaudeCommandFrame(
   {
     turn,
     usageLimits,
-    assistantFailures
+    assistantFailures,
+    botProviderSecrets
   }: {
     turn: ClaudeOpenTurn
     usageLimits: Pick<ClaudeUsageLimits, 'assistant'>
     assistantFailures: Pick<ClaudeAssistantFailures, 'notice'>
+    botProviderSecrets?: () => readonly string[]
   },
   message: Record<string, unknown>
 ): boolean {
   const { command } = turn
-  if (!observeClaudeCommandFrame(command, message)) {
+  const activeSecrets = botProviderSecrets?.() ?? []
+  if (!observeClaudeCommandFrame(command, message, activeSecrets)) {
     return false
   }
   if (command && claudeCommandAnswers(command, message)) {
-    usageLimits.assistant(message, turn)
+    const usageLimitMessage =
+      activeSecrets.length > 0 ? redactProviderSecretsDeep(message, activeSecrets) : message
+    usageLimits.assistant(usageLimitMessage, turn)
     command.notice ??= assistantFailures.notice(message)
   }
   return true

@@ -62,16 +62,39 @@ export function buildProviderMessagesEndpoint(normalizedBaseUrl: string): string
   return `${normalizedBaseUrl}/v1/messages`
 }
 
+export function normalizeProviderBaseUrl(rawUrl: string | undefined): string | undefined {
+  if (rawUrl === undefined) {
+    return undefined
+  }
+  const result = validateProviderBaseUrl(rawUrl)
+  return result.ok ? result.normalizedUrl : undefined
+}
+
+export function providerNeedsReverification(
+  provider: Pick<ProviderConfig, 'baseUrl' | 'verifiedBaseUrl'>
+): boolean {
+  const rawEffective = providerEffectiveBaseUrl(provider)
+  const effectiveBaseUrl = normalizeProviderBaseUrl(rawEffective) ?? rawEffective
+  if (effectiveBaseUrl === ANTHROPIC_DEFAULT_BASE_URL) {
+    return false
+  }
+  return normalizeProviderBaseUrl(provider.verifiedBaseUrl) !== effectiveBaseUrl
+}
+
 const ProviderBaseUrlSchema = lazyZodSchema(() =>
   z
     .string()
     .trim()
     .max(2048)
     .refine((value) => validateProviderBaseUrl(value).ok, 'Invalid provider Base URL')
-    .transform((value) => {
-      const result = validateProviderBaseUrl(value)
-      return result.ok ? result.normalizedUrl : value
-    })
+    .transform((value) => normalizeProviderBaseUrl(value) ?? value)
+)
+
+const ProviderVerifiedBaseUrlSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .transform((value) => normalizeProviderBaseUrl(value) ?? value)
 )
 
 const ProviderModelSchema = lazyZodSchema(() =>
@@ -102,7 +125,7 @@ export const ProviderConfigSchema = lazyZodSchema(() =>
       defaultModel: ProviderModelSchema.optional(),
       credentialRef: z.string().min(1).max(128),
       configVersion: z.number().int().positive().default(1),
-      verifiedBaseUrl: z.string().optional(),
+      verifiedBaseUrl: ProviderVerifiedBaseUrlSchema.optional(),
       createdAt: z.number().int().nonnegative(),
       updatedAt: z.number().int().nonnegative()
     })

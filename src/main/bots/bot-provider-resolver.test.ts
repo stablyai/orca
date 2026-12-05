@@ -667,4 +667,107 @@ describe('BotProviderStore, Resolver & Launch Env Isolation (A01, A04, A06, A07,
     expect(winEnv.aws_container_authorization_token_file).toBeUndefined()
     expect(winEnv.ANTHROPIC_API_KEY).toBe(fakeKey)
   })
+
+  it('normalizes legacy verifiedBaseUrl with trailing /v1 on read, in toPublicView, and in resolveBotExecutionContext', async () => {
+    const storePath = botProvidersFilePath(tempRoot)
+    writeFileSync(
+      storePath,
+      `${JSON.stringify(
+        {
+          version: 1,
+          providers: [
+            {
+              id: 'prov-legacy-v1',
+              displayName: 'Legacy Proxy With V1',
+              adapter: 'claude',
+              protocol: 'anthropic-messages',
+              baseUrl: 'https://proxy.example.com/v1',
+              credentialRef: 'cred_legacy_v1',
+              configVersion: 2,
+              verifiedBaseUrl: 'https://proxy.example.com/v1',
+              createdAt: 1700000000000,
+              updatedAt: 1700000000000
+            }
+          ]
+        },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    )
+    await credentialStore.save({
+      providerId: 'prov-legacy-v1',
+      credentialRef: 'cred_legacy_v1',
+      executionHostId: 'local',
+      apiKey: 'sk-ant-mock-legacy-v1-key'
+    })
+
+    const loaded = await providerStore.get('prov-legacy-v1')
+    expect(loaded).not.toBeNull()
+    expect(loaded?.baseUrl).toBe('https://proxy.example.com')
+    expect(loaded?.verifiedBaseUrl).toBe('https://proxy.example.com')
+
+    const publicViews = await providerStore.listPublic('local')
+    expect(publicViews).toHaveLength(1)
+    expect(publicViews[0]?.needsReverification).toBe(false)
+
+    // Unparsed in-memory records with raw /v1 URLs must also compare normalized values
+    const rawUnparsedProvider = {
+      ...loaded!,
+      baseUrl: 'https://proxy.example.com/v1',
+      verifiedBaseUrl: 'https://proxy.example.com/v1'
+    }
+    const rawPublicView = await providerStore.toPublicView(rawUnparsedProvider, 'local')
+    expect(rawPublicView.needsReverification).toBe(false)
+
+    const bot = makeBot({
+      id: 'bot-legacy-v1',
+      execution: { authMode: 'provider', providerId: 'prov-legacy-v1' }
+    })
+    const resolved = await resolveBotExecutionContext({
+      bot,
+      runId: 'run-legacy-v1',
+      executionHostId: 'local',
+      providerStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+    expect(resolved.context.baseUrl).toBe('https://proxy.example.com')
+
+    const resolvedFromRaw = await resolveBotExecutionContext({
+      bot,
+      runId: 'run-legacy-v1-raw',
+      executionHostId: 'local',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal BotProviderStore stub returning an unparsed record to test resolver normalization directly.
+      providerStore: {
+        get: async () => rawUnparsedProvider
+      } as unknown as BotProviderStore,
+      credentialStore,
+      isolatedConfigRoot: isolatedRoot
+    })
+    expect(resolvedFromRaw.context.baseUrl).toBe('https://proxy.example.com')
+
+    // Mismatched verifiedBaseUrl still requires reverification and fails closed
+    const mismatchedView = await providerStore.toPublicView(
+      { ...rawUnparsedProvider, verifiedBaseUrl: 'https://other-proxy.example.com/v1' },
+      'local'
+    )
+    expect(mismatchedView.needsReverification).toBe(true)
+    await expect(
+      resolveBotExecutionContext({
+        bot,
+        runId: 'run-legacy-v1-mismatch',
+        executionHostId: 'local',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal BotProviderStore stub returning a mismatched verifiedBaseUrl record.
+        providerStore: {
+          get: async () => ({
+            ...rawUnparsedProvider,
+            verifiedBaseUrl: 'https://other-proxy.example.com/v1'
+          })
+        } as unknown as BotProviderStore,
+        credentialStore,
+        isolatedConfigRoot: isolatedRoot
+      })
+    ).rejects.toMatchObject({ code: 'unverified_base_url' })
+  })
 })

@@ -3,11 +3,11 @@ import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import {
-  ANTHROPIC_DEFAULT_BASE_URL,
   isAdapterProtocolCompatible,
   isBotAgentCompatibleWithProvider,
   normalizeBotExecutionConfig,
   providerEffectiveBaseUrl,
+  providerNeedsReverification,
   validateProviderBaseUrl,
   type BotExecutionContext
 } from '../../shared/bots/bot-provider-types'
@@ -143,10 +143,7 @@ export async function resolveBotExecutionContext(
       executionHostId
     })
   }
-  if (
-    urlCheck.normalizedUrl !== ANTHROPIC_DEFAULT_BASE_URL &&
-    provider.verifiedBaseUrl !== urlCheck.normalizedUrl
-  ) {
+  if (providerNeedsReverification(provider)) {
     throw new BotProviderError(
       'unverified_base_url',
       `Custom provider endpoint "${urlCheck.normalizedUrl}" has not passed a connection test since it was configured or changed. Run Test connection in Bot Settings before launching.`,

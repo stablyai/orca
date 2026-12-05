@@ -125,9 +125,9 @@ export function journalClaudeMessage(
       typeof message.error === 'string' ||
       typeof message.api_error_status === 'number')
   const rawMessageBody = claudeMessageBody(outputEnvelope)
-  const activeSecrets = isErrorAssistantFrame ? (ctx.botProviderSecrets?.() ?? []) : []
+  const activeSecrets = ctx.botProviderSecrets?.() ?? []
   const messageBody =
-    rawMessageBody && activeSecrets.length > 0
+    rawMessageBody && isErrorAssistantFrame && activeSecrets.length > 0
       ? redactProviderSecretsDeep(rawMessageBody, activeSecrets)
       : rawMessageBody
   const ordinaryFailure =

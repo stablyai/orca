@@ -5,11 +5,10 @@ import * as z from 'zod'
 import type { Bot } from '../../shared/bot-types'
 import { BotProviderError } from '../../shared/bots/bot-provider-errors'
 import {
-  ANTHROPIC_DEFAULT_BASE_URL,
   ProviderConfigSchema,
   isAdapterProtocolCompatible,
   normalizeBotExecutionConfig,
-  providerEffectiveBaseUrl,
+  providerNeedsReverification,
   validateProviderBaseUrl,
   type BotProviderAdapter,
   type BotProviderProtocol,
@@ -129,7 +128,6 @@ export class BotProviderStore {
     const credentialProtection = await this.credentials.describeProtection(lookup)
     const hasCredential =
       credentialProtection === 'os-keychain' || credentialProtection === 'host-key'
-    const effectiveBaseUrl = providerEffectiveBaseUrl(provider)
     const referencedByBots = bots
       ? bots
           .filter((bot) => {
@@ -142,9 +140,7 @@ export class BotProviderStore {
       ...provider,
       hasCredential,
       credentialProtection,
-      needsReverification:
-        effectiveBaseUrl !== ANTHROPIC_DEFAULT_BASE_URL &&
-        provider.verifiedBaseUrl !== effectiveBaseUrl,
+      needsReverification: providerNeedsReverification(provider),
       ...(referencedByBots !== undefined ? { referencedByBots } : {})
     }
   }

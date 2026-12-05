@@ -19,7 +19,10 @@ import { claudeFrameParentRef, isRootClaudeFrame } from '../turns/claude-turn-op
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-contract'
 import { classifyClaudeBotProviderRuntimeFailure } from './claude-bot-provider-runtime-failure'
-import { redactProviderSecretsDeep } from '../../../../shared/bots/bot-provider-errors'
+import {
+  redactProviderSecrets,
+  redactProviderSecretsDeep
+} from '../../../../shared/bots/bot-provider-errors'
 
 export type ClaudeResultJournalContext = Pick<
   ClaudeMessageJournalContext,
@@ -134,12 +137,22 @@ export function journalClaudeResult(
       : undefined
   const activeSecrets = botProviderSecrets?.() ?? []
   const sanitizedMessage = redactProviderSecretsDeep(message, activeSecrets)
+  const sanitizedCompactionFailure =
+    compactionFailure?.detail && activeSecrets.length > 0
+      ? {
+          ...compactionFailure,
+          detail: {
+            ...compactionFailure.detail,
+            text: redactProviderSecrets(compactionFailure.detail.text, activeSecrets)
+          }
+        }
+      : compactionFailure
   const usageLimit = settlesTurn
     ? usageLimits.result(
         sanitizedMessage,
         !command && failure !== null,
         usageEvidence,
-        compactionFailure
+        sanitizedCompactionFailure
       )
     : null
   // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
@@ -149,18 +162,22 @@ export function journalClaudeResult(
   const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
   const terminalFailure =
     notice || usageLimit || (authFailure && !authFailure.shown ? authFailure.row : null)
-  if (command && commandResult?.row && !terminalFailure) {
+  const commandRow =
+    commandResult?.row && activeSecrets.length > 0
+      ? redactProviderSecretsDeep(commandResult.row, activeSecrets)
+      : commandResult?.row
+  if (command && commandResult && commandRow && !terminalFailure) {
     const identity =
       commandResult.end.outcome === 'success' && command.compacted
         ? command.compacted
         : command.resultIdentity
-    sink.appendItem(identity, commandResult.row, {
+    sink.appendItem(identity, commandRow, {
       turnScope: endedTurnScope
     })
-  } else if (command && commandResult?.row && stopCheck) {
+  } else if (command && commandResult && commandRow && stopCheck) {
     // Stopped, the command's own result row stands in for the failure.
     const { resultIdentity: identity } = command
-    const body = commandResult.row
+    const body = commandRow
     writeClaudeStopReadings(
       sink,
       stopCheck,
