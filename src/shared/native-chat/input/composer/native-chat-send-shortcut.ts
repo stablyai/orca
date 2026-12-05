@@ -82,6 +82,28 @@ export function nativeChatLineBreakBinding(
   return shortcut === 'enter' ? 'Shift+Enter' : 'Enter'
 }
 
+/**
+ * Every way a person might type this chord into a search box: the stored notation, the platform
+ * symbol the row shows, and the spelled-out modifiers for both Cmd-on-Mac and Ctrl-on-Windows.
+ */
+export function nativeChatSendShortcutSearchTerms(shortcut: NativeChatSendShortcut): string[] {
+  const binding = nativeChatSendShortcutBinding(shortcut)
+  if (binding === 'Enter') {
+    return ['Enter', 'enter']
+  }
+  const [token, key] = binding.split('+')
+  // The pane's local search compares the whole query against one term, so every way of writing
+  // the chord belongs in the list, not just its parts: "cmd" alone and "cmd+enter" and "cmd enter".
+  const modifiers =
+    token === 'Mod' ? ['mod', 'cmd', 'command', 'ctrl', 'control'] : ['alt', 'option']
+  const lower = key.toLowerCase()
+  return [
+    binding,
+    ...modifiers,
+    ...modifiers.flatMap((modifier) => [`${modifier}+${lower}`, `${modifier} ${lower}`])
+  ]
+}
+
 /** A chord send leaves bare Enter to the editor, which turns it into a newline. */
 export function nativeChatPlainEnterInsertsNewline(shortcut: NativeChatSendShortcut): boolean {
   return shortcut !== 'enter'

@@ -3,7 +3,8 @@ import {
   DEFAULT_NATIVE_CHAT_SEND_SHORTCUT,
   matchesNativeChatSendShortcut,
   nativeChatAlternateChordAvailable,
-  nativeChatPlainEnterInsertsNewline
+  nativeChatPlainEnterInsertsNewline,
+  nativeChatSendShortcutSearchTerms
 } from './native-chat-send-shortcut'
 
 const key = (
@@ -53,5 +54,22 @@ describe('chat send shortcut', () => {
       matchesNativeChatSendShortcut(key({ altKey: true, ctrlKey: true }), 'alt-enter', 'win32')
     ).toBe(false)
     expect(nativeChatAlternateChordAvailable('alt-enter')).toBe(true)
+  })
+
+  it('names the chord every way a search box receives it', () => {
+    for (const alias of [
+      'cmd+enter',
+      'cmd enter',
+      'command+enter',
+      'ctrl+enter',
+      'control enter'
+    ]) {
+      expect(nativeChatSendShortcutSearchTerms('mod-enter')).toContain(alias)
+    }
+    expect(nativeChatSendShortcutSearchTerms('mod-enter')).toContain('Mod+Enter')
+    expect(nativeChatSendShortcutSearchTerms('alt-enter')).toContain('alt+enter')
+    expect(nativeChatSendShortcutSearchTerms('alt-enter')).toContain('option enter')
+    expect(nativeChatSendShortcutSearchTerms('alt-enter')).not.toContain('cmd+enter')
+    expect(nativeChatSendShortcutSearchTerms('enter')).toEqual(['Enter', 'enter'])
   })
 })

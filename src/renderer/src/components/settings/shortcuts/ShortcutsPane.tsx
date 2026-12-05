@@ -169,7 +169,9 @@ export function ShortcutsPane(): React.JSX.Element {
   )
   const messageInputEntry = getNativeChatSendShortcutSearchEntry()
   const localQuery = normalizeShortcutLocalSearchQuery(shortcutQuery)
+  // A status filter counts keybinding rows; this card is a setting, so it follows the filter.
   const showMessageInput =
+    shortcutFilter === 'all' &&
     localQuery !== null &&
     matchesSettingsSearch(searchQuery, messageInputEntry) &&
     (!localQuery ||
@@ -181,12 +183,9 @@ export function ShortcutsPane(): React.JSX.Element {
       ].some((value) => value.toLowerCase().includes(localQuery)))
   const effectiveFilterCounts = !showMessageInput
     ? filterCounts
-    : {
-        ...filterCounts,
-        all: filterCounts.all + 1,
-        modified:
-          filterCounts.modified + (sendShortcut === DEFAULT_NATIVE_CHAT_SEND_SHORTCUT ? 0 : 1)
-      }
+    : // The card is one more entry to see, but it is not a keybinding row: it is never
+      // "modified", and under a status filter it is hidden, so only All grows.
+      { ...filterCounts, all: filterCounts.all + 1 }
   const effectiveVisibleCount = visibleShortcutCount + (showMessageInput ? 1 : 0)
   const effectiveTotalCount = shortcutRows.length + 1
 

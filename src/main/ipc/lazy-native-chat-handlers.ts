@@ -1,13 +1,22 @@
 import { ipcMain } from 'electron'
 import type * as NativeChatIpc from './native-chat'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 
 const NATIVE_CHAT_HANDLE_CHANNELS = [
   'nativeChat:readSession',
   'nativeChat:conversationNameFailureOutput'
 ] as const
 
-export function registerLazyNativeChatHandlers(): void {
+export function registerLazyNativeChatHandlers(getSettings: () => GlobalSettings): void {
+  registerLazyIpcHandleGroup(
+    ['nativeChat:enhancePrompt', 'nativeChat:cancelPromptEnhancement'],
+    async (ipc) => {
+      const { registerNativeChatPromptEnhancement } =
+        await import('./native-chat-prompt-enhancement')
+      registerNativeChatPromptEnhancement(ipc, getSettings)
+    }
+  )
   let loadedModule: Promise<typeof NativeChatIpc> | null = null
   const loadModule = (): Promise<typeof NativeChatIpc> => {
     if (!loadedModule) {

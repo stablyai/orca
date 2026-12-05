@@ -55,6 +55,7 @@ import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-m
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
+import { nativeChatPromptPlainTextActions } from './native-chat-prompt-plain-text'
 import { useAppStore } from '@/store'
 import {
   nativeChatAddedSliceProps,
@@ -80,7 +81,6 @@ function NativePromptEditor({
   initialValue,
   disabled,
   placeholder,
-  placeholderText,
   sideChat = false,
   onChange,
   onSelect,
@@ -125,7 +125,7 @@ function NativePromptEditor({
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': placeholder,
-        'data-placeholder-text': placeholderText ?? placeholder,
+        'data-placeholder-text': placeholder,
         spellcheck: spellcheck ? 'true' : 'false',
         // Chromium on macOS still applies system text replacements under spellcheck=false; autocorrect=off stops them.
         ...(spellcheck ? {} : { autocorrect: 'off', autocapitalize: 'off' }),
@@ -390,12 +390,12 @@ function NativePromptEditor({
               )
               editor.view.dispatch(closeHistory(editor.state.tr))
             },
-            insertFileReferences: (paths) => {
+            insertFileReferences: (paths) =>
               editor.commands.insertContentAt(
                 editor.state.selection.from,
                 paths.flatMap((path) => [fileReferenceContent(path), { type: 'text', text: ' ' }])
-              )
-            }
+              ),
+            ...nativeChatPromptPlainTextActions(editor)
           }
         : null,
     [editor, scopeKey, applyPosition, textPositions]

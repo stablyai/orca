@@ -1,7 +1,8 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
+import { useNativeChatPromptEnhancement } from './editor/use-native-chat-prompt-enhancement'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
-import { forwardRef, useCallback, useRef } from 'react'
+import { forwardRef, useRef } from 'react'
 import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
 import { useNativeChatContextUsageSummary } from '../usage/use-native-chat-context-usage-summary'
@@ -13,12 +14,11 @@ import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
 import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
-import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
+import { useNativeChatComposerAttachmentIntake } from '../attachments/intake/use-native-chat-composer-attachment-intake'
 import { useNativeChatComposerSendState } from './submit/use-native-chat-composer-send-state'
 import { useNativeChatComposerSendShortcut } from './editor/use-native-chat-composer-send-shortcut'
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
-import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
 import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
@@ -112,9 +112,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const [hasPty, disabled] = structuredTransport
       ? [true, !canSend || unavailableHint !== undefined]
       : [targetPtyId !== null, targetPtyId === null || !canSend || inputOwnedByCard]
-    const attachDisabled =
-      disabled ||
-      (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
 
     const { picker, orcaCommands, sideChat, sideChatOpening, sideChatSent } =
       useNativeChatComposerCommandPicker({
@@ -142,40 +139,21 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
     const { autocomplete } = mentions
 
-    const resolveTarget = useCallback(
-      () => (targetPtyId ? { ptyId: targetPtyId } : null),
-      [targetPtyId]
-    )
-
-    const attachments = useNativeChatComposerAttachments({
-      attachmentScopeKey: draftScopeKey,
-      allowWithoutTarget: Boolean(structuredTransport),
-      acceptsImages: structuredTransport?.acceptsImages !== false,
-      imageReferences: Boolean(structuredTransport),
+    const intake = useNativeChatComposerAttachmentIntake({
+      paneKey,
+      draftScopeKey,
+      terminalTabId,
+      targetPtyId,
+      structuredTransport,
       caret,
       disabled,
       isComposing: imeEnterGesture.isComposing,
-      resolveTarget,
       textareaRef,
-      setCaret,
       setDraft,
+      setCaret,
       setNotice
     })
-    const { imageAttachments, attachResolvedPaths, clearImageAttachments } = attachments
-
-    const fileDrops = useNativeChatFileDrops({
-      paneKey,
-      draftScopeKey,
-      targetPtyId,
-      structuredTransport,
-      terminalTabId,
-      structuredWorktreeId: structuredTransport?.worktreeId,
-      structuredSession: structuredTransport,
-      disabled,
-      attachResolvedPaths,
-      pendingChips: attachments.pendingChips,
-      setNotice
-    })
+    const { attachments, fileDrops, resolveTarget, imageAttachments } = intake
 
     const localHandle = useRef<C.NativeChatComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
@@ -188,13 +166,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret,
       setActiveSuggestion,
-      targetKey: JSON.stringify([
-        paneKey,
-        targetPtyId,
-        structuredTransport?.sessionId,
-        structuredTransport?.worktreeId,
-        structuredTransport?.runtimeEnvironmentId
-      ]),
+      targetKey: intake.targetKey,
       agent,
       disabled,
       resolveAttachmentOwner: fileDrops.resolveAttachmentOwner,
@@ -248,7 +220,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       answerCommandLocally,
       trackPendingSend,
       ...draftEdits,
-      clearImageAttachments,
+      clearImageAttachments: intake.clearImageAttachments,
       setNotice
     }
     const sendPty = useNativeChatPtyComposerSend({
@@ -318,6 +290,22 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         submission: { ...submission, goalActive: goalMode.active }
       })
 
+    const promptEnhancement = useNativeChatPromptEnhancement({
+      scopeKey: draftScopeKey,
+      draft,
+      agent,
+      transport: structuredTransport,
+      inputRef: textareaRef,
+      imeEnterGesture,
+      imageAttachments,
+      disabled,
+      dictation,
+      autocomplete,
+      notices: mentions.notices,
+      surface: { editSession, launchPrompt, pending, goalMode, inputOwnedByCard },
+      sendDraft: send
+    })
+
     const interrupt = useNativeChatComposerInterrupt({
       inert: inputOwnedByCard,
       cancelPendingSends,
@@ -342,7 +330,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
-      send,
+      send: promptEnhancement.send,
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
@@ -353,7 +341,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
 
     const pickerOpen = autocomplete.mode !== 'none'
-    const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, pickerOpen)
+    const steerChord = useNativeChatSteerChordPreview(
+      root,
+      sendButton,
+      steerHead,
+      promptEnhancement.send,
+      pickerOpen
+    )
 
     const draftEvents = useNativeChatDraftEvents({
       draft,
@@ -385,7 +379,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             autocomplete={autocomplete}
             mentionFiles={mentions.listed}
             activeSuggestion={mentions.activeIndex ?? activeSuggestion}
-            notices={mentions.notices}
+            notices={promptEnhancement.notices}
+            promptEnhancement={promptEnhancement.control}
             imageAttachments={imageAttachments}
             numberImages={Boolean(structuredTransport)}
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
@@ -393,7 +388,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             isWorking={isWorking}
             isStopping={isStopping}
             afterStop={afterStop}
-            attachDisabled={attachDisabled}
+            attachDisabled={intake.attachDisabled}
             {...nativeChatDictationFieldProps(dictation)}
             imeEnterGesture={imeEnterGesture}
             {...draftEvents}
@@ -406,7 +401,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}
             onAttach={fileDrops.pickAttachments}
-            onSend={send}
+            onSend={promptEnhancement.send}
             steerPreview={steerChord.preview}
             onSteerPreview={steerChord.runPreview}
             onStop={interrupt}

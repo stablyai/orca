@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
+import {
+  codexArgsMcpServerNames,
+  codexArgsSetModelProvider,
+  codexStructuredLaunchArgs
+} from './codex-structured-launch-args'
 
 describe('codexStructuredLaunchArgs', () => {
   it('opens a chat with a terminal-only --remote in saved Arguments, dropping its address', () => {
@@ -66,5 +70,33 @@ describe('codexArgsMcpServerNames', () => {
         'mcp_servers.db.command="y"'
       ])
     ).toEqual(['db'])
+  })
+})
+
+describe('codexArgsSetModelProvider', () => {
+  it('catches a provider route in every -c form Codex takes', () => {
+    expect(codexArgsSetModelProvider(['-c', 'model_provider="custom"'])).toBe(true)
+    expect(codexArgsSetModelProvider(['--config=model_provider=custom'])).toBe(true)
+    expect(codexArgsSetModelProvider(['-c=model_provider=custom'])).toBe(true)
+    expect(codexArgsSetModelProvider(['-c', 'model_providers.custom.base_url="http://x/v1"'])).toBe(
+      true
+    )
+    expect(codexArgsSetModelProvider(['-c', 'model_providers={custom={name="C"}}'])).toBe(true)
+  })
+
+  it('stops at the -- terminator, so a prompt after it names nothing', () => {
+    expect(codexArgsSetModelProvider(['-c', 'model_provider=custom', '--'])).toBe(true)
+    expect(codexArgsSetModelProvider(['-m', 'gpt-5', '--', '-c', 'model_provider=custom'])).toBe(
+      false
+    )
+  })
+
+  it('leaves a plain chat alone, so the button keeps working for everyone else', () => {
+    expect(codexArgsSetModelProvider([])).toBe(false)
+    expect(codexArgsSetModelProvider(['-m', 'gpt-5', '--search'])).toBe(false)
+    expect(
+      codexArgsSetModelProvider(['-c', 'sandbox_mode="read-only"', '-c', 'model="gpt-5"'])
+    ).toBe(false)
+    expect(codexArgsSetModelProvider(['-c', 'mcp_servers.github.url="http://x"'])).toBe(false)
   })
 })

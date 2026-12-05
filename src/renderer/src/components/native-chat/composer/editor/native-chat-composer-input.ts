@@ -25,6 +25,8 @@ export type NativeChatComposerInput = Pick<
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
   insertText?: (text: string) => void
+  hasStructuredContent?: () => boolean
+  replacePlainText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void
   /** Replaces `from`..`to` with a picked mention's token and a space, a bot's token as its pill;
    *  an agent goes in as its own pill, whose text is the token. */
@@ -61,8 +63,6 @@ export type NativeChatPromptEditorProps = Omit<
   initialValue: string
   disabled: boolean
   placeholder: string
-  /** Empty hides the drawn hint while the box keeps this `placeholder` as its accessible name. */
-  placeholderText?: string
   /** This chat opens side chats: `/btw ` and `/side ` become the side-chat pill. */
   sideChat?: boolean
   onChange: (input: NativeChatComposerInput) => void

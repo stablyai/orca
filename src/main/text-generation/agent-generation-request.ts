@@ -53,7 +53,7 @@ export async function runGenerationRequest(input: {
   const params = {
     ...input.params,
     backslash: commandBackslashMode(input.target),
-    toolFree: input.operation === 'dictation-cleanup'
+    toolFree: input.operation === 'dictation-cleanup' || input.operation === 'prompt-enhancement'
   }
   const prompt =
     input.operation === 'conversation-name'
@@ -80,7 +80,14 @@ export async function runGenerationRequest(input: {
   }
   const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
     input.target.kind === 'local'
-      ? { ...result.plan, args: result.localArgs, binary: managedBinary ?? result.plan.binary }
+      ? {
+          ...result.plan,
+          args:
+            input.operation === 'prompt-enhancement' && params.agentId === 'claude'
+              ? [...result.localArgs, '--no-session-persistence']
+              : result.localArgs,
+          binary: managedBinary ?? result.plan.binary
+        }
       : result.plan
   const plainPlan = (plan: CommitMessagePlan<GenerationArgument>): CommitMessagePlan => ({
     ...plan,
@@ -118,6 +125,15 @@ export async function runGenerationRequest(input: {
     agentId: input.params.agentId,
     canOmitEffort: Boolean(params.thinkingLevel),
     run: (attempt): Promise<InternalTextGenerationResult> => {
+      if (
+        input.operation === 'prompt-enhancement' &&
+        (!attempt.strictMcp || attempt.legacyToolPolicy)
+      ) {
+        return Promise.resolve({
+          success: false,
+          error: 'The agent could not start without tools.'
+        })
+      }
       if (attempt.strictMcp && !attempt.legacyToolPolicy && !attempt.omitEffort) {
         return execute(plan)
       }
@@ -165,7 +181,11 @@ export async function runGenerationRequest(input: {
       result = await execute(retry)
     }
   }
-  if (!result.success && input.params.agentId === 'codex') {
+  if (
+    !result.success &&
+    input.params.agentId === 'codex' &&
+    input.operation !== 'prompt-enhancement'
+  ) {
     const retry = codexUnavailableModelRetryPlan(plan, params, result.failureOutput)
     if (retry) {
       const rerun = await execute(retry.plan)

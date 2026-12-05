@@ -5,7 +5,10 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
-import { NATIVE_CHAT_SEND_SHORTCUT_OPTIONS } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import {
+  NATIVE_CHAT_SEND_SHORTCUT_OPTIONS,
+  nativeChatSendShortcutSearchTerms
+} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { nativeChatSendShortcutLabel } from './native-chat-send-shortcut-label'
 
 export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
@@ -71,7 +74,12 @@ export const getNativeChatSendShortcutSearchEntry = createLocalizedCatalog(
         'components.settings.nativeChat.sendMessageSearchNewline',
         'newline'
       ),
-      ...NATIVE_CHAT_SEND_SHORTCUT_OPTIONS.map(nativeChatSendShortcutLabel)
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendMessageSearchShortcut',
+        'shortcut'
+      ),
+      ...NATIVE_CHAT_SEND_SHORTCUT_OPTIONS.map(nativeChatSendShortcutLabel),
+      ...NATIVE_CHAT_SEND_SHORTCUT_OPTIONS.flatMap(nativeChatSendShortcutSearchTerms)
     ]
   })
 )
