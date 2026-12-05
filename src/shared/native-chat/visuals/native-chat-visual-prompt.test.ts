@@ -22,13 +22,14 @@ function bootVisual(channel: string) {
     throw new Error('The visual bootstrap is missing')
   }
   const posted: unknown[] = []
-  const listeners = new Map<string, ((event: Record<string, unknown>) => void)[]>()
-  const host = { postMessage: (data: unknown) => posted.push(data) }
+  const listeners = new Map<string, ((event: object) => void)[]>()
+  // postMessage clones into the host's realm, leaving the visual's prototypes behind.
+  const host = { postMessage: (data: unknown) => posted.push(structuredClone(data)) }
   const globals: { sendPrompt?: (text: string) => Promise<unknown> } = {}
   const window = {
     parent: host,
     top: host,
-    addEventListener: (type: string, listener: (event: Record<string, unknown>) => void) => {
+    addEventListener: (type: string, listener: (event: object) => void) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener])
     },
     // The script installs its global here.
@@ -37,9 +38,28 @@ function bootVisual(channel: string) {
     }
   }
   const document = { addEventListener: () => {}, getElementById: () => null }
-  const context = createContext({ window, document, setTimeout })
+  // Stand-ins for the browser's events: the script reads eventPhase and type through their own getters.
+  class Event {
+    phase = 2
+    constructor(
+      readonly name: string,
+      readonly isTrusted: boolean
+    ) {}
+    get eventPhase(): number {
+      return this.phase
+    }
+    get type(): string {
+      return this.name
+    }
+  }
+  class KeyboardEvent extends Event {
+    get repeat(): boolean {
+      return false
+    }
+  }
+  const context = createContext({ window, document, setTimeout, Event, KeyboardEvent })
   runInContext(script, context)
-  const fire = (type: string, event: Record<string, unknown>) =>
+  const fire = (type: string, event: object) =>
     listeners.get(type)?.forEach((listener) => listener(event))
   const { sendPrompt } = globals
   if (!sendPrompt) {
@@ -50,7 +70,13 @@ function bootVisual(channel: string) {
     posted,
     /** Runs the visual's own code in the frame's realm, after the shell script. */
     runVisual: (code: string): unknown => runInContext(code, context),
-    press: (isTrusted: boolean) => fire('pointerdown', { isTrusted }),
+    /** A press, with `during` running as the visual's own handler while it is dispatched. */
+    press: (isTrusted: boolean, during?: () => void) => {
+      const event = new Event('pointerdown', isTrusted)
+      listeners.get('pointerdown')?.forEach((listener) => listener(event))
+      during?.()
+      event.phase = 0
+    },
     reply: (data: unknown) => fire('message', { source: host, data })
   }
 }
@@ -97,29 +123,30 @@ it.each([
   expect(readNativeChatVisualFrameMessage(request, 'chan')).toMatchObject({ text: null })
 })
 
-it('carries the gesture key once per trusted press inside the visual, never otherwise', async () => {
+it('carries the gesture key once per trusted press, only while it is dispatched', async () => {
   const visual = bootVisual('chan')
-  const gestureOf = (index: number) => {
-    const message = readNativeChatVisualFrameMessage(visual.posted[index], 'chan')
-    return message && 'gesture' in message ? message.gesture : undefined
-  }
-  const ask = async (index: number) => {
+  const gestures: unknown[] = []
+  // Each ask is answered at once, so the next call is never refused as already in flight.
+  const ask = () => {
     const sent = visual.sendPrompt('Explain this step')
-    visual.reply(nativeChatVisualPromptReply(index + 1, 'chan'))
-    await sent
-    return gestureOf(index)
+    const message = readNativeChatVisualFrameMessage(visual.posted.at(-1), 'chan')
+    gestures.push(message && 'gesture' in message ? message.gesture : undefined)
+    if (message?.kind === 'prompt') {
+      visual.reply(nativeChatVisualPromptReply(message.id, 'chan'))
+    }
+    return sent
   }
-  expect(await ask(0)).toBeNull()
-  visual.press(false)
-  expect(await ask(1)).toBeNull()
+  await ask()
+  visual.press(false, () => void ask())
+  // One press, one key: a second call from the same press goes out without it.
+  visual.press(true, () => {
+    void ask()
+    void ask()
+  })
+  // A timer the visual starts from a press runs after dispatch, without the key.
   visual.press(true)
-  expect(await ask(2)).toBe('key')
-  // One press, one key: a second call from the same click goes out without it.
-  expect(await ask(3)).toBeNull()
-  // A timer the visual starts from a press runs after that press's task, without the key.
-  visual.press(true)
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(await ask(4)).toBeNull()
+  await ask()
+  expect(gestures).toEqual([null, null, 'key', null, null])
 })
 
 it('never hands the gesture key to the visual through accessors it plants', async () => {
@@ -134,9 +161,14 @@ it('never hands the gesture key to the visual through accessors it plants', asyn
       })
     })
   `)
-  visual.press(true)
-  const sent = visual.sendPrompt('Explain this step')
+  let sent: Promise<unknown> = Promise.resolve()
+  visual.press(true, () => {
+    sent = visual.sendPrompt('Explain this step')
+  })
   visual.reply(nativeChatVisualPromptReply(1, 'chan'))
   await sent
+  expect(readNativeChatVisualFrameMessage(visual.posted[0], 'chan')).toMatchObject({
+    gesture: 'key'
+  })
   expect(visual.runVisual('leaked.filter(Boolean)')).toEqual([])
 })

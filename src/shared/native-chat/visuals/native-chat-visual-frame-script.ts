@@ -29,28 +29,30 @@ export function nativeChatVisualFrameScript(channel: string, gestureKey: string)
 'use strict'
 var C = ${constants}
 // The host trusts a link or prompt only with this key, which goes out at most once per trusted input
-// event, during that event's task. It lives only in this closure: the script removes itself before the
-// visual's own run, and no object carrying it is read or written after it is built.
+// event, while that event is still being dispatched. It lives only in this closure: the script removes
+// itself before the visual's own run, and no object carrying it is read or written after it is built.
 var key = C.gestureKey
 try { document.currentScript.remove() } catch (_) {}
-var later = setTimeout
-var armed = false
-var disarming = false
+// The browser's own accessors, bound now, so a visual that redefines them later can't answer for them.
+var callOf = Function.prototype.call
+function nativeGetter(type, name) {
+  try { return callOf.bind(Object.getOwnPropertyDescriptor(type.prototype, name).get) } catch (_) { return function () { return 0 } }
+}
+var phaseOf = nativeGetter(typeof Event === 'function' ? Event : null, 'eventPhase')
+var typeOf = nativeGetter(typeof Event === 'function' ? Event : null, 'type')
+var repeatOf = nativeGetter(typeof KeyboardEvent === 'function' ? KeyboardEvent : null, 'repeat')
+var pressing = null
 // A held key repeats without a new press; a screen reader's activation arrives as a click alone.
 function pressed(event) {
-  if (!event.isTrusted || event.repeat) return
-  armed = true
-  if (disarming) return
-  disarming = true
-  // Queued before any handler runs, so a timer the visual starts from this press finds it spent.
-  later(function () { armed = false; disarming = false }, 0)
+  if (event.isTrusted && !(typeOf(event) === 'keydown' && repeatOf(event))) pressing = event
 }
-var presses = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup', 'change']
+var presses = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup']
 for (var i = 0; i < presses.length; i++) window.addEventListener(presses[i], pressed, true)
 function takeGesture() {
-  if (!armed) return null
-  armed = false
-  return key
+  var event = pressing
+  pressing = null
+  // Event.NONE once dispatch ends: a timer or frame the visual starts from a press gets nothing.
+  return event && phaseOf(event) !== 0 ? key : null
 }
 var host = window.parent
 // Nested under the phone shell's relay, the page that hosts the chat sits above it.
@@ -67,7 +69,7 @@ var nextRequest = 1
 window.sendPrompt = function (text) {
   return new Promise(function (resolve, reject) {
     if (request) return reject(new Error('A follow-up is already being sent'))
-    text = String(text)
+    text = typeof text === 'string' ? text : '' + text
     if (text.length > C.maxPrompt) return reject(new Error('The message is longer than ' + C.maxPrompt + ' characters'))
     var params = { role: 'user', content: [{ type: 'text', text: text }] }
     request = { id: nextRequest++, resolve: resolve, reject: reject }
