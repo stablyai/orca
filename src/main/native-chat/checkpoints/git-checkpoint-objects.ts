@@ -1,7 +1,5 @@
-import type { Dirent } from 'node:fs'
-import { chmod, copyFile, link, mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { chmod, link, mkdir, readdir, rename, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 
 async function exists(filePath: string): Promise<boolean> {
   try {
@@ -19,84 +17,6 @@ function errorCode(error: unknown): unknown {
 function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Checkpoint object publication aborted')
-  }
-}
-
-async function listFilesRecursive(
-  dir: string,
-  prefix = '',
-  signal?: AbortSignal
-): Promise<string[]> {
-  throwIfAborted(signal)
-  let entries: Dirent[]
-  try {
-    entries = await readdir(dir, { withFileTypes: true })
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') {
-      return []
-    }
-    throw error
-  }
-  const files: string[] = []
-  for (const entry of entries) {
-    throwIfAborted(signal)
-    const relative = prefix ? `${prefix}/${entry.name}` : entry.name
-    if (entry.isDirectory()) {
-      files.push(...(await listFilesRecursive(path.join(dir, entry.name), relative, signal)))
-    } else {
-      files.push(relative)
-    }
-  }
-  return files
-}
-
-/** Publish LFS objects written into the private capture storage before publishing the checkpoint ref. */
-export async function publishPrivateLfsObjects(input: {
-  target: CheckpointGitTarget
-  gitCommonDir: string
-  privateLfs: string
-  token: string
-}): Promise<void> {
-  const signal = input.target.signal
-  throwIfAborted(signal)
-  const source = path.join(input.privateLfs, 'objects')
-  const entries = (await listFilesRecursive(source, '', signal)).filter((entry) =>
-    /^[0-9a-f]{2}[\\/][0-9a-f]{2}[\\/][0-9a-f]{64}$/.test(entry)
-  )
-  if (entries.length === 0) {
-    return
-  }
-  const configured = await runCheckpointGit(
-    input.target,
-    ['config', '--null', '--get', 'lfs.storage'],
-    { allowNonZeroExit: true }
-  )
-  const configuredStorage = configured.stdout.split('\0', 1)[0] ?? ''
-  const storage = path.resolve(input.gitCommonDir, configuredStorage || 'lfs')
-  for (const entry of entries) {
-    throwIfAborted(signal)
-    const from = path.join(source, entry)
-    const to = path.join(storage, 'objects', entry)
-    if (await exists(to)) {
-      continue
-    }
-    await mkdir(path.dirname(to), { recursive: true })
-    const partial = `${to}.${input.token}`
-    try {
-      await rename(from, to)
-    } catch (error) {
-      if (await exists(to)) {
-        continue
-      }
-      try {
-        await copyFile(from, partial)
-        await rename(partial, to)
-      } catch {
-        throw error
-      } finally {
-        await rm(partial, { force: true }).catch(() => {})
-      }
-    }
   }
 }
 
