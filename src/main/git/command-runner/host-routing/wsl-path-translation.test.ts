@@ -23,9 +23,9 @@ it('spells the main checkout as Windows Git does under WSL Git', () => {
   // On a Windows desktop, where repo.path is spelled `C:\\…`.
   const realPlatform = process.platform
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-  onTestFinished(() =>
+  onTestFinished(() => {
     Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
-  )
+  })
   const repoPath = 'C:\\Users\\dev\\repo'
   expect(translateWorktreePath('/mnt/c/Users/dev/repo', repoPath, { wslDistro: 'Ubuntu' })).toBe(
     'C:/Users/dev/repo'
