@@ -2,6 +2,10 @@ import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
 import { UpdaterSetup } from '../lifecycle/updater-setup'
+import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
+import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
+import type * as LinuxPackageTypeModule from '../linux-package/linux-update-package-type'
+import type * as LifecycleDiagnosticsModule from '../updater-lifecycle-diagnostics'
 import {
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
   MAC_INTERACTIVE_STAGING_TIMEOUT_MS
@@ -21,7 +25,9 @@ vi.mock('electron', async () => {
       quit: vi.fn()
     }),
     autoUpdater: new EventEmitter(),
-    powerMonitor: new EventEmitter()
+    powerMonitor: new EventEmitter(),
+    // Past the install commit the installer releases windows; the harness has none.
+    BrowserWindow: { getAllWindows: () => [] }
   }
 })
 vi.mock('./shipit-leftover-recovery', () => ({ prepareThisProcessShipItStaging: () => null }))
@@ -31,6 +37,24 @@ vi.mock('../releases/updater-prerelease-feed', () => ({
   fetchNewerReleaseTagsWithReadiness: async () => ({ state: 'ready', tags: [`v${version}`] })
 }))
 vi.mock('../releases/updater-changelog', () => ({ fetchChangelog: async () => null }))
+// Install preflight leaves: the native instance registry, and process inspection of what it returns.
+let runningInstances: number[] = []
+vi.mock('./macos-update-running-instances', () => ({
+  getMacUpdateRunningInstances: async () => runningInstances
+}))
+vi.mock('./mac-browser-sidecar-recovery', () => ({
+  recoverMacBrowserSidecars: async (_executable: string, blockers: number[]) => blockers,
+  describeMacUpdateBlockers: async (_executable: string, pids: number[]) =>
+    pids.map((pid) => ({ pid, kind: 'unknown' }))
+}))
+vi.mock('../linux-package/linux-update-package-type', async (importOriginal) => {
+  const actual = await importOriginal<typeof LinuxPackageTypeModule>()
+  return { ...actual, getLinuxPackageType: vi.fn(actual.getLinuxPackageType) }
+})
+vi.mock('../updater-lifecycle-diagnostics', async (importOriginal) => {
+  const actual = await importOriginal<typeof LifecycleDiagnosticsModule>()
+  return { recordUpdaterLifecycle: vi.fn(actual.recordUpdaterLifecycle) }
+})
 
 const version = '1.4.273'
 // The version the feed offers; an explicit older pin changes it for one test.
@@ -49,6 +73,8 @@ const jsUpdater = Object.assign(new EventEmitter(), {
 
 afterEach(() => {
   offeredVersion = version
+  runningInstances = []
+  vi.mocked(recordUpdaterLifecycle).mockClear()
   jsUpdater.allowDowngrade = false
   vi.mocked(app.quit).mockClear()
   jsUpdater.setFeedURL.mockClear()
@@ -461,5 +487,99 @@ describe.runIf(process.platform === 'darwin').each([
     expect(app.quit).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     expectOneUpdaterContinuation()
+  })
+})
+
+const lifecycleEvents = (event: string): unknown[] =>
+  vi.mocked(recordUpdaterLifecycle).mock.calls.filter(([name]) => name === event)
+
+async function settleInstallHandoff(): Promise<void> {
+  for (let i = 0; i < 10; i++) {
+    await vi.advanceTimersByTimeAsync(0)
+  }
+}
+
+// A Restart upgrades a held Quit; once Squirrel has staged, any exit installs the bundle. An install that stops before
+// commit therefore declines the Quit once and keeps Orca open, with the outcome on the update card.
+describe.runIf(process.platform === 'darwin').each([
+  {
+    when: 'before the deadline',
+    quitAt: 3 * 60_000,
+    staging: { state: 'downloading', percent: 100 }
+  },
+  {
+    when: 'across the deadline',
+    quitAt: 899_000,
+    staging: { state: 'error', messageCode: 'macStagingTimeout' }
+  }
+])('a held Quit upgraded by a Restart $when', ({ quitAt, staging }) => {
+  async function holdQuitThenRestart({ automatic = false } = {}): Promise<UpdaterSetup> {
+    const updater = await startStaging({ automatic })
+    vi.advanceTimersByTime(quitAt)
+    expect(requestQuit().preventDefault).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(1_000)
+    updater.quitAndInstall('manual')
+    expect(isMacInstallRequested()).toBe(true)
+    vi.advanceTimersByTime(1_000)
+    // Readiness arrives on the named side of the 15-minute guidance deadline.
+    expect(updater.getUpdateStatus()).toMatchObject({ ...staging, version })
+    return updater
+  }
+
+  function expectQuitDeclinedOnce(): void {
+    expect(lifecycleEvents('macos_held_quit_declined')).toHaveLength(1)
+    expect(isMacInstallRequested()).toBe(false)
+    expect(app.quit).not.toHaveBeenCalled()
+    // Past the held Quit's 15 s fallback: nothing exits or installs later on the declined Quit's behalf.
+    vi.advanceTimersByTime(60_000)
+    expect(app.quit).not.toHaveBeenCalled()
+    expect(jsUpdater.quitAndInstall).not.toHaveBeenCalled()
+    // A fresh Quit is the user's own and is not held again.
+    expect(requestQuit().preventDefault).not.toHaveBeenCalled()
+    expect(lifecycleEvents('macos_held_quit_declined')).toHaveLength(1)
+  }
+
+  it('stays open and shows the running-instance refusal', async () => {
+    runningInstances = [4242]
+    const updater = await holdQuitThenRestart()
+    autoUpdater.emit('update-downloaded')
+    await settleInstallHandoff()
+    expect(lifecycleEvents('macos_install_blocked_by_running_instances')).toHaveLength(1)
+    expect(updater.getUpdateStatus()).toMatchObject({
+      state: 'error',
+      version,
+      retryAction: 'install',
+      installBlock: { reason: 'running-instances', instances: [{ pid: 4242, kind: 'unknown' }] }
+    })
+    expectQuitDeclinedOnce()
+  })
+
+  describe.each([
+    { mode: 'automatic updates on', automatic: true },
+    { mode: 'manual updates', automatic: false }
+  ])('when the handoff stops without publishing ($mode)', ({ automatic }) => {
+    it('replaces the staging status with the ready update and starts no install', async () => {
+      const updater = await holdQuitThenRestart({ automatic })
+      vi.mocked(getLinuxPackageType).mockImplementationOnce(() => {
+        throw new Error('handoff fault')
+      })
+      autoUpdater.emit('update-downloaded')
+      await settleInstallHandoff()
+      expect(lifecycleEvents('macos_deferred_install_handoff_failed')).toHaveLength(1)
+      const ready = updater.getUpdateStatus()
+      expect(ready).toMatchObject({ state: 'downloaded', version, heldQuitContinued: true })
+      expect(ready).not.toHaveProperty('installing')
+      expectQuitDeclinedOnce()
+      expect(updater.getUpdateStatus()).toEqual(ready)
+    })
+  })
+
+  it('hands the Quit to an install that proceeds', async () => {
+    const updater = await holdQuitThenRestart()
+    autoUpdater.emit('update-downloaded')
+    await settleInstallHandoff()
+    expect(jsUpdater.quitAndInstall).toHaveBeenCalledOnce()
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloaded', installing: true })
+    expect(lifecycleEvents('macos_held_quit_declined')).toHaveLength(0)
   })
 })
