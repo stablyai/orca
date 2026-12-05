@@ -300,8 +300,8 @@ describe('send-bound in-chat switching edge invariants', () => {
         ),
         mk('c2', { model: 'claude-opus-4-8' })
       ],
-      undefined,
-      'claude'
+      'claude',
+      true
     )
     expect(withExplicit).not.toHaveProperty('block')
     if ('runs' in withExplicit) {
@@ -315,8 +315,8 @@ describe('send-bound in-chat switching edge invariants', () => {
         mk('c1', { model: 'claude-opus-4-8' }, { agent: 'codex' }),
         mk('c2', { model: 'claude-opus-4-8' })
       ],
-      undefined,
-      'claude'
+      'claude',
+      true
     )
     expect(withOmitted).not.toHaveProperty('block')
     if ('runs' in withOmitted) {

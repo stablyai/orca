@@ -77,27 +77,35 @@ export function hasJournalConversationHistorySinceClear(
     .some((row) => row.message_role === 'assistant')
 }
 
-/** Indexed check for whether an ordinary (non-command) submission was already accepted after `minSequence`. */
+/** Indexed check for whether an ordinary (non-command) submission was already accepted at or after `minFence`. */
 export function hasAcceptedOrdinarySubmissionAfter(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  minSequence: number,
+  minFence: number,
   beforeFence: number,
   excludeItemId: string
 ): boolean {
   const rows = db
     .prepare(
-      `SELECT item_id, admission_body_json FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
+      `SELECT item_id, dispatch_fence, admission_body_json FROM journal_submission_attempts
+        INDEXED BY journal_submission_acceptance
         WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
-          AND accepted_sequence IS NOT NULL AND accepted_sequence>? AND dispatch_fence<? AND item_id<>?
+          AND accepted_sequence IS NOT NULL AND item_id<>?
         ORDER BY accepted_sequence DESC`
     )
-    .iterate(target.sessionId, target.epoch, minSequence, beforeFence, excludeItemId)
+    .iterate(target.sessionId, target.epoch, excludeItemId)
   const itemBodyStmt = db.prepare(
     `SELECT json_extract(payload_json, '$.body') AS body_json FROM journal_items
       WHERE session_id=? AND epoch=? AND item_id=? LIMIT 1`
   )
   for (const row of rows) {
+    const rowFence = Number(row.dispatch_fence)
+    if (rowFence < minFence) {
+      break
+    }
+    if (rowFence >= beforeFence) {
+      continue
+    }
     const rawBody =
       typeof row.admission_body_json === 'string'
         ? row.admission_body_json

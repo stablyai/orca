@@ -239,14 +239,14 @@ export async function hasConversationHistorySinceClear(
 
 export async function hasProviderHandoffBeenConsumed(
   journal: Pick<AgentSessionJournal, 'reads'>,
-  switchedAtSequence: number,
+  switchedAtFence: number,
   currentClientMessageId: string,
   currentFence: number
 ): Promise<boolean> {
   const context = await journal.reads.continuationContext({
     beforeFence: currentFence + 1,
     excludeSubmission: currentClientMessageId,
-    checkConsumedAfterSequence: switchedAtSequence
+    checkConsumedAtOrAfterFence: switchedAtFence
   })
   return context.handoffAlreadyConsumed === true
 }
