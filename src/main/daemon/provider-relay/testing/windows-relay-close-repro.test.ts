@@ -175,7 +175,8 @@ describe('Suspect 1 (#52836+#54375): Windows relay close after graceful stdin-en
     if (listedAfterFirstClose.length > 0) {
       rememberKeptProviderRelay(CHAT_KEY, {
         channel: providerRelayChannel(daemonClient),
-        info: listedAfterFirstClose[0]
+        info: listedAfterFirstClose[0],
+        daemonInstance: 'd1'
       })
     }
     const deleteStopOk =

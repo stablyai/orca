@@ -77,7 +77,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   readonly requests = new CodexSharedServerRequests()
   /** Chats whose close here proved their part ended (until one opens here again): their run is
    *  over though the server runs on for others. */
-  readonly endedChats = new Set<string>()
+  readonly endedChats = new Map<string, string>()
 
   /** Null until the server exits; true when that exit was no observation of it (its relay lost,
    *  or it handed to its daemon). */
@@ -94,13 +94,18 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
       this.server.physicalConnection?.relay?.handedOff?.() === true
   }
 
+  /** The server exited without that exit being observed: nothing it ran is proven over. */
+  get exitUnobserved(): boolean {
+    return this.exitUnproven === true
+  }
+
   /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with
    *  sharing off opens it on its own server. An unobserved exit of the server proves no part's end. */
   partEnded(sessionId: string, workload: string): void {
     if (this.exitUnproven === true) {
       return
     }
-    this.endedChats.add(sessionId)
+    this.endedChats.set(sessionId, workload)
     void endProviderRelayPooledRunPart(sessionId, workload)
   }
 

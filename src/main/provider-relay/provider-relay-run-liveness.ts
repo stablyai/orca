@@ -113,7 +113,7 @@ async function decide(
     if (
       info &&
       keptProviderRelayOutstanding(info) &&
-      !sharedProviderRelayPartEnded(record.sessionId, info)
+      !sharedProviderRelayPartEnded(record.sessionId, info, placement.daemon.instance, placement)
     ) {
       // A relay needing what this build can't serve (or an integration it lacks) stays kept for a
       // newer app; its refusal says so.

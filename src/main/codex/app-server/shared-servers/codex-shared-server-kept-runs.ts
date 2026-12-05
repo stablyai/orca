@@ -10,11 +10,20 @@ import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { keptProviderRelayAttachable } from '../../../provider-relay/provider-relay-launch-inventory'
 import { connectedRelayClient } from '../../../provider-relay/provider-relay-connected-client'
-import { settleEndedKeptProviderRelay } from '../../../provider-relay/provider-relay-ended-settlement'
+import {
+  settleEndedKeptProviderRelay,
+  settleEndedKeptProviderRelayForDelete
+} from '../../../provider-relay/provider-relay-ended-settlement'
 import {
   providerRelayPlacedRun,
   providerRelayPlacedRunOf
 } from '../../../provider-relay/provider-relay-placed-records'
+import {
+  keptProviderRelayStart,
+  providerRelayDeleteRunCurrent,
+  providerRelayDeleteRunGate,
+  type ProviderRelayDeleteRun
+} from '../../../provider-relay/provider-relay-delete-proof'
 
 /** A chat's last run on a shared server: which relay and daemon start, and its commands' tag. */
 export type CodexPooledRun = { relayId: string; daemon: AgentSessionRunDaemon; workload: string }
@@ -60,6 +69,51 @@ export async function codexPooledRunGate(sessionId: string): Promise<KeptProvide
   if (kept.info.exit !== null && !keptProviderRelayAttachable(kept.info, kept.reportsOutputEnded)) {
     const connected = (await connectedRelayClient(kept.channel.client)) !== null
     return settleEndedKeptProviderRelay(sessionId, kept, { connected })
+  }
+  return kept
+}
+
+/** Whether `captured` (the record's run when a delete began) is the pooled run `run`. */
+export function codexPooledRunIs(captured: ProviderRelayDeleteRun, run: CodexPooledRun): boolean {
+  return (
+    captured.workload === run.workload &&
+    captured.relayId === run.relayId &&
+    captured.daemon.instance === run.daemon.instance &&
+    captured.daemon.pid === run.daemon.pid &&
+    captured.daemon.startedAtMs === run.daemon.startedAtMs
+  )
+}
+
+/**
+ * A delete's ask: the pooled run `captured` as its daemon start answers for that run alone. Kept: its
+ * relay, only when that relay is the run's own on the run's own daemon start, checked before any
+ * settlement of an ended one; gone: null. Anything else, or a record that names another run by the
+ * end, refuses (KeptProviderRelayUnreachableError), so a delete never ends on another run's answer.
+ */
+export async function codexPooledRunGateForDelete(
+  sessionId: string,
+  captured: ProviderRelayDeleteRun
+): Promise<KeptProviderRelay | null> {
+  const verdict = await providerRelayDeleteRunGate(sessionId, captured)
+  if (!providerRelayDeleteRunCurrent(sessionId, captured)) {
+    throw new KeptProviderRelayUnreachableError(sessionId)
+  }
+  if (verdict === 'gone') {
+    if (providerRelayRebinding(sessionId)) {
+      throw new KeptProviderRelayEndedError(sessionId)
+    }
+    return null
+  }
+  const kept = verdict === 'kept' ? keptProviderRelay(sessionId) : undefined
+  if (
+    !kept ||
+    kept.info.relayId !== captured.relayId ||
+    keptProviderRelayStart(kept) !== captured.daemon.instance
+  ) {
+    throw new KeptProviderRelayUnreachableError(sessionId)
+  }
+  if (kept.info.exit !== null && !keptProviderRelayAttachable(kept.info, kept.reportsOutputEnded)) {
+    return settleEndedKeptProviderRelayForDelete(sessionId, kept, captured)
   }
   return kept
 }
