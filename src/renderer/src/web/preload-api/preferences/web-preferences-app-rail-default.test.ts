@@ -164,12 +164,14 @@ describe('web app rail default cohort', () => {
 
   it.each([
     ['every write', () => true],
-    ['only the App rail cohort write', (key: string) => key === WEB_APP_RAIL_COHORT_STORAGE_KEY]
+    ['only the App rail cohort write', (key: string) => key === WEB_APP_RAIL_COHORT_STORAGE_KEY],
+    ['only the earlier cohort write', (key: string) => key === WEB_DEFAULTS_COHORT_STORAGE_KEY]
   ])(
     'keeps a fresh browser fresh when %s is denied and a first-run write lands once storage frees up',
     (_, denied) => {
       denyStorageWrites(denied)
       expect(railAndActivity()).toEqual([true, true])
+      expect(getStoredSettings().showMobileButton).toBe(false)
       setItemSpy?.mockRestore()
       setItemSpy = null
       writeJson(UI_STORAGE_KEY, { sidebarWidth: 280 })
