@@ -7,13 +7,20 @@ import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { withOpenedEntry } from './activity-inbox-opened'
-import { THREADS } from '../sidebar/activity-inbox-v1-data-fixture'
+import { INBOX_ENTRIES, THREADS } from '../sidebar/activity-inbox-v1-data-fixture'
+import { botRefKey } from '@/lib/bot-hosts'
+import { buildBotItemEntries, itemEntryKey } from './activity-inbox-bot-item-reads'
+import { botItemMarkKey } from './activity-inbox-bot-item-marks'
+import { botItemEventId } from '../../../../../shared/bots/bot-items'
+
+type BotItemState = 'cleared' | 'newer' | 'oldHost'
 
 // Counting only reads retention flags, so placeholder rows stand in for real ones.
 function fakeEntries(
   count: number,
   gone: boolean,
-  openedOnly: boolean
+  openedOnly: boolean,
+  botItemState?: BotItemState
 ): Pick<ActivityInboxEntry, 'gone' | 'openedOnly'>[] {
   const rows: Pick<ActivityInboxEntry, 'gone' | 'openedOnly'>[] = Array.from(
     { length: count },
@@ -40,6 +47,39 @@ function fakeEntries(
       )
     )
   }
+  if (botItemState) {
+    const source = INBOX_ENTRIES.find((entry) => entry.kind === 'item')
+    if (!source) {
+      throw new Error('Missing bot item fixture')
+    }
+    const { bot } = source
+    const cleared = 4
+    const item = {
+      ...source.item,
+      othersLastEventId: botItemEventId(cleared + (botItemState === 'newer' ? 1 : 0))
+    }
+    const key = botRefKey(bot)
+    rows.push(
+      ...buildBotItemEntries(
+        new Map([
+          [
+            key,
+            {
+              items: [item],
+              open: [item],
+              seen: botItemState === 'oldHost' ? null : 0,
+              landed: true,
+              current: true,
+              source: null
+            }
+          ]
+        ]),
+        new Map([[key, bot]]),
+        { [botItemMarkKey(bot, item)]: { cleared } },
+        itemEntryKey(bot, item)
+      )
+    )
+  }
   return rows
 }
 
@@ -53,6 +93,7 @@ type PreviewState = {
   gone?: boolean
   openedOnly?: boolean
   showCount?: boolean
+  botItemState?: BotItemState
 }
 
 function ActivityHeader({
@@ -62,7 +103,8 @@ function ActivityHeader({
   pending = false,
   gone = false,
   openedOnly = false,
-  showCount = true
+  showCount = true,
+  botItemState
 }: PreviewState & { width: number }) {
   const [countTarget, setCountTarget] = useState<HTMLSpanElement | null>(null)
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
@@ -76,7 +118,7 @@ function ActivityHeader({
       />
       {!showCount ? null : (
         <ActivityInboxHeaderCount
-          rows={fakeEntries(count, gone, openedOnly)}
+          rows={fakeEntries(count, gone, openedOnly, botItemState)}
           target={countTarget}
           pending={pending}
         />
@@ -134,3 +176,7 @@ export const onlyGone = fixtureAt({ count: 0, gone: true })
 export const openedOnly = fixtureAt({ count: 12, openedOnly: true })
 export const onlyOpened = fixtureAt({ count: 0, openedOnly: true })
 export const before = fixtureAt({ count: 12, showCount: false })
+export const clearedOpenItem = fixtureAt({ count: 12, botItemState: 'cleared' })
+export const onlyClearedItem = fixtureAt({ count: 0, botItemState: 'cleared' })
+export const newItemEvent = fixtureAt({ count: 0, botItemState: 'newer' })
+export const olderHostItem = fixtureAt({ count: 0, botItemState: 'oldHost' })
