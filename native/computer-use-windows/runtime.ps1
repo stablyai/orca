@@ -180,6 +180,19 @@ public static class OrcaDesktopWin32 {
         return DwmGetWindowAttribute(hwnd, 14, out cloaked, sizeof(int)) == 0 && cloaked != 0;
     }
 
+    // One batch, so the key is never left held if this process is interrupted.
+    public static bool PressAltKey() {
+        const byte alt = 0x12;
+        const uint keyUp = 0x0002;
+        var inputs = new[] { KeyboardInput(1, alt, 0), KeyboardInput(1, alt, keyUp) };
+        if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT))) == (uint)inputs.Length) {
+            return true;
+        }
+        var release = new[] { KeyboardInput(1, alt, keyUp) };
+        SendInput((uint)release.Length, release, Marshal.SizeOf(typeof(INPUT)));
+        return false;
+    }
+
     [DllImport("user32.dll")]
     public static extern void mouse_event(uint dwFlags, uint dx, uint dy, int dwData, UIntPtr dwExtraInfo);
 
@@ -871,14 +884,21 @@ function Restore-OrcaWindow([IntPtr]$Handle, $RootElement) {
         [void][OrcaDesktopWin32]::ShowWindow($Handle, 9)
     }
     if (Test-OrcaWindowFocused $Handle) { return $null }
-    # Why: Windows often refuses a background process's raise; after one refusal try the UIA route, then one more raise.
+    # Why: Windows refuses a background process's raise until Alt is pressed (LockSetForegroundWindow); try the plain and UIA routes first, which send no key.
     [void][OrcaDesktopWin32]::SetForegroundWindow($Handle)
     if (Wait-OrcaWindowFocused $Handle 250) { return $null }
     Invoke-OrcaWindowPatternActivation $RootElement
     if (Wait-OrcaWindowFocused $Handle 250) { return $null }
-    [void][OrcaDesktopWin32]::SetForegroundWindow($Handle)
-    if (Wait-OrcaWindowFocused $Handle 250) { return $null }
-    "Windows refused to bring it to the front"
+    $front = [OrcaDesktopWin32]::GetForegroundWindow()
+    if (-not [OrcaDesktopWin32]::PressAltKey()) { return "Windows refused to bring it to the front" }
+    # Why: the Alt press is queued, so a raise that outruns it is refused once.
+    foreach ($attempt in 1..2) {
+        [void][OrcaDesktopWin32]::SetForegroundWindow($Handle)
+        if (Wait-OrcaWindowFocused $Handle 250) { return $null }
+    }
+    # Why: that Alt press put a front app with a menu bar into menu mode; a second one takes the same window back out.
+    if ([OrcaDesktopWin32]::GetForegroundWindow() -eq $front) { [void][OrcaDesktopWin32]::PressAltKey() }
+    "Windows refused to bring it to the front, after an Alt press sent to the window in front to allow it"
 }
 
 function Test-OrcaTargetTookForeground([IntPtr]$Before, $Process) {
@@ -906,7 +926,7 @@ function Assert-OrcaKeyboardFocus([IntPtr]$WindowHandle, $Operation, $RestoreFai
     if (Test-OrcaWindowFocused $WindowHandle) { return }
     if ([bool]$Operation.restoreWindow) {
         $reason = if ($null -ne $RestoreFailure) { " ($RestoreFailure)" } else { "" }
-        throw "window_not_focused: keyboard input requires the target window to be focused; restoreWindow was requested but the target window is still not focused$reason, so nothing was sent; ask the user to bring it forward or check desktop permissions"
+        throw "window_not_focused: keyboard input requires the target window to be focused; restoreWindow was requested but the target window is still not focused$reason, so the keys were not sent; ask the user to bring it forward or check desktop permissions"
     }
     $verb = ([string]$Operation.tool) -replace "_", "-"
     $alternative = if ($Operation.tool -in @("type_text", "paste_text")) {
