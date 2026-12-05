@@ -1,22 +1,28 @@
 // A bot chat's row glyphs, the same in the Activity panel and the sidebar; never the bot's picture.
 import { CalendarClock, House, MessageSquare } from 'lucide-react'
+import feishuLogo from '@/assets/connector-brands/feishu.png'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
-import { FeishuIcon } from '../icons/FeishuIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { LinearIcon } from '../icons/LinearIcon'
 import { usageLimitStopTip } from './BotUsageLimitMark'
 import type { BotUsageLimitStop } from './use-bot-usage-limit-stops'
 import { SlackIcon } from '../icons/SlackIcon'
 
+function FeishuBrandIcon({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <img src={feishuLogo} alt="" draggable={false} className={cn(className, 'object-contain')} />
+  )
+}
+
 const ORIGIN_ICONS = {
   home: House,
-  'feishu-local': FeishuIcon,
-  'feishu-group': FeishuIcon,
+  'feishu-local': FeishuBrandIcon,
+  'feishu-group': FeishuBrandIcon,
   slack: SlackIcon,
   linear: LinearIcon,
   github: GitHubIcon,
