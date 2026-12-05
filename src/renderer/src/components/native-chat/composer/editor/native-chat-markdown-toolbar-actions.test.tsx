@@ -37,3 +37,23 @@ it('keeps a picked skill and its path when formatting the line around it', () =>
     { name: 'review', path: '/skills/review/SKILL.md' }
   ])
 })
+
+it('clears the formatting around a bot mention, which is a link in the text', () => {
+  const inputRef = createRef<NativeChatComposerInput>()
+  render(
+    <NativeChatPromptEditor
+      scopeKey="markdown-toolbar-mention"
+      inputRef={inputRef}
+      initialValue="**[Bot: Alice](bot:alice) hello**"
+      disabled={false}
+      placeholder="Message"
+      onChange={noop}
+      onSelect={noop}
+    />
+  )
+  const input = inputRef.current!
+  act(() => input.setSelectionRange(0, input.value.length))
+  act(() => applyMarkdownCommand(input, 'clearFormatting'))
+
+  expect(input.value).toBe('[Bot: Alice](bot:alice) hello')
+})

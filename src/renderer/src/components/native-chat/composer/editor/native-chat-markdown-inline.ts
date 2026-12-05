@@ -17,7 +17,12 @@ function runEnding(text: string, char: string): number {
   for (let i = text.length - 1; i >= 0 && text[i] === char; i--) {
     count++
   }
-  return count
+  let slashes = 0
+  while (text[text.length - count - 1 - slashes] === '\\') {
+    slashes++
+  }
+  // An odd run of backslashes makes the first marker after it literal text.
+  return count > 0 && slashes % 2 === 1 ? count - 1 : count
 }
 
 function runStarting(text: string, char: string): number {

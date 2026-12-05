@@ -1,4 +1,5 @@
 import { renderTableRow } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
+import type { TextRange } from './native-chat-composer-input'
 import { clearInlineEdit } from './native-chat-markdown-clear'
 import { wrapEdit } from './native-chat-markdown-inline'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
@@ -165,7 +166,8 @@ export function markdownFormatEdit(
   text: string,
   selectionStart: number,
   selectionEnd: number,
-  command: MarkdownFormatCommand
+  command: MarkdownFormatCommand,
+  pills: readonly TextRange[] = []
 ): MarkdownFormatEdit {
   const start = Math.min(selectionStart, selectionEnd)
   const end = Math.max(selectionStart, selectionEnd)
@@ -203,6 +205,6 @@ export function markdownFormatEdit(
     case 'tableDelete':
       return tableCommandEdit(text, start, end, command)
     case 'clearFormatting':
-      return clearInlineEdit(text, start, end)
+      return clearInlineEdit(text, start, end, pills)
   }
 }

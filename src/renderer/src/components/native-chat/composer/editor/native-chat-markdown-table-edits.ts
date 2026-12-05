@@ -153,10 +153,11 @@ export function tableEdit(
   const tableLines = lines.slice(table.first, table.first + table.rows.length)
   const blockEnd = blockStart + tableLines.join('\n').length
   if (operation === 'deleteTable') {
-    // A list marker before the header stays; the table's own newline goes with it.
+    // A list marker before the header stays, on its own line; otherwise the newline goes too.
     const { prefix } = table.rows[0]
-    const from = blockStart + (/[^ \t>]/.test(prefix) ? prefix.length : 0)
-    const to = blockEnd + (text[blockEnd] === '\n' ? 1 : 0)
+    const marker = /[^ \t>]/.test(prefix)
+    const from = blockStart + (marker ? prefix.length : 0)
+    const to = blockEnd + (!marker && text[blockEnd] === '\n' ? 1 : 0)
     return { from, to, insert: '', selectionStart: from, selectionEnd: from }
   }
   const local = caretLine - table.first

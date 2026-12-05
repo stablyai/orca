@@ -1,26 +1,42 @@
 import type { Nodes } from 'mdast'
 import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
+import type { TextRange } from './native-chat-composer-input'
 import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefix'
 
 type Change = { from: number; to: number; insert: string }
 
-/** Whether the text reads as itself, with nothing in it taken for formatting. */
-function isPlain(code: string): boolean {
-  return markdownNodes(code).every(
-    (node) =>
-      node.type === 'root' ||
-      node.type === 'paragraph' ||
-      (node.type === 'text' && node.value === code)
-  )
+/** Whether the source shows exactly `literal`, with nothing in it taken for formatting. */
+function rendersAs(source: string, literal: string): boolean {
+  const root = markdownNodes(source)[0]
+  if (root.type !== 'root' || root.children.length !== 1 || root.children[0].type !== 'paragraph') {
+    return false
+  }
+  // A bare address shows as itself though it parses as a link.
+  const shown = root.children[0].children.map((node) => {
+    const text = node.type === 'link' ? node.children[0] : node
+    return text?.type === 'text' ? text.value : null
+  })
+  return !shown.includes(null) && shown.join('') === literal
 }
 
-/** A code span's text without its fence, escaped where it would format once outside it. */
+// A table cell's `\|` is matched first and stays, or the pipe would split the cell.
+const MARKUP = /\\\||[\\*_~`[\]<>#]/g
+const PUNCTUATION = /\\\||[!-/:-@[-`{-~]/g
+
+function escapeMatches(text: string, pattern: RegExp): string {
+  return text.replace(pattern, (match) => (match === '\\|' ? match : `\\${match}`))
+}
+
+/** A code span's text without its fence, escaped only as far as it takes to show the same. */
 function codeText(span: string): string {
   const fence = /^`*/.exec(span)![0].length
   const inner = span.slice(fence, span.length - fence)
   const body = /^ .*[^ ].* $/.test(inner) ? inner.slice(1, -1) : inner
-  // A table cell's `\|` stays as it is, or the pipe would split the cell.
-  return isPlain(body) ? body : body.replace(/\\(?!\|)|[*_~`[\]<>#]/g, '\\$&')
+  const literal = body.replaceAll('\\|', '|')
+  return (
+    [body, escapeMatches(body, MARKUP)].find((source) => rendersAs(source, literal)) ??
+    escapeMatches(body, PUNCTUATION)
+  )
 }
 
 /** What removing one node's inline style takes out of the text. */
@@ -50,13 +66,20 @@ function removals(node: Nodes, text: string): Change[] {
 }
 
 /**
- * Removes the markers of the inline styles wholly inside the selection. Code blocks, escapes and
- * anything else the parser does not read as formatting stay as typed.
+ * Removes the markers of the inline styles wholly inside the selection. Code blocks, escapes,
+ * pills and anything else the parser does not read as formatting stay as they are.
  */
-export function clearInlineEdit(text: string, start: number, end: number): MarkdownFormatEdit {
+export function clearInlineEdit(
+  text: string,
+  start: number,
+  end: number,
+  pills: readonly TextRange[]
+): MarkdownFormatEdit {
   const changes = markdownNodes(text)
     .filter(({ position }) => position!.start.offset! >= start && position!.end.offset! <= end)
     .flatMap((node) => removals(node, text))
+    // A pill's token can read as markdown, as a bot mention's link does.
+    .filter(({ from, to }) => !pills.some((pill) => from < pill.to && to > pill.from))
     .sort((a, b) => a.from - b.from)
   let cleared = ''
   let copied = start

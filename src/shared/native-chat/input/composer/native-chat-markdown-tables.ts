@@ -9,8 +9,9 @@ import {
 
 const DELIMITER_CELL = /^:?-+:?$/
 const OUTER_ROW = /^[ \t]*\|.*\|[ \t]*$/
-// A quote, a heading or a rule ends a table, as a blank line, a list item and a fence do.
-const OTHER_BLOCK = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/
+// A quote, a heading, a rule or HTML ends a table, as a blank line, a list item and a fence do.
+const OTHER_BLOCK =
+  /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$|<(?:[!?]|\/?[a-z][a-z0-9-]*(?:[\s/>]|$)))/i
 
 /** Cell texts of a row, without the outer pipes; a pipe after an odd run of backslashes is text. */
 export function splitTableCells(line: string): string[] {

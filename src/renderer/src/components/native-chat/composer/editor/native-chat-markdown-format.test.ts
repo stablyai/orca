@@ -115,6 +115,18 @@ describe('markdown formatting round trips', () => {
     expect(run('a\n```\nb', 'codeBlock')).toBe('````\na\n```\nb\n````')
   })
 
+  it('keeps escaped stars, a following list item and code that looks like markdown', () => {
+    const italic = markdownFormatEdit('\\*hi*', 2, 4, 'italic')
+    expect(applyEdit('\\*hi*', italic)).toBe('\\**hi**')
+    const list = '- | a |\n  | --- |\n- keep'
+    expect(applyEdit(list, markdownFormatEdit(list, 4, 4, 'tableDelete'))).toBe('- \n- keep')
+    const clear = (text: string) =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, 'clearFormatting'))
+    expect(clear('`---`')).toBe('\\-\\-\\-')
+    expect(clear('`&copy;`')).toBe('\\&copy\\;')
+    expect(clear('see `https://example.com`')).toBe('see https://example.com')
+  })
+
   it('carries a list on from the numbered item above at the same level', () => {
     const below = (text: string) =>
       applyEdit(text, markdownFormatEdit(text, text.length, text.length, 'numberedList'))

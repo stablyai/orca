@@ -27,7 +27,9 @@ export function applyMarkdownCommand(
   input: NativeChatComposerInput | null,
   command: MarkdownFormatCommand
 ): void {
-  applyMarkdownPlan(input, (text, start, end) => markdownFormatEdit(text, start, end, command))
+  applyMarkdownPlan(input, (text, start, end) =>
+    markdownFormatEdit(text, start, end, command, input?.pillRanges?.())
+  )
 }
 
 /** A closing menu or popover hands focus to the message box instead of its toolbar button. */
