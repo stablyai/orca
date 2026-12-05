@@ -30,6 +30,7 @@ import {
   insertPromptMention,
   NativeChatFileReference,
   NativeChatImageReference,
+  pastePromptContent,
   promptLeafText,
   promptText,
   promptTextOffset,
@@ -151,8 +152,7 @@ function NativePromptEditor({
         if (!content) {
           return false
         }
-        const tr = view.state.tr.replaceSelection(new Slice(content.content, 1, 1))
-        view.dispatch(tr.setMeta('uiEvent', 'paste'))
+        pastePromptContent(view, content)
         return true
       },
       transformPasted: addedSlice.transformPasted,
@@ -266,12 +266,9 @@ function NativePromptEditor({
             trackTextPosition: (offset, changed) =>
               textPositions.track(editor.state.doc, offset, changed),
             insertAgentReferences: (references) => insertAgentReferences(editor, references),
-            insertText: (text) => {
-              const content = editor.schema.nodeFromJSON(promptTextContent(text))
-              const tr = editor.state.tr.replaceSelection(new Slice(content.content, 1, 1))
-              // Pastes and dictation come through here; each undoes on its own.
-              editor.view.dispatch(tr.setMeta('uiEvent', 'paste'))
-            },
+            // Pastes and dictation come through here; each undoes on its own.
+            insertText: (text) =>
+              pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text))),
             get value() {
               return promptText(editor.state.doc)
             },
