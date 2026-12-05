@@ -2659,12 +2659,6 @@
         "erase": "erase",
         "closeAccount": "close account",
         "gdpr": "GDPR"
-      },
-      "nativeConfirm": {
-        "confirm": "Delete account",
-        "cancel": "Cancel",
-        "message": "Delete Orca account {{email}}?",
-        "detail": "This permanently deletes your Orca cloud account and signs you out on every device. You can’t undo this."
       }
     },
     "projects": {
