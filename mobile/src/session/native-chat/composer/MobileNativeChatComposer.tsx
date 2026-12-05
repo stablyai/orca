@@ -101,12 +101,11 @@ export function MobileNativeChatComposer({
   onNeedSkills,
   stop = null,
   sendFollowUp = null,
-  fitScreenCorners = false,
-  widthToggle = null,
-  steerHead
+  steerHead,
+  ...corner
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
-  const styles = composerCornerStyles(useThemedStyles(stylesSheet), fitScreenCorners)
+  const styles = composerCornerStyles(useThemedStyles(stylesSheet), corner.fitScreenCorners)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
@@ -369,7 +368,7 @@ export function MobileNativeChatComposer({
                   />
                 )}
               </MobileNativeChatDictationLeading>
-              {widthToggle ? <MobileNativeChatWidthToggle {...widthToggle} /> : null}
+              {corner.widthToggle ? <MobileNativeChatWidthToggle {...corner.widthToggle} /> : null}
               {editSession ? mic : null}
               {editSession ? (
                 <MobileNativeChatEditActions
