@@ -399,7 +399,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       <ChevronDown
         aria-hidden="true"
         className={cn(
-          'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
+          'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none @max-[12.5rem]/workspace-card:hidden',
           compactRootListExpanded
             ? 'opacity-100'
             : 'opacity-0 -rotate-90 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'

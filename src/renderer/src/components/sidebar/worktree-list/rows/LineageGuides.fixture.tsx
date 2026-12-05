@@ -80,7 +80,7 @@ const rows: WorktreeItemRow[] = TREE.map(({ seed, depth }, index) => {
   }
 })
 
-function setup(newCardStyle: boolean) {
+function setup(newCardStyle: boolean, worktreeCardSingleLine = false) {
   return () => {
     seedWorkspaces(
       TREE.map(({ seed }) => seed),
@@ -89,7 +89,8 @@ function setup(newCardStyle: boolean) {
     useAppStore.setState({
       settings: {
         ...getDefaultSettings('/home/fixture'),
-        experimentalNewWorktreeCardStyle: newCardStyle
+        experimentalNewWorktreeCardStyle: newCardStyle,
+        worktreeCardSingleLine
       },
       worktreeCardProperties: ['status', 'branch', 'inline-agents']
     })
@@ -101,6 +102,10 @@ export const newCardStyle = defineFixture({
   setup: setup(true),
   render: () => <LineageGuidesFixturePreview rows={rows} newCardStyle />
 })
+
+export const singleLineCards = defineFixture({ ...newCardStyle, setup: setup(true, true) })
+
+export const singleLineCardsNarrow = defineFixture({ ...singleLineCards, width: 210 })
 
 export const legacyCardStyle = defineFixture({
   width: 300,

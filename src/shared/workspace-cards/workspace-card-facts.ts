@@ -107,6 +107,8 @@ export type WorkspaceCardFacts = {
     show: WorkspaceCardShowOptions
     /** Card display's "Details row": the new style draws its row under the name only when on. */
     detailsRow: boolean
+    /** Card display's "Single-line cards": a v2 card draws line 2 in its title row. */
+    singleLine?: boolean
     agentRows: 'full' | 'compact'
   }
   env: { projectGroups: boolean }

@@ -60,6 +60,7 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   children: React.ReactElement
   branchName?: string
   workspaceTitle?: string
+  hostName?: string
   identityOrder?: 'workspace-first' | 'branch-first'
   workspaceTitleRenameDisabled?: boolean
   /** Its own section under the identity; shown in whichever card the row has. */

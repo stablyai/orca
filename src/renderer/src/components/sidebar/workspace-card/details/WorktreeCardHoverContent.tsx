@@ -64,6 +64,7 @@ export function WorktreeCardHoverContent({
   workspaceTitleRenameDisabled = false,
   autoNameFailure,
   detailsAfter,
+  hostName,
   onRenameWorkspaceTitle,
   onWorkspaceTitleEditingChange,
   onEditIssue,
@@ -120,6 +121,7 @@ export function WorktreeCardHoverContent({
             <WorktreeCardHoverIdentityHeader
               branchName={branchName}
               workspaceTitle={workspaceTitle}
+              hostName={hostName}
               identityOrder={identityOrder}
               workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
               onRenameWorkspaceTitle={onRenameWorkspaceTitle}

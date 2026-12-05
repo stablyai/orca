@@ -1,6 +1,9 @@
 import React from 'react'
 import { useAppStore } from '@/store'
-import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
+import {
+  selectDrawsSingleLineWorktreeCards,
+  selectDrawsWorktreeCardV2
+} from '@/store/appearance/worktree-card-style'
 import { createLineageToggleHandlerCache } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import { buildLineageRowProjection } from '../listing/lineage-row-projection'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
@@ -50,6 +53,7 @@ export function LineageGuidesFixturePreview({
 }): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   const v2 = useAppStore(selectDrawsWorktreeCardV2) && newCardStyle
+  const singleLine = useAppStore(selectDrawsSingleLineWorktreeCards) && newCardStyle
   const ctx: WorktreeItemRowContext = {
     ...rowContext,
     settings,
@@ -63,7 +67,8 @@ export function LineageGuidesFixturePreview({
     newCardStyle,
     newCardStyle && !v2,
     {
-      v2
+      v2,
+      singleLine
     }
   )
   return (

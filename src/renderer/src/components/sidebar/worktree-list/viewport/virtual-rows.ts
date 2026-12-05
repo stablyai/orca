@@ -11,6 +11,8 @@ const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
 const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 56
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
+// Why: a 20px title line, py-1 and the card border; the row gap is the projection's.
+export const SINGLE_LINE_CARD_HEIGHT = 30
 
 export function shouldUseHeaderTopSpacing(args: {
   rows: readonly RenderRow[]

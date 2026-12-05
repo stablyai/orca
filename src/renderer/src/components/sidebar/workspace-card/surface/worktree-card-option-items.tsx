@@ -69,7 +69,8 @@ export function WorktreeCardDisplayMenuItem({
   const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
   const identityScope = useAppStore(selectWorktreeCardIdentityScope)
   const toggleProperty = useToggleCardProperty()
-  const isV1Card = useAppStore((s) => selectDrawnWorktreeCardStyle(s) === 'v1')
+  const cardStyle = useAppStore(selectDrawnWorktreeCardStyle)
+  const isV1Card = cardStyle === 'v1'
   // Why: v1 draws the PR in its status lane, so the PR/MR row would toggle nothing visible there.
   const options = useMemo(
     () =>
@@ -77,6 +78,7 @@ export function WorktreeCardDisplayMenuItem({
     [identityScope, isV1Card]
   )
   const detailsRow = useAppStore((s) => s.settings?.worktreeCardDetailsRow !== false)
+  const singleLine = useAppStore((s) => s.settings?.worktreeCardSingleLine === true)
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -103,6 +105,22 @@ export function WorktreeCardDisplayMenuItem({
               onSelect={(e) => e.preventDefault()}
             >
               {t('sidebar.cardSlot.detailsRow', 'Details row')}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        {cardStyle === 'v2' ? (
+          <>
+            <DropdownMenuCheckboxItem
+              checked={singleLine}
+              onCheckedChange={(checked) =>
+                void getAppStoreState().updateSettings({
+                  worktreeCardSingleLine: checked === true
+                })
+              }
+              onSelect={(e) => e.preventDefault()}
+            >
+              {t('sidebar.cardDisplay.singleLine', 'Single-line cards')}
             </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
           </>

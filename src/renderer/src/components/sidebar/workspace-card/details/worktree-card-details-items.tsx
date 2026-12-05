@@ -154,12 +154,14 @@ export function WorktreeCardIdentityHover({
   card,
   branchName,
   workspaceTitle,
+  hostName,
   closed = false,
   children
 }: {
   card: WorktreeCardController
   branchName: string | undefined
   workspaceTitle: string | undefined
+  hostName: string | undefined
   /** Drops open requests, e.g. while the title is being renamed, without unmounting the title. */
   closed?: boolean
   children: React.ReactElement<React.RefAttributes<HTMLElement>>
@@ -184,6 +186,7 @@ export function WorktreeCardIdentityHover({
       autoNameFailure={card.autoNameFailure}
       branchName={branchName}
       workspaceTitle={workspaceTitle}
+      hostName={hostName}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
       detailsAfter={
         card.compactLine || workspacePorts.length > 0 ? (

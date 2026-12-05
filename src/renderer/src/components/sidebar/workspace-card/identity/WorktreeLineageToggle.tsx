@@ -31,6 +31,7 @@ export function WorktreeLineageToggle({
   label,
   count,
   inline = false,
+  compact = false,
   card,
   hasHoverDetails = false,
   onToggle
@@ -41,6 +42,8 @@ export function WorktreeLineageToggle({
   label: string
   count: number
   inline?: boolean
+  /** Count only: child statuses move to the native tooltip and description. */
+  compact?: boolean
   card?: IdentityBadgeProps['card']
   hasHoverDetails?: boolean
   onToggle?: MouseEventHandler<HTMLButtonElement>
@@ -81,6 +84,7 @@ export function WorktreeLineageToggle({
       data-worktree-card-identity-indicator={inline ? '' : undefined}
       className="relative z-10 h-auto min-h-4 max-w-full"
       aria-label={ariaLabel}
+      title={compact && description ? description : undefined}
       aria-describedby={description ? descriptionId : undefined}
       aria-expanded={!collapsed}
       onPointerDown={inline ? handlePointerDown : undefined}
@@ -93,7 +97,7 @@ export function WorktreeLineageToggle({
     >
       <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 py-px">
         <span className="inline-flex shrink-0 items-center gap-1">
-          <Workflow className="size-2.5" />
+          <Workflow className={cn('size-2.5', compact && '@max-[12.5rem]/workspace-card:hidden')} />
           {inline ? (
             <span className="tabular-nums">{count}</span>
           ) : (
@@ -110,7 +114,7 @@ export function WorktreeLineageToggle({
           )}
         </span>
         <span className="inline-flex min-w-0 max-w-full items-center gap-0.5">
-          {summary.length > 0 && (!inline || collapsed) ? (
+          {summary.length > 0 && !compact && (!inline || collapsed) ? (
             <span
               className={cn(
                 'inline-flex min-w-0 flex-wrap items-center gap-0.5 border-l pl-1',

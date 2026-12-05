@@ -111,6 +111,7 @@ export class RuntimeClientSettingsController {
       experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
       worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
+      worktreeCardSingleLine: settings.worktreeCardSingleLine === true,
       compactWorktreeCards: settings.compactWorktreeCards === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
       minimaxUsageModels: settings.minimaxUsageModels ?? 'general',

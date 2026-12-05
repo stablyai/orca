@@ -145,6 +145,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
       experimentalNewWorktreeCardStyle: z.boolean().optional(),
       experimentalWorktreeCardV2: z.boolean().optional(),
       worktreeCardDetailsRow: z.boolean().optional(),
+      worktreeCardSingleLine: z.boolean().optional(),
       /** The host-side switch for bots, so a headless server can turn them on. */
       botsEnabled: z.boolean().optional(),
       agentStatusHooksEnabled: z.boolean().optional(),

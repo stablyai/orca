@@ -79,7 +79,11 @@ function CardTitle({
       disabled={card.isDeleting || affiliateListMode}
       showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
       dimReadTitle={props.dimWhenRead === true && !card.isActiveSurface}
-      className="text-[13px] leading-5"
+      className={cn(
+        'text-[13px] leading-5',
+        // The title takes its full width before the branch gets any, and keeps some beside badges.
+        card.singleLineV2 && !card.titleRenaming && 'max-w-max grow-[999] basis-14'
+      )}
       editingClassName="flex-1"
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
@@ -112,9 +116,38 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
   )
 }
 
-function CardHostBadge({ card, label }: { card: Card; label: string }): React.JSX.Element {
+function CardHostBadge({
+  card,
+  label,
+  inline
+}: {
+  card: Card
+  label: string
+  /** On the title row: 'fill' takes all the width the title leaves, 'fit' shares it with the branch. */
+  inline?: 'fill' | 'fit'
+}): React.JSX.Element {
   const wslDistro = useWslHostDistro(getWorktreeExecutionHostId(card.worktree, card.repo))
-  return wslDistro ? <WslHostMark distro={wslDistro} /> : <WorktreeHostContextBadge label={label} />
+  if (wslDistro) {
+    const mark = <WslHostMark distro={wslDistro} />
+    return inline === 'fill' ? <span className="ml-auto inline-flex shrink-0">{mark}</span> : mark
+  }
+  if (!inline) {
+    return <WorktreeHostContextBadge label={label} />
+  }
+  return (
+    // The badge wraps below the zero-width item, out of view, rather than shrink to a sliver.
+    <span
+      className={cn(
+        'flex h-4 min-w-0 grow-[50] basis-0 flex-wrap justify-end overflow-hidden',
+        inline === 'fit' && 'max-w-max'
+      )}
+    >
+      <span className="h-4 w-0" />
+      <span className="flex h-4 min-w-0 max-w-max grow basis-12">
+        <WorktreeHostContextBadge label={label} className="shrink" />
+      </span>
+    </span>
+  )
 }
 
 function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
@@ -204,7 +237,9 @@ export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <CardTitle props={props} card={card} />
   )),
-  TitleStatus: part([], () => <WorktreeCardTitleStatus />),
+  TitleStatus: part(['crowded'], (props) => (
+    <WorktreeCardTitleStatus crowded={props.crowded === true} />
+  )),
   TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
@@ -262,13 +297,28 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
-  HostBadge: part(['label'], (props, _children, card) => (
-    <CardHostBadge card={card} label={typeof props.label === 'string' ? props.label : ''} />
+  HostBadge: part(['label', 'inline'], (props, _children, card) => (
+    <CardHostBadge
+      card={card}
+      label={typeof props.label === 'string' ? props.label : ''}
+      inline={props.inline === 'fill' || props.inline === 'fit' ? props.inline : undefined}
+    />
   )),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
-  IdentityLabel: part(['tooltip'], (props, _children, card) =>
-    card.identityDisplay ? sidebarLabel(card.identityDisplay, props.tooltip) : null
-  ),
+  IdentityLabel: part(['tooltip', 'inline'], (props, _children, card) => {
+    if (!card.identityDisplay) {
+      return null
+    }
+    const label = sidebarLabel(card.identityDisplay, props.tooltip)
+    return props.inline === true ? (
+      // On the title row it takes leftover width, and hides rather than show a letter or two.
+      <span className="@container/inline-identity flex min-w-0 flex-1 items-center">
+        <span className="flex min-w-0 @max-[2.5rem]/inline-identity:hidden">{label}</span>
+      </span>
+    ) : (
+      label
+    )
+  }),
   FolderPath: part([], (_props, _children, { worktree }) => (
     <WorktreeCardFolderPath path={worktree.path} />
   )),
@@ -281,8 +331,10 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
-  ConflictBadge: part([], (_props, _children, { conflictOperation }) =>
-    conflictOperation ? <WorktreeCardConflictBadge operation={conflictOperation} /> : null
+  ConflictBadge: part(['compact'], (props, _children, { conflictOperation }) =>
+    conflictOperation ? (
+      <WorktreeCardConflictBadge operation={conflictOperation} compact={props.compact === true} />
+    ) : null
   ),
   CacheTimer: part([], (_props, _children, { cacheStartedAt, cacheTtlMs }) =>
     cacheStartedAt != null ? <CacheTimer startedAt={cacheStartedAt} ttlMs={cacheTtlMs} /> : null

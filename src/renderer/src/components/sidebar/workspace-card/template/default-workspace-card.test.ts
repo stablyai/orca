@@ -122,4 +122,65 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  // Folding line 2 into the title row must not drop any of what it drew, nor change two-line Minimal.
+  it('keeps every Minimal card part when its cards are single-line', () => {
+    const draw = (singleLine: boolean | undefined, title = 'Fix math') => {
+      const { content, frame } = compiled.render(
+        {
+          ws: { title, name: title, branch: 'fix/math', identity: 'fix/math' },
+          options: {
+            style: 'v2',
+            show: { ...allShown, host: true, inlineAgents: true },
+            detailsRow: true,
+            agentRows: 'compact',
+            ...(singleLine === undefined ? {} : { singleLine })
+          },
+          git: { conflictOperation: 'cherry-pick', cacheTimerActive: true },
+          agents: { count: 2 },
+          lineage: { toggleable: true },
+          links: { count: 1, nonReviewCount: 0, hasReview: true },
+          ports: { count: 1 },
+          place: {},
+          host: { kind: 'ssh', contextLabel: 'lab' }
+        },
+        null
+      )
+      const parts = flatten(content)
+      const inMetaRow = ({ ancestors }: (typeof parts)[number]) =>
+        ancestors.some((node) => node.props.marker === 'meta-row')
+      const names = (drawn: typeof parts) =>
+        drawn
+          .map(({ node }) => node.el)
+          .filter((el) => !['Row', 'Stack', 'DetailsHover'].includes(el))
+          .sort()
+      return {
+        singleLine: frame.singleLine,
+        titleRow: names(parts.filter((part) => !inMetaRow(part))),
+        metaRow: names(parts.filter(inMetaRow))
+      }
+    }
+    const line2 = [
+      'AgentMarkStack',
+      'CacheTimer',
+      'ChildToggle',
+      'ConflictBadge',
+      'HostBadge',
+      'IdentityLabel',
+      'Indicators',
+      'TitlePrSlot'
+    ]
+    const line1 = ['Agents', 'NotificationsMuted', 'SshControl', 'Title', 'TitleStatus']
+    const twoLine = { singleLine: false, titleRow: line1, metaRow: line2 }
+    expect(draw(undefined)).toEqual(twoLine)
+    expect(draw(false)).toEqual(twoLine)
+    expect(draw(true)).toEqual({
+      singleLine: true,
+      titleRow: [...line1, ...line2].sort(),
+      metaRow: []
+    })
+    // A branch that repeats the title is dropped from the single line only.
+    expect(draw(true, ' Fix/Math ').titleRow).not.toContain('IdentityLabel')
+    expect(draw(false, ' Fix/Math ')).toEqual(twoLine)
+  })
 })

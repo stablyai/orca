@@ -4,6 +4,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { SlotException } from '../slots/worktree-card-slot-signal'
 import {
   WorktreeCardSlot,
@@ -31,7 +32,12 @@ function LiveTitleTime({
 }
 
 /** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time. */
-export function WorktreeCardTitleStatus(): React.JSX.Element | null {
+export function WorktreeCardTitleStatus({
+  crowded = false
+}: {
+  /** The card also draws a child toggle on this line. */
+  crowded?: boolean
+}): React.JSX.Element | null {
   const status = useWorktreeCardTitleStatus()
   const t = useTranslate()
   if (!status) {
@@ -94,12 +100,17 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
             <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
           ) : (
             <>
-              {ownPill?.kind === 'needs' ? <WorktreeCardStatusPill signal={ownPill} /> : null}
+              {ownPill?.kind === 'needs' ? (
+                <WorktreeCardStatusPill signal={ownPill} crowded={crowded} />
+              ) : null}
               <WorktreeCardTitlePills
                 exceptions={status.exceptions}
                 resolveTargets={status.resolveTargets}
+                crowded={crowded}
               />
-              {ownPill?.kind === 'failed' ? <WorktreeCardStatusPill signal={ownPill} /> : null}
+              {ownPill?.kind === 'failed' ? (
+                <WorktreeCardStatusPill signal={ownPill} crowded={crowded} />
+              ) : null}
               {!hasLoudPill && status.liveWork === null && status.sleeping ? (
                 <span
                   role="img"
@@ -136,7 +147,16 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
           )}
         </span>
       ) : !status.offline || (status.showStatus && status.vmState) ? (
-        <LiveTitleTime exceptions={status.exceptions} at={status.at} />
+        <span
+          className={cn(
+            'contents',
+            hasLoudPill
+              ? '@max-[15rem]/workspace-card:hidden'
+              : crowded && '@max-[12.5rem]/workspace-card:hidden'
+          )}
+        >
+          <LiveTitleTime exceptions={status.exceptions} at={status.at} />
+        </span>
       ) : null}
     </>
   )

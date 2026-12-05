@@ -150,6 +150,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
             ? 'compact'
             : 'classic',
       show: showOptions(card.cardProps),
+      singleLine: card.singleLineV2,
       detailsRow: card.newCardStyleV2 ? true : card.settings?.worktreeCardDetailsRow !== false,
       agentRows: card.agentActivityDisplayMode === 'compact' ? 'compact' : 'full'
     },
