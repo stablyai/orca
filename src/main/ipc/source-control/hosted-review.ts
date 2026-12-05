@@ -162,7 +162,8 @@ export function registerHostedReviewHandlers(
       { wake: args.wakeWslDistro === true, wslDistro: localGitOptions.wslDistro }
     )
     const review = read.review
-    if (review?.provider === 'github' && !stats.hasCountedPR(review.url)) {
+    // An empty URL can't be deduped, so every poll would count it again.
+    if (review?.url && !stats.hasCountedPR(review.url)) {
       stats.record({
         type: 'pr_created',
         at: Date.now(),
