@@ -1,5 +1,6 @@
 // Composio's events on the desktop that hosts webhooks: the events hook's router, the Reconnect card
 // for an expired sign-in, and the upkeep pass.
+import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { composioCallRouter, ComposioUpkeep } from '../../../composio/composio-upkeep'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -46,6 +47,8 @@ async function postReconnectCard(
   const user = await bots.withKey((api) => composioUserOfAccount(api, accountId))
   const bot = runtime.bots.list().find((entry) => composioUserOfBot(entry.id) === user)
   if (bot) {
+    // Its card goes to the setup's Home, read from its file before this asks.
+    await composioSetupHomes().load()
     setup.signInExpired(bot.id, { slug: app, name: composioAppName(app) })
   }
   noticed.add(accountId)

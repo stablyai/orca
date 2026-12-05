@@ -50,6 +50,8 @@ export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 
 export type MobileNativeChatSendIntent = {
   alternate?: true
   goal?: true
+  /** Words as typed, never read as a command (an approval's reply). */
+  message?: true
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */
   usageLimitContinuationOfTurnItemId?: string
   /** A structured send's journal id, minted by the caller so it can be saved before the send leaves. */

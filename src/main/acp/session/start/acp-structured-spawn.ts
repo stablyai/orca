@@ -4,7 +4,7 @@ import type { AcpLoadHistory } from '../../history/acp-history-replay'
 import { asReattachHistory } from '../../history/acp-reattach-history'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { acpClientInfo } from '../../launch/acp-client-info'
-import { withAcpSpawnWindow } from '../../launch/acp-launch-gate'
+import { acpSpawnWindowKey, withAcpSpawnWindow } from '../../launch/acp-launch-gate'
 import {
   acpLaunchConnect,
   connectAcpWithSpawnAdmission,
@@ -78,9 +78,11 @@ export async function spawnAcpStructuredConnection(input: {
 }> {
   const { deps, acquire, run, launch, sessionId, now, closedBeforeSpawn, slot, whenLane } = input
   const { spec } = launch
+  const accountHome =
+    launch.accountHome ?? launch.launchedAccountHome ?? acquire.launch?.accountHome
   return withAcpSpawnWindow(
     spec.launchGate,
-    launch.accountHome ?? launch.launchedAccountHome ?? acquire.launch?.accountHome,
+    accountHome,
     acquire.signal,
     () => {
       void launch.release?.().catch(() => undefined)
@@ -172,27 +174,56 @@ export async function spawnAcpStructuredConnection(input: {
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
             // The last wait before the spawn.
-            const spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
+            let spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
             let opened: AcpStructuredConnection
             if (input.sharedServers && !relayed) {
-              const accountKey = sharedLaunchAccountKey(spawning)
-              const readDirectLoginRevision =
-                accountKey === '' ? spawning.spec.launchAccount?.directLoginRevision : undefined
+              let accountKey = sharedLaunchAccountKey(spawning)
+              const directLoginRevision = spawning.spec.launchAccount?.directLoginRevision
               const authSignature = spawning.antigravityChatAuth
                 ? JSON.stringify(spawning.antigravityChatAuth)
                 : undefined
               const stripArgs =
                 typeof spec.sharedServer === 'object' ? spec.sharedServer.stripArgs : undefined
+              let pendingRefresh: Promise<unknown> | null = null
+              const refreshTracker = {
+                set: (run: Promise<unknown> | null) => {
+                  pendingRefresh = run
+                },
+                get: () => pendingRefresh
+              }
               try {
                 opened = await input.sharedServers.open({
                   launch: { ...processLaunch, cwd },
+                  sessionId,
+                  credentialStoreKey: acpSpawnWindowKey(accountHome),
                   prefixArgs: spawning.prefixArgs,
                   stripArgs,
                   options: connectionOptions,
                   version: spawning.version,
                   accountKey,
+                  refreshAccountKey: async () => {
+                    const run = currentAcpLaunchAccount(spawning, closedBeforeSpawn, {
+                      force: true
+                    }).then((next) => {
+                      spawning = next
+                      accountKey = sharedLaunchAccountKey(next)
+                      return accountKey
+                    })
+                    refreshTracker.set(run)
+                    try {
+                      return await run
+                    } finally {
+                      if (refreshTracker.get() === run) {
+                        refreshTracker.set(null)
+                      }
+                    }
+                  },
                   authSignature,
-                  ...(readDirectLoginRevision ? { loginRevision: readDirectLoginRevision } : {}),
+                  ...(directLoginRevision
+                    ? {
+                        loginRevision: () => (accountKey === '' ? directLoginRevision() : undefined)
+                      }
+                    : {}),
                   sharedToolProvider: spec.sharedToolProcess ? spec.agent : undefined,
                   privateTempDirectory: spec.privateTempDirectory,
                   agent: spec.agent,
@@ -207,10 +238,14 @@ export async function spawnAcpStructuredConnection(input: {
                   onServerSpawned: (server) =>
                     spec.launchAccount?.spawned?.(server, {
                       sessionId,
-                      ...(accountKey === undefined ? {} : { key: accountKey })
+                      ...(server.spec.accountKey === undefined
+                        ? {}
+                        : { key: server.spec.accountKey })
                     })
                 })
               } catch (error) {
+                // Keep the spawn window held until an aborted mid-open credential preparation settles.
+                await refreshTracker.get()?.catch(() => undefined)
                 await spawning.release?.().catch(() => undefined)
                 throw error
               }
@@ -227,7 +262,17 @@ export async function spawnAcpStructuredConnection(input: {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
             }
             // From here, cancellation closes this connection even before exit is proven.
-            input.track(opened, spawning, handoff())
+            try {
+              input.track(opened, spawning, handoff())
+            } catch (error) {
+              const closed = await opened.close().catch(() => false)
+              if (closed || opened.sharedHasLiveSiblings) {
+                releaseWindow()
+              } else {
+                opened.onExit(releaseWindow)
+              }
+              throw error
+            }
             return opened
           })
         )

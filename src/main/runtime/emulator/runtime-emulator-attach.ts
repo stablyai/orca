@@ -53,14 +53,26 @@ export class RuntimeEmulatorAttach {
   constructor(
     private readonly host: RuntimeEmulatorCommandHost,
     private readonly requireBridge: () => EmulatorBridge,
+    /** `openTab: false` publishes the session to a pane the window already shows, opening and
+     *  focusing nothing. */
     private readonly notify: (
       worktreeId: string,
       info: EmulatorSessionInfo,
-      focus?: boolean
+      focus?: boolean,
+      openTab?: boolean
     ) => void
   ) {}
 
-  async attach(params: RuntimeEmulatorAttachParams): Promise<Result> {
+  /** `showsHostWindow: false`: a caller whose pane is on another person's computer; the host's
+   *  window opens and focuses nothing for it, though a pane it already shows still gets the session. */
+  async attach(
+    params: RuntimeEmulatorAttachParams,
+    { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
+  ): Promise<Result> {
+    const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
+      showsHostWindow
+        ? this.notify(worktreeId, info, focus)
+        : this.notify(worktreeId, info, false, false)
     const settings = this.host.getSettings()
     assertEmulatorEnabled(settings)
     const ofBackend = (item: { backend?: EmulatorBackendKind }) =>
@@ -114,7 +126,7 @@ export class RuntimeEmulatorAttach {
         const active = await bridge.getReusableActiveForWorktree(worktreeId)
         assertCurrent()
         if (active) {
-          this.notify(worktreeId, active, params.focus)
+          notify(worktreeId, active, params.focus)
           return { attached: true, info: active }
         }
       }
@@ -182,7 +194,7 @@ export class RuntimeEmulatorAttach {
         assertCurrent()
         if (reusable) {
           remember()
-          this.notify(worktreeId, reusable, params.focus)
+          notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable }
         }
         // An agent may have attached another backend since the check above; never switch it away.
@@ -219,7 +231,7 @@ export class RuntimeEmulatorAttach {
       assertCurrent()
       remember()
       if (worktreeId) {
-        this.notify(worktreeId, info, params.focus)
+        notify(worktreeId, info, params.focus)
       }
       return { attached: true, info }
     } finally {

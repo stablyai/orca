@@ -58,6 +58,7 @@ export class DesktopRelayService {
     this.revokeOutbox = options.runtimeRpc.getRelayRevokeOutbox()
     this.demandLedger = new RelayDemandLedger({
       deviceRegistry: options.runtimeRpc.getDeviceRegistry()!,
+      botShareDevices: () => options.runtimeRpc.getBotShareDevices()?.list() ?? [],
       revokeOutbox: this.revokeOutbox,
       relayHostId: deriveRelayHostId(keypair.publicKey)
     })
@@ -210,11 +211,11 @@ export class DesktopRelayService {
       }
       const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       if (
-        !this.runtimeRpc.setMobileRelayBinding(relayDeviceId, {
+        !(await this.runtimeRpc.setRelayDeviceBinding(relayDeviceId, {
           relayHostId: broker.hostId,
           relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey
-        })
+        }))
       ) {
         throw new Error('mobile_device_not_found')
       }
@@ -226,11 +227,8 @@ export class DesktopRelayService {
   // Migrated mobile device-key rows inherit their parent token row's existing Relay credential family.
   private resolveRelayBindingDeviceId(deviceId: string): string {
     const registry = this.runtimeRpc.getDeviceRegistry()
-    const device = registry?.getDevice(deviceId)
-    if (device?.forkedFrom && registry?.getDevice(device.forkedFrom)?.relayBinding) {
-      return device.forkedFrom
-    }
-    return deviceId
+    const parent = registry?.getDevice(deviceId)?.forkedFrom
+    return parent && registry?.getDevice(parent)?.relayBinding ? parent : deviceId
   }
 
   demandStateChanged(): void {
@@ -257,7 +255,7 @@ export class DesktopRelayService {
   }
 
   private requireMobileDevice(deviceId: string): void {
-    if (this.runtimeRpc.getDeviceRegistry()?.getDevice(deviceId)?.scope !== 'mobile') {
+    if (!this.runtimeRpc.isRelayClientDevice(deviceId)) {
       throw new Error('mobile_device_not_found')
     }
   }

@@ -43,6 +43,9 @@ export function formatMobileNativeChatActiveTurnLabel(
   if (label.source === 'waiting') {
     return t('chat.turnStatus.waitingFor', 'Waiting for {{agent}}…', { agent: label.agentName })
   }
+  if (label.source === 'compacting') {
+    return t('chat.turnStatus.compacting', 'Compacting context…')
+  }
   return label.source === 'activity' ? label.text : nativeChatTurnStatusCopy(t)[label.key]
 }
 

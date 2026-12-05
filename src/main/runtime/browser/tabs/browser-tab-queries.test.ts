@@ -61,6 +61,7 @@ function server() {
     readBrowserTabBar: () => [],
     markHeadlessBrowserSessionTabActive: async () => {},
     notifyHeadlessBrowserSessionTabsChanged: () => {},
+    notifyBrowserPageList: () => {},
     readBrowserPageAnnotations: () => [],
     serveBrowserTabs
   }

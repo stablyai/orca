@@ -51,6 +51,12 @@ export function track(
       attached.delete(chatKey)
     }
   })
+  // A daemon stream drop after quit began hands the agent off before eviction runs.
+  child.once(RELAYED_CHILD_HANDED_OFF, () => {
+    if (quitting) {
+      handedOffAtQuit.add(chatKey)
+    }
+  })
   if (providerRelayAgentShared(markers.agent)) {
     noteSharedProviderRelayAttached(child.relayId, true)
     const letGo = () => noteSharedProviderRelayAttached(child.relayId, false)

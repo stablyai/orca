@@ -26,7 +26,8 @@ export function createSessionOutputPipeline(
     historySeedAfterContent: opts.historySeedAfterContent,
     windowsPty: windowsPtyForOwnerBackend(opts.ownerBackend, release()),
     getTerminalOwner: () => barrier?.getOwner(),
-    canSuspend
+    canSuspend,
+    ...(opts.handoverOutput ? { handoverState: opts.handoverOutput } : {})
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
@@ -40,6 +41,9 @@ export function createSessionOutputPipeline(
     ...(opts.ownerBackend ? { ownerBackend: opts.ownerBackend } : {}),
     readForegroundGroup: subprocess.readForegroundGroup,
     write: (data) => subprocess.write(data),
+    ...(subprocess.fencedWrite
+      ? { fencedWrite: (fgPgid: number, data: string) => subprocess.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: (emission) => recoveryBarrier.accept(emission)
   })
   return { output, recoveryBarrier, startupIngress }
