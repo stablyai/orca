@@ -19,6 +19,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
   defineMethod({
     name: 'window.list',
     permission: 'desktop-control',
+    share: 'not-shared',
     params: null,
     handler: async (_params, ctx) => {
       assertLocalCaller(ctx)
@@ -28,6 +29,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
   defineMethod({
     name: 'window.destinations',
     permission: 'desktop-control',
+    share: 'not-shared',
     params: WindowDestinationsParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
@@ -37,6 +39,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
   defineMethod({
     name: 'window.claim',
     permission: 'desktop-control',
+    share: 'not-shared',
     params: WindowClaimParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
@@ -78,6 +81,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
   defineMethod({
     name: 'window.release',
     permission: 'desktop-control',
+    share: 'not-shared',
     params: WindowReleaseParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
@@ -92,6 +96,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
   defineMethod({
     name: 'window.focus',
     permission: 'desktop-control',
+    share: 'not-shared',
     params: WindowFocusParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)

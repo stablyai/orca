@@ -68,18 +68,14 @@ test('a managed pane keeps its scrollback and a running TUI across reconnects', 
     expect(fresh).not.toBe(first)
     await expectTerminalAnswers(page, fresh)
     expect(await readPairedPaneContent(page, fresh)).not.toContain(marker)
+    const freshTab = page.locator(`[data-testid="sortable-tab"][data-tab-id="${fresh}"]`).first()
+    // Display-only shell titles live in the keyed title layer rendered on the tab strip, not tabsByWorktree.
     await expect
-      .poll(
-        () =>
-          page.evaluate(
-            ({ worktreeId, tabId }) =>
-              window.__store?.getState().tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
-                ?.title ?? null,
-            { worktreeId: seeded.worktreeId, tabId: fresh }
-          ),
-        { timeout: 60_000, message: 'the new tab kept its placeholder title' }
-      )
-      .not.toMatch(/^Terminal \d+$/)
+      .poll(async () => (await freshTab.getAttribute('data-tab-title'))?.trim() ?? '', {
+        timeout: 60_000,
+        message: 'the new tab kept its placeholder title'
+      })
+      .toMatch(/^(?!Terminal \d+$).+/)
     await reconnect(page, seeded.targetId)
     expect(await terminalTabIds(page, seeded.worktreeId)).toEqual(
       expect.arrayContaining([first, fresh])

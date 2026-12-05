@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "{{device}} で開く",
-      "openOn": "別のコンピュータで開く",
+      "openOnNamed": "{{device}} で表示中",
+      "openOn": "別のコンピュータで表示中",
       "offlineNamed": "{{device}} はオフラインです",
       "offline": "このページを表示しているコンピュータはオフラインです"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "カメラを使用する",
         "microphone": "マイクを使用する",
-        "location": "位置情報を取得する",
+        "location": "コンピュータの位置情報を取得する",
         "notifications": "通知を表示する",
         "clipboard": "クリップボードにコピーされたテキストと画像を読み取る",
-        "midi": "MIDI デバイスを使用する",
-        "windowManagement": "すべてのディスプレイ上のウィンドウを管理する",
-        "idleDetection": "このデバイスを操作中かどうかを検出する",
-        "localNetwork": "このデバイス上のアプリとローカルネットワーク上のデバイスにアクセスする"
+        "midi": "接続されている MIDI デバイスを使用する",
+        "windowManagement": "接続されているすべてのディスプレイのウィンドウを管理する",
+        "idleDetection": "コンピュータが実際に使われているかを検知する",
+        "localNetwork": "コンピュータ上のアプリやローカルネットワーク上の機器にアクセスする"
       },
-      "fileTitle": "このファイルが次の許可を求めています",
-      "permissionTitle": "{{site}} が次の許可を求めています",
+      "fileTitle": "ホストコンピュータ上では、この権限がこのブラウザのすべてのローカルファイルに適用されます",
+      "permissionTitle": "このページを実行しているコンピュータで、{{site}} が次の操作を求めています",
       "block": "ブロック",
       "allow": "許可",
       "signInTitle": "サインイン",
       "signInDescription": "{{origin}} はユーザー名とパスワードを要求しています。",
-      "signInInsecure": "このサイトへの接続はプライベートではありません。",
+      "signInInsecure": "このページを実行しているコンピュータとこのサイトの間の接続は暗号化されていません。",
       "signInRetry": "ユーザー名またはパスワードが正しくありません。",
       "signIn": "サインイン",
-      "openLinkTitle": "この {{scheme}} リンクを開きますか？",
-      "openLinkDescription": "{{origin}} は別のアプリケーションを開こうとしています。",
-      "openLinkAnonymous": "ブラウザ内のページが別のアプリケーションを開こうとしています。",
+      "openLinkTitle": "この {{scheme}} リンクをこの端末で開きますか？",
+      "openLinkDescription": "{{origin}} がこの端末で別のアプリを開こうとしています。",
+      "openLinkAnonymous": "ブラウザ内のページがこの端末で別のアプリを開こうとしています。",
       "openLink": "リンクを開く",
       "username": "ユーザー名",
       "password": "パスワード"
@@ -455,7 +455,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "添付画像",
-      "image": "画像",
       "openImageHint": "画像をフルサイズで開きます。"
     },
     "nativeChatToolLine": {
@@ -1288,7 +1287,11 @@
       "once": "1 回だけ許可",
       "always": "{{server}} を常に許可",
       "deny": "拒否",
-      "thisServer": "このサーバー"
+      "thisServer": "このサーバー",
+      "onThisServer": "このサーバー",
+      "serverAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
+      "allow": "許可",
+      "notNow": "今はしない"
     },
     "mcp": {
       "status": {
@@ -2621,6 +2624,7 @@
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
+      "alreadyCurrent": "Orca は最新バージョンです",
       "updateComputerFirst": "先に {{computer}} をアップデート"
     },
     "updateNotice": {
@@ -3205,6 +3209,8 @@
       "interrupt": "ターミナルを中断",
       "alt": "Alt",
       "shift": "Shift",
+      "latchOnce": "次のキー入力のみ",
+      "latchLocked": "ロック中",
       "keysModeLabel": "キーモード：入力はターミナルに直接送られます。メッセージモードに切り替える",
       "messageModeLabel": "メッセージモード：入力してから送信します。キーモードに切り替える",
       "moreKeys": "その他のキーと操作",
@@ -3810,6 +3816,7 @@
       "openFailed": "セッションで開けませんでした。"
     },
     "useDiffReviewSendActions": {
+      "sending": "送信中…",
       "copyFailed": "レビューノートをコピーできませんでした。",
       "inputLocked": "ターミナルへの入力がロックされています。",
       "loadSessionsFailed": "Agent セッションを読み込めませんでした。",
@@ -7355,7 +7362,8 @@
       "runningCount": "実行中 {{count}} 件",
       "needsYouCount": "{{count}} 件が対応待ち",
       "open": "開く",
-      "delete": "チャットを削除"
+      "delete": "チャットを削除",
+      "noMessages": "まだメッセージはありません"
     },
     "panel": {
       "needYou_other": "{{count}} 件が対応待ち",
@@ -7460,13 +7468,6 @@
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。"
     },
-    "pairedServers": {
-      "heading": "ペアリング済みサーバー",
-      "remove": "削除",
-      "removeServer": "{{server}} を削除",
-      "unnamed": "ペアリング済みサーバー",
-      "footer": "これらのサーバーの Agent はあなたの承認なしで質問できます。"
-    },
     "automations": {
       "couldNotFinish": "完了できませんでした",
       "runNow": "今すぐ実行",
@@ -7488,7 +7489,8 @@
       "waitingCount": "{{count}} 件のイベント待ち",
       "waitingFor": "{{label}} 待ち",
       "waitingForUntil": "{{label}} 待ち · {{time}} まで",
-      "idle": "アイドル"
+      "idle": "アイドル",
+      "permissionNeeded": "許可が必要です"
     },
     "apps": {
       "line": {
@@ -7616,7 +7618,6 @@
       "updatedAt": "{{date}} に更新",
       "upToDate": "最新",
       "changedSince": "その後ボットに変更あり",
-      "copy": "コピー",
       "copyLink": "リンクをコピー",
       "secretFoundTitle": "シークレットが見つかりました",
       "secretWhere": "{{flag}}: {{where}} の {{line}} 行目",
@@ -7721,11 +7722,21 @@
       "linkNoLongerAvailable": "この共有リンクは利用できなくなりました。",
       "signInOtherSite": "コンピューターから別のサイトのサインインリンクが送られてきたため、開きませんでした。",
       "original": {
-        "sharedBy": "{{who}} が共有",
         "viewOriginal": "オリジナルを表示",
-        "originalGone": "利用できなくなりました"
+        "originalGone": "利用できなくなりました",
+        "copiedFrom": "{{who}} からコピー",
+        "sharedBy": "{{who}} が共有"
       },
-      "sameLinkShort": "作成済みのコピーはそのままです。"
+      "sameLinkShort": "作成済みのコピーはそのままです。",
+      "invite": {
+        "invitedYou": "{{owner}} さんから招待されました",
+        "view": "招待を表示",
+        "sharedWithYou": "{{owner}} さんがあなたと共有しました",
+        "ownWorkspace": "{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持ち、{{owner}} さんのアカウントを使います。",
+        "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
+        "pausesThere": "そのコンピュータがオフの間は一時停止します。",
+        "uses": "使用サービス"
+      }
     },
     "settingsPage": {
       "off": "オフ",

@@ -5,6 +5,7 @@ import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
+import { migratePairedServerAccessFromAllowances } from './federation/paired-server-access-migration'
 import type { OrchestrationDbMethods } from './orchestration-db-methods'
 import {
   installRemovedWorkCapture,
@@ -74,6 +75,8 @@ class OrchestrationDbCore {
   workerAutoReleaseEnabled: (() => boolean) | undefined
   /** PTYs whose pointers were released this session; title edges skip the release write for them. */
   readonly releasedPointerPtyIds = new Set<string>()
+  /** In-memory listeners woken when `orchestration.brief` stamps `brief_fetched_at`. */
+  readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
   constructor(dbPath: (string & {}) | ':memory:') {
     this.db = new Database(dbPath)
@@ -95,6 +98,7 @@ class OrchestrationDbCore {
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
     const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
     migrate.call(this as unknown as OrchestrationDb)
+    migratePairedServerAccessFromAllowances(this.db)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
     installWorkerDockSchema.call(this as unknown as OrchestrationDb)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
@@ -298,6 +302,7 @@ class OrchestrationDbCore {
       listener()
     }
     this.closeListeners.clear()
+    this.briefFetchedListeners.clear()
     this.db.close()
   }
 }

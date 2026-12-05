@@ -51,18 +51,18 @@ export async function syncRuntimeGraph(): Promise<void> {
   const systemPrefersDark = getSystemPrefersDark()
   const ambiguousTerminalTabIds = collectAmbiguousTerminalTabIds(state.tabsByWorktree)
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
+  const publicationInputs = ORCA_LAYOUT_OWNER_IS_MAIN
+    ? mobileSessionPublicationInputs(state, systemPrefersDark)
+    : undefined
   const mobileSessionTabs = buildMobileSessionTabSnapshots(
     state,
     systemPrefersDark,
-    ambiguousTerminalTabIds
+    ambiguousTerminalTabIds,
+    publicationInputs
   )
   // Switch point: main writes the rows of what it owns; this window reports what it shows.
   const windowViews = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? changedWindowWorkspaceViews(
-        state,
-        mobileSessionPublicationInputs(state, systemPrefersDark),
-        ambiguousTerminalTabIds
-      )
+    ? changedWindowWorkspaceViews(state, publicationInputs!, ambiguousTerminalTabIds)
     : null
   const publication = partitionMobileSessionPublication(mobileSessionTabs)
   const fontSize = state.settings?.terminalFontSize ?? 14

@@ -48,6 +48,14 @@ vi.mock('electron', () => ({
   ipcMain: mockIpcMain
 }))
 
+vi.mock(
+  '../../../shared/workspace-layout/client-views/workspace-layout-group-projection',
+  async (load) => {
+    const actual = await load<{ projectLayoutGroups: typeof projectLayoutGroups }>()
+    return { ...actual, projectLayoutGroups: vi.fn(actual.projectLayoutGroups) }
+  }
+)
+
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
   NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH,
@@ -57,6 +65,7 @@ import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
+import { projectLayoutGroups } from '../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { installNativeChatVisualGuestTheme } from '../../host/native-chat-visual-guest-theme'
@@ -212,6 +221,105 @@ describe('multi-window main-process performance contracts (P9)', () => {
       unsubscribe()
     }
     expect(pool.size).toBe(0)
+  })
+
+  it('re-projects nothing on a title or status tick in a workspace split across two windows', () => {
+    const terminal = (id: string): PublishedWorkspaceLayout['tabs'][number] => ({
+      id,
+      kind: 'terminal',
+      entityId: id,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      createdAt: 1,
+      customTitle: null,
+      color: null,
+      terminal: {
+        root: { type: 'leaf' as const, leafId: `${id}-leaf` },
+        panes: [{ leafId: `${id}-leaf` }]
+      }
+    })
+    const layout: PublishedWorkspaceLayout = {
+      worktreeId: 'ws',
+      groups: [
+        { id: 'gA', tabIds: ['tA'] },
+        { id: 'gB', tabIds: ['tB'] }
+      ],
+      groupLayout: {
+        type: 'split',
+        direction: 'horizontal',
+        ratio: 0.5,
+        first: { type: 'leaf', groupId: 'gA' },
+        second: { type: 'leaf', groupId: 'gB' }
+      },
+      tabs: [terminal('tA'), terminal('tB')],
+      editorFiles: [],
+      browserTabs: []
+    }
+    const pool = new WindowLayoutSubscriptionPool({
+      epoch: 'epoch-1',
+      getShownLayout: () => layout,
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID,
+      logFailure: () => {}
+    })
+    const baseListeners = new Set<LayoutListener>()
+    const received = new Map<string, number>()
+    for (const [windowKey, groupId] of [
+      [MAIN_WINDOW_KEY, 'gA'],
+      ['tab-window', 'gB']
+    ] as const) {
+      const groupIds = new Set([groupId])
+      received.set(windowKey, 0)
+      pool.subscribe(
+        {
+          windowKey,
+          shareOf: () => ({ kind: 'groups', groupIds }),
+          onEvent: () => received.set(windowKey, received.get(windowKey)! + 1)
+        },
+        (listener) => {
+          baseListeners.add(listener)
+          return {
+            snapshot: [{ key: 'ws', layout }],
+            seq: 1,
+            epoch: 'epoch-1',
+            unsubscribe: () => {}
+          }
+        }
+      )
+    }
+    vi.mocked(projectLayoutGroups).mockClear()
+
+    for (let seq = 2; seq <= 201; seq += 1) {
+      const tabId = seq % 2 ? 'tA' : 'tB'
+      const frame: WorkspaceLayoutStreamEvent = {
+        type: 'records',
+        epoch: 'epoch-1',
+        seq,
+        workspaces: [
+          {
+            key: 'ws',
+            change: 'records',
+            paneTrees: {
+              set: [
+                {
+                  tabId,
+                  root: { type: 'leaf', leafId: `${tabId}-leaf` },
+                  panes: [{ leafId: `${tabId}-leaf`, liveTitle: `tick ${seq}` }]
+                }
+              ]
+            },
+            bindings: {
+              set: [{ leafId: `${tabId}-leaf`, status: seq % 4 < 2 ? 'starting' : 'held' }]
+            }
+          }
+        ]
+      }
+      for (const listener of baseListeners) {
+        listener(frame)
+      }
+    }
+
+    expect(projectLayoutGroups).not.toHaveBeenCalled()
+    expect(received.get(MAIN_WINDOW_KEY)).toBe(100)
+    expect(received.get('tab-window')).toBe(100)
   })
 
   it('routes PTY output chunks only to the holding window and batches hidden activity across 5 windows', () => {

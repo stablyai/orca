@@ -5,8 +5,7 @@ import {
   appWindowByKey,
   appWindowOfKind,
   focusedFullWindow,
-  fullAppWindows,
-  type AppWindowEntry
+  fullAppWindows
 } from '../../window/app-window-registry'
 import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { mainProcessState as state } from '../main-process-state'
@@ -15,64 +14,30 @@ import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import * as windowTitleStatus from '../../window/window-title-status'
+import {
+  ownerWindowHearsMigrationNotice,
+  ownerWindowShowsAgentPane
+} from '../../agent-hooks/window/owner-window-agent-status'
+import {
+  activeMainWorkingByPaneKey,
+  clearClosedMainEffectDelegatePin,
+  clearClosedMainWorkingBaselineForPane,
+  resetClosedMainEffectDelegateForTests,
+  resolveClosedMainEffectDelegate,
+  seededDelegatePanes
+} from './closed-main-effect-delegate'
+
+export {
+  clearClosedMainWorkingBaselineForPane,
+  resetClosedMainEffectDelegateForTests,
+  resolveClosedMainEffectDelegate
+}
 
 export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
 }
 
-let installed = false
 let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
-// Pin one fallback window while main is closed so working and done land in the same completion coordinator.
-let closedMainEffectDelegateWebContentsId: number | null = null
-// Keep active main-owned working baselines so a newly pinned delegate announces turns that started before main closed (F4).
-const activeMainWorkingByPaneKey = new Map<string, Record<string, unknown>>()
-const seededDelegatePanes = new Set<string>()
-
-export function resolveClosedMainEffectDelegate(
-  liveFullWindows: readonly AppWindowEntry[],
-  preferredFallback: AppWindowEntry | null
-): AppWindowEntry | null {
-  if (closedMainEffectDelegateWebContentsId !== null) {
-    const pinned = liveFullWindows.find(
-      (entry) =>
-        entry.webContentsId === closedMainEffectDelegateWebContentsId &&
-        !entry.window.isDestroyed() &&
-        !entry.window.webContents.isDestroyed()
-    )
-    if (pinned) {
-      return pinned
-    }
-    closedMainEffectDelegateWebContentsId = null
-    seededDelegatePanes.clear()
-  }
-  const chosen =
-    (preferredFallback &&
-    !preferredFallback.window.isDestroyed() &&
-    !preferredFallback.window.webContents.isDestroyed()
-      ? preferredFallback
-      : null) ??
-    liveFullWindows.find(
-      (entry) => !entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()
-    ) ??
-    null
-  const nextId = chosen?.webContentsId ?? null
-  if (nextId !== closedMainEffectDelegateWebContentsId) {
-    seededDelegatePanes.clear()
-  }
-  closedMainEffectDelegateWebContentsId = nextId
-  return chosen
-}
-
-export function resetClosedMainEffectDelegateForTests(): void {
-  closedMainEffectDelegateWebContentsId = null
-  activeMainWorkingByPaneKey.clear()
-  seededDelegatePanes.clear()
-}
-
-export function clearClosedMainWorkingBaselineForPane(paneKey: string): void {
-  activeMainWorkingByPaneKey.delete(paneKey)
-  seededDelegatePanes.delete(paneKey)
-}
 
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
@@ -118,10 +83,7 @@ export function sendAgentStatusToFullWindows(
   }
   const liveFullWindows = fullAppWindows()
   if (appWindowByKey(MAIN_WINDOW_KEY)) {
-    if (closedMainEffectDelegateWebContentsId !== null) {
-      closedMainEffectDelegateWebContentsId = null
-      seededDelegatePanes.clear()
-    }
+    clearClosedMainEffectDelegatePin()
   }
   let effectTarget = appWindowByKey(ownerKey)
   let ownerWindowClosed = false
@@ -175,10 +137,6 @@ export function installMainWindowAgentStatusListeners(
   options: ProcessAgentStatusListenerOptions
 ): void {
   recordAgentStateCallback = options.onRecordAgentState
-  if (installed) {
-    return
-  }
-  installed = true
   agentHookServer.setListener((row) => {
     const {
       paneKey,
@@ -209,7 +167,7 @@ export function installMainWindowAgentStatusListeners(
       agentPresence
     } = row
     // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
-    if (structuredHost) {
+    if (structuredHost || !ownerWindowShowsAgentPane(state.core.runtime, { paneKey, worktreeId })) {
       return
     }
     const launchConfig = state.core.runtime?.getLaunchStatementForPaneKey(
@@ -293,6 +251,9 @@ export function installMainWindowAgentStatusListeners(
     }
   })
   agentHookServer.setPaneStatusClearListener((clear) => {
+    if ('paneKey' in clear && !ownerWindowShowsAgentPane(state.core.runtime, clear)) {
+      return
+    }
     if ('paneKey' in clear && typeof clear.paneKey === 'string') {
       clearClosedMainWorkingBaselineForPane(clear.paneKey)
       windowTitleStatus.clearWindowTitleAgentStatus(clear.paneKey)
@@ -301,6 +262,14 @@ export function installMainWindowAgentStatusListeners(
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)
   })
   setMigrationUnsupportedPtyListener((event) => {
+    const runtime = state.core.runtime
+    if (
+      !(event.type === 'set'
+        ? ownerWindowHearsMigrationNotice(runtime, event.entry)
+        : ownerWindowShowsAgentPane(runtime, { ptyId: event.ptyId }))
+    ) {
+      return
+    }
     if (event.type === 'set') {
       sendToAllFullWindows('agentStatus:migrationUnsupported', event.entry)
     } else {

@@ -4,6 +4,7 @@ import {
   TERMINAL_INPUT_MAX_BYTES
 } from '../../../../shared/terminal/input/terminal-input'
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import type { PtyIpcSession } from '../session'
 import { ptyOwnership } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
@@ -59,7 +60,7 @@ function reportHeldInputRefused(
     : isPtyWindowSlotLive(nextSlot)
       ? nextSlot
       : null
-  if (notifySlot) {
+  if (notifySlot && windowHearsPty(id)) {
     try {
       notifySlot.webContents.send('pty:heldInputRefused', notice)
     } catch {

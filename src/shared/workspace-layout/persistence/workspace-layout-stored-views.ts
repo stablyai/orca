@@ -96,6 +96,7 @@ export type ResolvedStoredWorkspaceTabs = {
   orphanBrowsers: { id: string; record: BrowserWorkspace }[]
   unmergedTerminals: TerminalTab[]
   subsumed: { rowId: string; canonicalTabId: string }[]
+  prunedTransientTabs: boolean
 }
 
 /**
@@ -127,6 +128,7 @@ export function resolveStoredWorkspaceTabs(
       )
     : null
 
+  let prunedTransientTabs = false
   for (const entry of unifiedEntries) {
     if (tabIds.has(entry.id) || aliases.has(entry.id)) {
       continue
@@ -138,6 +140,7 @@ export function resolveStoredWorkspaceTabs(
         viewedEntities!.has(entry.entityId)
       )
     ) {
+      prunedTransientTabs = true
       continue
     }
     if (entry.contentType === 'terminal') {
@@ -188,5 +191,5 @@ export function resolveStoredWorkspaceTabs(
     }
   }
 
-  return { aliases, unified, orphanBrowsers, unmergedTerminals, subsumed }
+  return { aliases, unified, orphanBrowsers, unmergedTerminals, subsumed, prunedTransientTabs }
 }

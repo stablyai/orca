@@ -90,6 +90,12 @@ export type UsageReadingAccount = {
   wslDistro: string | null
 }
 
+export type AntigravityQuotaReading = {
+  pool: 'gemini-weekly'
+  remainingFraction: number
+  resetsAt: number
+}
+
 export type UsageRateLimitMetadata = {
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
@@ -111,6 +117,8 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
+  /** Exact included quota from the native host CLI, before account attribution. */
+  antigravityQuota?: AntigravityQuotaReading
 }
 
 export type ProviderRateLimits = {
@@ -274,3 +282,10 @@ export type AttributedProviderUsage = {
 export type RuntimeTargetUsageRead = Partial<
   Record<RuntimeTargetUsageProvider, AttributedProviderUsage>
 >
+
+/** One runtime target's Antigravity reading and saved-account cache; `switched` flags a mid-read login change. */
+export type AntigravityTargetUsageRead = {
+  reading: ProviderRateLimits | null
+  accounts: AntigravityAccountUsage[]
+  switched?: true
+}

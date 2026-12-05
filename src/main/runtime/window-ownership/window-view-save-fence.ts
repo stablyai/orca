@@ -211,8 +211,12 @@ export function fenceWindowSessionEntriesPatch(
   readonly windowViewUpdate: FencedWindowViewUpdate | null
 } {
   if (hasSecondaryClaims === false && senderWindowKey === MAIN_WINDOW_KEY) {
-    closeIntentProvenance?.syncSingleWindowMainSave(stored, incoming.fields, true)
-    closeIntentProvenance?.syncSingleWindowMainEntriesPatch(stored, incoming.entries)
+    if (incoming.fields) {
+      closeIntentProvenance?.syncSingleWindowMainSave(stored, incoming.fields, true)
+    }
+    if (incoming.entries) {
+      closeIntentProvenance?.syncSingleWindowMainEntriesPatch(stored, incoming.entries)
+    }
     return { entriesPatch: incoming, windowViewUpdate: null }
   }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID

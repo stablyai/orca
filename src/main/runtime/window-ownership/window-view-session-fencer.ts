@@ -25,8 +25,16 @@ export type WindowSessionOwnershipAdapter = {
   readonly updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
 }
 
+const SINGLE_WINDOW_OWNERSHIP: WindowSessionOwnershipAdapter = {
+  ownerOf: () => MAIN_WINDOW_KEY,
+  hasSecondaryClaims: () => false,
+  updateWindowView: () => {}
+}
+
 /** Bound view-save fence helpers that also forward non-main selection updates to windowOwnership. */
-export function createWindowSessionFencer(ownership: WindowSessionOwnershipAdapter) {
+export function createWindowSessionFencer(
+  ownership: WindowSessionOwnershipAdapter = SINGLE_WINDOW_OWNERSHIP
+) {
   const closeIntentProvenance = new CloseIntentProvenanceTracker()
   const apply = (key: string, update: FencedWindowViewUpdate | null): void => {
     if (update && key !== MAIN_WINDOW_KEY) {

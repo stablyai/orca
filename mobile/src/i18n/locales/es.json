@@ -270,8 +270,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "Abrir en {{device}}",
-      "openOn": "Abrir en otro equipo",
+      "openOnNamed": "Se muestra en {{device}}",
+      "openOn": "Se muestra en otro equipo",
       "offlineNamed": "{{device}} está sin conexión",
       "offline": "El equipo que muestra esta página está sin conexión"
     },
@@ -340,26 +340,26 @@
       "ask": {
         "camera": "Usar la cámara",
         "microphone": "Usar el micrófono",
-        "location": "Acceder a tu ubicación",
+        "location": "Consultar la ubicación del equipo",
         "notifications": "Mostrar notificaciones",
         "clipboard": "Leer el texto y las imágenes del portapapeles",
-        "midi": "Usar tus dispositivos MIDI",
-        "windowManagement": "Gestionar ventanas en todas tus pantallas",
-        "idleDetection": "Detectar cuándo estás usando este dispositivo",
-        "localNetwork": "Acceder a las apps de este dispositivo y a los dispositivos de tu red local"
+        "midi": "Usar los dispositivos MIDI conectados",
+        "windowManagement": "Gestionar las ventanas de todas las pantallas conectadas",
+        "idleDetection": "Detectar cuándo alguien está usando el equipo activamente",
+        "localNetwork": "Acceder a las aplicaciones del equipo y a los dispositivos de su red local"
       },
-      "fileTitle": "Este archivo solicita permiso para",
-      "permissionTitle": "{{site}} solicita permiso para",
+      "fileTitle": "Estos permisos del equipo anfitrión se aplican a todos los archivos locales de este navegador",
+      "permissionTitle": "En el equipo que ejecuta esta página, {{site}} quiere:",
       "block": "Bloquear",
       "allow": "Permitir",
       "signInTitle": "Iniciar sesión",
       "signInDescription": "{{origin}} solicita un nombre de usuario y una contraseña.",
-      "signInInsecure": "Tu conexión con este sitio no es privada.",
+      "signInInsecure": "La conexión del equipo que ejecuta esta página con este sitio no está cifrada.",
       "signInRetry": "Ese nombre de usuario o contraseña no funcionó.",
       "signIn": "Iniciar sesión",
-      "openLinkTitle": "¿Abrir este enlace {{scheme}}?",
-      "openLinkDescription": "{{origin}} quiere abrir otra aplicación.",
-      "openLinkAnonymous": "Una página del navegador quiere abrir otra aplicación.",
+      "openLinkTitle": "¿Abrir este enlace {{scheme}} en este dispositivo?",
+      "openLinkDescription": "{{origin}} quiere abrir otra aplicación en este dispositivo.",
+      "openLinkAnonymous": "Una página del navegador quiere abrir otra aplicación en este dispositivo.",
       "openLink": "Abrir enlace",
       "username": "Nombre de usuario",
       "password": "Contraseña"
@@ -462,7 +462,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "Imagen adjunta",
-      "image": "imagen",
       "openImageHint": "Abre la imagen a tamaño completo."
     },
     "nativeChatToolLine": {
@@ -1392,7 +1391,11 @@
       "once": "Permitir una vez",
       "always": "Permitir siempre {{server}}",
       "deny": "Denegar",
-      "thisServer": "este servidor"
+      "thisServer": "este servidor",
+      "onThisServer": "este servidor",
+      "serverAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
+      "allow": "Permitir",
+      "notNow": "Ahora no"
     }
   },
   "common": {
@@ -2699,6 +2702,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminales",
       "upToDate": "Actualizado",
+      "alreadyCurrent": "Orca está actualizado",
       "updateComputerFirst": "Actualiza primero {{computer}}"
     },
     "updateNotice": {
@@ -3313,7 +3317,9 @@
       "pasteFromClipboard": "Pegar desde el portapapeles",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Solo para la siguiente tecla",
+      "latchLocked": "Permanece activo"
     },
     "activeContent": {
       "creatingTab": "Creando…",
@@ -3938,6 +3944,7 @@
       "openFailed": "No se pudo abrir en la sesión"
     },
     "useDiffReviewSendActions": {
+      "sending": "Enviando…",
       "copyFailed": "No se pudieron copiar las notas de revisión",
       "inputLocked": "La entrada de la terminal está bloqueada",
       "loadSessionsFailed": "No se pudieron cargar las sesiones de agentes",
@@ -7568,7 +7575,8 @@
       "runningCount": "{{count}} en ejecución",
       "needsYouCount": "Esperando tu respuesta: {{count}}",
       "open": "Abrir",
-      "delete": "Eliminar chat"
+      "delete": "Eliminar chat",
+      "noMessages": "Aún no hay mensajes"
     },
     "panel": {
       "needYou_many": "{{count}} te necesitan",
@@ -7675,13 +7683,6 @@
       "composioKeyNeedsPermission": "A esta clave de Composio le falta un permiso. Necesita {{permission}}.",
       "composioKeyMissingPermission": "A esta clave de Composio le falta un permiso que Orca necesita."
     },
-    "pairedServers": {
-      "heading": "Servidores emparejados",
-      "remove": "Quitar",
-      "removeServer": "Quitar {{server}}",
-      "unnamed": "Servidor emparejado",
-      "footer": "Sus agentes pueden preguntar sin tu aprobación."
-    },
     "automations": {
       "couldNotFinish": "No pudo terminar",
       "runNow": "Ejecutar ahora",
@@ -7703,7 +7704,8 @@
       "waitingCount": "Eventos pendientes: {{count}}",
       "waitingFor": "Esperando {{label}}",
       "waitingForUntil": "Esperando {{label}} · hasta {{time}}",
-      "idle": "Inactivo"
+      "idle": "Inactivo",
+      "permissionNeeded": "Se necesita permiso"
     },
     "apps": {
       "line": {
@@ -7831,7 +7833,6 @@
       "updatedAt": "Actualizado el {{date}}",
       "upToDate": "Al día",
       "changedSince": "El bot cambió desde entonces",
-      "copy": "Copiar",
       "copyLink": "Copiar enlace",
       "secretFoundTitle": "Se encontró un secreto",
       "secretWhere": "{{flag}} en {{where}}, línea {{line}}",
@@ -7936,11 +7937,21 @@
       "linkNoLongerAvailable": "Este enlace compartido ya no está disponible.",
       "signInOtherSite": "El ordenador envió un enlace de inicio de sesión de otro sitio, así que no se abrió.",
       "original": {
-        "sharedBy": "Compartido por {{who}}",
         "viewOriginal": "Ver original",
-        "originalGone": "Ya no está disponible"
+        "originalGone": "Ya no está disponible",
+        "copiedFrom": "Copiado de {{who}}",
+        "sharedBy": "Compartido por {{who}}"
       },
-      "sameLinkShort": "Las copias ya hechas se quedan como están."
+      "sameLinkShort": "Las copias ya hechas se quedan como están.",
+      "invite": {
+        "invitedYou": "{{owner}} te invitó",
+        "view": "Ver invitación",
+        "sharedWithYou": "{{owner}} lo compartió contigo",
+        "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en la computadora de {{owner}}, con las cuentas de {{owner}}.",
+        "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
+        "pausesThere": "Se pausa mientras esa computadora está apagada.",
+        "uses": "Usa"
+      }
     },
     "settingsPage": {
       "off": "Desactivado",

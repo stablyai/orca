@@ -25,7 +25,11 @@ import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
 import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
-import { adoptSessionToolCaller, tradeSessionToolToken } from './runtime/session-tool-caller'
+import {
+  adoptSessionToolCaller,
+  isSharedAntigravityMcpConnect,
+  tradeSessionToolToken
+} from './runtime/session-tool-caller'
 import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
 import {
   isLocalEnvironmentSelector,
@@ -108,6 +112,12 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    if (isSharedAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
+      const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
+      await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
+      process.exitCode = 0
+      return
+    }
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.

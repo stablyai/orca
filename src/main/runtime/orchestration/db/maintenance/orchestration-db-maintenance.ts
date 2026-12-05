@@ -117,10 +117,10 @@ export class OrchestrationDbMaintenance {
   }
 
   private shrinkMemory(): void {
-    if (this.orchestrationDb.db.isTransaction) {
-      return
-    }
     try {
+      if (this.orchestrationDb.db.isTransaction) {
+        return
+      }
       this.orchestrationDb.db.pragma('shrink_memory')
     } catch {
       // Best-effort release of SQLite page cache.

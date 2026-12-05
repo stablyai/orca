@@ -83,9 +83,15 @@ test.describe('a client-hosted browser tab on a windowed server two desktops sha
     if (!offer.available) {
       throw new Error('the windowed server could not mint a pairing offer')
     }
-    // Any layout write on the server publishes a frame.
-    const serverFrame = () =>
-      orcaPage.evaluate((wt) => window.__store!.getState().createTab(wt), worktreeId!)
+    // Any layout write on the server publishes a frame; wait for the server window to draw it too
+    // so main-first createTab cannot leave drewServerTabs sampling a stale server tab count.
+    const serverFrame = async () => {
+      const before = await terminalTabCount(orcaPage, worktreeId!)
+      await orcaPage.evaluate((wt) => window.__store!.getState().createTab(wt), worktreeId!)
+      await expect
+        .poll(() => terminalTabCount(orcaPage, worktreeId!), { timeout: 30_000 })
+        .toBe(before + 1)
+    }
     // The terminal tabs those writes made reaching a desktop proves it took the newer frames.
     const drewServerTabs = async (page: Page) => {
       const expected = await terminalTabCount(orcaPage, worktreeId!)

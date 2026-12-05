@@ -20,6 +20,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
+import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
 import { applyDesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-ownership'
 import {
   MAIN_WINDOW_KEY,
@@ -182,9 +183,13 @@ export function createRendererShutdownCheckpointService(
       try {
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
         const sessions = isWslMoveWindowWriteHeld() ? [] : sessionsWithDesktopRelays(store, capture)
-        for (const { state, hostId, view } of sessions) {
-          if (!isFrozenOrcadSourceSessionPartition(store, hostId)) {
-            const stored = store.getWorkspaceSession(hostId)
+        for (const { state: windowState, hostId, view } of sessions) {
+          // The same boundary as every window save: no teammates' partition, no view's entries.
+          const stored = store.getWorkspaceSession(hostId)
+          const state =
+            !isFrozenOrcadSourceSessionPartition(store, hostId) &&
+            windowSessionWrite(hostId, windowState, stored)
+          if (state) {
             const secondaryClaims = ownershipFence?.hasSecondaryClaims?.()
             const fencedState = ownershipFence
               ? (() => {
@@ -202,7 +207,7 @@ export function createRendererShutdownCheckpointService(
                   return fenced.state
                 })()
               : state
-            const parsedView = parseWindowViewRecord(view)
+            const parsedView = withoutTeammateWindowView(parseWindowViewRecord(view))
             const fencedView = ownershipFence
               ? fenceWindowViewRecord(
                   stored,

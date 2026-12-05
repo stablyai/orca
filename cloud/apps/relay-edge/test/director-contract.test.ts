@@ -7,7 +7,7 @@ import { AssignmentResponseSchema, ResolveResponseSchema } from '../../../packag
 import { RelayHttpError, requestRelayAssignment } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
 import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-assign-rate-gate'
 import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
-import { resolveMobileRelayEndpoint } from '../../../../mobile/src/transport/relay/mobile-relay-resume-director'
+import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
 import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
 
@@ -120,7 +120,7 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     const d = director()
     await assign(d, { fetch: d.fetchFrom('CN') })
     await pairPhone(d)
-    expect(await resolveMobileRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch })).toEqual({ ...endpoint, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1 })
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch })).toEqual({ ...endpoint, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1 })
     const raw = await (await d.fetch(`${DIRECTOR_URL}/v1/resolve`, { method: 'POST', body: JSON.stringify({ v: 1, relayHostId: HOST, resumeToken: RESUME_TOKEN }) })).json()
     expect(Object.keys(raw).sort()).toEqual(['assignmentEpoch', 'cellUrl', 'leaseExpiresAt', 'v'])
     expect(ResolveResponseSchema.parse(raw)).toEqual(raw)
@@ -129,9 +129,9 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
   it('an unknown token, or a host never placed, is a 401 as from the legacy director', async () => {
     const d = director()
     const unknown = { relay: endpoint, resumeToken: 'B'.repeat(43), fetchImpl: d.fetch }
-    await expect(resolveMobileRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
+    await expect(resolveRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
     await assign(d)
-    await expect(resolveMobileRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
+    await expect(resolveRelayEndpoint(unknown)).rejects.toMatchObject({ status: 401 })
   })
 })
 

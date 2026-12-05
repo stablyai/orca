@@ -78,8 +78,7 @@ export async function copyAgyLoginIntoOrcaHome(
           return 'pending'
         }
         recoveredFromSwitch = recovery.contents !== null
-        source =
-          recovery.contents !== null ? Buffer.from(recovery.contents, 'utf8') : await readTarget()
+        source = await readTarget()
       } else if (settlement === 'settled') {
         source = await readTarget()
       } else {

@@ -1,6 +1,6 @@
 // Per-file editor-draft diffing and write-sender tracking for desktop window layout subscriptions (H6).
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
@@ -15,7 +15,7 @@ import type {
   WorkspaceLayoutRecordChange
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WorkspaceBrowserHydration } from './projected-layout-partition'
+import type { WorkspaceBrowserHydration } from './workspace-layout-stream-hydration'
 
 let activeDraftWriteWindowKey: string | null = null
 
@@ -168,7 +168,7 @@ export type WorkspaceLayoutOwnerChangeEntry = {
 export function resolveOwnerChangeEntries(
   workspaces: readonly WorkspaceIdentity[],
   deps: {
-    readonly homeHostId: (key: string) => ExecutionHostId | null
+    readonly homeHostId: (key: string) => WorkspaceSessionPartitionId | null
     readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
   }
 ): WorkspaceLayoutOwnerChangeEntry[] {
@@ -182,7 +182,7 @@ export function resolveOwnerChangeEntries(
       continue
     }
     if (hostId !== undefined) {
-      let home: ExecutionHostId | null = null
+      let home: WorkspaceSessionPartitionId | null = null
       try {
         home = deps.homeHostId(key)
       } catch {

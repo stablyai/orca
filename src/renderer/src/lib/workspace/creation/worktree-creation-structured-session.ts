@@ -21,6 +21,7 @@ import {
   hasNativeChatStagedFiles,
   stageNativeChatDraftFile
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
+import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
 import { nativeChatComposerHasUserContent } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -67,6 +68,7 @@ export async function launchStructuredWorktreeSession(
     return { ...settled, cancelled: true, activation, primaryTabId }
   }
   if (!handoff) {
+    // Freeze the first send; unsent typing stays with the composer until its replacement is ready.
     useAppStore.getState().updatePendingWorktreeCreation(args.creationId, {
       worktreeId: args.worktreeId,
       chatInputHandedOff: true,
@@ -84,17 +86,19 @@ export async function launchStructuredWorktreeSession(
           ? { launchInputs: { ...args.request.launchInputs, ...pending.request.launchInputs } }
           : {})
       })
-  const rawAttachments = handoff?.heldChatAttachments ?? pending?.heldChatAttachments
-  const promptAttachments = rawAttachments?.map(({ path, connectionId }) => ({
-    path,
-    previewUri: '',
-    ...(connectionId ? { connectionId } : {})
-  }))
   const promptSkills = handoff?.heldChatSkills ?? pending?.heldChatSkills
   const sourceScope = pendingCreationChatDraftScopeKey(args.creationId)
   for (const stagedPath of handoff?.stagedAttachmentPaths ?? []) {
     stageNativeChatDraftFile(sourceScope, stagedPath)
   }
+  const queued = capturePendingCreationQueuedChatMessages(sourceScope, pending)
+  const promptAttachments = handoff?.heldChatAttachments
+    ? handoff.heldChatAttachments.map(({ path, connectionId }) => ({
+        path,
+        previewUri: '',
+        ...(connectionId ? { connectionId } : {})
+      }))
+    : queued.heldAttachments
   const prepareInput = captureNativeChatStagedInput(sourceScope, {
     text: request.launchDraftPrompt ?? request.quickPrompt,
     attachments: promptAttachments
@@ -103,6 +107,7 @@ export async function launchStructuredWorktreeSession(
     Boolean(
       promptAttachments?.length ||
       promptSkills?.length ||
+      queued.count > 0 ||
       nativeChatComposerHasUserContent(sourceScope) ||
       hasNativeChatStagedFiles(sourceScope)
     )
@@ -226,9 +231,11 @@ export async function launchStructuredWorktreeSession(
       }
       if (abandoned.signal.aborted || isCancelled()) {
         launch.cancel()
+        queued.release()
         return { ...settled, cancelled: true, activation, primaryTabId }
       }
       chatOpened = primaryTabId !== null
+      queued.deliverToTab(primaryTabId, launch.promptDeliveryResult)
       reached =
         chatOpened ||
         (!layoutRefused && launch.tab === null && (await launch.settlement).kind === 'terminal')

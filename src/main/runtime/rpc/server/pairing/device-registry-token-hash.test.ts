@@ -1,10 +1,13 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
+import * as secureFile from '../../../../../shared/secure-storage/secure-file'
+import { classifyE2EEAuth } from '../../mobile/e2ee/mobile-e2ee-auth-validation'
 import { devicePrincipalOf, fingerprintAuthenticatedPairingCredential } from './device-principal'
 import { DeviceRegistry } from './device-registry'
+import { MAX_PAIRING_TOKEN_LENGTH } from './device-token-hash'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 
 const REPLACEMENT_TOKEN = '1'.repeat(48)
@@ -16,6 +19,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   removeTreeSync(dir)
 })
 
@@ -166,5 +170,62 @@ describe('hashed bearer tokens in orca-devices.json', () => {
     const offer3 = thirdBoot.getOrCreatePendingDevice('Headless', 'runtime')
     expect(thirdBoot.listPendingDevices('runtime')).toHaveLength(1)
     expect(thirdBoot.validateToken(offer3.token)?.deviceId).toBe(offer3.deviceId)
+  })
+
+  it('keeps orca-devices.json intact when startup hash migration fails on a partially corrupt registry', () => {
+    const legacyToken = 'legacy-paired-phone-token-0123456789abcdef'
+    writeFileSync(
+      join(dir, DEVICE_REGISTRY_FILENAME),
+      JSON.stringify([
+        {
+          deviceId: 'legacy-phone',
+          name: 'iPhone',
+          token: legacyToken,
+          scope: 'mobile',
+          pairedAt: 1000,
+          lastSeenAt: 2000
+        },
+        { deviceId: 'corrupt-row', bogus: true }
+      ])
+    )
+    vi.spyOn(secureFile, 'writeDurableSecureJsonFile').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+
+    const firstBoot = new DeviceRegistry(dir)
+    expect(firstBoot.validateToken(legacyToken)?.deviceId).toBe('legacy-phone')
+    expect(
+      readdirSync(dir).some((name) => name.startsWith(`${DEVICE_REGISTRY_FILENAME}.corrupt-`))
+    ).toBe(true)
+
+    // Restarting after the interrupted startup write must still load and authenticate the phone, then migrate cleanly.
+    const nextBoot = new DeviceRegistry(dir)
+    expect(nextBoot.validateToken(legacyToken)?.deviceId).toBe('legacy-phone')
+    const raw = readRawRegistry()
+    expect(raw).not.toContain(legacyToken)
+    expect(raw).not.toContain('"token":')
+  })
+
+  it('rejects oversized bearer token candidates at the E2EE auth and registry boundaries', () => {
+    const oversized = 'x'.repeat(MAX_PAIRING_TOKEN_LENGTH + 1)
+    expect(
+      classifyE2EEAuth(JSON.stringify({ type: 'e2ee_auth', deviceToken: oversized }), null)
+    ).toEqual({ kind: 'invalid' })
+    expect(
+      classifyE2EEAuth(
+        JSON.stringify({
+          type: 'e2ee_auth',
+          v: 2,
+          transcriptHashB64: 'hash',
+          deviceToken: oversized
+        }),
+        { transcriptHashB64: 'hash' }
+      )
+    ).toEqual({ kind: 'invalid' })
+
+    const registry = new DeviceRegistry(dir)
+    const device = registry.addDevice('Phone', 'mobile')
+    expect(registry.validateToken(oversized)).toBeNull()
+    expect(registry.validateToken(device.token)?.deviceId).toBe(device.deviceId)
   })
 })

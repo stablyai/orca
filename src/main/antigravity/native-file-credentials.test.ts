@@ -118,6 +118,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -412,8 +413,8 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     const expected = credential('current')
     writeFileSync(path, expected, { mode: 0o600 })
     const backend = createAntigravityFileCredentialBackend(path)
-    race.onLink = (_source, target) => {
-      if (target === path) {
+    race.onBeforeRename = (_from, to) => {
+      if (to === path) {
         throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
       }
     }
@@ -426,12 +427,15 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expect(existsSync(path)).toBe(false)
     expect(statSync(stageDir).mode & 0o777).toBe(0o700)
     const kept = readdirSync(stageDir)
-    expect(kept).toHaveLength(1)
-    expect(kept[0]?.endsWith('.held')).toBe(true)
-    expect(readFileSync(join(stageDir, kept[0]!), 'utf8')).toBe(expected)
-    expect(statSync(join(stageDir, kept[0]!)).mode & 0o777).toBe(0o600)
+    const keptHeld = kept.find((name) => name.endsWith('.held'))
+    const keptTemp = kept.find((name) => name.endsWith('.tmp'))
+    expect(kept).toHaveLength(2)
+    expect(keptHeld).toBeDefined()
+    expect(keptTemp).toBe(keptHeld!.replace(/\.held$/, '.tmp'))
+    expect(readFileSync(join(stageDir, keptHeld!), 'utf8')).toBe(expected)
+    expect(statSync(join(stageDir, keptHeld!)).mode & 0o777).toBe(0o600)
 
-    race.onLink = null
+    race.onBeforeRename = null
     let failedDirSync = false
     race.onDirSync = (syncDir) => {
       if (syncDir === dir && !failedDirSync) {
@@ -440,7 +444,9 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
       }
     }
     await expect(backend.read()).rejects.toThrow(/io error/)
-    expect(readdirSync(stageDir).some((name) => name.endsWith('.rollback'))).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe(expected)
+    expect(readdirSync(stageDir).some((name) => name.endsWith('.held'))).toBe(false)
+    expect(readdirSync(stageDir).some((name) => name.endsWith('.tmp'))).toBe(true)
 
     race.onDirSync = null
     expect((await backend.read())?.contents).toBe(expected)
