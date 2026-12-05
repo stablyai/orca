@@ -74,6 +74,8 @@ function questionCandidateStore() {
   const feeds = new Map<string, QuestionHostFeed>()
   const listeners = new Set<() => void>()
   let snapshot = EMPTY_QUESTIONS
+  // Why: a dropped session can retire a dismissal or hold even when the visible list stays equal.
+  let sessionDropped = false
 
   const publish = (): void => {
     const next = [...feeds.values()].flatMap(({ feed, sessions }) =>
@@ -83,11 +85,13 @@ function questionCandidateStore() {
     )
     // Why: status events repeat unchanged questions; a new snapshot would re-render the popup host.
     if (
+      !sessionDropped &&
       next.length === snapshot.length &&
       next.every((question, i) => shallow(question, snapshot[i]))
     ) {
       return
     }
+    sessionDropped = false
     snapshot = next
     listeners.forEach((listener) => listener())
   }
@@ -103,7 +107,9 @@ function questionCandidateStore() {
       const summary = summaries.get(sessionId)
       const refs = questionRefs(summary)
       if (!summary || !refs?.length) {
-        changed = sessions.delete(sessionId) || changed
+        if (sessions.delete(sessionId)) {
+          sessionDropped = changed = true
+        }
         continue
       }
       const next = refs.flatMap((ref): NativeChatQuestionCandidate[] =>
