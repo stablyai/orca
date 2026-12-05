@@ -144,19 +144,30 @@ describe('automations edit --bot', () => {
     bot: { botId: 'nora', runsIn: 'new', resultsTo: 'chat' }
   }
 
+  /** The updates a save carries, so the mock answers `automation.update` with what it saved. */
+  function automationUpdates(params: unknown): Record<string, unknown> {
+    if (typeof params !== 'object' || params === null || !('updates' in params)) {
+      return {}
+    }
+    const { updates } = params
+    return typeof updates === 'object' && updates !== null ? { ...updates } : {}
+  }
+
   function mockEdit(
     automation: Record<string, unknown>,
     extra: [string, string][] = [],
     bot: { id: string; name: string } = { id: 'ranger', name: 'Ranger' }
   ) {
     const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
-    const call = vi.spyOn(client, 'call').mockImplementation(async (method: string) => {
-      const result =
-        method === 'bots.list'
-          ? { bots: [{ ...bot, agent: 'claude' }] }
-          : { automation, owner: null }
-      return { id: 'request', ok: true, result, _meta: { runtimeId: 'host' } }
-    })
+    const call = vi
+      .spyOn(client, 'call')
+      .mockImplementation(async (method: string, params?: unknown) => {
+        const result =
+          method === 'bots.list'
+            ? { bots: [{ ...bot, agent: 'claude' }] }
+            : { automation: { ...automation, ...automationUpdates(params) }, owner: null }
+        return { id: 'request', ok: true, result, _meta: { runtimeId: 'host' } }
+      })
     vi.spyOn(process.stdout, 'write').mockReturnValue(true)
     const flags = new Map([['id', 'automation'], ['bot', bot.name], ...extra])
     return {
@@ -166,18 +177,18 @@ describe('automations edit --bot', () => {
     }
   }
 
-  it('sends the saved target to the bot --bot names, keeping its schedule and results', async () => {
-    const { call, run } = mockEdit(botAutomation)
+  it('saves the bot --bot names and leaves its schedule and results as they were', async () => {
+    const rrule = 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
+    const dtstart = Date.UTC(2026, 0, 1, 9)
+    const { run } = mockEdit({ ...botAutomation, rrule, dtstart })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
     await run()
 
-    expect(call).toHaveBeenCalledWith(
-      'automation.update',
-      expect.objectContaining({
-        updates: expect.objectContaining({
-          bot: { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
-        })
-      })
-    )
+    const saved = JSON.parse(String(log.mock.calls.at(-1)?.[0])).result.automation
+    expect(saved.bot).toEqual({ botId: 'ranger', runsIn: 'new', resultsTo: 'chat' })
+    expect(saved.rrule).toBe(rrule)
+    expect(saved.dtstart).toBe(dtstart)
   })
 
   const withChat = {
