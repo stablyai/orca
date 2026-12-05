@@ -9,6 +9,7 @@ packages:
 
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
+  - '@stablyai/electron-native-loaders@0.1.0'
   - '@xterm/xterm@6.1.0-beta.340'
   - '@xterm/headless@6.1.0-beta.338'
   - '@xterm/addon-fit@0.12.0-beta.336'
