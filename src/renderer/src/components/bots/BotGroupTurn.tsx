@@ -122,7 +122,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () => project(projection.messages, { items, submissions }),
     [project, projection.messages, items, submissions]
   )
-  const answer = turn.answer ?? (items.length === 0 ? (turn.reply ?? undefined) : undefined)
+  const joined = submission?.answeredInTurn?.via === 'steer'
+  const answer =
+    turn.answer ?? (items.length === 0 && !joined ? (turn.reply ?? undefined) : undefined)
   const messages = useMemo(
     () =>
       withBotGroupTurnAnswer(
