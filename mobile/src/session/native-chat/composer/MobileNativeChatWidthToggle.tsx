@@ -7,6 +7,8 @@ import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-p
 import { useThemedStyles } from '../../../theme/themed-styles'
 import type { ChatWidthToggle } from './use-chat-bottom-fit'
 
+export { ComposerUsageStrip } from '../../../composer-usage/ComposerUsageMeter'
+
 /** Runs the chat across the iPhone Duo's status column, or keeps it clear of what the column draws. */
 export function MobileNativeChatWidthToggle({
   expanded,
@@ -45,7 +47,7 @@ export function composerCornerStyles<
     bar: unknown
     barCornerFit: unknown
   }
->(styles: T, fitScreenCorners: boolean): T {
+>(styles: T, fitScreenCorners: boolean | undefined): T {
   if (!fitScreenCorners) {
     return styles
   }
