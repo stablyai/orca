@@ -78,10 +78,22 @@ export const GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT = `  const findMarked = (root) 
       (candidate) => candidate.getAttribute(selectedAttribute) === selectionId
     );
 
-  // Document queries stop at shadow roots, so open ones are walked when the light DOM has no match.
-  const findMarkedInShadowRoots = (root) =>
-    Array.from(root.querySelectorAll('*')).flatMap((element) =>
-      element.shadowRoot ? findMarked(element.shadowRoot).concat(findMarkedInShadowRoots(element.shadowRoot)) : []
-    );
+  const findMarkedInDescendants = (root) => {
+    const pending = [root];
+    const found = [];
+    while (pending.length > 0 && found.length < 2) {
+      const scope = pending.pop();
+      if (scope !== root) {
+        found.push(...findMarked(scope).slice(0, 2));
+      }
+      for (const element of scope.querySelectorAll('*')) {
+        const shadow = element.shadowRoot;
+        const child = pickerFrameDom.childDocument(element);
+        if (shadow?.nodeType === 11) pending.push(shadow);
+        if (child) pending.push(child);
+      }
+    }
+    return found;
+  };
 
 `

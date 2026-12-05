@@ -7,14 +7,4 @@ export const COMPOSED_TREE_SCRIPT = `  function composedParent(element) {
     if (parent && parent.nodeType === 11) return parent.host || null;
     return parent && parent.nodeType === 1 ? parent : null;
   }
-
-  // Scroll events don't leave a shadow root, so trackers listen on each open root above the target.
-  function shadowRootsAbove(element) {
-    var roots = [];
-    for (var node = element; node; node = composedParent(node)) {
-      var parent = node.parentNode;
-      if (parent && parent.nodeType === 11 && parent.host) roots.push(parent);
-    }
-    return roots;
-  }
 `
