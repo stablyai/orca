@@ -2571,6 +2571,10 @@
       "keywordProfile": "browser profile",
       "keywordSignIn": "sign in"
     },
+    "RepositoryChatReferenceLinksSection": {
+      "keywordIssue": "issue link",
+      "keywordPullRequest": "pull request"
+    },
     "native-chat": {
       "agentMessage": {
         "foldedCount_one": "{{count}} messages",
