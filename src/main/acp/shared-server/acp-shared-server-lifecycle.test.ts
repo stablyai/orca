@@ -477,16 +477,16 @@ describe('AcpSharedServerPool wire ordering and retirement lifecycle', () => {
     failInitOnce = true
     await expect(l2.initialize()).rejects.toThrow(/init-failed/)
     expect(await l2.close()).toBe(true)
-    // Why: open() checks closedBeforeSpawn once on loop entry and again right after its first spec
-    // (with the old mtime) resolves, just before parking on S1. Touching the binary or closing l1
-    // before that second check lets the stale-key open race S1's exit and spawn a third server.
+    // Why: the first two checks run before resolving the spec; wait for the post-spec check just
+    // before parking on S1. Touching the binary or closing l1 earlier lets the stale-key open race
+    // S1's exit and spawn a third server.
     let parkedOpenChecks = 0
     const parked = open({
       closedBeforeSpawn: () => {
         parkedOpenChecks += 1
       }
     })
-    await vi.waitFor(() => expect(parkedOpenChecks).toBeGreaterThanOrEqual(2))
+    await vi.waitFor(() => expect(parkedOpenChecks).toBeGreaterThanOrEqual(3), { timeout: 30_000 })
     await utimes(exe, new Date(1_750_000_000_000), new Date(1_750_000_010_000))
     expect(await l1.close()).toBe(true)
     const s2Lease1 = await parked
