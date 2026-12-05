@@ -5,12 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type * as AppRailMoreMenu from './AppRailMoreMenu'
 
 const rail = vi.hoisted(() => ({ capacity: Number.POSITIVE_INFINITY }))
 
 // happy-dom lays nothing out, so the measured slot count is driven directly.
 vi.mock('./AppRailMoreMenu', async (importActual) => ({
-  ...(await importActual<typeof import('./AppRailMoreMenu')>()),
+  ...(await importActual<typeof AppRailMoreMenu>()),
   useAppRailSlotCapacity: () => rail.capacity
 }))
 

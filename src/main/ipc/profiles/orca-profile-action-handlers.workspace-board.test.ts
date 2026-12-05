@@ -6,6 +6,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type * as ProfileStoragePaths from '../../orca-profiles/profile-storage-paths'
 
 const paths = vi.hoisted(() => ({ userData: '' }))
 
@@ -16,7 +17,7 @@ vi.mock('electron', () => ({
 }))
 // The real profile-state initializer runs; only where it writes and the profile index are faked.
 vi.mock('../../orca-profiles/profile-storage-paths', async (importActual) => ({
-  ...(await importActual<typeof import('../../orca-profiles/profile-storage-paths')>()),
+  ...(await importActual<typeof ProfileStoragePaths>()),
   getProfileUserDataPath: () => paths.userData
 }))
 vi.mock('../../orca-profiles/profile-index-store', () => ({
