@@ -204,6 +204,7 @@ export class RuntimeAccountController {
       runningSessions?: ClaudeAccountSwitchRunningSessions
       answersAsk?: true
       answersAskId?: string
+      reason?: 'usage-limit'
     } = {}
   ): Promise<ClaudeAccountSelectResult> {
     const { claudeAccounts } = this.requireServices()
@@ -223,7 +224,8 @@ export class RuntimeAccountController {
       after: { state: after, accountId: getSelectedClaudeAccountIdInState(after, target) },
       ...(options.runningSessions ? { runningSessions: options.runningSessions } : {}),
       ...(options.answersAsk ? { answersAskFor: accountId } : {}),
-      ...(options.answersAsk && options.answersAskId ? { answersAskId: options.answersAskId } : {})
+      ...(options.answersAsk && options.answersAskId ? { answersAskId: options.answersAskId } : {}),
+      ...(options.reason ? { reason: options.reason } : {})
     })
     return runningSessions ? { ...after, runningSessions } : after
   }
