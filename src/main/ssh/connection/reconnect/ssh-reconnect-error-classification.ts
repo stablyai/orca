@@ -7,6 +7,18 @@ export function isPassphraseError(err: Error): boolean {
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
 
+// A forwarding denial can end with the same close line. Retry only the standalone probe failure.
+const CLOSED_PROXY_PROBE =
+  'system ssh probe failed (exit 255). stderr: connection closed by unknown port 65535'
+
+function isDeniedSystemSshForward(err: Error): boolean {
+  const message = err.message.toLowerCase()
+  return (
+    message.startsWith('system ssh probe failed (exit 255). stderr:') &&
+    message.includes('open failed: administratively prohibited')
+  )
+}
+
 const TRANSIENT_ERROR_CODES = new Set([
   'ETIMEDOUT',
   'ECONNREFUSED',
@@ -38,6 +50,9 @@ export function isAgentFallbackError(err: Error): boolean {
 }
 
 export function isTransientError(err: Error): boolean {
+  if (isDeniedSystemSshForward(err)) {
+    return false
+  }
   if (
     sshErrorLevel(err) === 'client-timeout' ||
     err.message === 'Timed out while waiting for SSH authentication'
@@ -57,7 +72,7 @@ export function isTransientError(err: Error): boolean {
   if (err.message.includes('ECONNRESET')) {
     return true
   }
-  return false
+  return err.message.toLowerCase() === CLOSED_PROXY_PROBE
 }
 
 const SYSTEM_SSH_FALLBACK_ERROR_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH'])
@@ -133,7 +148,7 @@ export function isTransientReconnectError(err: Error): boolean {
   if (isHostKeyVerificationError(err)) {
     return false
   }
-  if (isAuthError(err) || isPassphraseError(err)) {
+  if (isAuthError(err) || isPassphraseError(err) || isDeniedSystemSshForward(err)) {
     return false
   }
   // ssh2's ENOTFOUND is OpenSSH's "could not resolve hostname": a known host's DNS is not back yet.
