@@ -2,7 +2,11 @@
 // content still too long is cut with a marker that says so, never silently. Orca's own paging lines
 // go after the capped content, so they always survive.
 
-import { sliceAtCodeUnitLimit, sliceFromCodeUnitStart } from './text/surrogate-safe-text-slice'
+import {
+  isHighSurrogate,
+  isLowSurrogate,
+  sliceAtCodeUnitLimit
+} from './text/surrogate-safe-text-slice'
 
 export const TOOL_LIST_PAGE_SIZE = 20
 export const TOOL_OUTPUT_MAX_CHARS = 20_000
@@ -12,19 +16,42 @@ export const TOOL_TEXT_PAGE_CHARS = 16_000
  *  server's 4 MiB reply with room to spare. */
 export const TOOL_DOWNLOAD_MAX_BYTES = 2_900_000
 
-/** One page of a long text from the first whole character at or after `offset`, and where the next
- *  one starts when there is more. */
+/** Clamps `offset` into `[0, text.length]` and advances past a low surrogate inside a valid pair. */
+export function alignTextOffset(text: string, offset = 0): number {
+  const start = Math.min(Math.max(0, Number.isFinite(offset) ? Math.floor(offset) : 0), text.length)
+  return start > 0 &&
+    start < text.length &&
+    isLowSurrogate(text.charCodeAt(start)) &&
+    isHighSurrogate(text.charCodeAt(start - 1))
+    ? start + 1
+    : start
+}
+
+/** One page of a long text, and where the next one starts when there is more. */
 export function pageOfText(
   text: string,
-  offset = 0
-): { text: string; from: number; total: number; nextOffset?: number } {
-  const rest = sliceFromCodeUnitStart(text, offset)
-  const from = text.length - rest.length
-  const page = sliceAtCodeUnitLimit(rest, TOOL_TEXT_PAGE_CHARS)
-  const end = from + page.length
+  offset = 0,
+  size = TOOL_TEXT_PAGE_CHARS
+): { text: string; total: number; nextOffset?: number } {
+  const start = alignTextOffset(text, offset)
+  const pageSize = Number.isFinite(size) ? Math.floor(size) : TOOL_TEXT_PAGE_CHARS
+  if (pageSize <= 0 || start >= text.length) {
+    return { text: '', total: text.length }
+  }
+  let page = sliceAtCodeUnitLimit(text.slice(start), pageSize)
+  // Guarantee forward progress when `pageSize >= 1` so pagination never loops on a surrogate pair.
+  if (page.length === 0) {
+    const step =
+      start + 1 < text.length &&
+      isHighSurrogate(text.charCodeAt(start)) &&
+      isLowSurrogate(text.charCodeAt(start + 1))
+        ? 2
+        : 1
+    page = text.slice(start, start + step)
+  }
+  const end = start + page.length
   return {
     text: page,
-    from,
     total: text.length,
     ...(end < text.length ? { nextOffset: end } : {})
   }
