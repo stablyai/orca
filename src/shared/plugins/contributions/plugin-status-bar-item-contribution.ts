@@ -11,8 +11,37 @@ export const PLUGIN_STATUS_BAR_SINCE = '1.4.248'
 export const PLUGIN_STATUS_BAR_ITEM_LIMIT = 8
 export const PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH = 64
 export const PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH = 256
+/** First release that draws `meters` on a status bar item. */
+export const PLUGIN_STATUS_BAR_METERS_SINCE = '1.4.292'
+export const PLUGIN_STATUS_BAR_METER_LIMIT = 4
+export const PLUGIN_STATUS_BAR_METER_LABEL_MAX_LENGTH = 64
 
 const SINCE = PLUGIN_STATUS_BAR_SINCE
+
+const pluginStatusBarMeterSchema = lazyZodSchema(() =>
+  z.strictObject({
+    value: z
+      .number()
+      .min(0)
+      .max(1)
+      .meta(
+        pluginFieldDoc(
+          'How full the bar is, from 0 (empty) to 1 (full).',
+          PLUGIN_STATUS_BAR_METERS_SINCE,
+          [0.42]
+        )
+      ),
+    label: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_METER_LABEL_MAX_LENGTH))
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'What the bar measures, for screen readers. Defaults to the item tooltip.',
+          PLUGIN_STATUS_BAR_METERS_SINCE,
+          ['5h window']
+        )
+      )
+  })
+)
 
 /** The fields a worker may change at runtime; the manifest declares their first values. */
 export const pluginStatusBarItemDisplayFields = {
@@ -29,7 +58,25 @@ export const pluginStatusBarItemDisplayFields = {
     .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning'])),
   tooltip: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
     .optional()
-    .meta(pluginFieldDoc('Shown on hover. Defaults to the plugin name.', SINCE))
+    .meta(pluginFieldDoc('Shown on hover. Defaults to the plugin name.', SINCE)),
+  meters: lazyZodSchema(() =>
+    z
+      .array(pluginStatusBarMeterSchema)
+      .max(PLUGIN_STATUS_BAR_METER_LIMIT)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          `Bars shown after the icon and before the text, drawn like the bars of Orca usage items. Each is \`{ value, label? }\`: \`value\` from 0 (empty) to 1 (full), \`label\` names the bar for screen readers and defaults to the tooltip. At most ${PLUGIN_STATUS_BAR_METER_LIMIT}; \`[]\` removes them.`,
+          PLUGIN_STATUS_BAR_METERS_SINCE,
+          [
+            [
+              { value: 0.25, label: '5h window' },
+              { value: 0.9, label: '7d window' }
+            ]
+          ]
+        )
+      )
+  )
 }
 
 export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
@@ -60,6 +107,8 @@ export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
         'An item in the status bar. Requires the `declarative` profile; a `trusted-worker` can change it with `statusBar.update`.'
     })
 )
+
+export type PluginStatusBarItemMeter = z.infer<typeof pluginStatusBarMeterSchema>
 
 export type PluginStatusBarItemContribution = z.infer<typeof pluginStatusBarItemContributionSchema>
 

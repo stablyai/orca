@@ -3,6 +3,7 @@ import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/com
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
+import { UsageBar } from '@/components/status-bar/usage/usage-meter'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,6 +37,21 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
   const content = (
     <>
       {item.icon ? <PluginDeclarativeIconGlyph name={item.icon} className="size-3" /> : null}
+      {item.meters?.map((meter, index) => (
+        <span
+          // oxlint-disable-next-line react-doctor/no-array-index-as-key -- meters are positional data with no identity of their own.
+          key={index}
+          role="meter"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(meter.value * 100)}
+          aria-label={meter.label ?? item.tooltip}
+          className="inline-flex"
+        >
+          {/* Why 'used': the plugin's value is the fill; the user's Used/Left setting is for Orca's own usage. */}
+          <UsageBar usedPercent={meter.value * 100} display="used" className="h-1.5 w-8 shrink-0" />
+        </span>
+      ))}
       {item.text !== undefined ? <span className="text-[11px]">{item.text}</span> : null}
     </>
   )
