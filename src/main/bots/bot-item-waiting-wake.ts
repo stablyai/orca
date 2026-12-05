@@ -24,7 +24,7 @@ export function waitingIdleText(numbers: readonly number[]): string {
     return ''
   }
   const itemArg = numbers.length === 1 ? String(numbers[0]) : '<n>'
-  const fix = `check what it waits on, then link its wait (${linkWaitHint(itemArg)}), set Needs you, or pick it back up.`
+  const fix = `if a wait or auto-continue will wake you, link the wait (${linkWaitHint(itemArg)}) or leave it; otherwise set Needs you or pick it back up.`
   return numbers.length === 1
     ? `[Orca: Item ${numbers[0]} has been Waiting over a day with nothing linked to wake you: ${fix}]`
     : `[Orca: Items ${numbers.join(', ')} have been Waiting over a day with nothing linked to wake you: ${fix}]`

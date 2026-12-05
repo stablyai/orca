@@ -244,7 +244,7 @@ describe('a Waiting item nothing linked will wake', () => {
       sessionForChat
     )?.text
     expect(single).toBe(
-      `[Orca: Item 7 has been Waiting over a day with nothing linked to wake you: check what it waits on, then link its wait (\`${BOT_ORCA_CLI} bot item link 7 automation:<id>\`), set Needs you, or pick it back up.]`
+      `[Orca: Item 7 has been Waiting over a day with nothing linked to wake you: if a wait or auto-continue will wake you, link the wait (\`${BOT_ORCA_CLI} bot item link 7 automation:<id>\`) or leave it; otherwise set Needs you or pick it back up.]`
     )
     const mixed = botIdleItemsNote(
       new Map(),

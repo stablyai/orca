@@ -41,13 +41,30 @@ it('finds a Waiting item idle a day behind newer waits, without listing it as a 
   expect(moved.idle).toEqual([])
 })
 
-function readWaiting(
+/** The section a turn gets once the idle-only read, started by the turn before, has finished. */
+async function readWaiting(
   waiting: readonly BotItem[],
   now: number,
   view = (item: BotItem) => item,
   light: number[] = []
 ) {
-  return createBotActiveWorkReader()(
+  const reader = createBotActiveWorkReader()
+  const first = await read(reader, waiting, now, view, light)
+  expect(
+    first.idle?.some(({ number }) => !waiting.slice(0, 12).some((item) => item.number === number))
+  ).toBe(false)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  return read(reader, waiting, now + 16_000, view, light)
+}
+
+function read(
+  reader: ReturnType<typeof createBotActiveWorkReader>,
+  waiting: readonly BotItem[],
+  now: number,
+  view: (item: BotItem) => BotItem,
+  light: number[]
+) {
+  return reader(
     'bot',
     {
       items: async (status, limit, cursor, oldestFirst) => {
