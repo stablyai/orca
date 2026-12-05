@@ -67,7 +67,9 @@ Declare it in `contributes.statusBarItems` (`{ "id", "text"?, "icon"?, "tone"?, 
 "command"? }`, `engines.orca` `>=1.4.248`); a static item needs only `declarative`, and pressing it
 runs `command`, one of the plugin's own `contributes.commands`. From a worker, change it with
 `orca.host.call('statusBar.update', { id, text, tone, tooltip, visible })`; fields you leave out
-keep their value and `visible: false` hides it. Bind a key to the same command with
+keep their value and `visible: false` hides it. To show a level such as a quota, pass `meters`
+(`[{ value: 0.4, label: '5h window' }]`, `value` from 0 to 1, at most 4, `engines.orca` `>=1.4.292`):
+Orca draws them as bars like its own usage items, so they line up in every font. Bind a key to the same command with
 `contributes.keybindings` (`{ "command", "key": "Mod+Shift+K" }`).
 `ORCA plugin shot <plugin-key> --status-bar` saves a PNG of the status bar with the item drawn.
 

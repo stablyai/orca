@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { pluginPanelContributionSchema } from '../contributions/plugin-panel-contribution'
+import {
+  PLUGIN_STATUS_BAR_METERS_SINCE,
+  PLUGIN_STATUS_BAR_SINCE,
+  pluginStatusBarItemContributionSchema
+} from '../contributions/plugin-status-bar-item-contribution'
 import { pluginEngineFloor } from './plugin-engine-floor'
 import {
   PLUGIN_PANEL_PATH_ICON_SINCE,
@@ -91,5 +96,26 @@ describe('pluginEngineFloor for real panel icons', () => {
   it('leaves an undrawable path icon to the raw-manifest floor check', () => {
     // Why: the icon is dropped before this walk; pluginPanelIconEngineFloorError covers it.
     expect(floor({ path: 'M1. 2' })?.version).not.toBe(PLUGIN_PANEL_PATH_ICON_SINCE)
+  })
+})
+
+describe('pluginEngineFloor for status bar meters', () => {
+  const floor = (item: Record<string, unknown>) =>
+    pluginEngineFloor(pluginStatusBarItemContributionSchema, { id: 'usage', ...item })
+
+  it('needs the meters release only when an item draws a meter', () => {
+    // Why: older releases parse status bar items strictly and refuse a manifest with `meters`.
+    expect(floor({ text: '5h', meters: [{ value: 0.4 }] })).toEqual({
+      version: PLUGIN_STATUS_BAR_METERS_SINCE,
+      field: 'meters'
+    })
+    expect(floor({ text: '5h' })?.version).toBe(PLUGIN_STATUS_BAR_SINCE)
+  })
+
+  it('refuses an empty meters list in a manifest, which the floor would not count', () => {
+    expect(
+      pluginStatusBarItemContributionSchema.safeParse({ id: 'usage', text: '5h', meters: [] })
+        .success
+    ).toBe(false)
   })
 })
