@@ -29,6 +29,7 @@ type TargetedProbeOutcome =
       relayId: string
       info: ProviderRelayInfo | null
       reportsOutputEnded: boolean
+      epoch: number
     }
   | { kind: 'failed' }
 
@@ -105,7 +106,7 @@ async function querySingleRelay(
   if (!info && sameStart && settleObservation) {
     settleObservation()
   }
-  return { kind: 'targeted', relayId, info, reportsOutputEnded }
+  return { kind: 'targeted', relayId, info, reportsOutputEnded, epoch: epochBefore }
 }
 
 /**
@@ -121,44 +122,68 @@ export async function lookupProviderRelayInstance(
   observe = false
 ): Promise<{ info: ProviderRelayInfo | null; reportsOutputEnded: boolean } | null> {
   let retriedAfterInvalidation = false
+  const finishEntry = async (entry: InstanceListing) => {
+    const resolved = await resolveFromListing(entry, relayId, observe)
+    if (!entry.invalidated) {
+      return { done: true as const, value: resolved }
+    }
+    if (retriedAfterInvalidation) {
+      return { done: true as const, value: null }
+    }
+    retriedAfterInvalidation = true
+    return { done: false as const }
+  }
+  const finishTargeted = async (outcome: Extract<TargetedProbeOutcome, { kind: 'targeted' }>) => {
+    const stale = () => outcome.epoch !== currentProviderRelayListingEpoch()
+    if (!stale() && outcome.info && !observe) {
+      await keepListedProviderRelays(providerRelayChannel(client), instance, [outcome.info])
+    }
+    if (!stale()) {
+      return {
+        done: true as const,
+        value: { info: outcome.info, reportsOutputEnded: outcome.reportsOutputEnded }
+      }
+    }
+    if (retriedAfterInvalidation) {
+      return { done: true as const, value: null }
+    }
+    retriedAfterInvalidation = true
+    return { done: false as const }
+  }
   for (;;) {
     const cached = reusableProviderRelayInstanceListing(instance, fresh)
     if (cached) {
-      const resolved = await resolveFromListing(cached, relayId, observe)
-      if (!cached.invalidated || retriedAfterInvalidation) {
-        return resolved
+      const settled = await finishEntry(cached)
+      if (settled.done) {
+        return settled.value
       }
-      retriedAfterInvalidation = true
       continue
     }
     if (providerRelayFilterSupport(instance) === 'unsupported') {
-      const entry = startProviderRelayInstanceListing(client, instance, fresh)
-      const resolved = await resolveFromListing(entry, relayId, observe)
-      if (!entry.invalidated || retriedAfterInvalidation) {
-        return resolved
+      const settled = await finishEntry(startProviderRelayInstanceListing(client, instance, fresh))
+      if (settled.done) {
+        return settled.value
       }
-      retriedAfterInvalidation = true
       continue
     }
     const inFlightProbe = targetedProbes.get(instance)
     if (inFlightProbe) {
       const probe = await inFlightProbe
       if (probe.kind === 'adopted') {
-        const resolved = await resolveFromListing(probe.entry, relayId, observe)
-        if (!probe.entry.invalidated || retriedAfterInvalidation) {
-          return resolved
+        const settled = await finishEntry(probe.entry)
+        if (settled.done) {
+          return settled.value
         }
-        retriedAfterInvalidation = true
         continue
       }
       if (probe.kind === 'failed') {
         return null
       }
       if (probe.relayId === relayId) {
-        if (probe.info && !observe) {
-          await keepListedProviderRelays(providerRelayChannel(client), instance, [probe.info])
+        const settled = await finishTargeted(probe)
+        if (settled.done) {
+          return settled.value
         }
-        return { info: probe.info, reportsOutputEnded: probe.reportsOutputEnded }
       }
       continue
     }
@@ -178,16 +203,15 @@ export async function lookupProviderRelayInstance(
       return null
     }
     if (outcome.kind === 'adopted') {
-      const resolved = await resolveFromListing(outcome.entry, relayId, observe)
-      if (!outcome.entry.invalidated || retriedAfterInvalidation) {
-        return resolved
+      const settled = await finishEntry(outcome.entry)
+      if (settled.done) {
+        return settled.value
       }
-      retriedAfterInvalidation = true
       continue
     }
-    if (outcome.info && !observe) {
-      await keepListedProviderRelays(providerRelayChannel(client), instance, [outcome.info])
+    const settled = await finishTargeted(outcome)
+    if (settled.done) {
+      return settled.value
     }
-    return { info: outcome.info, reportsOutputEnded: outcome.reportsOutputEnded }
   }
 }
