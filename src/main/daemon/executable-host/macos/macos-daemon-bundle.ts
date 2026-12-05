@@ -1,11 +1,12 @@
-import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rename } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { access, mkdir, mkdtemp, realpath, rename, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
 import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
+import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 
 /** Plain Node helper packaged by config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs. */
 export const MAC_TERMINAL_HOST_BUNDLE = 'Orca Agents.app'
@@ -28,12 +29,15 @@ export function macDaemonCopyBundlePath(directory: string): string {
   return join(directory, 'app.noindex', MAC_TERMINAL_HOST_BUNDLE)
 }
 
-function describeCopy(directory: string): MacDaemonBundle {
+function describeCopy(
+  directory: string,
+  entryFileName: 'daemon-entry.js' | 'daemon-relay-entry.js' = 'daemon-entry.js'
+): MacDaemonBundle {
   const contents = join(macDaemonCopyBundlePath(directory), 'Contents')
   return {
     directory,
     execPath: join(contents, 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE),
-    entryPath: join(contents, 'Resources', 'daemon', 'out', 'main', 'daemon-entry.js')
+    entryPath: join(contents, 'Resources', 'daemon', 'out', 'main', entryFileName)
   }
 }
 
@@ -73,7 +77,8 @@ async function readCodesignField(
 
 export async function materializeMacDaemonBundle(
   root: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 ): Promise<MacDaemonBundle> {
   // After an update, process.execPath may name the new bundle instead of the running one.
   const running = await inspectMacProcessCodeIdentity(process.pid)
@@ -87,9 +92,40 @@ export async function materializeMacDaemonBundle(
     throw new Error('The macOS terminal host has an unexpected CDHash')
   }
   const name = `${MAC_DAEMON_COPY_PREFIX}${cdhash}`
-  const copy = describeCopy(join(root, name))
-  // Only verified copies are published, so later launches can reuse them without re-verification.
-  if (existsSync(copy.directory)) {
+  const resolvedEntry =
+    entryFileName && entryFileName !== 'daemon-entry.js'
+      ? await access(join(source, 'Contents', 'Resources', 'daemon', 'out', 'main', entryFileName))
+          .then(() => entryFileName)
+          .catch(() => 'daemon-entry.js' as const)
+      : 'daemon-entry.js'
+  const copy = describeCopy(join(root, name), resolvedEntry)
+  const isNodeCopyReady = async (): Promise<boolean> => {
+    const [execOk, entryOk] = await Promise.all([
+      Promise.all([
+        access(copy.execPath, constants.X_OK).then(
+          () => true,
+          () => false
+        ),
+        stat(copy.execPath).then(
+          (st) => st.isFile(),
+          () => false
+        )
+      ]).then(([a, f]) => a && f),
+      Promise.all([
+        access(copy.entryPath, constants.R_OK).then(
+          () => true,
+          () => false
+        ),
+        stat(copy.entryPath).then(
+          (st) => st.isFile(),
+          () => false
+        )
+      ]).then(([a, f]) => a && f)
+    ])
+    return execOk && entryOk
+  }
+  // Only reuse a published copy when its executable and entry script are actually present.
+  if (await isNodeCopyReady()) {
     return copy
   }
   ensurePrivateDir(root)
@@ -114,11 +150,20 @@ export async function materializeMacDaemonBundle(
     if (verified.code !== 0 || verified.timedOut) {
       throw new Error("The macOS terminal host copy does not satisfy the app's signature")
     }
-    await rename(staging, copy.directory).catch((error: unknown) => {
-      // A competing publisher verified the same helper before publishing.
-      if (!existsSync(copy.directory)) {
-        throw error
+    await withMacBundlePublishLock(join(root, `${name}.lock`), signal, async () => {
+      if (await isNodeCopyReady()) {
+        return
       }
+      await rename(staging, copy.directory).catch(async (error: unknown) => {
+        if (await isNodeCopyReady()) {
+          return
+        }
+        if (signal.aborted) {
+          throw error
+        }
+        await rm(copy.directory, { recursive: true, force: true }).catch(() => {})
+        await rename(staging, copy.directory)
+      })
     })
     return copy
   } finally {

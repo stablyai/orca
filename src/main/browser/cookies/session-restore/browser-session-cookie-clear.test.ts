@@ -761,9 +761,7 @@ describe('session cookie snapshot with a cookie launch could not restore', () =>
     await elapse(30_000)
 
     expect(io.cdpReads).toBe(1)
-    const persisted = JSON.parse(readFileSync(snapshotFile(), 'utf8'))
-    const saved: CdpCookie[] = JSON.parse(Buffer.from(persisted.cookies, 'base64').toString('utf8'))
-    expect(saved.map((cookie) => [cookie.value, cookie.partitionKey?.topLevelSite])).toEqual([
+    expect(storedCookies().map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
       ['newer', undefined],
       ['sid-value', 'https://a.example']
     ])
@@ -787,10 +785,10 @@ describe('session cookie snapshot with a cookie launch could not restore', () =>
   })
 
   it('unrestored twins keep their saved values at quit when only a partitionless live row exists', async () => {
-    const opaque: CdpCookie = { ...sessionCookie('sid', 'example.com'), partitionKeyOpaque: true }
-    await saveSnapshot([sessionCookie('sid', 'example.com'), opaque])
+    const partitionKey = { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    const saved = sessionCookie('sid', 'example.com')
+    await saveSnapshot([saved, { ...saved, partitionKey }])
     const { jar, restore } = await launch({ unrestorable: ['sid'] })
-
     await jar.cookies.set({
       url: 'https://example.com/',
       name: 'sid',
@@ -799,10 +797,9 @@ describe('session cookie snapshot with a cookie launch could not restore', () =>
     })
     await settle()
     await restore.flushBrowserSessionCookiesOnQuit()
-
-    expect(storedCookies().map((cookie) => [cookie.value, cookie.partitionKeyOpaque])).toEqual([
+    expect(storedCookies().map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
       ['sid-value', undefined],
-      ['sid-value', true]
+      ['sid-value', 'https://a.example']
     ])
   })
 

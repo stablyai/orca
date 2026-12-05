@@ -17,6 +17,7 @@ import {
 } from '../../shared/source-control/ai/generation/commit-message-plan'
 import type { ResolvedSourceControlAiGenerationParams } from '../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { openCodeVariantRetryPlan } from '../../shared/text-generation/launch/opencode-generation-command'
+import { cursorUnsupportedTrustRetryPlan } from './failures/cursor-unsupported-trust-retry'
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
@@ -151,6 +152,12 @@ export async function runGenerationRequest(input: {
     input.params.agentId === 'opencode'
   ) {
     const retry = openCodeVariantRetryPlan(plan, result.failureOutput?.stderr ?? '')
+    if (retry) {
+      result = await execute(retry)
+    }
+  }
+  if (!result.success && input.params.agentId === 'cursor') {
+    const retry = cursorUnsupportedTrustRetryPlan(plan, result.failureOutput)
     if (retry) {
       result = await execute(retry)
     }

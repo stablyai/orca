@@ -124,7 +124,8 @@ export function useFileDeletion({
             const parentDir = dirname(node.path)
             // Snapshot before deletion, but record undo only after success to avoid poisoning the stack.
             let undoContent: string | undefined
-            if (!node.isDirectory) {
+            // A link's read returns its target's text; writing that back would replace the link with a copy.
+            if (!node.isDirectory && !node.isSymlink) {
               try {
                 const rf = await readRuntimeFileContent({
                   target: fileContext.target,
@@ -133,7 +134,8 @@ export function useFileDeletion({
                   worktreeId: activeWorktreeId ?? undefined,
                   connectionId: operationRoute.connectionId
                 })
-                if (!rf.isBinary) {
+                // U+FFFD may stand for bytes the decode replaced, so writing it back could damage the file.
+                if (!rf.isBinary && !rf.content.includes('\uFFFD')) {
                   undoContent = rf.content
                 }
               } catch {

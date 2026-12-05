@@ -46,11 +46,8 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     handleSourceControlKeyDown,
     handleToggleSourceControlViewMode,
     hostedReview,
-    isCreatePrIntentInFlight,
-    isCreatingPr,
     isExecutingBulk,
     openHostedReviewInChecks,
-    prGenerating,
     isGitHistoryVisible,
     refreshBranchCompare,
     resolveSplitTargetGroupId,
@@ -140,8 +137,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           {...filter}
           visibleCreatePrHeaderAction={visibleCreatePrHeaderAction}
           hostedReview={hostedReview}
-          isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-          isCreatingPr={isCreatingPr || prGenerating}
           onCreatePrHeaderClick={handleCreatePrHeaderClick}
           onOpenHostedReviewInChecks={openHostedReviewInChecks}
           suppressedGitHubPRNumber={

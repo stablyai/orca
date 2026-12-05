@@ -11,6 +11,11 @@ import {
 } from '../../shared/bots/bot-items'
 import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
+import {
+  BOT_ITEM_EVENT_NOT_BY_VIEWER,
+  BOT_ITEM_OWNER_VIEWER,
+  botItemAuthorViewer
+} from './bot-item-author'
 import { BotItemsWrites } from './bot-items-writes'
 import {
   assertBotItemText,
@@ -79,16 +84,22 @@ export class BotItemsOwner extends BotItemsWrites {
       // item on with a line still open: replies go to it.
       const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
       const asking = question !== null || waitingAsk !== null
-      if (
-        asking &&
-        questionEventId !== undefined &&
-        question?.id !== questionEventId &&
-        waitingAsk !== questionEventId
-      ) {
-        throw new BotItemError(
-          'item_changed',
-          `Item ${item.number} has a new question. Read it, then reply.`
-        )
+      if (questionEventId !== undefined) {
+        if (!isOpenBotItemStatus(item.status)) {
+          throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
+        }
+        if (!asking) {
+          throw new BotItemError(
+            'item_changed',
+            `Item ${item.number} is no longer waiting on that question.`
+          )
+        }
+        if (question?.id !== questionEventId && waitingAsk !== questionEventId) {
+          throw new BotItemError(
+            'item_changed',
+            `Item ${item.number} has a new question. Read it, then reply.`
+          )
+        }
       }
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick
       // reply's own, else the ask waiting), and the move it makes says so. A plain one leaves the item
@@ -244,7 +255,7 @@ export class BotItemsOwner extends BotItemsWrites {
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
         }
-        if (until !== null && this.movedBySomeoneElse(uid, othersLastEventId)) {
+        if (until !== null && this.movedBySomeoneElse(uid, othersLastEventId, actor)) {
           throw new BotItemError(
             'item_changed',
             `Item ${item.number} changed since you looked. Check it, then snooze it again.`
@@ -265,13 +276,13 @@ export class BotItemsOwner extends BotItemsWrites {
 
   /** A status change by anyone but the owner after the event the owner's view showed: a new question,
    *  a close or a move. Comments, edits and links neither wake a snooze nor refuse one. */
-  private movedBySomeoneElse(uid: string, afterEventId: number): boolean {
+  private movedBySomeoneElse(uid: string, afterEventId: number, actor: BotItemOwnerActor): boolean {
     const row = this.db
       .prepare(
         `SELECT 1 FROM item_events WHERE item_uid = ? AND id > ? AND kind = 'status'
-           AND json_extract(actor, '$.kind') != 'owner' LIMIT 1`
+           AND ${BOT_ITEM_EVENT_NOT_BY_VIEWER} LIMIT 1`
       )
-      .get(uid, afterEventId)
+      .get(uid, afterEventId, botItemAuthorViewer(actor) ?? BOT_ITEM_OWNER_VIEWER)
     return row !== undefined
   }
 

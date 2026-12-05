@@ -25,7 +25,6 @@ import { matchesProcessIncarnation } from '../../orchestration/terminal-authorit
 import { claimIdleShellPrompt } from '../input/idle-shell-prompt-claim'
 
 export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller {
-  protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
   getTerminalProcessIncarnation(
     handle: string,
     context?: TerminalIdentityReadContext
@@ -295,12 +294,13 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
 
   getTerminalOrchestrationCliTarget(handle: string) {
     return resolveRuntimeTerminalOrchestrationCliTarget(handle, {
-      resolvePtyId: (handle) => this.resolveLeafForHandle(handle)?.ptyId,
+      resolvePtyId: (h) => this.getTerminalPtyIdForHandle(h) ?? this.resolveLeafForHandle(h)?.ptyId,
       getPty: (ptyId) => this.ptysById.get(ptyId),
       getProjectRuntime: (pty) =>
         this.store
           ? resolveLocalProjectRuntimeForWorktreeId(this.requireStore(), pty.worktreeId)
-          : undefined
+          : undefined,
+      orchestrationDb: this.getOrchestrationDbIfAvailable?.() ?? null
     })
   }
   /** Recover a handle only for an exact live process incarnation and known host scope; never close a replacement under a reused PTY id. workerShow also uses this without lease rechecks. */

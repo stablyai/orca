@@ -4,6 +4,7 @@ import {
   isSystemDefaultClaudeAuth,
   type MiniMaxResolvedConfig,
   type ZcodePlanResolvedConfig,
+  type DeepSeekResolvedConfig,
   type OpenCodeGoResolvedConfig,
   toErrorMessage
 } from './service-types'
@@ -265,6 +266,17 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     } catch (error) {
       // Key decryption failure affects ZCode only, not sibling refreshes.
       return { config: { site: 'zai', apiKey: '' }, error: toErrorMessage(error) }
+    }
+  }
+
+  protected async resolveDeepSeekConfig(): Promise<DeepSeekResolvedConfig> {
+    try {
+      return {
+        config: (await this.deepSeekConfigResolver?.()) ?? { apiKey: '', source: null },
+        error: null
+      }
+    } catch (error) {
+      return { config: { apiKey: '', source: null }, error: toErrorMessage(error) }
     }
   }
 }

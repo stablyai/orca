@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { createNonSecureContextUuid as createBrowserPageId } from '../../../src/shared/identifiers/non-secure-context-uuid'
 import { isBlankBrowserUrl, normalizeBrowserUrl } from '../browser/pane-view/browser-url'
 import { markNewBrowserTabForAddressFocus } from '../browser/pane-view/new-browser-tab-address-focus'
@@ -7,28 +8,16 @@ import {
 } from '../browser/pane-view/mobile-browser-view-mode-state'
 import { translate } from '../i18n/mobile-i18n'
 import { captureMobileFileMutationOwnership } from '../files/mutation-ownership/mobile-file-mutation-ownership'
-import {
-  browserGoBack,
-  browserGoForward,
-  browserReload
-} from '../browser/page-interaction/mobile-browser-command-operations'
+import { browserReload } from '../browser/page-interaction/mobile-browser-command-operations'
 import { sourceFileOpenRun } from '../files/session-documents/mobile-source-file-open-operations'
 import { sessionBrowserTabCreate } from '../browser/tab-navigation/mobile-session-browser-operations'
 import { sessionMarkdownNoteCreate } from '../files/session-documents/mobile-markdown-tab-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
-import type {
-  MobileBrowserNavigationMethod,
-  MobileBrowserNavigationOptions
-} from './tabs/MobileBrowserTabActionSheet'
 import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionTerminalCreateActionsModel } from '../terminal/session/creation/use-mobile-session-terminal-create-actions'
 
-const BROWSER_NAVIGATION_COMMANDS = {
-  'browser.back': browserGoBack,
-  'browser.forward': browserGoForward,
-  'browser.reload': browserReload
-} as const
+const PENDING_BROWSER_FOCUS_TIMEOUT_MS = 15_000
 
 export function useMobileSessionContentCreateActions(
   scope: MobileSessionTerminalCreateActionsModel
@@ -42,6 +31,8 @@ export function useMobileSessionContentCreateActions(
     setCreatingMarkdown,
     setCreateError,
     pendingBrowserFocusPageIdRef,
+    sessionTabsRef,
+    switchSessionTabRef,
     handleCreateBrowserRef,
     browserScreencastSupportedRef,
     scheduleDelayedAction,
@@ -49,6 +40,13 @@ export function useMobileSessionContentCreateActions(
     fetchSessionTabs,
     fetchPendingBrowserSessionTabs
   } = scope
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   async function handleCreateMarkdownNote() {
     if (!client || creatingMarkdown) {
       return
@@ -159,26 +157,51 @@ export function useMobileSessionContentCreateActions(
         () => sessionBrowserTabCreate.interpret(response),
         ''
       )
-      // Poll briefly for async host registration before focusing the new browser tab.
+      // Reconcile module-level mobile origin marks even if the screen unmounted while create was in flight.
       if (created.browserPageId) {
-        pendingBrowserFocusPageIdRef.current = created.browserPageId
         if (created.browserPageId !== provisionalPageId) {
           // Older hosts drop tabCreate.page and mint their own id.
           unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
           markPhoneOpenedBrowserPage(worktreeId, created.browserPageId)
         }
-        // A blank tab has nothing to show yet, so its address field takes the first tap's place.
-        if (isBlankBrowserUrl(url)) {
-          markNewBrowserTabForAddressFocus(created.browserPageId)
-        }
       } else {
         unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
+      }
+      if (!mountedRef.current) {
+        return true
+      }
+      // Poll briefly for async host registration before focusing the new browser tab.
+      if (created.browserPageId) {
+        const createdPageId = created.browserPageId
+        // A blank tab has nothing to show yet, so its address field takes the first tap's place.
+        if (isBlankBrowserUrl(url)) {
+          markNewBrowserTabForAddressFocus(createdPageId)
+        }
+        // If the snapshot already published this tab before the create reply landed, focus it directly without extra list RPCs.
+        const publishedTab = sessionTabsRef?.current?.find(
+          (tab) => tab.type === 'browser' && tab.browserPageId === createdPageId
+        )
+        if (publishedTab) {
+          pendingBrowserFocusPageIdRef.current = null
+          switchSessionTabRef?.current?.(publishedTab)
+          return true
+        }
+        pendingBrowserFocusPageIdRef.current = createdPageId
+        // Stop waiting if the page closes before a snapshot publishes it, so recovery polling does not run forever.
+        scheduleDelayedAction(() => {
+          if (pendingBrowserFocusPageIdRef.current === createdPageId) {
+            pendingBrowserFocusPageIdRef.current = null
+          }
+        }, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
       }
       void fetchSessionTabs()
       scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 400)
       scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
       return true
     } catch (err) {
+      if (!mountedRef.current) {
+        return false
+      }
       const message =
         err instanceof Error
           ? err.message
@@ -190,16 +213,14 @@ export function useMobileSessionContentCreateActions(
       showToast(message, 1800)
       return false
     } finally {
-      setCreatingBrowser(false)
+      if (mountedRef.current) {
+        setCreatingBrowser(false)
+      }
     }
   }
   handleCreateBrowserRef.current = handleCreateBrowser
 
-  async function handleBrowserNavigationCommand(
-    tab: Extract<MobileSessionTab, { type: 'browser' }>,
-    method: MobileBrowserNavigationMethod,
-    options?: MobileBrowserNavigationOptions
-  ) {
+  async function handleBrowserHardReload(tab: Extract<MobileSessionTab, { type: 'browser' }>) {
     if (!client || !tab.browserPageId) {
       showToast(
         translate(
@@ -211,17 +232,12 @@ export function useMobileSessionContentCreateActions(
       return
     }
     try {
-      const command = BROWSER_NAVIGATION_COMMANDS[method]
-      const response = await command.request(
+      const response = await browserReload.request(
         client,
-        {
-          worktree: `id:${worktreeId}`,
-          page: tab.browserPageId,
-          ...(options?.ignoreCache ? { ignoreCache: true } : {})
-        },
+        { worktree: `id:${worktreeId}`, page: tab.browserPageId, ignoreCache: true },
         { timeoutMs: 15_000 }
       )
-      interpretOrThrowRefusalMessage(() => command.interpret(response), '')
+      interpretOrThrowRefusalMessage(() => browserReload.interpret(response), '')
       scheduleDelayedAction(() => void fetchSessionTabs(), 250)
     } catch (err) {
       const message =
@@ -237,7 +253,7 @@ export function useMobileSessionContentCreateActions(
   return {
     handleCreateMarkdownNote,
     handleCreateBrowser,
-    handleBrowserNavigationCommand
+    handleBrowserHardReload
   }
 }
 

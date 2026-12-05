@@ -85,7 +85,9 @@ export function directorCellUrl(config: DirectorConfig, country: string | undefi
 
 // GET /v1/regions: a static catalog. Shipped desktops require every probe origin to be a subdomain
 // of the director host; each probe host must reach this Worker (its /health) to measure anything.
-// An unreachable probe only makes the desktop's region choice inconclusive (no preferredRegion).
+// Its /health makes a round trip to an object in its region (region-probe.ts), so the probes differ
+// by real distance. An unreachable probe only makes the desktop's region choice inconclusive (no
+// preferredRegion).
 export const DIRECTOR_PROBE_PREFIXES = { 'us-central1': 'us.probe', 'asia-east2': 'asia.probe' } as const satisfies Record<RelayRegion, string>
 
 export function directorRegionCatalog(hostname: string): { v: 1; regions: { region: RelayRegion; probeOrigins: string[] }[] } {

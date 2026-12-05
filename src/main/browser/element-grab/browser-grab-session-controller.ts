@@ -159,13 +159,13 @@ export class BrowserGrabSessionController {
             settleOnce({ opId, kind: 'cancelled', reason: 'user' })
             return
           }
-          // Right-click selections open the action menu instead of auto-copying.
+          // Right-click selections open the action menu; Shift/Cmd/Ctrl clicks accumulate multi-selection.
+          const rawRecord = rawPayload as Record<string, unknown>
           const isContextMenu =
-            '__orcaContextMenu' in (rawPayload as Record<string, unknown>) &&
-            (rawPayload as Record<string, unknown>).__orcaContextMenu === true
-          const payloadSource = isContextMenu
-            ? (rawPayload as Record<string, unknown>).payload
-            : rawPayload
+            '__orcaContextMenu' in rawRecord && rawRecord.__orcaContextMenu === true
+          const isAdditive =
+            !isContextMenu && '__orcaAdditive' in rawRecord && rawRecord.__orcaAdditive === true
+          const payloadSource = isContextMenu || isAdditive ? rawRecord.payload : rawPayload
           const payload = clampGrabPayload(payloadSource, readDocPreviewGuestDocumentUrl(guest))
           if (!payload) {
             settleOnce({ opId, kind: 'error', reason: 'Guest returned invalid payload structure' })
@@ -187,11 +187,11 @@ export class BrowserGrabSessionController {
             )
             return
           }
-          settleOnce({
-            opId,
-            kind: isContextMenu ? 'context-selected' : 'selected',
-            payload
-          })
+          settleOnce(
+            isContextMenu
+              ? { opId, kind: 'context-selected', payload }
+              : { opId, kind: 'selected', payload, ...(isAdditive ? { additive: true } : {}) }
+          )
         } catch (err) {
           settleOnce({ opId, kind: 'error', reason: getGuestErrorMessage(err) })
         }
