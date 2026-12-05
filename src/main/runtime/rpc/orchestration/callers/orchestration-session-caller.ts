@@ -37,6 +37,7 @@ import {
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
+import { FEISHU_LOCAL_SESSION_METHOD_NAMES } from '../../../../../shared/bots/feishu-local-session-methods'
 import type { RpcRequest } from '../../core'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
@@ -72,7 +73,8 @@ const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...BOT_ITEM_READ_METHOD_NAMES,
-  ...CONNECTOR_POST_METHOD_NAMES
+  ...CONNECTOR_POST_METHOD_NAMES,
+  ...FEISHU_LOCAL_SESSION_METHOD_NAMES
 ])
 
 /** Detect session evidence or a declared session caller synchronously so terminal calls avoid another async hop. */
