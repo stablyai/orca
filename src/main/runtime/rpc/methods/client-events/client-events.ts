@@ -32,6 +32,7 @@ import {
 import type { RpcContext } from '../../core'
 import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
 import { needsLegacyBotCounts } from '../bots-list-facts'
+import { serveRemoteAgentToolHookStream } from './remote-agent-tool-hook-relay'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
   return ctx.clientKind === 'runtime' &&
@@ -64,6 +65,9 @@ export const CLIENT_EVENT_METHODS = [
     share: 'not-shared',
     params: ClientEventsSubscribeParams,
     handler: async (params, ctx, emit) => {
+      if (params.agentToolHooks === true) {
+        return serveRemoteAgentToolHookStream(ctx, emit)
+      }
       const { runtime, connectionId, clientKind, pairedDeviceId, clientCapabilities } = ctx
       const teammate = workspaceTeammateOf(ctx)
       // Built before this stream listens, so its re-reads run ahead of the events they decide.
