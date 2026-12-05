@@ -53,7 +53,7 @@ import {
 const BOT_RENDERER_FOOTPRINT_BUDGET_MB = 200
 const BOT_APP_INCREMENT_BUDGET_MB = 300
 const BOT_CYCLE_MAIN_HEAP_GROWTH_TOLERANCE_MB = 15
-const BOT_CYCLE_BROWSER_PSS_GROWTH_TOLERANCE_MB = 30
+const BOT_CYCLE_BROWSER_PSS_GROWTH_TOLERANCE_MB = 25
 const WARM_OPEN_RELATIVE_SLACK_MS = 700
 const WARM_OPEN_ABSOLUTE_CEILING_MS = 2300
 const TYPING_PARSED_P95_BUDGET_MS = 16
@@ -78,6 +78,7 @@ type BotBudgetMeasurement = {
   readonly botRendererRssMb: number
   readonly botColdAppIncrementMb: number
   readonly botWarmAppIncrementMb: number
+  readonly botSteadyAppIncrementMb: number
   readonly close1ToClose5MainHeapDeltaMb: number
   readonly close1ToClose5BrowserPssDeltaMb: number
   readonly close1ToClose5TotalPssDeltaMb: number
@@ -529,9 +530,12 @@ test.beforeAll(
       const open1Diag = cycleOpenDiags[0]!
       const close1Diag = cycleCloseDiags[0]!
       const open2Diag = cycleOpenDiags[1]!
+      const close4Diag = cycleCloseDiags[BOT_MEMORY_CYCLE_COUNT - 2]!
+      const open5Diag = cycleOpenDiags[BOT_MEMORY_CYCLE_COUNT - 1]!
       const close5Diag = cycleCloseDiags[BOT_MEMORY_CYCLE_COUNT - 1]!
       const botColdAppIncrementMb = round1(open1Diag.mem.totalPssMb - baselineDiag.mem.totalPssMb)
       const botWarmAppIncrementMb = round1(open2Diag.mem.totalPssMb - close1Diag.mem.totalPssMb)
+      const botSteadyAppIncrementMb = round1(open5Diag.mem.totalPssMb - close4Diag.mem.totalPssMb)
       const close1ToClose5MainHeapDeltaMb = round1(
         close5Diag.mainMemUsage.heapUsedMb - close1Diag.mainMemUsage.heapUsedMb
       )
@@ -645,6 +649,7 @@ test.beforeAll(
         botRendererRssMb,
         botColdAppIncrementMb,
         botWarmAppIncrementMb,
+        botSteadyAppIncrementMb,
         close1ToClose5MainHeapDeltaMb,
         close1ToClose5BrowserPssDeltaMb,
         close1ToClose5TotalPssDeltaMb,
@@ -682,6 +687,7 @@ test.beforeAll(
           botRendererRssMb,
           botColdAppIncrementMb,
           botWarmAppIncrementMb,
+          botSteadyAppIncrementMb,
           close1ToClose5MainHeapDeltaMb,
           close1ToClose5BrowserPssDeltaMb,
           close1ToClose5TotalPssDeltaMb,
@@ -741,9 +747,11 @@ test(`whole-app memory increment per bot window stays <= ${BOT_APP_INCREMENT_BUD
   expect(botMeasured).not.toBeNull()
   testInfo.annotations.push({
     type: 'multi-window-bot-budget',
-    description: `warmIncrement=${botMeasured!.botWarmAppIncrementMb} MB, coldIncrement=${botMeasured!.botColdAppIncrementMb} MB, close1->close5 mainHeapDelta=${botMeasured!.close1ToClose5MainHeapDeltaMb} MB, browserPssDelta=${botMeasured!.close1ToClose5BrowserPssDeltaMb} MB, totalPssDelta=${botMeasured!.close1ToClose5TotalPssDeltaMb} MB`
+    description: `coldIncrement=${botMeasured!.botColdAppIncrementMb} MB, warmIncrement=${botMeasured!.botWarmAppIncrementMb} MB, steadyIncrement=${botMeasured!.botSteadyAppIncrementMb} MB, close1->close5 mainHeapDelta=${botMeasured!.close1ToClose5MainHeapDeltaMb} MB, browserPssDelta=${botMeasured!.close1ToClose5BrowserPssDeltaMb} MB, totalPssDelta=${botMeasured!.close1ToClose5TotalPssDeltaMb} MB`
   })
+  expect(botMeasured!.botColdAppIncrementMb).toBeLessThanOrEqual(BOT_APP_INCREMENT_BUDGET_MB)
   expect(botMeasured!.botWarmAppIncrementMb).toBeLessThanOrEqual(BOT_APP_INCREMENT_BUDGET_MB)
+  expect(botMeasured!.botSteadyAppIncrementMb).toBeLessThanOrEqual(BOT_APP_INCREMENT_BUDGET_MB)
   expect(botMeasured!.close1ToClose5MainHeapDeltaMb).toBeLessThanOrEqual(
     BOT_CYCLE_MAIN_HEAP_GROWTH_TOLERANCE_MB
   )

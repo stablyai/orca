@@ -1,7 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
-import { structuredAgentSessionMessageSendMutation } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { expect, type ElectronApplication } from '@stablyai/playwright-test'
 
 export type RecordedNotificationDispatch = {
   readonly senderWebContentsId: number
@@ -29,7 +26,9 @@ type GoldenMainSpyState = {
   windowKeyByWcId: Map<number, string>
   wrappedWcIds: Set<number>
   windowListenerInstalled: boolean
-  notificationSpyInstalled: boolean
+  wrappedNotificationHandler:
+    | ((event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown)
+    | null
 }
 
 declare global {
@@ -49,7 +48,7 @@ export async function installBotJourneyMainSpies(app: ElectronApplication): Prom
       windowKeyByWcId: new Map(),
       wrappedWcIds: new Set(),
       windowListenerInstalled: false,
-      notificationSpyInstalled: false
+      wrappedNotificationHandler: null
     }
     globalThis.__mwBotGoldenSpy = state
 
@@ -121,41 +120,41 @@ export async function installBotJourneyMainSpies(app: ElectronApplication): Prom
       })
     }
 
-    if (!state.notificationSpyInstalled) {
-      type InvokeHandler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores ipcMain.handle callbacks in _invokeHandlers on ipcMain.
-      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, InvokeHandler> })
-        ._invokeHandlers
-      const origDispatch = handlers.get('notifications:dispatch')
-      if (origDispatch) {
-        state.notificationSpyInstalled = true
-        ipcMain.removeHandler('notifications:dispatch')
-        ipcMain.handle('notifications:dispatch', async (event, rawRequest: unknown) => {
-          const result = await origDispatch(event, rawRequest)
-          const isRec = (value: unknown): value is Record<string, unknown> =>
-            Boolean(value && typeof value === 'object')
-          const req = isRec(rawRequest) ? rawRequest : {}
-          const senderKey = await event.sender
-            .executeJavaScript('window.api?.ownership?.windowKey ?? "main"')
-            .catch(() => resolveKeyForWc(event.sender))
-          const resolvedSenderKey = typeof senderKey === 'string' ? senderKey : 'main'
-          state.windowKeyByWcId.set(event.sender.id, resolvedSenderKey)
-          const delivered = isRec(result) && result.delivered === true
-          state.notifications.push({
-            senderWebContentsId: event.sender.id,
-            senderWindowKey: resolvedSenderKey,
-            notificationId: typeof req.notificationId === 'string' ? req.notificationId : null,
-            paneKey: typeof req.paneKey === 'string' ? req.paneKey : null,
-            worktreeId: typeof req.worktreeId === 'string' ? req.worktreeId : null,
-            title: typeof req.title === 'string' ? req.title : '',
-            body: typeof req.body === 'string' ? req.body : '',
-            source: typeof req.source === 'string' ? req.source : null,
-            isActiveWorktree: req.isActiveWorktree === true,
-            delivered
-          })
-          return result
+    type InvokeHandler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores ipcMain.handle callbacks in _invokeHandlers on ipcMain.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, InvokeHandler> })
+      ._invokeHandlers
+    const currentDispatch = handlers.get('notifications:dispatch')
+    if (currentDispatch && currentDispatch !== state.wrappedNotificationHandler) {
+      const origDispatch = currentDispatch
+      ipcMain.removeHandler('notifications:dispatch')
+      const wrapped: InvokeHandler = async (event, rawRequest: unknown) => {
+        const result = await origDispatch(event, rawRequest)
+        const isRec = (value: unknown): value is Record<string, unknown> =>
+          Boolean(value && typeof value === 'object')
+        const req = isRec(rawRequest) ? rawRequest : {}
+        const senderKey = await event.sender
+          .executeJavaScript('window.api?.ownership?.windowKey ?? "main"')
+          .catch(() => resolveKeyForWc(event.sender))
+        const resolvedSenderKey = typeof senderKey === 'string' ? senderKey : 'main'
+        state.windowKeyByWcId.set(event.sender.id, resolvedSenderKey)
+        const delivered = isRec(result) && result.delivered === true
+        state.notifications.push({
+          senderWebContentsId: event.sender.id,
+          senderWindowKey: resolvedSenderKey,
+          notificationId: typeof req.notificationId === 'string' ? req.notificationId : null,
+          paneKey: typeof req.paneKey === 'string' ? req.paneKey : null,
+          worktreeId: typeof req.worktreeId === 'string' ? req.worktreeId : null,
+          title: typeof req.title === 'string' ? req.title : '',
+          body: typeof req.body === 'string' ? req.body : '',
+          source: typeof req.source === 'string' ? req.source : null,
+          isActiveWorktree: req.isActiveWorktree === true,
+          delivered
         })
+        return result
       }
+      ipcMain.handle('notifications:dispatch', wrapped)
+      state.wrappedNotificationHandler = handlers.get('notifications:dispatch') ?? wrapped
     }
   })
 }
@@ -204,73 +203,4 @@ export async function assertNoDuplicateNotifications(
     }
   }
   return recorded
-}
-
-/**
- * Send a real turn to an off-screen bot chat via `agentSession.send`, wait for the owning window
- * to dispatch `notifications:dispatch`, then settle briefly to catch any duplicate from other windows.
- */
-export async function triggerOffscreenBotChatNotification(args: {
-  readonly app: ElectronApplication
-  readonly rpcPage: Page
-  readonly sessionId: string
-  readonly expectedOwnerWindowKey: string
-  readonly promptText: string
-  readonly stepLabel: string
-}): Promise<RecordedNotificationDispatch> {
-  const expectedPaneKey = chatPaneKey(args.sessionId)
-  const beforeCount = await args.app.evaluate(
-    () => globalThis.__mwBotGoldenSpy?.notifications.length ?? 0
-  )
-  const mutation = structuredAgentSessionMessageSendMutation({
-    sessionId: args.sessionId,
-    clientOperationId: randomUUID(),
-    expectedRuntimeFence: null,
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: args.promptText }] }
-  })
-  const sendReply = await args.rpcPage.evaluate(
-    (params) => window.api.runtime.call({ method: 'agentSession.send', params }),
-    mutation
-  )
-  expect(
-    sendReply && typeof sendReply === 'object' && 'ok' in sendReply && sendReply.ok === true,
-    `agentSession.send failed at "${args.stepLabel}": ${JSON.stringify(sendReply)}`
-  ).toBe(true)
-
-  await expect
-    .poll(
-      async () =>
-        args.app.evaluate(
-          (_electron, { fromIndex, paneKey }) =>
-            (globalThis.__mwBotGoldenSpy?.notifications ?? [])
-              .slice(fromIndex)
-              .filter((entry) => entry.paneKey === paneKey).length,
-          { fromIndex: beforeCount, paneKey: expectedPaneKey }
-        ),
-      {
-        timeout: 30_000,
-        message: `Expected bot notification for "${expectedPaneKey}" at "${args.stepLabel}"`
-      }
-    )
-    .toBeGreaterThanOrEqual(1)
-
-  // ast-grep-ignore: test-no-real-time-wait -- Bounded settle window to catch any duplicate notification from another window.
-  await new Promise((resolve) => setTimeout(resolve, 600))
-  const dispatched = await args.app.evaluate(
-    (_electron, { fromIndex, paneKey }) =>
-      (globalThis.__mwBotGoldenSpy?.notifications ?? [])
-        .slice(fromIndex)
-        .filter((entry) => entry.paneKey === paneKey),
-    { fromIndex: beforeCount, paneKey: expectedPaneKey }
-  )
-  expect(
-    dispatched,
-    `Expected exactly 1 notification for "${expectedPaneKey}" at "${args.stepLabel}", got ${JSON.stringify(dispatched)}`
-  ).toHaveLength(1)
-  expect(
-    dispatched[0]!.senderWindowKey,
-    `Notification for "${expectedPaneKey}" at "${args.stepLabel}" came from wrong window`
-  ).toBe(args.expectedOwnerWindowKey)
-  await assertNoDuplicateNotifications(args.app, args.stepLabel)
-  return dispatched[0]!
 }

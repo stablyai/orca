@@ -34,10 +34,8 @@ import {
   installClaudeStubForGolden,
   seedBotWithChatsAndWorker
 } from './multi-window-bot-golden-setup'
-import {
-  installBotJourneyMainSpies,
-  triggerOffscreenBotChatNotification
-} from './multi-window-bot-golden-spies'
+import { installBotJourneyMainSpies } from './multi-window-bot-golden-spies'
+import { triggerOffscreenBotChatNotification } from './multi-window-bot-golden-notifications'
 
 /** End-to-end 8-step golden journey for multi-window bot pop-out (B6). */
 export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promise<void> {

@@ -32,7 +32,6 @@ import { handleGuestWindowCloseMessage } from './components/browser-pane/host-gu
 import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-drop-cancellation-guard'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { applyWindowMaterialToDocument } from './app-shell/appearance/window-material-runtime'
-import { isBotWindow } from './lib/workspace/ownership/window-ownership-identity'
 import {
   trackPageFocusLossForTerminalIme,
   trackWindowActivationForTerminalDragRegions
@@ -110,9 +109,3 @@ recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
 
 // Defer the 243KB WebGL addon until first render; panes need it only much later, keeping it off boot’s import graph.
 void primeTerminalWebglAddon()
-
-// Overlap bot-window lazy chunks with workspaceSessionReady so sidebar and Home Chat mount immediately when ready.
-if (isBotWindow()) {
-  void import('./components/bots/BotWindowSidebar').catch(() => {})
-  void import('./components/native-chat/NativeChatView').catch(() => {})
-}
