@@ -17,7 +17,6 @@ import {
 import { requestJsonAtBase, type GiteaRequestOptions } from './api-request'
 import {
   getGiteaAuthConfig,
-  giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl,
   normalizeGiteaApiBaseUrl
 } from './auth-config'
@@ -39,15 +38,17 @@ function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-// Keyed by the remote's configured API base (host and subpath), so same-named repos on two servers
-// never share a scan; it needs no credential read, so invalidation stays synchronous.
-function giteaPullRequestScanKey(repo: GiteaRepoRef): string {
-  return `${giteaApiBaseUrlForRepo(repo)}/${encodedRepoPath(repo)}`
+// Keyed by the server that answers (resolved API base and whether a token is sent) and by the
+// remote itself, so same-named repos on two hosts never share a scan, even when
+// ORCA_GITEA_API_BASE_URL routes both through one configured server.
+function giteaPullRequestScanKey(repo: GiteaRepoRef, auth: GiteaResolvedAuth): string {
+  const access = auth.token ? 'token' : 'anonymous'
+  return `${auth.apiBaseUrl}|${access}|${repo.apiBaseUrl}/${encodedRepoPath(repo)}`
 }
 
 /** Invalidate after creation so card refreshes cannot reuse a cached miss. */
-export function invalidateGiteaPullRequestScanForRepo(repo: GiteaRepoRef): void {
-  const repoKey = giteaPullRequestScanKey(repo)
+export async function invalidateGiteaPullRequestScanForRepo(repo: GiteaRepoRef): Promise<void> {
+  const repoKey = giteaPullRequestScanKey(repo, await resolveGiteaAuth(repo))
   invalidateGiteaPullRequestScan(repoKey)
   invalidateGiteaPullRequestScan(`${repoKey}::strict`)
 }
@@ -210,7 +211,7 @@ export async function getGiteaPullRequestForBranch(
       : undefined
   // A stranger's fork PR can hide this branch's own one behind the one-item limit.
   const direct = byHead ? await findOwned([byHead]) : byHead
-  const scanKey = giteaPullRequestScanKey(repo)
+  const scanKey = giteaPullRequestScanKey(repo, auth)
   const scan =
     branchName && direct === undefined
       ? await scanGiteaPullRequests(
