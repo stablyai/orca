@@ -12,6 +12,7 @@ import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { botItemLastRead, botItemsLastRead } from '@/components/bots/items/use-bot-items'
 import { botItemForChat } from './activity-inbox-chat-item'
+import { isBotNeedsYouShownNow } from './activity-inbox'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
@@ -239,11 +240,13 @@ function ItemEntryRow({
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
-  const status = entry.gone
-    ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
-    : ask
-      ? plainLine(ask)
-      : t('activityInbox.itemNeedsYou', 'Needs you')
+  // A paused bot or an offline host drops its items too, though they may still wait: those keep the question.
+  const status =
+    entry.gone && isBotNeedsYouShownNow(bot)
+      ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
+      : ask
+        ? plainLine(ask)
+        : t('activityInbox.itemNeedsYou', 'Needs you')
   const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
