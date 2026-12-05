@@ -70,6 +70,15 @@ export function agentMenuRowReady(row: NewTabAgentMenuRow): boolean {
   return row.kind === 'cli' || row.kind === 'terminal' || (row.kind === 'chat' && !row.setup)
 }
 
+/** Keeps harnesses usable on this host now, falling back to install-first chats when none are ready. */
+export function usableAgentMenuRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMenuRow[] {
+  const ready = rows.filter(agentMenuRowReady)
+  if (ready.length > 0) {
+    return ready
+  }
+  return rows.filter((row) => row.kind === 'chat' && row.setup === true)
+}
+
 export type NewTabAgentMenuSettings = NativeChatDefaultSettings &
   Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'>>
 
