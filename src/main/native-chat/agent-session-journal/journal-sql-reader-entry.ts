@@ -178,7 +178,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         })
         break
       case 'point':
-        reply({ type: 'point', id, result: readJournalSqlPoint(db, operation.request) })
+        reply({ type: 'point', id, result: await readJournalSqlPoint(db, operation.request) })
         break
       case 'database':
         reply({ type: 'database', id, result: readJournalSqlDatabase(db, operation.operation) })

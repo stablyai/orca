@@ -5,9 +5,7 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import { unified, type PluggableList } from 'unified'
 import { commentMarkdownSanitizeSchema } from './comment-markdown-sanitize-schema'
-
-/** Blocks larger than this switch from remark to the linear WASM Markdown parser. */
-export const LINEAR_PARSE_MIN_CHARS = 4_000
+export { LINEAR_PARSE_MIN_CHARS } from './markdown-stream-block-split'
 
 const textDecoder = new TextDecoder()
 

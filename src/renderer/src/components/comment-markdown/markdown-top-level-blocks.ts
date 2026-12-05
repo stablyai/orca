@@ -7,8 +7,10 @@ import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-math-nodes'
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
-import { LINEAR_PARSE_MIN_CHARS } from '../../../../shared/markdown/markdown-linear-parse'
-import { splitMarkdownStreamBlocks } from '../../../../shared/markdown/markdown-stream-block-split'
+import {
+  LINEAR_PARSE_MIN_CHARS,
+  splitMarkdownStreamBlocks
+} from '../../../../shared/markdown/markdown-stream-block-split'
 
 export type MarkdownBlock = {
   /** Source offset, retained for settled blocks on append. */

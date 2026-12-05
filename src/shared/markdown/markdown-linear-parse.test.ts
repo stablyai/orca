@@ -64,10 +64,10 @@ afterEach(() => {
 })
 
 describe('markdown linear parser invariants', () => {
-  // Runs first so @pierre/words/no-math has not lazily compiled WASM yet, proving import did not
-  // compile eagerly and that a blocked WebAssembly.Module falls back cleanly instead of throwing.
-  it('survives disallowed WebAssembly compilation and falls back to escaped paragraph text', async () => {
+  // Runs first so @pierre/words/no-math has neither decoded base64 WASM nor compiled a Module yet.
+  it('defers base64 WASM decoding until first render and falls back when WebAssembly compilation is disallowed', async () => {
     vi.resetModules()
+    const atobSpy = vi.spyOn(globalThis, 'atob')
     const RealWebAssembly = globalThis.WebAssembly
     vi.stubGlobal('WebAssembly', {
       ...RealWebAssembly,
@@ -80,7 +80,10 @@ describe('markdown linear parser invariants', () => {
 
     const { markdownLinearHast: linearHastWithBlockedWasm } =
       await import('./markdown-linear-parse')
+    expect(atobSpy).toHaveBeenCalledTimes(0)
+
     const tree = linearHastWithBlockedWasm('<script>alert(1)</script>\nline 2 & more')
+    expect(atobSpy).toHaveBeenCalledTimes(1)
     const elements = collectElements(tree)
 
     expect(elements.map((el) => el.tagName)).toEqual(['p', 'br'])
@@ -91,16 +94,22 @@ describe('markdown linear parser invariants', () => {
       { type: 'element', tagName: 'br', properties: {}, children: [] },
       { type: 'text', value: 'line 2 & more' }
     ])
+
+    // Subsequent calls reuse the cached decoded bytes without re-running atob().
+    vi.unstubAllGlobals()
+    expect(markdownLinearHast('**ok**').children.length).toBeGreaterThan(0)
+    expect(atobSpy).toHaveBeenCalledTimes(1)
+    atobSpy.mockRestore()
   })
 
-  it('matches host Find text with sanitized rendered hast text for blocks over 4,000 chars', () => {
+  it('matches host Find text with sanitized rendered hast text for blocks over 4,000 chars', async () => {
     const oversized = `${makeOversizedParagraph('**Alpha** `beta()` and [Gamma](https://example.com)')}\n- item one\n- item two`
     expect(oversized.length).toBeGreaterThan(LINEAR_PARSE_MIN_CHARS)
 
     const sanitized = sanitizeLinearMarkdownHast(markdownLinearHast(oversized))
     const renderedText = collectHastText(sanitized).join(NATIVE_CHAT_FIND_SEGMENT_BREAK)
 
-    expect(nativeChatFindText(oversized)).toBe(renderedText)
+    expect(await nativeChatFindText(oversized)).toBe(renderedText)
     expect(renderedText).toContain('Alpha')
     expect(renderedText).toContain('beta()')
     expect(renderedText).toContain('Gamma')
@@ -179,7 +188,7 @@ describe('markdown linear parser invariants', () => {
     ])
   })
 
-  it('splits >4,000-char replies cleanly across fenced JSX, fenced regex/defs, and display math', () => {
+  it('splits >4,000-char replies cleanly across fenced JSX, fenced regex/defs, and display math', async () => {
     const blocks = [
       'Range 1~2 stays literal and ~~struck~~ strikes; inline math $x^2$, Vec<T>, and src/app.ts.',
       '> [!NOTE]\n> Callout note body',
@@ -194,7 +203,7 @@ describe('markdown linear parser invariants', () => {
     expect(split.length).toBe(blocks.length)
     expect(split.every((block) => block.text.length <= LINEAR_PARSE_MIN_CHARS)).toBe(true)
 
-    const findText = nativeChatFindText(reply)
+    const findText = await nativeChatFindText(reply)
     expect(findText).toContain('Range 1~2 stays literal and')
     expect(findText).toContain('Vec<T>')
     expect(findText).toContain('struck')

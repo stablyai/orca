@@ -33,7 +33,7 @@ beforeEach(() => {
 describe('STA-18626 linear markdown routing contract', () => {
   it.each(ADVERSARIAL_SHAPES)(
     'routes 160k %s through linear split, hast render, and host Find with exact call counts',
-    (_name, seed) => {
+    async (_name, seed) => {
       const renderToHtmlSpy = vi.mocked(wordsNoMath.renderToHtml)
       const input = repeatToLength(seed, TARGET_CHARS)
       expect(input.length).toBe(TARGET_CHARS)
@@ -48,17 +48,17 @@ describe('STA-18626 linear markdown routing contract', () => {
       expect(tree.children.length).toBeGreaterThan(0)
       expect(renderToHtmlSpy).toHaveBeenCalledTimes(1)
 
-      const findText = nativeChatFindText(input)
+      const findText = await nativeChatFindText(input)
       expect(findText.length).toBeGreaterThan(0)
       expect(renderToHtmlSpy).toHaveBeenCalledTimes(2)
     }
   )
 
-  it('keeps <=4,000-char blocks and multi-block >4,000-char replies off the linear parser in host Find', () => {
+  it('keeps <=4,000-char blocks and multi-block >4,000-char replies off the linear parser in host Find', async () => {
     const renderToHtmlSpy = vi.mocked(wordsNoMath.renderToHtml)
     const small = 'Normal **markdown** paragraph with `code`.'
     expect(small.length).toBeLessThanOrEqual(LINEAR_PARSE_MIN_CHARS)
-    expect(nativeChatFindText(small)).toContain('Normal')
+    expect(await nativeChatFindText(small)).toContain('Normal')
     expect(renderToHtmlSpy).toHaveBeenCalledTimes(0)
 
     const multiBlock = [
@@ -67,7 +67,7 @@ describe('STA-18626 linear markdown routing contract', () => {
       ...Array.from({ length: 15 }, (_, index) => `Paragraph ${index}: ${'word '.repeat(60)}`)
     ].join('\n\n')
     expect(multiBlock.length).toBeGreaterThan(LINEAR_PARSE_MIN_CHARS)
-    expect(nativeChatFindText(multiBlock)).toContain('Paragraph 14')
+    expect(await nativeChatFindText(multiBlock)).toContain('Paragraph 14')
     expect(renderToHtmlSpy).toHaveBeenCalledTimes(0)
   })
 })

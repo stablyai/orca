@@ -1,3 +1,6 @@
+/** Blocks larger than this switch from remark to the linear WASM Markdown parser. */
+export const LINEAR_PARSE_MIN_CHARS = 4_000
+
 export type LinearMarkdownBlock = {
   /** Zero-based character offset in the input source. */
   start: number

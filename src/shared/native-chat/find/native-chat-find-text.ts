@@ -14,11 +14,23 @@ import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
 import {
   LINEAR_PARSE_MIN_CHARS,
-  markdownLinearHast,
-  sanitizeLinearMarkdownHast
-} from '../../markdown/markdown-linear-parse'
-import { splitMarkdownLinearBlocks } from '../../markdown/markdown-stream-block-split'
+  splitMarkdownLinearBlocks
+} from '../../markdown/markdown-stream-block-split'
+import type * as LinearMarkdown from '../../markdown/markdown-linear-parse'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
+
+type LinearMarkdownModule = typeof LinearMarkdown
+
+let linearMarkdownPromise: Promise<LinearMarkdownModule> | null = null
+
+function loadLinearMarkdown(): Promise<LinearMarkdownModule> {
+  return (linearMarkdownPromise ??= import('../../markdown/markdown-linear-parse.js').catch(
+    (error) => {
+      linearMarkdownPromise = null
+      throw error
+    }
+  ))
+}
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
 
@@ -77,12 +89,18 @@ function collect(node: Nodes, out: string[], inCode: boolean): void {
 }
 
 /** The text runs a message's markdown draws, one parse through the transcript's own pipeline. */
-export function nativeChatFindText(markdown: string): string {
+export async function nativeChatFindText(markdown: string): Promise<string> {
   const segments: string[] = []
   if (markdown.length > LINEAR_PARSE_MIN_CHARS) {
+    let linear: LinearMarkdownModule | null = null
     for (const block of splitMarkdownLinearBlocks(markdown)) {
       if (block.text.length > LINEAR_PARSE_MIN_CHARS) {
-        collect(sanitizeLinearMarkdownHast(markdownLinearHast(block.text)), segments, false)
+        linear ??= await loadLinearMarkdown()
+        collect(
+          linear.sanitizeLinearMarkdownHast(linear.markdownLinearHast(block.text)),
+          segments,
+          false
+        )
       } else {
         processor ??= createProcessor()
         const source = boundUnclosedHtmlComments(block.text)
