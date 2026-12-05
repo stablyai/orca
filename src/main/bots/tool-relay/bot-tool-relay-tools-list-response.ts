@@ -161,7 +161,11 @@ async function streamNormalizedSseResponse(
   let oversizedHead: Buffer = Buffer.alloc(0)
   let oversizedTail: Buffer = Buffer.alloc(0)
   let isFirstEvent = true
-  const scanState: SseScanState = { afterCr: false, lineEnded: false }
+  const scanState: SseScanState = {
+    afterCr: false,
+    lineEnded: false,
+    pendingCrEventEnd: false
+  }
 
   const flushEvent = async (raw: Buffer): Promise<void> => {
     const normalized = await normalizeSseEventAsync(raw, remainingIds, signal, isFirstEvent)
@@ -235,9 +239,13 @@ async function streamNormalizedSseResponse(
         cursor = boundaryEnd
         if (skippingOversized) {
           skippingOversized = false
-          oversizedTail = appendSampleTail(oversizedTail, segment)
+          if (segment.length > 0) {
+            oversizedTail = appendSampleTail(oversizedTail, segment)
+          }
           finishOversized()
-          await writeChunk(res, segment, signal)
+          if (segment.length > 0) {
+            await writeChunk(res, segment, signal)
+          }
         } else if (!budget.tryGrowForInput(eventSize + segment.length)) {
           isFirstEvent = false
           await flushOversizedStart(segment)

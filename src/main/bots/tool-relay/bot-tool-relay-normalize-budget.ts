@@ -155,7 +155,11 @@ export async function writeChunk(
 }
 
 export const OVERSIZED_SAMPLE_BYTES = 512
-export type SseScanState = { afterCr: boolean; lineEnded: boolean }
+export type SseScanState = {
+  afterCr: boolean
+  lineEnded: boolean
+  pendingCrEventEnd?: boolean
+}
 
 export const appendSampleTail = (prev: Buffer, chunk: Buffer): Buffer =>
   Buffer.from(
@@ -186,6 +190,10 @@ export function mayContainArrayType(raw: Buffer): boolean {
 
 /** Incremental O(n) SSE boundary scanner handling LF, CRLF, bare CR, and mixed endings across chunks. */
 export function findNextSseEventEnd(chunk: Buffer, start: number, state: SseScanState): number {
+  if (state.pendingCrEventEnd && start < chunk.length) {
+    state.pendingCrEventEnd = false
+    return chunk[start] === 0x0a ? start + 1 : start
+  }
   for (let i = start; i < chunk.length; i += 1) {
     const byte = chunk[i]
     if (byte === 0x0a) {
@@ -198,18 +206,14 @@ export function findNextSseEventEnd(chunk: Buffer, start: number, state: SseScan
         state.lineEnded = true
       }
     } else if (byte === 0x0d) {
-      if (state.afterCr) {
+      if (state.afterCr || state.lineEnded) {
         state.afterCr = false
         state.lineEnded = false
-        return i + 1
-      }
-      if (state.lineEnded) {
-        state.lineEnded = false
-        if (i + 1 < chunk.length && chunk[i + 1] === 0x0a) {
-          return i + 2
+        if (i + 1 < chunk.length) {
+          return chunk[i + 1] === 0x0a ? i + 2 : i + 1
         }
-        state.afterCr = true
-        return i + 1
+        state.pendingCrEventEnd = true
+        return -1
       }
       state.afterCr = true
       state.lineEnded = true
