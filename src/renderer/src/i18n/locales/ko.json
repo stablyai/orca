@@ -22451,6 +22451,17 @@
         },
         "stillFailing": "다시 연결한 후에도 실패합니다."
       },
+      "runInTerminal": "실행",
+      "runRunning": "실행 중…",
+      "runExited": "종료 코드 {{code}}",
+      "runTimedOut": "5분 후 중지됨",
+      "runClosed": "완료되기 전에 터미널이 닫혔습니다",
+      "runFailed": "실행할 수 없습니다",
+      "runReplyLabel": "명령에 응답",
+      "runReplyPlaceholder": "응답을 입력하고 Enter로 보내기",
+      "runStop": "중지",
+      "runShowOutput": "출력 표시",
+      "runHideOutput": "출력 숨기기",
       "reply": {
         "action": "답장",
         "showOriginal": "원본 메시지 보기",

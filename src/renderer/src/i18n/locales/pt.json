@@ -24353,7 +24353,18 @@
         "reviewChanges_other": "Revisar {{count}} mudanças",
         "reviewChanges_many": "Revisar {{count}} mudanças"
       },
-      "tookOver": "Assumiu {{workspace}}"
+      "tookOver": "Assumiu {{workspace}}",
+      "runInTerminal": "Executar",
+      "runRunning": "Executando…",
+      "runExited": "Saída {{code}}",
+      "runTimedOut": "Interrompido após 5 minutos",
+      "runClosed": "O terminal fechou antes de terminar",
+      "runFailed": "Não foi possível executar",
+      "runShowOutput": "Mostrar saída",
+      "runHideOutput": "Ocultar saída",
+      "runReplyLabel": "Responder ao comando",
+      "runReplyPlaceholder": "Digite uma resposta, Enter para enviar",
+      "runStop": "Parar"
     },
     "tab": {
       "bar": {

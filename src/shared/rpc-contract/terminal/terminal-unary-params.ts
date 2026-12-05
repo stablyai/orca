@@ -125,3 +125,12 @@ export const AgentTeamsPrepareLaunch = lazyZodSchema(() =>
     prepareAuth: z.boolean().optional()
   })
 )
+
+// A chat code block's Play: the host re-checks it before running, so only `shell` blocks it would offer Play on run.
+export const TerminalRunCodeBlock = lazyZodSchema(() =>
+  z.object({
+    worktree: requiredString('Missing worktree selector'),
+    script: requiredString('Missing script'),
+    shell: z.enum(['bash', 'zsh', 'sh'])
+  })
+)
