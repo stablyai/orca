@@ -1,3 +1,4 @@
+import { MobileMarkdownImageRow } from './MobileMarkdownImageRow'
 import { renderImageParagraph } from './mobile-markdown-image-paragraph'
 import {
   mobileMarkdownBlockIsLiteral,
@@ -245,13 +246,8 @@ function renderBlock(
           </Fragment>
         ) : null
       }
-      const withImages = renderImageParagraph(
-        node.children,
-        mobileMarkdownParagraphImages(node, depth),
-        key,
-        ctx,
-        text
-      )
+      const images = mobileMarkdownParagraphImages(node, depth)
+      const withImages = renderImageParagraph(node.children, images, key, ctx, text)
       if (withImages) {
         return withImages
       }
@@ -303,6 +299,10 @@ function renderBlock(
           {renderInline(node.children, ctx)}
         </MarkdownText>
       )
+    case 'imageRow': {
+      const children = renderBlocks(node.children, ctx, text, depth)
+      return <MobileMarkdownImageRow key={key}>{children}</MobileMarkdownImageRow>
+    }
     case 'blockquote':
       // A GitHub alert's body is ordinary text, not a muted quote.
       return node.data?.callout ? (
