@@ -236,7 +236,6 @@ function prepareMacDevElectronApp() {
     2
   )
   const executablePath = path.join(appPath, 'Contents', 'MacOS', 'Electron')
-  // Require Chromium resources to avoid blank crash; optional swiftc keyboard helper only degrades keyboard behavior when absent.
   const chromiumResourcePath = path.join(
     appPath,
     'Contents',
@@ -249,6 +248,7 @@ function prepareMacDevElectronApp() {
     chromiumResourcePath,
     path.join(appPath, 'Contents', 'MacOS', 'orca-keyboard-layout'),
     path.join(appPath, 'Contents', 'MacOS', 'orca-process-footprint'),
+    path.join(appPath, 'Contents', 'MacOS', 'orca-screen-geometry'),
     path.join(appPath, 'Contents', 'MacOS', 'orca-socket-owner')
   ]
 
@@ -264,10 +264,7 @@ function prepareMacDevElectronApp() {
       return false
     }
     // Interrupted copy may leave marker/executable but omit Chromium resources, causing blank crash.
-    return (
-      existsSync(executablePath) &&
-      requiredResourcePaths.every((resourcePath) => existsSync(resourcePath))
-    )
+    return existsSync(executablePath) && requiredResourcePaths.every(existsSync)
   }
 
   // Touch before the usability check so a sibling sweep cannot delete the bundle mid-check.
@@ -280,6 +277,11 @@ function prepareMacDevElectronApp() {
 
   // Never delete live bundle on unsigned cache miss: re-copy would remove running app mid-session; reuse its current tree.
   const rebuildProcessTable = getDevBundleProcessTable()
+  if (rebuildProcessTable === null && existsSync(distDir)) {
+    throw new Error(
+      `[orca-dev] Cannot inspect running processes; keeping ${distDir} intact. Retry once process inspection is available.`
+    )
+  }
   if (
     rebuildProcessTable !== null &&
     isDevBundleInUse(distDir, rebuildProcessTable) &&
