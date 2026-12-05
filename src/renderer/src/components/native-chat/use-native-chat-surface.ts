@@ -94,7 +94,7 @@ export function useNativeChatSurface({
   const questionAnswerInputRef = answerInputRef ?? noAnswerInputRef
   const active = isVisible && isFocusedGroup
   const keybindings = useAppStore((state) => state.keybindings)
-  const appearance = useNativeChatStoreAppearanceStyle()
+  const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])
   const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)

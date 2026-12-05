@@ -277,7 +277,7 @@ const MARK = defineMethod({
         // older one that still does. The call's own writes are never pruned, so nothing else changes.
         const stored = itemMarksOf(context, current)
         const pruned = facts
-          ? prunedBotItemActivityMarks(stored, marked, facts, current, Date.now())
+          ? prunedBotItemActivityMarks(stored, marked, facts, Date.now())
           : stored
         const marks = mergeBotItemActivityMarks(pruned, params.marks, itemsSeenOf(context, current))
         // Nothing changed: no bot write, and no bot notice making every client re-read the list.

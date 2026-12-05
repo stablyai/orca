@@ -28,12 +28,14 @@ export const ORCHESTRATION_RESET_METHODS = [
       if (params.all) {
         runtime.stopOrchestrationFederationRelay()
         db.resetAll()
+        runtime.disposeChatWorkerModelWaits()
         resumeOwedCancels(runtime)
         return resettingWork({ reset: 'all' })
       }
       if (params.tasks) {
         runtime.stopOrchestrationFederationRelay()
         const removed = db.resetTasks()
+        runtime.disposeChatWorkerModelWaits()
         resumeOwedCancels(runtime)
         return resettingWork(removed ? { reset: 'tasks', removed } : { reset: 'tasks' })
       }

@@ -14,10 +14,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('undoes a delete only when the file text was read without loss', async () => {
+it('undoes a delete only when the file text can be written back as the same entry', async () => {
   const disk = new Map([
     ['/repo/latin1.txt', Buffer.from('café\n', 'latin1')],
-    ['/repo/utf8.txt', Buffer.from('café\n')]
+    ['/repo/utf8.txt', Buffer.from('café\n')],
+    // A link reads as its target's text.
+    ['/repo/link.md', Buffer.from('# rules\n')]
   ])
   vi.stubGlobal('api', {
     fs: {
@@ -45,7 +47,7 @@ it('undoes a delete only when the file text was read without loss', async () => 
       isWindows: false
     })
   )
-  const deleteFile = async (name: string): Promise<void> => {
+  const deleteFile = async (name: string, isSymlink = false): Promise<void> => {
     setSelectedPaths.mockClear()
     await act(async () => {
       result.current.requestDelete({
@@ -53,6 +55,7 @@ it('undoes a delete only when the file text was read without loss', async () => 
         path: `/repo/${name}`,
         relativePath: name,
         isDirectory: false,
+        isSymlink,
         depth: 0,
         operationOwner: { kind: 'local' }
       })
@@ -67,4 +70,8 @@ it('undoes a delete only when the file text was read without loss', async () => 
   await deleteFile('utf8.txt')
   await undoFileExplorer()
   expect(disk.get('/repo/utf8.txt')?.toString('hex')).toBe('636166c3a90a')
+
+  await deleteFile('link.md', true)
+  await undoFileExplorer()
+  expect(disk.has('/repo/link.md')).toBe(false)
 })
