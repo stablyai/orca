@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
@@ -24,6 +24,7 @@ import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { useShellPageBack } from './routing/use-shell-page-back'
+import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
 import { usePageOpenTarget } from './routing/page-open-target'
@@ -156,6 +157,7 @@ export function MobileWebShellScreen({
     shown: !overlay && state.kind === 'ready',
     keyRailClaimed: keyRail.keys.length > 0
   })
+  const connectorReturn = useShellConnectorReturnOwner(!overlay, readySessionId)
   const {
     snapshot,
     unreadable,
@@ -281,6 +283,7 @@ export function MobileWebShellScreen({
     onPageSwapSafe: reportSwapSafe,
     onSideStripCover: usageRail.recordCover,
     onTerminalKeyRailClaim: keyRail.reportClaim,
+    onConnectorReturnClaim: connectorReturn.reportClaim,
     onRouteParamClear: openTarget.onRouteParamClear,
     onRouteRefused: (issue) => {
       console.warn('[web-shell] refused to open this screen', issue)
@@ -326,6 +329,9 @@ export function MobileWebShellScreen({
     setOptions: navigation.setOptions,
     parent: navigation.getParent()
   })
+  useLayoutEffect(() => {
+    connectorReturn.bindSend(bridge.sendConnectorReturn)
+  }, [connectorReturn, bridge.sendConnectorReturn])
   useReportedShellOverlayLoad(onOverlayLoad, state, pageFrame, downloadProgress)
 
   // Profile failures preserve verified bundle bytes and retry the device store.
