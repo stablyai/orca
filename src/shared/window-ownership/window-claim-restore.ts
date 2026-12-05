@@ -214,6 +214,16 @@ export function pruneRestoredWindowClaims(
 
     for (const claim of survivingClaims) {
       claimedItems.add(claimItemIdentity(claim))
+      if (claim.kind === 'bot') {
+        // K1: bots restore before workspaces, so reserving the home drops any stale workspace record on it.
+        claimedItems.add(
+          claimItemIdentity({
+            kind: 'workspace',
+            hostId: claim.hostId,
+            workspaceKey: claim.homeWorkspaceKey
+          })
+        )
+      }
     }
 
     const parentWindowKey =

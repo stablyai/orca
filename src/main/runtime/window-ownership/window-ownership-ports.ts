@@ -1,6 +1,8 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { ProjectMembershipInput } from '../../../shared/window-ownership/project-membership-roots'
-import type { MembershipRootsInput } from '../../../shared/window-ownership/window-owner-resolution'
+import type {
+  ProjectMembershipInput,
+  WorkspaceMembershipRoots
+} from '../../../shared/window-ownership/project-membership-roots'
 import type {
   PersistedOwnershipWindowRecord,
   RestoreCatalogSnapshot
@@ -149,4 +151,4 @@ export type WindowOwnershipPorts = {
 
 export type PersistedRestoreSource = Promise<readonly PersistedOwnershipWindowRecord[]>
 
-export type ProjectRootLookup = MembershipRootsInput
+export type ProjectRootLookup = WorkspaceMembershipRoots
