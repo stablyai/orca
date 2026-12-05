@@ -44,7 +44,8 @@ export class AcpKeptServers {
     })
   }
 
-  noteAttached = (server: AcpSharedServer): void => this.servers.noteAttached(server.relayId, server)
+  noteAttached = (server: AcpSharedServer): void =>
+    this.servers.noteAttached(server.relayId, server)
   forget = (server: AcpSharedServer): void => this.servers.forget(server)
   holds = (sessionId: string, relayId: string): boolean => this.servers.holds(sessionId, relayId)
 

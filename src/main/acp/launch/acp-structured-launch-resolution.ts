@@ -12,7 +12,8 @@ import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import { antigravityRelayOwnershipEnabled } from '../shared-server/acp-shared-server-start'
 
 const acpSpecUsesRelay = (spec: AcpLaunchSpec): boolean =>
-  acpSpecRelays(spec) || (Boolean(spec.sharedServer) && antigravityRelayOwnershipEnabled(spec.agent))
+  acpSpecRelays(spec) ||
+  (Boolean(spec.sharedServer) && antigravityRelayOwnershipEnabled(spec.agent))
 import {
   overlayEnvironmentVariables,
   overlayLaunchEnvironment
@@ -175,7 +176,9 @@ async function readAcpLaunchInvocation(
     spec.env
   )
   const kept =
-    deps.chat !== undefined && acpSpecUsesRelay(spec) && keptRunningProviderRelayPid(deps.chat) !== null
+    deps.chat !== undefined &&
+    acpSpecUsesRelay(spec) &&
+    keptRunningProviderRelayPid(deps.chat) !== null
   let invocation: StructuredAgentCommand & { version?: string; kept?: AcpKeptLaunch }
   try {
     invocation = {
