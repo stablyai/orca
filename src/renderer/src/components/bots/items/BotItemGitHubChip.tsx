@@ -16,36 +16,48 @@ import { useBotItemLivePr } from './use-bot-item-live-pr'
 
 /** A PR or issue chip: the GitHub card a chat's link shows when Orca can look the item up, opening
  *  below the chip so a second line's card leaves the first line in view; the tooltip otherwise. */
-export function BotItemGitHubChip({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Element {
+export function BotItemGitHubChip({
+  row: hostRow,
+  byRef = false
+}: {
+  row: BotItemGitHubRow
+  /** Named `owner/repo#n` with its state beside it, rather than by its title. */
+  byRef?: boolean
+}): React.JSX.Element {
   const row = useBotItemLivePr(hostRow)
   const t = useTranslate()
   const openWeb = useOpenWeb()
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
+  const state = row.state
+    ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
+    : null
   const tip = [
-    row.state
-      ? getTaskPageGitHubWorkItemStateLabel({ type: row.type, state: row.state }, t)
-      : t('bots.items.link.notRead', 'Not read yet'),
+    byRef ? row.title : null,
+    state ?? t('bots.items.link.notRead', 'Not read yet'),
     checksLabel(t, row.checks),
-    row.repo
+    byRef ? null : row.repo
   ]
     .filter(Boolean)
     .join(' · ')
-  const label =
-    row.title ??
-    (row.type === 'pr'
-      ? t('bots.items.link.pr', 'PR #{{number}}', { number: row.number })
-      : t('bots.items.link.issue', 'Issue #{{number}}', {
-          number: row.number
-        }))
+  const label = byRef
+    ? `${row.repo}#${row.number}`
+    : (row.title ??
+      (row.type === 'pr'
+        ? t('bots.items.link.pr', 'PR #{{number}}', { number: row.number })
+        : t('bots.items.link.issue', 'Issue #{{number}}', {
+            number: row.number
+          })))
   // Until the lookup answers, and if it fails, the card says what the tooltip would have.
   const fallback = useGitHubLinkPeekFallback(label, tip)
   const chip = (
     <BotItemChipButton
       icon={gitHubIcon(row)}
-      label={label}
-      suffix={row.title ? `#${row.number}` : null}
+      label={byRef ? row.repo : label}
+      labelEnd={byRef ? `#${row.number}` : undefined}
+      suffix={byRef ? state : row.title ? `#${row.number}` : null}
       tip={tip}
       tooltip={!card}
+      tooltipSide={byRef ? 'left' : 'bottom'}
       onClick={(event) => openWeb(row.url, event)}
     />
   )

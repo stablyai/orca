@@ -20,6 +20,7 @@ import { structuralValuesEqual } from '../../../../../shared/collections/structu
 import { BotRowHoverCard } from '../BotPanelRow'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
+import { BotItemWorkLinks } from './BotItemWorkLinks'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
@@ -54,8 +55,9 @@ type ItemFieldEqual = (a: BotItem, b: BotItem) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts and links (which the row never shows) skip; its question by its event; joined
- *  parts (names, chat) compare by value. Typed per field, so a new field needs a rule. */
+ *  so its long texts (which the row never shows) skip; its question by its event; joined parts (names,
+ *  chat, and the links a Needs you or Waiting row's card shows) compare by value. Typed per field, so a
+ *  new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
@@ -77,7 +79,8 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: skipped,
+  links: (a, b) =>
+    (b.status !== 'needs_you' && b.status !== 'waiting') || structuralValuesEqual(a.links, b.links),
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -181,11 +184,15 @@ function BotItemRowView({
       <BotRowHoverCard
         card={
           question ? (
-            <BotItemQuestionCard title={item.title} question={question} />
+            <>
+              <BotItemQuestionCard title={item.title} question={question} />
+              <BotItemWorkLinks links={item.links} className="mt-2" />
+            </>
           ) : wait ? (
             <>
               <p className="font-medium text-foreground">{item.title}</p>
               <p className="mt-1 text-muted-foreground">{wait.text}</p>
+              <BotItemWorkLinks links={item.links} className="mt-2" />
             </>
           ) : null
         }

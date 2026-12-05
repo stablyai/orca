@@ -21,7 +21,8 @@ import {
 import {
   BOT_ITEM_STATUSES,
   type BotItem,
-  type BotItemEvent
+  type BotItemEvent,
+  type BotItemLinkView
 } from '../../../../../shared/bots/bot-items'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
@@ -136,6 +137,7 @@ function EventBody({
   bot,
   actorName,
   event,
+  itemLinks,
   openFields,
   onToggleField,
   statusGlyph = true
@@ -143,6 +145,7 @@ function EventBody({
   bot: Bot
   actorName: string
   event: BotItemEvent
+  itemLinks: readonly BotItemLinkView[]
   openFields: ReadonlySet<string>
   onToggleField: (field: string) => void
   /** Off where the row's own icon already shows the destination. */
@@ -222,7 +225,7 @@ function EventBody({
       return (
         <>
           {by} {before}
-          <BotItemLinkedRefs links={words} />
+          <BotItemLinkedRefs links={words} itemLinks={itemLinks} />
           {after}
         </>
       )
@@ -385,6 +388,7 @@ export function BotItemEventCard({
       bot={bot}
       actorName={name}
       event={event}
+      itemLinks={item.links}
       openFields={openFields}
       statusGlyph={!orca}
       onToggleField={(field) => {

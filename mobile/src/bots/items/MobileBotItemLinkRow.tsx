@@ -35,7 +35,7 @@ import { botWorkerStateWord, MobileBotWorkerRow } from '../MobileBotWorkerRow'
 
 const ICON = 15
 
-function stateWord(row: BotItemGitHubRow, t: Translate): string {
+export function gitHubStateWord(row: BotItemGitHubRow, t: Translate): string {
   if (!row.state) {
     return t('bots.items.link.notRead', 'Not read yet')
   }
@@ -62,8 +62,8 @@ function checksWord(checks: string | null, t: Translate): string | null {
 }
 
 /** The desktop tooltip's line: "Open · Checks failing · stablyai/orca#41230". */
-function gitHubStateLine(row: BotItemGitHubRow, t: Translate): string {
-  return [stateWord(row, t), checksWord(row.checks, t), `${row.repo}#${row.number}`]
+export function gitHubStateLine(row: BotItemGitHubRow, t: Translate): string {
+  return [gitHubStateWord(row, t), checksWord(row.checks, t), `${row.repo}#${row.number}`]
     .filter(Boolean)
     .join(' · ')
 }
@@ -92,7 +92,7 @@ function automationStatusLine(t: Translate): string {
   return t('bots.items.link.automationOn', 'Will wake the agent for this item')
 }
 
-function GitHubIcon({ row }: { row: BotItemGitHubRow }) {
+export function MobileBotItemGitHubIcon({ row }: { row: BotItemGitHubRow }) {
   const colors = useMobileColors()
   if (!row.state) {
     return row.type === 'pr' ? (
@@ -142,7 +142,11 @@ function CiMark({ row }: { row: BotItemGitHubRow }) {
 export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): string {
   switch (row.kind) {
     case 'github':
-      return [row.title ? null : gitHubTitle(row, t), stateWord(row, t), checksWord(row.checks, t)]
+      return [
+        row.title ? null : gitHubTitle(row, t),
+        gitHubStateWord(row, t),
+        checksWord(row.checks, t)
+      ]
         .filter(Boolean)
         .join('\n')
     case 'server-pr':
@@ -200,7 +204,7 @@ export function MobileBotItemLinkRow({
       return (
         <ListRow
           title={title}
-          leading={<GitHubIcon row={entry} />}
+          leading={<MobileBotItemGitHubIcon row={entry} />}
           accessory={
             <View style={styles.trail}>
               {entry.title ? <Text style={styles.label}>{where}</Text> : null}
