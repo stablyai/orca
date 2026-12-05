@@ -56,11 +56,14 @@ export function antigravitySummariesDbPath(historyPath: string): string {
   return `${root}${separator}conversation_summaries.db`
 }
 
-export function antigravityMetadataWorkspaces(contents: {
-  metadata: string | null
-  projects: string | null
-  lastConversations: string | null
-}): { paths: Map<string, string | null>; workspaceUriPathById: Map<string, string | null> } {
+export function antigravityMetadataWorkspaces(
+  contents: {
+    metadata: string | null
+    projects: string | null
+    lastConversations: string | null
+  },
+  homePaths: readonly string[] = []
+): { paths: Map<string, string | null>; workspaceUriPathById: Map<string, string | null> } {
   const projectPaths = new Map<string, string | null>()
   for (const [key, value] of entries(parse(contents.projects))) {
     if (typeof value !== 'string') {
@@ -88,7 +91,7 @@ export function antigravityMetadataWorkspaces(contents: {
     }
     // `agy acp` chats keep no history.jsonl and share the CLI's default project, so only this
     // names their folder.
-    const uriPath = antigravityWorkspacePath(summary?.WorkspaceURIs)
+    const uriPath = antigravityWorkspacePath(summary?.WorkspaceURIs, homePaths)
     if (uriPath !== undefined) {
       unique(workspaceUriPathById, id, uriPath)
     }

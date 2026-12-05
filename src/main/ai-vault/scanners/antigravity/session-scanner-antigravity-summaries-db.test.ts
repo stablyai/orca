@@ -13,6 +13,7 @@ import {
 import { createAntigravityWorkspaceResolver } from './session-scanner-antigravity-history'
 import {
   antigravityHomePathsForScanRoot,
+  antigravityMetadataWorkspaces,
   antigravitySummariesDbPath,
   antigravityWorkspacePath
 } from './session-scanner-antigravity-metadata'
@@ -382,5 +383,21 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
     expect(
       antigravityWorkspacePath(['file:///home/ada/repo', 'file:///home/ada'], ['/home/ada'])
     ).toBe('/home/ada/repo')
+
+    // The metadata cache resolves the same rows, so it takes the same homes.
+    const metadata = JSON.stringify({
+      conversations: {
+        c1: { summary: { WorkspaceURIs: ['file:///home/ada', 'file:///home/ada/repo'] } },
+        c2: { summary: { WorkspaceURIs: ['file:///home/ada/repo', 'file:///home/ada'] } }
+      }
+    })
+    const resolved = antigravityMetadataWorkspaces(
+      { metadata, projects: null, lastConversations: null },
+      ['/home/ada']
+    )
+    expect([
+      resolved.workspaceUriPathById.get('c1'),
+      resolved.workspaceUriPathById.get('c2')
+    ]).toEqual(['/home/ada/repo', '/home/ada/repo'])
   })
 })
