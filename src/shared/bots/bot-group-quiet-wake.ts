@@ -33,7 +33,7 @@ export function isQuietBotGroupWake(
     if (body.kind === 'message') {
       return (
         body.role === 'user' ||
-        (body.role === 'assistant' &&
+        ((body.role === 'assistant' || (body.role === 'reasoning' && body.state === 'completed')) &&
           !item.shortened &&
           body.blocks.every(
             (block) =>

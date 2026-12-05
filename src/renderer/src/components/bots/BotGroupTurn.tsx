@@ -1,7 +1,7 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,7 @@ import {
 import { useBotAvatarLook } from './bot-avatar-image'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import {
+  type BotGroupMessage,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
@@ -41,6 +42,7 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
+import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
 export const BotGroupTurn = memo(function BotGroupTurn({
   hostId,
@@ -60,7 +62,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   /** The group's host, which runs its members. */
   hostId: ExecutionHostId
   turn: Turn
-  line?: ReactNode
+  line?: BotGroupMessage
   detached?: true
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
@@ -258,7 +260,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       tabId={tabId}
       isVisible={isVisible}
     >
-      {line}
+      {line ? <BotGroupPeerRequestLine message={line} /> : null}
       {/* File links open on the member's host; room links go to the room. */}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section

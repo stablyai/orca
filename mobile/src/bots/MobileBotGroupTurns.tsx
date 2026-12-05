@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileNativeChatVisualRenderer } from '../session/native-chat/visual/MobileNativeChatVisual'
@@ -13,6 +13,7 @@ import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
+  type BotGroupMessage,
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
@@ -44,6 +45,7 @@ import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transc
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
+import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
@@ -152,7 +154,7 @@ export function MobileBotGroupTurn({
   folderId
 }: {
   turn: BotGroupTurn
-  line?: ReactNode
+  line?: BotGroupMessage
   detached?: true
   client: RpcClient
   folderId?: string
@@ -265,7 +267,7 @@ export function MobileBotGroupTurn({
       <MobileNativeChatVisualContext.Provider value={visuals}>
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
-            {line}
+            {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
             <View style={styles.turn}>
               <MobileNativeChatTurnStatus
                 pendingLabel={

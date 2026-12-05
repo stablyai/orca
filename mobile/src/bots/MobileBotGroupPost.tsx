@@ -70,11 +70,7 @@ export function MobileBotGroupPost({
         <MobileBotGroupTurn
           key={turn.operationId}
           turn={turn}
-          line={
-            message.fromItems && message.turns.length === 1 ? (
-              <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
-            ) : undefined
-          }
+          line={message.fromItems && message.turns.length === 1 ? message : undefined}
           detached={message.detached}
           client={client}
           folderId={botFolderById.get(turn.botId)}

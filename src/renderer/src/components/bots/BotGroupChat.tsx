@@ -344,9 +344,7 @@ export function BotGroupChat({
                           hostId={data.group.hostId}
                           turn={turn}
                           line={
-                            message.fromItems && message.turns.length === 1 ? (
-                              <BotGroupPeerRequestLine message={message} />
-                            ) : undefined
+                            message.fromItems && message.turns.length === 1 ? message : undefined
                           }
                           detached={message.detached}
                           tabId={tabId}
