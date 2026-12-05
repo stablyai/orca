@@ -475,3 +475,60 @@ describe('code review C1', () => {
     })
   })
 })
+
+describe('code review C2', () => {
+  it('C2-1: an effort refusal that names a reset keeps it', async () => {
+    const chat = replacedSession({ ...NEON_ONLY, effort: 'medium' })
+    const model = chat.connection.setConfigOption
+    chat.connection.setConfigOption = async (configId, value) => {
+      if (configId === 'thought_level') {
+        throw new AcpAgentError(
+          -32603,
+          '⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h30m0s.'
+        )
+      }
+      return model(configId, value)
+    }
+    expect(await pauseOf(chat.send({ model: 'gemini-4-neon', effort: 'high' }))).toMatchObject({
+      selection: {
+        which: 'effort',
+        model: 'Gemini 4 Neon',
+        effort: 'High',
+        resetsAt: expect.any(Number)
+      }
+    })
+  })
+
+  it('C2-3: a temporary provider answer keeps its own handling and never reads as unavailable', async () => {
+    const chat = replacedSession(NEON_ONLY)
+    chat.connection.setConfigOption = async () => {
+      throw new AcpAgentError(-32603, 'Internal error', { errorName: 'ServerUnavailable' })
+    }
+    const error: unknown = await chat.send({ model: 'gemini-4-neon', effort: 'high' }).then(
+      () => null,
+      (caught: unknown) => caught
+    )
+    expect(isAgentSessionOptionRejectedError(error) && error.rejection?.kind).not.toBe(
+      'selectionUnavailableAfterSignInChange'
+    )
+  })
+
+  it('C2-3: a refusal pause keeps the agent’s own words for Details', async () => {
+    const chat = replacedSession(NEON_ONLY)
+    refuseWrites(chat)
+    const error: unknown = await chat.send({ model: 'gemini-4-neon' }).then(
+      () => null,
+      (caught: unknown) => caught
+    )
+    expect(error).toMatchObject({ providerDiagnostic: { audience: 'person' } })
+  })
+
+  it('C2-5: once settled, a later effort pick does not revive the old model', async () => {
+    const chat = replacedSession(NEON_ONLY)
+    chat.options.replacementIntent = { model: 'gemini-4-neon-high' }
+    await chat.send(undefined)
+    chat.pick('effort', 'low')
+    expect(chat.options.intendedModel ?? null).toBeNull()
+    expect(chat.options.replacementIntent).toBeUndefined()
+  })
+})

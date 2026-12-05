@@ -29,14 +29,17 @@ export function selectionUnavailableSentence(
 ): string {
   const selection = fact.selection
   const detail = selection?.model ?? say('selectedModel')
-  if (selection?.which === 'effort' && selection.effort) {
-    return say('selectionEffortUnavailable', { detail, option: selection.effort })
-  }
   const when =
     selection?.resetsAt !== undefined
       ? (context.usageLimitReset?.(selection.resetsAt) ??
         formatUsageLimitResetClock(selection.resetsAt))
       : null
+  if (selection?.which === 'effort' && selection.effort) {
+    const option = selection.effort
+    return when
+      ? say('selectionEffortUnavailableUntil', { detail, option, when })
+      : say('selectionEffortUnavailable', { detail, option })
+  }
   return when
     ? say('selectionModelUnavailableUntil', { detail, when })
     : say('selectionModelUnavailable', { detail })

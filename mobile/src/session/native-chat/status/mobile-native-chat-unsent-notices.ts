@@ -9,6 +9,7 @@ import type { NativeChatTurnJournal } from '../../../../../src/shared/native-cha
 import { dispatchWasWithdrawn } from '../../../../../src/shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionRecordedRejectionParts } from '../../../../../src/shared/agent-session/failures/structured-agent-session-rejection-words'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { mobileReaderResetWords } from '../agent-session/mobile-reader-reset-words'
 
 export type MobileNativeChatUnsentNotices = {
   texts: ReadonlyMap<string, string>
@@ -40,7 +41,7 @@ export function mobileNativeChatUnsentNotices(
     const key = agentJournalSubmissionKey(submission.clientMessageId)
     const parts = structuredAgentSessionRecordedRejectionParts(
       submission,
-      { agentName },
+      { agentName, usageLimitReset: mobileReaderResetWords },
       startFailures
     )
     texts.set(key, mobileAgentSessionWriteNoticeText(parts, t, hostUpdate))

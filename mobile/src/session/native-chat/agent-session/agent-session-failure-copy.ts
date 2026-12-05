@@ -189,6 +189,12 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           '{{detail}} is unavailable until {{when}}.',
           values
         ),
+      selectionEffortUnavailableUntil: (values) =>
+        t(
+          'session.failure.selectionEffortUnavailableUntil',
+          '{{option}} effort for {{detail}} is unavailable until {{when}}.',
+          values
+        ),
       selectionEffortUnavailable: (values) =>
         t(
           'session.failure.selectionEffortUnavailable',

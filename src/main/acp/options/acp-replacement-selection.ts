@@ -1,13 +1,17 @@
 // After an agent's sign-in changed under a chat (a backend replacement), the chat keeps the model
 // and effort it ran on, or pauses saying which is gone; it never silently takes the new default.
 
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic,
+  withProviderDiagnostic
+} from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type { AcpAgentError } from '../transport/acp-errors'
-import { acpAuthenticationRequired } from '../turns/acp-prompt-failure'
+import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
+import { temporaryAcpProviderAnswer, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredOptions } from './acp-structured-options'
 import type { AgentSessionSelectionPart } from '../../../shared/agent-session/failures/agent-session-selection'
 import {
@@ -130,28 +134,36 @@ export function replacementSelectionRequest(
  */
 export function replacementWriteRefusal(
   session: ReplacementSession & {
-    spec: { dialect: Pick<AcpDialect, 'promptFailure' | 'authenticationRequired'> }
+    spec: { dialect: AcpDialect }
   },
   key: string,
   error: AcpAgentError,
   now: number
 ): AgentSessionOptionRejectedError | undefined {
   const send = session.options.replacementSend
+  // Only a refusal: a sign-in refusal or a temporary provider answer keeps its own handling.
   if (
     !send ||
     (key !== 'model' && key !== 'effort') ||
-    acpAuthenticationRequired(session.spec.dialect, error)
+    acpAuthenticationRequired(session.spec.dialect, error) ||
+    temporaryAcpProviderAnswer(error)
   ) {
     return undefined
   }
   const resetsAt = session.spec.dialect.promptFailure?.(error, now)?.usageLimit?.resetsAt
   session.options.replacementSend = undefined
   keepIntent(session, send.intent)
-  return replacementSelectionPause(
-    key === 'effort' ? 'effort' : 'model',
-    send.label,
-    send.effortLabel ?? send.written.effort,
-    resetsAt
+  const effort = send.written.effort
+  // Details keeps the agent's own words beside Orca's.
+  return withProviderDiagnostic(
+    replacementSelectionPause(
+      key === 'effort' ? 'effort' : 'model',
+      send.label,
+      send.effortLabel ??
+        (effort ? effortLabelOf(session.options.read().models, undefined, effort) : undefined),
+      resetsAt
+    ),
+    providerDiagnostic(acpPromptErrorDetail(session.spec.dialect, error), 'person')
   )
 }
 
@@ -226,11 +238,13 @@ function runningLabel(options: AcpStructuredOptions): string | null {
     : null
 }
 
-/** Once per start that replaced the backend or still owed a model, not on every later send. */
-function noteTransition(session: NoticeSession, label: string | null): void {
+/** Once per start that replaced the backend or still owed a model, not on every later send. The
+ *  label is read only then, so a chat never replaced pays nothing more than this check. */
+function noteTransition(session: NoticeSession, named: boolean): void {
   const providerSessionId = session.lane.translator.providerSessionId
   if (providerSessionId && session.options.replacementNotice) {
     session.options.replacementNotice = false
+    const label = named ? runningLabel(session.options) : null
     session.lane.apply([replacementSelectionRow(providerSessionId, label)])
   }
 }
@@ -246,7 +260,7 @@ export function confirmReplacementSelection(session: NoticeSession): boolean {
   options.replacementSend = undefined
   if (!send) {
     // A replacement with nothing owed still says what it runs now.
-    noteTransition(session, runningLabel(options))
+    noteTransition(session, true)
     return false
   }
   const readBack = readBackReplacementSelection(
@@ -258,13 +272,20 @@ export function confirmReplacementSelection(session: NoticeSession): boolean {
     pauseKeepingIntent(
       session,
       send.intent,
-      replacementSelectionPause(readBack.which, send.label, send.effortLabel ?? send.written.effort)
+      replacementSelectionPause(
+        readBack.which,
+        send.label,
+        send.effortLabel ??
+          (send.written.effort
+            ? effortLabelOf(options.read().models, undefined, send.written.effort)
+            : undefined)
+      )
     )
   }
   if (readBack.kind === 'unconfirmed') {
     keepIntent(session, send.intent)
   }
-  noteTransition(session, readBack.kind === 'confirmed' ? runningLabel(options) : null)
+  noteTransition(session, readBack.kind === 'confirmed')
   return readBack.kind === 'confirmed'
 }
 
@@ -275,13 +296,13 @@ export async function settleReplacementDispatch<T extends { state: string }>(
   dispatched: Promise<T>
 ): Promise<T> {
   const outcome = await dispatched
-  if (
-    confirmed &&
-    (outcome.state === 'accepted' || outcome.state === 'admitted') &&
-    session.options.intendedModel
-  ) {
-    session.options.intendedModel = null
-    session.syncResumeCursor?.()
+  if (confirmed && (outcome.state === 'accepted' || outcome.state === 'admitted')) {
+    // Settled: nothing is owed any more, so a later effort pick cannot revive the old model.
+    session.options.replacementIntent = undefined
+    if (session.options.intendedModel) {
+      session.options.intendedModel = null
+      session.syncResumeCursor?.()
+    }
   }
   return outcome
 }

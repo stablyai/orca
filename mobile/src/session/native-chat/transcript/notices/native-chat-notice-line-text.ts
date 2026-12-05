@@ -11,6 +11,10 @@ import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotContextChange } from '../../../../../../src/shared/bots/bot-context-note'
+import {
+  mobileReaderResetWords,
+  mobileSignInChangeKind
+} from '../../agent-session/mobile-reader-reset-words'
 
 const BOT_CONTEXT_WORDS: Record<BotContextChange, (t: Translate) => string> = {
   soul: (t) => t('chat.botContext.soul', 'Updated soul applied'),
@@ -66,7 +70,7 @@ export function noticeLineText(
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
   }
   // Only reword text fully described by its fact; other host text stays as written.
-  const context = { agentName: names.agentName }
+  const context = { agentName: names.agentName, usageLimitReset: mobileReaderResetWords }
   const surface =
     failure &&
     [
@@ -84,7 +88,10 @@ export function noticeLineText(
       ? (['row', 'rejection'] as const).find(
           (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
         )
-      : undefined
+      : // Its fact says it all, so its words never depend on matching clock-dependent host text.
+        failure && mobileSignInChangeKind(failure.kind)
+        ? 'row'
+        : undefined
   return failure && surface
     ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
     : (nativeChatRestartNoteText(notice.text, t) ?? notice.text)

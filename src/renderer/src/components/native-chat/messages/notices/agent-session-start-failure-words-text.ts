@@ -69,6 +69,12 @@ export const START_FAILURE_PIECES = {
       COPY.selectionModelUnavailableUntil,
       values
     ),
+  selectionEffortUnavailableUntil: (values) =>
+    translate(
+      'components.native-chat.failureWords.selectionEffortUnavailableUntil',
+      COPY.selectionEffortUnavailableUntil,
+      values
+    ),
   selectionEffortUnavailable: (values) =>
     translate(
       'components.native-chat.failureWords.selectionEffortUnavailable',

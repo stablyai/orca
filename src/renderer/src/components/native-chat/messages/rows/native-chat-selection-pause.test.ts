@@ -5,6 +5,7 @@ import { agentJournalSubmissionKey } from '../../../../../../shared/agent-sessio
 import { structuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/structured-agent-session-delivery-notices'
 import { queuedMessagePausedAction } from '../../queue/NativeChatQueuedMessageCard'
 import { nativeChatSelectionPauseButton } from './native-chat-selection-pause'
+import { readerUsageLimitResetWords } from '../notices/agent-session-reader-reset-words'
 
 const paused = (which: 'model' | 'effort') =>
   agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
@@ -47,4 +48,39 @@ it('a paused queued card leads with what sends it; other cards keep their reason
   expect(queuedMessagePausedAction(card(paused('model')))).toBe('Pick another model to send.')
   expect(queuedMessagePausedAction(card(paused('effort')))).toBe('Pick another effort to send.')
   expect(queuedMessagePausedAction(card(agentSessionFailureFact('notSignedIn')))).toBeNull()
+})
+
+// The reader rewords a paused send from its fact, whatever clock the host wrote its text on.
+it('words a pause’s reset on the reader’s clock, not the host text', () => {
+  const resetsAt = Date.UTC(2026, 11, 8, 6, 43)
+  const fact = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+    selection: { which: 'model', model: 'Gemini 4 Neon', resetsAt }
+  })
+  const words = agentSessionFailureWords(fact, {
+    surface: 'rejection',
+    usageLimitReset: () => 'a host clock'
+  })
+  expect(words.reason).toContain('a host clock')
+  const notices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [
+      {
+        clientMessageId: 'd1',
+        fence: 1,
+        payloadFingerprint: 'd1',
+        dispatchState: 'rejected',
+        providerItemId: null,
+        ...words,
+        submittedAt: 1,
+        resolvedAt: 2,
+        handoverRecorded: true
+      }
+    ],
+    agentName: 'Antigravity',
+    startFailures: []
+  })
+  const notice = notices.get(agentJournalSubmissionKey('d1'))
+  const text = notice && 'text' in notice ? notice.text : ''
+  expect(text).toContain(readerUsageLimitResetWords(resetsAt))
+  expect(text).not.toContain('a host clock')
 })

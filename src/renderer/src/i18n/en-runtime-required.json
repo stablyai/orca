@@ -2975,6 +2975,7 @@
         "savedConversationMissing": "{{agent}} couldn't find this chat's saved conversation.",
         "selectedModel": "the selected model",
         "selectionEffortUnavailable": "{{option}} effort isn't available for {{detail}}.",
+        "selectionEffortUnavailableUntil": "{{option}} effort for {{detail}} is unavailable until {{when}}.",
         "selectionModelUnavailable": "{{detail}} isn't available on this sign-in.",
         "selectionModelUnavailableUntil": "{{detail}} is unavailable until {{when}}.",
         "sendAgainToTryOnceMore": "Send your message again to try once more.",

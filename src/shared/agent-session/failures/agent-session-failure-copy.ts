@@ -222,6 +222,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   selectionModelUnavailable: "{{detail}} isn't available on this sign-in.",
   selectionModelUnavailableUntil: '{{detail}} is unavailable until {{when}}.',
   selectionEffortUnavailable: "{{option}} effort isn't available for {{detail}}.",
+  selectionEffortUnavailableUntil:
+    '{{option}} effort for {{detail}} is unavailable until {{when}}.',
   signInChangedModel: 'Now on {{detail}} after the sign-in changed.',
   signInChangedModelUnconfirmed: "Couldn't confirm which model this chat is on."
 } as const

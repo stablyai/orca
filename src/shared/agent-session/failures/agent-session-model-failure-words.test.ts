@@ -36,3 +36,13 @@ it('makes no claim about a reset the agent did not give', () => {
   })
   expect(agentSessionFailureSentence(fact, 'rejection', {})).not.toMatch(/until|reset/i)
 })
+
+it('names the reset an effort refusal gave, in the reader’s clock', () => {
+  const effort = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+    selection: { which: 'effort', model: 'Gemini 4 Neon', effort: 'High', resetsAt: RESETS_AT }
+  })
+  const reader = (at: number) => `at reader time ${at}`
+  expect(agentSessionFailureSentence(effort, 'rejection', { usageLimitReset: reader })).toBe(
+    `High effort for Gemini 4 Neon is unavailable until at reader time ${RESETS_AT}.`
+  )
+})

@@ -226,3 +226,65 @@ it.each([
   expect(settled?.state).not.toBe('dispatched')
   expect(settled?.body.connectorDelivery !== undefined).toBe(keeps)
 })
+
+it('a paused batch returns each card it consumed, without reply keys, and adds none of its own', () => {
+  for (const id of ['card-1', 'card-2']) {
+    const body = fromSlack(`${id}-delivery`)
+    inWriter(() =>
+      insertJournalDomainQueueRow(db, target, {
+        messageId: id,
+        position: id === 'card-1' ? 0 : 1,
+        body,
+        fingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+        state: 'waiting',
+        holdReason: null,
+        returnedReason: null,
+        returnedRejection: null,
+        consumedAs: null,
+        queuedAt: null,
+        deliveryMode: 'queue',
+        unattended: false
+      })
+    )
+  }
+  const body = fromSlack('batch-delivery')
+  const rows = ['card-1', 'card-2'].map((id) => journalDomainQueueRow(db, target, id)!)
+  inWriter(() =>
+    applyJournalDomainSubmission(
+      db,
+      dir,
+      target,
+      {
+        kind: 'submission',
+        input: {
+          clientMessageId: 'batch-1',
+          body,
+          payloadFingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+          fence: 1,
+          handoverRecorded: true,
+          origin: 'client',
+          source: { kind: 'user' }
+        }
+      },
+      {
+        identity: {
+          ...target,
+          workspaceId: 'workspace',
+          hostId: 'host',
+          agent: 'antigravity',
+          providerHandle: null
+        }
+      },
+      NOW,
+      rows
+    )
+  )
+  rejectLive('batch-1', paused)
+  const cards = db.prepare('SELECT message_id FROM journal_queue_cards ORDER BY message_id').all()
+  expect(cards.map((row) => row.message_id)).toEqual(['card-1', 'card-2'])
+  for (const id of ['card-1', 'card-2']) {
+    expect(card(id)?.state).toBe('returned')
+    expect(card(id)?.returnedRejection?.kind).toBe('selectionUnavailableAfterSignInChange')
+    expect(card(id)?.body.connectorDelivery).toBeUndefined()
+  }
+})

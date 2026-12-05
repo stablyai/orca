@@ -22293,7 +22293,8 @@
         "selectionModelUnavailableUntil": "{{detail}} is unavailable until {{when}}.",
         "selectionEffortUnavailable": "{{option}} effort isn't available for {{detail}}.",
         "signInChangedModel": "Now on {{detail}} after the sign-in changed.",
-        "signInChangedModelUnconfirmed": "Couldn't confirm which model this chat is on."
+        "signInChangedModelUnconfirmed": "Couldn't confirm which model this chat is on.",
+        "selectionEffortUnavailableUntil": "{{option}} effort for {{detail}} is unavailable until {{when}}."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",

@@ -99,10 +99,11 @@ function applyPausedDispatch(
       'SELECT MIN(position) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?'
     )
     .get(target.sessionId, target.epoch)
-  // A dispatch that already settled keeps what it settled as; only a live one gains the card.
-  const settling = journalDispatchRowApplies(
-    readJournalDomainSubmissionAttempt(db, target, input.clientMessageId)?.submission
-  )
+  // A dispatch that already settled keeps what it settled as; only a live one gains the card. A
+  // batch's own cards come back through its settlement, so it gains none of its own.
+  const attempt = readJournalDomainSubmissionAttempt(db, target, input.clientMessageId)
+  const settling =
+    journalDispatchRowApplies(attempt?.submission) && !attempt?.admission.batchMessageIds?.length
   const kept =
     head && settling
       ? keepRejectedSendAsReturnedCard(
