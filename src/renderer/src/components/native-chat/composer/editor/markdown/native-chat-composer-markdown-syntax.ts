@@ -5,8 +5,9 @@ import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import {
   closesFence,
+  fencedLines,
   openingFence,
-  type Fence
+  type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 
 export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code'
@@ -100,35 +101,38 @@ export function readMarkdownSyntax(
 /** Blank-line separated blocks, with every fenced code block as its own chunk. */
 function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let open: MarkdownChunk | null = null
-  let fence: Fence | null = null
-  let line = 0
-  for (let start = 0; start <= text.length; line++) {
-    const newline = text.indexOf('\n', start)
-    const end = newline === -1 ? text.length : newline
-    const content = text.slice(start, end)
-    if (fence) {
-      open!.to = end
-      if (closesFence(content, fence)) {
+  let code: FencedBlock | null = null
+  for (const { line, index, block, closes } of fencedLines(text)) {
+    // A list item's code block ends with the item, closed or not.
+    if (code && block !== code) {
+      yield open!
+      open = null
+      code = null
+    }
+    if (block) {
+      if (block !== code) {
+        if (open) {
+          yield open
+        }
+        open = { kind: 'code', line: index, from: line.start, to: line.end }
+        code = block
+      }
+      open!.to = line.end
+      if (closes) {
         yield open!
         open = null
-        fence = null
+        code = null
       }
-    } else if ((fence = openingFence(content))) {
-      if (open) {
-        yield open
-      }
-      open = { kind: 'code', line, from: start, to: end }
-    } else if (content.trim() === '') {
+    } else if (line.text.trim() === '') {
       if (open) {
         yield open
       }
       open = null
     } else if (open) {
-      open.to = end
+      open.to = line.end
     } else {
-      open = { kind: 'markdown', line, from: start, to: end }
+      open = { kind: 'markdown', line: index, from: line.start, to: line.end }
     }
-    start = end + 1
   }
   if (open) {
     yield open

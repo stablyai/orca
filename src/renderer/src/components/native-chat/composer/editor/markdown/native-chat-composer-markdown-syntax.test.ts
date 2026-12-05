@@ -51,5 +51,12 @@ describe('composer Markdown syntax', () => {
       { lines: [1, null], language: '', body: '**not bold**' }
     ])
     expect(styled('see\n```\n**not bold**').marks).toEqual([])
+    // A list item's block ends where the item does; an unindented fence then opens its own block.
+    const listed = styled('- ```js\n  x\n```\nmore')
+    expect(listed.code).toEqual([
+      { lines: [0, null], language: 'js', body: '  x' },
+      { lines: [2, null], language: '', body: 'more' }
+    ])
+    expect(styled('- ```\n  x\n**bold**').marks).toEqual(['strong:**bold**'])
   })
 })
