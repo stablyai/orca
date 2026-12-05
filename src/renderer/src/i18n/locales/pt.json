@@ -19761,6 +19761,7 @@
           "openSettings": "Abrir configurações de Artefatos",
           "sharing": "Compartilhando…",
           "sharePublicLink": "Gerar link",
+          "shareAnyway": "Compartilhar mesmo assim",
           "publishedDescription": "Qualquer pessoa com este link pode visualizar o arquivo compartilhado.",
           "checkingLink": "Verificando se já existe um link…",
           "checkFailed": "Não foi possível verificar se já existe um link.",
@@ -23343,6 +23344,11 @@
         "showLess": "Mostrar menos"
       },
       "visualUnavailable": "Visualização indisponível",
+      "visualImageNotFound": "Imagem não encontrada",
+      "visualImageNotAnImage": "Não é um arquivo de imagem",
+      "visualImageTooLarge": "Imagem muito grande",
+      "visualImageUnavailable": "Imagem indisponível",
+      "visualShareImagesLeftOut": "Algumas imagens não cabem na cópia compartilhada e aparecerão como espaços reservados: {{names}}",
       "visualLoading": "Carregando visualização",
       "visualOpenInNewTab": "Abrir em nova aba",
       "queuedMessages": {

@@ -513,6 +513,10 @@
       "defaultTitle": "Визуализация",
       "openFullscreen": "Открыть «{{title}}» на весь экран",
       "retryHint": "Повторяет попытку загрузки",
+      "imageNotFound": "Изображение не найдено",
+      "imageNotAnImage": "Это не файл изображения",
+      "imageTooLarge": "Изображение слишком большое",
+      "imageUnavailable": "Изображение недоступно",
       "unavailable": "Визуализация недоступна"
     },
     "notice": {

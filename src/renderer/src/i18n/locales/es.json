@@ -20036,6 +20036,7 @@
           "openSettings": "Abrir los ajustes de artefactos",
           "sharing": "Compartiendo…",
           "sharePublicLink": "Generar enlace",
+          "shareAnyway": "Compartir de todos modos",
           "publishedDescription": "Cualquier persona con este enlace puede ver el archivo compartido.",
           "checkingLink": "Comprobando si existe un enlace…",
           "checkFailed": "No se pudo comprobar si existe un enlace.",
@@ -21789,6 +21790,11 @@
         "confirmation": "¿Descartar este mensaje y todo lo que viene después? El mensaje vuelve al compositor para que puedas editarlo y reenviarlo. Los cambios de archivos en disco se conservan."
       },
       "visualUnavailable": "Visualización no disponible",
+      "visualImageNotFound": "Imagen no encontrada",
+      "visualImageNotAnImage": "No es un archivo de imagen",
+      "visualImageTooLarge": "Imagen demasiado grande",
+      "visualImageUnavailable": "Imagen no disponible",
+      "visualShareImagesLeftOut": "Algunas imágenes no caben en la copia compartida y se mostrarán como marcadores: {{names}}",
       "visualLoading": "Cargando visualización",
       "visualOpenInNewTab": "Abrir en una pestaña nueva",
       "resumeCommand": {
