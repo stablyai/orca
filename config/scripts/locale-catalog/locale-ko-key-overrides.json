@@ -1880,15 +1880,6 @@
   "auto.components.settings.RepositoryPane.addProjectHostHelp": {
     "ko": "이 프로젝트를 추가로 사용할 위치를 선택하세요."
   },
-  "auto.components.settings.RepositoryPane.addToAnotherHost": {
-    "ko": "다른 호스트에 추가"
-  },
-  "auto.components.settings.RepositoryPane.availableHostsDescription": {
-    "ko": "이 프로젝트가 설정된 호스트입니다."
-  },
-  "auto.components.settings.RepositoryPane.availableHostsHelp": {
-    "ko": "프로젝트 경로와 워크트리 설정은 호스트별로 다릅니다. 워크스페이스를 만들 때 준비된 설정 중 하나를 대상으로 지정할 수 있습니다."
-  },
   "auto.components.settings.RepositoryPane.browseFolder": {
     "ko": "폴더 찾아보기"
   },
@@ -1915,12 +1906,6 @@
   },
   "auto.components.settings.RepositoryPane.existingFolder": {
     "ko": "기존 폴더"
-  },
-  "auto.components.settings.RepositoryPane.hostAvailability": {
-    "ko": "호스트 사용 가능 여부"
-  },
-  "auto.components.settings.RepositoryPane.hostAvailabilityHelp": {
-    "ko": "같은 프로젝트를 연결된 다른 호스트에도 추가합니다."
   },
   "auto.components.settings.RepositoryPane.hostSetupBlockedVersion": {
     "ko": "Orca 서버 버전이 호환되지 않습니다."
@@ -1957,12 +1942,6 @@
   },
   "auto.components.settings.RepositoryPane.setupKindGit": {
     "ko": "Git 저장소"
-  },
-  "auto.components.settings.RepositoryPane.setupPathPending": {
-    "ko": "경로 대기 중"
-  },
-  "auto.components.settings.RepositoryPane.viewingHost": {
-    "ko": "보고 있는 호스트"
   },
   "auto.components.settings.RepositorySourceControlAiCustomCommand.f9941f0caf": {
     "ko": "예: ollama run llama3.1 {prompt}"

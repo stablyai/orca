@@ -10,9 +10,11 @@ export type WorktreeRemovalRepoSource = {
   getRepo: (repoId: string) => Repo | undefined
 }
 
+export type ResolvedWorktreeRemovalOwner = { kind: 'resolved'; repo: Repo; ownerCount: number }
+
 export type WorktreeRemovalRepoOwner =
-  | { kind: 'resolved'; repo: Repo }
-  | { kind: 'ambiguous' }
+  | ResolvedWorktreeRemovalOwner
+  | { kind: 'ambiguous'; owners: readonly Repo[] }
   | { kind: 'missing' }
 
 /** Legacy callers may omit hostId only when the repo has one unambiguous owner. */
@@ -21,19 +23,26 @@ export function resolveWorktreeRemovalRepoOwner(
   repoId: string,
   hostId?: ExecutionHostId
 ): WorktreeRemovalRepoOwner {
-  const matches = store
-    .getRepos()
-    .filter((repo) => repo.id === repoId && (!hostId || getRepoExecutionHostId(repo) === hostId))
-  if (matches.length === 1 && matches[0]) {
-    return { kind: 'resolved', repo: matches[0] }
-  }
-  if (matches.length > 1) {
-    return { kind: 'ambiguous' }
+  const owners = store.getRepos().filter((repo) => repo.id === repoId)
+  const owner = selectWorktreeRemovalOwner(owners, hostId)
+  if (owner.kind !== 'missing') {
+    return owner
   }
   const legacyMatch = store.getRepo(repoId)
   return legacyMatch && (!hostId || getRepoExecutionHostId(legacyMatch) === hostId)
-    ? { kind: 'resolved', repo: legacyMatch }
+    ? { kind: 'resolved', repo: legacyMatch, ownerCount: owners.length || 1 }
     : { kind: 'missing' }
+}
+
+export function selectWorktreeRemovalOwner(
+  owners: readonly Repo[],
+  hostId?: ExecutionHostId
+): WorktreeRemovalRepoOwner {
+  const matches = hostId ? owners.filter((repo) => getRepoExecutionHostId(repo) === hostId) : owners
+  if (matches.length === 1) {
+    return { kind: 'resolved', repo: matches[0], ownerCount: owners.length }
+  }
+  return matches.length > 1 ? { kind: 'ambiguous', owners } : { kind: 'missing' }
 }
 
 /** Conservatively preserve process state for any other host's repo copy, even if no same-ID worktree is known. */
@@ -53,13 +62,14 @@ export function resolveWorktreeRemovalMetadata(
   },
   repoId: string,
   worktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  ownerCount?: number
 ): WorktreeMeta | undefined {
   const meta = store.getWorktreeMeta(worktreeId)
   if (!meta) {
     return undefined
   }
-  const repoOwnerCount = store.getRepos().filter((repo) => repo.id === repoId).length
+  const repoOwnerCount = ownerCount ?? store.getRepos().filter((repo) => repo.id === repoId).length
   if (repoOwnerCount <= 1) {
     return meta
   }
