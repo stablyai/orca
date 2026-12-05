@@ -28,6 +28,7 @@ import type { Cache, Client, HttpInstance } from '@larksuiteoapi/node-sdk'
 import { z } from 'zod'
 import { sanitizeAgentSessionAttachmentName } from '../../shared/agent-session/agent-session-attachments'
 import { FeishuOpenId, type FeishuGroupPolicy } from '../../shared/bots/feishu-local'
+import { createFeishuTransportHttpInstance } from './feishu-http-instance'
 import {
   FEISHU_MESSAGE_EVENT,
   readFeishuGroupMessage,
@@ -37,7 +38,6 @@ import {
 
 const quiet = () => {}
 const logger = { error: quiet, warn: quiet, info: quiet, debug: quiet, trace: quiet }
-const REQUEST_TIMEOUT = 20_000
 
 import { FeishuReplyTargetGone, FeishuUploadPermissionError } from './feishu-transport'
 
@@ -52,12 +52,7 @@ export async function openFeishuSdk(
   const { Client, Domain, EventDispatcher, WSClient, defaultHttpInstance } =
     await import('@larksuiteoapi/node-sdk')
   signal.throwIfAborted()
-  const transport = defaultHttpInstance.create({
-    signal,
-    timeout: REQUEST_TIMEOUT,
-    maxRedirects: 0,
-    maxContentLength: 1024 * 1024
-  })
+  const transport = createFeishuTransportHttpInstance(defaultHttpInstance, signal)
   transport.interceptors.response.use((response) =>
     '$return_headers' in response.config && response.config.$return_headers
       ? { data: response.data, headers: response.headers }
