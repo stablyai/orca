@@ -99,6 +99,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     pushRegistration: parseMobilePushRegistration(device.pushRegistration),
     hasRegisteredOwnPush: device.hasRegisteredOwnPush === true ? true : undefined,
     parentDeviceId: typeof device.parentDeviceId === 'string' ? device.parentDeviceId : undefined,
+    delegatedBrowser: device.delegatedBrowser === true ? true : undefined,
     orcaAccount: validOrcaAccount(device.orcaAccount),
     phoneKey: typeof device.phoneKey === 'string' ? device.phoneKey : undefined,
     credentialRevision:

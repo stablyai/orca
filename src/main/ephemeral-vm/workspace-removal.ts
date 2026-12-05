@@ -20,6 +20,7 @@ export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 export type RecipeWorkspaceRemoval = Record<string, unknown> & {
   removed: boolean
   replacementCheckoutAtPath?: true
+  replacementCheckoutUnconfirmed?: true
   host: { runtimeId: string; state: RecipeHostRemovalState }
 }
 
@@ -29,7 +30,9 @@ const Removed = lazyZodSchema(() =>
     .object({
       removed: z.boolean().optional(),
       removing: z.boolean().optional(),
-      replacementCheckoutAtPath: z.boolean().optional()
+      replacementCheckoutAtPath: z.boolean().optional(),
+      // Any shape parses; only a literal true is forwarded, so a malformed qualifier never fails removal.
+      replacementCheckoutUnconfirmed: z.unknown().optional()
     })
     .passthrough()
 )
@@ -199,12 +202,16 @@ export async function removeRecipeWorkspace(
       throw rpcFailure(response)
     }
     if (response.ok) {
-      const removed = Removed.parse(response.result)
+      // The qualifier travels only as a literal alongside the kept gate, never through a spread.
+      const { replacementCheckoutUnconfirmed, ...removed } = Removed.parse(response.result)
       if (removed.replacementCheckoutAtPath === true) {
         return {
           ...removed,
           removed: false,
           replacementCheckoutAtPath: true,
+          ...(replacementCheckoutUnconfirmed === true
+            ? { replacementCheckoutUnconfirmed: true as const }
+            : {}),
           host: { runtimeId: runtime.id, state: 'kept' }
         }
       }

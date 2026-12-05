@@ -49,3 +49,13 @@ it('keeps the rooms a notice names when a window reads a notice the bridge alrea
   const bridged = structuredClone(readBotChangeScope({ kinds: ['groups'], groupIds: ['room-a'] }))
   expect(rooms(readBotChangeScope(bridged))).toEqual(['room-a'])
 })
+
+it('keeps the newest Needs you event and also accepts a notice from an older host', () => {
+  const scope = readBotChangeScope({
+    kinds: ['items'],
+    needsYou: { counts: { a: 1 }, at: 5, othersLast: { a: 9, b: 'x' } }
+  })
+  expect(scope?.needsYou).toEqual({ counts: { a: 1 }, at: 5, othersLast: { a: 9 } })
+  const older = readBotChangeScope({ kinds: ['items'], needsYou: { counts: { a: 1 }, at: 5 } })
+  expect(older?.needsYou).toEqual({ counts: { a: 1 }, at: 5 })
+})

@@ -47,52 +47,23 @@ import {
 
 const NO_ASK: BotItemQuestionShape = { body: '', decisions: [] }
 
+function singleAskIntent(asked: NonNullable<ReturnType<typeof botItemWaitingAsk>>, text: string) {
+  return {
+    askId: asked.askId,
+    shape: asked.shape,
+    answers: asked.shape.decisions.map((_, index) =>
+      botItemAnswerWords(asked.shape, index, { text })
+    )
+  }
+}
+
 const useBotItemReplyTarget = createBotItemReplyTargetHook(
   { useCallback, useLayoutEffect, useRef, useSyncExternalStore },
   botItemReplyTargetDrafts
 )
 
-type StepsOverride = { index: number; words: string | null }
-
-export type BotItemQuestionSteps = {
-  askId: string
-  shape: BotItemQuestionShape
-  /** Per line, the answer picked here and not sent yet; only on lines still open to a pick. */
-  picks: readonly (BotItemHeldAnswer | null)[]
-  /** The lines still open to a pick: no comment answered them, and no send of them is on its way. */
-  lines: readonly number[]
-  /** A quick reply: picks it, or swaps it for the line's other pick; picked again, it stays.
-   *  `holdOnly`: held without posting, though it fills the last open line (another line is about to
-   *  reopen). The limit of one comment it would take the answers past refuses it. */
-  pick: (index: number, words: string, holdOnly?: boolean) => BotItemHeldAnswersLimit | null
-  /** Editing a line in the comment box takes it over: its pick goes, and the box answers it. */
-  bind: (index: number) => void
-  /** The picked line shown open to change: the box answers it, its pick kept until a new answer. */
-  reopened: number | null
-  /** Reopen a picked line; its pick again, or the box's Enter, folds it back. */
-  reopen: (index: number) => void
-  /** Send: the picks post as one comment, optionally applying the shown line's uncommitted answer
-   *  (or clearing it when `words` is null) in the same write. `empty`: none picked; `none`: no line is open;
-   *  a limit: the comment would pass it, and nothing changed. */
-  send: (override?: StepsOverride) => 'sent' | 'empty' | 'none' | BotItemHeldAnswersLimit
-  /** No line open, and a send of them on its way (not failed): Send reads as sending until the read. */
-  sending: boolean
-}
-
-export type BotItemQuickReplyActions = {
-  send: (text: string) => void
-  edit: (text: string) => void
-  /** A held answer back into the box, its files and skills too, to change and hold again; `plain`:
-   *  answers held for an earlier ask, as a comment of its own answering no line. True once the box's
-   *  draft is saved, when the held copy may go. */
-  restore: (answer: BotItemHeldAnswer, plain?: boolean) => boolean
-  /** Answer in the comment box: it takes focus, glowing once, with `words` after its own. */
-  type: (words?: string) => void
-  /** The waiting ask of several questions, all its lines at once. */
-  steps?: BotItemQuestionSteps | null
-  /** Per ask, the answers of its sends on their way, by line. */
-  sent?: ReadonlyMap<string, readonly (string | null)[]>
-}
+import type { BotItemQuestionSteps, StepsOverride } from './bot-item-question-step-types'
+export type { BotItemQuestionSteps, BotItemQuickReplyActions } from './bot-item-question-step-types'
 
 export function useBotItemQuestionSteps(
   bot: Bot,
@@ -103,7 +74,9 @@ export function useBotItemQuestionSteps(
   send: BotItemQuestionStepsSend,
   pending: readonly BotItemPendingComment[],
   /** The item's Activity is read: until then a question may be there unseen. */
-  eventsRead = false
+  eventsRead = false,
+  /** False on surfaces without a comment box (e.g. the chat popover), so an Items-page draft never holds picks back. */
+  hasCommentBox = true
 ) {
   // As cheap as the box's own waiting-line read, on each render.
   const asked = botItemWaitingAsk(item, events)
@@ -121,13 +94,13 @@ export function useBotItemQuestionSteps(
   )?.skipped
   const boxScope = botItemCommentDraftScope(bot, item.uid)
   const subscribeBox = useCallback(
-    (listener: () => void) => subscribeToNativeChatComposerDraft(boxScope, listener),
-    [boxScope]
+    (listener: () => void) =>
+      hasCommentBox ? subscribeToNativeChatComposerDraft(boxScope, listener) : () => {},
+    [boxScope, hasCommentBox]
   )
-  // Words or an attachment alike start a draft.
   const boxEmpty = useSyncExternalStore(subscribeBox, () => {
-    const box = readNativeChatComposerDraft(boxScope)
-    return box.text.trim() === '' && box.images.length === 0
+    const box = hasCommentBox ? readNativeChatComposerDraft(boxScope) : null
+    return box === null || (box.text.trim() === '' && box.images.length === 0)
   })
   // Open to a pick: no comment answered it (a plain comment read by order gives way to a pick), and
   // no send of it is on its way.
@@ -153,8 +126,9 @@ export function useBotItemQuestionSteps(
       ? [oneLine]
       : []
   // A draft started on a picked line stays its answer, even once the line folds or the app restarts.
+  // Surfaces without a comment box pass null so they never read or overwrite the Items page's target.
   const target = useBotItemReplyTarget(
-    boxScope,
+    hasCommentBox ? boxScope : null,
     open,
     boxEmpty,
     botItemWaitsOnNoQuestion(item, asked, eventsRead),
@@ -163,12 +137,13 @@ export function useBotItemQuestionSteps(
   // Stored picks: a line a comment answered by name loses its pick; one on its way keeps it, to
   // recover if the host refuses it.
   const stored = (index: number, answer: BotItemHeldAnswer | null): (BotItemHeldAnswer | null)[] =>
-    shape.decisions.map((_, at) => {
-      if (at === index) {
-        return answer
-      }
-      return waiting?.answers[at] && !waiting.byOrder[at] ? null : (held[at] ?? null)
-    })
+    shape.decisions.map((_, at) =>
+      at === index
+        ? answer
+        : waiting?.answers[at] && !waiting.byOrder[at]
+          ? null
+          : (held[at] ?? null)
+    )
   const post = (
     { text, paths, skills, answers, rideAlongText }: BotItemHeldComment,
     skipped?: readonly number[]
@@ -185,7 +160,7 @@ export function useBotItemQuestionSteps(
     holdOnly = false
   ): BotItemHeldAnswersLimit | null => {
     const next = picks.map((pick, at) => (at === index ? answer : pick))
-    const drafting = boxEmpty || target.hidden ? null : target.line?.id
+    const drafting = !hasCommentBox || boxEmpty || target.hidden ? null : target.line?.id
     const settled = (at: number): boolean =>
       (at === index || at !== reopened) &&
       ((fromBox && at === index) || drafting !== `${askId}:${at}`)
@@ -221,14 +196,16 @@ export function useBotItemQuestionSteps(
   const reopen = useLatestHandler((index: number) => {
     setReopenedAt({ askId, index })
     // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
-    if (boxEmpty) {
+    if (hasCommentBox && boxEmpty) {
       target.bind(`${askId}:${index}`)
       target.show()
     }
   })
   const bind = useLatestHandler((index: number) => {
     setReopenedAt(null)
-    target.bind(`${askId}:${index}`)
+    if (hasCommentBox) {
+      target.bind(`${askId}:${index}`)
+    }
     if (held[index]) {
       hold(stored(index, null))
     }
@@ -273,13 +250,7 @@ export function useBotItemQuestionSteps(
         // Answering the one question: what it answers stays with the send.
         const intent =
           questionId !== undefined && asked
-            ? {
-                askId: asked.askId,
-                shape: asked.shape,
-                answers: asked.shape.decisions.map((_, index) =>
-                  botItemAnswerWords(asked.shape, index, { text })
-                )
-              }
+            ? singleAskIntent(asked, text)
             : questionId !== undefined
               ? { askId: questionId, shape: NO_ASK, answers: [] }
               : undefined
@@ -315,13 +286,11 @@ export function useBotItemQuestionSteps(
     }
   )
   const answerNone = useLatestHandler(() => target.none())
-  // Several questions: the line's own edit or Type your answer already bound its line (`steps.bind`).
   const answerWaiting = useLatestHandler(() => {
     if (!waiting && open[0]) {
       target.bind(open[0].id)
     }
   })
-  // Read fresh each render, as the waiting ask is.
   const steps: BotItemQuestionSteps | null = waiting
     ? {
         askId,
@@ -338,18 +307,17 @@ export function useBotItemQuestionSteps(
           pending.some(({ failed, intent }) => !failed && intent?.askId === askId)
       }
     : null
-  const quick = useLatestHandler((text: string) => {
-    const intent = asked
-      ? {
-          askId: asked.askId,
-          shape: asked.shape,
-          answers: asked.shape.decisions.map((_, index) =>
-            botItemAnswerWords(asked.shape, index, { text })
-          )
-        }
-      : undefined
-    send(text, [], asked?.askId, undefined, undefined, undefined, intent)
-  })
+  const quick = useLatestHandler((text: string) =>
+    send(
+      text,
+      [],
+      asked?.askId,
+      undefined,
+      undefined,
+      undefined,
+      asked ? singleAskIntent(asked, text) : undefined
+    )
+  )
   return {
     steps,
     sent,

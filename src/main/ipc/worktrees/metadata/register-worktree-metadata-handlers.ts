@@ -29,6 +29,7 @@ import {
   shouldDropWslMoveProjectUpdate,
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,
@@ -130,14 +131,18 @@ export function registerWorktreeMetadataHandlers(
         typeof args.ifParentWorkspace === 'string'
           ? { ifParentWorkspace: args.ifParentWorkspace }
           : {}
-      await runtime.updateManagedWorktreeMeta(args.worktreeId, {
-        lineage:
-          args.noParent === true
-            ? { noParent: true, ...condition }
-            : args.parentWorktreeId
-              ? { parentWorktree: `id:${args.parentWorktreeId}`, ...condition }
-              : undefined
-      })
+      await runtime.updateManagedWorktreeMeta(
+        args.worktreeId,
+        {
+          lineage:
+            args.noParent === true
+              ? { noParent: true, ...condition }
+              : args.parentWorktreeId
+                ? { parentWorktree: `id:${args.parentWorktreeId}`, ...condition }
+                : undefined
+        },
+        OWNER_RPC_CALLER_SCOPE
+      )
       // A folder workspace has no repo; the runtime already announced its folder change.
       if (!isWorkspaceKey(args.worktreeId)) {
         notifyWorktreesChanged(mainWindow, parseWorktreeId(args.worktreeId).repoId)

@@ -1,4 +1,4 @@
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import {
   HOST_LOST_EXIT_CAUSE,
   UNVERIFIED_PROCESS_EXIT_CODE
@@ -66,7 +66,7 @@ function absentPaneReplacement(
       worktreeId,
       tabId: owner.tabId,
       leafId: owner.leafId,
-      hostId: connectionId ? toSshExecutionHostId(connectionId) : undefined
+      hostId: paneSessionPartition(worktreeId, connectionId)
     }
   }
 }

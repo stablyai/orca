@@ -1,8 +1,6 @@
 // The host's side of Activity's mark prunes (`bots.items.owner.mark` `prune`): a device names items whose marks it
 // thinks no longer decide anything, and the host drops only what its own items say no longer does.
-import type { Bot } from '../../../../shared/bot-types'
-import { botItemStaleDays } from '../../../../shared/bots/bot-item-groups'
-import { isBotItemSnoozed, isBotItemStale } from '../../../../shared/bots/bot-items'
+import { isBotItemSnoozed } from '../../../../shared/bots/bot-items'
 import {
   prunedBotItemActivityMark,
   type BotItemActivityMark
@@ -128,32 +126,29 @@ export function currentBotItemMarkFacts(
 
 /**
  * `marks` with each named item's mark reduced to what its item, as `facts` read it, says still decides something:
- * all of it once the item left Needs you, and an unread a newer event passed or on an item with no row (snoozed or
- * stale at `now`). A read the bot's cursor covers is kept while the item is in Needs you: a device whose open visit
+ * all of it once the item left Needs you, and an unread a newer event passed or on a snoozed item.
+ * A read the bot's cursor covers is kept while the item is in Needs you: a device whose open visit
  * holds an older cursor still reads the row by that mark.
  */
 export function prunedBotItemActivityMarks(
   marks: Marks,
   uids: readonly string[],
   facts: ReadonlyMap<string, BotItemMarkFactRow>,
-  bot: Pick<Bot, 'itemsStale'>,
   now: number
 ): Marks {
-  const staleDays = botItemStaleDays(bot.itemsStale)
   let next: Record<string, BotItemActivityMark> | null = null
   for (const uid of uids) {
     if (!Object.hasOwn(marks, uid)) {
       continue
     }
     // An item missing from the rows has been deleted or is another bot's.
-    const row = facts.get(uid)
-    const item = row ? { ...row, links: [] } : null
+    const item = facts.get(uid)
     const pruned = prunedBotItemActivityMark(
       marks[uid],
       item?.status === 'needs_you'
         ? {
             othersLast: item.othersLastEventId,
-            listed: !isBotItemSnoozed(item, now) && !isBotItemStale(item, staleDays, now)
+            listed: !isBotItemSnoozed(item, now)
           }
         : null,
       null

@@ -5,7 +5,10 @@ import {
   configureDesktopCloudServices
 } from '../../runtime/construction/desktop-workspace-services'
 import { dropUnhostedClientBrowserTabs } from '../../runtime/browser/client-pages/client-hosted-browser-tab-records'
-import { setBeforeRuntimeEnvironmentRemoval } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
+import {
+  setAfterRuntimeEnvironmentRemoval,
+  setBeforeRuntimeEnvironmentRemoval
+} from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
 import { wireGitHubIssueLinkTitleFill } from '../../github/workspace-links/github-issue-link-title-wiring'
 import {
@@ -91,7 +94,7 @@ export function initializeMainProcessRuntime(
     canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
     // Resolve per call: the RPC server/device registry is constructed later with this runtime.
     getPairedDeviceName: (pairedDeviceId) =>
-      core.runtimeRpc?.getDeviceRegistry()?.getDevice(pairedDeviceId)?.name ?? null,
+      core.runtimeRpc?.pairedDeviceName(pairedDeviceId) ?? null,
     getPairedDeviceAccount: (pairedDeviceId, connectionClaim) =>
       core.runtimeRpc?.pairedDeviceTypist(pairedDeviceId, connectionClaim) ?? null,
     // Provide managed Codex homes here for desktop and headless session discovery; core IPC registration is window-only.
@@ -177,11 +180,15 @@ export function initializeMainProcessRuntime(
       (changed) => nativeTheme.on('updated', changed)
     )
   }
-  setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
-    const { settlePairedServerAsksOnRemoval } =
-      await import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
-    return settlePairedServerAsksOnRemoval(runtime, environmentId)
-  })
+  const pairedServerAskRemoval = () =>
+    import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
+  // Best effort while the credential still exists: what is owed goes back and the server hears it.
+  setBeforeRuntimeEnvironmentRemoval(async (environmentId) =>
+    (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
+  )
+  setAfterRuntimeEnvironmentRemoval(async (environmentId) =>
+    (await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
+  )
   return runtime
 }
 

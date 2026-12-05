@@ -1,7 +1,14 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import {
+  keptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../../shared/worktree/create-types'
+import {
+  StructuredSessionTeardownRefusedError,
+  type WorktreeRemovalRefusedReply
+} from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
@@ -86,7 +93,7 @@ export function registerWorktreeRemovalHandlers(
         : { preserved: [] }
       if (nested.replacementCheckoutAtPath) {
         return {
-          replacementCheckoutAtPath: true as const,
+          ...keptForCheckoutAtPath(nested),
           ...(nested.preserved.length > 0 ? { nestedPreservedBranches: nested.preserved } : {}),
           catalogVersion: getLocalWorktreeCatalogVersion(repoId)
         }
@@ -147,28 +154,42 @@ export function registerWorktreeRemovalHandlers(
       }
     }
   }
-  ipc.handle('worktrees:remove', (_event, args: RemoveWorktreeArgs) => {
-    const repo = resolveRepoForExecutionHost(
-      store,
-      parseWorktreeId(args.worktreeId).repoId,
-      args.hostId
-    )
-    return repo
-      ? runWorkspaceLifecycleCommand(
-          context.runtime.workspaceLifecycle,
-          workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
-          {
-            kind: 'delete',
-            run: () => remove(args),
-            lostContact: deleteLostContact,
-            observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
-            delete: {
-              key: getWorktreeRemovalOptionsKey(args),
-              force: args.allowUnverifiedPtyStop === true,
-              label: args.worktreeId
-            }
-          }
-        )
-      : remove(args)
-  })
+  ipc.handle(
+    'worktrees:remove',
+    async (
+      _event,
+      args: RemoveWorktreeArgs
+    ): Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply> => {
+      const repo = resolveRepoForExecutionHost(
+        store,
+        parseWorktreeId(args.worktreeId).repoId,
+        args.hostId
+      )
+      try {
+        return await (repo
+          ? runWorkspaceLifecycleCommand(
+              context.runtime.workspaceLifecycle,
+              workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
+              {
+                kind: 'delete',
+                run: () => remove(args),
+                lostContact: deleteLostContact,
+                observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
+                delete: {
+                  key: getWorktreeRemovalOptionsKey(args),
+                  force: args.allowUnverifiedPtyStop === true,
+                  label: args.worktreeId
+                }
+              }
+            )
+          : remove(args))
+      } catch (error) {
+        // Electron forwards only the message; the refusal's proof must cross as data.
+        if (error instanceof StructuredSessionTeardownRefusedError) {
+          return { refused: error.data, message: error.message }
+        }
+        throw error
+      }
+    }
+  )
 }

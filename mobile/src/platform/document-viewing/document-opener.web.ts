@@ -63,14 +63,23 @@ export function useDocumentOpener(kind: DocumentKind): DocumentOpener | null {
       return null
     }
     return {
-      open: async ({ worktreeId, relativePath }) => {
+      open: async (file) => {
         try {
-          await viewer.open(verbs, {
-            worktreeId,
-            relativePath,
-            ...(executionHost ? { executionHost } : {})
-          })
+          await viewer.open(verbs, { ...file, ...(executionHost ? { executionHost } : {}) })
         } catch (error) {
+          // A shell from before chat attachments refuses their params; only an app update helps.
+          if (
+            'attachmentPath' in file &&
+            error instanceof NativeVerbError &&
+            error.reason === 'native_verb_params'
+          ) {
+            throw new DocumentOpenRefusedError(
+              translate(
+                'files.documentPreview.attachmentNeedsUpdate',
+                'Update Orca Mobile to open chat attachments in another app.'
+              )
+            )
+          }
           if (error instanceof NativeVerbError && error.reason === viewer.noViewer) {
             throw new DocumentOpenRefusedError(viewer.noViewerMessage())
           }
