@@ -9,11 +9,14 @@ type HeldWorkspacesStore = {
   subscribe: (listener: (state: AppState) => void) => () => void
 }
 
-/** Which workspaces frames draw: ones the window holds that no paired server mirrors. */
+/** Which workspaces frames draw: ones the window holds (or shows as active) that no paired server mirrors. */
 export function framesDrawWorkspace(state: AppState): (key: string) => boolean {
   const mirrored = pairedServerMirrors(state)
   return (key) =>
-    (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) && !mirrored(key)
+    (key in state.groupsByWorktree ||
+      key in state.unifiedTabsByWorktree ||
+      state.activeWorktreeId === key) &&
+    !mirrored(key)
 }
 
 /** Notify first visits to main-only workspaces; no later frame is guaranteed to trigger drawing. */
@@ -27,7 +30,8 @@ export function onWorkspaceStartsDrawing(
   return store.subscribe((state) => {
     if (
       state.groupsByWorktree === held.groupsByWorktree &&
-      state.unifiedTabsByWorktree === held.unifiedTabsByWorktree
+      state.unifiedTabsByWorktree === held.unifiedTabsByWorktree &&
+      state.activeWorktreeId === held.activeWorktreeId
     ) {
       return
     }

@@ -16,6 +16,7 @@ import type {
   ClaimResult,
   ClaimTarget,
   ClosedWindowRecord,
+  OtherWindowTabOverview,
   TabClaimItem,
   TabsMoveRequest,
   TransferReason
@@ -51,6 +52,7 @@ import {
 import { executeGroupRelease } from './window-group-release'
 import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
+import { listOtherWindowTabsOf } from './window-hidden-tabs-overview'
 import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
 import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -129,6 +131,11 @@ export class WindowGroupOwnership {
   /** A tab window's tabs and the one it shows (the Window menu's Move Tab needs more than one). */
   tabWindowTabs(windowKey: string): TabWindowTabs | undefined {
     return tabWindowTabsOf(this.state, this.ports(), windowKey)
+  }
+
+  /** Cross-window overview for Cmd+J: tabs in split workspaces drawn by other windows. */
+  listOtherWindowTabs(askingWindowKey: string): OtherWindowTabOverview[] {
+    return listOtherWindowTabsOf(this.state, this.ports(), askingWindowKey)
   }
 
   private ownerVisibility(ws: WorkspaceIdentity, layout: WorkspaceLayout): LayoutClientVisibility {
@@ -288,6 +295,8 @@ export class WindowGroupOwnership {
     if (split !== this.lastSplitBroadcast) {
       this.lastSplitBroadcast = split
       this.ports().windows.broadcastChanged(this.state.claimsSnapshot())
+      // Refresh Window menu enablement and titles when a tab window's tab list changes while focused.
+      this.state.notifyStateChanged()
     }
   }
 

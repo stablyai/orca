@@ -1,9 +1,10 @@
-// Multi-window P9 perf contract: guards O(1) main-process fan-out across N open windows (layout
-// frames, PTY output delivery, hidden-output batching, and title-status sync) plus the S1 boot-stall
-// regression where an unanswered sync IPC blocked secondary renderer first paint for 5-20 s.
+// Multi-window P9 + T3 perf contract: guards O(1) main-process fan-out across N open windows (layout
+// frames for whole and split workspaces, PTY output delivery, hidden-output batching, title-status
+// sync, and sliced view-save fencing at 2,000 workspaces) plus the S1 boot-stall regression.
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow, IpcMainEvent } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as WorkspaceLayoutLoadWorkspace from '../../../shared/workspace-layout/persistence/workspace-layout-load-workspace'
 
 type IpcListener = (...args: unknown[]) => void
 
@@ -48,6 +49,22 @@ vi.mock('electron', () => ({
   ipcMain: mockIpcMain
 }))
 
+const loadWorkspaceWork = vi.hoisted(() => ({ loads: 0 }))
+
+vi.mock(
+  '../../../shared/workspace-layout/persistence/workspace-layout-load-workspace',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof WorkspaceLayoutLoadWorkspace>()
+    return {
+      ...actual,
+      loadWorkspace: (...args: Parameters<typeof actual.loadWorkspace>) => {
+        loadWorkspaceWork.loads += 1
+        return actual.loadWorkspace(...args)
+      }
+    }
+  }
+)
+
 vi.mock(
   '../../../shared/workspace-layout/client-views/workspace-layout-group-projection',
   async (load) => {
@@ -56,6 +73,7 @@ vi.mock(
   }
 )
 
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
   NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH,
@@ -68,6 +86,7 @@ import {
 import { projectLayoutGroups } from '../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { installNativeChatVisualGuestTheme } from '../../host/native-chat-visual-guest-theme'
 import { sendPtyHiddenOutputActivity } from '../../ipc/pty/delivery/payload'
 import {
@@ -81,6 +100,7 @@ import {
   WindowLayoutSubscriptionPool,
   type LayoutListener
 } from '../../runtime/terminal/surface/window-layout-subscription-pool'
+import { fenceWindowViewRecord } from '../../runtime/window-ownership/window-view-split-fence'
 import { WindowTitleStatusCoordinator } from '../window-title-status'
 
 function makeLayout(worktreeId: string): PublishedWorkspaceLayout {
@@ -223,7 +243,7 @@ describe('multi-window main-process performance contracts (P9)', () => {
     expect(pool.size).toBe(0)
   })
 
-  it('re-projects nothing on a title or status tick in a workspace split across two windows', () => {
+  it('re-projects nothing and sends zero frames for hidden tabs across 5 windows of a split workspace', () => {
     const terminal = (id: string): PublishedWorkspaceLayout['tabs'][number] => ({
       id,
       kind: 'terminal',
@@ -241,16 +261,37 @@ describe('multi-window main-process performance contracts (P9)', () => {
       worktreeId: 'ws',
       groups: [
         { id: 'gA', tabIds: ['tA'] },
-        { id: 'gB', tabIds: ['tB'] }
+        { id: 'gB', tabIds: ['tB'] },
+        { id: 'gC', tabIds: ['tC'] },
+        { id: 'gD', tabIds: ['tD'] },
+        { id: 'gE', tabIds: ['tE'] }
       ],
       groupLayout: {
         type: 'split',
         direction: 'horizontal',
         ratio: 0.5,
         first: { type: 'leaf', groupId: 'gA' },
-        second: { type: 'leaf', groupId: 'gB' }
+        second: {
+          type: 'split',
+          direction: 'horizontal',
+          ratio: 0.5,
+          first: { type: 'leaf', groupId: 'gB' },
+          second: {
+            type: 'split',
+            direction: 'horizontal',
+            ratio: 0.5,
+            first: { type: 'leaf', groupId: 'gC' },
+            second: {
+              type: 'split',
+              direction: 'horizontal',
+              ratio: 0.5,
+              first: { type: 'leaf', groupId: 'gD' },
+              second: { type: 'leaf', groupId: 'gE' }
+            }
+          }
+        }
       },
-      tabs: [terminal('tA'), terminal('tB')],
+      tabs: [terminal('tA'), terminal('tB'), terminal('tC'), terminal('tD'), terminal('tE')],
       editorFiles: [],
       browserTabs: []
     }
@@ -262,13 +303,18 @@ describe('multi-window main-process performance contracts (P9)', () => {
     })
     const baseListeners = new Set<LayoutListener>()
     const received = new Map<string, number>()
-    for (const [windowKey, groupId] of [
+    const windowGroups = [
       [MAIN_WINDOW_KEY, 'gA'],
-      ['tab-window', 'gB']
-    ] as const) {
+      ['tab-win-2', 'gB'],
+      ['tab-win-3', 'gC'],
+      ['tab-win-4', 'gD'],
+      ['tab-win-5', 'gE']
+    ] as const
+    const unsubs: (() => void)[] = []
+    for (const [windowKey, groupId] of windowGroups) {
       const groupIds = new Set([groupId])
       received.set(windowKey, 0)
-      pool.subscribe(
+      const sub = pool.subscribe(
         {
           windowKey,
           shareOf: () => ({ kind: 'groups', groupIds }),
@@ -280,13 +326,18 @@ describe('multi-window main-process performance contracts (P9)', () => {
             snapshot: [{ key: 'ws', layout }],
             seq: 1,
             epoch: 'epoch-1',
-            unsubscribe: () => {}
+            unsubscribe: () => {
+              baseListeners.delete(listener)
+            }
           }
         }
       )
+      unsubs.push(sub.unsubscribe)
     }
     vi.mocked(projectLayoutGroups).mockClear()
 
+    // Emit 100 title/binding ticks for tB (owned by tab-win-2) and 100 for tA (owned by main):
+    // no frame may reach any window for a tab it does not show, and projectLayoutGroups stays at 0.
     for (let seq = 2; seq <= 201; seq += 1) {
       const tabId = seq % 2 ? 'tA' : 'tB'
       const frame: WorkspaceLayoutStreamEvent = {
@@ -319,7 +370,215 @@ describe('multi-window main-process performance contracts (P9)', () => {
 
     expect(projectLayoutGroups).not.toHaveBeenCalled()
     expect(received.get(MAIN_WINDOW_KEY)).toBe(100)
-    expect(received.get('tab-window')).toBe(100)
+    expect(received.get('tab-win-2')).toBe(100)
+    expect(received.get('tab-win-3')).toBe(0)
+    expect(received.get('tab-win-4')).toBe(0)
+    expect(received.get('tab-win-5')).toBe(0)
+
+    for (const unsubscribe of unsubs) {
+      unsubscribe()
+    }
+    expect(pool.size).toBe(0)
+  })
+
+  it('fences a split-workspace view save by loading only the split workspace of 2,000 (REVIEW-57342 follow-up 11)', () => {
+    const WORKSPACE_COUNT = 2_000
+    const splitIndex = 7
+    const wsKey = (n: number): string => `repo-1::/fleet/w${n}`
+    const leafUuid = (n: number): string =>
+      `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
+    const groupUuid = (n: number, suffix: number): string =>
+      `${n.toString(16).padStart(8, '0')}-1000-4000-8000-${String(suffix).padStart(12, '0')}`
+    const tabUuid = (n: number, suffix: number): string =>
+      `${n.toString(16).padStart(8, '0')}-2000-4000-8000-${String(suffix).padStart(12, '0')}`
+
+    const session: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      unifiedTabs: {},
+      tabGroups: {},
+      tabGroupLayouts: {}
+    }
+    for (let n = 0; n < WORKSPACE_COUNT; n += 1) {
+      const key = wsKey(n)
+      if (n === splitIndex) {
+        const tabA = tabUuid(n, 1)
+        const tabB = tabUuid(n, 2)
+        const leafA = leafUuid(n * 2 + 1)
+        const leafB = leafUuid(n * 2 + 2)
+        const groupA = groupUuid(n, 1)
+        const groupB = groupUuid(n, 2)
+        session.tabsByWorktree[key] = [
+          {
+            id: tabA,
+            ptyId: null,
+            worktreeId: key,
+            title: 'main-tab',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          },
+          {
+            id: tabB,
+            ptyId: null,
+            worktreeId: key,
+            title: 'popout-tab',
+            customTitle: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: 2
+          }
+        ]
+        session.terminalLayoutsByTabId[tabA] = {
+          root: { type: 'leaf', leafId: leafA },
+          activeLeafId: leafA,
+          expandedLeafId: null
+        }
+        session.terminalLayoutsByTabId[tabB] = {
+          root: { type: 'leaf', leafId: leafB },
+          activeLeafId: leafB,
+          expandedLeafId: null
+        }
+        session.unifiedTabs![key] = [
+          {
+            id: tabA,
+            entityId: tabA,
+            groupId: groupA,
+            worktreeId: key,
+            contentType: 'terminal',
+            label: 'main-tab',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          },
+          {
+            id: tabB,
+            entityId: tabB,
+            groupId: groupB,
+            worktreeId: key,
+            contentType: 'terminal',
+            label: 'popout-tab',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ]
+        session.tabGroups![key] = [
+          { id: groupA, worktreeId: key, activeTabId: tabA, tabOrder: [tabA] },
+          { id: groupB, worktreeId: key, activeTabId: tabB, tabOrder: [tabB] }
+        ]
+        session.tabGroupLayouts![key] = {
+          type: 'split',
+          direction: 'horizontal',
+          ratio: 0.5,
+          first: { type: 'leaf', groupId: groupA },
+          second: { type: 'leaf', groupId: groupB }
+        }
+      } else {
+        const tabId = tabUuid(n, 1)
+        const leafId = leafUuid(n * 2 + 1)
+        const groupId = groupUuid(n, 1)
+        session.tabsByWorktree[key] = [
+          {
+            id: tabId,
+            ptyId: null,
+            worktreeId: key,
+            title: tabId,
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+        session.terminalLayoutsByTabId[tabId] = {
+          root: { type: 'leaf', leafId },
+          activeLeafId: leafId,
+          expandedLeafId: null
+        }
+        session.tabGroups![key] = [
+          { id: groupId, worktreeId: key, activeTabId: tabId, tabOrder: [tabId] }
+        ]
+      }
+    }
+
+    const splitWs = wsKey(splitIndex)
+    const splitIdentity = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, splitWs)
+    const groupA = groupUuid(splitIndex, 1)
+    const groupB = groupUuid(splitIndex, 2)
+    const tabA = tabUuid(splitIndex, 1)
+    const tabB = tabUuid(splitIndex, 2)
+    const shareOf = (windowKey: string, ws: string) => {
+      if (ws !== splitIdentity) {
+        return windowKey === MAIN_WINDOW_KEY
+          ? ({ kind: 'all' } as const)
+          : ({ kind: 'none' } as const)
+      }
+      return {
+        kind: 'groups' as const,
+        groupIds: new Set([windowKey === MAIN_WINDOW_KEY ? groupA : groupB])
+      }
+    }
+
+    const leafA = leafUuid(splitIndex * 2 + 1)
+    const leafB = leafUuid(splitIndex * 2 + 2)
+
+    loadWorkspaceWork.loads = 0
+    const tabWinFenced = fenceWindowViewRecord(
+      session,
+      {
+        workspaces: [splitWs],
+        groups: {
+          [splitWs]: {
+            [groupA]: { activeTabId: 'spoofed-a', recentTabIds: [] },
+            [groupB]: { activeTabId: 'saved-b', recentTabIds: [] }
+          }
+        },
+        panes: {
+          [tabA]: { activeLeafId: 'spoofed-leaf', expandedLeafId: null },
+          [tabB]: { activeLeafId: leafB, expandedLeafId: null }
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win-2',
+      () => MAIN_WINDOW_KEY,
+      true,
+      shareOf
+    )
+    expect(loadWorkspaceWork.loads).toBe(2)
+    expect(tabWinFenced?.groups?.[splitWs]?.[groupB]?.activeTabId).toBe('saved-b')
+    expect(tabWinFenced?.groups?.[splitWs]?.[groupA]?.activeTabId).toBe(tabA)
+    expect(tabWinFenced?.panes?.[tabA]?.activeLeafId).toBe(leafA)
+    expect(tabWinFenced?.panes?.[tabB]?.activeLeafId).toBe(leafB)
+
+    loadWorkspaceWork.loads = 0
+    const mainFenced = fenceWindowViewRecord(
+      session,
+      {
+        workspaces: [splitWs],
+        groups: {
+          [splitWs]: {
+            [groupA]: { activeTabId: 'saved-a', recentTabIds: [] },
+            [groupB]: { activeTabId: 'spoofed-b', recentTabIds: [] }
+          }
+        },
+        panes: {
+          [tabA]: { activeLeafId: leafA, expandedLeafId: null },
+          [tabB]: { activeLeafId: 'spoofed-leaf', expandedLeafId: null }
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      () => MAIN_WINDOW_KEY,
+      true,
+      shareOf
+    )
+    expect(loadWorkspaceWork.loads).toBe(1)
+    expect(mainFenced?.groups?.[splitWs]?.[groupA]?.activeTabId).toBe('saved-a')
+    expect(mainFenced?.groups?.[splitWs]?.[groupB]?.activeTabId).toBe(tabB)
+    expect(mainFenced?.panes?.[tabA]?.activeLeafId).toBe(leafA)
+    expect(mainFenced?.panes?.[tabB]?.activeLeafId).toBe(leafB)
   })
 
   it('routes PTY output chunks only to the holding window and batches hidden activity across 5 windows', () => {

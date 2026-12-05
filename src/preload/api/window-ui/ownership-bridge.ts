@@ -20,6 +20,7 @@ export const ownershipApi: WindowOwnershipApi = {
   windowKey: readWindowKeyArgument(process.argv),
   windowKind: readWindowKindArgument(process.argv),
   get: () => ipcRenderer.invoke('ownership:get'),
+  listOtherWindowTabs: () => ipcRenderer.invoke('ownership:listOtherWindowTabs'),
   onChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, snapshot: WindowOwnershipSnapshot): void =>
       callback(snapshot)

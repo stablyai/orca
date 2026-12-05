@@ -22,6 +22,7 @@ import type {
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import type {
+  OtherWindowTabOverview,
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
@@ -80,6 +81,10 @@ export type WindowOwnershipLayoutPort = {
   activeTabOfGroup?(ws: WorkspaceIdentity, groupId: string): string | null | undefined
   /** A tab's label as main's layout knows it (its custom title, else its content's). */
   tabLabel?(ws: WorkspaceIdentity, tabId: string): string | null
+  /** Every tab of one split workspace for Cmd+J's cross-window overview. */
+  readWorkspaceTabOverview?(
+    ws: WorkspaceIdentity
+  ): readonly Omit<OtherWindowTabOverview, 'windowKey'>[]
   /** True when the workspace's host layout is loaded, so a missing workspace is gone, not unloaded. */
   hasLayoutPartition?(ws: WorkspaceIdentity): boolean
   /**

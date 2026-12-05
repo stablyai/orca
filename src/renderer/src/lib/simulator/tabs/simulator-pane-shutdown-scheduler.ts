@@ -1,6 +1,9 @@
 import { EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import {
@@ -40,7 +43,10 @@ function getUnifiedTabsForWorktree(worktreeId: string): SimulatorTabReference[] 
 function isWorkspaceOwnedForSimulatorShutdown(worktreeId: string): boolean {
   const environmentId = runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId)
   const executionHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
-  return isWorkspaceOwnedByThisWindow(worktreeId, executionHostId)
+  return (
+    isWorkspaceOwnedByThisWindow(worktreeId, executionHostId) ||
+    isCurrentTabWindowWorkspace(worktreeId, executionHostId)
+  )
 }
 
 async function shutdownManagedSimulator(worktreeId: string): Promise<void> {

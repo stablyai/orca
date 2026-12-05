@@ -54,6 +54,10 @@ type BudgetMeasurement = {
   readonly warmOpenSamplesMs: readonly number[]
   readonly warmOpenMedianMs: number
   readonly thirdWindowOpenMs: number
+  readonly tabWarmOpenSamplesMs: readonly number[]
+  readonly tabWarmOpenMedianMs: number
+  readonly tabBootLagSamples: readonly MainLagSummary[]
+  readonly tabBootLagP99MedianMs: number
   readonly singleWindowLag: MainLagSummary
   readonly bootLagSamples: readonly MainLagSummary[]
   readonly bootLagP99MedianMs: number
@@ -170,16 +174,25 @@ async function waitForTerminalBufferRows(page: Page, minRows: number): Promise<v
     .toBeGreaterThanOrEqual(minRows)
 }
 
+type PopoutClaimTarget =
+  | { readonly kind: 'workspace'; readonly hostId: 'local'; readonly workspaceKey: string }
+  | {
+      readonly kind: 'tab'
+      readonly hostId: 'local'
+      readonly workspaceKey: string
+      readonly tabId: string
+    }
+
 async function openPopoutAndMeasure(
   app: ElectronApplication,
   mainPage: Page,
-  workspaceKey: string
+  claimItem: PopoutClaimTarget
 ): Promise<{ windowKey: string; page: Page; openMs: number; bootMarks: Record<string, number> }> {
-  const claimResult = await mainPage.evaluate(async (key) => {
+  const claimResult = await mainPage.evaluate(async (item) => {
     const response = await window.api.runtime.call({
       method: 'window.claim',
       params: {
-        item: { kind: 'workspace', hostId: 'local', workspaceKey: key },
+        item,
         target: 'new-window',
         cause: 'user',
         select: true
@@ -198,10 +211,12 @@ async function openPopoutAndMeasure(
       return { ok: true as const, windowKey: raw.windowKey }
     }
     return { ok: false as const, raw }
-  }, workspaceKey)
+  }, claimItem)
 
   if (!claimResult.ok) {
-    throw new Error(`window.claim failed for ${workspaceKey}: ${JSON.stringify(claimResult)}`)
+    throw new Error(
+      `window.claim failed for ${JSON.stringify(claimItem)}: ${JSON.stringify(claimResult)}`
+    )
   }
   const windowKey = claimResult.windowKey
   const popoutPage = await findPageByWindowKey(app, windowKey)
@@ -474,7 +489,9 @@ test.beforeAll(
       const baselineMem = await sampleProcessMemory(app)
 
       // 2) Cold pop-out (ws-b) + clean idle 2-window memory footprint & whole-app increment.
-      const coldPopoutB = await openPopoutAndMeasure(app, mainPage, wsB)
+      const wsBClaim: PopoutClaimTarget = { kind: 'workspace', hostId: 'local', workspaceKey: wsB }
+      const wsCClaim: PopoutClaimTarget = { kind: 'workspace', hostId: 'local', workspaceKey: wsC }
+      const coldPopoutB = await openPopoutAndMeasure(app, mainPage, wsBClaim)
       await pauseMeasurementWindow(5_000)
       const twoWindowMem = await sampleProcessMemory(app)
       const popoutBProc = twoWindowMem.procs.find((proc) =>
@@ -495,7 +512,7 @@ test.beforeAll(
       let popoutB: Awaited<ReturnType<typeof openPopoutAndMeasure>> | null = null
       for (let sample = 0; sample < WARM_REOPEN_SAMPLES; sample += 1) {
         await startMainEventLoopMonitor(app)
-        const reopened = await openPopoutAndMeasure(app, mainPage, wsB)
+        const reopened = await openPopoutAndMeasure(app, mainPage, wsBClaim)
         const lag = await stopMainEventLoopMonitor(app)
         warmOpenSamplesMs.push(reopened.openMs)
         warmBootMarksSamples.push(reopened.bootMarks)
@@ -514,7 +531,7 @@ test.beforeAll(
       const bootLagP99MedianMs = median(bootLagSamples.map((sample) => sample.p99))
 
       // 4) Open a 3rd window (ws-c) so the streaming responsiveness phase runs with 3 live windows.
-      const popoutC = await openPopoutAndMeasure(app, mainPage, wsC)
+      const popoutC = await openPopoutAndMeasure(app, mainPage, wsCClaim)
 
       // 5) 3 windows with primary streaming 1 MB/s: main lag p95, pop-out 0 long frames, and typing p95.
       const storm3PidFile = path.join(wsRoot, 'storm-3w.pid')
@@ -563,6 +580,66 @@ test.beforeAll(
         window.api.pty.write(id, '\x03', 'driving')
       }, ptyA)
 
+      // 7) Stage 2 tab pop-out: median of 3 warm opens and main boot lag p99 for a popped-out tab.
+      const popoutTabId = await mainPage.evaluate((id) => {
+        const store = window.__store!.getState()
+        store.setActiveView('terminal')
+        store.setActiveWorktree(id)
+        const created = store.createTab(id, undefined, '/bin/sh')
+        store.setActiveTab(created.id)
+        return created.id
+      }, wsB)
+      let popoutTabPtyId: string | null = null
+      await expect
+        .poll(
+          async () => {
+            popoutTabPtyId = await mainPage.evaluate((id) => {
+              const manager = window.__paneManagers?.get(id)
+              const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0]
+              return pane?.container?.dataset?.ptyId ?? null
+            }, popoutTabId)
+            return popoutTabPtyId
+          },
+          { timeout: 30_000, message: `Second terminal tab "${popoutTabId}" never bound a PTY` }
+        )
+        .not.toBeNull()
+      await mainPage.evaluate(
+        ({ id, cmd }) => {
+          window.api.pty.write(id, `${cmd}\r`, 'driving')
+        },
+        { id: popoutTabPtyId!, cmd: 'echo tab-popout-budget-ready' }
+      )
+      await pauseMeasurementWindow(500)
+      const popoutUnifiedTabId = await mainPage.evaluate(
+        ({ wt, termId }) => {
+          const tabs = window.__store?.getState().unifiedTabsByWorktree[wt] ?? []
+          return (
+            tabs.find((tab) => tab.contentType === 'terminal' && tab.entityId === termId)?.id ??
+            termId
+          )
+        },
+        { wt: wsB, termId: popoutTabId }
+      )
+      const tabClaim: PopoutClaimTarget = {
+        kind: 'tab',
+        hostId: 'local',
+        workspaceKey: wsB,
+        tabId: popoutUnifiedTabId
+      }
+      const tabWarmOpenSamplesMs: number[] = []
+      const tabBootLagSamples: MainLagSummary[] = []
+      for (let sample = 0; sample < WARM_REOPEN_SAMPLES; sample += 1) {
+        await startMainEventLoopMonitor(app)
+        const popped = await openPopoutAndMeasure(app, mainPage, tabClaim)
+        const lag = await stopMainEventLoopMonitor(app)
+        tabWarmOpenSamplesMs.push(popped.openMs)
+        tabBootLagSamples.push(lag)
+        await closeWindowByKey(app, popped.windowKey)
+        await pauseMeasurementWindow(1_000)
+      }
+      const tabWarmOpenMedianMs = median(tabWarmOpenSamplesMs)
+      const tabBootLagP99MedianMs = median(tabBootLagSamples.map((sample) => sample.p99))
+
       measured = {
         baselineMem,
         twoWindowMem,
@@ -574,6 +651,10 @@ test.beforeAll(
         warmOpenSamplesMs,
         warmOpenMedianMs,
         thirdWindowOpenMs: popoutC.openMs,
+        tabWarmOpenSamplesMs,
+        tabWarmOpenMedianMs,
+        tabBootLagSamples,
+        tabBootLagP99MedianMs,
         singleWindowLag,
         bootLagSamples,
         bootLagP99MedianMs,
@@ -607,6 +688,10 @@ test.beforeAll(
           warmBootMarksSamples,
           thirdWindowOpenMs: measured.thirdWindowOpenMs,
           thirdBootMarks: popoutC.bootMarks,
+          tabWarmOpenSamplesMs: measured.tabWarmOpenSamplesMs,
+          tabWarmOpenMedianMs: measured.tabWarmOpenMedianMs,
+          tabBootLagSamples: measured.tabBootLagSamples,
+          tabBootLagP99MedianMs: measured.tabBootLagP99MedianMs,
           singleWindowLag: measured.singleWindowLag,
           bootLagSamples: measured.bootLagSamples,
           bootLagP99MedianMs: measured.bootLagP99MedianMs,
@@ -697,4 +782,17 @@ test(`pop-out draws ${LONG_FRAMES_BUDGET} long frames (> 50 ms) while primary st
   })
   expect(measured!.popoutFrames.frames).toBeGreaterThan(20)
   expect(measured!.popoutFrames.longFrames50).toBe(LONG_FRAMES_BUDGET)
+})
+
+test(`tab pop-out warm open median (${WARM_REOPEN_SAMPLES} samples) stays <= ${WARM_OPEN_CI_GUARD_MS} ms and boot lag p99 <= ${MAIN_BOOT_LAG_P99_CI_GUARD_MS} ms`, (// oxlint-disable-next-line no-empty-pattern -- reads shared measurement
+{}, testInfo) => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'multi-window budgets run in the switch-on lane')
+  expect(measured).not.toBeNull()
+  const p99Samples = measured!.tabBootLagSamples.map((sample) => sample.p99)
+  testInfo.annotations.push({
+    type: 'multi-window-budget',
+    description: `tabWarmOpenMedian=${measured!.tabWarmOpenMedianMs} ms samples=[${measured!.tabWarmOpenSamplesMs.join(', ')}] (guard=${WARM_OPEN_CI_GUARD_MS} ms), tabBootLagP99Median=${measured!.tabBootLagP99MedianMs} ms samples=[${p99Samples.join(', ')}] (guard=${MAIN_BOOT_LAG_P99_CI_GUARD_MS} ms)`
+  })
+  expect(measured!.tabWarmOpenMedianMs).toBeLessThanOrEqual(WARM_OPEN_CI_GUARD_MS)
+  expect(measured!.tabBootLagP99MedianMs).toBeLessThanOrEqual(MAIN_BOOT_LAG_P99_CI_GUARD_MS)
 })

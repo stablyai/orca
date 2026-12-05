@@ -23,7 +23,10 @@ import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isCurrentTabWindowWorkspace,
+  routeWorkspaceSelectionToOwner
+} from '@/lib/workspace/ownership/window-ownership-client'
 import {
   pendingActivationTerminalPrepCancels,
   shouldDeferActivationTerminalPrep
@@ -47,7 +50,10 @@ export function createSetActiveWorktree(
     if (worktreeId && options?.fromOwnerRouting !== true) {
       const hostId =
         executionHostId ?? findKnownWorktreeById(get(), worktreeId, executionHostId)?.hostId
-      if (routeWorkspaceSelectionToOwner(worktreeId, hostId)) {
+      if (
+        !isCurrentTabWindowWorkspace(worktreeId, hostId) &&
+        routeWorkspaceSelectionToOwner(worktreeId, hostId)
+      ) {
         return false
       }
     }

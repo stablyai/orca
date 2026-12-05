@@ -260,6 +260,25 @@ export function ownerWindowKeyOfWorkspace(
   return owners[identity] ?? MAIN_WINDOW_KEY
 }
 
+/** True when this is a tab window and `workspaceKey` is the workspace its group claims belong to. */
+export function isCurrentTabWindowWorkspace(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): boolean {
+  if (!isTabWindow()) {
+    return false
+  }
+  const claim = currentWindowWorkspaceRef(snapshot)
+  if (!claim) {
+    return false
+  }
+  return (
+    workspaceIdentityOf(claim.hostId, claim.workspaceKey) ===
+    workspaceIdentityForRenderer(workspaceKey, executionHostId)
+  )
+}
+
 export function isWorkspaceOwnedByThisWindow(
   workspaceKey: string,
   executionHostId?: ExecutionHostId | null,

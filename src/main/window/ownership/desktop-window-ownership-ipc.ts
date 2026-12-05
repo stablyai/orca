@@ -16,7 +16,7 @@ import {
   type OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { appWindowByKey, isFullTrustWindowSender } from '../app-window-registry'
+import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
@@ -182,25 +182,40 @@ export function installDesktopWindowOwnershipIpc(deps: {
     })
   }
 
-  ipcMain.removeHandler('ownership:get')
-  ipcMain.handle('ownership:get', (event) => {
-    if (!isFullTrustWindowSender(event.sender)) {
-      throw new Error('Unauthorized ownership:get sender')
+  const registeredHandlers: string[] = []
+  const assertFullTrust = (channel: string, sender: Electron.WebContents): void => {
+    if (!isFullTrustWindowSender(sender)) {
+      throw new Error(`Unauthorized ${channel} sender`)
     }
+  }
+  const bindHandler = <T extends Parameters<typeof ipcMain.handle>[1]>(
+    channel: string,
+    handler: T
+  ): void => {
+    registeredHandlers.push(channel)
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, handler)
+  }
+
+  bindHandler('ownership:get', (event) => {
+    assertFullTrust('ownership:get', event.sender)
     return runtime.windowOwnership.claimsSnapshot()
   })
 
-  ipcMain.removeHandler('ownership:select')
-  ipcMain.handle(
+  bindHandler('ownership:listOtherWindowTabs', (event) => {
+    assertFullTrust('ownership:listOtherWindowTabs', event.sender)
+    const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
+    return runtime.windowOwnership.groups.listOtherWindowTabs(askingWindowKey)
+  })
+
+  bindHandler(
     'ownership:select',
     async (
       event,
       workspace: WindowWorkspaceRef,
-      options?: { focus?: boolean }
+      options?: { focus?: boolean; tabId?: string }
     ): Promise<{ ok: boolean }> => {
-      if (!isFullTrustWindowSender(event.sender)) {
-        throw new Error('Unauthorized ownership:select sender')
-      }
+      assertFullTrust('ownership:select', event.sender)
       if (
         !isPlainObject(workspace) ||
         typeof workspace.hostId !== 'string' ||
@@ -210,21 +225,21 @@ export function installDesktopWindowOwnershipIpc(deps: {
         return { ok: false }
       }
       const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
+      const tabId =
+        typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
       // Use the gated main-window opener registered by main-window-actions (N2).
       const ok = await selectWorkspace(identity, {
-        focus: options?.focus !== false
+        focus: options?.focus !== false,
+        ...(tabId ? { tabId } : {})
       })
       return { ok }
     }
   )
 
-  ipcMain.removeHandler('ownership:reopenLastClosed')
-  ipcMain.handle(
+  bindHandler(
     'ownership:reopenLastClosed',
     async (event, expectedWindowKey?: unknown): Promise<ClaimResult | null> => {
-      if (!isFullTrustWindowSender(event.sender)) {
-        throw new Error('Unauthorized ownership:reopenLastClosed sender')
-      }
+      assertFullTrust('ownership:reopenLastClosed', event.sender)
       const key =
         typeof expectedWindowKey === 'string' && expectedWindowKey.length > 0
           ? expectedWindowKey
@@ -235,18 +250,12 @@ export function installDesktopWindowOwnershipIpc(deps: {
     }
   )
 
-  ipcMain.removeHandler(OWNERSHIP_LAUNCH_AGENT_CHANNEL)
-  ipcMain.handle(
+  bindHandler(
     OWNERSHIP_LAUNCH_AGENT_CHANNEL,
     async (event, rawRequest: unknown): Promise<OwnershipAgentLaunchResult> => {
-      if (!isFullTrustWindowSender(event.sender)) {
-        throw new Error('Unauthorized ownership:launchAgent sender')
-      }
+      assertFullTrust(OWNERSHIP_LAUNCH_AGENT_CHANNEL, event.sender)
       const parsed = parseOwnershipAgentLaunchRequest(rawRequest)
-      if (!parsed) {
-        return { ok: false, code: 'invalid_request' }
-      }
-      return launchRouter.dispatch(parsed)
+      return parsed ? launchRouter.dispatch(parsed) : { ok: false, code: 'invalid_request' }
     }
   )
 
@@ -296,10 +305,9 @@ export function installDesktopWindowOwnershipIpc(deps: {
         clearTimeout(entry.timer)
       }
       followUpReleases.clear()
-      ipcMain.removeHandler('ownership:get')
-      ipcMain.removeHandler('ownership:select')
-      ipcMain.removeHandler('ownership:reopenLastClosed')
-      ipcMain.removeHandler(OWNERSHIP_LAUNCH_AGENT_CHANNEL)
+      for (const ch of registeredHandlers) {
+        ipcMain.removeHandler(ch)
+      }
       ipcMain.removeListener(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
       ipcMain.removeListener('ownership:released', onReleased)
     }

@@ -19,6 +19,7 @@ import {
   isCreatedWorkspaceOwnedElsewhere,
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { framesDrawWorkspace } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
 import { createSetActiveWorktree } from '@/store/slices/worktrees/session/set-active-worktree'
 import { createSetActiveFolderWorkspace } from '@/store/slices/worktrees/session/set-active-folder-workspace'
 import {
@@ -35,6 +36,7 @@ type TestWindow = {
   api?: {
     ownership?: {
       windowKey: string
+      windowKind?: 'main' | 'workspace' | 'project' | 'tab'
       select: ReturnType<typeof vi.fn>
     }
   }
@@ -110,11 +112,14 @@ describe('O1 renderer follow-ups: guard bypass and created-elsewhere (REVIEW-557
     })
   })
 
-  function installFakeWindow(windowKey: string) {
+  function installFakeWindow(
+    windowKey: string,
+    windowKind?: 'main' | 'workspace' | 'project' | 'tab'
+  ) {
     const select = vi.fn(async () => ({ ok: true }))
     const fakeWindow: TestWindow = {
       api: {
-        ownership: { windowKey, select }
+        ownership: { windowKey, ...(windowKind ? { windowKind } : {}), select }
       }
     }
     Object.defineProperty(globalThis, 'window', {
@@ -370,6 +375,93 @@ describe('O1 renderer follow-ups: guard bypass and created-elsewhere (REVIEW-557
         filterRepoIds: prevState.filterRepoIds,
         collapsedGroups: prevState.collapsedGroups
       })
+    }
+  })
+
+  it('T3: tab window activates its claimed split workspace locally and marks it drawn before tabs hydrate', () => {
+    const { select } = installFakeWindow('tab-win-1', 'tab')
+    const wsKey = 'repo-a::/ws-split'
+    setWindowOwnershipSnapshot({
+      claims: [
+        {
+          windowKey: 'tab-win-1',
+          windowNumber: 2,
+          claims: [
+            {
+              kind: 'group',
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              workspaceKey: wsKey,
+              groupId: 'grp-pop',
+              returnTo: { groupId: 'grp-main', beforeTabId: null }
+            }
+          ]
+        }
+      ],
+      ownerByWorkspace: {},
+      splitByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsKey)]: [
+          { windowKey: 'tab-win-1', tabIds: ['tab-pop'] }
+        ]
+      }
+    })
+
+    const state: Record<string, unknown> = {
+      activeRepoId: null,
+      activeWorktreeId: null,
+      activeWorkspaceKey: null,
+      activeWorkspaceExecutionHostId: null,
+      activePendingCreationId: null,
+      activeFileId: null,
+      activeBrowserTabId: null,
+      activeTabType: 'terminal',
+      activeTabTypeByWorktree: {},
+      activeTabId: null,
+      rightSidebarExplorerView: 'files',
+      everActivatedWorktreeIds: new Set<string>(),
+      tabsByWorktree: {},
+      ptyIdsByTabId: {},
+      openFiles: [],
+      browserTabsByWorktree: {},
+      unifiedTabsByWorktree: {},
+      groupsByWorktree: {},
+      layoutByWorktree: {},
+      activeGroupIdByWorktree: {},
+      activeFileIdByWorktree: {},
+      activeBrowserTabIdByWorktree: {},
+      activeTabIdByWorktree: {},
+      repos: [],
+      worktreesByRepo: {
+        'repo-a': [{ id: wsKey, repoId: 'repo-a', hostId: LOCAL_EXECUTION_HOST_ID }]
+      },
+      detectedWorktreesByRepo: {},
+      folderWorkspaces: [],
+      projectGroups: [],
+      refreshGitHubForWorktreeIfStale: () => {}
+    }
+    const set: Parameters<typeof createSetActiveWorktree>[0] = (updater) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake store state for tab-window activation invariant.
+      const patch = typeof updater === 'function' ? updater(state as never) : updater
+      if (patch && typeof patch === 'object' && patch !== state) {
+        Object.assign(state, patch)
+      }
+    }
+    const get: Parameters<typeof createSetActiveWorktree>[1] = () => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake store state for tab-window activation invariant.
+      return state as never
+    }
+
+    const setActiveWorktree = createSetActiveWorktree(set, get)
+    expect(setActiveWorktree(wsKey, LOCAL_EXECUTION_HOST_ID)).toBe(true)
+    expect(select).not.toHaveBeenCalled()
+    expect(state.activeWorktreeId).toBe(wsKey)
+
+    // Even before projected tabs arrive, the active workspace is eligible to receive layout frames.
+    const prevActive = useAppStore.getState().activeWorktreeId
+    useAppStore.setState({ activeWorktreeId: wsKey })
+    try {
+      expect(framesDrawWorkspace(useAppStore.getState())(wsKey)).toBe(true)
+    } finally {
+      useAppStore.setState({ activeWorktreeId: prevActive })
     }
   })
 })

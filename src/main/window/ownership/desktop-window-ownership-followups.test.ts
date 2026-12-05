@@ -439,4 +439,50 @@ describe('O1 desktop follow-ups: R1/R5 IPC, R6 selection, N1/N2, F6, F10', () =>
     secondary.destroy()
     expect(hasLiveFullWindowOrFallback(main)).toBe(false)
   })
+
+  it('T3. ownership:select with tabId focuses the tab owner window and forwards tabId in ui:activateWorktree', async () => {
+    const main = makeWindow('main')
+    const tabWin = makeWindow('tab', 'tab-win-4')
+    const ws = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/ws1')
+    setWindowOwnershipReader({
+      ownerOf: () => MAIN_WINDOW_KEY,
+      claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} }),
+      hasNonMainOwners: () => true,
+      groups: {
+        ownerOfTab: (workspace, tabId) =>
+          workspace === ws && tabId === 'tab-popped' ? 'tab-win-4' : MAIN_WINDOW_KEY,
+        ownerOfPty: () => undefined,
+        ownerOfBrowserPage: () => MAIN_WINDOW_KEY
+      }
+    })
+    const fakeRuntime = asRuntime({
+      windowOwnership: {
+        claimsSnapshot: () => ({ claims: [], ownerByWorkspace: {} }),
+        ownerOf: () => MAIN_WINDOW_KEY,
+        isWindowClosing: () => false,
+        waitForOwnershipSettled: () => Promise.resolve(),
+        groups: { listOtherWindowTabs: () => [] }
+      }
+    })
+    const ipc = installDesktopWindowOwnershipIpc({ runtime: fakeRuntime })
+    try {
+      const selectHandler = electron.ipcHandlers.get('ownership:select')!
+      const result = await selectHandler(
+        invokeEvent(main),
+        { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo::/ws1' },
+        { focus: true, tabId: 'tab-popped' }
+      )
+      expect(result).toEqual({ ok: true })
+      expect(tabWin.webContents.sent).toContainEqual([
+        'ui:activateWorktree',
+        expect.objectContaining({
+          worktreeId: 'repo::/ws1',
+          tabId: 'tab-popped'
+        })
+      ])
+      expect(main.webContents.sent).toEqual([])
+    } finally {
+      ipc.dispose()
+    }
+  })
 })

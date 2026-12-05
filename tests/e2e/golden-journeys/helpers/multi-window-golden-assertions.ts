@@ -1,7 +1,6 @@
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../src/shared/window-ownership/window-claims'
-import { isValidGitRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 
 export type OwnershipSnapshot = {
   readonly claims: readonly {
@@ -11,9 +10,13 @@ export type OwnershipSnapshot = {
       readonly hostId: string
       readonly repoId?: string
       readonly workspaceKey?: string
+      readonly groupId?: string
     }[]
   }[]
   readonly ownerByWorkspace: Readonly<Record<string, string>>
+  readonly splitByWorkspace?: Readonly<
+    Record<string, readonly { readonly windowKey: string; readonly tabIds: readonly string[] }[]>
+  >
 }
 
 type WindowRenderSnapshot = {
@@ -21,6 +24,8 @@ type WindowRenderSnapshot = {
   readonly windowKind: string
   readonly activeWorktreeId: string | null
   readonly drawnWorkspaces: readonly string[]
+  readonly groupIds: readonly string[]
+  readonly unifiedTabIds: readonly string[]
   readonly mountedTabIds: readonly string[]
   readonly mountedPtyIds: readonly string[]
   readonly openFileIds: readonly string[]
@@ -60,71 +65,6 @@ export async function findPageByWindowKey(
   return matched!
 }
 
-export async function attachGitRepo(
-  page: Page,
-  repoPath: string,
-  minWorktrees = 2
-): Promise<{ repoId: string; primaryWorktreeId: string; worktreeIds: string[] }> {
-  if (!isValidGitRepo(repoPath)) {
-    throw new Error(`attachGitRepo: ${repoPath} is not a git repo`)
-  }
-  const repoId = await page.evaluate(async (targetPath) => {
-    const result = await window.api.repos.add({ path: targetPath })
-    if ('error' in result) {
-      throw new Error(result.error)
-    }
-    return result.repo.id
-  }, repoPath)
-
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async (id) => {
-          const store = window.__store
-          if (!store) {
-            return false
-          }
-          await store.getState().fetchRepos({ runtimeEnvironmentId: null, throwOnError: true })
-          const repo = store.getState().repos.find((candidate) => candidate.id === id)
-          if (!repo) {
-            return false
-          }
-          await store.getState().updateRepo(repo.id, { externalWorktreeVisibility: 'show' })
-          return true
-        }, repoId),
-      { timeout: 30_000, message: `Repo ${repoPath} did not load in store` }
-    )
-    .toBe(true)
-
-  let worktrees: { id: string; isMainWorktree: boolean }[] = []
-  await expect
-    .poll(
-      async () => {
-        worktrees = await page.evaluate(async (id) => {
-          const store = window.__store
-          if (!store) {
-            return []
-          }
-          await store.getState().fetchWorktrees(id)
-          return (store.getState().worktreesByRepo[id] ?? []).map((wt) => ({
-            id: wt.id,
-            isMainWorktree: wt.isMainWorktree
-          }))
-        }, repoId)
-        return worktrees.length
-      },
-      { timeout: 30_000, message: `Repo ${repoPath} did not surface ${minWorktrees} worktrees` }
-    )
-    .toBeGreaterThanOrEqual(minWorktrees)
-
-  const primary = worktrees.find((wt) => wt.isMainWorktree) ?? worktrees[0]!
-  return {
-    repoId,
-    primaryWorktreeId: primary.id,
-    worktreeIds: worktrees.map((wt) => wt.id)
-  }
-}
-
 async function readWindowRenderSnapshot(page: Page): Promise<WindowRenderSnapshot | null> {
   if (page.isClosed()) {
     return null
@@ -148,6 +88,12 @@ async function readWindowRenderSnapshot(page: Page): Promise<WindowRenderSnapsho
       addDrawn(store.tabsByWorktree)
       addDrawn(store.browserTabsByWorktree)
       addDrawn(store.unifiedTabsByWorktree)
+      const groupIds = Object.values(store.groupsByWorktree ?? {})
+        .flatMap((groups) => groups ?? [])
+        .map((group) => group.id)
+      const unifiedTabIds = Object.values(store.unifiedTabsByWorktree ?? {})
+        .flatMap((tabs) => tabs ?? [])
+        .map((tab) => tab.id)
       const browserTabIds = Object.values(store.browserTabsByWorktree ?? {})
         .flatMap((tabs) => tabs ?? [])
         .map((tab) => tab.id)
@@ -180,6 +126,8 @@ async function readWindowRenderSnapshot(page: Page): Promise<WindowRenderSnapsho
         windowKind,
         activeWorktreeId: store.activeWorktreeId ?? null,
         drawnWorkspaces: [...drawnWorkspaceSet],
+        groupIds,
+        unifiedTabIds,
         mountedTabIds,
         mountedPtyIds: [...mountedPtyIds],
         openFileIds: store.openFiles.map((file) => file.id),
@@ -198,12 +146,19 @@ function findOwnershipViolations(
   const violations: string[] = []
   const seenActive = new Map<string, string>()
   const seenDrawn = new Map<string, string>()
+  const seenGroups = new Map<string, string>()
+  const seenUnifiedTabs = new Map<string, string>()
   const seenTabs = new Map<string, string>()
   const seenPtys = new Map<string, string>()
   const seenFiles = new Map<string, string>()
   const seenBrowserTabs = new Map<string, string>()
   const seenWebviews = new Map<string, string>()
   const seenEmulatorTabs = new Map<string, string>()
+
+  const splitHoldersByWorkspace = new Map<string, Set<string>>()
+  for (const [wsIdentity, holders] of Object.entries(ownership.splitByWorkspace ?? {})) {
+    splitHoldersByWorkspace.set(wsIdentity, new Set(holders.map((entry) => entry.windowKey)))
+  }
 
   const checkUnique = (
     map: Map<string, string>,
@@ -220,27 +175,56 @@ function findOwnershipViolations(
   }
 
   for (const snap of snapshots) {
-    if (snap.activeWorktreeId) {
-      checkUnique(seenActive, snap.activeWorktreeId, snap.windowKey, 'activeWorktreeId')
-      const expectedOwner =
-        ownership.ownerByWorkspace[
-          workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, snap.activeWorktreeId)
-        ] ?? 'main'
-      if (expectedOwner !== snap.windowKey) {
+    if (snap.windowKind === 'tab') {
+      // J6: a tab window only draws the single workspace whose groups it claims.
+      if (snap.drawnWorkspaces.length > 1) {
         violations.push(
-          `activeWorktreeId "${snap.activeWorktreeId}" active in "${snap.windowKey}" but owned by "${expectedOwner}"`
+          `tab window "${snap.windowKey}" draws multiple workspaces: ${snap.drawnWorkspaces.join(', ')}`
         )
+      }
+      if (snap.activeWorktreeId) {
+        const wsId = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, snap.activeWorktreeId)
+        if (!splitHoldersByWorkspace.get(wsId)?.has(snap.windowKey)) {
+          violations.push(
+            `tab window "${snap.windowKey}" active on "${snap.activeWorktreeId}" without a group claim`
+          )
+        }
+      }
+      for (const wsId of snap.drawnWorkspaces) {
+        const wsIdentity = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsId)
+        if (!splitHoldersByWorkspace.get(wsIdentity)?.has(snap.windowKey)) {
+          violations.push(`tab window "${snap.windowKey}" draws "${wsId}" without a group claim`)
+        }
+      }
+    } else {
+      if (snap.activeWorktreeId) {
+        checkUnique(seenActive, snap.activeWorktreeId, snap.windowKey, 'activeWorktreeId')
+        const expectedOwner =
+          ownership.ownerByWorkspace[
+            workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, snap.activeWorktreeId)
+          ] ?? 'main'
+        if (expectedOwner !== snap.windowKey) {
+          violations.push(
+            `activeWorktreeId "${snap.activeWorktreeId}" active in "${snap.windowKey}" but owned by "${expectedOwner}"`
+          )
+        }
+      }
+      for (const wsId of snap.drawnWorkspaces) {
+        checkUnique(seenDrawn, wsId, snap.windowKey, 'workspace layout')
+        const expectedOwner =
+          ownership.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsId)] ?? 'main'
+        if (expectedOwner !== snap.windowKey) {
+          violations.push(
+            `workspace layout "${wsId}" drawn in "${snap.windowKey}" but owned by "${expectedOwner}"`
+          )
+        }
       }
     }
-    for (const wsId of snap.drawnWorkspaces) {
-      checkUnique(seenDrawn, wsId, snap.windowKey, 'workspace layout')
-      const expectedOwner =
-        ownership.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsId)] ?? 'main'
-      if (expectedOwner !== snap.windowKey) {
-        violations.push(
-          `workspace layout "${wsId}" drawn in "${snap.windowKey}" but owned by "${expectedOwner}"`
-        )
-      }
+    for (const groupId of snap.groupIds) {
+      checkUnique(seenGroups, groupId, snap.windowKey, 'tab group')
+    }
+    for (const unifiedTabId of snap.unifiedTabIds) {
+      checkUnique(seenUnifiedTabs, unifiedTabId, snap.windowKey, 'unified tab')
     }
     for (const tabId of snap.mountedTabIds) {
       checkUnique(seenTabs, tabId, snap.windowKey, 'mounted tab')

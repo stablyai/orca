@@ -14,6 +14,7 @@ import { installMainWindowViewRoutingListener } from '@/runtime/window-ownership
 import { installProjectWindowSelectionSync } from '@/runtime/window-ownership/project-window-selection-sync'
 import { installWindowOwnershipCreatedElsewhereToast } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { installWindowOwnershipAgentLaunchListener } from '@/runtime/window-ownership/window-ownership-agent-launch-listener'
+import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -204,17 +205,27 @@ export function installAppLifetimeIpcEvents(): () => void {
         repoId,
         worktreeId,
         executionHostId,
+        tabId,
         setup,
         startup,
         defaultTabs,
         providesInitialSurface
       }) => {
+        if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
+          useAppStore.getState().setActiveView('terminal')
+          if (selectRevealedTabInWorktree(worktreeId, tabId)) {
+            return
+          }
+        }
         if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
           activateAndRevealWorkspace(worktreeId, {
             ...(executionHostId ? { executionHostId } : {}),
             ...(providesInitialSurface ? { providesInitialSurface } : {}),
             fromOwnerRouting: true
           })
+          if (tabId) {
+            selectRevealedTabInWorktree(worktreeId, tabId)
+          }
           return
         }
         const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
@@ -235,6 +246,11 @@ export function installAppLifetimeIpcEvents(): () => void {
               fromOwnerRouting: true
             }
           )
+          .then(() => {
+            if (tabId) {
+              selectRevealedTabInWorktree(worktreeId, tabId)
+            }
+          })
           .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
       }
     )
