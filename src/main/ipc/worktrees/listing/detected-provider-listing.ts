@@ -20,7 +20,6 @@ import {
   listDisconnectedSshWorktrees
 } from './ssh-worktree-fallback'
 import { buildDetectedGitWorktreesAsync } from './hosted-detected-git-worktrees'
-import { preferStoredWindowsWorktreeSpelling } from '../../../workspaces/catalog/windows-worktree-id-spelling'
 import {
   buildDisconnectedDetectedWorktrees,
   buildFolderDetectedWorktrees
@@ -159,11 +158,7 @@ export async function listDetectedWorktreesForCapturedRepo(
     if (scan.superseded) {
       return abortedResult() ?? null
     }
-    const { fresh: freshScan, sideEffectToken, metadataPrune, hygieneDue } = scan
-    // Before pruning or ids: WSL and Windows git spell one drive path differently, and a runtime switch must not re-key it.
-    const gitWorktrees = preferStoredWindowsWorktreeSpelling(repo, scan.gitWorktrees, () =>
-      Object.keys(readRepoAllMeta())
-    )
+    const { gitWorktrees, fresh: freshScan, sideEffectToken, metadataPrune, hygieneDue } = scan
     const localRows = await withUnregisteredRemovalCheckouts(
       repo.id,
       withoutInFlightWorktreeCreates(repo.id, gitWorktrees)
