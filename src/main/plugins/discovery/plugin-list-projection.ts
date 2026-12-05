@@ -107,6 +107,7 @@ export function projectPluginPanelIcon(
   return iconPath ? { iconPath } : {}
 }
 
+/** Clients need contribution metadata even when consent or lifecycle state prevents a worker from running. */
 export async function buildPluginList(
   service: PluginService,
   lock: PluginLockfile,
@@ -229,6 +230,7 @@ export async function buildPluginList(
           id: panel.id,
           title: panel.title,
           ...projectPluginPanelIcon(panel.icon),
+          ...(panel.placement ? { placement: panel.placement } : {}),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
           ...projectPluginPanelRetention(panel)
         })),
