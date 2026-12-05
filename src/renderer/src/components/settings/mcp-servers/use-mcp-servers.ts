@@ -36,6 +36,8 @@ type HostScopedState = {
   error: string | null
 }
 
+type BasisObservation = { basis: string | undefined; order: number }
+
 function emptyState(hostId: string): HostScopedState {
   return { hostId, list: null, discovered: [], problems: {}, error: null }
 }
@@ -81,7 +83,9 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
   const generation = useRef(0)
   // The settings the shown check ran under: a list read after it naming others makes it old, even
   // when the change's own notice never arrived.
-  const shownBasis = useRef<string | undefined>(undefined)
+  const observation = useRef(0)
+  const shownBasis = useRef<BasisObservation | undefined>(undefined)
+  const listedBasis = useRef<BasisObservation | undefined>(undefined)
   const problemsRequestRef = useRef<{ host: RuntimeClientTarget; requestId: string } | null>(null)
   const mountedRef = useRef(true)
 
@@ -102,6 +106,7 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
 
   const readList = useCallback((): Promise<boolean> => {
     const current = ++generation.current
+    const order = ++observation.current
     return Promise.all([
       readMcpServerList(host),
       withChecks ? discoverMcpServers(host).catch(() => []) : []
@@ -109,8 +114,12 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
       ([nextList, nextDiscovered]) => {
         if (mountedRef.current && generation.current === current) {
           const basis = nextList.checkBasis
+          listedBasis.current = { basis, order }
           const basisChanged =
-            shownBasis.current !== undefined && basis !== undefined && basis !== shownBasis.current
+            shownBasis.current !== undefined &&
+            order > shownBasis.current.order &&
+            basis !== undefined &&
+            basis !== shownBasis.current.basis
           if (basisChanged) {
             shownBasis.current = undefined
           }
@@ -148,6 +157,7 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     async (ids?: readonly string[]): Promise<Record<string, BotToolProblem> | null> => {
       cancelActiveProblemsCheck()
       const requestId = newMcpProblemsRequestId()
+      const order = ++observation.current
       problemsRequestRef.current = { host, requestId }
       setCheckingProblems(true)
       return readMcpServerCheck(host, {
@@ -157,8 +167,19 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
         .then(({ problems: found, checkBasis }) => {
           if (mountedRef.current && problemsRequestRef.current?.requestId === requestId) {
             problemsRequestRef.current = null
+            const listed = listedBasis.current
+            if (
+              listed !== undefined &&
+              listed.order > order &&
+              listed.basis !== undefined &&
+              checkBasis !== undefined &&
+              listed.basis !== checkBasis
+            ) {
+              return null
+            }
             if (!ids) {
-              shownBasis.current = checkBasis
+              shownBasis.current =
+                checkBasis === undefined ? undefined : { basis: checkBasis, order }
             }
             setState((prev) => {
               const base = prev.hostId === hostId ? prev : emptyState(hostId)
