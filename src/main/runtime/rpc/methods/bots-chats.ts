@@ -3,12 +3,12 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // last ask and send it `--chat <id>`.
 import { isBotAgent, type Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
-import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { botHomeRoots } from '../../../../shared/bots/bot-home-of'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
+import { botChatRecordRow } from '../../../bots/bot-chat-record-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -20,7 +20,6 @@ import {
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
-  clearedInto,
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -43,6 +42,8 @@ import {
   isBotBackgroundRun,
   type BotBackgroundRuns
 } from '../../../bots/bot-background-run-records'
+
+export { botChatRecordEmpty, botChatRecordRow } from '../../../bots/bot-chat-record-row'
 
 type PendingApprovalOf = (sessionId: string) => AgentPendingApproval | null
 const BOT_CHATS_METHOD = defineMethod({
@@ -248,41 +249,6 @@ export function botChatsSummary(
     count: chats.length,
     home: chats.some((chat) => chat.home),
     ...(self ? { current: { home: self.home, title: self.title } } : {})
-  }
-}
-
-/** No turn and no provider session: older chats with history predate `lastTurn` but have a session. */
-export function botChatRecordEmpty(record: AgentSessionConversationView): boolean {
-  return (
-    !record.lastTurn &&
-    record.providerHandleChain.length === 0 &&
-    !record.conversationName &&
-    !record.forkedFrom
-  )
-}
-
-/** A record's row as the bot's chat list shows it, listed by its lineage's root; null for a record
- *  that is not an Orca chat or was cleared into a successor. Whether it takes mail is the caller's. */
-export function botChatRecordRow(
-  record: AgentSessionConversationView,
-  rootOf: (id: string) => string,
-  /** Each Home's /clear root, by whose Home it is. */
-  homeRoots: ReadonlyMap<string, BotHomeOf>
-): Omit<BotChatRow, 'self' | 'closed'> | null {
-  if (!isOrcaSessionId(record.sessionId) || clearedInto(record) !== null) {
-    return null
-  }
-  const id = rootOf(record.sessionId)
-  const turn = record.lastTurn
-  const homeOf = homeRoots.get(id)
-  return {
-    id,
-    title: record.conversationName ?? null,
-    lastActivityAt: turn?.at ?? record.updatedAt,
-    lastAsked: turn?.prompt ?? null,
-    lastSaid: turn?.reply ?? null,
-    home: homeOf !== undefined,
-    ...(homeOf ? { homeOf } : {})
   }
 }
 
