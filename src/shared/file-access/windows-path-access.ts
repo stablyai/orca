@@ -41,7 +41,8 @@ export function wslDistroWindowsPathAccess(distro: string): WindowsPathAccess {
       return normalized === null ? null : toWindowsWslUncPath(normalized, distro)
     },
     fromWindows: (windowsPath) => {
-      const parsed = parseWslUncPath(stripWin32LongPathPrefix(windowsPath.trim()))
+      // No trim: a Linux name may end in a space, and the share lists `report ` apart from `report`.
+      const parsed = parseWslUncPath(stripWin32LongPathPrefix(windowsPath))
       // Why case-insensitive: Windows folds the distro in UNC paths (`\\wsl.localhost\ubuntu`).
       if (!parsed || !sameWslDistroName(parsed.distro, distro)) {
         return null
