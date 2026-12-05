@@ -17,8 +17,16 @@ const UNIX_HOME = String.raw`[\\/](?:Users|home)[\\/]`
 // A whole-name UUID or an email's local part belongs to those patterns, which own their placeholders.
 const UUID_NAME = String.raw`[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![\w.-])`
 const EMAIL_TAIL = String.raw`[\w.%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`
+const HOME_NAME = String.raw`(?!${UUID_NAME})[A-Za-z0-9._-]+(?!${EMAIL_TAIL})`
+// A Windows profile folder may hold spaces and punctuation, so when the next separator closes it the
+// whole component is the span; otherwise `Jane Doe` would leave ` Doe` readable. Windows trims a
+// trailing space, and `@` stays out so an email profile keeps its own redaction. Bounded so a
+// sentence after a profile cannot be swallowed up to some distant slash.
+const WINDOWS_PROFILE_EDGE = String.raw`[^\\/:*?"<>|@\s\x00-\x1f\x7f]`
+const WINDOWS_PROFILE = String.raw`(?!${UUID_NAME}[\\/])${WINDOWS_PROFILE_EDGE}(?:[^\\/:*?"<>|@\x00-\x1f\x7f]{0,62}${WINDOWS_PROFILE_EDGE})?(?=[\\/])`
+// Windows first: UNIX_HOME also matches `\Users\`, and the first alternative to match owns the span.
 const HOME_DIRECTORY_USER_RE = new RegExp(
-  String.raw`(?<=${PATH_BOUNDARY}(?:${UNIX_HOME}|${WINDOWS_USERS}))(?!${UUID_NAME})[A-Za-z0-9._-]+(?!${EMAIL_TAIL})`,
+  String.raw`(?<=${PATH_BOUNDARY}${WINDOWS_USERS})(?:${WINDOWS_PROFILE}|${HOME_NAME})|(?<=${PATH_BOUNDARY}${UNIX_HOME})${HOME_NAME}`,
   'g'
 )
 
@@ -174,9 +182,28 @@ export function placeholderFor(kind, length) {
     : 'X'.repeat(length)
 }
 
-/** @returns {{text: string, redacted: number}} */
+// One pass can leave a remainder a rescan finds: a local name claims part of a longer token, and only
+// its placeholder lets the rest read as one token. Every pass keeps each length, so repeat until clean.
+// Chains are one step deep in practice; the bound only stops a pathological input.
+const MAX_REDACTION_PASSES = 4
+
+/**
+ * Callers that write the result must refuse to when `residual` is non-empty.
+ * @returns {{text: string, redacted: number, residual: ReturnType<typeof scanTranscriptForSecrets>}}
+ */
 export function redactTranscript(text) {
-  const findings = scanTranscriptForSecrets(text)
+  let current = text
+  let redacted = 0
+  let findings = scanTranscriptForSecrets(current)
+  for (let pass = 0; pass < MAX_REDACTION_PASSES && findings.length > 0; pass += 1) {
+    current = replaceFindings(current, findings)
+    redacted += findings.length
+    findings = scanTranscriptForSecrets(current)
+  }
+  return { text: current, redacted, residual: findings }
+}
+
+function replaceFindings(text, findings) {
   let out = ''
   let cursor = 0
   for (const finding of findings) {
@@ -184,7 +211,7 @@ export function redactTranscript(text) {
     out += placeholderFor(finding.kind, finding.match.length)
     cursor = finding.index + finding.match.length
   }
-  return { text: out + text.slice(cursor), redacted: findings.length }
+  return out + text.slice(cursor)
 }
 
 export function formatFindings(label, findings) {

@@ -108,7 +108,13 @@ function runScan(files, redact) {
     const path = resolve(file)
     const text = readFileSync(path, 'utf8')
     if (redact) {
-      const { text: redacted, redacted: count } = redactTranscript(text)
+      const { text: redacted, redacted: count, residual } = redactTranscript(text)
+      // Fail closed: a partly redacted transcript written back as success reads as safe to commit.
+      if (residual.length > 0 || redacted.length !== text.length) {
+        console.log(formatFindings(`${file} (left unchanged, redaction incomplete)`, residual))
+        failed = true
+        continue
+      }
       writeFileSync(path, redacted)
       console.log(`${file}: redacted ${count} span(s) in place, same length each.`)
       continue
@@ -295,4 +301,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   )
 }
 
-export { parseArgs, resizeMarker, resolveSpawn }
+export { parseArgs, resizeMarker, resolveSpawn, runScan }

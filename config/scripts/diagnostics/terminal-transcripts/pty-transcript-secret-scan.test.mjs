@@ -128,6 +128,46 @@ describe('pty transcript secret scan', () => {
     expect(scanTranscriptForSecrets(redacted)).toEqual([])
   })
 
+  it('redacts a whole Windows profile name with spaces when a separator closes it', () => {
+    const text = [
+      'C:\\Users\\Qz Jane Doe\\AppData',
+      '"cwd": "C:\\\\Users\\\\Qz O\'Neil (Ops)\\\\repo"',
+      'file:///c:/Users/Qz José/repo',
+      'C:\\Users\\qzrec is at /tmp/x'
+    ].join('\n')
+    expect(kindsAndMatches(text)).toEqual([
+      ['home-directory-user', 'Qz Jane Doe'],
+      ['home-directory-user', "Qz O'Neil (Ops)"],
+      ['home-directory-user', 'Qz José'],
+      // No separator closes this one, so the prose after it is not part of the name.
+      ['home-directory-user', 'qzrec']
+    ])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe(
+      [
+        `C:\\Users\\${'x'.repeat(11)}\\AppData`,
+        `"cwd": "C:\\\\Users\\\\${'x'.repeat(15)}\\\\repo"`,
+        `file:///c:/Users/${'x'.repeat(7)}/repo`,
+        'C:\\Users\\xxxxx is at /tmp/x'
+      ].join('\n')
+    )
+    expect(redacted).toHaveLength(text.length)
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+
+  it('redacts a whole Windows profile name with spaces that is the scanning account', () => {
+    mockHost({ username: 'Qz Jane', hostname: 'qzscanhost' })
+    const text = 'C:\\Users\\Qz Jane\\AppData whoami: Qz Jane'
+    expect(kindsAndMatches(text)).toEqual([
+      ['home-directory-user', 'Qz Jane'],
+      ['local-username', 'Qz Jane']
+    ])
+    const redacted = redactTranscript(text).text
+    expect(redacted).toBe('C:\\Users\\xxxxxxx\\AppData whoami: xxxxxxx')
+    expect(redacted).toHaveLength(text.length)
+    expect(scanTranscriptForSecrets(redacted)).toEqual([])
+  })
+
   it('keeps approved placeholders stable on a host whose account name is one of them', () => {
     mockHost({ username: 'user', hostname: 'qzscanhost' })
     const text = [
@@ -279,6 +319,21 @@ describe('redaction', () => {
   it('leaves the rest of the screen byte-for-byte untouched', () => {
     const text = 'line one\nuser@corp.io\nline three'
     expect(redactTranscript(text).text).toBe('line one\nXXXXXXXXXXXX\nline three')
+  })
+
+  it('redacts a whole token that a local name only partly claimed', () => {
+    const half = 'Q7mZ2pK9vR4tW8yB3nC6hJ1fL5dS0gA'
+    const text = `key=${half}qzscanuser${half} host=${half}qzscanhost end`
+    // The local names own those spans, so a single pass would leave the rest of each token readable.
+    expect(kindsAndMatches(text)).toEqual([
+      ['local-username', 'qzscanuser'],
+      ['local-hostname', 'qzscanhost']
+    ])
+    const result = redactTranscript(text)
+    expect(result.text).toBe(`key=${'X'.repeat(72)} host=${'X'.repeat(41)} end`)
+    expect(result.text).toHaveLength(text.length)
+    expect(result.residual).toEqual([])
+    expect(scanTranscriptForSecrets(result.text)).toEqual([])
   })
 })
 
