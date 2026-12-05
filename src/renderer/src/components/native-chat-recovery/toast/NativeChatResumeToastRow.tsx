@@ -146,8 +146,11 @@ export function NativeChatResumeToastRow({
                 }
                 size="xs"
                 className={action === 'dismiss' ? 'ml-auto' : undefined}
-                // Open is read-only, so it stays available while a resume runs.
-                disabled={busy && action !== 'open'}
+                // Open is read-only, so it stays available. Another chat's Resume runs beside a
+                // resume in flight; a dismissal waits for it, and a chat in it waits for its reply.
+                disabled={
+                  action === 'open' ? false : action === 'dismiss' ? busy : row.held === true
+                }
                 aria-label={`${actionLabel(action, row, t)}: ${name}`}
                 onClick={() => onAction(action, row.candidate.sessionId)}
               >
