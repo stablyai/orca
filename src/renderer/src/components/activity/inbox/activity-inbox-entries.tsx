@@ -1,6 +1,6 @@
 // One notification in the flat inbox, and how each kind draws: an agent (or a bot's own chat), a bot's item in
 // Needs you, or an access request. Every row has one shape: avatar, who, when, what, and where.
-import React from 'react'
+import React, { useSyncExternalStore } from 'react'
 import { CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -18,6 +18,7 @@ import {
 import { botItemForChat } from './activity-inbox-chat-item'
 import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
+import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
@@ -245,12 +246,16 @@ function ItemEntryRow({
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
-  // Said only once a fresh read of the bot's items shows it; until then (a host reconnecting or offline) the
-  // row keeps its question. Only a kept row reads them.
+  // Said only once a fresh read of the bot's items, from a host live now, shows it; until then (a host
+  // reconnecting or offline) the row keeps its question. Only a kept row reads them.
   const list = useBotItems(entry.gone ? bot : null)
+  const hostLive = useSyncExternalStore(
+    subscribeToBotChanges,
+    () => entry.gone === true && readBotHostState(bot.hostId) === 'live'
+  )
   const now = useNow(60_000, entry.gone === true)
   const status =
-    entry.gone && botItemLeftNeedsYou(list, item.uid, now)
+    entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
       ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
       : ask
         ? plainLine(ask)

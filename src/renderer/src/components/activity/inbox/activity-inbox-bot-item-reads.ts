@@ -91,8 +91,9 @@ export function botItemsInNeedsYou(
 }
 
 /**
- * Whether a fresh read of the bot's items shows the item out of Needs you: not listed, another status, or snoozed.
- * A kept, behind or failed read (a host reconnecting or offline) shows nothing, so a kept row keeps its question.
+ * Whether a fresh read of the bot's items, from a host live now, shows the item out of Needs you: not listed,
+ * another status, or snoozed. A kept, behind or failed read, or an offline host's last one (it may have changed
+ * since), shows nothing, so a kept row keeps its question.
  */
 export function botItemLeftNeedsYou(
   list: {
@@ -102,9 +103,10 @@ export function botItemLeftNeedsYou(
     refreshFailed: boolean
   },
   uid: string,
-  now: number
+  now: number,
+  hostLive: boolean
 ): boolean {
-  if (!list.read || !list.landed || list.pending || list.refreshFailed) {
+  if (!hostLive || !list.read || !list.landed || list.pending || list.refreshFailed) {
     return false
   }
   const item = list.read.items.find((candidate) => candidate.uid === uid)

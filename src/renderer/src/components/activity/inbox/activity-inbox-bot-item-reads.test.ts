@@ -196,21 +196,27 @@ describe('botItemLeftNeedsYou', () => {
   const movedOn = makeTestBotItem(7, { status: 'working', snoozedUntil: null })
 
   it('says the item left only from a fresh read that shows it moved on, snoozed or gone', () => {
-    expect(botItemLeftNeedsYou(fresh([movedOn]), waiting.uid, now)).toBe(true)
+    expect(botItemLeftNeedsYou(fresh([movedOn]), waiting.uid, now, true)).toBe(true)
     expect(
-      botItemLeftNeedsYou(fresh([{ ...waiting, snoozedUntil: now + 1 }]), waiting.uid, now)
+      botItemLeftNeedsYou(fresh([{ ...waiting, snoozedUntil: now + 1 }]), waiting.uid, now, true)
     ).toBe(true)
-    expect(botItemLeftNeedsYou(fresh([]), waiting.uid, now)).toBe(true)
-    expect(botItemLeftNeedsYou(fresh([waiting]), waiting.uid, now)).toBe(false)
+    expect(botItemLeftNeedsYou(fresh([]), waiting.uid, now, true)).toBe(true)
+    expect(botItemLeftNeedsYou(fresh([waiting]), waiting.uid, now, true)).toBe(false)
   })
 
-  it('keeps the question while the read is kept, behind, failed or missing (a host reconnecting or offline)', () => {
+  it('keeps the question while the read is kept, behind, failed or missing, or the host is offline', () => {
     const moved = [movedOn]
-    expect(botItemLeftNeedsYou({ ...fresh(moved), landed: false }, waiting.uid, now)).toBe(false)
-    expect(botItemLeftNeedsYou({ ...fresh(moved), pending: true }, waiting.uid, now)).toBe(false)
-    expect(botItemLeftNeedsYou({ ...fresh(moved), refreshFailed: true }, waiting.uid, now)).toBe(
+    expect(botItemLeftNeedsYou({ ...fresh(moved), landed: false }, waiting.uid, now, true)).toBe(
       false
     )
-    expect(botItemLeftNeedsYou({ ...fresh(moved), read: null }, waiting.uid, now)).toBe(false)
+    expect(botItemLeftNeedsYou({ ...fresh(moved), pending: true }, waiting.uid, now, true)).toBe(
+      false
+    )
+    expect(
+      botItemLeftNeedsYou({ ...fresh(moved), refreshFailed: true }, waiting.uid, now, true)
+    ).toBe(false)
+    expect(botItemLeftNeedsYou({ ...fresh(moved), read: null }, waiting.uid, now, true)).toBe(false)
+    // A read that landed before its host went offline: the item may have changed since.
+    expect(botItemLeftNeedsYou(fresh(moved), waiting.uid, now, false)).toBe(false)
   })
 })
