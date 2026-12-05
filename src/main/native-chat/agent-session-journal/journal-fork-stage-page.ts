@@ -182,7 +182,9 @@ export function applyJournalForkStagePage(
       rendered.sequence
     )
     const claims =
-      item.body.kind === 'message' || item.body.kind === 'tool-call'
+      item.body.kind === 'message' ||
+      item.body.kind === 'tool-call' ||
+      item.body.kind === 'question'
         ? [
             ...agentSessionAttachmentReferences(
               agentSessionAttachmentStoreRoot(stateDirectory),

@@ -1,55 +1,42 @@
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { CODEX_USER_MESSAGE_ORDINAL } from '../journal/codex-turn-ordinals'
+
 export const MAX_CODEX_PENDING_DISPATCH_ECHOES = 256
 export const MAX_CODEX_RECORDED_TURN_ENDS = 64
 
 export type CodexExpectedDispatchReceipt = {
   threadId: string
   via: AgentJournalTurnJoin
+  sequence: number
   turnId?: string
-  key: string | null
   /** A turn start's turns already running when it was written: Codex may steer it into one, and
    *  an echo in one of them joined that turn, which another send opened. */
   runningTurnIds?: readonly string[]
 }
 
-function compareKey(content: unknown): string | null {
-  if (!Array.isArray(content) || content.length === 0) {
-    return null
-  }
-  let text = ''
-  let images = 0
-  for (const item of content) {
-    if (!item || typeof item !== 'object') {
-      continue
-    }
-    if (item.type === 'text' && typeof item.text === 'string') {
-      text += item.text
-    }
-    if (item.type === 'image' || item.type === 'localImage') {
-      images++
-    }
-  }
-  return JSON.stringify([text, images])
+type CodexUserIdentity = Extract<AgentJournalItemIdentity, { provider: 'codex' }>
+
+type DispatchArm = {
+  expected?: CodexExpectedDispatchReceipt
+  turn?: { threadId: string; turnId: string; via: AgentJournalTurnJoin }
 }
+
+type PendingEcho = {
+  identity: CodexUserIdentity
+  attempts: ReadonlyMap<string, { entry: DispatchArm; expected: CodexExpectedDispatchReceipt }>
+}
+
+const MAX_CODEX_SEEN_ECHOES = 2 * MAX_CODEX_PENDING_DISPATCH_ECHOES
 
 /** Live correlation shares the dispatch entries; it never infers delivery from a missing item. */
 export function createCodexDispatchReceiptCorrelation(
-  armed: ReadonlyMap<
-    string,
-    {
-      answeredAt?: number
-      turnEnded?: true
-      expected?: CodexExpectedDispatchReceipt
-      turn?: { threadId: string; turnId: string; via: AgentJournalTurnJoin }
-    }
-  >
+  armed: ReadonlyMap<string, DispatchArm>,
+  nextSequence: () => number
 ) {
-  const receipts = new Map<
-    string,
-    { id: string; identity: Extract<AgentJournalItemIdentity, { provider: 'codex' }> }
-  >()
-  const seenReceipts = new Map<string, string | null>()
+  const waiting = new Map<string, PendingEcho>()
+  const seen = new Map<string, string | null>()
   const turnKey = (threadId: string, turnId: string) => JSON.stringify([threadId, turnId])
   // Each turn's first armed send echoed into it: the one that opened it.
   const firstEchoes = new Map<string, string>()
@@ -66,6 +53,49 @@ export function createCodexDispatchReceiptCorrelation(
       ? 'steer'
       : via
   }
+  const belongsToTurn = (
+    turn: { threadId: string; turnId: string },
+    identity: CodexUserIdentity
+  ): boolean => turn.threadId === identity.threadId && turn.turnId === identity.turnId
+
+  const resolve = ({ identity, attempts }: PendingEcho): string | null | undefined => {
+    let candidate: string | null = null
+    let awaitingReply = false
+    for (const [id, { entry, expected }] of attempts) {
+      if (entry.expected !== expected) {
+        continue
+      }
+      if (entry.turn) {
+        if (!belongsToTurn(entry.turn, identity)) {
+          continue
+        }
+        if (candidate !== null) {
+          return null
+        }
+        candidate = id
+      } else {
+        awaitingReply = true
+      }
+    }
+    if (awaitingReply) {
+      return undefined
+    }
+    return candidate !== null && armed.get(candidate) === attempts.get(candidate)?.entry
+      ? candidate
+      : null
+  }
+
+  const remember = (key: string, id: string | null): void => {
+    seen.set(key, id)
+    if (seen.size > MAX_CODEX_SEEN_ECHOES) {
+      const oldest = seen.keys().next().value
+      if (oldest !== undefined) {
+        seen.delete(oldest)
+        waiting.delete(oldest)
+      }
+    }
+  }
+
   return {
     sentVia,
     /** How a send was taken, read at its echo into a turn: a start echoed into a turn an earlier
@@ -94,7 +124,6 @@ export function createCodexDispatchReceiptCorrelation(
       id: string,
       threadId: string,
       via: AgentJournalTurnJoin,
-      input: readonly Record<string, unknown>[],
       turnId?: string,
       runningTurnIds?: readonly string[]
     ) => {
@@ -103,79 +132,103 @@ export function createCodexDispatchReceiptCorrelation(
         entry.expected = {
           threadId,
           via,
-          key: compareKey(input),
+          sequence: nextSequence(),
           ...(turnId ? { turnId } : {}),
           ...(runningTurnIds?.length ? { runningTurnIds } : {})
         }
       }
     },
     receipt: (
-      identity: Extract<AgentJournalItemIdentity, { provider: 'codex' }>,
-      content: unknown
+      identity: CodexUserIdentity,
+      itemId: string,
+      clientId: string | null,
+      sequence = Number.MAX_SAFE_INTEGER
     ) => {
-      const key = JSON.stringify(identity)
-      if (seenReceipts.has(key)) {
-        return seenReceipts.get(key) ?? null
+      const key = JSON.stringify([identity.threadId, identity.turnId, itemId])
+      if (clientId !== null) {
+        waiting.delete(key)
+        remember(key, clientId)
+        return clientId
       }
-      seenReceipts.set(key, null)
-      if (seenReceipts.size > MAX_CODEX_PENDING_DISPATCH_ECHOES) {
-        seenReceipts.delete(seenReceipts.keys().next().value ?? '')
+      if (seen.has(key)) {
+        return seen.get(key) ?? null
       }
-      const eligible = [...armed].filter(
-        ([, entry]) =>
-          !entry.turnEnded &&
-          entry.expected?.threadId === identity.threadId &&
-          (entry.turn
-            ? entry.turn.turnId === identity.turnId
-            : entry.expected.via === 'steer'
-              ? entry.expected.turnId === identity.turnId
-              : entry.answeredAt === undefined)
-      )
-      const keyOfContent = compareKey(content)
-      const matches = (entry: (typeof eligible)[number]) =>
-        keyOfContent !== null && entry[1].expected?.key === keyOfContent
-      const openers = eligible.filter(
-        (entry) => entry[1].expected?.via === 'start' && matches(entry)
-      )
-      const opener = openers.length === 1 ? openers[0] : undefined
-      const front = eligible.find(([, entry]) => entry.expected?.via === 'steer')
-      const steer = front && matches(front) ? front : undefined
-      // Only a matching causal frontier can settle live; a boundary must await its answer.
-      const pending = [...armed].filter(
-        ([, entry]) =>
-          !entry.turn &&
-          entry.answeredAt === undefined &&
-          entry.expected?.threadId === identity.threadId
-      )
-      const deferred =
-        !opener && !steer && pending.length === 1 && matches(pending[0]) ? pending[0] : undefined
-      const waiting = opener && !opener[1].turn && !steer ? opener : deferred
-      if (waiting) {
-        receipts.set(turnKey(identity.threadId, identity.turnId), { id: waiting[0], identity })
-        if (receipts.size > MAX_CODEX_RECORDED_TURN_ENDS) {
-          receipts.delete(receipts.keys().next().value ?? '')
+      const attempts = new Map<
+        string,
+        { entry: DispatchArm; expected: CodexExpectedDispatchReceipt }
+      >()
+      const first = firstEchoes.get(turnKey(identity.threadId, identity.turnId))
+      const opener = identity.ordinal === CODEX_USER_MESSAGE_ORDINAL
+      for (const [id, entry] of armed) {
+        const { expected, turn } = entry
+        if (
+          expected?.threadId !== identity.threadId ||
+          expected.sequence > sequence ||
+          (turn && !belongsToTurn(turn, identity)) ||
+          (!turn && expected.turnId && expected.turnId !== identity.turnId)
+        ) {
+          continue
         }
-        return null
+        const starts =
+          sentVia(id, identity.turnId) === 'start' && (first === undefined || first === id)
+        if (starts === opener) {
+          attempts.set(id, { entry, expected })
+        }
       }
-      const id = opener && steer ? null : (steer?.[0] ?? (opener?.[1].turn ? opener[0] : null))
-      seenReceipts.set(key, id)
-      return id
+      const echo = { identity, attempts }
+      const id = resolve(echo)
+      remember(key, id ?? null)
+      if (id === undefined) {
+        // A timeout leaves a possible owner until exact evidence, refusal or teardown. Sweep
+        // the oldest echo at the cap so a lost reply cannot retain an unbounded history.
+        waiting.set(key, echo)
+        if (waiting.size > MAX_CODEX_RECORDED_TURN_ENDS) {
+          const oldest = waiting.keys().next().value
+          if (oldest !== undefined) {
+            waiting.delete(oldest)
+          }
+        }
+      }
+      return id ?? null
     },
-    take: (id: string, threadId: string, turnId: string) => {
-      const key = turnKey(threadId, turnId)
-      const receipt = receipts.get(key) ?? null
-      receipts.delete(key)
-      if (receipt?.id !== id) {
-        return null
+    takeReady: function* () {
+      for (const [key, echo] of waiting) {
+        const id = resolve(echo)
+        if (id === undefined) {
+          continue
+        }
+        waiting.delete(key)
+        if (id !== null) {
+          remember(key, id)
+          yield { id, identity: echo.identity }
+        }
       }
-      seenReceipts.set(JSON.stringify(receipt.identity), id)
-      return receipt.identity
     },
     clear: () => {
-      receipts.clear()
-      seenReceipts.clear()
+      waiting.clear()
+      seen.clear()
       firstEchoes.clear()
       echoedJoins.clear()
     }
   }
+}
+
+export function readCodexDispatchEcho(
+  item: { type: string; id: string } & Record<string, unknown>,
+  identity: AgentJournalItemIdentity,
+  echoes?: Pick<ReturnType<typeof createCodexDispatchReceiptCorrelation>, 'receipt'>,
+  event?: { params: unknown; dispatchSequenceAtReceipt?: number }
+): { clientMessageId: string; providerIdentity: AgentJournalItemIdentity } | null {
+  if (item.type !== 'userMessage' || identity.provider !== 'codex') {
+    return null
+  }
+  const clientId =
+    typeof item.clientId === 'string' && item.clientId.length > 0 ? item.clientId : null
+  const clientMessageId =
+    echoes && (!event || readCodexTurnId(event.params))
+      ? echoes.receipt(identity, item.id, clientId, event?.dispatchSequenceAtReceipt)
+      : clientId
+  return typeof clientMessageId === 'string' && clientMessageId.length > 0
+    ? { clientMessageId, providerIdentity: identity }
+    : null
 }

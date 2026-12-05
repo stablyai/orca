@@ -11,6 +11,7 @@ export type SendRecipientWarning = {
     | 'stale_task_id'
     | 'superseded_reply'
     | 'files_not_sent'
+    | 'question_link_failed'
   recipient: string
   message: string
 }

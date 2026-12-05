@@ -295,7 +295,7 @@ describe('WorkspaceCleanupRunCard', () => {
     expect(screen.getByRole('status').textContent).toBe(before)
   })
 
-  it('minimizes via button or Escape into the status-bar chip and restores on chip click', async () => {
+  it('shows the status-bar chip for the whole run and toggles the card via chip, button, or Escape', async () => {
     const reporter = createWorkspaceCleanupRunReporter(store().startRun(candidates))
     await act(async () => {
       render(
@@ -305,13 +305,19 @@ describe('WorkspaceCleanupRunCard', () => {
         </TooltipProvider>
       )
     })
-    expect(screen.queryByRole('button', { name: /Deleting workspaces/ })).toBeNull()
+    // Chip is visible and pressed while the card is expanded, with a single live status region.
+    const expandedChip = screen.getByRole('button', { name: 'Deleting workspaces 0/3' })
+    expect(expandedChip.textContent).toBe('0/3')
+    expect(expandedChip.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getAllByRole('status')).toHaveLength(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }))
+    // Clicking the chip while expanded minimizes the card and clears its pressed state.
+    fireEvent.click(expandedChip)
     expect(store().minimized).toBe(true)
     expect(screen.queryByRole('group')).toBeNull()
-    const chip = screen.getByRole('button', { name: 'Deleting workspaces 0/3' })
-    expect(chip.textContent).toBe('0/3')
+    const minimizedChip = screen.getByRole('button', { name: 'Deleting workspaces 0/3' })
+    expect(minimizedChip.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getAllByRole('status')).toHaveLength(1)
 
     // Minimized state persists across progress updates.
     act(() => reporter.onRowRemoved(candidates[0]))
@@ -319,11 +325,25 @@ describe('WorkspaceCleanupRunCard', () => {
     expect(screen.queryByRole('group')).toBeNull()
     expect(screen.getByRole('button', { name: 'Deleting workspaces 1/3' }).textContent).toBe('1/3')
 
-    // Clicking the chip restores the card and hides the chip.
+    // Clicking the chip while minimized restores the card and keeps the chip visible as pressed.
     fireEvent.click(screen.getByRole('button', { name: 'Deleting workspaces 1/3' }))
     expect(store().minimized).toBe(false)
     expect(screen.getByRole('group')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Deleting workspaces 1\/3/ })).toBeNull()
+    const restoredChip = screen.getByRole('button', { name: 'Deleting workspaces 1/3' })
+    expect(restoredChip.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+
+    // Card Minimize button minimizes the card and updates the chip's pressed state.
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }))
+    expect(store().minimized).toBe(true)
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Deleting workspaces 1/3' }).getAttribute('aria-pressed')
+    ).toBe('false')
+
+    // Restore again to verify Escape scoping.
+    fireEvent.click(screen.getByRole('button', { name: 'Deleting workspaces 1/3' }))
+    expect(store().minimized).toBe(false)
 
     // Escape outside the card (e.g. window / terminal / editor) does not minimize.
     act(() => {
@@ -393,6 +413,48 @@ describe('WorkspaceCleanupRunCard', () => {
     })
     expect(store().run).toBeNull()
     expect(screen.queryByRole('button', { name: 'Deleted 3 of 3 workspaces' })).toBeNull()
+  })
+
+  it('does not auto-dismiss a clean finish while the card is expanded, and restores cancel pending fade', async () => {
+    const reporter = createWorkspaceCleanupRunReporter(store().startRun(candidates))
+    await act(async () => {
+      render(
+        <TooltipProvider>
+          <WorkspaceCleanupRunCard />
+          <WorkspaceCleanupStatusChip />
+        </TooltipProvider>
+      )
+    })
+    act(() => {
+      reporter.onResult(result([0, 1, 2]))
+    })
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByRole('status').textContent).toBe('Deleted 3 of 3 workspaces')
+    act(() => {
+      vi.advanceTimersByTime(
+        WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS + WORKSPACE_CLEANUP_CHIP_FADE_MS + 1000
+      )
+    })
+    expect(store().run).not.toBeNull()
+    expect(screen.getByRole('group')).toBeTruthy()
+    const chip = screen.getByRole('button', { name: 'Deleted 3 of 3 workspaces' })
+    expect(chip.getAttribute('aria-pressed')).toBe('true')
+    expect(chip.hasAttribute('data-fading')).toBe(false)
+
+    // Minimizing via the chip starts the finish hold+fade; restoring before dismissal cancels it.
+    fireEvent.click(chip)
+    expect(screen.queryByRole('group')).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS)
+    })
+    expect(chip.hasAttribute('data-fading')).toBe(true)
+    fireEvent.click(chip)
+    expect(screen.getByRole('group')).toBeTruthy()
+    expect(chip.hasAttribute('data-fading')).toBe(false)
+    act(() => {
+      vi.advanceTimersByTime(WORKSPACE_CLEANUP_CHIP_FADE_MS + 1000)
+    })
+    expect(store().run).not.toBeNull()
   })
 
   it('keeps the minimized chip visible when the run finishes with failures', async () => {

@@ -67,14 +67,17 @@ function listMacFonts(): Promise<string[]> {
 
 function listLinuxFonts(): Promise<string[]> {
   return execFileText('fc-list', [':', 'family'], 8 * 1024 * 1024).then((output) =>
-    uniqueSorted(
-      output
-        .split('\n')
-        .flatMap((line) => line.split(','))
-        .map((name) => name.trim())
-        .filter(Boolean)
-    )
+    uniqueSorted(parseFcListFamilies(output))
   )
+}
+
+/** Family names from `fc-list : family`, which backslash-escapes `\`, `-`, `:` and `,` in names. */
+export function parseFcListFamilies(output: string): string[] {
+  return output
+    .split('\n')
+    .flatMap((line) => line.match(/(?:\\.|[^,\\])+/g) ?? [])
+    .map((name) => name.replace(/\\(.)/g, '$1').trim())
+    .filter(Boolean)
 }
 
 function listWindowsFonts(): Promise<string[]> {

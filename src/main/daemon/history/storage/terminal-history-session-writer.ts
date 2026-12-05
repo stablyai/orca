@@ -1,5 +1,6 @@
 import { promises as fsPromises } from 'node:fs'
 import { join } from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import {
   decodeLogHeader,
   encodeLogBatch,
@@ -100,7 +101,8 @@ export class TerminalHistorySessionWriter {
     await fsPromises.writeFile(tmpPath, data, { mode: PRIVATE_FILE_MODE })
     // Creation mode does not tighten a temporary file left by an earlier crash.
     await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
-    await fsPromises.rename(tmpPath, this.checkpointPath)
+    // A transient AV lock here would otherwise disable the session's history until it exits.
+    await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath)
     await fsPromises.writeFile(this.logPath, encodeLogHeader(generation), {
       mode: PRIVATE_FILE_MODE
     })

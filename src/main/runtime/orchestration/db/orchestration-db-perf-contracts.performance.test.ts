@@ -10,6 +10,7 @@ import { OrchestrationDb } from './orchestration-db'
 import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
 import { completionTable } from './dispatch-context/presentation-completion-schema'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
+import { evaluateDagConvergence } from '../coordinator/coordinator-dag-convergence'
 import {
   approvalReportId,
   recentOpenApprovalReports
@@ -230,5 +231,56 @@ describe('orchestration db perf contracts', () => {
     } finally {
       await maintenance.stop()
     }
+  })
+
+  // Perf contract (follow-up to #54727 — coordinator full-table listTasks stall on 743 MB DB):
+  // status counts must use covering indexes without materializing task spec payloads.
+  it('counts task statuses via covering index without calling listTasks in evaluateDagConvergence', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+
+    const run = db.createRun({
+      objective: 'task-status-count-perf',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const t1 = db.createTask({ runId: run.id, spec: 'x'.repeat(4096) })
+    const t2 = db.createTask({ runId: run.id, spec: 'y'.repeat(4096) })
+    db.db.prepare("UPDATE tasks SET status = 'completed' WHERE id = ?").run(t1.id)
+    db.db.prepare("UPDATE tasks SET status = 'blocked' WHERE id = ?").run(t2.id)
+
+    const allCounts = captureSelectPlans(db, () => db.countTasksByStatus())
+    expect(allCounts.result).toEqual({
+      pending: 0,
+      ready: 0,
+      dispatched: 0,
+      completed: 1,
+      failed: 0,
+      blocked: 1
+    })
+    expect(
+      allCounts.queries[0]?.plan.some((line) => line.includes('COVERING INDEX idx_tasks_status'))
+    ).toBe(true)
+
+    const singleStatus = captureSelectPlans(db, () => db.countTasksWithStatus('blocked'))
+    expect(singleStatus.result).toBe(1)
+    expect(
+      singleStatus.queries[0]?.plan.some(
+        (line) =>
+          line.includes('SEARCH tasks USING COVERING INDEX idx_tasks_status') &&
+          line.includes('status=?')
+      )
+    ).toBe(true)
+
+    const listTasksSpy = vi.spyOn(db, 'listTasks')
+    const logs: string[] = []
+    expect(evaluateDagConvergence(db, (msg) => logs.push(msg))).toBe('active')
+    expect(listTasksSpy).not.toHaveBeenCalled()
+    expect(logs[0]).toContain('Stuck: 1 tasks blocked')
+
+    db.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(t2.id)
+    expect(evaluateDagConvergence(db, () => {})).toBe('all-done')
+    expect(db.listTaskIdsByStatus('failed')).toEqual([t2.id])
+    expect(listTasksSpy).not.toHaveBeenCalled()
   })
 })

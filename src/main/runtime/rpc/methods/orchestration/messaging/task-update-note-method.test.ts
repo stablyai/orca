@@ -387,11 +387,30 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       setupState: 'not_applicable'
     })
     db.markWorkerDispatchReady(child.id)
-    // Settle the parent dispatch before the child sends a passive status to it.
-    db.failDispatch(parent.dispatch.id, 'done', { workerProcessExited: true })
     changes.length = 0
 
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: OTHER_WORKER_HANDLE,
+          to: `dispatch:${parent.dispatch.id}`,
+          type: 'status',
+          subject: 'Work for the item',
+          item: '12'
+        },
+        ctx
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('--item gives a finished worker')
+    })
+    expect(db.getDispatchContextById(child.id)?.progress_note).toBeNull()
+    expect(wakes).toEqual([])
+
     // Child sends status to its settled parent: records passively on child, never starts a follow-up.
+    db.failDispatch(parent.dispatch.id, 'done', { workerProcessExited: true })
+    changes.length = 0
     await expect(
       harness.call(
         'orchestration.send',

@@ -4,6 +4,7 @@ import {
   getProviderUsageStatusLabel,
   type UsageStatusCopySource
 } from '../../../../src/shared/agent-usage/status-copy/usage-error-copy'
+import { formatRateLimitUserFacingError } from '../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import type { ProviderRateLimits } from '../accounts-snapshot'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { type } from '../../theme/mobile-theme'
@@ -36,11 +37,11 @@ export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
   if (!limits.error) {
     return null
   }
-  // Desktop shows an unavailable provider's own reason as is.
+  // An unavailable provider shows its own reason, translated when the catalog knows it, as on desktop.
   if (limits.status === 'unavailable') {
     return (
       <Text style={styles.message} numberOfLines={2}>
-        {limits.error}
+        {formatRateLimitUserFacingError(limits.error, t)}
       </Text>
     )
   }

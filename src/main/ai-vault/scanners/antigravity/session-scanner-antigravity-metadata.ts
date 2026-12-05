@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { parseJsonObject } from '../../parsing/session-json-object'
+import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
 export const ANTIGRAVITY_INDEX_MAX_BYTES = 4 * 1024 * 1024
 const MAX_INDEX_ENTRIES = 10_000
@@ -31,9 +32,26 @@ function unique(map: Map<string, string | null>, id: string, path: string | null
   }
 }
 
+const HISTORY_SUFFIX_RE = /([\\/])history\.jsonl$/
+
+function antigravityRootDirWithSeparator(historyPath: string): { root: string; separator: string } {
+  // Reuse the separator beside `history.jsonl`: a POSIX directory name may contain backslashes or newlines.
+  const match = HISTORY_SUFFIX_RE.exec(historyPath)
+  if (match) {
+    return { root: historyPath.slice(0, match.index), separator: match[1] ?? '/' }
+  }
+  const separator = historyPath.includes('\\') && !historyPath.includes('/') ? '\\' : '/'
+  return { root: historyPath, separator }
+}
+
 export function antigravityCachePath(historyPath: string, fileName: string): string {
-  const separator = historyPath.includes('\\') ? '\\' : '/'
-  return `${historyPath.replace(/[\\/]history\.jsonl$/, '') + separator}cache${separator}${fileName}`
+  const { root, separator } = antigravityRootDirWithSeparator(historyPath)
+  return `${root}${separator}cache${separator}${fileName}`
+}
+
+export function antigravitySummariesDbPath(historyPath: string): string {
+  const { root, separator } = antigravityRootDirWithSeparator(historyPath)
+  return `${root}${separator}conversation_summaries.db`
 }
 
 export function antigravityMetadataWorkspaces(contents: {
@@ -76,7 +94,7 @@ export function antigravityMetadataWorkspaces(contents: {
   return { paths, workspaceUriPathById }
 }
 
-function soleWorkspacePath(uris: unknown): string | undefined {
+export function soleWorkspacePath(uris: unknown): string | undefined {
   if (!Array.isArray(uris) || uris.length !== 1 || typeof uris[0] !== 'string') {
     return undefined
   }
@@ -91,6 +109,22 @@ function soleWorkspacePath(uris: unknown): string | undefined {
   } catch {
     return undefined
   }
+}
+
+export function antigravityMetadataTitles(metadata: string | null): Map<string, string> {
+  const titles = new Map<string, string>()
+  for (const [id, value] of entries(parse(metadata)?.conversations)) {
+    if (!id || id.length > 512) {
+      continue
+    }
+    const summary = record(record(value)?.summary)
+    const rawTitle = typeof summary?.Title === 'string' ? summary.Title : null
+    const title = rawTitle ? normalizeTitleText(rawTitle) : null
+    if (title) {
+      titles.set(id, title)
+    }
+  }
+  return titles
 }
 
 export async function readBoundedAntigravityIndex(

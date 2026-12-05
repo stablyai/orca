@@ -75,10 +75,15 @@ gh api rate_limit --jq '.resources.core'
 
 ## Logs
 
-**Help → Open Logs** opens the directory with Orca's logs. Attach these when filing a bug.
+Orca writes its logs to the `logs` folder inside its user data folder. Attach these when filing a bug.
+
+- macOS: `~/Library/Application Support/Orca/logs`
+- Windows: `%APPDATA%\Orca\logs`
+- Linux: `~/.config/Orca/logs`
 
 ## Reporting issues
 
-- **Help → Send Feedback** (in-app) — paste or drag screenshots into the dialog, or pick image files; thumbnails show before you submit. Attach [logs](#logs) when the bug is hard to reproduce.
+- **Send Feedback** is in the in-app **Help** (**?**) menu at the bottom of the workspace sidebar, not in the desktop menu bar. If the experimental App rail is enabled, it is in the menu opened by the **Account** or **Settings** button at the bottom of the rail instead. You can paste, drag, or select screenshots before submitting. Attach [logs](#logs) when the bug is hard to reproduce.
+- **Report Crash...** is in the **Help** menu: in the menu bar on macOS, and in the application menu (the **···** button next to the Orca logo in the title bar) on Windows and Linux.
 - [GitHub Issues](https://github.com/stablyai/orca/issues) — bugs and feature requests.
 - [Discord](https://discord.gg/fzjDKHxv8Q) — real-time help.

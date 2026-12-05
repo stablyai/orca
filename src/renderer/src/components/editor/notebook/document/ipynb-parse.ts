@@ -17,6 +17,8 @@ export type IpynbCell = {
   source: string
   executionCount: number | null
   outputs: IpynbOutput[]
+  /** Images a markdown cell references as `attachment:<name>`, keyed by name. */
+  attachments?: Record<string, unknown>
 }
 
 export type ParsedIpynb = {
@@ -159,7 +161,8 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
     language: kind === 'code' ? getCellLanguage(rawCell, fallbackLanguage) : kind,
     source: concatIpynbMultilineString(rawCell.source),
     executionCount: typeof rawCell.execution_count === 'number' ? rawCell.execution_count : null,
-    outputs
+    outputs,
+    ...(isRecord(rawCell.attachments) ? { attachments: rawCell.attachments } : {})
   }
 }
 

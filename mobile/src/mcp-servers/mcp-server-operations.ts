@@ -44,9 +44,10 @@ const AgentFilesSchema = z
   .looseObject({
     grok: z.boolean().catch(false),
     cursor: z.boolean().catch(false),
-    droid: z.boolean().catch(false)
+    droid: z.boolean().catch(false),
+    antigravity: z.boolean().catch(false)
   } satisfies Record<McpFileAgent, z.ZodType>)
-  .catch({ grok: false, cursor: false, droid: false })
+  .catch({ grok: false, cursor: false, droid: false, antigravity: false })
 
 /** Per agent, a problem with every server for it: an org policy, or no route into its terminal. */
 const AgentProblemsSchema = z

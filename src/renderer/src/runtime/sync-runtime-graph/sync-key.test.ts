@@ -16,6 +16,11 @@ import {
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 
+// It reads tab writes back from the window store; with the switch on they go to main first.
+vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
 function fullTabsSignature(tabsByWorktree: Record<string, TerminalTab[]>): string {
   return Object.entries(tabsByWorktree)
     .map(

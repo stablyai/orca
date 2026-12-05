@@ -2,6 +2,7 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import { isAgentStatusHeldOpenByChildWork } from '../../../agent-status/lifecycle/agent-lead-status-fold'
 import { readFirstString } from '../../interactive-tool'
 import type { AntigravityChildWork } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
@@ -9,58 +10,23 @@ import type { AntigravityTranscriptOrigin } from '../../pane-provider-session'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readLastUserPromptFromTranscript } from '../../transcript-lines'
+import {
+  antigravityTranscriptReadsPrefetched,
+  prefetchedAntigravityUserPrompt
+} from './antigravity-transcript-prefetch-scope'
 import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
+  isAntigravityChildConversationHook,
   isAntigravityStopCanceled,
   isAntigravityStopFailed,
   isAntigravityStopStillBusy,
   isAntigravitySubagentTool,
-  isAntigravitySwarmWaitTool
+  isAntigravitySwarmWaitTool,
+  recoverAntigravityChildSubagentParent
 } from './antigravity-event-rules'
 
 export function isAntigravityFeedbackTool(toolName: string | undefined): boolean {
   return toolName === 'ask_question' || toolName === 'ask_permission'
-}
-
-function isAntigravityChildConversationHook(
-  hookPayload: Record<string, unknown>,
-  conversationId: string | undefined,
-  knownRootId: string | undefined,
-  existingWork: AntigravityChildWork | undefined,
-  transcriptOrigin: AntigravityTranscriptOrigin
-): boolean {
-  const parentConversationId = readFirstString(hookPayload, [
-    'parentConversationId',
-    'parent_conversation_id'
-  ])
-  if (parentConversationId && parentConversationId !== conversationId) {
-    return true
-  }
-  const rootConversationId = readFirstString(hookPayload, [
-    'rootConversationId',
-    'root_conversation_id'
-  ])
-  if (rootConversationId && conversationId && rootConversationId !== conversationId) {
-    return true
-  }
-  if (conversationId && existingWork?.openSubagents?.has(conversationId)) {
-    return true
-  }
-  if (knownRootId && conversationId && conversationId === knownRootId) {
-    return false
-  }
-  if (transcriptOrigin === 'child') {
-    return true
-  }
-  if (transcriptOrigin === 'root') {
-    return false
-  }
-  return Boolean(
-    knownRootId &&
-    conversationId &&
-    conversationId !== knownRootId &&
-    !readFirstString(hookPayload, ['lastUserInput'])
-  )
 }
 
 /** agy sends a backgrounded run_command's PostToolUse only when the command ends; daemons are never expected to. */
@@ -117,7 +83,7 @@ export function normalizeAntigravityEvent(
   const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
   const lastStatus = state.lastStatusByPaneKey.get(paneKey)
   const knownRootId =
-    existingWork?.subagentParent ??
+    (!existingWork?.subagentParentProvisional ? existingWork?.subagentParent : undefined) ??
     (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined)
 
   if (
@@ -131,6 +97,9 @@ export function normalizeAntigravityEvent(
   ) {
     if (conversationId) {
       const work = antigravityChildWork(state, paneKey)
+      if (lastStatus?.payload.state !== 'done') {
+        recoverAntigravityChildSubagentParent(work, hookPayload, knownRootId)
+      }
       const open = (work.openSubagents ??= new Set())
       const childToolName = readAntigravityToolCall(hookPayload).toolName
       if (eventName === 'PreInvocation') {
@@ -177,9 +146,23 @@ export function normalizeAntigravityEvent(
     conversationId !== existingWork.subagentParent
   ) {
     delete existingWork.subagentParent
+    delete existingWork.subagentParentProvisional
     delete existingWork.openSubagents
     delete existingWork.swarmWaitParked
     delete existingWork.swarmWaitParkedChildren
+  }
+  // Recover helper ownership across restarts when the restored row was held open by subagents.
+  if (
+    conversationId &&
+    !state.antigravityChildWorkByPaneKey.get(paneKey)?.subagentParent &&
+    lastStatus?.payload.agentType === 'antigravity' &&
+    lastStatus.providerSession?.id === conversationId &&
+    lastStatus.payload.workingMode !== 'monitoring' &&
+    isAgentStatusHeldOpenByChildWork(lastStatus.payload)
+  ) {
+    const work = antigravityChildWork(state, paneKey)
+    work.subagentParent = conversationId
+    delete work.subagentParentProvisional
   }
   const pendingHelpersIdle = state.antigravityChildWorkByPaneKey.get(paneKey)
   // The parent's busy or swarm_wait Stop may land after its last subagent's; only other parent work reopens the run.
@@ -212,7 +195,9 @@ export function normalizeAntigravityEvent(
     (eventName === 'PreToolUse' || eventName === 'PostToolUse') &&
     isAntigravitySubagentTool(toolName)
   ) {
-    antigravityChildWork(state, paneKey).subagentParent = conversationId
+    const work = antigravityChildWork(state, paneKey)
+    work.subagentParent = conversationId
+    delete work.subagentParentProvisional
   }
   if (isAntigravitySwarmWaitTool(toolName)) {
     if (eventName === 'PreToolUse') {
@@ -230,22 +215,24 @@ export function normalizeAntigravityEvent(
   trackAntigravityBackgroundCommand(state, paneKey, eventName, conversationId, hookPayload)
 
   const stopStillBusy = eventName === 'Stop' && isAntigravityStopStillBusy(hookPayload)
+  const stopFailed = eventName === 'Stop' && isAntigravityStopFailed(hookPayload)
   const childWork = state.antigravityChildWorkByPaneKey.get(paneKey)
   // swarm_wait ends the coordinator's turn via TERMINAL_CUSTOM_HOOK while waiting for swarm posts;
   // it can report fullyIdle=true even though the swarm is not finished.
   const stopParkedBySwarmWait =
     eventName === 'Stop' &&
     childWork?.swarmWaitParked === true &&
-    !isAntigravityStopFailed(hookPayload) &&
+    !stopFailed &&
     !isAntigravityStopCanceled(hookPayload)
   const stopContinuesRun = stopStillBusy || stopParkedBySwarmWait
   // agy ends the parent's turn with fullyIdle=false while its helpers run, or on swarm_wait while
   // parked for swarm posts; either way helpers hold the pane open.
   const heldOpenByHelpers =
-    stopParkedBySwarmWait || (stopStillBusy && childWork?.subagentParent !== undefined)
+    stopParkedBySwarmWait ||
+    (stopStillBusy && !stopFailed && childWork?.subagentParent !== undefined)
   // A backgrounded command holds it the same way, as monitoring so silence can still bound it.
   const heldOpenByCommands =
-    stopStillBusy && !heldOpenByHelpers && (childWork?.commands?.size ?? 0) > 0
+    stopStillBusy && !stopFailed && !heldOpenByHelpers && (childWork?.commands?.size ?? 0) > 0
   const stateName =
     eventName === 'PreToolUse' && isAntigravityFeedbackTool(toolName)
       ? 'waiting'
@@ -264,12 +251,19 @@ export function normalizeAntigravityEvent(
     return null
   }
 
-  const failed = stateName === 'done' && isAntigravityStopFailed(hookPayload)
+  const failed = stateName === 'done' && stopFailed
   const resetsTurn = isNewTurnEvent('antigravity', eventName)
   // Cache prompts per turn instead of rescanning large transcripts per hook.
   const cachedPrompt = resetsTurn ? undefined : state.lastPromptByPaneKey.get(paneKey)
   const effectivePrompt =
-    promptText || cachedPrompt || readLastUserPromptFromTranscript(transcriptPath) || ''
+    promptText ||
+    cachedPrompt ||
+    (transcriptPath
+      ? antigravityTranscriptReadsPrefetched()
+        ? prefetchedAntigravityUserPrompt(transcriptPath)?.prompt
+        : readLastUserPromptFromTranscript(transcriptPath)
+      : undefined) ||
+    ''
   const snapshot = resolveToolState(
     state,
     paneKey,

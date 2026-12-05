@@ -7,6 +7,7 @@ import type {
   MuseUsageEnabledResolver,
   OpenCodeGoResolvedConfig,
   ProviderUsagePolicy,
+  ProviderUsagePolicyContext,
   ProviderUsagePolicyResolver,
   ZcodePlanResolvedConfig
 } from './service-types'
@@ -17,12 +18,16 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
 ])[] = [
   ['claude', 'claude'],
   ['codex', 'codex'],
+  ['gemini', 'gemini'],
   ['opencode-go', 'opencodeGo'],
   ['minimax', 'minimax'],
   ['grok', 'grok'],
+  ['antigravity', 'antigravity'],
   ['cursor', 'cursor'],
+  ['copilot', 'copilot'],
   ['zcode', 'zcode'],
-  ['muse', 'muse']
+  ['muse', 'muse'],
+  ['deepseek', 'deepseek']
 ]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
@@ -70,11 +75,18 @@ export class ProviderUsageGate {
     this.providerUsagePolicyResolver = resolver
   }
 
-  getPolicy(provider: GatedUsageProvider, hasPairedViewer: boolean): ProviderUsagePolicy {
+  getPolicy(
+    provider: GatedUsageProvider,
+    hasPairedViewer: boolean,
+    nativeChatPreview?: ProviderUsagePolicyContext['nativeChatPreview']
+  ): ProviderUsagePolicy {
     if (provider === 'muse' && this.hasDisabledMuseOverride()) {
       return 'disabled'
     }
-    return this.providerUsagePolicyResolver?.(provider, { hasPairedViewer }) ?? 'enabled'
+    return (
+      this.providerUsagePolicyResolver?.(provider, { hasPairedViewer, nativeChatPreview }) ??
+      'enabled'
+    )
   }
 
   isEnabled(provider: GatedUsageProvider, hasPairedViewer: boolean): boolean {
@@ -82,7 +94,7 @@ export class ProviderUsageGate {
   }
 
   isActiveForPolling(provider: ActiveRateLimitProvider, hasPairedViewer: boolean): boolean {
-    if (provider === 'kimi' || provider === 'antigravity') {
+    if (provider === 'kimi') {
       return true
     }
     const policy = this.getPolicy(provider, hasPairedViewer)
@@ -127,19 +139,6 @@ export class ProviderUsageGate {
     this.suspendedReadings.delete(provider)
   }
 
-  resolveCycleConfiguredOnly(
-    provider: 'opencode-go' | 'zcode',
-    hasPairedViewer: boolean,
-    force: boolean
-  ): { raw: ProviderUsagePolicy; effective: ProviderUsagePolicy; preSkipped: boolean } {
-    const raw = this.getPolicy(provider, hasPairedViewer)
-    return {
-      raw,
-      effective: raw,
-      preSkipped: this.isConfiguredOnlyPreSkipped(provider, raw, force)
-    }
-  }
-
   isConfiguredOnlyPreSkipped(
     provider: 'opencode-go' | 'zcode',
     policy: ProviderUsagePolicy,
@@ -153,20 +152,15 @@ export class ProviderUsageGate {
 
   settleConfiguredOnlySkip(
     provider: 'opencode-go' | 'zcode',
-    cycle: { raw: ProviderUsagePolicy; effective: ProviderUsagePolicy; preSkipped: boolean },
+    hasPairedViewer: boolean,
     hasCredential: boolean
   ): boolean {
-    if (cycle.raw === 'disabled') {
-      return true
-    }
-    if (cycle.effective === 'configured-only' && !hasCredential) {
+    if (this.getPolicy(provider, hasPairedViewer) === 'configured-only' && !hasCredential) {
       this.configuredOnlySkipped.add(provider)
       return true
     }
-    if (!cycle.preSkipped) {
-      this.configuredOnlySkipped.delete(provider)
-    }
-    return cycle.preSkipped
+    this.configuredOnlySkipped.delete(provider)
+    return false
   }
 
   signal(provider: GatedUsageProvider): AbortSignal {
@@ -182,12 +176,16 @@ export class ProviderUsageGate {
     return {
       claude: this.signal('claude'),
       codex: this.signal('codex'),
+      gemini: this.signal('gemini'),
       'opencode-go': this.signal('opencode-go'),
       minimax: this.signal('minimax'),
       grok: this.signal('grok'),
+      antigravity: this.signal('antigravity'),
       cursor: this.signal('cursor'),
+      copilot: this.signal('copilot'),
       zcode: this.signal('zcode'),
-      muse: this.signal('muse')
+      muse: this.signal('muse'),
+      deepseek: this.signal('deepseek')
     }
   }
 
@@ -207,30 +205,60 @@ export class ProviderUsageGate {
     state: InternalRateLimitState,
     hasPairedViewer: boolean,
     onDisabled: (provider: GatedUsageProvider) => void
-  ): { nextState: InternalRateLimitState; stateChanged: boolean; reEnabled: boolean } {
+  ): {
+    nextState: InternalRateLimitState
+    stateChanged: boolean
+    reEnabled: boolean
+    sharedReEnabled: boolean
+    antigravityReEnabled: boolean
+    configuredOnlyChanged: boolean
+  } {
     const nextState: InternalRateLimitState = { ...state }
     let stateChanged = false
-    let reEnabled = false
+    let sharedReEnabled = false
+    let antigravityReEnabled = false
+    let configuredOnlyChanged = false
+
+    const markReEnabled = (provider: GatedUsageProvider): void => {
+      if (provider === 'antigravity') {
+        antigravityReEnabled = true
+      } else {
+        sharedReEnabled = true
+      }
+    }
 
     for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
       const policy = this.getPolicy(provider, hasPairedViewer)
       const previousPolicy = this.recordPolicyTransition(provider, policy)
       const disabledSnapshot = providerDisabledUsageSnapshot(provider)
       if (policy === 'disabled') {
-        if (state[slot] !== disabledSnapshot) {
+        if (previousPolicy !== 'disabled') {
           this.suspendReading(provider, state[slot])
           this.abort(provider)
           onDisabled(provider)
-          nextState[slot] = disabledSnapshot
-          stateChanged = true
+          if (state[slot] !== disabledSnapshot) {
+            nextState[slot] = disabledSnapshot
+            stateChanged = true
+          }
         }
         continue
       }
+      if (provider === 'antigravity' && previousPolicy === 'disabled') {
+        antigravityReEnabled = true
+      }
       if (policy === 'configured-only' && previousPolicy === 'enabled') {
         this.abort(provider)
+        configuredOnlyChanged = true
+        if (state[slot]?.status === 'fetching') {
+          nextState[slot] = disabledSnapshot
+          stateChanged = true
+        }
       }
       if (policy === 'enabled' && (provider === 'opencode-go' || provider === 'zcode')) {
         this.clearConfiguredOnlySkipped(provider)
+        if (previousPolicy === 'configured-only') {
+          markReEnabled(provider)
+        }
       }
       if (
         policy === 'configured-only' &&
@@ -242,10 +270,17 @@ export class ProviderUsageGate {
       if (state[slot] === disabledSnapshot) {
         nextState[slot] = this.takeSuspendedReading(provider)
         stateChanged = true
-        reEnabled = true
+        markReEnabled(provider)
       }
     }
 
-    return { nextState, stateChanged, reEnabled }
+    return {
+      nextState,
+      stateChanged,
+      reEnabled: sharedReEnabled || antigravityReEnabled,
+      sharedReEnabled,
+      antigravityReEnabled,
+      configuredOnlyChanged
+    }
   }
 }

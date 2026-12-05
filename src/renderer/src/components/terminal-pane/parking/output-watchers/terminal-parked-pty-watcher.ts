@@ -30,6 +30,7 @@ import {
   resolveTabTitleAfterPaneClose,
   shouldClearLaunchAgentForClosedPane
 } from '../../layout/close/terminal-pane-close-identity'
+import { releaseTerminalScrollIntentKey } from '../../../../lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
 import {
   capturedPanesByTabId,
   retainParkedWatcherPty,
@@ -198,6 +199,7 @@ export function collapseParkedTerminalLeaf(tabId: string, leafId: string, ptyId?
     state.clearTabLaunchAgent(tabId)
   }
   state.setTabLayout(tabId, detached.sourceLayout)
+  releaseTerminalScrollIntentKey(leafId)
   const activeLeafId = detached.sourceLayout.activeLeafId
   const activePtyId = activeLeafId
     ? detached.sourceLayout.ptyIdsByLeafId?.[activeLeafId]

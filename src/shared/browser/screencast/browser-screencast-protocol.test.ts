@@ -23,7 +23,8 @@ describe('browser screencast binary control protocol', () => {
       deviceScaleFactor: 2,
       mobile: false,
       maxWidth: 3840,
-      maxHeight: 2160
+      maxHeight: 2160,
+      requestId: 7
     })
     expect(isBrowserScreencastFrameBytes(viewportBytes)).toBe(false)
     expect(decodeBrowserScreencastControlMessage(viewportBytes)).toEqual({
@@ -33,7 +34,20 @@ describe('browser screencast binary control protocol', () => {
       deviceScaleFactor: 2,
       mobile: false,
       maxWidth: 3840,
-      maxHeight: 2160
+      maxHeight: 2160,
+      requestId: 7
+    })
+
+    // Non-positive or non-integer requestIds are dropped rather than poisoning correlation.
+    const invalidRequestIdBytes = encodeBrowserScreencastUpdateViewport({
+      viewportWidth: 1000,
+      viewportHeight: 700,
+      requestId: 0
+    })
+    expect(decodeBrowserScreencastControlMessage(invalidRequestIdBytes)).toEqual({
+      opcode: BrowserScreencastOpcode.UpdateViewport,
+      viewportWidth: 1000,
+      viewportHeight: 700
     })
 
     const frameBytes = encodeBrowserScreencastFrame({

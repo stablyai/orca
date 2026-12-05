@@ -83,12 +83,25 @@ export function answerProviderRelayRequest(
     case 'relayAcks':
       return Promise.resolve(ackEach(relays, clientId, payload.acks))
     case 'relayClose':
-      return relays.close(relayId, payload.grace).then(() => ({}))
+      if (payload.finishedOn !== undefined) {
+        if (!relays.daemonInstance || payload.finishedOn !== relays.daemonInstance) {
+          return Promise.resolve({ closed: false })
+        }
+        return relays
+          .close(relayId, payload.grace, true)
+          .then((closed) => ({ closed, relayId, ...instance }))
+      }
+      return relays.close(relayId, payload.grace).then((closed) => ({ closed }))
     case 'relayList':
       return Promise.resolve({
-        ...relays.list(namedRelays(payload.relayIds), payload.chatKeys),
+        ...relays.list(
+          namedRelays(payload.relayIds),
+          payload.chatKeys,
+          payload.spawnFenceProof === true
+        ),
         ...instance,
-        listsChats: true
+        listsChats: true,
+        closesFinishedRelays: true
       })
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))

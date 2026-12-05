@@ -1,10 +1,8 @@
 import { Bot } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
-import {
-  formatSubagentTokens,
-  nativeChatSubagentGroupHeader
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { nativeChatSubagentGroupHeader } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryDetail,
@@ -52,7 +50,7 @@ function subagentDetails(
     subagentRoleLabel(agent.agentType),
     subagentEntryRunsOn(agent, sayOption),
     typeof agent.tokens === 'number'
-      ? say('tokens', { value0: formatSubagentTokens(agent.tokens) })
+      ? say('tokens', { value0: formatContextTokenCount(agent.tokens) })
       : null
   ]
     .filter(Boolean)

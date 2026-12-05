@@ -18,16 +18,8 @@ export default function WorktreeCreationTabStrip({
   return (
     <div className="flex h-[36px] shrink-0 items-stretch border-b border-border bg-card">
       {reserveCollapsedSidebarHeaderSpace ? (
-        // Reserve the real tab strip’s measured collapsed-sidebar width so title/cancel remain unobstructed.
-        <div
-          className="shrink-0"
-          style={
-            {
-              width: 'var(--collapsed-sidebar-header-width)',
-              WebkitAppRegion: 'no-drag'
-            } as React.CSSProperties
-          }
-        />
+        // Reserve the real tab strip’s measured width; no app-region, so the floating header's drag area survives.
+        <div className="shrink-0" style={{ width: 'var(--collapsed-sidebar-header-width)' }} />
       ) : null}
       <div className="flex h-full max-w-[240px] items-center gap-1.5 border-r border-border px-2.5 text-xs">
         {isError ? (

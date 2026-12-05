@@ -2,8 +2,9 @@ import {
   renameStructuredSessionTab,
   type SessionTabProps
 } from '../chat/structured-session-tab-rename'
+import { windowOwns } from '../person/person-workspace-target'
 import { OrcaRuntimeWithHeadlessPaneMoveToNewTab } from './headless-pane-move-to-new-tab'
-import { botHomePinRefusal, botHomeSessionId } from '../chat/bot-home-snapshot'
+import { botHomePinRefusal, tabListHomeSessionId } from '../chat/bot-home-snapshot'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -57,17 +58,25 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     // Every client, CLI and older Orca reaches this; Home stays pinned and side chats never pin.
     const pinRefusal = botHomePinRefusal(
       snapshot,
-      botHomeSessionId(this.store, worktreeId),
+      tabListHomeSessionId(this.store, worktreeId),
       hostTabId,
       args.isPinned
     )
     if (pinRefusal) {
       throw Object.assign(new Error(pinRefusal), { code: 'capability_unsupported' })
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && (await this.setMainTabProps(worktreeId, hostTabId, args))) {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (await this.setMainTabProps(worktreeId, hostTabId, {
+        color: args.color,
+        isPinned: args.isPinned,
+        viewMode: args.viewMode,
+        customTitle: args.customTitle
+      }))
+    ) {
       return { updated: true }
     }
-    const authoritativeWindow = this.hasAuthoritativeWindow()
+    const authoritativeWindow = windowOwns(worktreeId) && this.hasAuthoritativeWindow()
     if (
       authoritativeWindow &&
       (args.color !== undefined || args.isPinned !== undefined || args.viewMode !== undefined)
@@ -87,7 +96,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       args.customTitle === undefined ? undefined : args.customTitle?.trim() || null
     if (authoritativeWindow) {
       if (customTitle !== undefined) {
-        this.notifier?.renameTerminal(hostTabId, customTitle)
+        this.notifier?.renameTerminal(hostTabId, customTitle, worktreeId)
       }
       return { updated: true }
     }
@@ -221,9 +230,10 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     const nextSnapshot: RuntimeMobileSessionTabsSnapshot = {
       ...snapshot,
       // A new epoch retires the publisher, so an attached window keeps its own.
-      publicationEpoch: this.hasAuthoritativeWindow()
-        ? snapshot.publicationEpoch
-        : `headless:${Date.now().toString(36)}`,
+      publicationEpoch:
+        windowOwns(worktreeId) && this.hasAuthoritativeWindow()
+          ? snapshot.publicationEpoch
+          : `headless:${Date.now().toString(36)}`,
       snapshotVersion: snapshot.snapshotVersion + 1,
       tabs
     }
@@ -241,14 +251,11 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     args: HeadlessPaneLayoutEdit
   ): TerminalLayoutSnapshot | undefined {
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
-    if (!session || !this.store?.setWorkspaceSession) {
-      return undefined
-    }
-    const existing = session.terminalLayoutsByTabId?.[args.tabId]
-    if (!existing) {
-      return undefined
-    }
-    if (paneLayoutEditIsNoOp(existing, args)) {
+    const existing =
+      session && this.store?.setWorkspaceSession
+        ? session.terminalLayoutsByTabId?.[args.tabId]
+        : undefined
+    if (!session || !existing || paneLayoutEditIsNoOp(existing, args)) {
       return existing
     }
     const candidate = {
@@ -305,12 +312,13 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     if (!changed) {
       return
     }
-    const nextSnapshot: RuntimeMobileSessionTabsSnapshot = {
-      ...snapshot,
-      publicationEpoch: `headless:${Date.now().toString(36)}`,
-      snapshotVersion: snapshot.snapshotVersion + 1,
-      tabs
-    }
-    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+    this.emitMobileSessionTabsSnapshot(
+      this.storeMobileSessionSnapshot(worktreeId, {
+        ...snapshot,
+        publicationEpoch: `headless:${Date.now().toString(36)}`,
+        snapshotVersion: snapshot.snapshotVersion + 1,
+        tabs
+      })
+    )
   }
 }
