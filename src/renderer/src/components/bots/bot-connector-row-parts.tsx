@@ -32,6 +32,9 @@ export type BotConnectorFix = {
   opensRow?: boolean
   /** Shown only on the Connectors list row, while its inline form is open on the page. */
   listOnly?: boolean
+  /** The collapsed list row's line in place of `label`, when the fix alone wouldn't say what's
+   *  wrong ("Won't start" over "Edit"); the fix itself waits on the opened page. */
+  listLabel?: string
 }
 
 /** `warning`: works, but something the owner fixes outside Orca keeps part of it from working. */

@@ -1,3 +1,5 @@
+import { useShownCheckBasis } from '../../../mcp-servers/mcp-check-basis'
+import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useWindowDimensions } from 'react-native'
 import type { AgentSessionMcpServer } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
@@ -65,6 +67,8 @@ function useOrcaMcpProblems(
   const client = orca?.client
   const agent = orca?.agent
   const runKey = client && ids ? `${ids}\0${refreshKey}` : ''
+  // A shown check under settings the host no longer runs is old, even with no notice of it.
+  const { answered, stale } = useShownCheckBasis(orca?.hostId, client ?? null)
   useEffect(() => {
     if (!client || !ids || !runKey) {
       return undefined
@@ -81,17 +85,31 @@ function useOrcaMcpProblems(
       )
       .then((reply) => {
         if (live) {
-          setLoaded({ runKey, problems: mcpServerProblemsRead.interpret(reply).problems })
+          const answer = mcpServerProblemsRead.interpret(reply)
+          setLoaded({ runKey, problems: answer.problems })
+          answered(answer.checkBasis)
         }
       })
       // A check that can't run leaves the rows as the host listed them.
       .catch(() => {})
+    // The list or the agent's Arguments changed while the tray is open: the check no longer says
+    // how the servers are now, so its rows go back to as the host lists them, a late answer too.
+    // A reconnect's replayed ready stands for notices missed meanwhile, so it counts as one.
+    const stopListening = subscribeSharedClientEvents(client, (event) => {
+      const missedNotices = event.type === 'ready' && 'replayed' in event && event.replayed === true
+      if ((event.type === 'mcpServersChanged' || missedNotices) && live) {
+        live = false
+        setLoaded({ runKey: '', problems: NO_PROBLEMS })
+        void mcpServerProblemsCancel.request(client, { requestId }).catch(() => {})
+      }
+    })
     return () => {
       live = false
+      stopListening()
       void mcpServerProblemsCancel.request(client, { requestId }).catch(() => {})
     }
-  }, [agent, client, ids, runKey])
-  return runKey && loaded.runKey === runKey ? loaded.problems : NO_PROBLEMS
+  }, [agent, client, ids, runKey, answered])
+  return stale ? NO_PROBLEMS : runKey && loaded.runKey === runKey ? loaded.problems : NO_PROBLEMS
 }
 
 function McpTrayContent({ panel }: { panel: MobileStructuredMcpPanel }) {

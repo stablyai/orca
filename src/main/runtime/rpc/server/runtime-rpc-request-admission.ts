@@ -9,11 +9,17 @@ import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rp
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 
-// Short calls that stop on disconnect without long-poll keepalives or admission slots.
+// Short calls that stop on disconnect without long-poll keepalives or admission slots. A bot's
+// Tools check and the host MCP list's check start their servers, so the caller leaving lets go of
+// its interest in them (another caller's stays).
 const DISCONNECT_FORWARDED_METHODS = new Set([
   'browser.eval',
   'linear.commentEdit',
-  'linear.commentDelete'
+  'linear.commentDelete',
+  'bots.tools.problems',
+  'bots.tools.cancelProblems',
+  'mcpServers.problems',
+  'mcpServers.cancelProblems'
 ])
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {

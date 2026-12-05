@@ -9,8 +9,7 @@ import {
   BotToolUpdate,
   BotToolFinishSignIn,
   BotToolTarget,
-  BotToolsList,
-  BotToolProblems
+  BotToolsList
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
@@ -28,7 +27,6 @@ import { existsSync } from 'node:fs'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import {
-  botToolProblems,
   hasBotToolsCli,
   listBotTools,
   updateBotTool,
@@ -42,10 +40,6 @@ import {
   forgetBotToolSignIns,
   finishBotToolSignIn
 } from '../../../bots/bot-tools-sign-in'
-import {
-  cancelBotToolHealthChecks,
-  sharedBotToolHealthCheck
-} from '../../../bots/bot-tool-health-checks'
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
 import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
@@ -55,16 +49,23 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { appendOrcaChatCard } from '../../orca-chat-card'
 import { defineMethod, sharedByBot, InvalidArgumentError } from '../core'
 import { refuseFromLook, targetBot } from './bots-tools-target'
+import { codexChatAppServerArgs } from '../../../bots/bot-tools-codex-args'
+import type { CodexChatArgs } from '../../../bots/bot-tools-codex-args'
 
 const botToolSignInFolder = (botId: string): string =>
   join(getProfileUserDataPath(), 'bot-tool-sign-in', botId)
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
-export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promise<BotToolsHome> {
+/** Codex: `args` are the Arguments a check was admitted under, so it runs with exactly those. */
+export async function botToolsHome(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  args?: CodexChatArgs
+): Promise<BotToolsHome> {
   const bots = runtime.bots.list()
   const current = bots.find((entry) => entry.id === bot.id)
   const agent = bot.agent
-  return toolsHomeFor(runtime, agent, {
+  return toolsHomeFor(runtime, agent, args, {
     botId: bot.id,
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
@@ -81,6 +82,8 @@ export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promi
 export async function toolsHomeFor(
   runtime: OrcaRuntimeService,
   agent: BotAgent,
+  /** Codex: the Arguments a check was admitted under; undefined reads them now. */
+  chatArgs: CodexChatArgs | undefined,
   folder: BotToolsFolder
 ): Promise<BotToolsHome> {
   if (agent !== 'claude' && agent !== 'codex') {
@@ -103,7 +106,10 @@ export async function toolsHomeFor(
       command,
       prefixArgs: [...prefixArgs],
       env: cliEnv,
-      accountHome: agent === 'claude' ? cliEnv.CLAUDE_CONFIG_DIR?.trim() || null : home
+      accountHome: agent === 'claude' ? cliEnv.CLAUDE_CONFIG_DIR?.trim() || null : home,
+      ...(agent === 'codex'
+        ? { chatArgs: chatArgs ?? codexChatAppServerArgs(sources.commandSettings) }
+        : {})
     }
   } finally {
     release.abort()
@@ -166,35 +172,6 @@ export const BOT_TOOLS_METHODS = [
       const listed = await listBotTools(await botToolsHome(context.runtime, bot))
       const tools = botShareScopedView(context)?.['bots.tools.list'](listed) ?? listed
       return { ...tools, hostMcpServers: bot.hostMcpServers === true }
-    }
-  }),
-  defineMethod({
-    name: 'bots.tools.problems',
-    ...sharedByBot('workspace'),
-    params: BotToolProblems,
-    handler: async (params, context) => {
-      const bot = targetBot(params, context)
-      const remote = params.scope === 'remote'
-      const problems = await sharedBotToolHealthCheck(
-        bot.id,
-        `${bot.agent}\0${remote ? 'remote' : 'all'}`,
-        async (signal) => {
-          await scrubBotToolSecrets(context.runtime, bot)
-          return botToolProblems(await botToolsHome(context.runtime, bot), { remote, signal })
-        }
-      )
-      return {
-        problems: botShareScopedView(context)?.['bots.tools.problems'](problems) ?? problems
-      }
-    }
-  }),
-  defineMethod({
-    name: 'bots.tools.cancelProblems',
-    ...sharedByBot('workspace'),
-    params: BotToolsList,
-    handler: (params, context) => {
-      cancelBotToolHealthChecks(targetBot(params, context).id)
-      return { cancelled: true }
     }
   }),
   defineMethod({

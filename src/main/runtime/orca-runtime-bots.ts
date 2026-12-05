@@ -27,6 +27,7 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
+import { watchCodexToolCheckArgs } from '../bots/bot-tools-codex-args'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
@@ -238,6 +239,15 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   protected readonly stopSettingsChangeSources = watchBotSettingsChangeSources(() =>
     this.botChangeNotices.changed({ kinds: ['settings'] })
   )
+  /** The host's MCP list changed; its pages and trays re-read (defined further down the runtime). */
+  abstract notifyMcpServersChanged(): void
+
+  // A bot's Tools check loads the Codex Arguments its chats do, so one from before a change is old.
+  // The host list's trays and Settings too: a check under the old Arguments no longer shows as current.
+  protected readonly stopCodexToolArgsWatch = watchCodexToolCheckArgs(this.store, () => {
+    this.botChangeNotices.changed({ kinds: ['settings'] })
+    this.notifyMcpServersChanged()
+  })
 
   /** Something a bot's settings or cards show changed on this host; windows and phones re-read.
    *  Unscoped, every reader re-reads. */

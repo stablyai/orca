@@ -2,30 +2,25 @@ import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-ser
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
-import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
-import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   CodexBackgroundTaskTracker,
   codexChildWorkSink
 } from '../background-work/codex-background-task-tracker'
-import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
-import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
-import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
-import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
+import { codexThreadLaunch, openCodexThreadFitted } from '../launch/codex-bot-tools-fit'
+import { sharingCodexConfigReads } from '../launch/codex-shared-config-read'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   restoredCodexSessionOptions,
@@ -43,30 +38,9 @@ import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-la
 import {
   assertCodexConnectionOpen,
   codexSessionLifecycle,
-  type CodexAcquisitionRegistry,
-  type CodexAcquisitionAttempt,
-  type CodexSession,
-  type CodexStructuredLaunch,
-  type CodexStructuredSessionAdapterDeps
+  type CodexSession
 } from './codex-structured-session-state'
-import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
-
-type CodexOpenContext = {
-  input: StructuredAgentSessionAcquireInput
-  deps: CodexStructuredSessionAdapterDeps
-  launch: CodexStructuredLaunch
-  account: AgentSessionAccountKind | undefined
-  sessions: Map<string, CodexSession>
-  acquisitions: CodexAcquisitionRegistry
-  attempt: CodexAcquisitionAttempt
-  connection: CodexAppServerConnection
-  translator: CodexJournalTranslator | null
-  dispatchEchoes: CodexDispatchEchoes
-  subagentExecutions: CodexSubagentExecutions
-  setPrimaryThreadId: (threadId: string) => void
-  forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
-  unbindReadingControl?: () => void
-}
+import type { CodexOpenContext } from './codex-structured-open-context'
 
 /** The host owns the open promise and closes the spawned child if this rejects. */
 export async function openCodexStructuredSession(
@@ -98,19 +72,16 @@ export async function openCodexStructuredSession(
     openInput.signal
   )
   current()
-  // A read-only thread opens only with every MCP server its config has turned off.
-  const mcpOff = launch.readOnly
-    ? await waitForPromiseWithSignal(codexReadOnlyMcpOff(connection, launch.cwd), openInput.signal)
-    : null
-  current()
+  // The steps before the open share one read of Codex's config.
+  const configReads = sharingCodexConfigReads(connection)
+  const log = { sessionId, ...(deps.logger ? { logger: deps.logger } : {}) }
   const threadLaunch = await waitForPromiseWithSignal(
-    withCodexSkillRootsThreadConfig(
-      connection,
-      mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-      {
-        sessionId,
-        ...(deps.logger ? { logger: deps.logger } : {})
-      }
+    codexThreadLaunch(
+      configReads,
+      launch,
+      // A read-only thread opens only with every MCP server its config has turned off.
+      launch.readOnly ? codexReadOnlyMcpOff(configReads, launch.cwd) : null,
+      log
     ),
     openInput.signal
   )
@@ -119,13 +90,25 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
+  // An open again without a refused server still knows the saved thread was archived.
+  const resumeEvidence = { archived: false }
   const opened = await waitForPromiseWithSignal(
-    openCodexThread(
-      connection,
-      { ...threadLaunch, commandEnv },
-      // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
-      deps.requestTimeoutMs ?? null,
-      openInput.signal
+    openCodexThreadFitted(
+      threadLaunch.threadConfig,
+      (threadConfig) =>
+        openCodexThread(
+          connection,
+          {
+            ...threadLaunch,
+            ...(threadConfig ? { threadConfig } : {}),
+            commandEnv,
+            resumeEvidence
+          },
+          // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
+          deps.requestTimeoutMs ?? null,
+          openInput.signal
+        ),
+      log
     ),
     openInput.signal
   )
