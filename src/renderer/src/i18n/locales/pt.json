@@ -355,6 +355,8 @@
       "transcriptTooLarge": "Uma conversa de {{label}} é grande demais para carregar no Histórico de sessões. Tente retomá-la diretamente no {{label}}.",
       "openCodeScannerUnavailable": "O histórico do OpenCode foi ignorado porque seu verificador em segundo plano não pôde ser iniciado; o aplicativo continua respondendo.",
       "openCodeScanIncomplete": "A verificação do histórico do OpenCode não foi concluída: {{detail}}",
+      "orcaJournalScannerUnavailable": "O histórico de chats do Orca foi ignorado porque seu verificador não pôde ser iniciado.",
+      "orcaJournalScanIncomplete": "A verificação do histórico de chats do Orca não foi concluída: {{detail}}",
       "openCodeWslReaderPreparing": "Preparando o leitor SQLite do WSL. Atualize o Vault após a conclusão da configuração.",
       "openCodeWslReaderNotPrepared": "O leitor SQLite do WSL não está preparado. Atualize o Vault para tentar novamente.",
       "openCodeDatabaseBusy": "{{label}} está gravando em {{name}}, por isso seu histórico foi ignorado. Ele será lido novamente na próxima atualização.",
@@ -1683,6 +1685,7 @@
       "statusBar": {
         "claudeToggleDescription": "Mostra o uso de tokens e custo do Claude para o espaço de trabalho ativo.",
         "codexToggleDescription": "Mostra o uso de tokens e custo do Codex para o espaço de trabalho ativo.",
+        "geminiToggleDescription": "Mostra o uso de tokens e custo do Gemini para o espaço de trabalho ativo.",
         "opencodeGoToggleDescription": "Mostra o uso de tokens e custo do OpenCode Go para o espaço de trabalho ativo.",
         "kimiToggleDescription": "Mostra o uso da assinatura do Kimi para o espaço de trabalho ativo.",
         "minimaxToggleDescription": "Mostra o uso da assinatura do MiniMax para o espaço de trabalho ativo.",
@@ -3586,9 +3589,6 @@
           "c6cf133786": "Este espaço de trabalho não está mais disponível.",
           "5366d13eec": "Espaço de trabalho excluído, branch mantida",
           "2e17f825d4": "Worktree excluída, branch mantida",
-          "78e08cd877": "O Git não conseguiu excluir com segurança a branch \"{{value0}}\", então o Orca a manteve para evitar a perda de commits locais.",
-          "3b57982bf6": "O Git não conseguiu excluir com segurança a branch \"{{value0}}\" após excluir o espaço de trabalho \"{{value1}}\", então o Orca a manteve para evitar a perda de commits locais.",
-          "81f13f48d2": "O Git não conseguiu excluir com segurança a branch \"{{value0}}\" após excluir a worktree \"{{value1}}\", então o Orca a manteve para evitar a perda de commits locais.",
           "runtimeScopeForbiddenTitle": "Esta conexão tem acesso limitado (mobile)",
           "runtimeScopeForbiddenDescription": "Espaços de trabalho não estão disponíveis em um pareamento com escopo mobile. Reconecte usando o link de acesso do navegador em Configurações → Ambientes de Execução → Compartilhar este servidor Orca.",
           "a17f4d2e93": "Não foi possível atualizar este espaço de trabalho.",
@@ -3903,6 +3903,7 @@
           "8da11d876c": "Goose",
           "b32627f09b": "Aider",
           "691dd11789": "Antigravity",
+          "12e6baa4f7": "Gemini",
           "09973b4d84": "OMP",
           "302934c5d9": "Pi",
           "e7a4ca5103": "OpenCode",
@@ -4708,7 +4709,6 @@
         "ThemeStep": {
           "a4b254779d": "Tecla Option do macOS",
           "6c51398942": "Mouse",
-          "8ca01945f2": "Divisores",
           "b3a99a2d29": "Janela",
           "86c0f1caa2": "Espaçamento interno",
           "06a24f4f2d": "Cores",
@@ -4886,6 +4886,7 @@
             "24ac89df1a": "Hosts Remotos",
             "5e59007df4": "Uso do Kimi",
             "8c86cd77b0": "Uso do OpenCode Go",
+            "c1df0d67ec": "Uso do Gemini",
             "c0909c686e": "Uso do Codex",
             "3885eb74d8": "Uso do Claude",
             "c8857b40f7": "Atualizar dados de uso",
@@ -5511,15 +5512,12 @@
             "rows": "linhas",
             "f7d56b6281": "Linhas de terminal desktop retidas.",
             "411229c636": "claro",
-            "781f49d942": "divisor",
-            "77d9f9cd55": "Controla a linha divisória entre painéis no modo claro.",
             "7718d70356": "pré-visualização",
             "1dee533bd9": "Escolha o tema usado quando o Orca está no modo claro.",
             "da864e6cec": "modo claro",
             "f268092ee3": "O modo claro pode usar seu próprio tema de terminal.",
             "match_dark_mode_title": "Seguir o modo escuro",
             "f785374072": "escuro",
-            "9c32726f47": "Controla a linha divisória entre painéis no modo escuro.",
             "13f6310dd3": "Escolha o tema de terminal usado no modo escuro.",
             "f036794286": "ativo",
             "846a7a1204": "painel",
@@ -5527,8 +5525,6 @@
             "b5116e7b12": "segue",
             "f5d1e3d472": "foco",
             "17cc3ea102": "Passar o mouse sobre um painel de terminal o ativa sem precisar clicar. Reflete a configuração focus-follows-mouse do Ghostty. Seleções e troca de janela permanecem seguras.",
-            "f637a7dee9": "espessura",
-            "e58d4040d0": "Espessura da linha divisória entre painéis.",
             "6c4c85ba43": "escurecimento",
             "18dd5026c6": "Opacidade aplicada aos painéis que não estão ativos no momento.",
             "d4f7d1ce5c": "Opacidade do cursor do terminal.",
@@ -5634,13 +5630,10 @@
             "6e795fc619": "Opacidade do Painel Inativo",
             "bf8746544c": "Gerenciar Sessões",
             "1b00063795": "Perguntar Antes de Fechar Terminais em Execução",
-            "9ae234eae2": "Espessura do Divisor",
-            "88f3d1cec0": "Cor do Divisor no Modo Escuro",
             "e4d3288a81": "Tema Claro",
             "3fdccf0277": "Espaçamento Interno Vertical",
             "651c993c32": "Família de Fonte",
-            "64f6b4fdf6": "Foco Segue o Mouse",
-            "18a9f63aff": "Cor do Divisor no Modo Claro"
+            "64f6b4fdf6": "Foco Segue o Mouse"
           },
           "windows": {
             "search": {
@@ -5848,6 +5841,12 @@
           "67e3c33670": "Cookie de sessão do OpenCode Go",
           "ea631977b5": "Configure as opções do provedor OpenCode Go.",
           "4ac10b4d08": "OpenCode Go",
+          "c2aee76420": "Extrai as credenciais OAuth da sua instalação local da Gemini CLI para autenticar com o Google em {{value0}}. Isso usa credenciais emitidas para o app Gemini CLI, não para o Orca. Pode deixar de funcionar se o Google atualizar a CLI. Use por sua conta e risco.",
+          "96f3649526": "Usar credenciais da Gemini CLI (experimental)",
+          "d676c41fc6": "Extrai as credenciais OAuth da sua instalação local da Gemini CLI para autenticar com o Google. Isso usa credenciais emitidas para o app Gemini CLI, não para o Orca. Pode deixar de funcionar se o Google atualizar a CLI. Use por sua conta e risco.",
+          "0c7f915b01": "Usar credenciais da Gemini CLI",
+          "973741a871": "Configure as opções do provedor Gemini.",
+          "0c64dc2a64": "Gemini",
           "db209ee572": "Remover",
           "8a0f870153": "Reautenticar",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
@@ -6136,6 +6135,7 @@
             "1b404ee6ad": "Mostrar Botão do Orca Mobile",
             "183e6b8ef9": "Uso do ZCode",
             "d408ece868": "Minimizar para a Bandeja ao Fechar",
+            "585be839e9": "Uso do Gemini",
             "20e7d30150": "Uso do OpenCode Go",
             "ca64c95969": "Uso do Grok",
             "7f5d534f81": "Mostrar Botão de Automações",
@@ -6160,7 +6160,9 @@
             "ba1f9d39a6": "Uso do Antigravity",
             "antigravityUsageDescription": "Mostra o uso da assinatura do Antigravity na barra de status.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "2804a920ad": "gemini",
+            "9660c5b2f1": "Mostra o uso de tokens e custo do Gemini na barra de status."
           }
         },
         "repository": {
@@ -7210,6 +7212,13 @@
             "38d22ff8d6": "Substituição opcional do ID do espaço de trabalho se a busca automática falhar.",
             "9c4e40cf6b": "sessão",
             "61f7d1fcbe": "cookie",
+            "b7c2cee442": "experimental",
+            "7118d2f908": "credenciais",
+            "933deaf732": "oauth",
+            "8630464352": "cli",
+            "e8e1ff3887": "gemini",
+            "bada4a3218": "Extrai as credenciais OAuth da sua instalação local da Gemini CLI para autenticar com o Google.",
+            "d819755b02": "Usar credenciais da Gemini CLI",
             "35b461d817": "entrar",
             "f2d666a886": "opcional",
             "8b06729e0f": "ativo",
@@ -7565,7 +7574,6 @@
           "c07ba8ab0b": "Abrir Skills"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Espessura da linha divisória entre painéis.",
           "db632cb50e": "Opacidade aplicada aos painéis que não estão ativos no momento.",
           "04cdf85dec": "Opacidade do cursor do terminal.",
           "2de6b5a699": "Usa a variante piscante do formato de cursor selecionado.",
@@ -7591,7 +7599,6 @@
           "4adb9364f4": "Formato do Cursor",
           "4d8b35c479": "Opacidade do Painel Inativo",
           "55c3f22e7c": "Opacidade do Cursor",
-          "835aad4f9d": "Espessura do Divisor",
           "e4cccb139e": "Ligaduras de Fonte",
           "0f6515bf50": "Painéis de Terminal",
           "d9c0df9673": "Altura de Linha",
@@ -8706,27 +8713,23 @@
           "3ae2a59ce9": "Perguntar Antes de Excluir Automações"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Controla a linha divisória entre painéis no modo claro.",
           "d56af60e6f": "Escolha o tema usado quando o Orca está no modo claro.",
-          "cbe56a0f79": "Controla a linha divisória entre painéis no modo escuro.",
           "7add204bd5": "Escolha o tema de terminal usado no modo escuro.",
           "target_aria": "Modo do tema do terminal",
           "target_dark": "Escuro",
           "target_light": "Claro",
           "match_dark_mode": "Seguir o modo escuro",
-          "match_dark_mode_description": "Compartilha o tema de terminal escuro e a cor do divisor no modo claro.",
           "light_preview_description": "Mostra a aparência efetiva do terminal no modo claro.",
           "dark_preview_description": "Mostra a aparência efetiva do terminal no modo escuro.",
           "deleted_imported_theme": "Excluído \"{{value0}}\"",
           "undo": "Desfazer",
           "3ebb499929": "Pré-visualização do Modo Escuro",
-          "43afde3df7": "Cor do Divisor no Modo Claro",
           "2a11e028ff": "Pré-visualização do Modo Claro",
           "a39d64fe4a": "Temas de Terminal",
           "2318e07c68": "Modo do Tema",
-          "3a05b51211": "Cor do Divisor no Modo Escuro",
           "3d91303d0d": "Tema Claro",
-          "44a006ab99": "Tema Escuro"
+          "44a006ab99": "Tema Escuro",
+          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro."
         },
         "BrowserUsePane": {
           "67d9a53f47": "Gerenciar perfis",
@@ -9871,7 +9874,8 @@
           "workerAutoReleaseKeywordClose": "fechar",
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que coordenadores aprovem solicitações de permissão de workers",
-          "coordinatorApprovalsDescription": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale. Aplica-se a workers em execução neste computador.",
+          "coordinatorApprovalsDescription": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale.",
+          "coordinatorApprovalsDescriptionOnHost": "Um agente coordenador pode permitir uma solicitação de permissão de um worker, com uma justificativa. Você ainda vê Permitir e Negar, e a primeira resposta é a que vale. Aplica-se a workers em execução em {{host}}.",
           "coordinatorApprovalsKeywordApprove": "aprovar",
           "coordinatorApprovalsKeywordPermission": "permissão",
           "8a94078d05": "Orquestração de Agentes"
@@ -10284,9 +10288,7 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Pré-visualizar tema {{value0}}",
-          "2c248fcc27": "Pré-visualizar tema",
-          "f8931d407d": "Mostrar divisor de painel na pré-visualização",
-          "50419052fe": "Divisor de painel"
+          "2c248fcc27": "Pré-visualizar tema"
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 está definido — a criação e o envio de arquivos de diagnóstico estão desativados.",
@@ -19761,6 +19763,7 @@
           "openSettings": "Abrir configurações de Artefatos",
           "sharing": "Compartilhando…",
           "sharePublicLink": "Gerar link",
+          "shareAnyway": "Compartilhar mesmo assim",
           "publishedDescription": "Qualquer pessoa com este link pode visualizar o arquivo compartilhado.",
           "checkingLink": "Verificando se já existe um link…",
           "checkFailed": "Não foi possível verificar se já existe um link.",
@@ -22414,7 +22417,11 @@
         "accountNotMoved": "Não foi possível mover este chat para {{to}}: {{reason}}",
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
-        "forkedFromUnknown": "Ramificado de outro chat"
+        "forkedFromUnknown": "Ramificado de outro chat",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "de {{before}} tokens",
+        "compactionTokensAfter": "agora {{after}} tokens",
+        "idleCompaction": "Contexto compactado enquanto ocioso"
       },
       "composer": {
         "planMode": "Planejar",
@@ -22710,7 +22717,8 @@
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",
-        "failedAfter": "Falhou após {{value0}}"
+        "failedAfter": "Falhou após {{value0}}",
+        "compacting": "Compactando o contexto…"
       },
       "backgroundTasks": {
         "monitoring": "Monitorando tarefas em segundo plano",
@@ -23343,6 +23351,11 @@
         "showLess": "Mostrar menos"
       },
       "visualUnavailable": "Visualização indisponível",
+      "visualImageNotFound": "Imagem não encontrada",
+      "visualImageNotAnImage": "Não é um arquivo de imagem",
+      "visualImageTooLarge": "Imagem muito grande",
+      "visualImageUnavailable": "Imagem indisponível",
+      "visualShareImagesLeftOut": "Algumas imagens não cabem na cópia compartilhada e aparecerão como espaços reservados: {{names}}",
       "visualLoading": "Carregando visualização",
       "visualOpenInNewTab": "Abrir em nova aba",
       "queuedMessages": {
@@ -24585,7 +24598,9 @@
           "multipleErrorsCount_many": "Não foi possível verificar {{count}} repositórios ({{names}}). Alguns espaços de trabalho podem estar faltando. Atualize para tentar novamente.",
           "readyCount_one": "{{count}} espaço de trabalho encontrado.",
           "readyCount_other": "{{count}} espaços de trabalho encontrados.",
-          "readyCount_many": "{{count}} espaços de trabalho encontrados."
+          "readyCount_many": "{{count}} espaços de trabalho encontrados.",
+          "pairedServerDisconnected": "O servidor Orca pareado está desconectado.",
+          "pairedScanStreamClosed": "O fluxo da varredura de limpeza de espaços de trabalho foi fechado"
         },
         "relativeTime": {
           "never": "Nunca",
@@ -24890,7 +24905,7 @@
         "linkPreviewsSearchUnfurl": "prévia de link",
         "linkPreviewsSearchHover": "cartão flutuante",
         "usageLimitContinueTitle": "Continuar chats automaticamente quando o limite de uso for redefinido",
-        "usageLimitContinueCopy": "O Orca envia “Continue where you left off.” quando o limite de uso é redefinido. Isso se aplica a todos os chats com um horário de redefinição conhecido.",
+        "usageLimitContinueCopy": "O Orca envia “Continue where you left off. Retry with the same models you were using, including for subagents.” quando o limite de uso é redefinido. Isso se aplica a todos os chats com um horário de redefinição conhecido.",
         "usageLimitContinueSearchLimit": "limite de uso",
         "usageLimitContinueSearchReset": "reiniciar",
         "usageLimitContinueToggleLabel": "Alternar a continuação dos bate-papos quando um limite de uso for redefinido",
@@ -31549,7 +31564,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
-      "mentionPlaceholder": "Pergunte qualquer coisa, @ para mencionar bots ou arquivos, / para comandos",
+      "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",
       "mentionMissing": "Este bot não existe mais; esta mensagem não o alcançará",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -32145,6 +32160,9 @@
     "caughtUpDetail": "Agentes esperando por você, bots com tarefas para você e trabalho concluído aparecem aqui. Agentes em execução permanecem nos cartões de espaço de trabalho.",
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
-    "toDo": "A fazer"
+    "toDo": "A fazer",
+    "rowCount_one": "{{count}} item",
+    "rowCount_many": "{{count}} itens",
+    "rowCount_other": "{{count}} itens"
   }
 }

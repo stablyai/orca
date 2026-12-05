@@ -8,7 +8,7 @@ import {
   DialogTitle,
   DialogDescription
 } from '@/components/ui/dialog'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -57,51 +57,12 @@ async function exportTextAttachment({
       toast.success(
         t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')
       )
-    } else if (isWebClientLocation()) {
-      const chunks: Uint8Array<ArrayBuffer>[] = []
-      for await (const bytes of source.bytes()) {
-        chunks.push(new Uint8Array(bytes))
-      }
-      source.assertCurrent()
-      const url = URL.createObjectURL(new Blob(chunks))
-      try {
-        const anchor = document.createElement('a')
-        anchor.href = url
-        anchor.download = path.split(/[\\/]/).at(-1) || 'attachment.txt'
-        source.assertCurrent()
-        anchor.click()
-      } finally {
-        setTimeout(() => URL.revokeObjectURL(url), 30_000)
-      }
     } else {
-      const output = await window.api.fs.startDownloadedFile({
-        suggestedName: path.split(/[\\/]/).at(-1) || 'attachment.txt'
-      })
-      if (output.canceled) {
-        return
-      }
-      let finished = false
-      try {
-        for await (const bytes of source.bytes()) {
-          source.assertCurrent()
-          if (!bytes.length) {
-            continue
-          }
-          await window.api.fs.appendDownloadedFileChunk({
-            transferId: output.transferId,
-            contentBase64: btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
-          })
-        }
-        source.assertCurrent()
-        await window.api.fs.finishDownloadedFile({ transferId: output.transferId })
-        finished = true
-      } finally {
-        if (!finished) {
-          await window.api.fs
-            .cancelDownloadedFile({ transferId: output.transferId })
-            .catch(() => {})
-        }
-      }
+      await saveNativeChatAttachment(
+        path.split(/[\\/]/).at(-1) || 'attachment.txt',
+        source.bytes(),
+        () => source.assertCurrent()
+      )
     }
   } catch (cause) {
     if (!source.disposed) {

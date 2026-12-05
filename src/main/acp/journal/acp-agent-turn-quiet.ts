@@ -1,4 +1,5 @@
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 
 // Models may pause this long between frames mid-reply.
@@ -62,8 +63,8 @@ export class AcpAgentTurnQuiet {
   }
 
   /** Returns whether an agent turn ended. */
-  end(stopReason?: string): boolean {
-    const events = this.lane.translator.endAgentTurn(this.now(), stopReason)
+  end(stopReason?: string, cancel?: AcpPromptCancel): boolean {
+    const events = this.lane.translator.endAgentTurn(this.now(), stopReason, cancel)
     if (events.length > 0) {
       this.lane.apply(events)
       this.lane.agentTurnEnded?.()

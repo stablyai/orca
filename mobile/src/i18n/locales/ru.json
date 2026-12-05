@@ -513,6 +513,10 @@
       "defaultTitle": "Визуализация",
       "openFullscreen": "Открыть «{{title}}» на весь экран",
       "retryHint": "Повторяет попытку загрузки",
+      "imageNotFound": "Изображение не найдено",
+      "imageNotAnImage": "Это не файл изображения",
+      "imageTooLarge": "Изображение слишком большое",
+      "imageUnavailable": "Изображение недоступно",
       "unavailable": "Визуализация недоступна"
     },
     "notice": {
@@ -534,7 +538,11 @@
       "autoReviewDenied": "Автоматическая проверка {{agent}} отклонила: {{action}}",
       "notSignedIn": "Вход в {{agent}} не выполнен.",
       "signInAccountHint": "Повторно входит в этот аккаунт на компьютере, где работает этот чат",
-      "signedInSendAgain": "Вход выполнен. Отправьте снова."
+      "signedInSendAgain": "Вход выполнен. Отправьте снова.",
+      "compactionTokens": "{{before}} → {{after}} токенов",
+      "compactionTokensBefore": "было {{before}} токенов",
+      "compactionTokensAfter": "сейчас {{after}} токенов",
+      "idleCompaction": "Контекст сжат в простое"
     },
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
@@ -863,7 +871,8 @@
       "toggleDetails": "Показать или скрыть подробности ответа",
       "workedFor": "Работал {{value0}}",
       "working": "Работает…",
-      "workingFor": "Работает {{value0}}"
+      "workingFor": "Работает {{value0}}",
+      "compacting": "Сжатие контекста…"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
@@ -4309,7 +4318,6 @@
       "deleteWord": "Удалить слово",
       "deleteLine": "Удалить до начала строки",
       "shortcuts": "Сочетания клавиш",
-      "functionKeys": "Функциональные клавиши",
       "add": "Добавить"
     },
     "terminalPaneView": {
@@ -5768,7 +5776,8 @@
       "trustFailed": "Не удалось добавить скрипт настройки в доверенные."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Не удалось создать рабочее пространство"
+      "createFailed": "Не удалось создать рабочее пространство",
+      "hostBusy": "Сервер занят — повторите попытку чуть позже."
     },
     "filterSheet": {
       "issueSource": "Источник задач",
@@ -6438,6 +6447,10 @@
           "grokBillingUsageMissing": "В ответе о расчётах Grok нет данных об использовании кредитов",
           "grokUsageUnauthorizedHttp": "Запрос использования Grok не авторизован (HTTP {{status}})",
           "grokUsageFailedHttp": "Запрос использования Grok не выполнен (HTTP {{status}})",
+          "geminiOauthDisabled": "OAuth Gemini CLI отключён в настройках",
+          "geminiCredentialsNotFound": "Учётные данные Gemini CLI не найдены",
+          "geminiProjectIdNotFound": "ID проекта Gemini не найден",
+          "tokenRefreshFailed": "Не удалось обновить токен",
           "codexNotSignedIn": "Вход в Codex не выполнен",
           "codexHomeUnavailable": "Домашняя папка Codex недоступна",
           "wslCodexHomeUnavailable": "Домашняя папка Codex в WSL недоступна для {{distro}}",
@@ -6456,6 +6469,9 @@
           "ptyUsageTimeout": "Тайм-аут PTY — панель /usage не отобразилась",
           "cliExitedBeforeUsage": "CLI завершился до отображения /usage",
           "cliExitedBeforeStatus": "CLI завершился до того, как стал доступен статус",
+          "quotaFetchFailed": "Не удалось получить квоту ({{status}})",
+          "geminiProjectIdLoadFailed": "Не удалось загрузить ID проекта Gemini (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "ID проекта Gemini не найден в ответе API",
           "minimaxUsageFetchFailed": "Не удалось получить данные об использовании MiniMax ({{status}})",
           "minimaxReturnedError": "MiniMax вернул ошибку",
           "minimaxInvalidUsageResponse": "Некорректный ответ об использовании MiniMax",
@@ -7255,7 +7271,6 @@
         "reply": "Ответить своими словами",
         "replyTo": "Ответить {{name}}…",
         "showLess": "Свернуть",
-        "fileOnComputer": "Откройте {{name}} на компьютере.",
         "hideReplyingTo": "Скрыть"
       },
       "view": {

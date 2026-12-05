@@ -506,6 +506,10 @@
       "defaultTitle": "Visualisation",
       "openFullscreen": "Ouvrir {{title}} en plein écran",
       "retryHint": "Tente à nouveau de la charger",
+      "imageNotFound": "Image introuvable",
+      "imageNotAnImage": "Ce n’est pas un fichier image",
+      "imageTooLarge": "Image trop volumineuse",
+      "imageUnavailable": "Image indisponible",
       "unavailable": "Visualisation indisponible"
     },
     "notice": {
@@ -527,7 +531,11 @@
       "forkedFrom": "Branche créée à partir de",
       "notSignedIn": "{{agent}} n’est pas connecté.",
       "signInAccountHint": "Reconnecte ce compte sur l’ordinateur qui exécute ce chat",
-      "signedInSendAgain": "Connecté. Renvoyez votre message."
+      "signedInSendAgain": "Connecté. Renvoyez votre message.",
+      "compactionTokens": "{{before}} → {{after}} jetons",
+      "compactionTokensBefore": "depuis {{before}} jetons",
+      "compactionTokensAfter": "maintenant {{after}} jetons",
+      "idleCompaction": "Contexte compacté pendant l’inactivité"
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -840,7 +848,8 @@
       "toggleDetails": "Afficher ou masquer les détails du tour",
       "workedFor": "A travaillé pendant {{value0}}",
       "working": "Traitement…",
-      "workingFor": "En cours depuis {{value0}}"
+      "workingFor": "En cours depuis {{value0}}",
+      "compacting": "Compaction du contexte…"
     },
     "usageLimit": {
       "reached": "{{agent}} a atteint sa limite d’utilisation.",
@@ -2611,6 +2620,7 @@
       "seeAll": "Voir tous les agents"
     },
     "bots": {
+      "newGroupOn": "Créer un groupe sur",
       "noBotsTitle": "Aucun bot pour l’instant",
       "seeAll": "Voir tous les bots",
       "offOneBody": "Pour les activer, ouvrez Orca sur {{host}} et allez dans Paramètres › Bots › Activer les bots.",
@@ -4191,7 +4201,6 @@
       "deleteWord": "Supprimer le mot",
       "deleteLine": "Supprimer jusqu’au début de ligne",
       "shortcuts": "Raccourcis",
-      "functionKeys": "Touches de fonction",
       "add": "Ajouter"
     },
     "terminalPaneView": {
@@ -5676,7 +5685,8 @@
       "trustFailed": "Échec de l'approbation du script de setup."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Échec de la création de l'espace de travail"
+      "createFailed": "Échec de la création de l'espace de travail",
+      "hostBusy": "Cet hôte est occupé. Réessayez dans un instant."
     },
     "jiraConnect": {
       "title": "Connecter Jira",
@@ -6857,7 +6867,6 @@
         "replyTo": "Répondre à {{name}}…",
         "replyingTo": "En réponse à :",
         "showLess": "Afficher moins",
-        "fileOnComputer": "Ouvrez {{name}} sur votre ordinateur.",
         "hideReplyingTo": "Masquer"
       },
       "link": {

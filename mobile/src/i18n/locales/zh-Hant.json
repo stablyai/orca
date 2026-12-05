@@ -499,6 +499,10 @@
       "defaultTitle": "視覺化",
       "openFullscreen": "以全螢幕開啟 {{title}}",
       "retryHint": "嘗試重新載入",
+      "imageNotFound": "找不到圖片",
+      "imageNotAnImage": "不是圖片檔案",
+      "imageTooLarge": "圖片太大",
+      "imageUnavailable": "圖片無法使用",
       "unavailable": "視覺化不可用"
     },
     "notice": {
@@ -520,7 +524,11 @@
       "forkedFrom": "分支來源",
       "notSignedIn": "{{agent}} 尚未登入。",
       "signInAccountHint": "在執行此聊天的電腦上重新登入此帳號",
-      "signedInSendAgain": "已登入。請重新傳送。"
+      "signedInSendAgain": "已登入。請重新傳送。",
+      "compactionTokens": "{{before}} → {{after}} 個 token",
+      "compactionTokensBefore": "原 {{before}} 個 token",
+      "compactionTokensAfter": "現 {{after}} 個 token",
+      "idleCompaction": "閒置時已壓縮上下文"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -796,7 +804,8 @@
       "toggleDetails": "切換回合詳細資訊",
       "workedFor": "工作時間 {{value0}}",
       "working": "處理中…",
-      "workingFor": "已執行 {{value0}}"
+      "workingFor": "已執行 {{value0}}",
+      "compacting": "正在壓縮上下文…"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -4064,7 +4073,6 @@
       "deleteWord": "刪除單字",
       "deleteLine": "刪除至行首",
       "shortcuts": "快速鍵",
-      "functionKeys": "功能鍵",
       "add": "新增"
     },
     "terminalPaneView": {
@@ -5508,7 +5516,8 @@
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
-      "createFailed": "建立工作區失敗"
+      "createFailed": "建立工作區失敗",
+      "hostBusy": "此主機忙碌中，請稍後再試一次。"
     },
     "jiraConnect": {
       "title": "連接 Jira",
@@ -6678,7 +6687,6 @@
         "replyTo": "回覆 {{name}}…",
         "replyingTo": "回覆：",
         "showLess": "收合",
-        "fileOnComputer": "請在你的電腦上開啟 {{name}}。",
         "hideReplyingTo": "隱藏"
       },
       "link": {

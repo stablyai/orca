@@ -1,14 +1,20 @@
 import { hasBinaryFileExtension } from '../../file-preview/binary-file-extensions'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
+import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
 
 export function isCommittedChatAttachmentCandidate(path: string): boolean {
   return !hasBinaryFileExtension(path) && isChatAttachmentStorePath(path)
 }
 
+/** POSIX, drive-letter or UNC: a path that names a file on whichever host it is read on. */
+export function isAbsoluteChatPath(path: string): boolean {
+  return /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(path)
+}
+
 /** An absolute path to a committed file in a chat attachment store, of any kind. */
 export function isChatAttachmentStorePath(path: string): boolean {
   return (
-    /^(?:\/|[a-z]:[\\/]|\\\\)/i.test(path) &&
+    isAbsoluteChatPath(path) &&
     new RegExp(
       `(?:^|[\\\\/])${AGENT_SESSION_ATTACHMENTS_DIR_NAME}[\\\\/][0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}[\\\\/][^\\\\/]+$`,
       'i'
@@ -61,10 +67,25 @@ export function chatTextAttachmentName(path: string, pastedText = 'Pasted text')
   return /^orca-paste-.*\.txt$/.test(name) ? pastedText : name
 }
 
-export function nativeChatTextAttachmentPaths(text: string): string[] {
+/** Every file a message attaches, of any type: an `@` reference to an absolute file path, outside code. */
+export function nativeChatAttachmentPaths(text: string): string[] {
+  if (!text.includes('@')) {
+    return []
+  }
+  // Code quotes `@/alias` imports; blank it so those aren't taken for files.
+  let prose = text.replace(/`[^`\n]*`/g, (code) => ' '.repeat(code.length))
+  for (const [start, end] of getMarkdownFenceRanges(text)) {
+    prose = prose.slice(0, start) + ' '.repeat(end - start) + prose.slice(end)
+  }
   return [
     ...new Set(
-      nativeChatTextAttachmentParts(text, true).flatMap((part) => (part.path ? [part.path] : []))
+      nativeChatTextAttachmentParts(
+        prose,
+        true,
+        (path) =>
+          isChatAttachmentStorePath(path) ||
+          (isAbsoluteChatPath(path) && /\.[a-z0-9]{1,10}$/i.test(path))
+      ).flatMap((part) => (part.path ? [part.path] : []))
     )
   ]
 }

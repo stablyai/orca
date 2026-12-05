@@ -99,9 +99,11 @@ it("lists a picked teammate's items alone, and none for one with no items", asyn
   expect(await list(store, 'acct-d')).toMatchObject({ items: [], counts: {} })
 })
 
-it("counts only the owner's own Needs you for the badge, the same items the default list shows", async () => {
+it('counts old Needs you for each person and keeps snooze deadlines within their scope', async () => {
   const store = seeded()
-  const ask = (title: string, accounts: string[] | null): void => {
+  const now = 1_800_000_000_000
+  const day = 86_400_000
+  const ask = (title: string, accounts: string[] | null) => {
     const { uid } = store.add(
       {
         ownerBotId: 'bot-1',
@@ -112,16 +114,44 @@ it("counts only the owner's own Needs you for the badge, the same items the defa
         status: 'working',
         links: []
       },
-      AGENT
+      AGENT,
+      now - 7 * day
     )
-    store.set(uid, { status: 'needs_you', comment: 'Which one?' }, AGENT)
+    const { eventId } = store.set(
+      uid,
+      { status: 'needs_you', comment: 'Which one?' },
+      AGENT,
+      now - 6 * day
+    )
+    return { uid, othersLastEventId: eventId! }
   }
-  ask('Mine to answer', null)
-  ask('Alice to answer', ['acct-a'])
-  const badge = store.needsYou(botItemListScope(botItemsOfPeople(null)))
-  expect(badge).toHaveLength(1)
-  expect((await list(store, null)).counts.needs_you).toBe(badge.length)
-  expect(store.needsYou(botItemListScope({ kind: 'everyone' }))).toHaveLength(2)
+  const mine = ask('Mine to answer', null)
+  const alice = ask('Alice to answer', ['acct-a'])
+  const snoozed = ask('Alice to answer later', ['acct-a'])
+  store.ownerSnooze({ items: [snoozed], until: now + day }, { kind: 'owner' }, now - day)
+  const owner = botItemListScope(botItemsOfPeople(null))
+  const teammate = botItemListScope(botItemsOfPeople(['acct-a']))
+  const ids = [BOT.id]
+  const badge = store.needsYou(ids, now, undefined, owner)
+  expect(badge).toEqual({
+    counts: { [BOT.id]: 1 },
+    othersLast: { [BOT.id]: mine.othersLastEventId },
+    at: now
+  })
+  expect((await list(store, null)).counts.needs_you).toBe(badge.counts[BOT.id])
+  expect(store.needsYou(ids, now, undefined, teammate)).toEqual({
+    counts: { [BOT.id]: 1 },
+    othersLast: { [BOT.id]: alice.othersLastEventId },
+    staleInMs: day,
+    at: now
+  })
+  expect(store.needsYou(ids, now, undefined, {}).counts).toEqual({ [BOT.id]: 2 })
+  expect(store.needsYou(ids, now, { [BOT.id]: 5 }, teammate)).toEqual({
+    counts: {},
+    othersLast: {},
+    staleInMs: day,
+    at: now
+  })
 })
 
 it("writes the owner's own panel actions as the owner, naming no teammate", () => {

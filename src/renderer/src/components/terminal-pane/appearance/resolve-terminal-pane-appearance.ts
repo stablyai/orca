@@ -1,8 +1,4 @@
-import {
-  DEFAULT_TERMINAL_DIVIDER_DARK,
-  normalizeColor,
-  resolveEffectiveTerminalAppearance
-} from '@/lib/terminal/appearance/terminal-theme'
+import { resolveEffectiveTerminalAppearance } from '@/lib/terminal/appearance/terminal-theme'
 import {
   isTerminalBackgroundLight,
   resolveOpaqueTerminalBackground
@@ -45,13 +41,7 @@ export function resolveTerminalPaneAppearance({
   const terminalContainerStyle: CSSProperties = {
     display: terminalContentVisible ? 'flex' : 'none',
     overflow: 'hidden',
-    ...hiddenStartupStyle,
-    ['--orca-terminal-divider-color' as string]:
-      effectiveAppearance?.dividerColor ?? DEFAULT_TERMINAL_DIVIDER_DARK,
-    ['--orca-terminal-divider-color-strong' as string]: normalizeColor(
-      effectiveAppearance?.dividerColor,
-      DEFAULT_TERMINAL_DIVIDER_DARK
-    )
+    ...hiddenStartupStyle
   }
   return {
     effectiveAppearance,

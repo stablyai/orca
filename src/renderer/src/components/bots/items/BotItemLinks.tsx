@@ -37,7 +37,6 @@ import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
-import { BotItemLinksInBackgroundContext } from './bot-item-links-background'
 import {
   BOT_ITEM_LINK_ROWS,
   botItemLinkPage,
@@ -151,10 +150,9 @@ export function useLinearTitle(identifier: string | null): string | null {
  *  workspace card's link falls through to its anchor. */
 export function useOpenWeb(): (url: string, event: MouseEvent<HTMLElement>) => void {
   const onLinkClick = useNativeChatLinkClick()
-  const background = useContext(BotItemLinksInBackgroundContext)
   return (url, event) => {
     if (!onLinkClick) {
-      openAppHttpLink(url, { event, ...(background ? { background } : {}) })
+      openAppHttpLink(url, { event })
       return
     }
     onLinkClick(event, url)
