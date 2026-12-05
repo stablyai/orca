@@ -193,7 +193,7 @@ export function journalSqlReads(
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
     visitItems: async (filter, visit) => {
-      const { signal, kinds, running, turnItemId, agentId, outputs } = filter
+      const { signal, kinds, running, agentId, outputs } = filter
       for (let afterOrdinal = -1; ;) {
         const page = await read(
           {
@@ -202,7 +202,6 @@ export function journalSqlReads(
             afterOrdinal,
             limit: VISIT_PAGE,
             ...(running ? { running: true } : {}),
-            ...(turnItemId !== undefined ? { turnItemId } : {}),
             ...(agentId !== undefined ? { agentId } : {}),
             ...(outputs ? { outputs } : {})
           },

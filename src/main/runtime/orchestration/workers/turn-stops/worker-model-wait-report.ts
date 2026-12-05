@@ -36,34 +36,6 @@ export const WORKER_QUIET_TOOL_WAIT_MS = 15 * 60_000
 
 const LAST_SEEN_MAX_CHARS = 300
 
-export function canReportWorkerModelWait(
-  db: OrchestrationDb,
-  target: WorkerTurnStopDispatch
-): boolean {
-  return workerModelWaitEligibility(db, target) === true
-}
-
-function workerModelWaitEligibility(
-  db: OrchestrationDb,
-  target: WorkerTurnStopDispatch,
-  quietTool?: { paused: boolean }
-): boolean | 'stopping' {
-  const dispatchId = workerTurnStopDispatchId(target)
-  if (quietTool && db.isWorkerStopRequested(dispatchId)) {
-    return 'stopping'
-  }
-  if (quietTool?.paused) {
-    return false
-  }
-  const presence = readWorkerPresence(db, dispatchId)?.presence
-  // At rest or gone, the worker's own report says what happened.
-  return (
-    (presence === undefined || presence === 'working') &&
-    (quietTool !== undefined || !db.isWorkerStopRequested(dispatchId)) &&
-    (target.kind !== 'local' || isOpen(db, dispatchId))
-  )
-}
-
 /** Ensures the coordinator was told once per stretch. */
 export function reportWorkerModelWait(
   db: OrchestrationDb,
@@ -73,13 +45,21 @@ export function reportWorkerModelWait(
   quietToolPaused = false
 ): boolean | 'stopping' {
   const dispatchId = workerTurnStopDispatchId(target)
-  const eligible = workerModelWaitEligibility(
-    db,
-    target,
-    notice.kind === 'tool-quiet' ? { paused: quietToolPaused } : undefined
-  )
-  if (eligible !== true) {
-    return eligible
+  const quietTool = notice.kind === 'tool-quiet'
+  if (quietTool && db.isWorkerStopRequested(dispatchId)) {
+    return 'stopping'
+  }
+  if (quietTool && quietToolPaused) {
+    return false
+  }
+  const presence = readWorkerPresence(db, dispatchId)?.presence
+  // At rest or gone, the worker's own report says what happened.
+  if (
+    (presence !== undefined && presence !== 'working') ||
+    (!quietTool && db.isWorkerStopRequested(dispatchId)) ||
+    (target.kind === 'local' && !isOpen(db, dispatchId))
+  ) {
+    return false
   }
   const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
   const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)

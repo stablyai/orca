@@ -149,7 +149,15 @@ it('keeps a Codex wait quiet while the helper it names is producing output', asy
       turnScope: { kind: 'turn', turnItemId: 'child-turn' }
     }
   )
-  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  worker.write(
+    'unrelated-output',
+    { kind: 'message', role: 'assistant', blocks: [] },
+    {
+      agentId: 'unrelated-helper'
+    }
+  )
+  await vi.advanceTimersByTimeAsync(5 * MINUTE - 1)
   expect(worker.mail()).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
   expect(worker.mail()[0]?.body).toContain('no tool output from wait_agent')
@@ -277,15 +285,15 @@ it('reports a quiet root tool once until streamed output starts a fresh stretch'
   expect(worker.mail()[0]?.body).toContain('for 15 min. It is still running; nothing was stopped.')
   expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
 
-  worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
-  worker.write('other-tool', toolCall('running'))
-  worker.write('other-tool', { ...toolCall('running'), output })
   await vi.advanceTimersByTimeAsync(20 * MINUTE)
   expect(worker.mail()).toHaveLength(1)
 
-  worker.write('other-tool', toolCall('completed'))
-  worker.write('tool', toolCall('running'))
-  await vi.advanceTimersByTimeAsync(15 * MINUTE)
+  worker.write('other-tool', toolCall('running'))
+  await vi.advanceTimersByTimeAsync(14 * MINUTE)
+  worker.write('other-tool', { ...toolCall('running'), output })
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  expect(worker.mail()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1)
   expect(worker.mail()).toHaveLength(2)
 })
 
@@ -383,7 +391,7 @@ it('starts a fresh watchdog after a reported tool’s journal is replaced', asyn
 })
 
 it.each([false, true])(
-  'tracks a persisted Codex MCP call when the watch attaches after its start (seed fault: %s)',
+  'tracks a running Codex MCP call and waits for a fresh turn after a seed fault (%s)',
   async (seedFault) => {
     const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
     onTestFinished(async () => {
@@ -418,12 +426,21 @@ it.each([false, true])(
     await vi.advanceTimersByTimeAsync(10 * MINUTE)
     expect(worker.mail()).toHaveLength(0)
     if (seedFault) {
-      await running.mock.results[1]?.value
-      await visit.mock.results[1]?.value
       await vi.advanceTimersByTimeAsync(10 * MINUTE)
       expect(worker.mail()).toHaveLength(0)
+      expect(visit).toHaveBeenCalledTimes(1)
+      const nextTurn = await session.journal.appendItem(
+        { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-2', ordinal: 0 },
+        { kind: 'turn', turnId: 'turn-2', state: 'running' },
+        { fence, ownerFence: fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await session.journal.appendItem(
+        { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'turn-2', ordinal: 1 },
+        { ...toolCall('running'), name: 'mcp__index__search', callId: 'call-2' },
+        { fence, ownerFence: fence, turnScope: { kind: 'turn', turnItemId: nextTurn.itemId } }
+      )
     }
-    await vi.advanceTimersByTimeAsync(5 * MINUTE - 1)
+    await vi.advanceTimersByTimeAsync((seedFault ? 15 : 5) * MINUTE - 1)
     expect(worker.mail()).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(1)
     expect(worker.mail()[0]?.body).toContain('no tool output from mcp__index__search')

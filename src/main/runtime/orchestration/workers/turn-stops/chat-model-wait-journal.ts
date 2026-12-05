@@ -1,17 +1,12 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isRunningAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-sql-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-
-// A stalled reader cannot retain an unbounded log of mutations.
-const MAX_SEED_INVALIDATIONS = 256
 
 type JournalSeed = {
   abort: AbortController
   changed: Set<string>
-  sawTurnStart: boolean
-  retry: () => void
 }
 
 export type ChatModelWaitJournal = {
@@ -22,7 +17,7 @@ export type ChatModelWaitJournal = {
       items: readonly AgentJournalRenderItem[] | null,
       removedIds?: readonly string[]
     ) => void,
-    onSeed: (state: 'ready' | 'ended' | (() => void)) => void
+    onSeed: (state: 'ready' | 'ended') => void
   ) => () => void
 }
 
@@ -31,18 +26,8 @@ export const hostJournal: ChatModelWaitJournal = {
     const warn = (error: unknown) =>
       console.warn('[orchestration] chat model-wait watch failed', sessionId, error)
     let seed: JournalSeed | undefined
-    const defer = (current: JournalSeed) => {
-      current.abort.abort()
-      seed = undefined
-      onSeed(current.retry)
-    }
     const start = async (journal: SqlAgentSessionJournal): Promise<void> => {
-      const current: JournalSeed = {
-        abort: new AbortController(),
-        changed: new Set(),
-        sawTurnStart: false,
-        retry: () => void start(journal)
-      }
+      const current: JournalSeed = { abort: new AbortController(), changed: new Set() }
       seed = current
       const { signal } = current.abort
       try {
@@ -50,15 +35,18 @@ export const hostJournal: ChatModelWaitJournal = {
         if (signal.aborted) {
           return
         }
-        if (running) {
-          const turnItemId = running.item.itemId
-          if (!current.sawTurnStart && !current.changed.has(turnItemId)) {
-            onItems([running.item])
-          }
+        if (running && !current.changed.has(running.item.itemId)) {
+          onItems([running.item])
           await journal.reads.visitItems(
-            { kinds: ['tool-call'], running: true, turnItemId, outputs: 'preview', signal },
+            { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
             (id, _sequence, _body, _attribution, item) => {
-              if (!signal.aborted && !current.changed.has(id)) {
+              if (
+                !signal.aborted &&
+                !current.changed.has(id) &&
+                isRootAgentJournalItem(item) &&
+                item.turnScope?.kind === 'turn' &&
+                item.turnScope.turnItemId === running.item.itemId
+              ) {
                 onItems([item])
               }
             }
@@ -70,7 +58,6 @@ export const hostJournal: ChatModelWaitJournal = {
       } catch (error) {
         if (!signal.aborted) {
           warn(error)
-          defer(current)
         }
       } finally {
         if (seed === current) {
@@ -96,25 +83,36 @@ export const hostJournal: ChatModelWaitJournal = {
           }
         } else if (commit?.publication) {
           const { items, removedItemIds } = commit.publication
-          const current = seed
-          if (current) {
-            current.sawTurnStart ||= items.some(
-              (item) =>
-                isRootAgentJournalItem(item) && readAgentJournalTurn(item.body)?.state === 'running'
-            )
-            const invalidate = (id: string): boolean => {
-              current.changed.add(id)
-              return current.changed.size >= MAX_SEED_INVALIDATIONS
+          const newTurn = items.some(
+            (item) =>
+              item.revision === 1 &&
+              isRootAgentJournalItem(item) &&
+              isRunningAgentJournalTurn(item.body)
+          )
+          if (newTurn) {
+            seed?.abort.abort()
+            seed = undefined
+          } else if (seed) {
+            for (const item of items) {
+              if (
+                item.revision > 1 &&
+                isRootAgentJournalItem(item) &&
+                (item.body.kind === 'tool-call' ||
+                  item.body.kind === 'turn' ||
+                  item.body.kind === 'status')
+              ) {
+                seed.changed.add(item.itemId)
+              }
             }
-            if (
-              items.some(({ itemId, revision }) => revision > 1 && invalidate(itemId)) ||
-              removedItemIds?.some(invalidate)
-            ) {
-              defer(current)
+            for (const id of removedItemIds ?? []) {
+              seed.changed.add(id)
             }
           }
           if (items.length || removedItemIds?.length) {
             onItems(items, removedItemIds)
+          }
+          if (newTurn) {
+            onSeed('ready')
           }
         }
       },
