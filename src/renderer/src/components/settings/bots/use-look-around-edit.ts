@@ -53,13 +53,27 @@ export function useLookAroundEdit(
   // the host to check a revision when it applies the write.
   const save = useCallback(
     (next: LookAroundPatch, intent: LookEditIntent, state: LookEditState): void => {
+      // A refused save forgets the zone it carried, unless a newer choice replaced it meanwhile, so a
+      // later schedule edit never sends a zone the host turned down.
+      const pick = next.timezone !== undefined ? pickedZone.current : null
+      const refused = (): void => {
+        if (pick && pickedZone.current === pick) {
+          pickedZone.current = null
+        }
+      }
       const commit = (current: LookEditState = state): void => {
         const kept = currentLookEdit(current, intent, next)
         if (Object.values(kept).every((value) => value === undefined)) {
           return
         }
         const schedule = kept.every !== undefined || kept.times !== undefined
-        void update({ lookAround: schedule ? { ...kept, editorTimeZone: viewerTimeZone() } : kept })
+        void update({
+          lookAround: schedule ? { ...kept, editorTimeZone: viewerTimeZone() } : kept
+        }).then((saved) => {
+          if (saved === null) {
+            refused()
+          }
+        })
       }
       const custom =
         next.times !== undefined || next.every === 'custom' || next.timezone !== undefined
@@ -67,7 +81,14 @@ export function useLookAroundEdit(
         commit()
         return
       }
-      void withLookEditPreflight(state, () => lookAroundHostTakesCustom(bot), commit)
+      const check = async (): Promise<boolean> => {
+        const ok = await lookAroundHostTakesCustom(bot)
+        if (!ok) {
+          refused()
+        }
+        return ok
+      }
+      void withLookEditPreflight(state, check, commit)
     },
     [bot, update]
   )

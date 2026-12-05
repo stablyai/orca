@@ -171,11 +171,16 @@ it('releases a newer unzoned preset after the independent pending zone commits',
 
 /** An unzoned bot on a host whose clock differs from the viewer's, so a schedule edit asks for a zone;
  *  `saveElsewhere` lands a save from another device, as reopening Settings re-reads it. */
-function askingEditor() {
+function askingEditor(refuse: (call: number) => Promise<boolean> = async () => false) {
   let saved: BotLookAround = { ...base.lookAround!, every: 'every-4h', timezone: undefined }
+  let calls = 0
+  // Resolves the saved bot, or null when the host refuses (as updateBotReporting does).
   const update = vi.fn(async ({ lookAround }: BotUpdateParams['updates']) => {
+    if (await refuse(++calls)) {
+      return null
+    }
     saved = patchLookAround(saved, lookAround ?? {}, 0, 'UTC')
-    return null
+    return { ...base, lookAround: saved }
   })
   const view = renderHook(
     ({ lookAround }) =>
@@ -219,4 +224,45 @@ it('saves only the zone chosen after Not now, not the dismissed schedule edit', 
   await act(async () => e.view.result.current.answerZone('Asia/Tokyo'))
 
   expect(e.saved()).toMatchObject({ every: 'every-4h', timezone: 'Asia/Tokyo' })
+})
+
+it('never carries a refused zone choice into a later schedule edit', async () => {
+  const e = askingEditor(async (call) => call === 1)
+  await act(async () => e.view.result.current.change({ timezone: 'Asia/Tokyo' }))
+  expect(e.update).toHaveBeenCalledTimes(1)
+
+  await act(async () => e.view.result.current.change({ every: 'mornings' }))
+
+  // Not saved with the refused zone: the edit asks for one again.
+  expect(e.update).toHaveBeenCalledTimes(1)
+  expect(e.view.result.current.asking).toBe(true)
+})
+
+it('keeps a newer zone choice when an older one is refused', async () => {
+  const first = deferred()
+  const e = askingEditor((call) => (call === 1 ? first.promise : Promise.resolve(false)))
+  await act(async () => e.view.result.current.change({ timezone: 'Asia/Tokyo' }))
+  await act(async () => e.view.result.current.change({ timezone: 'Europe/Paris' }))
+  await act(async () => first.resolve(true))
+
+  await act(async () => e.view.result.current.change({ every: 'mornings' }))
+
+  expect(e.update).toHaveBeenLastCalledWith({
+    lookAround: {
+      every: 'mornings',
+      timezone: 'Europe/Paris',
+      editorTimeZone: 'America/Los_Angeles'
+    }
+  })
+})
+
+it('never carries a zone choice the host could not take into a later schedule edit', async () => {
+  probe.mockResolvedValueOnce(false)
+  const e = askingEditor()
+  await act(async () => e.view.result.current.change({ timezone: 'Asia/Tokyo' }))
+
+  await act(async () => e.view.result.current.change({ every: 'mornings' }))
+
+  expect(e.update).not.toHaveBeenCalled()
+  expect(e.view.result.current.asking).toBe(true)
 })
