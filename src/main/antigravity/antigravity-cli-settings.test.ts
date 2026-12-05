@@ -206,6 +206,7 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
         instructions: async () => null,
         toolServers: async () => SessionMcpTools.none,
         linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
         linkedSkillsRefused: () => {},
         commandSettings: () => ({}),
         readOnly: null,
