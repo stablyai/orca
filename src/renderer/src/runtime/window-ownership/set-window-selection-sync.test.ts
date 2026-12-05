@@ -180,4 +180,49 @@ describe('installSetWindowSelectionSync (bot window R5 listing guard)', () => {
     const releaseCalls = runtimeCall.mock.calls.filter(([req]) => req.method === 'window.release')
     expect(releaseCalls).toHaveLength(0)
   })
+
+  function releaseCount(runtimeCall: ReturnType<typeof installBotWindowEnv>['runtimeCall']) {
+    return runtimeCall.mock.calls.filter(([req]) => req.method === 'window.release').length
+  }
+
+  function listRemoteHost(state: 'live' | 'offline'): void {
+    setBotHostListing({
+      hosts: [
+        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
+        { hostId: REMOTE_HOST, state }
+      ],
+      updateNeeded: []
+    })
+  }
+
+  it('releases once when the paired bot is deleted while its window is open', () => {
+    const { runtimeCall } = installBotWindowEnv()
+    installSetWindowSelectionSync(unsubs)
+    listRemoteHost('live')
+    publishBots([makeRemoteBot()], EMPTY_LIST_ANSWER, REMOTE_HOST)
+    expect(releaseCount(runtimeCall)).toBe(0)
+
+    publishBots([], EMPTY_LIST_ANSWER, REMOTE_HOST)
+    expect(releaseCount(runtimeCall)).toBe(1)
+
+    // Later notices for the same missing bot never release again.
+    publishBots([], { ...EMPTY_LIST_ANSWER, threadReplies: true }, REMOTE_HOST)
+    expect(releaseCount(runtimeCall)).toBe(1)
+  })
+
+  it('keeps the window while the host is offline and through its return, until a read omits the bot', () => {
+    const { runtimeCall } = installBotWindowEnv()
+    installSetWindowSelectionSync(unsubs)
+    listRemoteHost('live')
+    publishBots([makeRemoteBot()], EMPTY_LIST_ANSWER, REMOTE_HOST)
+
+    listRemoteHost('offline')
+    expect(releaseCount(runtimeCall)).toBe(0)
+    // Back online, the last read still lists the bot until the new read lands.
+    listRemoteHost('live')
+    expect(releaseCount(runtimeCall)).toBe(0)
+
+    publishBots([], EMPTY_LIST_ANSWER, REMOTE_HOST)
+    expect(releaseCount(runtimeCall)).toBe(1)
+  })
 })
