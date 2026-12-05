@@ -24,6 +24,8 @@ export type OpenHttpLinkOptions = {
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
   modifierHeld?: boolean
+  /** An Orca browser tab opens without selecting its workspace or taking focus, whatever the setting says. */
+  background?: boolean
   sourceOwner?: HttpLinkSourceOwner
   linkContext?: BrowserLinkOpenContext
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
@@ -172,6 +174,8 @@ export type RoutedHttpLinkOptions = {
   modifierHeld?: boolean
   forceDestination?: HttpLinkDestination
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
+  /** See OpenHttpLinkOptions.background. */
+  background?: boolean
 }
 
 export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): void {
@@ -188,27 +192,27 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }
+  const shared: OpenHttpLinkOptions = {
+    ...(linkContext ? { linkContext } : {}),
+    allowRemoteInApp: true,
+    worktreeId: deps.worktreeId,
+    sourceOwner,
+    ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {}),
+    ...(deps.background ? { background: true } : {})
+  }
   if (deps.forceDestination) {
     openHttpLink(url, {
-      ...(linkContext ? { linkContext } : {}),
-      allowRemoteInApp: true,
-      worktreeId: deps.worktreeId,
+      ...shared,
       forceInApp: deps.forceDestination === 'orca',
-      forceSystemBrowser: deps.forceDestination === 'system',
-      sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+      forceSystemBrowser: deps.forceDestination === 'system'
     })
     return
   }
   if (deps.modifierHeld) {
     // Explicit modifier routing skips the one-time preference prompt; openHttpLink resolves its destination.
     openHttpLink(url, {
-      ...(linkContext ? { linkContext } : {}),
-      allowRemoteInApp: true,
-      worktreeId: deps.worktreeId,
-      modifierHeld: true,
-      sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+      ...shared,
+      modifierHeld: true
     })
     return
   }
@@ -217,13 +221,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   const preferenceDecision =
     sourceOwner.kind === 'local' ? deps.requestOpenLinksInAppPreference?.(url) : null
   if (preferenceDecision === null || preferenceDecision === undefined) {
-    openHttpLink(url, {
-      ...(linkContext ? { linkContext } : {}),
-      allowRemoteInApp: true,
-      worktreeId: deps.worktreeId,
-      sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
-    })
+    openHttpLink(url, shared)
     return
   }
 
@@ -231,22 +229,14 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   void Promise.resolve(preferenceDecision)
     .then((openInOrca) => {
       openHttpLink(url, {
-        ...(linkContext ? { linkContext } : {}),
-        allowRemoteInApp: true,
-        worktreeId: deps.worktreeId,
-        forceSystemBrowser: !openInOrca,
-        sourceOwner,
-        ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+        ...shared,
+        forceSystemBrowser: !openInOrca
       })
     })
     .catch(() => {
       openHttpLink(url, {
-        ...(linkContext ? { linkContext } : {}),
-        allowRemoteInApp: true,
-        worktreeId: deps.worktreeId,
-        forceSystemBrowser: true,
-        sourceOwner,
-        ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+        ...shared,
+        forceSystemBrowser: true
       })
     })
 }

@@ -137,18 +137,20 @@ export class ProviderRelayChannel {
     /** The agent's tool grants, for a daemon start whose front its tools were given. */
     toolGrants?: ToolRelayFrontKept
   ): Promise<ProviderRelaySpawnResult> {
-    return this.client.request(
-      'relaySpawn',
-      {
-        spec,
-        chatKey,
-        agent,
-        policy,
-        ...(keep ? { keep } : {}),
-        ...(toolGrants ? { toolGrants } : {})
-      },
-      RELAY_SPAWN_TIMEOUT_MS
-    )
+    return spec.spawnFence && spec.spawnFence.instance !== this.daemonInstance
+      ? Promise.resolve({ refused: 'unavailable' })
+      : this.client.request(
+          'relaySpawn',
+          {
+            spec,
+            chatKey,
+            agent,
+            policy,
+            ...(keep ? { keep } : {}),
+            ...(toolGrants ? { toolGrants } : {})
+          },
+          RELAY_SPAWN_TIMEOUT_MS
+        )
   }
 
   attach(
@@ -339,10 +341,7 @@ export function providerRelayChannelBound(client: DaemonClient): boolean {
 }
 
 export function providerRelayChannel(client: DaemonClient): ProviderRelayChannel {
-  let channel = channels.get(client)
-  if (!channel) {
-    channel = new ProviderRelayChannel(client)
-    channels.set(client, channel)
-  }
+  const channel = channels.get(client) ?? new ProviderRelayChannel(client)
+  channels.set(client, channel)
   return channel
 }

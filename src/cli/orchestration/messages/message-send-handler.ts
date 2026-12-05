@@ -3,10 +3,7 @@ import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
 import { formatWorkerStart } from '../workers/worker-output'
-import {
-  WORKER_FOLLOW_UP_VIEW,
-  type WorkerFollowUpReceipt
-} from '../workers/worker-start-agent-view'
+import { WORKER_FOLLOW_UP_VIEW } from '../workers/worker-start-agent-view'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
 import {
   getOptionalStringFlag,
@@ -16,7 +13,12 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { WORKER_DONE_BLANK_BODY_ERROR } from '../../../shared/rpc-contract/orchestration/orchestration-params'
+import {
+  INTERRUPT_UNAVAILABLE,
+  sendInterruptArgumentError,
+  WORKER_DONE_BLANK_BODY_ERROR,
+  type SendInterruptStatus
+} from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -28,64 +30,16 @@ import {
 } from '../identity/terminal-identity'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
+import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
-import { buildSendCallOptions, resolveSendInterruptFlag } from './send-interrupt-options'
+import {
+  buildSendCallOptions,
+  formatSendAgentReceipt,
+  resolveSendInterruptFlag,
+  type OrchestrationSendResult
+} from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
-
-type LifecycleSendResult =
-  | {
-      action: 'completed' | 'failed'
-      authority?: 'run_home' | 'worker_server_legacy'
-      autoReleaseAt?: string
-    }
-  | { action: 'settled'; outcome: 'succeeded' | 'failed'; duplicate?: boolean }
-  | { action: 'rejected'; code: string; reason: string }
-
-type SendRecipientWarning = {
-  code: string
-  recipient: string
-  message: string
-}
-
-type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
-
-type OrchestrationSendResult = { next?: string } & (
-  | {
-      message: { id: string; run_id?: string }
-      lifecycle?: LifecycleSendResult
-      forQuestion?: SendForQuestionReceipt
-      warnings?: SendRecipientWarning[]
-    }
-  | {
-      messages: { id: string }[]
-      recipients: number
-      warnings?: SendRecipientWarning[]
-    }
-  | (WorkerFollowUpReceipt & { warnings?: SendRecipientWarning[] })
-  | {
-      relay: {
-        messageId: string
-        sequence: number
-        dispatchId: string
-        destination?: 'run_home' | 'worker'
-        accepted: true
-      }
-      lifecycle?: LifecycleSendResult
-      forQuestion?: SendForQuestionReceipt
-      warnings?: SendRecipientWarning[]
-    }
-  | { recorded: { item: number; bot: string }; warnings?: SendRecipientWarning[] }
-  | {
-      recorded: {
-        taskId: string
-        dispatchId: string
-        progressNote: string
-        progressUpdatedAt?: string
-      }
-      warnings?: SendRecipientWarning[]
-    }
-)
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
   return `${type} messages belong to one exact Dispatch and cannot target a group address.`
@@ -172,6 +126,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       ...(interrupt ? { interrupt: true } : {}),
       devMode: isDevCliInvocation()
     }
+    if (interrupt) {
+      const error = sendInterruptArgumentError(sendParams)
+      if (error) {
+        throw new RuntimeClientError('invalid_argument', error)
+      }
+    }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
     const sendOptions = buildSendCallOptions(
       dispatchCapability,
@@ -179,7 +139,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       interruptRuntimeId,
       sendParams
     )
-    const result = await callOrchestrationMutation<OrchestrationSendResult>(
+    const response = await callOrchestrationMutation<OrchestrationSendResult>(
       client,
       flags,
       'orchestration.send',
@@ -192,6 +152,10 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       // 120 s. After a timeout, a possibly delivered report gets exactly one replay, never a fresh send.
       type === 'worker_done' ? WORKER_DONE_RETRY_MS : 0
     )
+    const result: typeof response =
+      interrupt && !response.result.interrupt
+        ? { ...response, result: { ...response.result, interrupt: INTERRUPT_UNAVAILABLE } }
+        : response
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)
@@ -199,9 +163,19 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (!flags.has('full')) {
       if ('delivery' in result.result) {
         const followUp = withResolvedNextCommands(result.result)
-        printOrchestrationResult({ ...result, result: followUp }, json, WORKER_FOLLOW_UP_VIEW)
+        printOrchestrationResult({ ...result, result: followUp }, json, {
+          ...WORKER_FOLLOW_UP_VIEW,
+          fields: (value) => ({
+            ...WORKER_FOLLOW_UP_VIEW.fields(value),
+            interrupt: value.interrupt
+          }),
+          text: formatSendAgentReceipt
+        })
       } else {
-        printOrchestrationResult({ ...result, result: result.result }, json, { fields: sendFields })
+        printOrchestrationResult({ ...result, result: result.result }, json, {
+          fields: sendFields,
+          text: formatSendAgentReceipt
+        })
       }
       return
     }
@@ -220,7 +194,10 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           [
             line,
             ...(unlinked ? [`Question not linked: ${unlinked}`] : []),
-            ...warnings.map((warning) => `Warning: ${warning.message}`)
+            ...warnings.map((warning) => `Warning: ${warning.message}`),
+            ...(value.interrupt
+              ? [`interrupt: ${escapeTerminalControlCharacters(value.interrupt, true)}`]
+              : [])
           ].join('\n'),
           value
         )
@@ -273,6 +250,7 @@ type SendFields = {
   autoReleaseAt?: string
   questionNotLinked?: string
   warnings?: string[]
+  interrupt?: SendInterruptStatus
   next?: string
 }
 
@@ -289,6 +267,7 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
     questionNotLinked: formatUnlinkedQuestion(value),
     warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,
+    interrupt: value.interrupt,
     next: value.next
   }
   if ('message' in value) {

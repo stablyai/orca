@@ -21,6 +21,7 @@ function renderSlider(props: Partial<Parameters<typeof NativeChatEffortSlider>[0
       onValueChange={onValueChange}
       ariaLabel="Effort"
       emptyReason="No effort levels"
+      labelSizers={[]}
       {...props}
     />
   )
@@ -159,7 +160,13 @@ it('lets only the pointer that started a drag end it', () => {
 
 it('drops a drag released while a keyed level is still being applied', () => {
   const onValueChange = vi.fn()
-  const props = { stops: STOPS, value: 'medium', onValueChange, ariaLabel: 'Effort' }
+  const props = {
+    stops: STOPS,
+    value: 'medium',
+    onValueChange,
+    ariaLabel: 'Effort',
+    labelSizers: []
+  }
   const { rerender } = render(<NativeChatEffortSlider {...props} />)
   const slider = screen.getByRole('slider', { name: 'Effort' })
   vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
@@ -186,7 +193,13 @@ it('announces a level by its full name while showing the compact one', () => {
 
 it('commits the level a held drag showed, and nothing once the slider is disabled', () => {
   const onValueChange = vi.fn()
-  const props = { stops: STOPS, value: 'medium', onValueChange, ariaLabel: 'Effort' }
+  const props = {
+    stops: STOPS,
+    value: 'medium',
+    onValueChange,
+    ariaLabel: 'Effort',
+    labelSizers: []
+  }
   const { rerender } = render(<NativeChatEffortSlider {...props} />)
   const slider = screen.getByRole('slider', { name: 'Effort' })
   vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
@@ -209,7 +222,13 @@ it('commits the level a held drag showed, and nothing once the slider is disable
 
 it('snaps a moved drag’s thumb to the held stop when the stops change', () => {
   const onValueChange = vi.fn()
-  const props = { stops: STOPS, value: 'medium', onValueChange, ariaLabel: 'Effort' }
+  const props = {
+    stops: STOPS,
+    value: 'medium',
+    onValueChange,
+    ariaLabel: 'Effort',
+    labelSizers: []
+  }
   const { rerender } = render(<NativeChatEffortSlider {...props} />)
   const slider = screen.getByRole('slider', { name: 'Effort' })
   vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))

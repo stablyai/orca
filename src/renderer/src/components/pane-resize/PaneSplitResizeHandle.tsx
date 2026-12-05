@@ -62,6 +62,7 @@ export function ResizeHandle({
   direction,
   thin = false,
   avoidTabRows = false,
+  secondPaneMinWidth,
   layoutKey,
   onResizeStart,
   onResizeEnd,
@@ -72,6 +73,7 @@ export function ResizeHandle({
   thin?: boolean
   /** Vertical thin seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
   avoidTabRows?: boolean
+  secondPaneMinWidth?: number
   /** Changes when the layout beside the seam changes, so tab rows are found again. */
   layoutKey?: unknown
   onResizeStart: () => void
@@ -116,30 +118,36 @@ export function ResizeHandle({
       const handleRect = handle.getBoundingClientRect()
       const handleSize = isHorizontal ? handleRect.width : handleRect.height
       const startPos = isHorizontal ? event.clientX : event.clientY
+      const startAvailablePx = (isHorizontal ? startRect.width : startRect.height) - handleSize
       const startRatio =
-        readSplitRatio(firstPane, secondPane) ??
+        (secondPaneMinWidth === undefined ? readSplitRatio(firstPane, secondPane) : null) ??
         measureSplitRatio(firstPane, secondPane, isHorizontal)
       let draggedRatio: number | null = null
 
       const followPointer = (pointerEvent: PointerEvent): void => {
         // Why: read the container each event so a mid-drag move or resize (sidebar, window, dock) keeps the seam under the pointer.
         const rect = container.getBoundingClientRect()
+        const availablePx = (isHorizontal ? rect.width : rect.height) - handleSize
         const clamped = getDraggedSplitRatio({
           startRatio,
           startPos,
           pos: isHorizontal ? pointerEvent.clientX : pointerEvent.clientY,
           startContainerPos: isHorizontal ? startRect.left : startRect.top,
           containerPos: isHorizontal ? rect.left : rect.top,
-          startAvailablePx: (isHorizontal ? startRect.width : startRect.height) - handleSize,
-          availablePx: (isHorizontal ? rect.width : rect.height) - handleSize
+          startAvailablePx,
+          availablePx
         })
         if (clamped === null) {
           return
         }
-        draggedRatio = clamped
+        const ratio =
+          secondPaneMinWidth === undefined
+            ? clamped
+            : Math.min(clamped, Math.max(0, 1 - secondPaneMinWidth / availablePx))
+        draggedRatio = ratio
         // Write pane styles during drag to avoid 60–120 global store updates per second; commit once on release.
-        firstPane.style.flex = `${clamped} 1 0%`
-        secondPane.style.flex = `${1 - clamped} 1 0%`
+        firstPane.style.flex = `${ratio} 1 0%`
+        secondPane.style.flex = `${1 - ratio} 1 0%`
       }
 
       const onPointerMove = (moveEvent: PointerEvent): void => {
@@ -234,7 +242,7 @@ export function ResizeHandle({
       window.addEventListener('pointerdown', onNextPointerDown, true)
       activeResizeCleanupRef.current = cleanup
     },
-    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd]
+    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
   )
 
   const tabRowSegments = useTabRowGrabSegments(

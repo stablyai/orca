@@ -41,14 +41,17 @@ export async function normalizeWorktreeSelectorForCaller(
   selector: string,
   cwd: string,
   client: RuntimeClient,
-  purpose: WorkspaceSelectionPurpose = 'worktree'
+  purpose: WorkspaceSelectionPurpose = 'worktree',
+  options?: { requireMatch?: boolean }
 ): Promise<string> {
   const normalized = await resolveCallerDistroPathSelector(
     normalizeWorktreeSelector(selector, cwd),
     cwd,
     client
   )
-  return purpose === 'parent' ? normalized : resolveFolderWorkspaceSelector(normalized, client)
+  return purpose === 'parent'
+    ? normalized
+    : resolveFolderWorkspaceSelector(normalized, client, options)
 }
 
 export async function resolveCurrentWorktreeSelector(
@@ -115,14 +118,21 @@ export async function getRequiredWorktreeSelector(
   flags: Map<string, string | boolean>,
   name: string,
   cwd: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  options?: { requireMatch?: boolean }
 ): Promise<string> {
   const value = getRequiredStringFlag(flags, name)
   if (value === 'active' || value === 'current') {
     assertLocalCwdWorktreeSelector(value, client)
     return await resolveCurrentWorktreeSelector(cwd, client, selectorPurpose(name))
   }
-  return await normalizeWorktreeSelectorForCaller(value, cwd, client, selectorPurpose(name))
+  return await normalizeWorktreeSelectorForCaller(
+    value,
+    cwd,
+    client,
+    selectorPurpose(name),
+    options
+  )
 }
 
 // Remote commands leave worktree unset to use server-side focus.

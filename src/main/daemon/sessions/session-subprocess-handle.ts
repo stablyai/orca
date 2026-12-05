@@ -51,6 +51,8 @@ export type SubprocessHandle = {
   /** POSIX slave path for reading line discipline; absent for ConPTY. */
   slavePath?: string
   write(data: string): void
+  /** Atomic foreground-PGID-fenced write for POSIX terminal query replies. */
+  fencedWrite?(expectedFgPgid: number, data: string): void
   /** True once writes can no longer reach the PTY while the child may still be running. */
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */
@@ -67,7 +69,7 @@ export type SubprocessHandle = {
   /** Settles once signals are sent; a rejection means the kernel refused them. */
   forceKill(idleGuard?: PosixIdlePtyGuard): void | Promise<void>
   /** Cover detached descendants via the PTY job; unavailable requires fallback and never proves death. */
-  terminateOwnedTree(): JobTerminationOutcome
+  terminateOwnedTree(): JobTerminationOutcome | Promise<JobTerminationOutcome>
   signal(sig: string): void
   onData(cb: (data: string) => void): void
   onExit(cb: (code: number, cause?: TerminalExitCause) => void): void
