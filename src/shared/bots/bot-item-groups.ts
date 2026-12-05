@@ -1,10 +1,10 @@
-// How a bot's Items tab groups its items: Needs you, In progress, Waiting, Planned, Snoozed, Stale and
-// Closed. Rows changed since the owner last opened the tab come first, then the latest change; Snoozed,
-// soonest back first.
+// Needs you leads by priority and ask age. Other groups keep unread-first, most recent order, or
+// soonest back first for Snoozed.
 import type { BotItemsStale } from '../bot-types'
 import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
+  BOT_ITEM_PRIORITIES,
   botItemActivityAt,
   isBotItemSnoozed,
   isBotItemStale,
@@ -160,11 +160,17 @@ export function groupBotsItems(
   }
   const unseen = (item: BotItem) => Number(unseenUids.has(item.uid))
   const activity = (item: BotItem) => botItemActivityAt(item, now)
+  const priority = (item: BotItem) => BOT_ITEM_PRIORITIES.indexOf(item.priority ?? 'normal')
+  // Ask event IDs are chronological on the host. Items without a question use their latest event.
+  const askEvent = (item: BotItem) =>
+    parseBotItemEventId(item.question?.eventId ?? item.lastEventId) ?? 0
   for (const [id, rows] of Object.entries(groups)) {
     rows.sort(
-      id === 'snoozed'
-        ? (a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0) || b.number - a.number
-        : (a, b) => unseen(b) - unseen(a) || activity(b) - activity(a) || b.number - a.number
+      id === 'needs_you'
+        ? (a, b) => priority(a) - priority(b) || askEvent(a) - askEvent(b) || a.number - b.number
+        : id === 'snoozed'
+          ? (a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0) || b.number - a.number
+          : (a, b) => unseen(b) - unseen(a) || activity(b) - activity(a) || b.number - a.number
     )
   }
   return groups
