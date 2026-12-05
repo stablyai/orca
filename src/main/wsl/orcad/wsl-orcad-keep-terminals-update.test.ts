@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
+import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
+import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
+import { planOrcadUpdateForIntent } from '../../managed-server/lifecycle/orcad-managed-update-decision'
+import { wslHostConnectOptions } from '../host-lifecycle/wsl-host-connect-request'
+import { wslOrcadDeployForce } from './wsl-orcad-update-admission'
+
+const record = { ...emptyOrcadActivationRecord(), active: 'v1' }
+
+function liveCensus(chatSessions: number | undefined): OrcadTerminalCensus {
+  return {
+    liveSessions: 3,
+    startedSinceActivation: 0,
+    daemonProtocolVersion: CURRENT_ORCAD_DAEMON_PROTOCOL.protocolVersion,
+    inProcessSessions: 0,
+    ...(chatSessions === undefined ? {} : { chatSessions })
+  }
+}
+
+function plan(census: OrcadTerminalCensus, force: ReturnType<typeof wslOrcadDeployForce>) {
+  return planOrcadUpdate({
+    record,
+    candidateVersion: 'v2',
+    census,
+    candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+    ...(force === undefined ? {} : { force })
+  })
+}
+
+// "Update now (terminals keep running)" is an Update that passes counted live terminals.
+const request = wslHostConnectOptions({
+  intent: 'update',
+  pastLiveTerminals: { incumbentVersion: 'v1' }
+})
+const keepTerminals = wslOrcadDeployForce(
+  request.intent === 'update' ? 'update' : 'connect',
+  request.pastLiveTerminals
+)
+
+describe('Update now (terminals keep running) on a WSL host', () => {
+  it('passes counted live terminals, which survive on their daemon', () => {
+    expect(keepTerminals).toBe('live-terminals')
+    expect(plan(liveCensus(0), keepTerminals)).toMatchObject({ action: 'proceed' })
+  })
+
+  it('holds while chats run, since the restart would end their turns', () => {
+    expect(plan(liveCensus(2), keepTerminals)).toMatchObject({
+      action: 'defer',
+      code: 'orcad_update_chats_running'
+    })
+    // So the row offers no keep-terminals button while chats run either.
+    expect(plan(liveCensus(2), undefined)).toMatchObject({ code: 'orcad_update_chats_running' })
+    expect(plan(liveCensus(0), undefined)).toMatchObject({
+      code: ORCAD_UPDATE_TERMINALS_RUNNING_CODE
+    })
+  })
+
+  it('keeps Update admission, so a newer Orca host still refuses it', () => {
+    // Even a request naming Force rides on Update once it passes live terminals.
+    const forced = wslHostConnectOptions({
+      intent: 'force',
+      pastLiveTerminals: { incumbentVersion: 'v1' }
+    })
+    expect(forced.intent).toBe('update')
+    const newerHost = { ...record, activeAppVersion: '2.0.0' }
+    expect(
+      planOrcadUpdateForIntent('update', {
+        record: newerHost,
+        candidateVersion: 'v2',
+        appVersion: '1.0.0',
+        failedBefore: false
+      })
+    ).toEqual({ action: 'skip', reason: 'host-newer' })
+  })
+
+  it('keeps the confirmed uncounted Update anyway and plain Force levels', () => {
+    const uncounted = wslHostConnectOptions({
+      pastLiveTerminals: { incumbentVersion: 'v1', uncounted: true }
+    }).pastLiveTerminals
+    expect(wslOrcadDeployForce('update', uncounted)).toBe(true)
+    expect(wslOrcadDeployForce('force', undefined)).toBe('live-terminals')
+    expect(wslOrcadDeployForce('update', undefined)).toBeUndefined()
+  })
+})

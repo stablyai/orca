@@ -52,6 +52,7 @@ export type OrcadUpdateDeferCode =
   | 'orcad_update_strands_live_terminals'
   | 'orcad_update_daemon_protocol_unverifiable'
   | 'orcad_update_ends_in_process_terminals'
+  | 'orcad_update_chats_running'
 
 /** Defer live-session mixed-build pairs unless the operator chooses force; force cannot authorize an unsupported daemon protocol. */
 export function planOrcadUpdate(input: {
@@ -171,6 +172,18 @@ export function planOrcadUpdate(input: {
           'daemon will be preserved across the restart, and the outgoing version directory ' +
           'stays pinned against GC.'
       ]
+    }
+  }
+  // A chat's provider runs inside orcad, so the restart ends its turn though terminals survive;
+  // passing live terminals never covers that. Only full force (which accepts losses) goes on.
+  const chats = input.census.chatSessions ?? 0
+  if (liveSessions > 0 && chats > 0 && input.force !== true) {
+    return {
+      action: 'defer',
+      code: 'orcad_update_chats_running',
+      reason:
+        `${chats} chat${chats === 1 ? ' runs' : 's run'} on this host, and restarting its server ` +
+        'would end their current turns. Update when they finish.'
     }
   }
   if (liveSessions > 0 && !input.force) {

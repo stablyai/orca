@@ -31,7 +31,8 @@ const WAITING_CODES: ReadonlySet<string> = new Set<
   'orcad_update_terminal_census_unavailable',
   'orcad_update_strands_live_terminals',
   'orcad_update_daemon_protocol_unverifiable',
-  'orcad_update_ends_in_process_terminals'
+  'orcad_update_ends_in_process_terminals',
+  'orcad_update_chats_running'
 ])
 
 /** Temporary deferrals retry on later connects; interrupted activations require recovery. */

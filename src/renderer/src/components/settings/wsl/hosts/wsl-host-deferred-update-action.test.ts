@@ -1,35 +1,53 @@
 import { describe, expect, it } from 'vitest'
-import type { WslHostDeferredUpdate } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { wslHostDeferredUpdateAction } from './wsl-host-deferred-update-action'
+import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  ORCAD_HOST_NEWER_DEFERRAL_CODE,
+  type WslHostDeferredUpdate
+} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import {
+  wslHostDeferredUpdateAction,
+  wslHostDeferredUpdateRequest
+} from './wsl-host-deferred-update-action'
 
-const deferred = (code: string, forceable = true): WslHostDeferredUpdate => ({
+const deferred = (
+  code: string,
+  extra: Partial<WslHostDeferredUpdate> = {}
+): WslHostDeferredUpdate => ({
   candidateVersion: '2.0.0',
   code,
   reason: 'deferred',
-  forceable
+  forceable: true,
+  incumbentVersion: '1.0.0',
+  ...extra
 })
 
-describe('wslHostDeferredUpdateAction', () => {
-  it('offers the forced update when only running terminals hold it back, as they survive it', () => {
-    expect(wslHostDeferredUpdateAction(deferred('orcad_update_terminals_running'))).toBe(
-      'update-keeping-terminals'
-    )
+describe('wslHostDeferredUpdateRequest', () => {
+  it('passes running terminals with an Update pinned to the deferred build, never Force', () => {
+    const live = deferred(ORCAD_UPDATE_TERMINALS_RUNNING_CODE)
+    expect(wslHostDeferredUpdateAction(live)).toBe('update-keeping-terminals')
+    expect(wslHostDeferredUpdateRequest(live)).toEqual({
+      intent: 'update',
+      pastLiveTerminals: { incumbentVersion: '1.0.0' }
+    })
   })
 
-  it('keeps plain Update for deferrals a forced update could end or strand terminals over', () => {
-    expect(wslHostDeferredUpdateAction(deferred('orcad_update_ends_in_process_terminals'))).toBe(
-      'update'
-    )
-    expect(wslHostDeferredUpdateAction(deferred('orcad_update_terminal_census_unavailable'))).toBe(
-      'update'
-    )
-    expect(wslHostDeferredUpdateAction(deferred('orcad_update_terminals_running', false))).toBe(
-      'update'
-    )
+  it('keeps plain Update for deferrals passing terminals could not cover', () => {
+    for (const other of [
+      deferred('orcad_update_chats_running'),
+      deferred('orcad_update_ends_in_process_terminals'),
+      deferred('orcad_update_terminal_census_unavailable'),
+      deferred(ORCAD_UPDATE_TERMINALS_RUNNING_CODE, { forceable: false }),
+      // An older main names no incumbent to pin to.
+      deferred(ORCAD_UPDATE_TERMINALS_RUNNING_CODE, {
+        incumbentVersion: undefined
+      })
+    ]) {
+      expect(wslHostDeferredUpdateRequest(other)).toEqual({ intent: 'update' })
+    }
   })
 
   it('offers no Update for a newer Orca host or no deferral', () => {
-    expect(wslHostDeferredUpdateAction(deferred('orcad_host_newer'))).toBeNull()
-    expect(wslHostDeferredUpdateAction(null)).toBeNull()
+    expect(wslHostDeferredUpdateRequest(deferred(ORCAD_HOST_NEWER_DEFERRAL_CODE))).toBeNull()
+    expect(wslHostDeferredUpdateRequest(null)).toBeNull()
   })
 })

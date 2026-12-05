@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Translate } from '@/i18n/use-translate'
-import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  ORCAD_HOST_NEWER_DEFERRAL_CODE,
+  ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+  type WslHostStatus
+} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { wslRuntimeUpdatesNotice } from './attention-update-notices'
 import { pendingWslRuntimeUpdateHostIds } from './wsl-runtime-update-hosts'
 
@@ -29,11 +34,11 @@ const state = (statuses: WslHostStatus[], files: 'present' | 'missing' = 'presen
 
 describe('pendingWslRuntimeUpdateHostIds', () => {
   const statuses = [
-    deferred('a', 'orcad_live_terminals'),
-    deferred('b', 'orcad_host_newer'),
-    deferred('c', 'orcad_not_started_as_wsl_host'),
+    deferred('a', ORCAD_UPDATE_TERMINALS_RUNNING_CODE),
+    deferred('b', ORCAD_HOST_NEWER_DEFERRAL_CODE),
+    deferred('c', ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE),
     { environmentId: 'd', distro: 'd', state: 'ready', detail: null, deferredUpdate: null },
-    deferred('ssh', 'orcad_live_terminals')
+    deferred('ssh', ORCAD_UPDATE_TERMINALS_RUNNING_CODE)
   ] satisfies WslHostStatus[]
 
   it('counts only WSL hosts whose deferral Update can apply', () => {
