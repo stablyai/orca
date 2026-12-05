@@ -9,7 +9,8 @@ import type {
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
-  isOrcadUncountedTerminalsDeferral
+  isOrcadUncountedTerminalsDeferral,
+  isOrcadUpdateChatsDeferral
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/host-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -149,12 +150,13 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
           ? `Already on ${result.activeVersion}.`
           : `Updated ${result.environment.name} to ${result.activeVersion}.`,
       (result) =>
-        !endInProcessTerminals &&
-        result.outcome === 'deferred' &&
-        result.forceable === true &&
-        isOrcadUncountedTerminalsDeferral(result.code)
-          ? 'To update anyway, re-run with --force --yes: it goes ahead only if no terminal daemon is running, and terminals the server runs itself end.'
-          : null
+        endInProcessTerminals || result.outcome !== 'deferred'
+          ? null
+          : isOrcadUpdateChatsDeferral(result.code)
+            ? 'To update anyway, re-run with --force --yes: any running chats end their current turns.'
+            : result.forceable === true && isOrcadUncountedTerminalsDeferral(result.code)
+              ? 'To update anyway, re-run with --force --yes: it goes ahead only if no terminal daemon is running, and terminals the server runs itself end.'
+              : null
     )
   },
   'environment rollback': async (context) => {

@@ -986,6 +986,7 @@
       "statusBar": {
         "claudeToggleDescription": "Show Claude token and cost usage for the active workspace.",
         "codexToggleDescription": "Show Codex token and cost usage for the active workspace.",
+        "geminiToggleDescription": "Show Gemini token and cost usage for the active workspace.",
         "opencodeGoToggleDescription": "Show OpenCode Go token and cost usage for the active workspace.",
         "kimiToggleDescription": "Show Kimi subscription usage for the active workspace.",
         "minimaxToggleDescription": "Show MiniMax subscription usage for the active workspace.",
@@ -2274,7 +2275,7 @@
     },
     "navigation": {
       "accounts": {
-        "description": "Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok."
+        "description": "Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok."
       }
     },
     "mcpServers": {
@@ -3136,6 +3137,7 @@
           "8da11d876c": "Goose",
           "b32627f09b": "Aider",
           "691dd11789": "Antigravity",
+          "12e6baa4f7": "Gemini",
           "09973b4d84": "OMP",
           "302934c5d9": "Pi",
           "e7a4ca5103": "OpenCode",
@@ -3778,6 +3780,11 @@
           "failedToLoadUsage": "Failed to load usage data",
           "failedToParseCliOutput": "Failed to parse CLI output",
           "fetchAborted": "Rate-limit fetch aborted",
+          "geminiCredentialsNotFound": "Gemini CLI credentials not found",
+          "geminiOauthDisabled": "Gemini CLI OAuth is disabled in settings",
+          "geminiProjectIdLoadFailed": "Failed to load Gemini project ID (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "Gemini project ID not found in API response",
+          "geminiProjectIdNotFound": "Gemini project ID not found",
           "grokAuthInvalid": "Grok auth file is invalid",
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
@@ -3816,11 +3823,13 @@
           "opencodeNoWorkspaceIdShort": "No workspace ID found",
           "ptyTimeout": "PTY timeout",
           "ptyUsageTimeout": "PTY timeout — /usage panel did not render",
+          "quotaFetchFailed": "Quota fetch failed ({{status}})",
           "rpcFailed": "RPC failed",
           "rpcProcessExited": "RPC process exited unexpectedly",
           "rpcTimeout": "RPC timeout",
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
+          "tokenRefreshFailed": "Token refresh failed",
           "unknown": "Unknown error",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
@@ -6516,6 +6525,7 @@
             "24ac89df1a": "Remote Hosts",
             "5e59007df4": "Kimi Usage",
             "8c86cd77b0": "OpenCode Go Usage",
+            "c1df0d67ec": "Gemini Usage",
             "c0909c686e": "Codex Usage",
             "3885eb74d8": "Claude Usage",
             "c8857b40f7": "Refresh usage data",
@@ -9480,6 +9490,12 @@
           "0335bd31d5": "Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.",
           "ea631977b5": "Configure OpenCode Go provider settings.",
           "4ac10b4d08": "OpenCode Go",
+          "c2aee76420": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google for {{value0}}. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.",
+          "96f3649526": "Use Gemini CLI credentials (experimental)",
+          "d676c41fc6": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.",
+          "0c7f915b01": "Use Gemini CLI credentials",
+          "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
+          "0c64dc2a64": "Gemini CLI (legacy)",
           "db209ee572": "Remove",
           "8a0f870153": "Re-authenticate",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
@@ -10519,7 +10535,8 @@
           "workerAutoReleaseKeywordClose": "close",
           "workerAutoReleaseKeywordRelease": "release",
           "coordinatorApprovalsTitle": "Let coordinators approve worker permission prompts",
-          "coordinatorApprovalsDescription": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on this computer.",
+          "coordinatorApprovalsDescription": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins.",
+          "coordinatorApprovalsDescriptionOnHost": "A coordinator agent can allow a worker's permission prompt, with a reason. You still see Allow and Deny, and the first answer wins. Applies to workers running on {{host}}.",
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",
@@ -11582,6 +11599,13 @@
             "61f7d1fcbe": "cookie",
             "37020a02c2": "console",
             "25591bf95b": "Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.",
+            "b7c2cee442": "experimental",
+            "7118d2f908": "credentials",
+            "933deaf732": "oauth",
+            "8630464352": "cli",
+            "e8e1ff3887": "gemini",
+            "bada4a3218": "Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google.",
+            "d819755b02": "Use Gemini CLI credentials",
             "35b461d817": "sign in",
             "f2d666a886": "optional",
             "8b06729e0f": "active",
@@ -11927,6 +11951,7 @@
             "1b404ee6ad": "Show Orca Mobile button",
             "183e6b8ef9": "ZCode usage",
             "d408ece868": "Minimize to tray on close",
+            "585be839e9": "Gemini usage",
             "20e7d30150": "OpenCode Go usage",
             "ca64c95969": "Grok usage",
             "7f5d534f81": "Show automations button",
@@ -11945,6 +11970,8 @@
             "antigravityUsageDescription": "Show Antigravity subscription usage in the status bar.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google",
+            "2804a920ad": "gemini",
+            "9660c5b2f1": "Show Gemini token and cost usage in the status bar.",
             "deepseekTitle": "DeepSeek balance",
             "deepseekDescription": "Show your DeepSeek API prepaid balance in the status bar.",
             "deepseek": "deepseek",
@@ -14790,6 +14817,8 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
+            "chatsRunning": "Not done yet: chats are running on this host. Update when they finish.",
+            "chatsUncounted": "Not done yet: this host’s server can’t say whether chats are running, and updating would end them. Update when the host is idle.",
             "live": "Not done: terminals or kept chats on this server are still active. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
@@ -14979,6 +15008,7 @@
           "add": "Add WSL distro",
           "connect": "Connect",
           "forceUpdate": "Force update",
+          "updateKeepingTerminals": "Update now (terminals keep running)",
           "turnOn": "Open Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
@@ -22367,7 +22397,15 @@
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
-        "signInForModels": "Sign in to see the models you can use."
+        "signInForModels": "Sign in to see the models you can use.",
+        "convertingImage": "Converting {{name}} to JPEG…",
+        "imageConversionFailed": "Couldn't convert {{files}} to JPEG, so it attached as a file. The image may be damaged.",
+        "conversionHoldsSend": "Send waits while {{name}} converts to JPEG.",
+        "imageConversionPages": "{{files}} has several pages, so it attached as a file instead of one JPEG.",
+        "codeLanguageSearch": "Language",
+        "codeLanguageNone": "No language found",
+        "codeLanguagePlain": "Plain text",
+        "codeLanguagePick": "Code block language"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -22653,6 +22691,13 @@
         "reasonSentAsMessage": "Reason, sent as a message",
         "needsAccess": "Needs access to",
         "needsNewerOrca": "This request needs a newer version of Orca.",
+        "denyAndSend": "Deny and send",
+        "sendAndKeepPlanning": "Send and keep planning",
+        "declineWords": "Or tell {{agent}} what to do instead…",
+        "declineWordsPlan": "Or tell {{agent}} what to change…",
+        "cancelWords": "Cancel",
+        "cancelWordsLabel": "Cancel note",
+        "escKey": "Esc",
         "folderTrust": {
           "title": "Trust this folder?",
           "hint": "The agent asks before it can read, edit and run files in this folder.",
@@ -23942,6 +23987,13 @@
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
         "waitOver": "Wait over"
+      },
+      "attachmentPreview": {
+        "tooLarge": "This file is too large to preview.",
+        "loadFailed": "Couldn't load this attachment.",
+        "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
+        "loadingProgress": "{{loaded}} of {{total}}",
+        "loading": "Loading attachment…"
       }
     },
     "tab": {
@@ -24514,7 +24566,11 @@
         "composerDetailsSearchComposer": "composer",
         "composerDetailsSearchRow": "bottom row",
         "composerDetailsSearchBranch": "branch",
-        "composerDetailsSearchFolder": "folder"
+        "composerDetailsSearchFolder": "folder",
+        "composerMarkdownTitle": "Format Markdown as you type",
+        "composerMarkdownCopy": "Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.",
+        "composerMarkdownSearchMarkdown": "markdown",
+        "composerMarkdownSearchRichText": "rich text"
       },
       "voice": {
         "dictationLanguage": {
@@ -26426,10 +26482,6 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
-    "experiment": {
-      "title": "Account order and auto-switching",
-      "description": "Reorder saved accounts and opt in to automatic switching."
-    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."
@@ -26722,11 +26774,7 @@
     },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
-      "title": "Switch accounts automatically",
-      "dialogTitle": "Switch accounts automatically?",
-      "risk": "When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.",
-      "cancel": "Cancel",
-      "confirm": "Turn on"
+      "title": "Switch accounts automatically"
     }
   },
   "fileSearch": {
@@ -29261,7 +29309,7 @@
       "emptySubtitle": "Ask {{name}} anything. It remembers what matters across chats.",
       "nothingToReport": "Nothing to report",
       "mentionPaused": "Paused",
-      "mentionPlaceholder": "Ask anything, @ to mention bots or files, / for commands",
+      "mentionPlaceholder": "Ask anything, @ or /",
       "mentionLabel": "Mentioned bot: {{name}}",
       "mentionMissing": "This bot no longer exists; this message won't reach it",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -32663,6 +32711,10 @@
       "orca": "Orca",
       "servers": "Servers",
       "skills": "Skills",
+      "wslHosts": "WSL hosts",
+      "wslUpdatesDeferred_one": "{{count}} update deferred",
+      "wslUpdatesDeferred_other": "{{count}} updates deferred",
+      "wslUpdatesDeferredTooltip": "Open WSL hosts to see why and update",
       "resumingProgress": "Resuming {{done}}/{{total}}",
       "updatesCount_one": "{{count}} update",
       "updatesCount_other": "{{count}} updates",

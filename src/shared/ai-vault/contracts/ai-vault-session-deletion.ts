@@ -21,6 +21,7 @@ export type AiVaultDeleteSessionResult =
 // Agents whose transcript is a discoverable file or directory under the scanned roots.
 export const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'antigravity',
+  'gemini',
   'copilot',
   'cursor',
   'devin',

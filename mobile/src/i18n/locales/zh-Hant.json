@@ -6686,7 +6686,6 @@
         "replyTo": "回覆 {{name}}…",
         "replyingTo": "回覆：",
         "showLess": "收合",
-        "fileOnComputer": "請在你的電腦上開啟 {{name}}。",
         "hideReplyingTo": "隱藏"
       },
       "link": {
