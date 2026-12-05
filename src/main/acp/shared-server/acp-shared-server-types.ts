@@ -35,6 +35,7 @@ export type AcpSharedServerHost = {
   readonly lastCloseResult: Readonly<ManagedProviderProcess['lastCloseResult']>
   readonly lostBeforeExit: Error | undefined
   readonly keep?: AcpSharedServerKeep
+  readonly spec?: { readonly accountKey?: string }
   stderrTail(): string
   initialize(): Promise<InitializeResponse>
   authenticate(methodId: string): Promise<AuthenticateResponse>

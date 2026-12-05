@@ -103,12 +103,12 @@ export class AcpSharedServerSessionRouter {
     if (!sessionId) {
       return
     }
+    if (this.fallback?.onNotification?.(sessionId, method, params)) {
+      return
+    }
     const lease = this.sessions.get(sessionId)
     if (lease) {
       lease.deliverNotification(method, params)
-      return
-    }
-    if (this.fallback?.onNotification?.(sessionId, method, params)) {
       return
     }
     if (this.inFlightSessionCreates > 0) {
@@ -132,15 +132,15 @@ export class AcpSharedServerSessionRouter {
 
   routeRequest(method: string, params: unknown, context: AcpRequestContext): unknown {
     const sessionId = extractSessionId(params)
-    const lease = sessionId ? this.sessions.get(sessionId) : undefined
-    if (lease) {
-      return lease.handleRequest(method, params, context)
-    }
     if (sessionId) {
       const parked = this.fallback?.onRequest?.(sessionId, method, params, context)
       if (parked !== undefined) {
         return parked
       }
+    }
+    const lease = sessionId ? this.sessions.get(sessionId) : undefined
+    if (lease) {
+      return lease.handleRequest(method, params, context)
     }
     if (method === 'session/request_permission') {
       return { outcome: { outcome: 'cancelled' } }

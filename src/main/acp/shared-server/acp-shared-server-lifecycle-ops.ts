@@ -137,7 +137,7 @@ export class AcpSharedServerLifecycle {
   }
 
   close(error: Error = new AcpConnectionClosedError()): Promise<boolean> {
-    if (this.keep?.handedOff) {
+    if (this.keep?.handedOff || this.keep?.toDaemon) {
       return Promise.resolve(true)
     }
     if (this.closeInFlight) {

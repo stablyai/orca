@@ -82,6 +82,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   get closed() {
     return this.handedOff || this.lifecycle.leaseClosed || this.host.closed
   }
+  get keptAccountKey() {
+    return this.kept ? this.host.spec?.accountKey : undefined
+  }
   get sharedHasLiveSiblings() {
     return (
       this.lifecycle.drainedWithSiblingsOnClose || (!this.host.closed && this.host.hasActiveLeases)

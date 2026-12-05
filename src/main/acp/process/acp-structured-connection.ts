@@ -45,6 +45,8 @@ export type AcpStructuredConnection = Pick<
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
   readonly kept?: AcpKeptSessionLike | null
+  /** Restored account key of a reattached shared server, when different from the current selection. */
+  readonly keptAccountKey?: string
   /** Daemon relay id backing this connection (dedicated or shared), for stable request card ids. */
   readonly relayId?: string
   /** Multiplexed onto a shared ACP server process; single-chat recovery must never signal its PID. */

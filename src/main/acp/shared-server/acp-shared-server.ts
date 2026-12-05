@@ -51,13 +51,34 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     this.managed = config.managed ?? startSharedServerProcess(spec.launch, config.spawnProcess)
     const { managed } = this
     const { child } = managed
+    let earlyOutputEndTimer: ReturnType<typeof setTimeout> | undefined
+    let earlyPeerClose: Error | undefined
+    let earlyProcessError: Error | undefined
     this.peer = createSharedServerPeer({
       child,
       router: this.router,
       onDiagnostic: config.onDiagnostic,
-      onOutputEndTimer: (timer) => (this.lifecycle.outputEndTimer = timer),
-      onClose: (err) => this.lifecycle.onPeerClosed(err),
-      onProcessError: (err) => (this.lifecycle.processError ??= err)
+      onOutputEndTimer: (timer) => {
+        if (this.lifecycle) {
+          this.lifecycle.outputEndTimer = timer
+        } else {
+          earlyOutputEndTimer = timer
+        }
+      },
+      onClose: (err) => {
+        if (this.lifecycle) {
+          this.lifecycle.onPeerClosed(err)
+        } else {
+          earlyPeerClose ??= err
+        }
+      },
+      onProcessError: (err) => {
+        if (this.lifecycle) {
+          this.lifecycle.processError ??= err
+        } else {
+          earlyProcessError ??= err
+        }
+      }
     })
     this.lifecycle = new AcpSharedServerLifecycle({
       spec,
@@ -76,6 +97,15 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
       requestCloseSession: (sessionId) => this.requestRaw('session/close', { sessionId }, 5_000)
     })
     this.keep = this.lifecycle.keep
+    if (earlyOutputEndTimer) {
+      this.lifecycle.outputEndTimer = earlyOutputEndTimer
+    }
+    if (earlyProcessError) {
+      this.lifecycle.processError ??= earlyProcessError
+    }
+    if (earlyPeerClose) {
+      this.lifecycle.onPeerClosed(earlyPeerClose)
+    }
     this.spawned = awaitSharedServerSpawn(child)
     this.managed.onExit((exit) => this.lifecycle.onProcessExit(exit))
   }
