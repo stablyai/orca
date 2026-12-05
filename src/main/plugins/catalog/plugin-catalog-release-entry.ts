@@ -50,7 +50,7 @@ const runGitBytes: PluginGitBytesRunner = async (args, options) => {
     args,
     cwd: options.cwd,
     // Why: `status` would otherwise take the index lock the author's own Git may hold.
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...options.env },
     timeoutMs: options.timeoutMs,
     maxOutputBytes: options.maxBytes,
     killOnOutputLimit: true,

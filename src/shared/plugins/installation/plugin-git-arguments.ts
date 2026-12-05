@@ -128,5 +128,22 @@ export function pluginGitSupportsBlobFetch(versionOutput: string): boolean {
 
 /** `path` lists only that directory, with entries relative to it (`<commit>:<path>` tree-ish). */
 export function pluginGitTreeArgs(commit: string, path?: string): string[] {
-  return ['ls-tree', '-r', '-t', '-l', '-z', '--full-tree', path ? `${commit}:${path}` : commit]
+  return treeArgs(commit, path, true)
+}
+
+/** The same listing without sizes, as a blobless clone reports its blobs: no size column. */
+export function pluginGitUnsizedTreeArgs(commit: string, path?: string): string[] {
+  return treeArgs(commit, path, false)
+}
+
+function treeArgs(commit: string, path: string | undefined, sized: boolean): string[] {
+  return [
+    'ls-tree',
+    '-r',
+    '-t',
+    ...(sized ? ['-l'] : []),
+    '-z',
+    '--full-tree',
+    path ? `${commit}:${path}` : commit
+  ]
 }
