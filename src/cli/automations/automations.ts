@@ -56,12 +56,11 @@ import { getTimezoneFlags } from './automation-timezone-flag'
 import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
 import {
   createBotAutomation,
-  editedBotTarget,
-  editNeedsBot,
   getBotAgentSetupEdit,
   getBotTargetEditFlags,
   getBotTargetFlags
 } from './automation-bot-create'
+import { editedAutomationBotTarget } from './automation-bot-move'
 import { findBot } from '../bots/bot'
 import { writeStdoutLine } from '../output/stdout-line'
 import { printSavedAutomation } from '../webhooks/webhooks'
@@ -232,12 +231,13 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
     )
-    // The host takes the whole target, so the saved bot and the unchanged field go with the edit.
-    const liveBot =
-      current.bot && editNeedsBot(current, agentEdit)
-        ? await findBot(client, current.bot.botId)
-        : undefined
-    const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
+    const { bot, liveBot } = await editedAutomationBotTarget(
+      client,
+      current,
+      flags,
+      botEdits,
+      agentEdit
+    )
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {
@@ -256,7 +256,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     printSavedAutomation(result, json, on, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
-    if (liveBot && pinned?.agent === liveBot.agent && !json) {
+    if (agentEdit && liveBot && pinned?.agent === liveBot.agent && !json) {
       writeStdoutLine(
         `Pinned to ${liveBot.name}'s current agent (${pinned.agent}): this automation keeps it when ${liveBot.name} switches agents; --agent bot follows ${liveBot.name} again.`
       )

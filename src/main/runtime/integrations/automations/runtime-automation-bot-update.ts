@@ -94,8 +94,13 @@ export async function patchBotAutomationUpdate(
     lookups.botChat,
     current.bot
   )
+  const moved = updates.bot !== undefined && updates.bot.botId !== current.bot.botId
   if (bot) {
-    assertBotHearsEventTriggers(lookups.webhooks.hearing(bot), updates.on)
+    // Rules kept by a move have to be ones the new bot hears, or they would never fire.
+    assertBotHearsEventTriggers(
+      lookups.webhooks.hearing(bot),
+      updates.on ?? (moved ? current.on : undefined)
+    )
     patch.agentId = agent
     patch.workspaceId = botAutomationTarget(bot).workspaceId
     if (patch.on) {
@@ -105,6 +110,12 @@ export async function patchBotAutomationUpdate(
   }
   Object.assign(
     patch,
-    await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
+    // Places resolve as the bot the automation will have, not the one it leaves.
+    await withPatchPlaceRefs(
+      lookups.placeRefs(),
+      patch.bot?.botId ?? current.bot.botId,
+      patch,
+      current
+    )
   )
 }
